@@ -122,6 +122,7 @@ function holdProgress() {
         return;
     var wait = systemInfo.kernelType === "winnt"
         // ping waits without reading input; PowerShell and timeout stall or refuse when it is redirected.
-        ? ["cmd.exe", "/c", "ping -n 5 127.0.0.1 > nul"] : ["/bin/sleep", "4"];
+        ? [installer.environmentVariable("SystemRoot") + "\\System32\\cmd.exe", "/c", "ping -n 5 127.0.0.1 > nul"]
+        : ["/bin/sleep", "4"];
     component.addOperation("Execute", wait.concat(["UNDOEXECUTE"], wait));
 }

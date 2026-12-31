@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   content:
-    timeout-minutes: 10
+    timeout-minutes: 5
     name: content check
     runs-on: ubuntu-24.04
     steps:
@@ -66,8 +66,13 @@ jobs:
             if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
               base=root  # the repository's first push: everything
             else
-              # A new branch: what it adds to the default branch.
-              base=$(git merge-base "origin/$DEFAULT_BRANCH" HEAD 2>/dev/null || echo root)
+              # A new branch: what it adds to dev, whose own commits were checked as they came. Without a dev,
+              # and for dev itself, what it adds to the default branch.
+              from="origin/$DEFAULT_BRANCH"
+              if [ "$GITHUB_REF_NAME" != dev ] && git rev-parse --verify --quiet origin/dev > /dev/null; then
+                from=origin/dev
+              fi
+              base=$(git merge-base "$from" HEAD 2>/dev/null || echo root)
             fi
           fi
           exec python tools/public-release/content_check.py --base "$base"

@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -107,6 +108,18 @@ QStringList completed() {
     return completed_files;
 }
 
+// The window asks before a fit replaces the results of an earlier one. Nobody is there to answer, so its OK is taken.
+void agree(ProjectViewModel* project) {
+    QObject::connect(
+        project, &ProjectViewModel::oneWayAsked, project,
+        [project](int question, const QString& name) {
+            for (auto* window : QGuiApplication::topLevelWindows())
+                if (auto* dialog = window->findChild<QObject*>(name)) QMetaObject::invokeMethod(dialog, "accept");
+            project->answerOneWay(question, true);  // for no window; an answered question ignores it
+        },
+        Qt::QueuedConnection);
+}
+
 QString setting(const char* name, const char* fallback) {
     const QByteArray value = qgetenv(name);
     return QString::fromUtf8(value.isEmpty() ? QByteArray(fallback) : value);
@@ -154,16 +167,12 @@ void publish(const QJsonObject& result) {
     QCoreApplication::exit(0);
 }
 
-// The pattern-update choice for a mode: every, second, adaptive or end.
-int option_for(const QStringList& options, const QString& mode) {
-    int index = -1;
-    for (int i = 0; i < options.size(); ++i) {
-        const QString option = options[i].toLower();
-        if ((mode == "every" && option.contains("every pattern")) || (mode == "second" && option.contains("second")) ||
-            (mode == "adaptive" && option.contains("adaptive")) || (mode == "end" && option.contains("end")))
-            index = i;
-    }
-    return index;
+QString option_label(const QString& mode) {
+    if (mode == "every") return QStringLiteral("Every pattern, fit waits for the display");
+    if (mode == "second") return QStringLiteral("About once a second");
+    if (mode == "adaptive") return QStringLiteral("Adaptive");
+    if (mode == "end") return QStringLiteral("Only at the end");
+    return {};
 }
 
 struct ScreenObservation {
@@ -274,6 +283,7 @@ void start_fit(ScreenObservation& o, const QString& mode) {
             visibility->start();
         }
     }
+    agree(project);
     project->fit()->start();
 }
 
@@ -386,21 +396,22 @@ void configure(ScreenObservation& o) {
     auto* control = qobject_cast<QQuickItem*>(combo);
     o.result["selectorUsable"] = control != nullptr && control->isVisible() && control->isEnabled();
     const QString mode = o.result.value("mode").toString();
-    if (combo != nullptr && mode != "read") {
-        if (const int index = option_for(options, mode); index >= 0) {
-            combo->setProperty("currentIndex", index);
-            QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index));
+    if (mode != "read") {
+        const QString requestedLabel = option_label(mode);
+        const qsizetype index = options.indexOf(requestedLabel);
+        if (!combo || requestedLabel.isEmpty() || index < 0 ||
+            !combo->setProperty("currentIndex", static_cast<int>(index)) ||
+            !QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, static_cast<int>(index))) ||
+            combo->property("currentText").toString() != requestedLabel) {
+            o.result["error"] = "Could not select the exact scan pattern update label: " + requestedLabel;
+            publish(o.result);
+            return;
         }
     }
     o.result["selected"] = combo != nullptr ? combo->property("currentText").toString() : QString();
     if (auto* dialog = o.window->findChild<QObject*>("preferences")) QMetaObject::invokeMethod(dialog, "close");
     if (setting("SCAN_SCREEN_SETTINGS_ONLY", "0") == "1") {
         QTimer::singleShot(1000, o.window, [&o] { publish(o.result); });
-        return;
-    }
-    if (mode != "adaptive" && combo == nullptr) {
-        o.result["error"] = "The requested scan pattern selector is absent";
-        publish(o.result);
         return;
     }
     auto* timer = new QTimer(o.window);
@@ -537,6 +548,7 @@ void install_lifecycle(QQmlApplicationEngine& engine) {
                 finish_lifecycle(result, 0);
             });
         };
+        agree(project);
         started = static_cast<double>(clock.nsecsElapsed()) / 1e6;
         fit->start();
     });
@@ -674,6 +686,7 @@ void install_cycle(QQmlApplicationEngine& engine) {
         }
         cycle.model = session->project();
         cycle.fit = cycle.model->fit();
+        agree(cycle.model);
         std::vector<QString> names;
         QJsonArray watched;
         const QMetaObject& meta = FitViewModel::staticMetaObject;

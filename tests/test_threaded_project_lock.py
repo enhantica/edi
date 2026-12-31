@@ -2,7 +2,7 @@
 """A Python thread loading or saving a project never holds the interpreter while it waits.
 
 A write set holds the project's lock while it runs its Python check (ADR-0137). Another thread
-that calls Project.load or save_as on the same folder meanwhile waits for that lock; if it kept
+that calls Project.load or save on the same folder meanwhile waits for that lock; if it kept
 the interpreter while waiting, the check could never run again and both threads would stop. The
 pair runs in a child interpreter with a time limit, so a stop fails the test, not the suite.
 """
@@ -27,6 +27,7 @@ _PAIR = textwrap.dedent(
     root, call = sys.argv[1], sys.argv[2]
     held, entering = threading.Event(), threading.Event()
     errors = []
+    opened = edi.Project.load(root) if call == 'save' else None
 
     def check():
         held.set()
@@ -46,7 +47,8 @@ _PAIR = textwrap.dedent(
             if call == 'load':
                 edi.Project.load(root)
             else:
-                edi.Project.load(root + '-copy').save_as(root)
+                opened.metadata.title = 'Saved by the waiting thread'
+                opened.save()
         except Exception as error:
             errors.append(repr(error))
 
@@ -63,11 +65,10 @@ _PAIR = textwrap.dedent(
 )
 
 
-@pytest.mark.parametrize('call', ['load', 'save_as'])
+@pytest.mark.parametrize('call', ['load', 'save'])
 def test_a_thread_waiting_for_a_held_project_lets_the_holder_finish(tmp_path, call):
     root = tmp_path / 'project'
     shutil.copytree(_PROJECT, root)
-    shutil.copytree(_PROJECT, tmp_path / 'project-copy')
     done = subprocess.run(
         [sys.executable, '-c', _PAIR, str(root), call],
         capture_output=True,
@@ -81,7 +82,8 @@ def test_a_thread_waiting_for_a_held_project_lets_the_holder_finish(tmp_path, ca
         written = (root / 'notes.txt').read_text(encoding='utf-8')
         assert written == 'held', 'The held write set completed'
     else:
-        # The save waited for the write set and then replaced the folder, which drops the file it
-        # does not write; a save before the write set would have left it.
-        assert not (root / 'notes.txt').exists(), 'The save ran after the held write set'
-        assert (root / 'project.edi').is_file(), 'The save wrote the project'
+        assert (root / 'notes.txt').read_text(encoding='utf-8') == 'held', (
+            'The held write set completed'
+        )
+        saved = (root / 'project.edi').read_text(encoding='utf-8')
+        assert 'Saved by the waiting thread' in saved, 'The waiting save wrote the project'

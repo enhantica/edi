@@ -1,0 +1,30 @@
+{
+  "program": "FullProf.2k",
+  "version": "8.50 - Jun2026-ILL JRC",
+  "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+  "converged": true,
+  "cycles": 91,
+  "n_free": 49,
+  "held": {
+    "lab.background.3.coef": 0,
+    "lab.background.6.coef": 0
+  },
+  "r_wp_by_bank": {
+    "d1a": 0.0446,
+    "lab": 0.0934
+  },
+  "observed_weighted_sum_by_bank": {
+    "d1a": 7642223.52710802,
+    "lab": 2430662.2088027764
+  },
+  "r_wp": 0.060118389722203916,
+  "artifacts_sha256": {
+    "fit.pcr": "39296b84848dfc42cca64b333b967cffefa084a9ea10ec0fd7f09808e9efb1f9",
+    "fit.sum": "524df555c0d9e9726ce1e10894180995ef88b7e5615df0c71e22192ce4c4bb5e",
+    "fit_1.dat": "9719cfa28a7ef039147580bc13ff192b6cff618ae93cc9f9ad1ffab0a536a2d8",
+    "fit_2.dat": "e803994d3eaa1e2732d2902e6a535195c9ba2a6eef014b1e9dc4464fea70271b",
+    "fit_1.prf": "cfe2156587f387f8c13c6da37e918c961cee13b7eb511861330c71c9fd1101fa",
+    "fit_2.prf": "3667e1abbc8a5155441395ba3929673e167f1da5400ab4314f706a5655e81834"
+  },
+  "raw_summary_sha256": "10a294c3425a842215a1f336647afc9f9d48e016c344cff2ffe27a562a700727"
+}

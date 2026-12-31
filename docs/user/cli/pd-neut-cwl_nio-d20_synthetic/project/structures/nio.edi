@@ -55,7 +55,7 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Ni 0.5 0.5() -1() My,My,Mz 1.22474 144.7356 45
+Ni 0.5 0.5() -1 My,My,Mz 1.22474 144.7356 45
 
 loop_
 _magnetic_form_factor.type_symbol

@@ -69,8 +69,8 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    command reads GitHub again and refuses if any part moved: the pull request's head or base, `dev`, `main`, the
    tooling repository's `main`, or edi's release head. The merge itself is bound to `H` (`--match-head-commit`) and
    must then land on that `main` with `H`'s tree. The proof requires:
-   - the pull request's own run at `H` against that `main` (it lists the pull request and that base; a dispatched run is
-     a diagnostic, never this evidence), every full-matrix job green, and for edi the installers' run, bound the same
+   - the release run started by hand on `dev` at the candidate commit `H` (the release pull request runs only the
+     content check, ADR-0147), every full-matrix job green, and for edi the installers' run, bound the same
      way;
    - `dev` at `H` and `main` an ancestor of `H`, and point 5's walk;
    - for every walked task, the tooling repository's ship rule at the frozen ledger revision. The latest review verdict

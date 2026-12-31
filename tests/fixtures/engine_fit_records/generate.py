@@ -51,13 +51,18 @@ def capture(case, verbosity):
     )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--two-probe-default', action='store_true')
-    parser.add_argument('--canonical-default', action='store_true')
-    args = parser.parse_args()
-    source, record, provenance = capture('ncaf-wish-3bank-s5', 'full')
-    actual = fields(record)
+def capture_cosio_default():
+    _, record, provenance = capture('cosio-d20-s1', 'compact')
+    if fields(record)['status'] != 'done' or fields(record)['converged'] != 'true':
+        raise ValueError('The fit of the CoSiO project reaches its minimum')
+    provenance['decision'] = 'A step beyond a limit is taken up to the limit, so the fit goes on'
+    (HERE / 'cosio-default.json').write_text(
+        json.dumps({'provenance': provenance, 'record': record}, indent=2) + '\n'
+    )
+
+
+def checked(source, actual):
+    """Check the record against every FullProf value of the corpus, at its own bound."""
     reference = json.loads((source / 'expected.json').read_text())['variants']['ladder'][
         'quantities'
     ]
@@ -70,6 +75,41 @@ def main():
         if abs(value - spec['value']) > bound:
             raise ValueError(f'Independent FullProf reference missed: {name}')
         checks[name] = {'actual': value, 'reference': spec['value'], 'bound': bound}
+    return checks
+
+
+def capture_joint_default():
+    source, record, provenance = capture('ncaf-wish-3bank-s5', 'full')
+    actual = fields(record)
+    if actual['status'] != 'done' or actual['converged'] != 'true':
+        raise ValueError('The joint fit reaches its minimum')
+    if actual['descent'] != 'fast_descent':
+        raise ValueError('The default way of descent is fast descent')
+    provenance['decision'] = (
+        'Fast descent is the default, so the fit stops elsewhere than the ladder'
+    )
+    provenance['independent_checks'] = checked(source, actual)
+    (HERE / 'joint-fast-default.json').write_text(
+        json.dumps({'provenance': provenance, 'record': record}, indent=2) + '\n'
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--two-probe-default', action='store_true')
+    parser.add_argument('--canonical-default', action='store_true')
+    parser.add_argument('--cosio-default', action='store_true')
+    parser.add_argument('--joint-default', action='store_true')
+    args = parser.parse_args()
+    if args.cosio_default:
+        capture_cosio_default()
+        return
+    if args.joint_default:
+        capture_joint_default()
+        return
+    source, record, provenance = capture('ncaf-wish-3bank-s5', 'full')
+    actual = fields(record)
+    checks = checked(source, actual)
     baseline = source / 'goldens/joint-default.json'
     provenance.update({
         'decision': 'Out-of-range TOF reflections paint their finite tails',
@@ -107,22 +147,6 @@ def main():
             'previous_policy': 'Explicit ladder, seven iterations; complete record retained',
         })
     (HERE / name).write_text(
-        json.dumps(
-            {
-                'provenance': provenance,
-                'record': record,
-            },
-            indent=2,
-        )
-        + '\n'
-    )
-    if args.two_probe_default:
-        return
-    _, record, provenance = capture('cosio-d20-s1', 'compact')
-    if fields(record)['status'] != 'no_step' or fields(record)['converged'] != 'false':
-        raise ValueError('The failed resumed descent retains its terminal reason')
-    provenance['decision'] = 'The resumed descent ends with no accepted step'
-    (HERE / 'cosio-ladder.json').write_text(
         json.dumps(
             {
                 'provenance': provenance,

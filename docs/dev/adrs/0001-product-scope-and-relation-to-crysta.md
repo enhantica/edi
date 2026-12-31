@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-04
-- **Implementation:** ⬜ Not implemented (scaffolding phase; this ADR fixes scope, not code)
+- **Implementation:** ✅ Implemented — `core/`, `lib/`, `cli/` and `app/` hold the user-facing API; the engine is
+  crysta, a pinned dependency
 - **Priority:** Highest
 
 ## Context

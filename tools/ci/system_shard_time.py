@@ -514,12 +514,17 @@ def git_declare(sha: str) -> dict:
 def system_matrix(workflow: dict) -> dict:
     """Each platform's part count over every system shard job.
 
-    The shards were one `system` job with both platforms in its matrix, and are now a job per
-    platform (`system` for Linux, `system-macos`); either layout is read the same way.
+    The shards were one `system` job with both platforms in its matrix, then a job per platform
+    with a row per part, and are now `system · Linux · <part>/<count>` over a list of parts.
     """
     counts: dict = {}
     seen = set()
     for job in workflow['jobs'].values():
+        if str(job.get('name', '')).startswith('system · Linux · ${{ matrix.part }}'):
+            counts['Linux'] = len(job['strategy']['matrix']['part'])
+            continue
+        if 'include' not in (job.get('strategy') or {}).get('matrix', {}):
+            continue
         if not str(job.get('name', '')).startswith('system · ${{ matrix.platform }}'):
             continue
         for row in job['strategy']['matrix']['include']:

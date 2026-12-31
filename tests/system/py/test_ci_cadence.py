@@ -6,9 +6,12 @@ import ast
 import copy
 import hashlib
 import json
+import os
 import re
+import subprocess
 import tomllib
 from collections import Counter
+from functools import cache
 from operator import itemgetter
 from pathlib import Path
 
@@ -16,28 +19,45 @@ import pytest
 import yaml
 
 from tests.fixtures.ci_cadence.identity_migrations import (
+    AFTER_26_20,
+    BEFORE_26_20,
     MIGRATIONS,
     PUBLIC_BOOTSTRAP_INPUTS,
     PUBLIC_BOOTSTRAP_REPLACEMENTS,
     SCAN_DELIVERY_NODES,
+    SDK_SCRATCH_MIGRATIONS,
 )
-from tests.fixtures.ci_cadence.inventory import identity
-from tests.fixtures.e09_t75_workflow import active, ci_route
+from tests.fixtures.ci_cadence.inventory import cpp_cases, identity
+from tests.fixtures.ci_cadence.linux_changes import (
+    APP_BUILD,
+    CHANGES,
+    FAST_BUILD_STEPS,
+    FAST_JOBS,
+    OWN_STEPS,
+    TWO_THREADS,
+)
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
+from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
     prerequisites_ready,
     render,
     run_settings,
+    task_commands,
     value,
 )
 from tests.system.py.ci_script_execution import observe, retains_work
 from tests.system.py.ci_shipped_cadence import (
     cadence_errors,
-    catalogue_task_extension,
+    invoke_step,
     linux_closure_errors,
     linux_gate_errors,
-    linux_gate_fingerprints,
+    linux_steps,
+    named_script_change,
+    named_task_change,
+    step_errors,
+    steps_by_job,
     suite_steps,
 )
 
@@ -51,12 +71,27 @@ def document(path):
     return yaml.safe_load(path.read_text())
 
 
-def nodes():
-    return [
+SHIPPED = json.loads((ROOT / 'tests/fixtures/ci_cadence/shipped-policy.json').read_text())
+
+
+@cache
+def collected():
+    # Before: the runtime table alone. The C++ cases left it on 16 November 2026 but stayed in
+    # their files, so the files of the accepted C++ cases are read as well.
+    listed = [
         identity(line.split('\t', 1)[1])
         for line in (ROOT / 'tests/per-pr-runtimes.tsv').read_text().splitlines()
         if line and not line.startswith('#')
     ]
+    declared = set()
+    for path in {node.split('::')[0] for node in SHIPPED['nodes'] if '.cpp::' in node}:
+        if (ROOT / path).is_file():
+            declared |= cpp_cases(path, (ROOT / path).read_text(encoding='utf-8'))
+    return tuple(listed + sorted(declared - set(listed)))
+
+
+def nodes():
+    return list(collected())
 
 
 def expand(group, inventory):
@@ -252,6 +287,61 @@ def test_cadence_eligibility_and_rendering_use_the_actions_model(event):
     assert expression("github.event_name == '" + event.upper() + "'", ctx), (
         'CI policy: cadence eligibility uses Actions case-insensitive comparison semantics'
     )
+    repository_guard = "github.repository == 'enhantica/edi'"
+    assert expression(repository_guard, ctx) and not expression(
+        repository_guard, ctx | {'github.repository': 'outside/edi'}
+    ), 'CI policy: only the canonical repository passes the repository guard'
+    assert expression("startsWith(github.ref, 'REFS/')", ctx), (
+        'CI policy: branch-prefix matching is case-insensitive'
+    )
+    assert expression("""contains(fromJSON('["1/7", "apart"]'), 'APART')""", ctx), (
+        'CI policy: static shard membership reads the actual JSON array'
+    )
+
+
+NONEXECUTION_FUNCTIONS = {
+    'pytest.skip',
+    'pytest.xfail',
+    'pytest.mark.skip',
+    'pytest.mark.skipif',
+    'pytest.mark.xfail',
+}
+NONEXECUTION_DUMPS = {
+    ast.dump(ast.parse(name, mode='eval').body) for name in NONEXECUTION_FUNCTIONS
+}
+
+
+def frozen_nonexecution(path):
+    for item in BASE['nonexecution'].get(path, []):
+        outer = ast.parse(item, mode='eval').body
+        function = next(field.value for field in outer.keywords if field.arg == 'func')
+        if ast.unparse(function) in NONEXECUTION_DUMPS:
+            yield nonexecution_identity(item)
+
+
+# New tests, never a moved one, that cannot run everywhere. Each is excluded by its own name.
+NEW_CONDITIONAL_TESTS = {
+    # The browser build is there only in the job that makes it.
+    'tests/system/py/test_e04_t11_wasm_fit.py': {
+        'test_catalogue_wasm_continuation_matches_current_native_work'
+    },
+    # One needs an affinity mask of the Linux scheduler, the other eight cores.
+    'tests/system/py/test_scan_app_execution.py': {
+        'test_cores_choices_and_auto_follow_a_restricted_mask',
+        'test_app_parallel_fits_matches_the_main_batch_route',
+    },
+}
+
+
+def without_new_conditional_tests(source, tree):
+    new = NEW_CONDITIONAL_TESTS.get(source, set())
+    known = [node.split('::')[1].split('[')[0] for node in BASE['nodes'] if '::' in node]
+    known += [node.split('::')[1].split('[')[0] for node in migrated_inventory(BASE['nodes'])]
+    assert not new & set(known), 'Only a test that no frozen test became may name a condition'
+    found = [item for item in tree.body if getattr(item, 'name', None) in new]
+    assert {item.name for item in found} == new, 'Each named new test is still in its file'
+    tree.body = [item for item in tree.body if item not in found]
+    return tree
 
 
 FROZEN_SOURCES = sorted({node.split('::')[0] for node in BASE['nodes'] if '.py::' in node})
@@ -265,80 +355,92 @@ SOURCE_BATCHES = [
 )
 def test_moved_tests_gain_no_skip_or_xfail(paths):
     for path in paths:
-        file = ROOT / path
-        assert file.is_file(), (
-            'CI policy: a moved Python test source remains available to the nightly collector'
-        )
-        tree = ast.parse(file.read_text())
-        calls = Counter(
-            nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and any(token in ast.unparse(node.func) for token in ('skip', 'xfail'))
-        )
-        assert not calls - Counter(
-            nonexecution_identity(item) for item in BASE['nonexecution'].get(path, [])
-        ), 'CI policy: moving tests does not add skips or expected failures to the frozen sources'
+        sources = {path}
+        if not (ROOT / path).is_file():
+            # Before: each name needed a successor. After: a name that release 26.20 had already
+            # dropped is listed in names-gone-in-26.20.txt instead.
+            original = {node for node in BASE['nodes'] if node.startswith(path + '::')}
+            original -= set(SHIPPED['gone'])
+            assert original <= MIGRATIONS.keys(), (
+                f'CI policy: every case in an absent test source needs a successor: {path}'
+            )
+            successors = set(migrated_inventory(original))
+            assert successors <= set(nodes()), (
+                f'CI policy: every successor must be in the collected inventory: {path}'
+            )
+            sources = {node.split('::')[0] for node in successors}
+        for source in sorted(sources):
+            file = ROOT / source
+            assert file.is_file(), (
+                f'CI policy: a moved Python test source remains available to collect: {source}'
+            )
+            tree = without_new_conditional_tests(source, ast.parse(file.read_text()))
+            calls = Counter(
+                nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and ast.unparse(node.func) in NONEXECUTION_FUNCTIONS
+            )
+            added = calls - Counter(frozen_nonexecution(source))
+            assert not added, (
+                f'CI policy: moving tests does not add skips or expected failures to {source}: '
+                f'{added}'
+            )
 
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
-    frozen = yaml.safe_load(BASE['files']['.github/workflows/ci.yml'])
     current = document(ROOT / '.github/workflows/ci.yml')['jobs']
-    native, shard = current['build-macos'], current['test-macos']
-    build_name = 'Build the native code once (core-build, then edi_tests in the same tree)'
-    consumer_name = 'The crysta consumer proof'
-    assert (
-        native['name'] == 'build · macOS' and shard['name'] == 'test · macOS · ${{ matrix.shard }}'
-    ), 'The split build and consumer keep their published macOS job names'
-    assert {'changes', 'sdk-macos'} <= set(native['needs']) and 'build-macos' in shard['needs'], (
-        'The macOS consumer waits for its own native build and SDK qualification'
-    )
-    for job in (native, shard):
+    native = current['native-macos']
+    app = current['build-macos']
+    shard = current['test-macos']
+    assert [job['name'] for job in (native, app, shard)] == [
+        'native · macOS',
+        'build · macOS',
+        'test · macOS · ${{ matrix.shard }}',
+    ], 'The macOS native, app and test jobs retain distinct published names'
+    for job in (native, app, shard):
         assert self_hosted_runners(job) == [['github-hosted', 'macOS', 'ARM64']], (
-            'The native build and consumer keep their required macOS arm64 runners'
+            'The native build, app and consumer run on macOS ARM64'
         )
-        assert not job.get('continue-on-error'), 'Both macOS qualification jobs must retain reds'
-    build = [step for step in native['steps'] if step.get('name') == build_name]
-    consumer = [step for step in shard['steps'] if step.get('name') == consumer_name]
-    assert len(build) == len(consumer) == 1, (
-        'The shared macOS build and its consumer proof each have one gate'
+        assert not job.get('continue-on-error'), 'Every macOS qualification job retains reds'
+    assert all(
+        'crysta-sdk' in job['needs']
+        and any(step.get('uses') == './.github/actions/crysta-sdk' for step in job['steps'])
+        for job in (native, app)
+    ), 'Both macOS builds must wait for and consume the qualified SDK'
+    steps = {step.get('name'): step for step in native['steps']}
+    build = steps['Build the native code once (core-build, then edi_tests in the same tree)']
+    assert command_text(build['run']) == 'pixi run core-build' and set(
+        build['env']['EDI_CORE_TARGETS'].split()
+    ) == {'edi_tests', 'edi_integration_tests'}, (
+        'The native producer builds the core and both native test binaries'
     )
-    assert not build[0].get('continue-on-error') and not consumer[0].get('continue-on-error'), (
-        'A failed build or SDK consumer proof must fail its macOS check'
+    app_steps = [step.get('name') for step in app['steps']]
+    assert app_steps.index("Wait for this platform's native build") < app_steps.index(
+        "Restore this run's native build"
+    ), 'The app hands on the same-run native artifact only after its producer completes'
+    consumer = next(
+        step for step in shard['steps'] if step.get('name') == 'The crysta consumer proof'
     )
-    for event in ('pull_request', 'push'):
-        old = jobs(frozen, event, 'macOS')
-        frozen_commands = [
-            (step['name'], command_text(step['run']))
-            for name, (job, _) in old.items()
-            if 'macOS' in name
-            for step in job['steps']
-            if step.get('name') in {build_name, 'Build the native code', consumer_name}
-        ]
-        assert {title for title, _ in frozen_commands} == {
-            build_name,
-            'Build the native code',
-            consumer_name,
-        }, 'The frozen macOS run supplies both build forms and its consumer proof'
-        assert {command for title, command in frozen_commands if title != consumer_name} == {
-            command_text(build[0]['run']),
-        }, 'The shared build keeps the frozen command of its former per-consumer builds'
-        assert {command for title, command in frozen_commands if title == consumer_name} == {
-            command_text(consumer[0]['run']),
-        }, 'The macOS shard keeps the frozen Crysta consumer proof command'
-        route = ci_route(current, event, 'main' if event == 'pull_request' else '')
-        for job in (native, shard):
-            assert active(job, event, **route), (
-                'When checks are owed, the native build and consumer run on the full macOS route'
-            )
-        assert active(build[0], event, **route), 'The native macOS build step must execute'
+    assert (
+        'build-macos' in shard['needs']
+        and command_text(consumer['run']) == 'pixi run crysta-consumer'
+    ), 'The macOS test shard runs the consumer proof after the app producer'
+    for inputs in (
+        {'inputs.scheduled': True},
+        {'inputs.macos_full': True},
+        {'inputs.release': True},
+    ):
+        route = ci_route(current, 'workflow_dispatch', bindings=inputs)
+        assert all(active(job, 'workflow_dispatch', **route) for job in (native, app, shard)), (
+            'The nightly, weekly and release all run the macOS qualification chain'
+        )
         for state in ('success', 'failure', 'skipped'):
             assert active(
-                consumer[0],
-                event,
+                consumer,
+                'workflow_dispatch',
                 **route,
                 outputs={('shard', 'consumer'): 'true', ('build', 'outcome'): state},
-            ) == (state == 'success'), 'The prescribed macOS shard tests only a successful build'
+            ) == (state == 'success'), 'The consumer gate tests only the restored successful build'
 
 
 def execution_source_matches(path, baseline, actual):
@@ -414,11 +516,13 @@ def test_deferred_scale_assertions_and_regular_small_scan_are_preserved():
     assert scale_semantics(target.read_text()) == scale_semantics(source), (
         'deferred scale cases preserve every original assertion, fixture and limit'
     )
-    small = {
-        node
-        for node in BASE['nodes']
-        if node.startswith('tests/system/py/test_scan_app_execution.py::')
-    }
+    scan_tests = 'tests/system/py/test_scan_app_execution.py::'
+    small = {node for node in BASE['nodes'] if node.startswith(scan_tests)}
+    # The scan still exercises the mode selector, which now permits Joint.
+    small.remove(scan_tests + 'test_joint_mode_cannot_be_selected_in_a_scan_project')
+    small.add(scan_tests + 'test_joint_can_be_selected_in_a_scan_project')
+    # A dataset's own fit no longer makes it the scan's template; the successors are named.
+    small = set(migrated_inventory(small))
     assert small, (
         'CI policy: frozen regular small-scan identities form a nonempty independent cohort'
     )
@@ -481,9 +585,6 @@ def test_scale_semantics_gate_rejects_weakened_bodies_and_limits(damage):
     )
 
 
-SHIPPED = json.loads((ROOT / 'tests/fixtures/ci_cadence/shipped-policy.json').read_text())
-
-
 def migrated_inventory(inventory):
     return [successor for node in inventory for successor in MIGRATIONS.get(node, [node])]
 
@@ -504,6 +605,14 @@ def test_inventory_migrations_name_frozen_witnesses_and_available_successors():
     assert unchanged and migrated_inventory(unchanged) == unchanged, (
         'Every unmapped frozen identity remains required verbatim'
     )
+    required = migrated_inventory(SDK_SCRATCH_MIGRATIONS)
+    groups = json.loads(POLICY.read_text())['groups']
+    inventory = nodes()
+    for group in ('quick', 'full'):
+        selected = set(expand(groups[group], inventory)) | set(expand(groups['app'], inventory))
+        assert set(required) <= selected, (
+            'Both ordinary routes retain every SDK scratch lifecycle case'
+        )
 
 
 def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
@@ -546,13 +655,33 @@ def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
         )
 
 
+def test_no_successor_named_after_release_26_20_can_be_dropped():
+    # Before: one full inventory walk for each renamed test. After: one walk over the successors.
+    groups = json.loads(POLICY.read_text())['groups']
+    required = sorted({
+        node for replacements in (AFTER_26_20 | BEFORE_26_20).values() for node in replacements
+    })
+
+    def errors(inventory, group):
+        selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
+        return selection_errors({'nodes': selected}, inventory, required)
+
+    for group in ('quick', 'full'):
+        assert not errors(required, group), 'Every successor runs in both ordinary groups'
+        for missing in required:
+            assert 'omitted' in errors([node for node in required if node != missing], group), (
+                f'Dropping a successor is noticed: {missing}'
+            )
+
+
 @pytest.mark.parametrize('tool', ['cutover.py', 'snapshot.py', 'spdx.py'])
 def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     # All retired aliases share this contract, proven above. Exercise each distinct
     # missing-successor class once instead of repeating identical inventory walks.
-    inventory = nodes()
     groups = json.loads(POLICY.read_text())['groups']
     required = PUBLIC_BOOTSTRAP_REPLACEMENTS
+    assert set(required) <= set(collected()), 'Every replacement is a collected test'
+    inventory = list(dict.fromkeys(required))
     missing = next(node for node in required if node.endswith('[' + tool + ']'))
     for group in ('quick', 'full'):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
@@ -568,7 +697,14 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
 
 @pytest.mark.parametrize(
     'retired',
-    [old for old in MIGRATIONS if old not in PUBLIC_BOOTSTRAP_INPUTS],
+    [
+        old
+        for old in MIGRATIONS
+        if old not in PUBLIC_BOOTSTRAP_INPUTS
+        and old not in SDK_SCRATCH_MIGRATIONS
+        and old not in AFTER_26_20
+        and old not in BEFORE_26_20
+    ],
     ids=[
         'desktop-linux',
         'desktop-macos',
@@ -583,6 +719,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'axis-nonfirst',
         'axis-absent-zero',
         'axis-zero-absent',
+        'foreign-scan-path',
         *[f'catalogue-{index}' for index in range(21)],
         'status-results-banner',
         'native-forwarding-controls',
@@ -592,12 +729,17 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'linked-fit',
         'linked-save',
         'current-public-workflows',
+        'save-as-new-name',
+        'table-header-count',
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):
-    inventory = nodes()
+    # Before: walks over the whole inventory. After: over the successors alone, because a group
+    # takes each name by its own path.
     groups = json.loads(POLICY.read_text())['groups']
     required = migrated_inventory([retired])
+    assert set(required) <= set(collected()), 'Every successor is a collected test'
+    inventory = list(dict.fromkeys(required))
     for group in ('quick', 'full'):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
         assert not selection_errors({'nodes': selected}, inventory, required), (
@@ -622,8 +764,11 @@ def test_shipped_groups_retain_the_frozen_inventory(group):
     required = expand(old[group], SHIPPED['nodes'])
     if BASE['repo'] == 'edi':
         required += expand(old['app'], SHIPPED['nodes'])
-    assert set(migrated_inventory(SHIPPED['nodes'])) <= set(nodes()), (
-        'every accepted inventory identity remains available, including policy helper tests'
+    missing = set(migrated_inventory(SHIPPED['nodes'])) - set(nodes())
+    missing_by_source = Counter(node.split('::')[0] for node in missing)
+    assert not missing, (
+        'Every accepted identity remains available, including policy helper tests. '
+        f'Missing identities by source: {sorted(missing_by_source.items())}'
     )
     errors = selection_errors({'nodes': selected}, nodes(), migrated_inventory(required))
     assert not errors, (
@@ -637,51 +782,64 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
     old = json.loads(SHIPPED['files']['tests/test-groups.json'])['groups'][group]['paths']
     paths = groups[group]['paths']
     assert paths, 'the shipped nightly cohort stays nonempty'
-    approved = (
-        {
-            'tests/system/py/test_project_transactions.py',
-        }
-        if BASE['repo'] == 'edi'
-        else set()
+    approved = json.loads((ROOT / 'tests/fixtures/joint_series/cadence.json').read_text())
+    slow = set(approved['slow_paths'])
+    added = {
+        'tests/system/py/test_project_transactions.py',
+        'tests/system/py/test_tutorial_assistant_create.py',
+        'tests/system/py/test_tutorial_command_line_workflows.py',
+        'tests/system/py/test_tutorial_recipe_native_states.py',
+    }
+    assert set(paths) == set(old) | slow | added | set(approved['nightly_additions']), (
+        'The shipped nightly cohorts and the named nightly supplements remain explicit'
     )
-    assert set(paths) == set(old) | approved, (
-        'accepted-main nightly deferrals and the project transaction supplement remain explicit'
-    )
-    assert len(paths) == len(set(paths)), 'nightly paths are unique'
+    assert len(paths) == len(set(paths)), 'Nightly paths are unique'
     collected = {n.split('::')[0] for n in nodes()}
-    assert set(paths) <= collected, (
-        'moving a cohort to nightly keeps every file collected in the runtime inventory'
+    assert set(paths) - slow <= collected, (
+        'Ordinary nightly Python tests retain their per-test inventory'
     )
-    if BASE['repo'] == 'edi':
-        weekly = groups['weekly-only']['paths']
-        assert weekly == ['tests/integration/py/test_cif_import_contract.py'], (
-            'The owner-approved weekly cohort retains exactly the CIF import matrix'
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    slow_step = next(
+        step
+        for step in workflow['jobs']['system']['steps']
+        if step.get('name') == 'Seeded series (slow cadence)'
+    )
+    manifest = tomllib.loads((ROOT / 'pixi.toml').read_text())
+    slow_task = manifest['tasks']['slow-seeded-series']
+    assert slow_task['cmd'] == ['bash', 'tools/ci/slow-seeded-series.sh', group], (
+        'The scheduled task selects the declared nightly-only test group'
+    )
+    assert set(groups[group]['slow_paths']) == slow and all(
+        (ROOT / path).is_file() for path in slow
+    ), 'The dedicated slow-series task retains every named Python file'
+    assert 'pixi run slow-seeded-series' in slow_step['run'], (
+        'The Linux system route continues to execute the slow-series task'
+    )
+    weekly = groups['weekly-only']['paths']
+    assert weekly == [
+        'tests/integration/py/test_cif_import_contract.py',
+        'tests/system/py/test_cif_public_entrances.py',
+    ], 'ADR-0145 retains both CIF matrices in the dedicated cohort'
+    assert set(weekly) <= collected and not set(weekly) & set(paths), (
+        'Both CIF files remain collected and separate from the nightly-only list'
+    )
+    for event, inputs, expected in (
+        ('pull_request', {}, False),
+        ('push', {}, False),
+        ('workflow_dispatch', {'inputs.scheduled': True}, False),
+        ('workflow_dispatch', {'inputs.macos_full': True}, False),
+        ('workflow_dispatch', {'inputs.release': True}, True),
+    ):
+        route = ci_route(
+            workflow['jobs'],
+            event,
+            'dev' if event == 'pull_request' else '',
+            ref='refs/heads/dev',
+            bindings=inputs,
         )
-        assert set(weekly) <= collected and not set(weekly) & set(paths), (
-            'The weekly matrix remains collected in the inventory and excluded from nightly'
+        assert active(workflow['jobs']['cif'], event, **route) == expected, (
+            'ADR-0145 schedules the Linux CIF parts on candidates only'
         )
-        workflow = document(ROOT / '.github/workflows/ci.yml')
-        trigger = workflow.get('on', workflow.get(True, {}))
-        assert trigger['schedule'] == [{'cron': '45 1 * * *'}, {'cron': '15 2 * * 0'}], (
-            'The daily clock is retained and the weekly clock runs at 02:15 UTC on Sunday'
-        )
-        for event in ('pull_request', 'push', 'schedule', 'workflow_dispatch'):
-            steps = [
-                (job, step, ctx)
-                for _, job, step, ctx in suite_steps(workflow, event, 'linux-64', 'edi')
-                if 'pixi run core-tests' in step.get('run', '')
-            ]
-            assert steps, 'Every event retains the core test entry point for cohort selection'
-            for job, step, ctx in steps:
-                for core_only in (False, True):
-                    env = run_settings(workflow, job, step, ctx | {'inputs.core_only': core_only})[
-                        1
-                    ]
-                    expected = event == 'schedule' and ctx['github.event.schedule'] == '15 2 * * 0'
-                    assert env.get('EDI_RUN_WEEKLY_ONLY') == ('true' if expected else 'false'), (
-                        'Only the Sunday schedule enables the CIF matrix; daily, PR, push '
-                        'and both manual modes leave it out'
-                    )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -690,6 +848,9 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
     tmp_path, event, platform
 ):
     workflow = document(ROOT / '.github/workflows/ci.yml')
+    if 'macos_only' in workflow['jobs']['changes']['outputs']:
+        check_full_system_route(tmp_path, workflow, event, platform)
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
         if BASE['repo'] == 'edi':
@@ -735,6 +896,100 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
         ), 'Shipped suite paths retain actual task calls, nightly selection and failure outcomes'
 
 
+def check_full_system_route(tmp_path, workflow, event, platform):
+    jobs = workflow['jobs']
+    macos = platform == 'osx-arm64'
+    if event == 'schedule':
+        scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
+        command = scheduler['jobs']['dispatch']['steps'][0]['run']
+        assert 'ci.yml --repo "$REPO" --ref dev -f scheduled=true' in command, (
+            'The nightly clock dispatches the full Linux suite on dev'
+        )
+        assert 'ci.yml --repo "$REPO" --ref dev -f macos_full=true' in command, (
+            'The weekly clock dispatches the full macOS suite on dev'
+        )
+        event = 'workflow_dispatch'
+        options = {'inputs.scheduled': not macos, 'inputs.macos_full': macos}
+    else:
+        options = {'inputs.release': event == 'workflow_dispatch'}
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev',
+        bindings=options,
+    )
+    if macos:
+        weekly = bool(options.get('inputs.macos_full'))
+        assert route['bindings']['needs.changes.outputs.macos_cadence'] == (
+            'push' if weekly else 'platform' if event == 'workflow_dispatch' else 'pr'
+        ), 'The weekly macOS dispatch selects the broad test plan and other routes stay scoped'
+        assert active(jobs['system-macos'], event, **route) == weekly, (
+            'The portable system suite runs on macOS in the weekly full run only'
+        )
+        if event == 'workflow_dispatch':
+            assert reaches_current_gate(jobs, event, 'test-macos', MACOS_APP_TESTS, route), (
+                'The weekly full run and candidate both execute their selected macOS app cases'
+            )
+        return
+    job = jobs['system']
+    expected = event == 'workflow_dispatch'
+    assert active(job, event, **route) == expected, (
+        'The Linux system cohort runs in the full dispatched routes'
+    )
+    if expected:
+        parts = job['strategy']['matrix']['part']
+        count, tier = 24, 'system'
+        assert parts == list(range(1, count + 1)), (
+            'The complete numbered system matrix runs each Linux part once'
+        )
+        assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
+            'Each system shard receives the correct partition count and test tier'
+        )
+        check_system_invocation(tmp_path, workflow, job, route['bindings'], count, tier)
+
+
+def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
+    step = next(s for s in job['steps'] if 'system-tests-part ' in s.get('run', ''))
+    ctx = {
+        **bindings,
+        'matrix.part': count,
+        'runner.os': 'macOS' if tier == 'all' else 'Linux',
+        'github.workspace': str(tmp_path),
+        'github.run_id': '42',
+        'needs.changes.outputs.crysta_sha': 'a' * 40,
+        'github.run_attempt': '1',
+        'needs.build-linux.outputs.app_attempt': '1',
+        'needs.build-macos.outputs.app_attempt': '1',
+    }
+    run = dict(workflow, env={})
+    format_job = dict(job, defaults={'run': {'shell': 'bash'}})
+    status, calls = invoke_step(tmp_path, run, format_job, step, ctx, failure='system-tests-part')
+    assert status == 23 and calls[0]['argv'] == [
+        'run',
+        'system-tests-part',
+        str(count),
+        str(count),
+        tier,
+    ], 'The system step preserves a failed test command and passes its last part unchanged'
+    assert calls[0]['nightly']['EDI_RUN_NIGHTLY_ONLY'] == 'true', (
+        'Full system jobs include the separately scheduled observer files'
+    )
+
+
+@pytest.fixture(scope='module')
+def accepted_cadence_errors(tmp_path_factory):
+    baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
+    return cadence_errors(
+        tmp_path_factory.mktemp('accepted'),
+        baseline,
+        baseline,
+        'schedule',
+        'linux-64',
+        BASE['repo'],
+    )
+
+
 @pytest.mark.parametrize(
     'damage',
     [
@@ -749,11 +1004,13 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
         'omit-cohort',
     ],
 )
-def test_shipped_cadence_gate_reaches_each_execution_escape(tmp_path, damage):
+def test_shipped_cadence_gate_reaches_each_execution_escape(
+    tmp_path, accepted_cadence_errors, damage
+):
     baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
-    assert not cadence_errors(
-        tmp_path, baseline, baseline, 'schedule', 'linux-64', BASE['repo']
-    ), 'cadence mutation controls begin at independently accepted executable main policy'
+    assert not accepted_cadence_errors, (
+        'cadence mutation controls begin at independently accepted executable main policy'
+    )
     bad = copy.deepcopy(baseline)
     _, job, step, _ = next(suite_steps(bad, 'schedule', 'linux-64', BASE['repo']))
     if damage == 'drop-step':
@@ -782,84 +1039,391 @@ def test_shipped_cadence_gate_reaches_each_execution_escape(tmp_path, damage):
 def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests():
     workflow = document(ROOT / '.github/workflows/ci.yml')
     trigger = workflow.get('on', workflow.get(True, {}))
-    assert trigger.get('schedule'), 'shipped nightly execution retains its clock trigger'
-    assert 'workflow_dispatch' in trigger, 'shipped full execution retains manual recovery'
-    assert trigger['pull_request']['types'] == ['ready_for_review'], (
-        'only the coalescing requester opens a new PR execution, not each pushed head'
+    scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
+    clock = scheduler.get('on', scheduler.get(True, {}))
+    assert clock['schedule'] == [{'cron': '0 5 * * *'}], (
+        'The daily dev dispatcher keeps the published UTC clock'
     )
-    groups = {}
-    for event in ('pull_request', 'push', 'schedule'):
-        ctx = next(contexts(workflow, event))[2]
-        groups[event] = rendered(workflow['concurrency']['group'], ctx)
-    assert len(set(groups.values())) == len(groups), (
-        'the accepted fast path separates PR, push and scheduled concurrency identities'
+    assert 'workflow_dispatch' in trigger, 'Tests retains the manual recovery entry'
+    assert 'schedule' not in trigger, 'Tests receives its nightly dispatch from one clock'
+    assert set(trigger['pull_request']['types']) == {
+        'opened',
+        'synchronize',
+        'reopened',
+        'ready_for_review',
+    }, 'The fast PR run starts for the current PR head lifecycle'
+    concurrency = workflow['concurrency']['group']
+    formatted = re.fullmatch(
+        r"\$\{\{\s*format\('([^']+)',\s*(.+?),\s*(.+?)\)\s*\}\}", concurrency, re.DOTALL
     )
+    assert formatted, 'The Tests workflow composes the event and source into a concurrency group'
+    events = [
+        ('pull_request', {'github.event.pull_request.number': 75}),
+        ('push', {}),
+        ('workflow_dispatch', {}),
+        ('workflow_dispatch', {'inputs.scheduled': True}),
+        ('workflow_dispatch', {'inputs.macos_full': True}),
+    ]
+    pattern, *parts = formatted.groups()
+    groups = [
+        pattern.format(
+            *(
+                expression_value(
+                    part,
+                    event,
+                    ref='refs/heads/dev',
+                    bindings={'github.event.pull_request.number': '', **inputs},
+                )
+                for part in parts
+            )
+        )
+        for event, inputs in events
+    ]
+    assert len(set(groups)) == len(events), (
+        'PR, push, manual, nightly and weekly runs retain distinct concurrency groups'
+    )
+
+
+ACCEPTED_LINUX = json.loads(
+    (ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text(encoding='utf-8')
+)['jobs']
+FULL_ROUTES = {
+    'schedule': [{'scheduled': True}],
+    'workflow_dispatch': [{}, {'release': True}],
+}
+
+
+def fast_steps():
+    """Pick the accepted steps that ADR-0147 keeps on the fast route."""
+    return {
+        job: {
+            title: dict(step)
+            for title, step in steps.items()
+            if job in FAST_JOBS or title in FAST_BUILD_STEPS
+        }
+        for job, steps in ACCEPTED_LINUX.items()
+        if job in FAST_JOBS | {'build-linux'}
+    }
+
+
+def linux_errors(workflow, event, accepted, route=None):
+    titles = {title for steps in accepted.values() for title in steps}
+    event = 'workflow_dispatch' if event == 'schedule' else event
+    now = linux_steps(workflow, event, titles=titles, **(route or {}))
+    return step_errors(accepted, steps_by_job(now), CHANGES)
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_keeps_frozen_groups_and_gate_commands(event):
+    # Before: hashes of a workflow from October 2026. After: the readable steps of release 26.20,
+    # with each later change named in linux_changes.py.
     workflow = document(ROOT / '.github/workflows/ci.yml')
-    reference = json.loads((ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text())
-    for release in (False, True) if event == 'workflow_dispatch' else (False,):
-        route = 'release' if release else event
-        accepted = reference['routes'][route]
-        actual = linux_gate_fingerprints(workflow, event, release=release)
-        relocated = {
-            key
-            for key in accepted
-            if key.split()[0]
-            in {
-                'app',
-                'cli-python',
-                'core',
-                'native',
-                'static-linux',
-                'static-linux-join',
-                'static-macos-join',
-            }
-        }
-        kept = accepted.keys() - relocated
-        assert kept <= actual.keys(), 'Each unaffected accepted Linux job remains required'
-        for name in kept:
-            missing = accepted[name].items() - actual[name].items()
-            assert not missing, (
-                f'Linux job {name} lost accepted commands or execution settings: '
-                f'{sorted(title for title, _ in missing)}'
-            )
-        required_titles = {title for name in relocated for title in accepted[name]}
-        native_build = 'Build the native code once (core-build, then edi_tests in the same tree)'
-        app_build = 'Build the app host, the test runner and the image comparator'
-        for retired, retained in {
-            'Build the native code': native_build,
-            "Configure the app's build tree": app_build,
-            "Restore this run's native build": native_build,
-        }.items():
-            required_titles.remove(retired)
-            required_titles.add(retained)
-        pinned = reference['platform_routes'][route]
-        assert required_titles <= pinned.keys(), (
-            'Every former platform operation has a named successor in the retained Linux cohort'
+    if event not in FULL_ROUTES:
+        accepted = fast_steps()
+        build = accepted['build-linux'][APP_BUILD]
+        build['env'] = {**build['env'], 'FAST': 'true'}
+        assert {title for steps in accepted.values() for title in steps} >= FAST_BUILD_STEPS, (
+            'Every named build step of the fast route is an accepted step'
         )
-        platform = {
-            title
-            for name, commands in actual.items()
-            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
-            for title in commands
-        }
-        assert required_titles <= platform, (
-            f'The Linux build and parallel checks retain every required operation on {route}: '
-            f'{sorted(required_titles - platform)}'
+        assert not linux_errors(workflow, event, accepted), (
+            'ADR-0147: a pull request and a push to dev keep the build and lint steps'
+        )
+        return
+    for route in FULL_ROUTES[event]:
+        assert not linux_errors(workflow, event, ACCEPTED_LINUX, route), (
+            'A full route keeps every accepted Linux step, apart from the named changes'
+        )
+    for file, job, title, command in OWN_STEPS:
+        steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
+        found = [step for step in steps if step.get('name') == title]
+        assert [step['run'] for step in found] == [command], (
+            f'The work that left an accepted step runs in one of its own: {title}'
+        )
+        assert not found[0].get('continue-on-error'), f'It stays required: {title}'
+
+
+@pytest.mark.parametrize(
+    'damage', ['command', 'condition', 'setting', 'missing', 'undone-change', 'no-part']
+)
+def test_the_linux_step_comparison_notices_each_unnamed_change(damage):
+    parts = copy.deepcopy(
+        linux_steps(
+            document(ROOT / '.github/workflows/ci.yml'),
+            'workflow_dispatch',
+            scheduled=True,
+            titles={title for found in ACCEPTED_LINUX.values() for title in found},
+        )
+    )
+    steps = copy.deepcopy(steps_by_job(parts))
+    assert not step_errors(ACCEPTED_LINUX, steps, CHANGES), 'The comparison starts without errors'
+    title = 'cppcheck (zero findings)'
+    step = steps['static-linux'][title]
+    if damage == 'command':
+        step['command'] = 'true'
+    elif damage == 'condition':
+        step['if'] = "hashFiles('absent') != ''"
+    elif damage == 'setting':
+        step['env']['PYTEST_ADDOPTS'] = '-k nothing'
+    elif damage == 'missing':
+        del steps['static-linux'][title]
+    elif damage == 'no-part':
+        title = 'Check the browser fit routes and science'
+        chosen = [found[title] for (job, _), found in parts.items() if job == 'test-webassembly']
+        for part in chosen:
+            part['command'] = part['command'].replace('case "true"', 'case "false"')
+        steps = steps_by_job(parts)
+    else:
+        title = 'Seeded series (slow cadence)'
+        steps['system'][title]['command'] = ACCEPTED_LINUX['system'][title]['command']
+    errors = step_errors(ACCEPTED_LINUX, steps, CHANGES)
+    assert errors, f'The comparison notices the damage: {damage}'
+    assert all(title in error for error in errors), 'It names the damaged step and no other'
+
+
+SLOW_ASSISTANT_UI = {
+    'fitSequenceGoesOnPastFcjFromZero': '510000',
+    'aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine': '420000',
+    'assistantSequenceAdoptsAnAutoBackground': '390000',
+}
+ASSISTANT_UI_SCRIPT = 'tools/ci/app-test-assistant-ui.sh'
+
+
+def assistant_ui_calls(tmp_path, source, functions, *, mode=None, failure=''):
+    wrapper = tmp_path / 'wrapper.sh'
+    wrapper.write_text(source)
+    runner = tmp_path / 'assistant-ui'
+    runner.write_text(
+        '#!/bin/bash\n'
+        'if [[ $1 == -functions ]]; then\n'
+        + ''.join(f"  printf '%s\\n' '{name}()'\n" for name in functions)
+        + '  exit 0\nfi\n'
+        '{ printf \'%s\\t%s\' "$QT_QPA_PLATFORM" "$QTEST_FUNCTION_TIMEOUT";'
+        ' printf \'\\t%s\' "$@"; printf \'\\n\'; } >> "$CALLS"\n'
+        'if [[ -n $FAILURE && " $* " == *" $FAILURE "* ]]; then exit 23; fi\n',
+        newline='\n',
+    )
+    runner.chmod(0o755)
+    calls = tmp_path / 'calls'
+    calls.unlink(missing_ok=True)
+    env = {**os.environ, 'CALLS': str(calls), 'FAILURE': failure}
+    for key in ('EDI_ASSISTANT_UI_CASES', 'QT_QPA_PLATFORM', 'QTEST_FUNCTION_TIMEOUT'):
+        env.pop(key, None)
+    if mode is not None:
+        env['EDI_ASSISTANT_UI_CASES'] = mode
+    run = subprocess.run(
+        [environment_bash(), wrapper.as_posix(), runner.as_posix()],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    observed = calls.read_text().splitlines() if calls.exists() else []
+    return run.returncode, [tuple(line.split('\t')) for line in observed]
+
+
+def nightly_assistant_ui_modes(wrapper):
+    permitted = re.search(r'^case "\$mode" in\n\s+([a-z0-9_|-]+)\) ;;', wrapper, re.MULTILINE)
+    assert permitted, 'The assistant UI wrapper must declare its permissible modes'
+    modes = set(permitted[1].split('|'))
+    assert {'all', 'ordinary', 'shown'} <= modes, 'The assistant UI wrapper must retain its modes'
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    titles = {
+        step['name']
+        for step in workflow['jobs']['test-linux']['steps']
+        if 'EDI_ASSISTANT_UI_CASES' in step.get('env', {})
+    }
+    scheduled = Counter(
+        (step['env'].get('EDI_ASSISTANT_UI_CASES'), step['command'])
+        for shard in linux_steps(workflow, 'schedule', titles=titles).values()
+        for step in shard.values()
+    )
+    script = (
+        f'pixi run -e app --skip-deps bash {ASSISTANT_UI_SCRIPT} '
+        'build/app/app/edi_assistant_ui_tests'
+    )
+    task = 'pixi run -e app --skip-deps app-test-assistant-ui'
+    groups = sorted(modes - {'all'})
+    assert scheduled == Counter(
+        (mode, task if mode == 'ordinary' else script) for mode in groups
+    ), 'The Linux schedule must run each complementary assistant UI group once'
+    return groups
+
+
+def assert_assistant_ui_companions(source):
+    main = source.split('int main(', 1)[1]
+    dispatch = re.findall(
+        r'^        if \(argc == 2 && QByteArray\(argv\[1\]\) == "--companion-suites"\) \{\n'
+        r'(.*?)^        \}',
+        main,
+        re.MULTILINE | re.DOTALL,
+    )
+    expected = (
+        'char* programOnly[]{argv[0], nullptr}; '
+        'return connection_services_tests(1, programOnly) '
+        '+ copilot_follow_up_tests(1, programOnly);'
+    )
+    assert [' '.join(body.split()) for body in dispatch] == [expected], (
+        'Both companion suites must run unfiltered and contribute their failure counts'
+    )
+    for function, suite in (
+        ('connection_services_tests', 'ConnectionServicesTests'),
+        ('copilot_follow_up_tests', 'CopilotFollowUpTests'),
+    ):
+        implementation = (ROOT / f'app/tests/{function}.cpp').read_text()
+        entry = re.search(
+            rf'^int {function}\(int argc, char\*\* argv\) \{{\n(.*?)^\}}',
+            implementation,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert entry and ' '.join(entry[1].split()) == (
+            f'{suite} tests; return QTest::qExec(&tests, argc, argv);'
+        ), f'The companion entry point must run its Qt suite and return its result: {function}'
+
+
+def assistant_ui_functions(source):
+    for name in SLOW_ASSISTANT_UI:
+        data = re.search(
+            rf'^    void {name}_data\(\) \{{\n(.*?)^    \}}', source, re.MULTILINE | re.DOTALL
+        )
+        assert data and [line.strip() for line in data[1].splitlines()] == [
+            'QTest::addColumn<bool>("shown");',
+            'QTest::newRow("Show actions off") << false;',
+            'QTest::newRow("Show actions on") << true;',
+        ], f'Each selected slow function must have just the two shown-action rows: {name}'
+    slots = source.split('class AssistantUiTests', 1)[1].split('private slots:', 1)[1]
+    return [
+        name
+        for name in re.findall(
+            r'^    void (\w+)\(\)\s*\{', slots.rsplit('\n};', 1)[0], re.MULTILINE
+        )
+        if not name.endswith('_data')
+        and name not in {'init', 'cleanup', 'initTestCase', 'cleanupTestCase'}
+    ]
+
+
+def assistant_ui_selections(calls):
+    return Counter(
+        (platform, timeout, selection)
+        for platform, timeout, *arguments in calls
+        for selection in arguments
+    )
+
+
+def check_nightly_assistant_ui(tmp_path):
+    wrapper = (ROOT / ASSISTANT_UI_SCRIPT).read_text()
+    source = (ROOT / 'app/tests/assistant_ui_tests.cpp').read_text()
+    assert_assistant_ui_companions(source)
+    without_copilot = source.replace(' + copilot_follow_up_tests(1, programOnly)', '', 1)
+    with pytest.raises(AssertionError, match='Both companion suites must run'):
+        assert_assistant_ui_companions(without_copilot)
+    functions = assistant_ui_functions(source)
+    expected = Counter(
+        ('offscreen', '', name) for name in functions if name not in SLOW_ASSISTANT_UI
+    )
+    expected['offscreen', '', '--companion-suites'] = 1
+    for name, timeout in SLOW_ASSISTANT_UI.items():
+        expected['offscreen', '', f'{name}:Show actions off'] = 1
+        expected['offscreen', timeout, f'{name}:Show actions on'] = 1
+
+    grouped = Counter()
+    for mode in [*nightly_assistant_ui_modes(wrapper), None]:
+        code, calls = assistant_ui_calls(tmp_path, wrapper, functions, mode=mode)
+        assert code == 0 and calls, f'Assistant UI mode {mode} must run its selected tests'
+        if mode is None:
+            assert assistant_ui_selections(calls) == expected, (
+                'The default mode must run every function and companion suite with its watchdog'
+            )
+        else:
+            grouped.update(assistant_ui_selections(calls))
+        for _, _, first, *_ in calls:
+            failed, attempted = assistant_ui_calls(
+                tmp_path, wrapper, functions, mode=mode, failure=first
+            )
+            assert failed != 0 and attempted == calls, (
+                f'A Qt failure must keep mode {mode} red and let later rows run: {first}'
+            )
+    assert grouped == expected, (
+        'The scheduled groups must run exactly the default selection with no duplicate case'
+    )
+
+    omitted = 'testPreferencesSpinBoxSteps'
+    damaged = wrapper.replace(
+        '*) ordinary+=("$name") ;;',
+        f'*) [[ $name == {omitted} ]] || ordinary+=("$name") ;;',
+        1,
+    )
+    code, calls = assistant_ui_calls(tmp_path, damaged, functions)
+    assert (
+        damaged != wrapper
+        and code == 0
+        and expected - assistant_ui_selections(calls) == {('offscreen', '', omitted): 1}
+    ), 'The default selection guard must detect exactly the planted missing function'
+
+
+def check_assistant_ui_run_each(tmp_path):
+    for native, providers in ((0, 0), (139, 0), (0, 23), (139, 23)):
+        run = subprocess.run(
+            [
+                environment_bash(),
+                str(ROOT / 'tools/ci/run-each.sh'),
+                f'echo native-ui; exit {native}',
+                f'echo provider-pytest; exit {providers}',
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert run.stdout.splitlines() == ['native-ui', 'provider-pytest'], (
+            'The native failure must leave the following provider pytest runnable'
+        )
+        assert (run.returncode != 0) == bool(native or providers), (
+            'Either native or provider failure must keep the assistant UI task red'
         )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
-def test_linux_task_closure_cannot_reduce_the_frozen_execution(event):
-    assert not linux_closure_errors(
-        SHIPPED, (ROOT / 'pixi.toml').read_text(), lambda path: (ROOT / path).read_text(), event
-    ), (
+def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
+    manifest = (ROOT / 'pixi.toml').read_text()
+
+    def read_source(path):
+        return (ROOT / path).read_text()
+
+    assert not linux_closure_errors(SHIPPED, manifest, read_source, event), (
         'accepted Linux task dependencies and previously protected source '
         'closures remain executable on every declared event'
     )
+    if event == 'schedule':
+        check_nightly_assistant_ui(tmp_path)
+        check_assistant_ui_run_each(tmp_path)
+        unrelated = re.sub(
+            r'^label-registry-check = .*$',
+            'label-registry-check = "true"',
+            manifest,
+            flags=re.MULTILINE,
+        )
+        missing_ui = manifest.replace(
+            ' tests/system/app/test_claude_account_journey.py --noconftest', ' --noconftest', 1
+        )
+        old_lifetime = manifest.replace(
+            ' tests/fixtures/app_start/check_garbage_collection.py --noconftest',
+            ' --noconftest',
+            1,
+        )
+        for task, damaged in (
+            ('label-registry-check', unrelated),
+            ('app-test-assistant-ui', missing_ui),
+            ('app-test-assistant-lifetime', old_lifetime),
+        ):
+            errors = linux_closure_errors(SHIPPED, damaged, read_source, event)
+            assert (
+                damaged != manifest
+                and errors
+                and all(error.endswith(':' + task) for error in errors)
+            ), f'The cadence guard must reject a removed test or unrelated task change: {task}'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
@@ -883,11 +1447,7 @@ def test_linux_non_suite_guard_refuses_each_same_named_execution_escape(event, d
         'non-suite controls begin at independently accepted required execution'
     )
     damaged = copy.deepcopy(baseline)
-    title = (
-        'cppcheck'
-        if BASE['repo'] == 'crysta'
-        else 'Static policy checks (weakref, tutorial exclusions, generated regions)'
-    )
+    title = 'cppcheck' if BASE['repo'] == 'crysta' else 'Release policy checks offline'
     job = next(
         job
         for job in damaged['jobs'].values()
@@ -921,12 +1481,13 @@ def test_linux_non_suite_guard_refuses_each_same_named_execution_escape(event, d
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
 @pytest.mark.parametrize('damage', ['task-no-op', 'task-dependency', 'source-no-op'])
 def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
-    manifest = SHIPPED['files']['pixi.toml']
+    manifest = (ROOT / 'pixi.toml').read_text()
     sources = dict(SHIPPED['execution_sources'])
     assert not linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
         'task/source controls begin at the accepted executable closure'
     )
-    task = 'cpp-cppcheck' if BASE['repo'] == 'crysta' else 'weakref-policy'
+    # The lint job calls the weakref check without a task now, so a selected task stands in.
+    task = 'cpp-cppcheck' if BASE['repo'] == 'crysta' else 'label-registry-check'
     if damage == 'task-no-op':
         manifest, count = re.subn(
             r'^' + task + r' = .*$', task + ' = "true"', manifest, count=1, flags=re.MULTILINE
@@ -940,15 +1501,10 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
         sources['tools/ci/cpp-test.sh'] = '#!/bin/bash\ntrue\n'
         for path, fragments in {
             'tools/ci/crysta-source.sh': (
-                'CRYSTA_REMOTE_OUT="$(git ',
-                'CRYSTA_REMOTE_ERR="$(cat ',
-                'rm -f "$err"',
-                'case "$CRYSTA_REMOTE_ERR" in',
-                '[ "$attempt" -lt 3 ]',
-                'lines="$CRYSTA_REMOTE_OUT"',
-                '[ "${BASH_REMATCH[2]}" = "$want"',
-                '[ "$count" -gt 1 ]',
-                'text="${text//${GITHUB_TOKEN}/***}"',
+                # Before: the fetch from crysta's repository. After: the pin alone (ADR-0083).
+                'crysta_sdk.py" pins',
+                'echo "$SHA"',
+                '>>"$GITHUB_OUTPUT"',
             ),
             'tools/ci/core-build.sh': (
                 'bash tools/ci/build-crysta.sh',
@@ -962,10 +1518,11 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
             ),
             'tools/ci/crysta-src.sh': (
                 '. "$ROOT/tools/ci/producer-lock.sh";',
-                'crysta_remote "fetch"',
-                '[ -d "$SRC/.git" ] || git init',
-                'git -C "$SRC" checkout',
-                'git -C "$SRC" clean',
+                'cat-file -e',
+                'crysta_source_export.py',
+                'crysta_source_receipt.py',
+                'crysta_source_tree.py',
+                'is_sdk_tree && return 0',
                 'printf \'%s\\n\' "$SHA"',
             ),
         }.items():
@@ -1038,7 +1595,13 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
             assert extension != baseline and retains_work(path, baseline, extension), (
                 'An added macOS alias is admitted in the original mapping layout too'
             )
-            retired = without_retired_app_aliases(path, candidate)
+            # Before: the script of 26.20. After: with the one input script-changes.diff names.
+            named = "    'tools/ci/compile_large.py',\n"
+            assert candidate.count(named) == path.endswith('.py'), (
+                'Only the native build lists the step for the large files as an input'
+            )
+            unchanged = candidate.replace(named, '')
+            retired = without_retired_app_aliases(path, unchanged)
             assert not any(alias in retired for alias in ('linux-64-app', 'osx-arm64-app')), (
                 'The retirement control must remove both historical custom-platform aliases'
             )
@@ -1046,7 +1609,7 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
                 'Removing only retired aliases must preserve canonical platform '
                 'and qualification operations'
             )
-            assert retains_work(path, baseline, candidate), (
+            assert retains_work(path, baseline, unchanged), (
                 'Canonical platforms preserve the frozen Linux mapping and qualification source'
             )
             assert not retains_work(path, baseline, 'true\n'), (
@@ -1090,7 +1653,11 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
 def test_acquisition_children_preserve_proven_ownership_and_release(child, failure, scenario):
     path = 'tools/ci/' + child
     source = (ROOT / path).read_text()
-    fault = 'python tools/ci/crysta_sdk.py fetch' if child == 'build-crysta.sh' else ' fetch '
+    fault = (
+        'python tools/ci/crysta_sdk.py fetch'
+        if child == 'build-crysta.sh'
+        else '/crysta_source_export.py'
+    )
     rc, trace, outputs = observe(path, source, scenario, fault if failure else '')
     inherited = scenario == 'inherited-valid'
     standalone = scenario in {'fresh', 'standalone-token'}
@@ -1147,14 +1714,21 @@ def test_linux_source_guard_refuses_current_producer_handoff_damage(damage):
     )
 
 
+MACOS_APP_TESTS = "The app group's Python tests (tests/integration/app)"
+
+
 MOVED_GATES = [
     ('system', 'linux-64', None),
     ('system-macos', 'osx-arm64', None),
     ('app-wasm', 'linux-64', 'Check the parallel engine in the browser'),
-    ('test-linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
+    ('test-linux', 'linux-64', TWO_THREADS),
     ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
     ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
+TWO_THREADS_JOB_DAMAGE = {
+    'macos-runner': {'runs-on': 'macos-15'},
+    'matrix': {'strategy': {'matrix': {'part': [1, 2]}}},
+}
 
 
 def moved_gate_required(workflow, event, target, *, release=False):
@@ -1187,7 +1761,7 @@ def moved_gate_required(workflow, event, target, *, release=False):
                 return False
             step = steps[0]
             command = {
-                'The two-thread witness (ThreadSanitizer)': 'pixi run --skip-deps tsan-worker',
+                TWO_THREADS: 'pixi run --skip-deps tsan-worker',
                 "The app group's Python tests (tests/integration/app)": (
                     'pixi run --skip-deps group-app'
                 ),
@@ -1217,6 +1791,9 @@ def moved_gate_required(workflow, event, target, *, release=False):
 )
 def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, target):
     workflow = document(ROOT / '.github/workflows/ci.yml')
+    if 'macos_only' in workflow['jobs']['changes']['outputs']:
+        check_moved_gate(workflow, event, target)
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         expected = (
             event == 'schedule'
@@ -1253,6 +1830,133 @@ def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, 
             )
 
 
+def reaches_current_gate(jobs, event, key, title, route):
+    job = jobs.get(key)
+    if not job or job.get('continue-on-error') or set(job['needs']) - jobs.keys():
+        return False
+    if key == 'two-threads-linux' and (
+        'matrix' in job.get('strategy', {})
+        or self_hosted_runners(job) != [['github-hosted', 'Linux', 'X64']]
+    ):
+        return False
+    producer = {
+        'system': 'build-linux',
+        'system-macos': 'build-macos',
+        'test-linux': 'build-linux',
+        'two-threads-linux': 'crysta-sdk',
+        'test-macos': 'build-macos',
+        'test-webassembly': 'build-webassembly',
+    }[key]
+    built = active(jobs[producer], event, **route)
+    if not built or not active(job, event, **route):
+        return False
+    if not title:
+        return True
+    program = {
+        'test-linux': 'group-app',
+        'two-threads-linux': 'pixi run --skip-deps tsan-worker',
+        'test-macos': 'group-app',
+        'test-webassembly': 'wasm-parallel-check --ci-timing-only',
+    }[key]
+    if key == 'two-threads-linux':
+        workers = Counter(
+            job_key
+            for job_key, candidate in jobs.items()
+            for step in candidate.get('steps', [])
+            if step.get('run', '').strip() == program
+        )
+        # The two shared matrix declarations are checked to be inactive by the build contract.
+        if workers != {'test-linux': 1, 'test-macos': 1, key: 1}:
+            return False
+    steps = [step for step in job['steps'] if step.get('name') == title]
+    bindings = {
+        **route['bindings'],
+        'env.APP_PLATFORM': 'Linux',
+        'runner.os': 'macOS' if key == 'test-macos' else 'Linux',
+    }
+    outputs = {
+        ('shard', 'app_tiers'): 'true',
+        ('site', 'outcome'): 'success',
+        ('build', 'outcome'): 'success',
+        ('onboarding', 'outcome'): 'success',
+    }
+    return (
+        len(steps) == 1
+        and not steps[0].get('continue-on-error')
+        and (
+            steps[0].get('run', '').strip() == program
+            if key == 'two-threads-linux'
+            else program in steps[0].get('run', '')
+        )
+        and active(steps[0], event, outputs=outputs, bindings=bindings)
+    )
+
+
+def check_moved_gate(workflow, event, target):
+    jobs = workflow['jobs']
+    key, platform, title = target
+    key = 'test-webassembly' if key == 'app-wasm' else key
+    if key == 'test-linux' and title == TWO_THREADS:
+        key = 'two-threads-linux'
+    scheduled = event == 'schedule'
+    fast = event in {'pull_request', 'push'}
+    event = 'workflow_dispatch' if scheduled else event
+    options = {'inputs.scheduled': scheduled, 'inputs.release': not (scheduled or fast)}
+    macos_system = key == 'system-macos'
+    if macos_system:
+        options = {'inputs.macos_full': scheduled, 'inputs.release': not (scheduled or fast)}
+        portable = ci_route(
+            jobs,
+            event,
+            'dev' if event == 'pull_request' else '',
+            ref='refs/heads/dev',
+            bindings=options,
+        )
+        assert active(jobs[key], event, **portable) == scheduled, (
+            'Portable system parts use the Linux system matrix except in the weekly macOS run'
+        )
+        if fast:
+            return
+        key, title = 'test-macos', MACOS_APP_TESTS
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev',
+        bindings=options,
+    )
+    expected = not fast
+    assert reaches_current_gate(jobs, event, key, title, route) == expected, (
+        f'{key} must follow the fast, nightly, candidate and macOS full routes'
+    )
+    if expected:
+        for damage in (
+            'missing',
+            'skipped',
+            'advisory',
+            'wrong-command',
+            *(TWO_THREADS_JOB_DAMAGE if key == 'two-threads-linux' else ()),
+        ):
+            damaged = copy.deepcopy(jobs)
+            job = damaged[key]
+            node = next(s for s in job['steps'] if s.get('name') == title) if title else job
+            if damage == 'missing':
+                job['steps'].remove(node) if title else damaged.pop(key)
+            elif damage == 'skipped':
+                node['if'] = 'false'
+            elif damage == 'advisory':
+                node['continue-on-error'] = True
+            elif damage in TWO_THREADS_JOB_DAMAGE:
+                job.update(TWO_THREADS_JOB_DAMAGE[damage])
+            elif title:
+                node['run'] = 'true'
+            else:
+                job['needs'] = ['absent-required-predecessor']
+            assert not reaches_current_gate(damaged, event, key, title, route), (
+                f'{platform}: a {damage} gate cannot satisfy the full route'
+            )
+
+
 def without_retired_app_aliases(path, source):
     """An exact byte-only retirement control, independent of source normalization."""
     if path.endswith('.sh'):
@@ -1272,18 +1976,23 @@ def without_retired_app_aliases(path, source):
                 '',
             )
         )
-    return source.replace("'linux-64-app': 'linux-64', ", '').replace(
-        "    table |= {'osx-arm64-app': 'osx-arm64'}\n", ''
+    return (
+        source
+        .replace("'linux-64-app': 'linux-64', ", '')
+        .replace("    table |= {'osx-arm64-app': 'osx-arm64'}\n", '')
+        .replace("'osx-arm64-app': 'osx-arm64', ", '')
     )
 
 
 def test_workspace_platforms_use_unnamed_subdir_version_floors():
     manifest = tomllib.loads((ROOT / 'pixi.toml').read_text())
     platforms = manifest['workspace']['platforms']
-    assert len(platforms) == 2, (
-        'The workspace must declare exactly one Linux and one macOS subdir, without named variants'
+    assert platforms.count('win-64') == 1, 'The workspace declares one unaliased Windows subdir'
+    unix = [platform for platform in platforms if platform != 'win-64']
+    assert len(unix) == 2 and all(isinstance(platform, dict) for platform in unix), (
+        'The workspace declares one Linux and one macOS subdir with version floors'
     )
-    assert sorted(platforms, key=itemgetter('platform')) == [
+    assert sorted(unix, key=itemgetter('platform')) == [
         {'platform': 'linux-64', 'glibc': '2.34'},
         {'platform': 'osx-arm64', 'macos': '14.0'},
     ], 'Every environment must inherit the owner-declared unnamed subdir floors'
@@ -1298,11 +2007,10 @@ def test_workspace_platforms_use_unnamed_subdir_version_floors():
 @pytest.mark.parametrize('path', ['tools/ci/build-crysta.sh', 'tools/ci/edi_native.py'])
 @pytest.mark.parametrize('damage', ['linux-map', 'mac-map', 'qualification', 'refusal'])
 def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path, damage):
-    baseline = SHIPPED['execution_sources'][path]
     current = (ROOT / path).read_text()
     retired = without_retired_app_aliases(path, current)
-    assert retains_work(path, baseline, retired), (
-        'The owner-authorized alias retirement must retain the original executable closure'
+    assert retired != current and retains_work(path, current, retired), (
+        'Retiring only Linux and macOS app aliases preserves the current executable closure'
     )
     if path.endswith('.sh'):
         operations = {
@@ -1322,35 +2030,51 @@ def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path,
     assert old in retired, (
         'The alias-retirement control must reach its canonical protected operation'
     )
-    assert not retains_work(path, baseline, retired.replace(old, new)), (
+    assert not retains_work(path, current, retired.replace(old, new, 1)), (
         'Retiring app aliases must not admit changed canonical maps, '
         'missing qualification or lost refusal'
     )
 
 
 def test_catalogue_task_additions_cannot_replace_or_reorder_existing_work():
-    old = 'python tools/dev/example_metadata.py --check && python tools/checks/cli_projects.py'
-    new = (
-        'python tools/checks/example_catalogue.py --check && '
-        'python tools/dev/example_metadata.py --check && '
-        'python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py'
+    # Before: the additions to a task of October 2026. After: those to the task of release 26.20.
+    expected = task_commands(SHIPPED['files']['pixi.toml'], 'default')['cli-projects']
+    actual = task_commands((ROOT / 'pixi.toml').read_text(encoding='utf-8'), 'default')[
+        'cli-projects'
+    ]
+    assert expected != actual and named_task_change(actual, expected), (
+        'The task has its named additions and keeps every original check'
     )
-    expected = [('core-build', 'build-core', {}), ('cli-projects', old, {})]
-    actual = [('core-build', 'build-core', {}), ('cli-projects', new, {})]
-    assert catalogue_task_extension(actual, expected), (
-        'The catalogue task adds its two checks while retaining every original dependency'
-    )
+    *before, (name, command, settings) = actual
     damaged = [
-        actual[1:],
-        actual[::-1],
-        actual + [('extra', 'true', {})],
-        [actual[0], ('cli-projects', new.replace('cli_projects.py', 'true'), {})],
-        [actual[0], ('cli-projects', new.replace('fit_quality.py --check && ', ''), {})],
-        [actual[0], ('cli-projects', new + ' || true', {})],
-        [('core-build', 'true', {}), actual[1]],
-        [actual[0], ('cli-projects', new, {'SKIP': '1'})],
+        [*actual, ('extra', 'true', {})],
+        [('extra', 'true', {}), *actual],
+        [*before, (name, command.replace('tools/checks/cli_projects.py', 'true'), settings)],
+        [
+            *before,
+            (name, command.replace('python tools/checks/collection_names.py && ', ''), settings),
+        ],
+        [*before, (name, command.replace('fit_quality.py --check && ', ''), settings)],
+        [*before, (name, command.replace('python-reference.py --check && ', ''), settings)],
+        [*before, (name, command + ' || true', settings)],
+        [*before, (name, command, {'SKIP': '1'})],
+        before,
     ]
     for candidate in damaged:
-        assert not catalogue_task_extension(candidate, expected), (
-            'The catalogue extension cannot hide removed, reordered, swallowed or replaced work'
+        assert not named_task_change(candidate, expected), (
+            'An addition cannot hide removed, reordered, swallowed or replaced work'
         )
+
+
+def test_a_named_script_change_admits_no_other_line():
+    for path in ('tools/ci/cpp-test.sh', 'tools/ci/crysta_sdk.py', 'tools/ci/edi_native.py'):
+        accepted = SHIPPED['execution_sources'][path]
+        actual = (ROOT / path).read_text(encoding='utf-8')
+        assert named_script_change(path, accepted, actual), (
+            f'The script differs from release 26.20 as script-changes.diff shows: {path}'
+        )
+        last = actual.rstrip('\n').rsplit('\n', 1)[0]
+        for damaged in ('', last, actual + 'true\n', accepted):
+            assert not named_script_change(path, accepted, damaged), (
+                f'Any other change to the script is noticed: {path}'
+            )

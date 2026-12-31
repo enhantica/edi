@@ -38,6 +38,25 @@ Column {
     DataTable {
         id: table
         objectName: "atomSiteAdps.list"
+        // In a narrow sidebar its seven number columns narrow as far as a small number stays whole, then it scrolls
+        // sideways, the row number and the site kept in view (edi ADR-0103, as Measured data).
+        scrollsInSidebar: true
+        narrowsFirst: true
+        // As the cells below show them: a beta row leaves its Iso cell empty.
+        columnNumbers: {
+            const shown = role => row => NumberText.shown(group.adps.item(row, role), 5);
+            const iso = shown("adpIso");
+            return {
+                3: row => group.adps.text(row, "adpType") === "beta" ? "" : iso(row),
+                4: shown("ani11"),
+                5: shown("ani22"),
+                6: shown("ani33"),
+                7: shown("ani12"),
+                8: shown("ani13"),
+                9: shown("ani23")
+            };
+        }
+        pinnedColumns: 2
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.adps
 
@@ -140,6 +159,9 @@ Column {
                 SearchableComboBox {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteAdp.type.${row.index}`
+                    indexed: true
+                    // The file's word for the β tensor is beta; the list draws the sign.
+                    nameOf: type => type === "beta" ? Session.optionLabel("atom_site.adp_type", type) : type
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.adps ? group.adps.types : []
@@ -155,15 +177,14 @@ Column {
             DisplacementCell {
                 objectName: `atomSiteAdp.iso.${row.index}`
                 item: row.adpType === "beta" ? null : row.adpIso
-                readOnly: row.anisotropic
-                enabled: !row.anisotropic && refinable
+                active: !row.anisotropic
                 ToolTip.text: item ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits) : ""
                 // Help, hidden while the cell shows why its value is red.
                 helpToolTip: true
             }
             DisplacementCell {
                 objectName: `atomSiteAdp.ani11.${row.index}`
-                enabled: row.anisotropic && !!row.ani11 && refinable
+                active: row.anisotropic && !!row.ani11
                 item: row.ani11 ? row.ani11 : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
@@ -171,7 +192,7 @@ Column {
             }
             DisplacementCell {
                 objectName: `atomSiteAdp.ani22.${row.index}`
-                enabled: row.anisotropic && !!row.ani22 && refinable
+                active: row.anisotropic && !!row.ani22
                 item: row.ani22 ? row.ani22 : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
@@ -179,7 +200,7 @@ Column {
             }
             DisplacementCell {
                 objectName: `atomSiteAdp.ani33.${row.index}`
-                enabled: row.anisotropic && !!row.ani33 && refinable
+                active: row.anisotropic && !!row.ani33
                 item: row.ani33 ? row.ani33 : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
@@ -187,7 +208,7 @@ Column {
             }
             DisplacementCell {
                 objectName: `atomSiteAdp.ani12.${row.index}`
-                enabled: row.anisotropic && !!row.ani12 && refinable
+                active: row.anisotropic && !!row.ani12
                 item: row.ani12 ? row.ani12 : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
@@ -195,7 +216,7 @@ Column {
             }
             DisplacementCell {
                 objectName: `atomSiteAdp.ani13.${row.index}`
-                enabled: row.anisotropic && !!row.ani13 && refinable
+                active: row.anisotropic && !!row.ani13
                 item: row.ani13 ? row.ani13 : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
@@ -203,7 +224,7 @@ Column {
             }
             DisplacementCell {
                 objectName: `atomSiteAdp.ani23.${row.index}`
-                enabled: row.anisotropic && !!row.ani23 && refinable
+                active: row.anisotropic && !!row.ani23
                 item: row.ani23 ? row.ani23 : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""

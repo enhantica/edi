@@ -162,10 +162,13 @@ def test_converged_nan_moment_su_loads_continues_and_stays_undefined(tmp_path, s
     )
     assert_reported_legacy(actual[0], initial[0])
     factors = [*COSIO_AGREEMENT_COLUMNS, 'fit_result.r_mag.cosio']
-    assert list(actual[0]) == [*FIELDS, *CONDITION_COLUMNS, *DERIVED_FIELDS, *factors], (
-        'ADR-0132 places agreement factors after conditions and derived values, with magnetic R '
-        'following Bragg R for the declared magnetic phase'
-    )
+    assert list(actual[0]) == [
+        *FIELDS,
+        *CONDITION_COLUMNS,
+        *DERIVED_FIELDS,
+        *factors,
+        f'start.{MOMENT}',
+    ], 'The moment seed follows the final magnetic agreement factor, after the derived values'
     assert Path(actual[1]['file_path']).name == SECOND, (
         'The scan continues to the next declared data file'
     )

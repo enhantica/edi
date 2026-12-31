@@ -83,6 +83,8 @@ def copy_tsan_scripts(root):
     scripts.mkdir(parents=True)
     tool_source = Path(os.environ.get('EDI_TSAN_WORKER_SOURCE_REPO', ROOT)).resolve() / 'tools/ci'
     for name in (
+        'crysta-compile.sh',
+        'wasm-env.sh',
         'build-crysta.sh',
         'producer-lock.sh',
         'crysta-src.sh',
@@ -116,9 +118,9 @@ def _tsan_source_fixture(tmp_path):
     (scripts / 'crysta_sdk.py').write_text(
         'import json,os,sys\nwith open(os.environ["TSAN_SELECTION_TRAC'
         'E"],"a") as f: print(json.dumps({"entry":"sdk","argv":sys.ar'
-        'gv[1:]}),file=f)\nprint("crysta: source-selection-only mock S'
-        'DK entry; NOT artifact qualification")\nprint(os.environ["TSA'
-        'N_SELECTION_SDK"])\n'
+        'gv[1:]}),file=f)\n'
+        'if sys.argv[1] == "pins": print(os.environ["TSAN_PIN"])\n'
+        'else: print("Pinned sanitizer archive", os.environ["TSAN_SELECTION_SDK"], sep="\\n")\n'
     )
     (mockbin / 'python').write_text(
         '#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' "$@"\n', newline='\n'
@@ -200,23 +202,12 @@ def _tsan_source_fixture(tmp_path):
 @pytest.mark.parametrize('route', ['candidate', 'pinned'])
 def test_tsan_worker_selects_exact_original_source_before_instrumented_configure(tmp_path, route):
     fixture = _tsan_source_fixture(tmp_path)
-    checkout, pin = (
-        (fixture.candidate, fixture.candidate_sha)
-        if route == 'candidate'
-        else (fixture.pinned, fixture.pinned_sha)
-    )
-    expected_bytes = subprocess.check_output(
-        ['git', '-C', str(checkout), 'show', f'{pin}:CMakeLists.txt'], env=fixture.env
-    )
     if route == 'candidate':
         fixture.env.update(
             CRYSTA_SDK_DIR=str(fixture.sdk), CRYSTA_CONSUMER_SRC=str(fixture.candidate)
         )
-        fixture.commit(fixture.candidate, 'advance the working checkout')
-        (fixture.candidate / 'CMakeLists.txt').write_text('# dirty checkout bytes\n')
-        (fixture.candidate / 'untracked.txt').write_text('never export this file\n')
     else:
-        write_sdk_source(fixture.sdk, fixture.pinned, fixture.pinned_sha, fixture.env)
+        fixture.env['TSAN_PIN'] = fixture.pinned_sha
     result = subprocess.run(
         [environment_bash(), 'tools/ci/tsan-worker.sh'],
         cwd=fixture.root,
@@ -226,46 +217,31 @@ def test_tsan_worker_selects_exact_original_source_before_instrumented_configure
         timeout=15,
         check=False,
     )
+    assert result.returncode != 0, 'Both refusal controls stop before a native build'
+    if route == 'candidate':
+        assert 'unset CRYSTA_SDK_DIR' in result.stderr and not fixture.trace.exists(), (
+            'An ambient SDK and source cannot override the pinned sanitizer archive'
+        )
+        return
     events = [json.loads(line) for line in fixture.trace.read_text().splitlines()]
-    configured = [row for row in events if row['entry'] == 'cmake']
-    assert any(row['entry'] == 'sdk' for row in events), (
-        'The unchanged FIRST SDK source-validation bridge must execute before configure'
+    assert [row['entry'] for row in events] == ['sdk', 'sdk', 'cmake'], (
+        'The worker reads the pin and fetches its instrumented archive before configuring edi'
     )
-    evidence = {
-        'route': route,
-        'subject': str(fixture.subject),
-        'subject_sha256': hashlib.sha256(fixture.subject.read_bytes()).hexdigest(),
-        'returncode': result.returncode,
-        'events': events,
-        'stderr': result.stderr,
-        'stdout': result.stdout,
-    }
-    assert result.returncode != 0 and len(configured) == 1, (
-        'The source-only gate must reach exactly one intercepted configure'
-        ' and stop before any native build: '
-    ) + json.dumps(evidence)
-    arguments = configured[0]['argv']
-    expected = fixture.root / ('build/tsan/source' if route == 'candidate' else 'build/crysta-src')
-    assert arguments[:2] == ['-S', str(expected.resolve())], (
-        'The instrumented configure must receive the actual qualified cons'
-        'umer source, or unchanged pinned source: '
-    ) + json.dumps(evidence)
-    assert (expected / 'CMakeLists.txt').read_bytes() == expected_bytes and (
-        not (expected / 'untracked.txt').exists()
-    ), 'Sanitizer source comes from the SDK commit after the checkout moves or gets dirty'
-    assert any(
-        value.startswith('-DCMAKE_CXX_FLAGS=') and '-fsanitize=thread' in value
-        for value in arguments
-    ), (
-        'The reached boundary must be the original instrumented native con'
-        'figure, not another command: '
-    ) + json.dumps(evidence)
-    log = fixture.root / 'build/tsan.configure.log'
-    assert (
-        'SOURCE_SELECTION_CONFIGURE_STOP' in log.read_text()
-        and 'configure failed (exit 86)' in result.stderr
-        and 'SOURCE_SELECTION_CONFIGURE_STOP' not in result.stdout + result.stderr
-    ), 'The reached mock configure failure is retained locally and filtered from public output'
+    assert events[0]['argv'] == ['pins', 'pixi.toml'], 'The worker reads the committed product pin'
+    assert events[1]['argv'] == [
+        'fetch',
+        '--platform',
+        'linux-64-tsan',
+        '--key',
+        'RelWithDebInfo -fsanitize=thread -fno-omit-frame-pointer -g1',
+    ], 'The fetched archive uses the pinned sanitizer recipe'
+    arguments = events[2]['argv']
+    assert arguments[:2] == ['-S', 'tools/ci/tsan'], (
+        'The worker configures only the edi witness against the archive'
+    )
+    assert f'-DCMAKE_PREFIX_PATH={fixture.sdk}' in arguments and any(
+        item.startswith('-DCMAKE_CXX_FLAGS=') and '-fsanitize=thread' in item for item in arguments
+    ), 'The worker consumes the fetched archive and instruments the witness'
 
 
 @pytest.mark.skipif(

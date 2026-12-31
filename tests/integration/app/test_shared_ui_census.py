@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[3]
 QML = ROOT / 'app/qml'
 DEFERRED = json.loads((ROOT / 'tests/fixtures/shared_ui/deferred.json').read_text())
 SHARED_TOOLTIP = 'app/qml/Base/Gui/Elements/ToolTip.qml'
+SLIDER = 'app/qml/Base/Gui/Elements/Slider.qml'
+CHART_READINGS = {'app/qml/Components/CorrelationChart.qml', 'app/qml/Components/KVectorPopup.qml'}
 PINNED_GUIDE = 'base/Gui/Components/GuideWindow.qml'
 
 
@@ -187,26 +189,40 @@ def test_census_rejects_visibility_bypasses():
     assert tooltip_violations(valid.replace('ToolTip.delay: Policy.Vars.toolTipDelay;', '')), (
         'Attached tooltips must use the shared delay as well as the level decision'
     )
-    mixed = prefix + (
-        'T.ToolTip { visible: requested && (data || Policy.Vars.toolTipAllowed(false, false)); '
-        'delay: data ? 0 : Policy.Vars.toolTipDelay }'
-    )
-    assert not tooltip_violations(mixed, path=SHARED_TOOLTIP), (
-        'ADR-0076 only the shared renderer gates help while rendering requested data immediately'
-    )
-    for changed in (
-        mixed.replace('data ||', 'true ||'),
-        mixed.replace('false, false))', 'false, false) || true)'),
-        mixed.replace('data ? 0', 'data ? 1000'),
-        mixed.replace(
-            'data ? 0 : Policy.Vars.toolTipDelay', 'data ? Policy.Vars.toolTipDelay : 0'
-        ),
+    for path, kind, exception in (
+        (SHARED_TOOLTIP, 'T.ToolTip', 'reading'),
+        (SLIDER, 'EaElements.ToolTip', 'dragged'),
     ):
-        assert tooltip_violations(changed, path=SHARED_TOOLTIP), (
-            'The data route cannot bypass the level for help or give help a frozen delay'
+        mixed = prefix + (
+            f'{kind} {{ visible: requested && ({exception} || '
+            'Policy.Vars.toolTipAllowed(false, false)); '
+            f'delay: {exception} ? 0 : Policy.Vars.toolTipDelay }}'
         )
-    assert tooltip_violations(mixed, path='app/qml/Caller.qml'), (
-        'A caller cannot install its own data and help policy'
+        assert not tooltip_violations(mixed, path=path), (
+            'ADR-0076: chart readings and values being dragged keep their immediate display'
+        )
+        for changed in (
+            mixed.replace(f'{exception} ||', 'true ||'),
+            mixed.replace('false, false))', 'false, false) || true)'),
+            mixed.replace(f'{exception} ? 0', f'{exception} ? 1000'),
+            mixed.replace(
+                f'{exception} ? 0 : Policy.Vars.toolTipDelay',
+                f'{exception} ? Policy.Vars.toolTipDelay : 0',
+            ),
+            mixed.replace(exception, 'data'),
+        ):
+            assert tooltip_violations(changed, path=path), (
+                'ADR-0076: hover text must pass the level decision and use the selected delay'
+            )
+        assert tooltip_violations(mixed, path='app/qml/Caller.qml'), (
+            'Only the named renderer or slider may supply its display exception'
+        )
+    reading = prefix + 'ToolTip { reading: true; requested: hovered }'
+    assert all(not tooltip_violations(reading, path=path) for path in CHART_READINGS), (
+        'The correlation and reflection charts may request the immediate reading'
+    )
+    assert tooltip_violations(reading, path='app/qml/Components/SideBarGroup.qml'), (
+        'An icon title must follow the level and delay like other hover text'
     )
     guide = prefix + 'ToolTip { delay: 0; requested: pageOpen }'
     assert not tooltip_violations(guide, path=PINNED_GUIDE), (
@@ -227,11 +243,21 @@ def tooltip_violations(source, *, path=None):
         visible = 'visible' if explicit else 'ToolTip.visible'
         delay_name = 'delay' if explicit else 'ToolTip.delay'
         props = dict(properties(body))
-        shared_renderer = path == SHARED_TOOLTIP and kind == 'T.ToolTip'
+        exception = {
+            (SHARED_TOOLTIP, 'T.ToolTip'): 'reading',
+            (SLIDER, 'EaElements.ToolTip'): 'dragged',
+        }.get((path, kind))
+        if (
+            explicit
+            and 'reading' in props
+            and exception != 'reading'
+            and path not in CHART_READINGS
+        ):
+            failures.append('only chart readings may request immediate display')
         allowed_delays = [[alias + '.Vars.toolTipDelay'] for alias in aliases]
-        if shared_renderer:
+        if exception:
             allowed_delays.extend(
-                ['data', '?', '0', ':', alias + '.Vars.toolTipDelay'] for alias in aliases
+                [exception, '?', '0', ':', alias + '.Vars.toolTipDelay'] for alias in aliases
             )
         if path == PINNED_GUIDE and explicit and 'requested' in props and visible not in props:
             allowed_delays.append(['0'])
@@ -240,10 +266,10 @@ def tooltip_violations(source, *, path=None):
         if visible not in props:
             continue
         request = binding(body, visible)
-        if shared_renderer and request[-1:] == [')']:
-            data_branch = ['(', 'data', '|', '|']
+        if exception and request[-1:] == [')']:
+            exception_branch = ['(', exception, '|', '|']
             for index in range(len(request) - 3):
-                if request[index : index + 4] == data_branch:
+                if request[index : index + 4] == exception_branch:
                     request = [*request[:index], *request[index + 4 : -1]]
                     break
         if not any(requires_decision(request, name) for name in decisions):
@@ -289,6 +315,21 @@ def test_tooltip_uses_share_one_level_decision():
     )
 
 
+def inline_components(source):
+    """A file's own `component Name: Base {}` types; each use is a control, not the declaration."""
+    words = tokens(source)
+    declared = {}
+    for index in range(len(words) - 4):
+        if words[index] == 'component' and words[index + 2] == ':' and words[index + 4] == '{':
+            declared[words[index + 1]] = words[index + 3]
+            words[index + 3] = 'InlineDeclaration' + words[index + 1]
+    source = ' '.join(words)
+    bodies = dict(qml_objects(source))
+    return source, {
+        name: (base, bodies['InlineDeclaration' + name]) for name, base in declared.items()
+    }
+
+
 def test_every_popup_button_has_an_icon():
     all_sources = sources()
     roots = {}
@@ -297,41 +338,47 @@ def test_every_popup_button_has_an_icon():
         if objects:
             roots[Path(path).stem] = objects[-1]
 
-    def inherits(kind, targets, seen=()):
+    def inherits(kind, targets, known, seen=()):
         short = kind.rsplit('.', 1)[-1]
         if short in targets:
             return True
-        if short in roots and short not in seen:
-            return inherits(roots[short][0], targets, (*seen, short))
+        if short in known and short not in seen:
+            return inherits(known[short][0], targets, known, (*seen, short))
         return False
 
-    def icon(kind, body, seen=()):
+    def icon(kind, body, known, seen=()):
         props = dict(properties(body))
         if any(
             key in props and props[key] not in {'""', "''"}
             for key in ('fontIcon', 'icon.source', 'icon.name')
         ):
             return True
+        # A menu row of tags draws its icon in the chip.
+        chips = [chip for name, chip in qml_objects(' '.join(body)) if name == 'TagChip']
+        if any('icon' in dict(properties(chip)) for chip in chips):
+            return True
         short = kind.rsplit('.', 1)[-1]
-        return short in roots and short not in seen and icon(*roots[short], (*seen, short))
+        return short in known and short not in seen and icon(*known[short], known, (*seen, short))
 
     failures = []
     count = 0
     for path, source in all_sources.items():
         if deferred(path):
             continue
-        for kind, body in qml_objects(source):
-            if not inherits(kind, {'Popup', 'Dialog', 'Menu', 'AppDialog'}):
+        rewritten, inline = inline_components(source)
+        known = roots | inline
+        for kind, body in qml_objects(rewritten):
+            if not inherits(kind, {'Popup', 'Dialog', 'Menu', 'AppDialog'}, known):
                 continue
             # Reparse the complete popup body so nested layout containers cannot
             # hide a button. Strings and comments remain lexical tokens.
             for button, contents in qml_objects(' '.join(body)):
-                if inherits(button, {'DialogButtonBox'}):
+                if inherits(button, {'DialogButtonBox'}, known):
                     continue
-                if not inherits(button, {'Button', 'ToolButton', 'MenuItem'}):
+                if not inherits(button, {'Button', 'ToolButton', 'MenuItem'}, known):
                     continue
                 count += 1
-                if not icon(button, contents):
+                if not icon(button, contents, known):
                     label = dict(properties(contents)).get(
                         'objectName', dict(properties(contents)).get('text', button)
                     )
@@ -343,6 +390,18 @@ def test_every_popup_button_has_an_icon():
         + '; violations: '
         + '; '.join(sorted(set(failures)))
     )
+
+
+def test_popup_census_reads_each_use_of_an_inline_component(monkeypatch):
+    menu = 'Menu { component Line: MenuItem { property int index } Line { %s text: "One" } }'
+    base = {'base/MenuItem.qml': 'import QtQuick.Templates as T; T.MenuItem {}'}
+    monkeypatch.setattr(
+        __name__ + '.sources', lambda: base | {'app/Lines.qml': menu % 'fontIcon: "plus";'}
+    )
+    test_every_popup_button_has_an_icon()
+    monkeypatch.setattr(__name__ + '.sources', lambda: base | {'app/Lines.qml': menu % ''})
+    with pytest.raises(AssertionError, match='Every popup button has an icon'):
+        test_every_popup_button_has_an_icon()
 
 
 def test_tooltip_choices_flush_browser_storage():

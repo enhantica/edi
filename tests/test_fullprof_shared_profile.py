@@ -121,3 +121,70 @@ def test_cw_shared_asymmetry_reopens_after_removing_a_fixed_phase_term(tmp_path)
         a = getattr(reopened, f'asym_bb_a{suffix}')
         assert a.value == pytest.approx(0.1, abs=1e-15, rel=0)
         assert a.free
+
+
+def _pcr_with_own_widths(tmp_path, *, shared_code):
+    """Two phases whose Gaussian widths vary on their own, with no sample codewords."""
+    project = edi.Project.load(_PROJECTS / 'pd-neut-tof_lbco-si-mcstas' / 'project')
+    experiment = project.experiments[0]
+    experiment.peak_profile.function = edi.PeakProfileTypeEnum.TOF_PSEUDO_VOIGT
+    experiment.instrument_profile.broad_gauss_sigma_2.value = 0.1
+    experiment.instrument_profile.broad_gauss_sigma_2.free = True
+    control = _export(project, tmp_path)
+    lines = control.read_text(encoding='utf-8').splitlines()
+    leader, follower = [i for i, line in enumerate(lines) if line.startswith('! Sigma-2 ')]
+    total, codes = (lines[follower + offset].split() for offset in (1, 2))
+    total[0], codes[0] = '0.4', '991'
+    lines[follower + 1], lines[follower + 2] = ' '.join(total), ' '.join(codes)
+    if shared_code:
+        # The second phase's width moves with the first phase's Sigma-1.
+        first = lines[leader + 2].split()
+        first[1] = '991'
+        lines[leader + 2] = ' '.join(first)
+    control.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return control
+
+
+def test_a_tof_phase_refines_its_own_width_beside_the_shared_one(tmp_path):
+    project = edi.Project.load(_pcr_with_own_widths(tmp_path, shared_code=False))
+    experiment = project.experiments[0]
+    own = experiment.microstructure[experiment.linked_structures[1].structure_id].size_gauss
+    assert experiment.instrument_profile.broad_gauss_sigma_2.value == pytest.approx(0.1)
+    assert experiment.instrument_profile.broad_gauss_sigma_2.free
+    # FullProf adds the sample term to the shared width: 0.1 + 0.3 is the width of the file.
+    assert own.value == pytest.approx(0.3)
+    assert own.free
+
+
+def test_a_tof_width_that_shares_its_codeword_follows_by_a_constraint(tmp_path):
+    project = edi.Project.load(_pcr_with_own_widths(tmp_path, shared_code=True))
+    experiment = project.experiments[0]
+    own = experiment.microstructure[experiment.linked_structures[1].structure_id].size_gauss
+    assert own.value == pytest.approx(0.3)
+    assert not own.free
+    assert experiment.instrument_profile.broad_gauss_sigma_1.free
+    assert len(project.analysis.constraints) == 1
+
+
+@pytest.mark.parametrize('job', [5, 7])
+@pytest.mark.parametrize('phase', [0, 5, 7])
+def test_a_resolution_file_sets_the_profile_unless_the_phase_names_another(tmp_path, job, phase):
+    """Phase Npr 0 and 7 give fp2k 8.50 one pattern for either job Npr; 5 gives another."""
+    source = Path(__file__).parent / 'fixtures/instrument_resolution/fullprof/cw-res1-pv-header'
+    text = (source / 'case.pcr').read_text(encoding='utf-8')
+    for old, new in (
+        ('\n0 5 1 0 0 0 1 ', f'\n0 {job} 1 0 0 0 1 '),
+        ('25379948.000   0   7   1', f'25379948.000   0   {phase}   1'),
+    ):
+        assert text.count(old) == 1
+        text = text.replace(old, new)
+    (tmp_path / 'case.pcr').write_text(text, encoding='utf-8')
+    (tmp_path / 'lab6.irf').write_bytes((source / 'lab6.irf').read_bytes())
+    data = ''.join(f'{24 + 0.02 * i:.2f} 100 10\n' for i in range(4801))
+    (tmp_path / 'case.dat').write_text('XYDATA\nINTER 1 1 0 0\n' + data, encoding='utf-8')
+    if phase == 5:
+        with pytest.raises(edi.IoError, match='its own peak shape'):
+            edi.Project.load(tmp_path / 'case.pcr')
+        return
+    profile = edi.Project.load(tmp_path / 'case.pcr').experiments[0].peak_profile.function
+    assert profile == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT

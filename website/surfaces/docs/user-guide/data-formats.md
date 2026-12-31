@@ -121,15 +121,15 @@ JSON suits structured data in programming, but for crystallographic data it is m
 
 ## Projects from other programs {#other-programs}
 
-In the desktop app, on the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**
-and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
-the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
+On the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
+**Import GSAS-II...**, **Import GSAS...**, **Import MAUD...**, **Import TOPAS...** and **Import Jana...** under *Import from another
+program*. In the web app, choose a FullProf `.pcr` file together with the data files it names: the browser gives the app only the files you choose. Import GSAS, MAUD and TOPAS projects in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
 and names it. Where EasyDiffraction calculates an item differently from the source program, the
 import says so in a warning. Each program's design record lists what is not supported.
-Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr` and `.gpx` files through the same
+Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr`, `.EXP`, `.par`, `.inp` and `.gpx` files through the same
 importers; there too the imported project is saved only when you save it, as the FullProf example below shows.
 
 ### cryspy
@@ -197,6 +197,31 @@ edi fit input.pcr --dry                               # a trial fit that writes 
 (`python -m edi fit input.pcr --output converted-project`, or `save_as` in Python) and run
 `python -m edi fit converted-project --dry`. The same holds for `.rcif` and `.gpx` files.
 
+### GSAS
+
+Select the `.EXP` file, with the data files it names beside it. The import reads version 6 projects, as GSAS with
+EXPGUI writes them: nuclear phases with isotropic or anisotropic atoms, and constant-wavelength X-ray and neutron or
+time-of-flight neutron powder histograms. Each phase becomes a structure and each histogram an experiment with its data,
+instrument, profile, background and excluded regions. The refinement flags become free parameters. GSAS background
+functions 1, 7 and 8 are read; the others, constraints, absorption and extinction stop the import, which names them.
+
+### MAUD
+
+Select the analysis's `.par` file, saved with its data. The import reads X-ray powder analyses: each phase with its
+cell, space group and atoms, each data set with its instrument, the points MAUD fitted, the polynomial background, the
+excluded regions and the isotropic Delft size and strain. Values MAUD refines become free parameters, and its
+`#equalTo` ties become constraints. Texture, planar defects, several layers, anisotropic displacements and the other
+models EasyDiffraction does not have stop the import, which names them.
+
+### TOPAS
+
+Select the `.inp` file, with the pattern file its `xdd` names beside it. The import reads the TOPAS keywords and macros of
+one X-ray pattern refined with `TCHZ_Peak_Type`: the emission lines, `LP_Factor`, `Zero_Error`,
+`Specimen_Displacement`, the `bkg` background, the phases and their sites, and the `CS_L`, `CS_G`, `Strain_L` and
+`Strain_G` size and strain. Values TOPAS refines become free parameters, and a name used in several places becomes one
+value. A preprocessor line, an equation, a fundamental-parameter model or any other keyword stops the import, which
+names it.
+
 ### GSAS-II
 
 Select the `.gpx` file. The import reads supported constant-wavelength neutron and X-ray powder
@@ -208,7 +233,8 @@ from CW neutron projects become one EasyDiffraction structure.
 **Save project as > As cryspy...** writes a copy and leaves the open project as it is. Choose a
 parent folder. EasyDiffraction creates a new `<project-name>-cryspy` folder with `project.rcif`,
 which holds the structures, the experiments and their measured data. Free parameters are written
-with their standard uncertainty in brackets, so cryspy refines them. The export covers what the
+with their standard uncertainty in brackets, so cryspy refines them. `export_notes.txt` beside the
+file says what was converted and what cryspy calculates differently. The export covers what the
 cryspy import reads; anything else, such as another peak profile or anisotropic displacements, stops
 the export and is named.
 
@@ -219,7 +245,8 @@ parent folder. EasyDiffraction creates a new `<project-name>-fullprof` folder wi
 and its powder `.dat` or single-crystal `.int` files. Powder simulations export their calculation
 grid. The instrument parameters go into `project.pcr` with their fitted values. When the project
 holds a fit, `fit_results.txt` beside it lists the fit's reduced chi-square and R factors and each
-free parameter's value with its standard uncertainty, which a PCR has no place for. A Le Bail
+free parameter's value with its standard uncertainty, which a PCR has no place for. `export_notes.txt`
+says what was converted and what FullProf calculates differently. A Le Bail
 structure is written as a profile-matching phase (`Jbt=2`) with its atoms, which FullProf starts
 from. A magnetic Le Bail structure is written without its atoms, with the reflections of its magnetic
 group in a reflection file beside `project.pcr` and the group in comment lines. FullProf has no Pawley
@@ -228,7 +255,29 @@ line writes the same copy, with every parameter fixed for a forward calculation
 when `--fixed` is given:
 
 ```sh
-easydiffraction export-fullprof path/to/project path/to/fullprof-copy --fixed
+edi export FullProf path/to/project path/to/fullprof-copy --fixed
+```
+
+### Export to GSAS-II
+
+**Save project as > As GSAS-II...** writes a copy and leaves the open project as it is. Choose a parent folder.
+EasyDiffraction creates a new `<project-name>-gsas-ii` folder with `project.gpx`, which GSAS-II opens as its own
+project. The export takes constant-wavelength neutron and X-ray patterns and time-of-flight neutron patterns, with
+several phases and patterns. Free parameters stay free, and a parameter that follows another through symmetry or a
+constraint follows it in GSAS-II too; what GSAS-II cannot hold stops the export and is named, for example a line-segment
+background with free heights, extinction or preferred orientation. `export_notes.txt` beside the file says what was
+converted, what GSAS-II calculates differently and what was not checked, and `fit_results.txt` keeps the last fit's
+values and uncertainties. The file is checked against GSAS-II revision `46b3d7b5`; another GSAS-II may read it
+differently.
+
+The same copy from Python and from the command line, here with every parameter fixed:
+
+```python
+project.export('GSAS-II', 'path/to/gsas-ii-copy', fixed=True)
+```
+
+```sh
+edi export GSAS-II path/to/project path/to/gsas-ii-copy --fixed
 ```
 
 ## Importing a CIF {#cif-files}
@@ -259,6 +308,9 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For constant-wavelength data, `x` is 2θ in degrees.
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
+- When the uncertainty is the same in every row, or zero or practically zero in every row, it was not measured. The square root of the intensity is used for the whole column.
+- An uncertainty of zero, or practically zero beside those of the other points, says that a point was not measured: it is kept and left out of the fit. Practically zero is below 1/100 000 of what the file has at that intensity. Empty bins between bins with few counts are left out too, which makes weak parts of the pattern look stronger than they are: use wider bins.
+- A message in the app, or a warning in Python, says what was done with a file's uncertainties when it is loaded. The message counts the points left out that have an intensity. The experiment keeps the number of all points left out, with the empty bins (no counts, no uncertainty), so it can be larger: **Not measured** beside **Points** in the app, `experiment.unmeasured_points` in Python, and the first line of a fit on the command line. A file of fewer than ten rows keeps equal uncertainties.
 
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
 
@@ -281,7 +333,7 @@ A GSAS data file has a title line and a `BANK` record before the points of each 
 - The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `TEMP` (in kelvin) and `# detector_twotheta=` where the file gives those values. A new extraction rule of the scan reads the temperature as it is.
 - The load dialogs tick **Copy data into the project** for GSAS files, also when you choose many files at once.
 - A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
-- A scan or series also refuses a GSAS file with an uncertainty below 0.0001 after the conversion, because the sequential fit would replace that uncertainty with 1. Load the files as separate experiments, which keep it.
+- A point whose uncertainty is zero, or practically zero beside those of the other points, was not measured. It is kept and left out of the fit, also in a scan or series.
 - A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. A `.raw` file counts only if it is a GSAS file. In a folder at a web address, `.raw` files are downloaded only when the folder has no other data. If there is only one and it is a GSAS file, it is loaded as one experiment.
 
 Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.
@@ -291,8 +343,8 @@ Any other layout is refused, and so is a truncated bank or a file that does not 
 A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
 
 - A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python, named after `bank<k>` or the NXdata group.
-- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From file…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
-- The desktop app opens NeXus files from your computer. The web app's file chooser lists text formats only, so load NeXus data there from the collection or a web address, or open a project that holds it.
+- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From files on this computer…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
+- The app opens NeXus files from your computer with **From files on this computer…**. The web app reads a chosen file whole, up to 50 MB; load a larger one there from the collection or a web address, or open a project that holds it.
 - `python -m edi` and the standalone `edi fit` fit a project prepared this way.
 
 The documentation's guide *A project from scratch in the app* gives the full reading rules.
@@ -304,6 +356,29 @@ The documentation's guide *A project from scratch in the app* gives the full rea
 ## Observations and calculation ranges
 
 A fit-ready experiment declares its observations and uncertainties; a simulation experiment declares a calculation range instead. A project may contain both kinds: calculation covers all of its experiments, while fitting uses those with observations.
+
+## Saving a pattern or a structure {#pattern-csv}
+
+The buttons in the bottom-left corner of the main view save what is shown: the image, and beside it the pattern's numbers as CSV, or the structure as CIF. For a scan, the CSV button saves the shown dataset or all of them, calculated with the parameters stored for each dataset. The web app downloads the files, several as one `.zip`.
+
+A pattern's CSV has one header row and one row per measured point:
+
+```text
+two_theta,intensity_meas,intensity_meas_su,intensity_calc,intensity_bkg,intensity_calc_nuclear[cosio],intensity_calc_magnetic[cosio]
+18.4,530,23,512.3,40.1,405.8,66.4
+```
+
+| Column | Meaning |
+| --- | --- |
+| `two_theta` or `time_of_flight` | The point's position, in degrees or µs |
+| `intensity_meas`, `intensity_meas_su` | The measured intensity and its standard uncertainty |
+| `intensity_calc` | The calculated intensity, the background included |
+| `intensity_bkg` | The background |
+| `intensity_calc_nuclear[…]`, `intensity_calc_magnetic[…]` | Each structure's nuclear and magnetic part, without the background |
+
+For a scan, `analysis/results.csv` keeps each parameter rounded to its uncertainty, so a pattern calculated later from those values differs a little from the one **Save patterns** writes during the fit, most at sharp peaks.
+
+An excluded point has empty calculated cells. A pattern without measured data has no measured columns, and a structure without magnetic scattering has no magnetic column. For a single crystal the file lists the reflections.
 
 ## Saving and sharing a project
 

@@ -27,14 +27,16 @@ def parameter_edit(identity, path, amount):
     return call('set_parameters', identity, values=[{'path': path, 'value': amount}])
 
 
-def submit_held(actor, tools, last_call):
+def submit_held(actor, tools, last_call, *, seconds=10):
     actor.append_turn(tools)
     native._session_configure(actor, final_gate=str(actor.gate))
     actor.until(lambda _row: native.qml(actor, 'Session.assistant.draftAdmissionReady'))
     assert native.qml(actor, 'Session.assistant.submitDraft("Run this owned trial setup.")'), (
         'Required: the ordinary owner admits the trial on its current conversation.'
     )
-    actor.until(lambda row: row['ui']['can_cancel'] and last_call in replies(actor))
+    actor.until(
+        lambda row: row['ui']['can_cancel'] and last_call in replies(actor), seconds=seconds
+    )
 
 
 def stop(actor):

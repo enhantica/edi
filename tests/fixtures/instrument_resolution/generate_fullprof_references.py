@@ -19,6 +19,10 @@ GRIDS = {
     'cw-2': (24, 0.02, 120),
     'cw-3': (24, 0.02, 120),
     'cw-4': (24, 0.02, 120),
+    'cw-res1-pv-header': (24, 0.02, 120),
+    'cw-phase-pv': (24, 0.02, 120),
+    'cw-sg-225': (24, 0.02, 120),
+    'cw-sg-62': (24, 0.02, 120),
     'res5': (2500, 5, 17600),
     'res5-table': (2500, 5, 17600),
     'res6-file': (5500, 5, 20500),
@@ -82,7 +86,11 @@ def pad_pearl_reference(work, name, grid):
     text = path.read_text(encoding='ascii')
     if text.count(line) != 1:
         raise ValueError(f'{path}: cannot locate the original calculation range')
-    path.write_text(text.replace(line, f'{start} {step} {PEARL_REFERENCE_STOP}'), encoding='ascii')
+    path.write_text(
+        text.replace(line, f'{start} {step} {PEARL_REFERENCE_STOP}'),
+        encoding='ascii',
+        newline='\n',
+    )
     if name == 'res5-table':
         path = work / 'pearl-table.irf'
         text = path.read_text(encoding='ascii')
@@ -91,6 +99,7 @@ def pad_pearl_reference(work, name, grid):
         path.write_text(
             text.replace(f'TOFRG {line}', f'TOFRG {start} {step} {PEARL_REFERENCE_STOP}'),
             encoding='ascii',
+            newline='\n',
         )
     extended = (start, step, PEARL_REFERENCE_STOP)
     write_observations(work / 'case.dat', extended)
@@ -190,7 +199,9 @@ def main():
         'profiles_sha256': digest(output),
         'cases': cases,
     }
-    (ROOT / 'oracle.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    (ROOT / 'oracle.json').write_text(
+        json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n'
+    )
 
 
 if __name__ == '__main__':

@@ -48,3 +48,29 @@ The app remembers your choice. It is not saved in the project, and Python and th
 
 The variability filter above the table shows all listed rows, the free ones, the fixed ones a fit could vary, or the
 ones that cannot be fitted. The Parameters entry in the status bar counts the values a fit can vary.
+
+## After a fit: red values and marks
+
+A fit writes the values it ends at, whatever they are; only [Auto fit](auto-fit.md#a-negative-b-and-other-values-that-cannot-be-true)
+holds a value that cannot be true at its limit. The table and the pages mark what needs a second look:
+
+- **A red value** is not physical, or lies outside its documented range: an occupancy outside 0 to 1, a negative
+  displacement or extinction, a scale that is not positive, a peak width that turns negative. The tip of the cell
+  gives the reason, and a line below the tables of the fit results names each such value ("Not physical"). When the fit
+  ends at values that describe no specimen, its outcome in the status bar reads **Not physical**: the values are
+  kept, and the fit counts as not successful.
+- **A red uncertainty** belongs to a parameter that is poorly determined (its s.u. is larger than the value) or
+  strongly correlated with another one (a correlation of 0.95 or more). The tip names each reason and the other
+  parameter.
+- **A warning icon in place of the uncertainty** means the fit varied the parameter and the data could give it no
+  uncertainty. The tip says why. Where the parameter cannot be told apart from another one, fix it, or constrain
+  it to the other, and fit again. A line below the fit results names these parameters (**Not
+  determined**), and the report
+  and the command line's table write "undetermined" in place of the uncertainty.
+- **No uncertainty and no icon:** the value was not fitted, or you typed or dragged it after the fit. A value you
+  change by hand loses its uncertainty, and so does a value that symmetry or a constraint computes from it.
+- **In Python,** `uncertainty` is `None` both when there is none and when the fit could not determine it;
+  `uncertainty_state` tells the two apart.
+- **Outdated:** after such a change the results of the fit stay, and the outcome in the status bar reads
+  **Outdated**. Its tip and the results window name the values changed since the fit. Fit again to bring the
+  results up to date.

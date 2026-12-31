@@ -81,7 +81,7 @@
         },
         {
           "title": "Note candidate A's residual",
-          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +175 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −142 to +178 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -161,7 +161,7 @@
         {
           "title": "Read the fit results",
           "expectChi2": 62.85,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.85 (about 116.30 before this fit).",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.85 (about 116.28 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -211,7 +211,7 @@
         },
         {
           "title": "Compare the residuals",
-          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
+          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 177 counts.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -231,7 +231,7 @@
         },
         {
           "title": "Compare the moment sizes",
-          "text": "For candidate B, Co1 has **|M|** about 1.54 μB and Co2 has **My** about −0.67 μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
+          "text": "For candidate B, Co1 has **|M|** about 1.56 μB and Co2 has **My** about −0.70 μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
           "page": "structure",
           "target": "atomSiteMoment.modulus.0",
           "tab": "basic",

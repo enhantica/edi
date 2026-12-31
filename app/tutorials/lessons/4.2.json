@@ -187,7 +187,7 @@
           "title": "Read the Pattern chart",
           "text": "The lower part of **Pattern** shows measured minus calculated F or F², as named by the y selector. Find 2 2 0 near 1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**.",
           "page": "analysis",
-          "target": "chart.view.main"
+          "target": "chart.view.residual"
         },
         {
           "title": "Open the Meas vs calc view",

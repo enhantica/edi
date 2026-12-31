@@ -123,6 +123,29 @@ def test_local_series_open_defers_template_key_validation_until_use(tmp_path, ke
             project.analysis.fit(verbosity='off')
 
 
+def test_series_file_beside_the_project_survives_a_save_in_place(tmp_path):
+    source = tmp_path / 'source'
+    scan_project(source, template='00007')
+    analysis = source / 'analysis/analysis.edi'
+    text = analysis.read_text()
+    declared = f'_sequential_fit.data_dir {SCAN}\n'
+    assert text.count(declared) == 1, 'The scan declares its data folder once'
+    analysis.write_text(text.replace(declared, '_sequential_fit.data_dir .\n'))
+    series = (FIXTURE / 'series.h5').read_bytes()
+    file = source / 'series.h5'
+    file.write_bytes(series)
+    link_experiment(source, path='series.h5', member='/entry/data/I', digest=digest(series))
+    project = edi().Project.load(source)
+    project.metadata.title = 'saved in place'
+    project.save()
+    assert file.read_bytes() == series, 'Saving in place keeps every byte of the series file'
+    reopened = edi().Project.load(source)
+    assert reopened.metadata.title == 'saved in place', 'The save in place wrote the change'
+    assert tag_value(source, '_data_source.member') == '/entry/data/I', (
+        'The saved project still names the dataset that holds its points'
+    )
+
+
 def test_linked_series_round_trip_keeps_member_and_block_table(tmp_path):
     source = tmp_path / 'source'
     scan_project(source, template=None)

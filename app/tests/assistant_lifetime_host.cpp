@@ -3,8 +3,10 @@
 #include <QFile>
 #include <QTimer>
 #include "codex_agent.hpp"
+#include "neutral_formats.hpp"
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     const auto args = app.arguments();
     if (args.size() < 4) return 2;
     edi_app::CodexAgent agent;

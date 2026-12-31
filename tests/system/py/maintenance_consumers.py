@@ -10,14 +10,19 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
-import yaml
-
-APP = 'org.easyscience.edi'
+APP = 'org.easydiffraction.app'
 ASSISTANT = APP + '.assistant'
 MAINTENANCE = APP + '.maintenancetool'
 VERSION = '2026.11.1'
 COMMIT = 'a' * 40
 PLATFORMS = ('linux-x86_64', 'macos-arm64', 'windows-x86_64')
+DELIVERIES = {
+    'linux-x86_64': 'Linux-x64.zip',
+    'macos-arm64': 'macOS-arm64.dmg',
+    'windows-x86_64': 'Windows-x64.exe',
+}
+STABLE = [APP, ASSISTANT, MAINTENANCE, APP + '.claude', APP + '.copilot', APP + '.voice']
+TESTING = [APP, ASSISTANT, MAINTENANCE]
 
 
 def load(root, relative):
@@ -27,10 +32,8 @@ def load(root, relative):
     return result
 
 
-def repository(folder, platform, maintenance_version, damage):
-    names = [APP, ASSISTANT]
-    if platform == 'macos-arm64' or damage == 'foreign-maintenance':
-        names.append(MAINTENANCE)
+def repository(folder, platform, maintenance_version, damage, *, channel='testing'):
+    names = list(STABLE if channel == 'stable' else TESTING)
     if damage == 'missing-maintenance':
         names.remove(MAINTENANCE)
     if damage == 'unknown-name':
@@ -65,13 +68,13 @@ def repository(folder, platform, maintenance_version, damage):
 
 def preview_delivery(root, folder, platform):
     folder.mkdir(parents=True)
-    name = f'EasyDiffraction-{VERSION}-{platform}-online.zip'
+    name = f'EasyDiffraction-Installer-{VERSION}-{DELIVERIES[platform]}'
     archive = folder / name
     archive.write_bytes(b'qualified installer')
     policy = json.loads((root / 'data/distribution.json').read_text())
     metadata = {
-        'zip': name,
-        'zip_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
+        'download': name,
+        'download_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
         'version': VERSION,
         'platform': platform,
         'kind': 'online',
@@ -151,12 +154,14 @@ def consume_stable_stage(promote, folder, repo, platform, monkeypatch):
         delivery = fixtures / ('installer-' + label)
         delivery.mkdir()
         (delivery / 'build-inputs.json').write_text(json.dumps({'crysta_commit': 'b' * 40}))
-        (delivery / 'qualified.zip').write_bytes(b'previously qualified installer')
+        (delivery / f'qualified-{target}.zip').write_bytes(b'previously qualified installer')
+        identities = {name: hashlib.sha256(name.encode()).hexdigest() for name in STABLE}
+        (delivery / 'installer.json').write_text(json.dumps({'component_identities': identities}))
         destination = fixtures / ('installer-components-' + label) / 'stable' / target
         if target == platform:
             promote.shutil.copytree(repo, destination)
         else:
-            repository(destination, target, VERSION, 'none')
+            repository(destination, target, VERSION, 'none', channel='stable')
     selected = {path.name: index for index, path in enumerate(fixtures.iterdir(), 1)}
     artifacts = {}
     for name, index in selected.items():
@@ -168,6 +173,8 @@ def consume_stable_stage(promote, folder, repo, platform, monkeypatch):
         artifacts[index] = data.getvalue()
 
     def api(_repo, suffix):
+        if suffix == 'releases/latest':
+            return {'tag_name': 'v2026.11.0', 'assets': []}
         if '/artifacts?' in suffix:
             return {'total_count': 0, 'artifacts': []}
         if '/jobs?' in suffix:
@@ -188,7 +195,9 @@ def consume_stable_stage(promote, folder, repo, platform, monkeypatch):
         patch.setattr(promote, 'qualified_artifacts', lambda *_args: selected)
         patch.setattr(promote.subprocess, 'run', transport)
         patch.setattr(
-            promote, 'validate_delivery', lambda delivery, *_args: delivery / 'qualified.zip'
+            promote,
+            'validate_delivery',
+            lambda delivery, *_args: next(delivery.glob('qualified-*.zip')),
         )
         promote.stage('enhantica/edi', 1, folder / 'staged')
     copied = folder / 'staged/incoming/repository/stable' / platform
@@ -202,63 +211,61 @@ def feed_inputs(root, folder, platform, maintenance_version, damage):
     payload = json.dumps({'schema': 'edi.releases/1', 'releases': [{'version': VERSION}]}).encode()
     for channel, filename in [('testing', 'testing.json'), ('stable', 'stable.json')]:
         repo = folder / policy['repository_paths'][channel].format(platform=platform)
-        repository(repo, platform, maintenance_version, damage)
+        repository(repo, platform, maintenance_version, damage, channel=channel)
         feed = folder / 'releases' / filename
         feed.parent.mkdir(exist_ok=True)
         feed.write_bytes(payload)
     return payload
 
 
-def consume_workflow(root, folder, platform, maintenance_version, damage, monkeypatch):
-    workflow = yaml.load(
-        (root / '.github/workflows/installers.yml').read_text(), Loader=yaml.BaseLoader
-    )
-    steps = [
-        step
-        for job in workflow['jobs'].values()
-        for step in job.get('steps', [])
-        if step.get('name') == 'Prepare the testing update feed'
-    ]
-    assert len(steps) == 1, 'Fresh previews must retain one feed preparation step'
-    run = steps[0]['run']
-    opener, code = run.split("<<'PYTHON'\n", 1)
-    assert 'python' in opener, 'The preview feed observer must execute the workflow Python body'
-    code = code.rsplit('\nPYTHON', 1)[0]
-    components = folder / 'components'
-    payload = feed_inputs(root, components, platform, maintenance_version, damage)
-    policy = json.loads((root / 'data/distribution.json').read_text())
-    actual = components / policy['repository_paths']['testing'].format(platform=platform)
-    destination = components / 'testing' / platform
-    destination.parent.mkdir(parents=True)
-    actual.rename(destination)
-    for label in ('Linux', 'macOS', 'Windows'):
-        history = folder / 'preview-delivery' / ('installer-' + label) / 'preview-history.json'
-        history.parent.mkdir(parents=True)
-        history.write_bytes(payload)
-    with monkeypatch.context() as patch:
-        patch.chdir(folder)
-        patch.syspath_prepend(str(root))
-        exec(compile(code, '<preview feed workflow>', 'exec'), {'__name__': '__main__'})  # noqa: S102 - actual workflow code
-    assert (components / 'testing/feed.json').read_bytes() == payload, (
-        'The workflow must publish the unchanged preview history after component agreement'
+def consume_preview_stage(root, preview, folder, platform, maintenance_version, damage, patch):
+    history = json.dumps({
+        'schema': 'edi.releases/1',
+        'sequence': 'calendar',
+        'releases': [{'version': VERSION, 'commit': COMMIT}],
+    }).encode()
+    layouts = dict(zip(('Linux', 'macOS', 'Windows'), PLATFORMS, strict=True))
+    for label, target in layouts.items():
+        delivery = preview_delivery(root, folder / f'installer-{label}-1', target)
+        (delivery / 'preview-history.json').write_bytes(history)
+        repository(
+            folder / f'installer-components-{label}-1/testing' / target,
+            target,
+            maintenance_version,
+            damage if target == platform else 'none',
+        )
+
+    def recover(_repo, _artifacts, name, _scratch):
+        return folder / name
+
+    with patch.context() as override:
+        override.setattr(
+            preview, 'qualified_run', lambda *_args, **_kw: ({'head_sha': COMMIT}, [], 1)
+        )
+        override.setattr(preview, 'recover_artifact', recover)
+        preview.stage('example/edi', 'dev', 1, folder / 'output')
+    assert (folder / 'output/components/testing/feed.json').read_bytes() == history, (
+        'Preview recovery writes the same qualified history after every platform agrees'
     )
 
 
 def consumer_cases():
     for platform in PLATFORMS:
         names = ['none', 'application-version', 'archive', 'metadata', 'unknown-name']
-        names += ['missing-maintenance'] if platform == 'macos-arm64' else ['foreign-maintenance']
+        names.append('missing-maintenance')
         for consumer in (
             'stable-stage',
             'stable-archive',
             'testing-archive',
             'preview',
-            'workflow',
+            'preview-stage',
             'pages',
         ):
             # Feed checks enforce version agreement; archive consumers also own byte validation.
             cases = (
-                names if consumer not in {'workflow', 'pages'} else ['none', 'application-version']
+                names
+                if consumer not in {'preview-stage', 'pages'}
+                else ['none', 'application-version']
             )
             for damage in cases:
                 yield platform, consumer, damage
@@ -267,14 +274,20 @@ def consumer_cases():
 def exercise_consumer(root, modules, folder, identity, maintenance_version, monkeypatch):
     platform, consumer, damage = identity
     promote, preview, pages = modules
-    if consumer == 'workflow':
-        consume_workflow(root, folder, platform, maintenance_version, damage, monkeypatch)
+    if consumer == 'preview-stage':
+        consume_preview_stage(
+            root, preview, folder, platform, maintenance_version, damage, monkeypatch
+        )
     elif consumer == 'pages':
         feed_inputs(root, folder, platform, maintenance_version, damage)
         pages.check_feed_agreement(folder)
     else:
         repo = repository(
-            folder / 'components/testing' / platform, platform, maintenance_version, damage
+            folder / 'components/testing' / platform,
+            platform,
+            maintenance_version,
+            damage,
+            channel='stable' if consumer.startswith('stable-') else 'testing',
         )
         if consumer == 'stable-stage':
             consume_stable_stage(promote, folder, repo, platform, monkeypatch)

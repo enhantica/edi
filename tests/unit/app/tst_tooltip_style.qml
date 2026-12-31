@@ -6,6 +6,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
 import EasyApplication.Gui.Elements as Elements
 import EasyApplication.Gui.Components as Components
 import EasyApplication.Gui.Globals as Globals
@@ -23,6 +24,10 @@ TestCase {
     Component {
         id: factory
         Main {}
+    }
+    Component {
+        id: windowFactory
+        Window {}
     }
     Component {
         id: styled
@@ -176,7 +181,8 @@ TestCase {
         const below = popup.y >= control.y + control.height, above = popup.y + popup.height <= control.y;
         if (intersects(popup, control))
             issues.push("covers its source");
-        if (app.height - control.y - control.height >= popup.height + tip.margins * 2) {
+        // Below takes the gap to the control and the margin to the window's edge.
+        if (app.height - control.y - control.height >= popup.height + tip.gap + tip.margins) {
             if (!below)
                 issues.push("not below despite available room");
         } else if (!above)
@@ -214,6 +220,128 @@ TestCase {
         // The qualitative record forbids a short orphan word, not a long word
         // such as "calibration". Qualify short words by both length and rendered width.
         return facts.lines <= 1 || words.length !== 1 || words[0].length > 5 || facts.lastWidth >= facts.widestWidth / 3;
+    }
+    function observeExpandedTooltip(tip, source, fullText, previousHeight, show, clickResult) {
+        let lastHeight = -1;
+        let settled = false;
+        const obstructions = [];
+        function frame() {
+            if (!tip.visible || !tip.opened || tip.opacity <= 0)
+                return;
+            const label = textLabel(tip);
+            const popup = popupRect(tip), control = sourceRect(source);
+            if (!settled) {
+                if (!label || !label.visible || label.text !== fullText || label.truncated ||
+                        label.lineCount < 2 || popup.height <= previousHeight) {
+                    lastHeight = -1;
+                    return;
+                }
+                if (popup.height !== lastHeight) {
+                    lastHeight = popup.height;
+                    return;
+                }
+            }
+            settled = true;
+            if (intersects(popup, control) || popup.y + popup.height > control.y ||
+                    popup.x < 0 || popup.y < 0 || popup.x + popup.width > app.width || popup.y + popup.height > app.height)
+                obstructions.push({popup, control});
+        }
+        app.frameSwapped.connect(frame);
+        try {
+            show();
+            tryVerify(() => {
+                if (!settled)
+                    app.update();
+                return settled;
+            }, 10000, "The full multiline tooltip settles at the same height over two rendered frames");
+            compare(obstructions.length, 0, "The expanded tooltip stays above its control and inside the window: " + JSON.stringify(obstructions));
+            if (clickResult)
+                clickResult();
+            compare(obstructions.length, 0, "Every subsequent rendered frame keeps the tooltip clear of its control: " + JSON.stringify(obstructions));
+        } finally {
+            app.frameSwapped.disconnect(frame);
+        }
+    }
+    function test_open_tooltip_stays_above_when_text_grows() {
+        app = windowFactory.createObject(null, {width: 800, height: 480, visible: true});
+        verify(app !== null, "The growing tooltip has a real window boundary");
+        const anchor = anchorFactory.createObject(app.contentItem);
+        verify(anchor, "The real window contains a tooltip source near its bottom right corner");
+        anchor.x = app.width - anchor.width - 3;
+        anchor.y = app.height - anchor.height - 3;
+        const tip = styled.createObject(anchor, {text: "An initial hint"});
+        verify(tip, "The source owns the shared production tooltip");
+        tip.parent = anchor;
+        fast(tip);
+        tip.requested = true;
+        tryCompare(tip, "opened", true, 2000, "The short tooltip opens before its text grows");
+        verify(waitForRendering(app.contentItem), "The open one-line tooltip is drawn before its content changes");
+        compare(textLabel(tip).lineCount, 1, "The initial hint uses one line");
+        const first = popupRect(tip);
+        verify(first.y + first.height <= sourceRect(anchor).y, "The initial tooltip is above its source at the bottom edge");
+        const fullText = "The complete description of this setting wraps onto several lines. It explains how the setting affects the plot and which changes appear once the view updates.";
+        observeExpandedTooltip(tip, anchor, fullText, first.height, () => { tip.text = fullText; });
+    }
+    function test_outdated_fit_tooltip_keeps_result_clickable() {
+        app = factory.createObject(null, {width: 1440, height: 900, visible: true});
+        verify(app !== null, "The fit tooltip is tested on the real status bar");
+        app.requestActivate();
+        tryCompare(app, "active", true, 2000, "The app window receives real pointer input");
+        app.width = 1440;
+        app.height = 900;
+        const sizeGuard = findChild(app, "app.tooSmall");
+        verify(sizeGuard, "The real workflow exposes its minimum-size cover");
+        tryCompare(sizeGuard, "visible", false, 2000, "The app has enough room for the workflow and its status bar");
+        const example = Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        verify(Session.openProject(SettingsProof.copyProject(example)), "The fit starts from an isolated measured example: " + Session.lastError);
+        Ui.click(test, Probe, app, "appBar.tab.analysis");
+        const project = Session.project;
+        const fit = project.fit;
+        const ready = () => project.readyForEdit() && !project.calculating && !fit.running;
+        const fitted = [project.parameterNamed("hrpt.linked_structure.lbco.scale"), project.parameterNamed("lbco.cell.length_a")];
+        for (const item of fitted) {
+            verify(item && item.fittable, "The fixture provides a fittable scale and cell length");
+            tryVerify(ready, 15000, "The project is ready for each Free box edit");
+            item.free = true;
+            tryVerify(() => ready() && item.free, 15000, "The fit will vary the named parameter");
+        }
+        verify(fit.available, "A real fit can start with the two editable values free");
+        fit.start();
+        const automatic = findChild(app, "fit.results");
+        verify(automatic, "The completed fit has its ordinary results window");
+        tryCompare(automatic, "opened", true, 30000, "A kept fit opens Fit Results");
+        automatic.close();
+        tryCompare(automatic, "visible", false, 5000, "The automatically opened results window closes before editing");
+        for (const item of fitted) {
+            tryVerify(ready, 15000, "The calculation finishes before the next fitted value is edited");
+            item.value *= 1.01;
+        }
+        tryVerify(() => ready() && fit.changedSinceFit.length >= 2, 15000, "The previous fit records both edited values as changed");
+        const outcome = Ui.control(Probe, app, "statusBar.fit.outcome");
+        verify(outcome && outcome.clickable, "The Outdated outcome opens the earlier fit result");
+        compare(outcome.valueText, "Outdated", "The real status bar labels the fit Outdated after the edits");
+        const expected = "Changed since the fit: " + fit.changedSinceFit.join(", ") + ". Click to see its results";
+        const owned = tips().filter(tip => SettingsProof.tooltipOwnedBy(tip, outcome));
+        compare(owned.length, 1, "The outcome supplies its own shared tooltip");
+        const tip = owned[0];
+        compare(tip.text, expected, "The tooltip includes every changed fitted value and the link to Fit Results");
+        const dialog = findChild(app, "statusBar.fitResults");
+        verify(dialog, "The status bar has its own Fit Results window");
+        for (const fraction of [0.5, 0.1]) {
+            verify(TooltipClock.movePointer(app.contentItem, 1, 1), "The pointer leaves the result between the two clicks");
+            tryCompare(tip, "visible", false, 5000, "The tooltip closes before the next hover");
+            observeExpandedTooltip(tip, outcome, expected, 0, () => {
+                verify(TooltipClock.movePointer(outcome, outcome.width / 2, outcome.height - 2), "The pointer rests on the real Outdated button");
+            }, () => {
+                verify(tip.visible && tip.opened, "The full tooltip is open when the pointer click is sent");
+                const rect = sourceRect(outcome);
+                mouseClick(app.contentItem, rect.x + rect.width / 2, rect.y + rect.height * fraction);
+                tryCompare(dialog, "opened", true, 5000, "The click with the tooltip open reaches Fit Results at button height fraction " + fraction);
+                verify(dialog.outdated && dialog.results.count > 0, "The click opens the earlier results marked Outdated");
+                dialog.close();
+                tryCompare(dialog, "visible", false, 5000, "The clicked results window closes before the next hover");
+            });
+        }
     }
     function test_balanced_placement() {
         app = factory.createObject(null, {

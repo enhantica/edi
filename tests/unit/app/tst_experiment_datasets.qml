@@ -449,8 +449,9 @@ TestCase {
             choose(field, data.token);
             tryCompare(field, "token", data.token, 1500, "Choosing the alternative changes the shown option: " + data.label);
             const selected = checkTypeOptions(popup, false);
-            const ok = popup.standardButton(Dialog.Ok) || popup.standardButton(Dialog.Save);
-            verify(ok && ok.enabled, "The selected experiment type can be created without data");
+            const ok = findChild(popup.footer, "experiments.createDialog.create");
+            verify(ok && ok.visible, "The Create dialog exposes its own Create button (ADR-0149)");
+            tryCompare(ok, "enabled", true, 2000, "The selected experiment type can be simulated with its valid instrument values");
             clickItem(ok);
             tryCompare(table, "count", index + 1, 2000, "Creating the selected type adds an Experiment row");
             checkTypeCell(exposed(rowAt(table, index), "experiments.type." + index), selected);
@@ -1021,5 +1022,24 @@ TestCase {
         } finally {
             Style.Colors.theme = original;
         }
+    }
+
+    function test_first_drawn_create_option_sets_sample_form() {
+        open(project(single), "experiment");
+        Ui.click(test, Probe, app, "experiments.create");
+        const popup = dialog("Create experiment");
+        const field = Ui.experimentTypeField(test, popup, "sampleForm");
+        const choice = "single crystal";
+        const index = field.options.indexOf(choice);
+        verify(index >= 0 && field.token === "powder", "The draft offers an alternative to its Powder default");
+        Ui.scrollIntoView(field);
+        const point = Ui.pointerAfterFrame(test, app, field);
+        const option = () => field.popup.visible ? field.popup.contentItem.itemAtIndex(index) : null;
+        verify(!option(), "The Create option begins hidden");
+        Ui.pressFirstDrawn(test, app, option, () => mouseClick(field, point.x, point.y), "Create Sample Form option");
+        tryCompare(field, "token", choice, 2000, "One first-frame click changes the draft");
+        tryCompare(field.popup, "visible", false, 2000, "The pointer selection closes the option list");
+        verify(popup.opened, "Selecting a Sample Form leaves Create open");
+        popup.reject();
     }
 }

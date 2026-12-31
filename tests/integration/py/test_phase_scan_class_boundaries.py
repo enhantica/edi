@@ -7,7 +7,7 @@ import pytest
 
 from tests.fixtures import phase_scan
 from tests.fixtures.report_units.iucr_reference import rounded_pair
-from tests.fixtures.scan_csv import TWO_PHASE_SUFFIX
+from tests.fixtures.scan_csv import CONDITION_COLUMNS, assert_two_phase_condition_suffix
 
 
 def rows(path):
@@ -27,10 +27,8 @@ def test_recorded_columns_equal_every_declared_free_category(tmp_path, mode, bac
     fit(project)
     result = rows(directory / 'analysis/results.csv')
     header = list(result[0])
-    assert header[-len(TWO_PHASE_SUFFIX) :] == TWO_PHASE_SUFFIX, (
-        'ADR-0132 places conditions and derived phase fractions before the agreement factors'
-    )
-    actual = set(header[: -len(TWO_PHASE_SUFFIX)]) - {
+    assert_two_phase_condition_suffix(header)
+    actual = set(header[: header.index(CONDITION_COLUMNS[0])]) - {
         'file_path',
         'fit_result.reduced_chi_square',
         'fit_result.success',
@@ -133,20 +131,92 @@ def test_scan_save_excludes_its_own_destination_and_links_source(tmp_path, root_
     destination = directory if operation == 'same' else scan / 'saved'
     if operation == 'existing':
         destination.mkdir()
-        (destination / 'obsolete').write_text('not scan input')
-    if operation == 'same':
-        project.save()
+        sentinel = destination / 'obsolete'
+        sentinel.write_bytes(b'not scan input')
+        with pytest.raises(engine.IoError, match='choose a new name'):
+            project.save_as(destination)
+        assert list(destination.iterdir()) == [sentinel], (
+            'A refused scan copy leaves the occupied directory intact'
+        )
+        assert sentinel.read_bytes() == b'not scan input', (
+            'A refused scan copy keeps the bytes at the occupied name'
+        )
+        copied = scan
     else:
-        project.save_as(destination)
-    copied = destination if root_data else destination / 'experiments/scan'
+        if operation == 'same':
+            project.save()
+        else:
+            project.save_as(destination)
+        copied = destination if root_data else destination / 'experiments/scan'
     for name, expected in originals.items():
         path = copied / name
         assert (path.stat().st_dev, path.stat().st_ino, path.read_bytes()) == expected, (
             'Every unchanged scan dataset must retain its original inode and byte contents'
         )
-    assert not (copied / 'saved').exists(), (
-        'The scan input walk must exclude both an existing destination and its staging tree'
-    )
+    if operation != 'existing':
+        assert not (copied / 'saved').exists(), (
+            'A successful scan save must exclude its own destination from its payload'
+        )
     assert not any('.tmp' in path.name for path in copied.iterdir()), (
         'An atomic scan save must never include its own staging directory'
+    )
+
+
+@pytest.mark.parametrize('folder', ['.', 'patterns'], ids=['project-folder', 'subfolder'])
+def test_fitted_scan_saves_in_place_and_keeps_every_data_file(tmp_path, folder):
+    directory = phase_scan.materialize(tmp_path / 'source')
+    analysis = directory / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('data_dir experiments/scan', f'data_dir {folder}')
+    )
+    data = directory / folder
+    data.mkdir(exist_ok=True)
+    for path in (directory / 'experiments/scan').glob('*.xy'):
+        # A measured file keeps its own spelling: here a comment and Windows line ends.
+        text = '# measured\n' + path.read_text()
+        (data / path.name).write_bytes(text.replace('\n', '\r\n').encode())
+        path.unlink()
+    originals = {path.name: path.read_bytes() for path in data.glob('*.xy')}
+    assert len(originals) == len(phase_scan.COEFFICIENTS), 'Every scan point has its data file'
+    project = engine.Project.load(directory)
+    fit(project)
+    results = (directory / 'analysis/results.csv').read_bytes()
+    project._minimizer_max_iterations = 37
+    project.save()
+    assert {path.name: path.read_bytes() for path in data.glob('*.xy')} == originals, (
+        'Saving a scan in place keeps the bytes of every data file'
+    )
+    assert (directory / 'analysis/results.csv').read_bytes() == results, (
+        'Saving a scan in place keeps its results table'
+    )
+    reopened = engine.Project.load(directory)
+    assert reopened._minimizer_max_iterations == 37, 'The save in place wrote the change'
+    fit(reopened)
+    assert {
+        row['file_path'].rsplit('/', 1)[-1] for row in rows(directory / 'analysis/results.csv')
+    } == set(originals), 'The saved project still finds every data file of its scan'
+
+
+def test_scan_pattern_that_takes_the_project_file_too_saves_in_place(tmp_path):
+    directory = phase_scan.materialize(tmp_path / 'source')
+    project_file = directory / 'project.edi'
+    project_file.write_text('_edi.schema_version 3\n_metadata.title before\n')
+    analysis = directory / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis
+        .read_text()
+        .replace('data_dir experiments/scan', 'data_dir .')
+        .replace('file_pattern *.xy', 'file_pattern *')
+    )
+    for path in (directory / 'experiments/scan').glob('*.xy'):
+        path.rename(directory / path.name)
+    originals = {path.name: path.read_bytes() for path in directory.glob('*.xy')}
+    project = engine.Project.load(directory)
+    project.metadata.title = 'after'
+    project.save()
+    assert {path.name: path.read_bytes() for path in directory.glob('*.xy')} == originals, (
+        'Saving a scan whose pattern takes every file keeps the bytes of its data files'
+    )
+    assert engine.Project.load(directory).metadata.title == 'after', (
+        'The project file holds the change, not a copy of the earlier one'
     )

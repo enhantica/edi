@@ -62,6 +62,31 @@ QtObject {
     function forget(index: int) {
         ApplicationInfo.recentForget(index);
     }
+    // The row that shows `path`, or -1.
+    function rowOf(path: string): int {
+        for (let i = 0; i < rows.count; ++i)
+            if (rows.get(i).path === path)
+                return i;
+        return -1;
+    }
+    // What the browser deletes for good with a row: "project" for one stored in it, "changes" for unsaved changes it
+    // keeps, also beside a project on the disk, or "" where only the row goes.
+    function loss(path: string): string {
+        if (path.startsWith("kept:"))
+            return "changes";
+        const row = rowOf(path);
+        if (row < 0 || !path.startsWith("place:"))
+            return "";
+        return rows.get(row).inBrowser ? "project" : rowOf("kept:" + webKey(path)) >= 0 ? "changes" : "";
+    }
+    // The name of a web row's project; a row whose place is gone has only its label.
+    function nameOf(path: string): string {
+        const places = WebStorage.places;
+        for (let i = 0; i < places.count; ++i)
+            if (places.key(i) === webKey(path))
+                return places.name(i);
+        return rows.get(rowOf(path)).label;
+    }
     // Entries an earlier version kept for temporary copies go first (the owner, 2026-11-16).
     Component.onCompleted: {
         const kept = recentSettings.recent.filter(path => !Session.isTemporaryPath(path));

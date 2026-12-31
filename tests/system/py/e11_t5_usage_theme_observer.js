@@ -17,7 +17,14 @@
     const panels = matches('assistant.popup'), buttons = matches('assistant.usage');
     if (panels.length !== 1 || buttons.length !== 1)
         return {problem: 'one actual current Panel/button required'};
-    const panel = panels[0], button = buttons[0], label = button.contentItem;
+    const panel = panels[0], button = buttons[0], content = button.contentItem;
+    // The current pill puts the text and decorative glyph in separate labels.
+    const labels = [content, ...content.children].filter(
+        item => item.text === button.text && item.color !== undefined
+    );
+    if (labels.length !== 1)
+        return {problem: 'one rendered Usage text label required'};
+    const label = labels[0];
     let capture = captures.length === 1 ? captures[0] : null;
     if (action === 'install') {
         if (captures.length !== 0) return {problem: 'capture already present'};

@@ -30,8 +30,7 @@ T.MenuItem {
     }
     Loader {
         id: toolTipLoader
-        readonly property bool showsHelp: !control.warned && control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
-        active: toolTipHover.hovered && (control.warned ? control.ToolTip.text !== "" : showsHelp || control.elidedToolTipText !== "")
+        active: toolTipHover.hovered && (control.ToolTip.text !== "" || !control.warned && control.elidedToolTipText !== "")
         sourceComponent: control.warned ? refusalTip : itemTip
     }
     Component {
@@ -48,9 +47,8 @@ T.MenuItem {
         EaElements.ToolTip {
             parent: control
             requested: !control.warned && toolTipHover.hovered
-            text: toolTipLoader.showsHelp ? EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.elidedToolTipText, control.elidedToolTipText !== "") : control.elidedToolTipText
-            selfExplanatory: control.toolTipSelfExplanatory
-            data: !toolTipLoader.showsHelp
+            text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.elidedToolTipText, control.elidedToolTipText !== "")
+            selfExplanatory: control.toolTipSelfExplanatory && control.elidedToolTipText === ""
         }
     }
 
@@ -117,6 +115,8 @@ T.MenuItem {
         }
     }
 
+    // Drawn under the pointer only, so not a box of its own.
+    readonly property bool backgroundAtRest: false
     background: Rectangle {
         implicitWidth: 200
         //height: 20//control.height

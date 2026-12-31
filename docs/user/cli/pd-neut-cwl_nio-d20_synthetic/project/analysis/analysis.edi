@@ -3,3 +3,14 @@ _edi.schema_version 3
 _fitting_mode.type single
 
 _minimizer.type crysta
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+moment_y nio.atom_site_moment.Ni.crystalaxis_y
+moment_z nio.atom_site_moment.Ni.crystalaxis_z
+
+loop_
+_constraint.id
+_constraint.expression
+moment_z "moment_z = -2 * moment_y"

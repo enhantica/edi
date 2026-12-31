@@ -9,8 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e04_t1.project_actor import ORACLE, is_verification, run_projects
-from tests.fixtures.fast_chart_redraws.startup import split_renderer_reports
+from tests.fixtures.e04_t1.project_actor import (
+    COMMON_CASES,
+    PROJECTS,
+    assert_case_passed,
+    is_verification,
+    project_actor_case,
+    run_projects,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_TESTS = ROOT / 'tests/unit/app'
@@ -46,7 +52,6 @@ def owner_amendment_run():
     )
 
 
-@pytest.mark.usefixtures('existing_projects_run')
 def test_owner_amendments_execute_in_the_production_qml_host(owner_amendment_run):
     run = owner_amendment_run
     output = run.stdout + run.stderr
@@ -89,36 +94,16 @@ def existing_projects_run(acceptance_reference, request):
 
 
 def test_existing_projects_open_and_populate_pages(existing_projects_run):
-    run = existing_projects_run
-    output = run.stdout + run.stderr
-    assert run.returncode == 0, (
-        f'I19: all registered examples and legacy directories open: {output}'
-    )
-    _, diagnostics = split_renderer_reports(run.stderr)
-    assert not diagnostics, (
-        'I10/I19: app project loads route diagnostics to the warning model; stderr permits only '
-        'the declared startup renderer report: ' + diagnostics
-    )
-    assert (
-        'E04T1ExistingProjects' in output
-        and 'test_every_example_opens_through_its_page_row' in output
-    ), 'I19: the production runner must actually execute the existing-project cases'
+    for case in COMMON_CASES:
+        assert_case_passed(existing_projects_run, case)
 
 
 @pytest.mark.parametrize(
     'example',
-    [project['id'] for project in ORACLE['projects'] if not is_verification(project)],
+    [project['id'] for project in PROJECTS if not is_verification(project)],
 )
 def test_existing_project_receipts_cover_every_registered_example(existing_projects_run, example):
-    output = existing_projects_run.stdout + existing_projects_run.stderr
-    case = (
-        'test_every_example_opens_through_its_page_row'
-        if example in ORACLE['app_ids']
-        else 'test_retained_fixture_directories_keep_their_independent_project_population'
-    )
-    assert f'PASS   : edi_app::E04T1ExistingProjects::{case}({example})' in output, (
-        'Each registered project passes its population checks through its declared entrance'
-    )
+    assert_case_passed(existing_projects_run, project_actor_case(example))
 
 
 @pytest.mark.parametrize('escape', ['missing_property', 'broad_notifications'])
@@ -183,15 +168,9 @@ def test_missing_property_fails_the_production_qmllint_import_context():
 
 @pytest.mark.parametrize(
     'example',
-    [project['id'] for project in ORACLE['projects'] if is_verification(project)],
+    [project['id'] for project in PROJECTS if is_verification(project)],
 )
 def test_verification_directory_receipt_retains_every_original_project(
     existing_projects_run, example
 ):
-    output = existing_projects_run.stdout + existing_projects_run.stderr
-    assert (
-        'PASS   : edi_app::E04T1ExistingProjects::'
-        f'test_verification_directories_keep_their_independent_project_population({example})'
-    ) in output, (
-        'every verification directory reaches all of its independent population assertions'
-    )
+    assert_case_passed(existing_projects_run, project_actor_case(example))

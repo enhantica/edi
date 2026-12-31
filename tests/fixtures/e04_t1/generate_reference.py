@@ -24,8 +24,8 @@ PROJECTS = (
 )
 
 
-def generate(destination):
-    destination.mkdir(parents=True, exist_ok=False)
+def pins(destination):
+    """The calculated patterns and saved texts of today's Python surface, in reference.json."""
     references = []
     for name in PROJECTS:
         project = edi.Project.load(ROOT / 'docs/user/cli' / name / 'project')
@@ -46,6 +46,14 @@ def generate(destination):
             },
         })
         shutil.rmtree(saved)  # only the reviewed JSON pins are consumed
+    (destination / 'reference.json').write_text(
+        json.dumps(references, allow_nan=False, indent=2) + '\n'
+    )
+
+
+def generate(destination):
+    destination.mkdir(parents=True, exist_ok=False)
+    pins(destination)
     # URL decoding is checked on a real copied project, not on an in-memory string.
     spaced = destination / 'p q' / 'project'
     shutil.copytree(ROOT / 'docs/user/cli' / PROJECTS[0] / 'project', spaced)
@@ -90,10 +98,11 @@ def generate(destination):
             record.read_text(),
         )
     )
-    (destination / 'reference.json').write_text(
-        json.dumps(references, allow_nan=False, indent=2) + '\n'
-    )
 
 
 if __name__ == '__main__':
-    generate(Path(sys.argv[1]))
+    # `--pins FOLDER` writes reference.json alone; its projects stay as they are.
+    if sys.argv[1] == '--pins':
+        pins(Path(sys.argv[2]))
+    else:
+        generate(Path(sys.argv[1]))

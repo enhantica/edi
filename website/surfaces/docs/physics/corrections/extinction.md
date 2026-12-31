@@ -78,7 +78,7 @@ For the anisotropic form,
 $$x_{\rm aniso}=x_{11}h^2+x_{22}k^2+x_{33}l^2+x_{12}hk+x_{13}hl+x_{23}kl,\qquad
 x_{\rm eff}=\frac{x_{\rm aniso}}{4(\sin\theta/\lambda)^2},$$
 
-and substitute $x_{\rm eff}$ for $x$ in the same intensity factor. The cross coefficients are entered in the polynomial as written, without an additional factor of two. The implementation returns the identity at vanishing $\sin2\theta$ or a nonpositive empirical radicand; such a result is not evidence for a physically justified coefficient choice.
+and substitute $x_{\rm eff}$ for $x$ in the same intensity factor. The cross coefficients are entered in the polynomial as written, without an additional factor of two. This form gives equivalent reflections different values, so it needs the reflections as measured: it cannot be fitted together with a **Merge** other than None. The implementation returns the identity at vanishing $\sin2\theta$ or a nonpositive empirical radicand; such a result is not evidence for a physically justified coefficient choice.
 
 ## Applicability
 

@@ -191,6 +191,8 @@ async function teardown(first, second) {
   await call(first, 'start', key, stageA, 'Abandoned files');
   await call(second, 'start', key, stageB, 'Files from the remaining tab');
   await first.close();
+  // The browser frees the closed tab's lock a little later.
+  await second.evaluate(name => navigator.locks.request(name, () => {}), 'edi-stage:' + stageA);
   await call(second, 'sweep');
   assert.equal(await call(second, 'bytes', 'projects', stageA), null,
     'The sweep removes an orphan when the writer tab and its lock are gone');

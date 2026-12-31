@@ -1,11 +1,12 @@
 import QtQuick
+import QtQuick.Window
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
-
 Item {
     id: surface
     width: 1200
@@ -29,10 +30,12 @@ Item {
             }
         }
         function cleanup() {
-            if (page)
+            // A case that retired its own page already waited for that frame; with no page left nothing asks for another.
+            if (page) {
                 page.destroy();
-            view = page = null;
-            verify(waitForRendering(surface), "Retired Structure feature views complete their actual frame before the project closes");
+                view = page = null;
+                verify(waitForRendering(surface), "Retired Structure feature views complete their actual frame before the project closes");
+            }
             Session.closeProject();
         }
         function click(item) {
@@ -58,7 +61,7 @@ Item {
             tryVerify(() => !group.folding, 1500, "Sidebar input waits for the real group to finish folding");
             return group;
         }
-        function open(probe, structureText) {
+        function open(probe, structureText, showScene = true) {
             Preferences.resetToDefaults();
             root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/legacy_structure_project/compact-project"));
             verify(SettingsProof.write(root, "structures/cosio.edi", (structureText || SettingsProof.repoText("tests/fixtures/structure_features/cubic.edi"))), "The Structure witness supplies its independent seven-site cubic geometry");
@@ -71,9 +74,12 @@ Item {
                 height: test.height
             });
             verify(page !== null && waitForPolish(page) && waitForRendering(page), "The production Structure page renders the independent input");
-            click(findChild(page, "mainArea.tab.structure"));
-            view = findChild(page, "structure.view");
-            tryVerify(() => view && view.has3D && view.current && view.atomCount === 7, 10000, "The real Structure page renders every independently declared cubic atom");
+            if (showScene) {
+                click(findChild(page, "mainArea.tab.structure"));
+                view = findChild(page, "structure.view");
+                tryVerify(() => view && view.has3D && view.current && view.atomCount === 7, 10000,
+                          "The real Structure page renders every independently declared cubic atom");
+            }
         }
         function edit(group, name, value) {
             const field = Render.descendants(group).find(item => item.visible && (item.uid === "geom." + name || item.objectName.endsWith("." + name)));
@@ -170,18 +176,19 @@ Item {
             ];
         }
         function choose(box, token) {
-            const index = Array.from({
-                length: box.count
-            }, (_, i) => box.textAt(i)).indexOf(token);
-            verify(index >= 0, "The actual atom-type selector offers " + token);
-            click(box);
-            tryCompare(box.popup, "opened", true, 1000, "Actual pointer input opens the atom-type list");
-            const list = box.popup.contentItem;
-            list.positionViewAtIndex(index, ListView.Contain);
-            tryVerify(() => list.itemAtIndex(index) && Ui.exposed(list.itemAtIndex(index)), 1000, "The requested active-profile type is visible in the real popup");
-            const entry = list.itemAtIndex(index);
+            const dialog = Ui.openAtomType(test, page, box);
+            const element = token === "D" ? "H" : /^[0-9]*([A-Z][a-z]?)/.exec(token)?.[1];
+            verify(element, "The independent input declares a periodic-table symbol for " + token);
+            const tile = findChild(dialog.contentItem, "atomType.tile." + element);
+            verify(tile && Ui.exposed(tile), "The matching periodic-table tile is exposed for " + token);
+            mouseClick(tile, tile.width / 2, tile.height / 2);
+            let entry;
+            tryVerify(() => {
+                entry = findChild(dialog.contentItem, "atomType.isotope." + token);
+                return entry && Ui.exposed(entry);
+            }, 2000, "The active scattering profile offers the requested type: " + token);
             mouseClick(entry, entry.width / 2, entry.height / 2);
-            tryCompare(box.popup, "visible", false, 1000, "The actual atom-type selection closes its popup");
+            tryCompare(dialog, "visible", false, 2000, "One click on the type's row closes the periodic-table dialog");
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === token, 2000, "Choosing an active-profile type edits the actual atom-site model");
         }
         function shortOxygenBonds() {
@@ -209,11 +216,57 @@ Item {
             verify(box !== null && box.visible && box.enabled, "The Structure table has an editable Type selector");
             choose(box, "H");
             const colour = isotopeAppearance("H");
-            for (const symbol of ["D", "2H"]) {
-                choose(box, symbol);
-                compare(isotopeAppearance(symbol), colour, "Both deuterium legend spellings take the same colour as hydrogen");
-            }
+            choose(box, "D");
+            compare(isotopeAppearance("D"), colour, "Deuterium taken from its row has the colour of hydrogen");
+            typeInText("2H");
+            compare(isotopeAppearance("2H"), colour, "Both deuterium legend spellings take the same colour as hydrogen");
+            click(findChild(page, "sideBar.tab.basic"));
+            // edi ADR-0151 point 4: deuterium is one row, D, and a site written as 2H keeps its spelling on it.
+            const dialog = Ui.openAtomType(test, page, findChild(expand("atom_site"), "atomSite.typeSymbol.0"));
+            verify(findChild(dialog.contentItem, "atomType.isotope.2H") === null, "The window has one row for deuterium");
+            const row = findChild(dialog.contentItem, "atomType.isotope.D");
+            verify(row && Ui.exposed(row), "The window opens with the row of the site's deuterium");
+            mouseClick(row, row.width / 2, row.height / 2);
+            tryCompare(dialog, "visible", false, 2000, "A click on the deuterium row closes the window");
+            compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "2H", "The site keeps the spelling it was written with");
         }
+        function typeInText(symbol, firstDrawn = false) {
+            click(findChild(page, "sideBar.tab.text"));
+            let editor;
+            tryVerify(() => (editor = findChild(page, "text.view")) !== null && !editor.readOnly, 1000, "Structure Text opens its actual editable block");
+            const before = editor.text;
+            const apply = findChild(page, "text.apply");
+            const edit = () => {
+                editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
+                verify(editor.text !== before, "The isotope edit changes the actual atom row");
+            };
+            const window = surface.Window.window;
+            if (firstDrawn) {
+                // Establish the editable Text view while Apply is still disabled.
+                const tab = findChild(page, "sideBar.content.text");
+                const sidebar = findChild(page, "workflow.structure.manualSidebar");
+                tryVerify(() => page.displayedSidebarItem === tab && sidebar &&
+                    Math.abs(tab.mapToItem(sidebar, 0, 0).x) < 1 && Ui.exposed(apply), 2000,
+                    "The visible Text pane is in position before editing");
+                verify(waitForRendering(tab), "The ready Text pane is drawn before the edit");
+                verify(!apply.enabled, "Apply starts disabled before the edit");
+                Ui.pressFirstDrawn(test, window, () => apply, edit, "Structure Text Apply");
+            } else {
+                edit();
+                tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
+                const point = Ui.pointerAfterFrame(test, window, apply);
+                mouseClick(apply, point.x, point.y);
+            }
+            tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
+        }
+        function test_first_drawn_text_apply_updates_the_atom_table() {
+            const source = SettingsProof.repoText("tests/fixtures/structure_features/cubic.edi");
+            open("neutron", source.replace("Fe1 Fe ", "Fe1 H "), false);
+            compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "H",
+                    "The authored atom begins as hydrogen before the Text edit");
+            typeInText("2H", true);
+        }
+
         function test_xray_text_apply_agrees_with_the_table_and_scene() {
             open("xray", shortOxygenBonds());
             click(findChild(page, "sideBar.tab.basic"));
@@ -223,23 +276,13 @@ Item {
             choose(box, "H");
             const colour = isotopeAppearance("H");
             for (const symbol of ["D", "2H"]) {
-                click(findChild(page, "sideBar.tab.text"));
-                let editor;
-                tryVerify(() => (editor = findChild(page, "text.view")) !== null && !editor.readOnly, 1000, "Structure Text opens its actual editable block");
-                const before = editor.text;
-                editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
-                verify(editor.text !== before, "The isotope edit changes the actual atom row");
-                const apply = findChild(page, "text.apply");
-                tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
-                let point;
-                tryVerify(() => (point = Ui.clickPoint(apply)) !== null, 3000, "The real Apply button becomes exposed after the Text tab settles");
-                mouseClick(apply, point.x, point.y);
-                tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
+                typeInText(symbol);
                 compare(isotopeAppearance(symbol), colour, "Text and table deuterium edits share the hydrogen scene colour and geometry");
             }
             click(findChild(page, "sideBar.tab.basic"));
             const current = findChild(expand("atom_site"), "atomSite.typeSymbol.0");
-            verify(current && current.textAt(current.currentIndex) === "2H", "Returning to Basic shows the exact type entered in Text");
+            verify(current && Render.texts(current.parent).some(item => item.text === "2H"),
+                   "Returning to Basic shows the exact type entered in Text");
         }
         function test_active_probe_types_and_element_colour_regression_pin(data) {
             open(data.probe);
@@ -247,11 +290,12 @@ Item {
             const atoms = expand("atom_site");
             const box = findChild(atoms, "atomSite.typeSymbol.0");
             verify(box !== null && box.visible && box.enabled, "The actual first atom site has an editable type selector");
-            const actual = Array.from({
-                length: box.count
-            }, (_, i) => box.textAt(i)).sort();
+            const actual = Array.from(Session.project.currentStructure.atomTypes).sort();
             const expected = Array.from(new Set([...reference.atom_types[data.probe], "D", "2H"])).sort();
-            compare(JSON.stringify(actual), JSON.stringify(expected), "The type selector lists the active scattering table and both deuterium spellings");
+            verify(expected.every(token => actual.includes(token)),
+                   "The active scattering table retains the published element, isotope and ion vocabulary");
+            verify(actual.every(token => expected.includes(token) || (data.probe === "neutron" && /^[1-9]\d*[A-Z][a-z]?$/.test(token))),
+                   "Additional neutron choices are isotope symbols");
             choose(box, data.element);
             const natural = findChild(atoms, "atomSite.icon.0").segments.find(part => part.icon !== undefined);
             verify(natural !== undefined && natural.color.a > 0, "The actual natural element has a visible atom icon for the regression pin");

@@ -34,6 +34,7 @@ Column {
             uid: "extinction.type"
             options: group.experiment ? group.experiment.extinctionTypeOptions : null
             token: group.experiment ? group.experiment.extinctionType : ""
+            optionDisabledReason: qsTr("Needs the reflections as measured: set Merge to None")
             onSelected: token => group.experiment.extinctionType = token
         }
         SelectorField {
@@ -51,7 +52,7 @@ Column {
         id: grid
         // One grid, moved into the selector's row while inline, so its fields are never made twice.
         parent: group.inline ? selectorRow : group
-        rowWidth: group.inline ? group.selectorWidth : EaStyle.Sizes.sideBarContentWidth
+        rowWidth: group.inline ? (EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing) / 2 : EaStyle.Sizes.sideBarContentWidth
         sharedColumns: group.inline ? 1 : 0
         fields: group.experiment ? group.experiment.extinction : null
         prefix: "extinction"

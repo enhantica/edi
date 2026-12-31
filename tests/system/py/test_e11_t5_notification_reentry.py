@@ -7,6 +7,7 @@ import json
 import pytest
 import test_e11_t5_dev_native_integration as base
 
+frozen_actor_probe = base.frozen_actor_probe
 main_actor = base.main_actor
 
 

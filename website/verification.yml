@@ -1,0 +1,118 @@
+# The Physics > Verification pages (render_verification.py). Each page is a notebook under docs/user/verification, run
+# by `pixi run verification-run`; the page shows the numbers and the charts that run produced. This file holds only
+# what a reader sees around them: the title, one line on what the page checks, the lead, the titles of its patterns
+# when it has several, and the "What was compared" rows (part of the model, EasyDiffraction, the reference program).
+# The experiment type comes from the notebook's name.
+#
+# A page agrees when every check in its notebook passes. A comparison its notebook states as a known discrepancy shows
+# as differing, with the reason the notebook gives. `agreement: close` marks a page whose checks pass while a small
+# difference has a known cause; its lead names the cause.
+groups:
+  - title: Neutron powder, CW
+    cases:
+      - case: pd-neut-cwl_LaB6_combined
+        title: LaB₆, all corrections
+        checks: Peak shape and asymmetry, preferred orientation, absorption, isotopes and anisotropic displacements
+        patterns: [Every correction, Without the asymmetry]
+        lead: >-
+          LaB<sub>6</sub> with <sup>11</sup>B, calculated with every constant-wavelength correction at once. Every value
+          is the one in FullProf's input and nothing is fitted. The programs integrate the axial-divergence asymmetry
+          differently, FullProf with its own quadrature and a cutoff near the peak centre. Without the asymmetry the two
+          agree to 0.03 %.
+        compared:
+          - [Peak shape, "TCH pseudo-Voigt, U V W X Y, cutoff 30 widths", "Npr 7, Wdt = 30"]
+          - [Asymmetry, "Finger–Cox–Jephcoat, S/L = D/L = 0.08", "S_L = D_L = 0.08"]
+          - [Preferred orientation, "March–Dollase along [0 0 1], r = 1.2, random fraction 0.3", "Nor = 1, Pref1 = 1.2, Pref2 = 0.3"]
+          - [Absorption, "Hewat cylinder, μR = 0.7", muR = 0.7]
+          - [Isotope, "<sup>11</sup>B, 6.65 fm (Sears 1992)", "Additional scattering factor, 6.65 fm"]
+          - [Displacements, "β tensor per site, B anisotropic", "β11 to β23"]
+      - case: pd-neut-cwl_YAP-Al2O3_combined
+        title: YAlO₃ and Al₂O₃, two phases
+        checks: Two phases in one pattern, Bérar–Baldinozzi asymmetry and tied parameters
+        lead: >-
+          YAlO<sub>3</sub> and corundum in one pattern, with one peak shape for both and their displacements tied by
+          constraints. Every value is the one in FullProf's input and nothing is fitted. FullProf's asymmetry coefficients
+          mean something else than EasyDiffraction's, so they are converted.
+        compared:
+          - [Phases, "YAlO<sub>3</sub> (P b n m) and Al<sub>2</sub>O<sub>3</sub> (R -3 c)", Same]
+          - [Peak shape, "Pseudo-Voigt, one width and one mixing for both phases", Npr 5]
+          - [Asymmetry, "Bérar–Baldinozzi, four converted coefficients", "Asy1 to Asy4"]
+          - [Tied displacements, "One B for the metal sites and one for oxygen, by four constraints", The same Biso on each site]
+  - title: Neutron powder, TOF
+    cases:
+      - case: pd-neut-tof_Si_combined
+        title: Si, size and strain
+        checks: The Jorgensen–Von Dreele peak shape, size and strain broadening, and excluded regions
+        lead: >-
+          Silicon on a backscattering bank with the Jorgensen–Von Dreele profile and isotropic size and strain broadening.
+          Every value is the one in FullProf's input and nothing is fitted.
+        compared:
+          - [Peak shape, "Jorgensen–Von Dreele (exponentials ⊗ pseudo-Voigt)", Npr 9]
+          - [Size, "Gaussian 20 and Lorentzian 2", "Iso-GSize, Iso-LorSize"]
+          - [Strain, "Gaussian 5 and Lorentzian 1", "Iso-GStrain, Iso-LorStrain"]
+          - [Excluded regions, "9,000 to 10,000 µs and 16,000 to 18,000 µs", Same]
+          - [Calibration, "Offset, linear and quadratic d to TOF", "Zero, Dtt1, Dtt2"]
+      - case: pd-neut-tof_peak-shapes
+        title: Other peak shapes
+        checks: The pseudo-Voigt without exponentials, and the exponentials with a Gaussian
+        patterns: ["Pseudo-Voigt, ferrite", "Jorgensen, silicon"]
+        lead: >-
+          The two time-of-flight peak shapes without a Jorgensen–Von Dreele profile, each on its own pattern. Every value
+          comes from the FullProf project and nothing is fitted.
+        compared:
+          - [Ferrite, "Pseudo-Voigt, σ and γ widths", Npr 7]
+          - [Silicon, "Jorgensen (exponentials ⊗ Gaussian)", "Npr 9, γ = 0"]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+  - title: X-ray powder, CW
+    cases:
+      - case: pd-xray-cwl_PbSO4_combined
+        title: PbSO₄, laboratory source
+        checks: Form factors and dispersion, the Kα doublet, polarization, absorption and asymmetry
+        lead: >-
+          Anglesite with the Cu Kα doublet, a monochromator, an absorbing cylinder and asymmetric peaks at once. Every
+          value is the one in FullProf's input and nothing is fitted. FullProf's asymmetry coefficients mean something
+          else than EasyDiffraction's, so they are converted. They are those of the YAlO<sub>3</sub> and
+          Al<sub>2</sub>O<sub>3</sub> page: the round robin's own were fitted with another peak shape, and with this one
+          they make some calculated peaks negative above 145°.
+        compared:
+          - [Form factors, "International Tables, 4 Gaussians (it1992)", Same]
+          - [Dispersion, Sasaki 1989, FullProf's lab-line table]
+          - [Wavelengths, "1.54056 Å and 1.54440 Å, ratio 0.5", "Lambda1, Lambda2, Ratio"]
+          - [Polarization, "K = 0.5, 2θ<sub>m</sub> = 26.565°, twice the scale", Cthm = 0.8]
+          - [Absorption, "Hewat cylinder, μR = 0.9", muR = 0.9]
+          - [Peak shape, "Pseudo-Voigt, one width and one mixing", Npr 5]
+          - [Asymmetry, "Bérar–Baldinozzi, four converted coefficients", "Asy1 to Asy4"]
+  - title: Magnetic order
+    cases:
+      - case: pd-neut-cwl_CeB6_two-k
+        title: CeB₆, magnetic order
+        checks: Symmetry modes and two propagation vectors
+        agreement: close
+        lead: >-
+          The magnetic peaks of CeB<sub>6</sub>, whose order has two propagation vectors. FullProf describes it with
+          Fourier waves on the cubic cell, EasyDiffraction with symmetry modes of a magnetic space group. Both use the
+          moments of FullProf's own fit, and nothing is fitted here. FullProf's
+          Ce<sup>3+</sup> form factor is up to 1.6 % lower, so the peaks differ more towards high angle.
+        compared:
+          - [Order, "Two symmetry modes in P_abam (BNS 55.360)", Four Fourier waves]
+          - [Propagation vectors, "(¼, ¼, 0) and (¼, ¼, ½)", Same]
+          - [Moments, "0.302 and 0.383 μB along y, opposite along x", "Rx = 0.302 and 0.383"]
+          - [Form factor, "Ce<sup>3+</sup> ⟨j0⟩ (P. J. Brown)", "Its own table, JCE3"]
+          - [Peak shape, "Pseudo-Voigt with Bérar–Baldinozzi asymmetry", Npr 5]
+  - title: Published study
+    cases:
+      - case: pd-neut-tof-xray-cwl_SrCo2Fe16O27_study
+        title: SrCo₂Fe₁₆O₂₇, published study
+        checks: Three neutron banks and a synchrotron pattern of a magnetic hexaferrite against the paper's curves
+        against: TOPAS
+        patterns: ["Neutrons, high-angle bank", "Neutrons, 90° bank", "Neutrons, low-angle bank", Synchrotron X-rays]
+        lead: >-
+          A joint refinement of four patterns beside the calculated TOPAS curves released with the
+          [paper](https://doi.org/10.1107/S1600576723002133). The paper does not give TOPAS's instrument profile, so
+          EasyDiffraction's profiles, scales, backgrounds and cells were refined on the same data, and the curves
+          differ by 3 to 7 %.
+        compared:
+          - [Phases, "SrCo<sub>2</sub>Fe<sub>16</sub>O<sub>27</sub> and CoFe<sub>2</sub>O<sub>4</sub>, both magnetic", Same]
+          - [Patterns, "Three SuperHRPD banks and one synchrotron pattern", Same]
+          - [Peak shapes and scales, Refined on the same data, "Not given in the paper"]
+          - [Background, Included, Included]

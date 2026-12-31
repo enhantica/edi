@@ -8,7 +8,7 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import active, crysta_plan, load_workflow
+from tests.fixtures.e09_t75_workflow import active, load_workflow
 
 ROOT = Path(__file__).resolve().parents[3]
 CRYSTA = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
@@ -22,35 +22,23 @@ def module(name):
     return loaded
 
 
-@pytest.mark.parametrize('scope', ['night', 'release'])
-def test_full_linux_plan_keeps_coverage_shards_behind_one_preparation_job(scope):
-    plan = crysta_plan(
-        CRYSTA['plan'],
-        ROOT,
-        event='workflow_dispatch',
-        ref='refs/heads/dev',
-        inputs={'${{ inputs.set }}': scope},
-    )
-    nightly = [row for row in json.loads(plan['python_full']) if row['group'] == 'nightly']
-    count = TABLE['crysta_python_full']['Linux']['nightly']
-    assert [row['shard'] for row in nightly] == [f'{n}/{count}' for n in range(1, count + 1)]
-    bindings = {f'needs.plan.outputs.{name}': plan[name] for name in ('rows', 'skip')}
-    assert active(CRYSTA['python-full-cache'], 'workflow_dispatch', bindings=bindings)
-    assert active(CRYSTA['python-full'], 'workflow_dispatch', bindings=bindings)
-    assert not active(
-        CRYSTA['python-full'],
-        'workflow_dispatch',
-        states={'python-full-cache': 'failure'},
-        bindings=bindings,
-    )
-    unchanged = {**bindings, 'needs.plan.outputs.skip': 'true'}
-    assert not active(CRYSTA['python-full-cache'], 'workflow_dispatch', bindings=unchanged)
-    assert active(
-        CRYSTA['python-full'],
-        'workflow_dispatch',
-        states={'python-full-cache': 'skipped'},
-        bindings=unchanged,
-    )
+def test_full_linux_plan_keeps_coverage_shards_behind_one_preparation_job():
+    rows = module('ci_shard').crysta_matrix(TABLE, 'Linux', ['nightly', 'others'])
+    counts = TABLE['crysta_python_full']['Linux']
+    assert sum(counts.values()) == len(rows) == 8
+    for group, count in counts.items():
+        shards = [row['shard'] for row in rows if row['group'] == group]
+        assert shards == [f'{n}/{count}' for n in range(1, count + 1)]
+    linux = {'inputs.linux': True}
+    assert active(CRYSTA['python-full-cache'], 'workflow_dispatch', bindings=linux)
+    assert active(CRYSTA['python-full'], 'workflow_dispatch', bindings=linux)
+    for state in ('failure', 'skipped'):
+        assert not active(
+            CRYSTA['python-full'],
+            'workflow_dispatch',
+            states={'python-full-cache': state},
+            bindings=linux,
+        )
 
 
 def test_exact_cache_hit_only_prepares_the_cache_tooling():

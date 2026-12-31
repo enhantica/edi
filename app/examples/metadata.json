@@ -6,7 +6,7 @@
         "La₀.₅Ba₀.₅CoO₃ [Pm-3m]"
       ],
       "origin": "HRPT @ PSI",
-      "detail": "Cubic perovskite · No measured data · Simulated neutron pattern",
+      "detail": "Cubic perovskite · Calculated pattern, no measured data",
       "values": {
         "sampleForm": [
           "powder"
@@ -40,12 +40,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_lbco_simulation",
         "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "Cubic perovskite · No measured data · Simulated neutron pattern"
+        "Cubic perovskite · Calculated pattern, no measured data"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_lbco_simulation/project/project.edi",
@@ -59,7 +62,7 @@
         "Tb₂Ti₂O₇ [Fd-3m]"
       ],
       "origin": "HEiDi @ MLZ (FRM II)",
-      "detail": "Terbium titanate crystal · No measured data · Simulated reflections",
+      "detail": "Terbium titanate · Calculated reflections, no measured data",
       "values": {
         "sampleForm": [
           "single crystal"
@@ -93,12 +96,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "sc-neut-cwl_tb2ti2o7-heidi_simulation",
         "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)",
-        "Terbium titanate crystal · No measured data · Simulated reflections"
+        "Terbium titanate · Calculated reflections, no measured data"
       ],
       "sources": [
         "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/project/project.edi",
@@ -112,7 +118,7 @@
         "La₀.₅Ba₀.₅CoO₃ [Pm-3m]"
       ],
       "origin": "HRPT @ PSI",
-      "detail": "La and Ba share 1 site · Neutron powder data · Peak shape fit",
+      "detail": "Cobaltite perovskite · La and Ba share one site",
       "values": {
         "sampleForm": [
           "powder"
@@ -146,12 +152,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_lbco-hrpt",
         "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "La and Ba share 1 site · Neutron powder data · Peak shape fit"
+        "Cobaltite perovskite · La and Ba share one site"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi",
@@ -160,65 +169,12 @@
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"
       ]
     },
-    "pd-neut-cwl_lbco-hrpt_le-bail": {
-      "samples": [
-        "La₀.₅Ba₀.₅CoO₃ [Pm-3m]"
-      ],
-      "origin": "HRPT @ PSI",
-      "detail": "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "neutron"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          "PSI"
-        ],
-        "instruments": [
-          "HRPT"
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "unpolarised"
-        ],
-        "structure": [
-          "crystal"
-        ]
-      },
-      "searchAliases": [
-        "pd-neut-cwl_lbco-hrpt_le-bail",
-        "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld"
-      ],
-      "sources": [
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/project.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi"
-      ]
-    },
     "pd-neut-cwl_hs-hrpt": {
       "samples": [
         "ZnCu₃(OD)₆Cl₂ [R-3m]"
       ],
       "origin": "HRPT @ PSI",
-      "detail": "Herbertsmithite · Neutron powder data · Peak asymmetry fit",
+      "detail": "Herbertsmithite · Asymmetric peaks at low angles",
       "values": {
         "sampleForm": [
           "powder"
@@ -252,12 +208,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_hs-hrpt",
         "ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI",
-        "Herbertsmithite · Neutron powder data · Peak asymmetry fit"
+        "Herbertsmithite · Asymmetric peaks at low angles"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_hs-hrpt/project/project.edi",
@@ -271,7 +230,7 @@
         "Co₂SiO₄ [Pnma]"
       ],
       "origin": "D20 @ ILL",
-      "detail": "Olivine · Neutron powder data · Atom positions and site filling",
+      "detail": "Olivine · Two cobalt sites",
       "values": {
         "sampleForm": [
           "powder"
@@ -305,12 +264,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_cosio-d20",
         "Co₂SiO₄ [Pnma] · D20 @ ILL",
-        "Olivine · Neutron powder data · Atom positions and site filling"
+        "Olivine · Two cobalt sites"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_cosio-d20/project/project.edi",
@@ -324,7 +286,7 @@
         "Co₂SiO₄ [Pnma.1]"
       ],
       "origin": "D20 @ ILL",
-      "detail": "Olivine at 2.3 K · Neutron powder data · Magnetic structure fit",
+      "detail": "Olivine at 2.3 K · Magnetic order",
       "values": {
         "sampleForm": [
           "powder"
@@ -359,12 +321,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_cosio-d20_2k",
         "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-        "Olivine at 2.3 K · Neutron powder data · Magnetic structure fit"
+        "Olivine at 2.3 K · Magnetic order"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/project.edi",
@@ -377,8 +342,8 @@
       "samples": [
         "NiO [C_c2/c]"
       ],
-      "origin": "D20 @ ILL, simulated",
-      "detail": "Magnetic nickel oxide · Simulated neutron data · Magnetic moment fit",
+      "origin": "simulated",
+      "detail": "Nickel oxide · Antiferromagnetic order",
       "values": {
         "sampleForm": [
           "powder"
@@ -413,12 +378,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_nio-d20_synthetic",
-        "NiO [C_c2/c] · D20 @ ILL, simulated",
-        "Magnetic nickel oxide · Simulated neutron data · Magnetic moment fit"
+        "NiO [C_c2/c] · simulated",
+        "Nickel oxide · Antiferromagnetic order"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/project.edi",
@@ -467,6 +435,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -487,7 +458,7 @@
         "Ho₂BaNiO₅ [P_a2_1/c]"
       ],
       "origin": "D1B @ ILL",
-      "detail": "Neutron powder diffraction · two arms of one propagation-vector star",
+      "detail": "Holmium barium nickelate · Two arms of one propagation-vector star",
       "values": {
         "sampleForm": [
           "powder"
@@ -522,12 +493,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_ho2banio5-d1b",
         "Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL",
-        "Neutron powder diffraction · two arms of one propagation-vector star"
+        "Holmium barium nickelate · Two arms of one propagation-vector star"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/project.edi",
@@ -541,7 +515,7 @@
         "LaMnO₃ [Pbnm]"
       ],
       "origin": "3T2 @ LLB",
-      "detail": "Perovskite manganite · Size and strain · Stephens anisotropic strain",
+      "detail": "Perovskite manganite · Crystallite size and anisotropic strain",
       "values": {
         "sampleForm": [
           "powder"
@@ -575,12 +549,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_lamn-3t2",
         "LaMnO₃ [Pbnm] · 3T2 @ LLB",
-        "Perovskite manganite · Size and strain · Stephens anisotropic strain"
+        "Perovskite manganite · Crystallite size and anisotropic strain"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_lamn-3t2/project/project.edi",
@@ -594,7 +571,7 @@
         "LiNiO₂ [R-3m]"
       ],
       "origin": "ECHIDNA @ ANSTO",
-      "detail": "Layered lithium nickel oxide · Neutron data · Li/Ni site mixing fit",
+      "detail": "Layered lithium nickel oxide · Li and Ni partly swap sites",
       "values": {
         "sampleForm": [
           "powder"
@@ -628,12 +605,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_lmo-echidna",
         "LiNiO₂ [R-3m] · ECHIDNA @ ANSTO",
-        "Layered lithium nickel oxide · Neutron data · Li/Ni site mixing fit"
+        "Layered lithium nickel oxide · Li and Ni partly swap sites"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_lmo-echidna/project/project.edi",
@@ -647,7 +627,7 @@
         "Y₂O₃ [Ia-3]"
       ],
       "origin": "SPODI @ FRM II",
-      "detail": "Yttrium oxide · Neutron powder data · Directional atom motion fit",
+      "detail": "Yttrium oxide · Anisotropic atom displacements",
       "values": {
         "sampleForm": [
           "powder"
@@ -681,12 +661,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_y2o3-spodi",
         "Y₂O₃ [Ia-3] · SPODI @ FRM II",
-        "Yttrium oxide · Neutron powder data · Directional atom motion fit"
+        "Yttrium oxide · Anisotropic atom displacements"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/project.edi",
@@ -701,7 +684,7 @@
         "Al₂O₃ [R-3c]"
       ],
       "origin": "SPODI @ FRM II",
-      "detail": "2 phases at 3 K · Neutron powder data · Shared peak shape fit",
+      "detail": "Two oxides at 3 K · One shared peak shape",
       "values": {
         "sampleForm": [
           "powder"
@@ -735,12 +718,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_yalo3-al2o3-spodi",
         "YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II",
-        "2 phases at 3 K · Neutron powder data · Shared peak shape fit"
+        "Two oxides at 3 K · One shared peak shape"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project/project.edi",
@@ -755,7 +741,7 @@
         "Silicon [Fd-3m]"
       ],
       "origin": "SEPD @ Argonne",
-      "detail": "Silicon standard · Neutron time-of-flight data · Peak shape fit",
+      "detail": "Silicon standard · Time-of-flight peak shape",
       "values": {
         "sampleForm": [
           "powder"
@@ -789,12 +775,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_si-sepd",
         "Silicon [Fd-3m] · SEPD @ Argonne",
-        "Silicon standard · Neutron time-of-flight data · Peak shape fit"
+        "Silicon standard · Time-of-flight peak shape"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_si-sepd/project/project.edi",
@@ -808,7 +797,7 @@
         "CeCoAl₃ [Pmma]"
       ],
       "origin": "POLARIS @ ISIS",
-      "detail": "CeCoAl₃ · Neutron time-of-flight data · Structure and background fit",
+      "detail": "Cerium intermetallic · Background as a polynomial",
       "values": {
         "sampleForm": [
           "powder"
@@ -842,12 +831,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_cecoal-polaris",
         "CeCoAl₃ [Pmma] · POLARIS @ ISIS",
-        "CeCoAl₃ · Neutron time-of-flight data · Structure and background fit"
+        "Cerium intermetallic · Background as a polynomial"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_cecoal-polaris/project/project.edi",
@@ -861,7 +853,7 @@
         "CeO₂ [Fm-3m]"
       ],
       "origin": "PEARL @ ISIS",
-      "detail": "Ceria standard · Neutron time-of-flight data · Instrument calibration",
+      "detail": "Ceria standard · Calibrates the instrument",
       "values": {
         "sampleForm": [
           "powder"
@@ -895,12 +887,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_ceo2-pearl",
         "CeO₂ [Fm-3m] · PEARL @ ISIS",
-        "Ceria standard · Neutron time-of-flight data · Instrument calibration"
+        "Ceria standard · Calibrates the instrument"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_ceo2-pearl/project/project.edi",
@@ -915,7 +910,7 @@
         "Silicon [Fd-3m]"
       ],
       "origin": "McStas simulation",
-      "detail": "Perovskite and silicon · Simulated time-of-flight data · 2-phase fit",
+      "detail": "Perovskite with silicon · Two phases in one pattern",
       "values": {
         "sampleForm": [
           "powder"
@@ -949,12 +944,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_lbco-si-mcstas",
         "La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation",
-        "Perovskite and silicon · Simulated time-of-flight data · 2-phase fit"
+        "Perovskite with silicon · Two phases in one pattern"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_lbco-si-mcstas/project/project.edi",
@@ -969,7 +967,7 @@
         "Na₂Ca₃Al₂F₁₄ [I2₁3]"
       ],
       "origin": "WISH @ ISIS",
-      "detail": "Fluoride powder · 5 neutron bank pairs · Joint instrument calibration",
+      "detail": "Fluoride · 5 bank pairs fitted together",
       "values": {
         "sampleForm": [
           "powder"
@@ -1003,12 +1001,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_ncaf-wish",
         "Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS",
-        "Fluoride powder · 5 neutron bank pairs · Joint instrument calibration"
+        "Fluoride · 5 bank pairs fitted together"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_ncaf-wish/project/project.edi",
@@ -1023,7 +1024,7 @@
         "Ho₂O₃ [Ia-3]"
       ],
       "origin": "WISH @ ISIS",
-      "detail": "2 oxides · 4 neutron bank pairs · Joint fit of moments and shifts",
+      "detail": "Two oxides · Magnetic order, 4 bank pairs fitted together",
       "values": {
         "sampleForm": [
           "powder"
@@ -1058,12 +1059,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_ho2bacuo5-wish",
         "Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS",
-        "2 oxides · 4 neutron bank pairs · Joint fit of moments and shifts"
+        "Two oxides · Magnetic order, 4 bank pairs fitted together"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/project.edi",
@@ -1079,7 +1083,7 @@
         "Austenite [Fm-3m]"
       ],
       "origin": "BEER @ ESS",
-      "detail": "Duplex steel · 2 simulated neutron banks · Joint calibration",
+      "detail": "Duplex steel · 2 banks fitted together",
       "values": {
         "sampleForm": [
           "powder"
@@ -1113,12 +1117,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_ferrite-austenite-beer",
         "Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS",
-        "Duplex steel · 2 simulated neutron banks · Joint calibration"
+        "Duplex steel · 2 banks fitted together"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/project.edi",
@@ -1128,12 +1135,12 @@
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/ferrite.edi"
       ]
     },
-    "pd-xray-cwl_pbso4-lab": {
+    "pd-xray-cwl_sucrose-11bm": {
       "samples": [
-        "PbSO₄ [Pnma]"
+        "Sucrose [P2₁]"
       ],
-      "origin": "Laboratory X-ray",
-      "detail": "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit",
+      "origin": "11-BM @ APS",
+      "detail": "Synchrotron X-rays · Pawley fit · Cell and space group, no atoms",
       "values": {
         "sampleForm": [
           "powder"
@@ -1154,10 +1161,10 @@
           "single"
         ],
         "facilities": [
-          ""
+          "APS"
         ],
         "instruments": [
-          ""
+          "11-BM"
         ],
         "dimensionality": [
           "1d"
@@ -1167,79 +1174,29 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "pawley"
         ]
       },
       "searchAliases": [
-        "pd-xray-cwl_pbso4-lab",
-        "PbSO₄ [Pnma] · Laboratory X-ray",
-        "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit"
+        "pd-xray-cwl_sucrose-11bm",
+        "Sucrose [P2₁] · 11-BM @ APS",
+        "Synchrotron X-rays · Pawley fit · Cell and space group, no atoms"
       ],
       "sources": [
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/experiments/lab.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/structures/pbso4.edi"
-      ]
-    },
-    "pd-xray-cwl_pbso4-lab_pawley": {
-      "samples": [
-        "PbSO₄ [Pnma]"
-      ],
-      "origin": "Laboratory X-ray",
-      "detail": "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "xray"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          ""
-        ],
-        "instruments": [
-          ""
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "__not_applicable__"
-        ],
-        "structure": [
-          "crystal"
-        ]
-      },
-      "searchAliases": [
-        "pd-xray-cwl_pbso4-lab_pawley",
-        "PbSO₄ [Pnma] · Laboratory X-ray",
-        "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms"
-      ],
-      "sources": [
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi"
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/project.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/experiments/bm11.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/structures/sucrose.edi"
       ]
     },
     "pd-xray-cwl_ceo2-round-robin": {
       "samples": [
         "CeO₂ [Fm-3m]"
       ],
-      "origin": "Laboratory X-ray",
-      "detail": "Size-strain round robin · the standard",
+      "origin": "Standard and sample, laboratory X-ray",
+      "detail": "Instrument from a standard · Size and surface roughness of a sample",
       "values": {
         "sampleForm": [
           "powder"
@@ -1257,7 +1214,7 @@
           "refinement"
         ],
         "fittingMode": [
-          "single"
+          "independent"
         ],
         "facilities": [
           ""
@@ -1273,71 +1230,24 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld",
+          "le bail"
         ]
       },
       "searchAliases": [
         "pd-xray-cwl_ceo2-round-robin",
-        "CeO₂ [Fm-3m] · Laboratory X-ray",
-        "Size-strain round robin · the standard"
+        "CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray",
+        "Instrument from a standard · Size and surface roughness of a sample"
       ],
       "sources": [
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/project.edi",
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/sample.edi",
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi"
-      ]
-    },
-    "pd-xray-cwl_ceo2-round-robin_sample": {
-      "samples": [
-        "CeO₂ [Fm-3m]"
-      ],
-      "origin": "Laboratory X-ray",
-      "detail": "Size-strain round robin · the sample",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "xray"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          ""
-        ],
-        "instruments": [
-          ""
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "__not_applicable__"
-        ],
-        "structure": [
-          "crystal"
-        ]
-      },
-      "searchAliases": [
-        "pd-xray-cwl_ceo2-round-robin_sample",
-        "CeO₂ [Fm-3m] · Laboratory X-ray",
-        "Size-strain round robin · the sample"
-      ],
-      "sources": [
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/structures/broadened.edi"
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/broadened.edi"
       ]
     },
     "pd-xray-cwl_lam7o3-p021": {
@@ -1345,7 +1255,7 @@
         "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma]"
       ],
       "origin": "P02.1 @ PETRA III",
-      "detail": "7 metals share 1 site · Synchrotron X-rays · Fit of atom positions",
+      "detail": "High-entropy perovskite · 7 metals share one site",
       "values": {
         "sampleForm": [
           "powder"
@@ -1379,12 +1289,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-xray-cwl_lam7o3-p021",
         "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III",
-        "7 metals share 1 site · Synchrotron X-rays · Fit of atom positions"
+        "High-entropy perovskite · 7 metals share one site"
       ],
       "sources": [
         "docs/user/cli/pd-xray-cwl_lam7o3-p021/project/project.edi",
@@ -1398,7 +1311,7 @@
         "PbSO₄ [Pnma]"
       ],
       "origin": "D1A @ ILL and laboratory X-ray",
-      "detail": "Lead sulfate · Neutron and X-ray data · Joint structure fit",
+      "detail": "Lead sulfate · Neutrons and X-rays fitted together",
       "values": {
         "sampleForm": [
           "powder"
@@ -1436,12 +1349,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-xray-cwl_pbso4-d1a-lab",
         "PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray",
-        "Lead sulfate · Neutron and X-ray data · Joint structure fit"
+        "Lead sulfate · Neutrons and X-rays fitted together"
       ],
       "sources": [
         "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi",
@@ -1456,7 +1372,7 @@
         "Co₂SiO₄ [Pnma.1]"
       ],
       "origin": "D20 @ ILL",
-      "detail": "Olivine · 213 cooling patterns · Magnetic fit in sequence",
+      "detail": "Olivine on cooling · 213 patterns fitted one after another",
       "values": {
         "sampleForm": [
           "powder"
@@ -1491,12 +1407,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-cwl_cosio-d20_scan-213f",
         "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-        "Olivine · 213 cooling patterns · Magnetic fit in sequence"
+        "Olivine on cooling · 213 patterns fitted one after another"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/project.edi",
@@ -1510,7 +1429,7 @@
         "Y₂CuGaMn₄O₁₂ [P4₂/nm′c′]"
       ],
       "origin": "WISH @ ISIS",
-      "detail": "Magnetic oxide · 32 temperatures × 4 banks · Joint fits",
+      "detail": "Magnetic oxide · 32 temperatures, 4 banks each",
       "values": {
         "sampleForm": [
           "powder"
@@ -1545,12 +1464,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
         "Y₂CuGaMn₄O₁₂ [P4₂/nm′c′] · WISH @ ISIS",
-        "Magnetic oxide · 32 temperatures × 4 banks · Joint fits"
+        "Magnetic oxide · 32 temperatures, 4 banks each"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/project.edi",
@@ -1566,7 +1488,7 @@
         "AlPO₄ [P6₃mc]"
       ],
       "origin": "BM01 @ ESRF",
-      "detail": "3 phosphate phases · 73 X-ray patterns · Linked atom motion fit",
+      "detail": "Three phosphates · 73 patterns",
       "values": {
         "sampleForm": [
           "powder"
@@ -1600,12 +1522,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "pd-xray-cwl_latp-bm01_scan",
         "LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF",
-        "3 phosphate phases · 73 X-ray patterns · Linked atom motion fit"
+        "Three phosphates · 73 patterns"
       ],
       "sources": [
         "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/project.edi",
@@ -1621,7 +1546,7 @@
         "Tb₂Ti₂O₇ [Fd-3m]"
       ],
       "origin": "HEiDi @ MLZ (FRM II)",
-      "detail": "Terbium titanate crystal · Neutron data · Atom motion and extinction",
+      "detail": "Terbium titanate · Extinction in the crystal",
       "values": {
         "sampleForm": [
           "single crystal"
@@ -1655,12 +1580,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "sc-neut-cwl_tb2ti2o7-heidi",
         "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)",
-        "Terbium titanate crystal · Neutron data · Atom motion and extinction"
+        "Terbium titanate · Extinction in the crystal"
       ],
       "sources": [
         "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project/project.edi",
@@ -1674,7 +1602,7 @@
         "Pr₂NiO₄ [Fmmm]"
       ],
       "origin": "5C2 @ LLB",
-      "detail": "Layered nickelate crystal · Neutron data · Atom position fit",
+      "detail": "Layered nickelate · Extra oxygen between the layers",
       "values": {
         "sampleForm": [
           "single crystal"
@@ -1708,12 +1636,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "sc-neut-cwl_pr2nio4-5c2",
         "Pr₂NiO₄ [Fmmm] · 5C2 @ LLB",
-        "Layered nickelate crystal · Neutron data · Atom position fit"
+        "Layered nickelate · Extra oxygen between the layers"
       ],
       "sources": [
         "docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project/project.edi",
@@ -1727,7 +1658,7 @@
         "Taurine [P2₁/c]"
       ],
       "origin": "SENJU @ J-PARC",
-      "detail": "Taurine crystal · 6 time-of-flight sets · Joint atom motion fit",
+      "detail": "Organic crystal · 6 data sets fitted together, extinction",
       "values": {
         "sampleForm": [
           "single crystal"
@@ -1761,12 +1692,15 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "sc-neut-tof_taurine-senju",
         "Taurine [P2₁/c] · SENJU @ J-PARC",
-        "Taurine crystal · 6 time-of-flight sets · Joint atom motion fit"
+        "Organic crystal · 6 data sets fitted together, extinction"
       ],
       "sources": [
         "docs/user/cli/sc-neut-tof_taurine-senju/project/project.edi",
@@ -1780,7 +1714,7 @@
         "Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K"
       ],
       "origin": "HEiDi @ MLZ (FRM II)",
-      "detail": "Olivine crystal · Neutron data at 3 temperatures · Separate fits",
+      "detail": "Olivine · 3 temperatures side by side",
       "values": {
         "sampleForm": [
           "single crystal"
@@ -1815,12 +1749,15 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
         "sc-neut-cwl_cosio-heidi",
         "Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ (FRM II)",
-        "Olivine crystal · Neutron data at 3 temperatures · Separate fits"
+        "Olivine · 3 temperatures side by side"
       ],
       "sources": [
         "docs/user/cli/sc-neut-cwl_cosio-heidi/project/project.edi",

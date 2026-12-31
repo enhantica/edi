@@ -1,0 +1,17 @@
+{
+  "test_each_quantity_is_shared_both_directions": [
+    "x-structure-Pattern",
+    "x-experiment-Pattern",
+    "x-analysis-Pattern",
+    "x-analysis-Stacked",
+    "x-analysis-Map",
+    "intensity-structure-Pattern",
+    "intensity-experiment-Pattern",
+    "intensity-analysis-Pattern",
+    "intensity-analysis-Stacked",
+    "intensity-analysis-Map",
+    "rows-analysis-Stacked",
+    "rows-analysis-Map",
+    "rows-analysis-Evolution"
+  ]
+}

@@ -19,12 +19,14 @@ asynchronous and newest-wins; the cost was everything around it.
 ## Decision
 
 1. While the slider is held (`ProjectViewModel.adjusting`), each value change runs the calculation and redraws the
-   pattern charts, and nothing else is announced (the owner, 2026-11-04): the parameter fields keep their values until
-   the release, the project's `edited` and modified state wait for it (the browser's recovery timer follows `edited`),
-   and the calculation's `recalculated` signal, which messages, tables and the session follow, is not emitted. Everything
-   else waits for the release: the fields' file text is not formatted, a single crystal's reflection table is not
-   rebuilt (its chart points are), a shown scan dataset's values are not copied into the template, and the template's
-   identity (which serialises the whole project) is not hashed.
+   pattern charts. The dragged value, and the values that a constraint, a share or the symmetry moves with it, follow
+   each step in the slider's tip and in every field that shows them (the owner, 2026-12-26). Nothing else is announced
+   (the owner, 2026-11-04), except the Undo step at the first step (point 3): the project's `edited` and modified state
+   wait for the release (the browser's recovery timer follows `edited`), and the calculation's `recalculated` signal,
+   which messages, tables and the session follow, is not emitted. Everything else waits for the release: the save
+   spelling is not checked again, a single crystal's reflection table is not rebuilt (its chart points are), a shown
+   scan dataset's values are not copied into the template, and the template's identity (which serialises the whole
+   project) is not hashed.
 2. On release the work the steps skipped runs once, as for one ordinary edit: symmetry and fittability, the save
    spelling, texts, categories, report, the assistant and the session's listeners. When the calculation already
    arrived, the edit's and the calculation's publications run together, so the fields, the texts and the report are

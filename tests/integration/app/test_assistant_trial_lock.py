@@ -53,10 +53,11 @@ def save_attempt(actor, command, **arguments):
 
 def seed_project_diagnostic(actor):
     assert (
-        native.qml(actor, 'Session.project.loadData(0,"https://invalid.example/edi")') is False
-    ), 'Required: the non-local control cannot change the open project.'
-    assert 'not a local file' in native.qml(actor, 'Session.project.lastError'), (
-        'Required: a harmless non-local input gives the next project action a distinct diagnostic.'
+        native.qml(actor, 'Session.project.loadDataInto(null,"https://invalid.example/edi")')
+        is False
+    ), 'Required: a file without a target cannot change the open project.'
+    assert 'no longer in the project' in native.qml(actor, 'Session.project.lastError'), (
+        'Required: the missing target gives the next project action a distinct diagnostic.'
     )
 
 

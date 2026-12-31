@@ -83,6 +83,8 @@ SideBarGroup {
             fontIcon: "ed:magnetic-form-factors"
             text: group.analysisInput.parentChoices.length > 0 ? qsTr("Choose Crystal parent…") : qsTr("Magnetic symmetry analysis…")
             onClicked: {
+                if (!group.project.takesChanges())
+                    return;
                 const input = group.project.magneticAnalysisInput(group.project.currentStructureIndex);
                 if (input.parentChoices.length > 0) {
                     const dialog = magneticParentComponent.createObject(Overlay.overlay, {

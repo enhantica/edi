@@ -41,10 +41,17 @@
         },
         {
           "title": "Choose the web address",
-          "text": "Choose **From web address…** A window asks for an address.",
+          "text": "Choose **From web address…** `hrpt` holds measured data, so the app asks before it replaces them.",
           "page": "experiment",
           "target": "experiments.load.dataAddress",
           "tab": "basic",
+          "check": "web-asked:address"
+        },
+        {
+          "title": "Agree to replace the data",
+          "text": "**Replace measured data** warns that the data of `hrpt` go for good: Undo cannot bring them back. The file you load here holds the same pattern, so click **OK**. A window then asks for an address.",
+          "page": "experiment",
+          "target": "datasets.replaceData.ok",
           "check": "web-dialog:address"
         },
         {

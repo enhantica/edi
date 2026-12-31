@@ -69,8 +69,17 @@ def test_fullprof_export_writes_background_and_exclusions_in_bank_order(tmp_path
         row[3] = '1'
         lines[job + bank] = ' '.join(row)
         last_point = position + int(row[2])
-        lines[last_point + 1 : last_point + 1] = [f'! Excluded regions for Pattern# {bank}', '1 2']
         data = f'fixed_{bank}.dat'
+        # From one channel to the next: a region that holds no channel is not written (ADR-0096).
+        channels = [
+            line.split()[0]
+            for line in (reference / data).read_text().splitlines()
+            if not line.startswith('#')
+        ]
+        lines[last_point + 1 : last_point + 1] = [
+            f'! Excluded regions for Pattern# {bank}',
+            f'{channels[10]} {channels[11]}',
+        ]
         copyfile(reference / data, tmp_path / data)
     source = tmp_path / 'fixed.pcr'
     source.write_text('\n'.join(lines) + '\n')

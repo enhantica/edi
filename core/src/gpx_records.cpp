@@ -44,6 +44,14 @@ std::string latin1(std::string_view text) {
     }
     return bytes;
 }
+
+// A name read from the file, as a message shows it: plain characters only, and not long.
+std::string shown(std::string_view name) {
+    constexpr std::size_t longest = 80;
+    std::string text(name.substr(0, longest));
+    std::ranges::replace_if(text, [](char c) { return c < ' ' || c > '~'; }, '?');
+    return name.size() > longest ? text + "..." : text;
+}
 }  // namespace
 
 std::string_view Records::take(std::size_t count) {
@@ -135,8 +143,12 @@ void Records::read_global() {
         add(Factory::Scalar);
     else if (module == "_codecs" && name == "encode")
         add(Factory::Encode);
-    else if (module == "numpy.ma.core" && name == "MaskedArray")
+    // numpy 2.3 and later name the class by its public module.
+    else if ((module == "numpy.ma.core" || module == "numpy.ma") && name == "MaskedArray")
         add(Factory::MaskedArray);
+    // Python writes the bytes of an empty array as a call without arguments.
+    else if (module == "__builtin__" && name == "bytes")
+        add(Factory::EmptyBytes);
     else if (module == "numpy.ma.core" && name == "_mareconstruct")
         add(Factory::MaskedReconstruct);
     else if ((module == "GSASIIobj" || module == "GSASII.GSASIIobj") && name == "G2VarObj")
@@ -148,7 +160,7 @@ void Records::read_global() {
     else if (module == "copy_reg" && name == "_reconstructor")
         add(Factory::LegacyReconstruct);
     else
-        refuse("GPX contains an unsupported serialized object");
+        refuse("GPX contains an unsupported serialized object, " + shown(module) + "." + shown(name));
 }
 
 void Records::reduce() {
@@ -206,6 +218,10 @@ void Records::reduce() {
             add(Bytes{latin1(encoded)});
             break;
         }
+        case Factory::EmptyBytes:
+            require(arguments.empty(), "unsupported GPX byte string");
+            add(Bytes{});
+            break;
         default:
             refuse("unexpected GPX layout operation");
     }

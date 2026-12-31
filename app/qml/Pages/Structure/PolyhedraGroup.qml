@@ -97,11 +97,16 @@ SideBarGroup {
                 "units": ""
             } : ({})
 
-            // From 0 (clear) to 1 (solid); a value outside is brought to the nearest end.
+            // From 0 (clear) to 1 (solid); a value outside is brought to the nearest end. No number, as an empty field,
+            // leaves the opacity as it was and says why.
             function commit() {
                 if (group.options !== null && text !== opacity.value) {
-                    group.options.polyhedraOpacity = Number(text);
+                    const typed = text.trim() === "" ? NaN : Number(text);
+                    if (!isNaN(typed))
+                        group.options.polyhedraOpacity = typed;
                     text = Qt.binding(() => opacity.value);
+                    if (isNaN(typed))
+                        Session.reportRefusal(qsTr("An opacity must be a number from 0 to 1"));
                 }
             }
 

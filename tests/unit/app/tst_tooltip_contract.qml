@@ -142,12 +142,6 @@ TestCase {
         settleAnimations();
         compare(JSON.stringify(shown()), JSON.stringify(wanted.slice().sort()), "ADR-0076: exactly the independently expected ordinary or warning text is shown: " + context);
     }
-    function expectData(wanted, context) {
-        verify(waitForPolish(control), "ADR-0102: layout completes before checking the data owner");
-        settleAnimations();
-        compare(JSON.stringify(shown()), JSON.stringify(wanted), "ADR-0102: exactly the expected immediate data tooltip is visible: " + context);
-        verify(popups().filter(tip => tip.visible).every(tip => tip.delay === 0), "ADR-0102: visible data tooltips have zero delay");
-    }
     function compositionRows() {
         const title = "A complete descriptive cell label";
         return [
@@ -177,7 +171,6 @@ TestCase {
             },
             {
                 tag: "elided-label-help",
-                dataText: title,
                 kind: "C.ListViewLabel",
                 body: 'text: ' + JSON.stringify(title) + '; ToolTip.text: ' + JSON.stringify(help),
                 width: 36,
@@ -186,7 +179,6 @@ TestCase {
             },
             {
                 tag: "elided-label-deduplicated",
-                dataText: title,
                 kind: "C.ListViewLabel",
                 body: 'text: ' + JSON.stringify(title) + '; ToolTip.text: ' + JSON.stringify(title + ": _test.label"),
                 width: 36,
@@ -195,7 +187,6 @@ TestCase {
             },
             {
                 tag: "elided-label-no-help",
-                dataText: title,
                 kind: "C.ListViewLabel",
                 body: 'text: ' + JSON.stringify(title),
                 width: 36,
@@ -210,7 +201,6 @@ TestCase {
             },
             {
                 tag: "overflow-table-help",
-                dataText: title,
                 kind: "C.ListViewTextInput",
                 body: 'text: ' + JSON.stringify(title) + '; ToolTip.text: ' + JSON.stringify(help),
                 width: 36,
@@ -219,7 +209,6 @@ TestCase {
             },
             {
                 tag: "overflow-table-no-help",
-                dataText: title,
                 kind: "C.ListViewTextInput",
                 body: 'text: ' + JSON.stringify(title),
                 width: 36,
@@ -276,10 +265,7 @@ TestCase {
         if (data.overflow)
             compare(control.overflows, true, "ADR-0076: the input witness really overflows");
         hover(false);
-        if (data.dataText && (data.level === "Off" || data.wanted[0] === data.dataText))
-            expectData([data.dataText], data.tag);
-        else
-            expect(data.level === "Off" ? [] : data.wanted, data.tag);
+        expect(data.level === "Off" ? [] : data.wanted, data.tag);
     }
     function test_explicit_full_text_data() {
         return Matrix.cases.explicit_full_text;
@@ -291,27 +277,36 @@ TestCase {
         control.ToolTip.text = data.withHelp ? help : "";
         hover(false);
         const text = [data.shortened ? data.fullText : "", data.withHelp ? help : ""].filter(x => x !== "").join("\n");
-        const immediate = ["C.ListViewLabel", "C.ListViewTextInput"].includes(data.kind);
-        if (immediate && data.shortened && !data.withHelp)
-            expectData(text === "" ? [] : [text], data.tag);
-        else
-            expect(text === "" ? [] : [text], data.tag);
+        expect(text === "" ? [] : [text], data.tag);
     }
     function test_number_label_data() {
         return Matrix.cases.number_label;
     }
     function test_number_label(data) {
+        const full = "123456789.123456";
+        const expected = data.width === 600 ? full : data.width === 80 ? "123456789.12" : "1.2×10⁸";
         make("NumberLabel", 'number: "123456789.123456"');
-        control.width = data.width;
+        const ink = createTemporaryObject(numberLabelMetrics, control, {font: control.font, text: expected});
+        verify(ink, "A text metric measures the independently authored token in the table font");
+        control.width = control.leftPadding + control.rightPadding + Math.ceil(ink.advanceWidth);
         control.enabled = data.enabled;
         Preferences.toolTipLevel = data.level;
         verify(waitForPolish(control), "ADR-0076: the number label completes its actual compaction layout");
-        compare(control.font.pixelSize < control.basePixelSize, data.width < 600, "ADR-0017: only the narrow number witness uses a smaller font");
-        compare(control.text, "123456789.123456", "ADR-0017: numeric compaction retains every written digit");
-        compare(control.elide, Text.ElideNone, "Numeric labels keep their complete numeric token without an ellipsis");
+        compare(control.font.pixelSize, control.basePixelSize, "ADR-0017: numeric labels keep their font at every width");
+        tryCompare(control, "text", expected, 2000, "ADR-0017: full, fewer decimal digits and two-digit scientific text follow the authored widths");
+        verify(control.contentWidth <= control.width - control.leftPadding - control.rightPadding + 1,
+               "The approved token fits its cell in the normal font");
+        compare(control.elide, Text.ElideNone, "Numeric labels draw without an ellipsis");
         hover(false);
-        expectData(data.width === 600 ? [] : ["123456789.123456"], data.tag);
+        expect(data.width === 600 || data.level === "Off" ? [] : [full], data.tag);
+        if (data.width === 600 && data.enabled && data.level === "Off") {
+            leave();
+            control.destroy();
+            control = null;
+            checkCutCellAtNone();
+        }
     }
+    Component { id: numberLabelMetrics; TextMetrics {} }
     function test_classification_data() {
         return Matrix.cases.classification;
     }
@@ -325,10 +320,8 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         hover(false);
         const wanted = data.level !== "Off" && (data.level === "All" || !data.self || !data.enabled);
-        if (data.kind === "E.Slider" && data.enabled)
-            expectData(["Caller slider value"], data.tag);
-        else
-            expect(wanted ? [data.enabled ? help : reason] : [], data.tag);
+        const text = !data.enabled ? reason : data.kind === "E.Slider" ? "Caller slider value" : help;
+        expect(wanted ? [text] : [], data.tag);
     }
     function test_fixed_and_standalone_data() {
         return Matrix.cases.fixed_and_standalone;
@@ -415,10 +408,21 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         hover(false);
         const text = !data.enabled ? reason : data.alias === "empty" ? "" : data.alias === "caller" ? "Caller slider value" : "3.25";
-        if (data.enabled)
-            expectData(text === "" ? [] : [text], data.tag);
-        else
-            expect(data.level === "Off" ? [] : [text], data.tag);
+        expect(data.level === "Off" || text === "" ? [] : [text], data.tag);
+    }
+    function checkCutCellAtNone() {
+        make("TextCell", 'value: "A structure name too wide for this cell"');
+        control.width = 36;
+        tryCompare(control, "cut", true, 2000, "The real table cell must be visibly cut before testing None");
+        Preferences.toolTipLevel = "Off";
+        hover(false);
+        tryVerify(() => popups().some(tip => tip.requested), 2000, "The pointer reaches the cut cell's tooltip owner");
+        expect([], "None suppresses the full value of the cut cell");
+        leave();
+        Preferences.toolTipLevel = "All";
+        hover(false);
+        tryVerify(() => popups().some(tip => tip.requested), 2000, "The same cell requests its tooltip when enabled");
+        expect(["A structure name too wide for this cell"], "The cut cell shows its full value after the configured delay");
     }
     function test_value_field_data() {
         return Matrix.cases.value_field;

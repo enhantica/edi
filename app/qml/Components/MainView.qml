@@ -6,6 +6,7 @@ import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
+import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
@@ -58,6 +59,8 @@ EaComponents.MainContent {
 
     readonly property ProjectViewModel project: Session.project
     readonly property bool hasStructures: project !== null && project.structures.count > 0
+    // The shown experiment's data is linked online and not downloaded: its charts give way to the empty state below.
+    readonly property bool dataPending: project !== null && project.pendingCollectionData !== ""
     readonly property bool hasExperiments: project !== null && project.experiments.count > 0
     // The Stacked and Map tabs: a scan, or a joint fit of several experiments.
     readonly property bool patternViews: project !== null && (project.scan || project.scanViews.joint)
@@ -139,6 +142,7 @@ EaComponents.MainContent {
     // A shown view slides to the new tab as the sidebar does (the owner, 2026-11-17); only a hidden one is put on it
     // at once, and again when it shows (onShownChanged).
     onTabIndexChanged: {
+        restingTab = -1;
         if (!view.shown)
             Qt.callLater(showCurrentPage);
         else
@@ -157,14 +161,27 @@ EaComponents.MainContent {
     // tab's page whenever the view shows, or the tab changes while it is hidden.
     // A resize keeps the pages' list at its old offset in pixels, another page at the new width, and a relayout through
     // a zero width (the sidebar moving under the main view) can move the pages' own index: the tab bar holds the
-    // user's choice, and the list is put back on its page once the size has settled.
-    onWidthChanged: Qt.callLater(showCurrentPage)
-    onHeightChanged: Qt.callLater(showCurrentPage)
+    // user's choice. The list may take its new layout later than this view, so its place is checked before each frame
+    // is drawn, after all layout; never during a slide, which only a resize ends.
+    property int restingTab: -1
+    onWidthChanged: restingTab = tabIndex
+    Connections {
+        target: view.shown ? view.Window.window : null
+        function onAfterAnimating() {
+            const pages = view.restingTab === view.tabIndex ? view.pagesView : null;
+            const page = pages ? pages.itemAt(view.tabIndex) : null;
+            if (page && (pages.currentIndex !== view.tabIndex || Math.abs(page.x - (pages.contentItem as ListView).contentX) > 0.5))
+                view.showCurrentPage();
+        }
+    }
     function showCurrentPage() {
+        restingTab = tabIndex;
         const pages = view.pagesView;
         const list = pages ? pages.contentItem as ListView : null;
-        if (list && view.tabIndex >= 0)
+        if (list && view.tabIndex >= 0) {
+            pages.setCurrentIndex(view.tabIndex);
             list.positionViewAtIndex(view.tabIndex, ListView.Beginning);
+        }
     }
 
     Connections {
@@ -282,7 +299,7 @@ EaComponents.MainContent {
             axisProject: view.project
             settingsPage: "pattern"
             findKPage: view.pageKey === "experiment"
-            visible: view.hasExperiments
+            visible: view.hasExperiments && !view.dataPending
             shown: view.shown && SwipeView.isCurrentItem
         },
         Item {
@@ -293,7 +310,7 @@ EaComponents.MainContent {
             readonly property ExperimentViewModel experiment: view.project ? view.project.currentExperiment : null
             readonly property bool singleCrystal: experiment !== null && experiment.sampleForm === ExperimentViewModel.SingleCrystal
             readonly property var reflections: singleCrystal ? experiment.singleCrystalReflections : null
-            readonly property bool available: experiment !== null && (singleCrystal ? reflections !== null && !reflections.simulated && reflections.calculated.length > 0 : !experiment.calculationOnly)
+            readonly property bool available: experiment !== null && !view.dataPending && (singleCrystal ? reflections !== null && !reflections.simulated && reflections.calculated.length > 0 : !experiment.calculationOnly)
             readonly property real toolbarRightInset: singleCrystal ? measCalcCrystal.toolbarRightInset : measCalcPowder.toolbarRightInset
 
             SingleCrystalChart {
@@ -465,6 +482,17 @@ EaComponents.MainContent {
         }
     }
 
+    // The area a view fills: all below the tabs, down to the status bar, with the selector, the view's toolbar and the
+    // buttons at the bottom left. A tutorial step on a view as a whole frames this.
+    Item {
+        id: viewPane
+        objectName: "mainArea.viewPane"
+        anchors.fill: parent
+        anchors.topMargin: view.children.length > 1 ? view.children[1].y - blockSelector.reservedHeight : 0
+    }
+    readonly property Item pane: viewPane
+    // The buttons at the bottom left, over the views: the frame around a part of a view keeps clear of them.
+    readonly property list<Item> cornerButtons: [saveImage, saveData]
     // The tabs' view (the base's SwipeView, the main area's second child, anchored under the tab bar) starts below the
     // selector.
     Binding {
@@ -480,7 +508,7 @@ EaComponents.MainContent {
 
         readonly property var source: ({
                 "structure": view.hasStructures ? structureView.imageItem : null,
-                "pattern": view.hasExperiments ? chartView.imageItem : null,
+                "pattern": view.hasExperiments && !view.dataPending ? chartView.imageItem : null,
                 "meascalc": measCalcTab.available ? (measCalcTab.singleCrystal ? measCalcCrystal.imageItem : measCalcPowder.imageItem) : null,
                 "evolution": evolutionChart.imageItem,
                 "stacked": view.singleCrystals ? stackedCrystals.imageItem : stackedChart.imageItem,
@@ -501,11 +529,53 @@ EaComponents.MainContent {
         cropToolbar: source ? source.imageCropsToolbar : true
     }
 
+    // The shown pattern's numbers or the shown structure, beside Save image (edi ADR-0145).
+    SaveDataButton {
+        id: saveData
+        objectName: "mainArea.saveDataRow"
+        anchors.left: saveImage.right
+        anchors.bottom: saveImage.bottom
+        anchors.leftMargin: AppSizes.toolbarSpacing
+        z: 2
+        project: view.project
+        pattern: saveImage.source !== null && ["pattern", "meascalc", "stacked", "map"].includes(view.currentKey)
+        structure: saveImage.source !== null && view.currentKey === "structure"
+    }
+
     // The Structure and Pattern tabs' empty states, as the pages had them: on the shown tab, when it has nothing to draw.
     EmptyStateLabel {
         objectName: "mainArea.emptyState"
         anchors.centerIn: parent
         visible: (view.currentKey === "structure" && !view.hasStructures) || (view.currentKey === "pattern" && !view.hasExperiments)
         text: view.currentKey === "structure" ? qsTr("No structure yet") : qsTr("No pattern yet")
+    }
+    // The same look for a linked file that is not here yet, with the button that fetches it.
+    Column {
+        objectName: "mainArea.dataPending"
+        // In the middle of the room below the tabs and the selector.
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: ((view.bar ? view.bar.height : 0) + blockSelector.reservedHeight) / 2
+        width: parent.width - 2 * EaStyle.Sizes.fontPixelSize
+        spacing: EaStyle.Sizes.fontPixelSize
+        visible: view.currentKey === "pattern" && view.dataPending
+
+        EmptyStateLabel {
+            width: parent.width
+            // One line, smaller in a narrow window, so the button below it stays in view.
+            wrapMode: Text.NoWrap
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: EaStyle.Sizes.fontPixelSize
+            text: qsTr("Data not downloaded yet")
+        }
+        // The bordered button of Create experiment and Load experiment, as wide, so it reads as a button.
+        EaElements.SideBarButton {
+            objectName: "mainArea.downloadData"
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: (EaStyle.Sizes.sideBarContentWidth - 2 * EaStyle.Sizes.fontPixelSize) / 3
+            fontIcon: "ed:updates"
+            text: qsTr("Download")
+            onClicked: view.project.downloadCollectionData()
+        }
     }
 }

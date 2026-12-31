@@ -350,6 +350,17 @@ def test_survey_is_complete_and_model_state_cannot_reenter_signatures() -> None:
         assert isinstance(inspect.getattr_static(getattr(LIB, owner), member), property), (
             f'{route} exposes model state through a property'
         )
+    for route in ('FitResultBase.warnings', 'LeastSquaresFitResult.warnings'):
+        owner, member = route.split('.')
+        assert classifications[route] == 'other-public', (
+            f'{route} reports how a fit ended, so it is no input of a calculation or a fit'
+        )
+        found = inspect.getattr_static(getattr(LIB, owner), member)
+        assert isinstance(found, property) and found.fset is None, f'{route} is read only'
+    for route in ('Parameter.fitted', 'Parameter.shared'):
+        assert classifications[route] == 'other-public', (
+            f'{route} reports model state rather than a fit input'
+        )
     _assert_model_operation_overloads(classifications)
     _assert_packet_module_routes()
     # ADR-0122 exposes model operations at module level. These arguments

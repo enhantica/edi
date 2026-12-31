@@ -9,7 +9,12 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-xray-cwl_pbso4-lab/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 10 iterations instead of 9. Reduced chi-square was 2.975780656 before."
+    }
   },
   "quantities": {
     "n_free": {
@@ -139,13 +144,13 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 9.0,
+      "value": 10.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 2.975780656,
+      "value": 2.975771822,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

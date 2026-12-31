@@ -134,6 +134,29 @@ await page.evaluate(() => window.completeReply());
 await page.waitForSelector('dialog.ed-contact-notice[open]');
 check((await state()).items.join('|') === 'lbco.cif · 5 B', 'success keeps a newer attachment with the same name');
 
+await page.click('dialog.ed-contact-notice button:last-child');
+
+// A message over the limit is never cut: the form names the limit, sends nothing and keeps the text. At the limit it goes.
+await page.evaluate(() => {
+  window.reply = { status: 201, body: '{"number":5,"attached":["lbco.cif"]}' };
+  window.deferReply = false;
+});
+const line = () => page.locator('.ed-contact-status').textContent();
+const long = 'a'.repeat(20000) + 'z';
+const before = await page.evaluate(() => window.sent.length);
+await page.fill('textarea[name="message"]', long);
+const limit = 'Not sent: at most 20000 characters can be sent. Shorten the message or attach it as a file.';
+check(await line() === limit, `a long text names the limit while writing: ${await line()}`);
+await page.click('form.ed-contact-form button[type="submit"]');
+check(await page.evaluate(() => window.sent.length) === before && await line() === limit, 'a long text is not sent');
+check(await page.locator('dialog.ed-contact-notice[open]').count() === 0, 'no answer is shown for a text that was not sent');
+check(await page.inputValue('textarea[name="message"]') === long, 'a long text stays in the form');
+await page.fill('textarea[name="message"]', long.slice(1));
+check(await line() === '', `a text at the limit has no warning: ${await line()}`);
+await page.click('form.ed-contact-form button[type="submit"]');
+await page.waitForSelector('dialog.ed-contact-notice[open]');
+check(await page.evaluate(() => window.sent.at(-1).text) === long.slice(1), 'a text at the limit is sent whole');
+
 check(errors.length === 0, `no page errors: ${errors.join('; ')}`);
 await browser.close();
 if (failures.length) {

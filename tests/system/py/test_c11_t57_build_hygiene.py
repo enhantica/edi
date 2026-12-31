@@ -4,10 +4,10 @@ Linux proves propagation and reconfiguration, not the macOS linker result.
 The fleet verify-macos clean build remains the target-warning acceptance gate.
 """
 
-import hashlib
 import io
 import json
 import tarfile
+from pathlib import Path
 
 import pytest
 from test_e09_t58_float_build_protocol import (
@@ -62,15 +62,10 @@ def test_every_build_path_propagates_hygiene_and_refreshes_target(tmp_path, cons
             for file in sorted(sdk.rglob('*')):
                 if file.is_file():
                     tar.add(file, arcname=str(file.relative_to(sdk)))
-        (harness.release / 'published-sdk.tar.gz').write_bytes(archive.getvalue())
-        digest = hashlib.sha256(archive.getvalue()).hexdigest()
-        state_file = harness.release / 'download.json'
-        state = json.loads(state_file.read_text())
-        old_digest = state['metadata']['assets'][0]['digest'].removeprefix('sha256:')
-        state['metadata']['assets'][0]['digest'] = 'sha256:' + digest
-        state_file.write_text(json.dumps(state))
-        pin = harness.edi / 'pixi.toml'
-        pin.write_text(pin.read_text().replace(old_digest, digest))
+        archives = Path(harness.env['CRYSTA_SDK_ARCHIVES'])
+        (archives / f'crysta-sdk-{harness.first}-linux-64.tar.gz').write_bytes(archive.getvalue())
+        cached = harness.edi / 'build/crysta-sdk' / f'{harness.first}-linux-64' / '.sdk-sha256'
+        cached.unlink(missing_ok=True)
         harness.env['MACOSX_DEPLOYMENT_TARGET'] = target
         (tmp_path / 'cmake-calls.jsonl').write_text('')
         result = harness.run('core-build.sh')

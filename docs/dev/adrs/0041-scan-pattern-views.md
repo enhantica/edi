@@ -53,7 +53,9 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    Medium, Wide and Separate, s = 0, 0.25, 0.5, 0.75 and 1. For N patterns each is h = H (1 − s) + (H / N) s tall and
    the i-th from the bottom has its baseline at i s H / N, so the stack always fills the plot: Overlay puts every
    baseline on one line at the plot's full height, Separate gives each pattern its own band H / N tall
-   (`edi::stacked_placement`). Wide is the default for any number of patterns. A project keeps its step (ADR-0031 §1,
+   (`edi::stacked_placement`). Half an em is kept clear under the lowest baseline and over the tallest pattern,
+   so neither the lowest trace nor the tallest peak is cut by the plot's edge (the owner, 2026-12-18; the layer's
+   `edgeMargin`, placed on the plot's height again whenever it changes). Wide is the default for any number of patterns. A project keeps its step (ADR-0031 §1,
    in the app's settings keyed by its folder), so it reopens at the step it was left at. The rule replaces the
    offset and height boxes of 2026-10-24, whose 10 % offset already shrank each of 162 patterns to a sliver. Each
    pattern spans its own lowest to highest value, so every pattern has the same height; at Separate it spans its values
@@ -127,7 +129,11 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    toolbars too, with the same app setting, so the three charts switch together (the owner, 2026-10-22; the setting is
    `Charts/includedOnly`): on, x runs from the first to the last point
    outside every excluded region and the points inside them are not drawn, which leaves their tint as empty gaps, the
-   pattern chart's tint on the Map too; off, the full range with the marks. The colours and the Map's switches are app
+   pattern chart's tint on the Map too; off, the full range with the marks. A break prevents Stacked lines and Map
+   interpolation from crossing an excluded interval. A break pixel with no fitted sample stays empty. A fitted sample
+   in that pixel is drawn at its own intensity, the highest of several. One line for each pattern (`edi::scan_line`) says
+   which points are joined, and drawing, the colour and height ranges and the hover read-out all take it: the read-out
+   gives the intensity drawn at the pointer, the Map's pixel column or the Stacked line, and over a gap only the name. The colours and the Map's switches are app
    settings (ADR-0031 §7, `ScanViews`, with the Map's smooth or stepped choice).
    The x axis takes as many ticks as its widest label leaves room for, so long values such as TOF never run into
    each other. Every axis's tick labels and titles, and the colour bar's, take the app's label font and size, as the pattern
@@ -141,6 +147,7 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    marks the shown one by that bold label beside its row, highlighting on or off. The open rectangle that marked it
    before is retired. Hovering a line or band shows a read-out as the pattern chart's, by the hovered Stacked curve or
    at the pointer on the Map: the dataset's icon and name in its colour, then its intensity there (`meas: 1,192.23`).
+   Only a move of the pointer chooses the dataset: a redraw under a pointer at rest keeps it and updates its intensity.
    The toolbar's read-out button, the pattern chart's, shows or hides it on all three charts (the owner, 2026-10-27).
    A click on a line or band
    shows that dataset, here and on the Pattern tab. With Follow on, a running scan moves the shown dataset to each

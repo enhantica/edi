@@ -1,13 +1,58 @@
 """Portable independent fixture adapter; inputs contain no calculated F² column."""
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import gemmi
 import numpy as np
 
+from tests.fixtures.cosio_heidi_2008.generate import intensity, rows
+
 HERE = Path(__file__).resolve().parent
 REFERENCE = json.loads((HERE / 'reference.json').read_text())
+
+
+def fit_moment_uncertainties(estimated_reflections):
+    """Propagate the estimated observation sigmas through a local weighted fit at Table 4."""
+    reference = REFERENCE['cases']['2.5K']
+    sample = deepcopy(reference['model'])
+    scale = reference['scale']
+    data = rows(estimated_reflections)
+    if [row[:5] for row in data] != [row[:5] for row in reference['rows']]:
+        raise ValueError('The estimated sigmas must belong to the unchanged BP5014 reflections')
+    hkl = [row[:3] for row in data]
+    sigmas = np.array([row[5] for row in data])
+    moments = [value for site in sample['sites'] for value in site['moment'] if value[1] > 0]
+    nuisance = [
+        value for site in sample['sites'] for value in [*site['xyz'], *site['u']] if value[1] > 0
+    ]
+    if not np.all(np.isfinite(sigmas) & (sigmas > 0)):
+        raise ValueError('The weighted moment reference needs a positive sigma for every row')
+
+    def derivative(value):
+        nominal, su = value
+        step = 0.01 * su
+        value[0] = nominal + step
+        plus = intensity(sample, hkl)[0]
+        value[0] = nominal - step
+        minus = intensity(sample, hkl)[0]
+        value[0] = nominal
+        return scale * (plus - minus) / (2 * step)
+
+    # Include the scale, the six Larson coefficients and all symmetry-free positions and ADPs.
+    columns = [
+        intensity(sample, hkl)[0],
+        *(derivative(value) for value in [*moments, *sample['extinction'], *nuisance]),
+    ]
+    design = np.column_stack(columns) / sigmas[:, None]
+    moment_columns = slice(1, 1 + len(moments))
+    covariance = np.linalg.inv(design.T @ design)[moment_columns, moment_columns]
+    direction = np.array([value[0] for value in moments[:3]])
+    direction /= np.linalg.norm(direction)
+    return np.sqrt(covariance.diagonal()), float(
+        np.sqrt(direction @ covariance[:3, :3] @ direction)
+    )
 
 
 def project_files(destination, temperature, *, magnetic=True):

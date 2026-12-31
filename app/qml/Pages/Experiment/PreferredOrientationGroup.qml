@@ -10,8 +10,9 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// `preferred_orientation` (March–Dollase, constant wavelength): the structure it
-// corrects, the texture axis [h k l], r and the random fraction; at most one row.
+// `preferred_orientation` (March–Dollase, constant wavelength): the structure it corrects, with its icon and colour as in
+// Linked structures and picked from the experiment's linked structures, the texture axis [h k l], r and the random
+// fraction; at most one row for each structure.
 Column {
     id: group
 
@@ -26,28 +27,14 @@ Column {
         sourceModel: group.rows
 
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "name", "short", "short", "short", "value", "value", "control"]
-        columnTexts: ["",
-            {
-                "role": "structureId",
-                "edited": true
-            },
-            {
-                "role": "indexH",
-                "edited": true
-            },
-            {
-                "role": "indexK",
-                "edited": true
-            },
-            {
-                "role": "indexL",
-                "edited": true
-            }
-        ]
+        columnKinds: ["index", "mark", "name", "short", "short", "short", "value", "value", "control"]
         // Widths from column types, not rows (ADR-0103 rule 4): an id or label, then values.
 
         header: EaComponents.ListViewHeader {
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+            }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
@@ -86,6 +73,7 @@ Column {
             id: row
 
             required property string structureId
+            required property int colorIndex
             required property int indexH
             required property int indexK
             required property int indexL
@@ -98,14 +86,26 @@ Column {
                 marksCurrentRow: true
                 text: row.index + 1
             }
-            TextCell {
-                editMember: row
-                editModel: group.rows
-                editIndex: row.index
-                objectName: `preferredOrientation.structureId.${row.index}`
-                horizontalAlignment: Text.AlignLeft
-                value: row.structureId
-                onCommitted: text => group.rows.setStructureId(row.index, text)
+            IconCell {
+                horizontalAlignment: Text.AlignHCenter
+                objectName: `preferredOrientation.color.${row.index}`
+                icon: ParameterNames.blockIcon("structure", row.colorIndex)
+                iconColor: AppColors.structure(row.colorIndex)
+                toolTip: qsTr("Calculated pattern color")
+            }
+            ComboCell {
+                StructureSelector {
+                    objectName: `preferredOrientation.structureId.${row.index}`
+                    structureId: row.structureId
+                    names: group.rows ? group.rows.structureNames : []
+                    // Its own structure stays open to the row.
+                    refusals: names.map((name, index) => name === row.structureId ? "" : group.rows.structureRefusals[index] ?? "")
+                    missingText: qsTr("This experiment has no linked structure '%1'; pick one of its linked structures").arg(row.structureId)
+                    onPicked: name => {
+                        if (!group.rows.setStructureId(row.index, name))
+                            Session.reportRefusal(Session.project.lastError);
+                    }
+                }
             }
             TextCell {
                 horizontalAlignment: Text.AlignHCenter
@@ -144,7 +144,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this row")
-                onClicked: group.rows.remove(row.index)
+                onClicked: Session.reportRefusal(group.rows.remove(row.index))
             }
         }
     }
@@ -156,6 +156,6 @@ Column {
         fontIcon: "ed:add-an-item"
         text: qsTr("Add preferred orientation")
         ToolTip.text: enabled ? "" : qsTr("Every linked structure has its preferred orientation already: link another structure first")
-        onClicked: group.rows.append()
+        onClicked: Session.reportRefusal(group.rows.append())
     }
 }

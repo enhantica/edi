@@ -26,6 +26,7 @@ def test_compiled_app_launch_provisions_an_absent_app_prefix(entry, tmp_path, mo
     modules = {'selector': selector, 'screen': screen, 'scan-host': scan}
     module = modules.get(entry, screen)
     monkeypatch.setattr(module, 'ROOT', cold_root)
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     for key in (
         'EDI_THREAD_SELECTOR_DESKTOP_RECEIPT',
         'EDI_SCAN_SCREEN_DESKTOP_RECEIPT',

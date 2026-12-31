@@ -11,6 +11,8 @@ import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
+import edi.app
+
 T.ComboBox {
     id: control
 
@@ -20,7 +22,15 @@ T.ComboBox {
     property color popupBackgroundColor: _popupBackgroundColor()
 
     property int textFormat: Text.RichText
+    // Rich text is never elided, so a text without markup is drawn as plain text.
+    function formatFor(text: string): int {
+        return textFormat === Text.RichText && !/[<&]/.test(text) ? Text.PlainText : textFormat;
+    }
     property int elide: Text.ElideMiddle
+    // Whether the options are names whose index is drawn below the line (FactorText); the model keeps them plain.
+    property bool indexed: false
+    // The name an indexed option is drawn with, where that is not the option itself.
+    property var nameOf: option => option
 
     property var contentItemLabel: contentItemLabel
 
@@ -94,7 +104,7 @@ T.ComboBox {
 
         font.family: control.font.family
 
-        textFormat: control.textFormat
+        textFormat: control.formatFor(text)
         elide: control.elide
 
         text: (control.textRole ? (Array.isArray(control.model) ? delegate.model.modelData[control.textRole] : delegate.model[control.textRole]) : delegate.model.modelData).split('$TEXT_COLOR').join(EaStyle.Colors.themeForegroundMinor).split('$ICON_COLOR').join(EaStyle.Colors.isDarkPalette ? Qt.darker(EaStyle.Colors.themeForegroundMinor, 1.2) : Qt.lighter(EaStyle.Colors.themeForegroundMinor, 1.2)).split('$ICONS_FAMILY').join(EaStyle.Fonts.iconsFamily)
@@ -131,7 +141,7 @@ T.ComboBox {
 
         /////height: 20
 
-        text: (control.editable ? control.editText : control.displayText).split('$TEXT_COLOR').join(EaStyle.Colors.themeForegroundMinor).split('$ICON_COLOR').join(EaStyle.Colors.isDarkPalette ? Qt.darker(EaStyle.Colors.themeForegroundMinor, 1.2) : Qt.lighter(EaStyle.Colors.themeForegroundMinor, 1.2)).split('$ICONS_FAMILY').join(EaStyle.Fonts.iconsFamily)
+        text: control.indexed ? FactorText.rich(control.nameOf(control.displayText)) : (control.editable ? control.editText : control.displayText).split('$TEXT_COLOR').join(EaStyle.Colors.themeForegroundMinor).split('$ICON_COLOR').join(EaStyle.Colors.isDarkPalette ? Qt.darker(EaStyle.Colors.themeForegroundMinor, 1.2) : Qt.lighter(EaStyle.Colors.themeForegroundMinor, 1.2)).split('$ICONS_FAMILY').join(EaStyle.Fonts.iconsFamily)
 
         enabled: control.editable
         ///autoScroll: control.editable
@@ -142,7 +152,7 @@ T.ComboBox {
         font: control.font
         verticalAlignment: Text.AlignVCenter
 
-        textFormat: control.textFormat
+        textFormat: control.indexed ? Text.RichText : control.formatFor(text)
         elide: control.elide
 
         ///selectionColor: control.Material.accentColor
@@ -190,6 +200,8 @@ T.ComboBox {
             const top = control.mapToItem(null, 0, 0).y;
             const lowest = control._windowHeight() - bottomMargin - height - top;
             y = Math.max(Math.min(wanted, lowest), topMargin - top);
+            // Above the dialog the box is in: Qt sees to it only while the box's tooltip is not open.
+            z = AppState.popupLevel(control, T.Overlay.overlay);
         }
 
         enter: Transition {

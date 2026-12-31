@@ -239,6 +239,39 @@ def text_states(words, refusal):
     return {'help'}
 
 
+def after_ruled_out_reason(words):
+    """What a selector warns of when no ruled-out option was reached: the rest of its warning.
+
+    Its own ruled-out option may come first, only with a reason that is never empty.
+    """
+    condition = split_top(words, ['?'])
+    if not condition:
+        return words
+    guard, answers = condition
+    first = split_top(guard, ['&', '&'])
+    choices = split_top(answers, [':'])
+    if not choices or (first[0] if first else guard) != ['ruledOutToken', '!', '=', '=', '""']:
+        return words
+    if split_top(guard, ['|', '|']):
+        return words
+    reason, rest = unwrap(choices[0]), choices[1]
+    own = [
+        'optionDisabledReason',
+        '!',
+        '=',
+        '=',
+        '""',
+        '?',
+        'optionDisabledReason',
+        ':',
+        'qsTr',
+        '(',
+    ]
+    text = reason[len(own) : -1]
+    said = len(text) == 1 and len(text[0].strip('"').strip()) > 0
+    return rest if reason[: len(own)] == own and reason[-1:] == [')'] and said else words
+
+
 class Census:
     def __init__(self, inventory):
         self.components = [c for path, source in inventory.items() for c in parse(path, source)]
@@ -448,6 +481,10 @@ class Census:
                 continue
             if owner.name == 'ComboBox' and 'toolTipWarning' in owner.root.props:
                 warning, _ = self.effective(node, 'toolTipWarning')
+                if {'ruledOutToken', 'optionDisabledReason'} <= {
+                    prop for n in self.chain(node) for prop in n.props
+                }:
+                    warning = after_ruled_out_reason(warning)
                 supplied = text_states(self.expand_refusal(warning, node, names), names)
                 separate = any(
                     self.warning(child) and self.root_target(child, node)
@@ -663,45 +700,6 @@ def check_combo_popup(census, component, ordinary):
             census.failure(tip, 'ADR-0076 ComboBox popup must classify its own warning')
 
 
-def list_label_loads_one_popup(census, component, ordinary):
-    if len(ordinary) != 2:
-        return False
-    help_tip, data_tip = sorted(
-        ordinary, key=lambda tip: census.effective(tip, 'data')[0] == ['true']
-    )
-    control = component.root.props.get('id', [])
-    if not control or any(
-        tip.parent is None
-        or tip.parent.kind != 'Component'
-        or tip.parent.parent is not component.root
-        or census.effective(tip, 'parent')[0] != control
-        for tip in ordinary
-    ):
-        return False
-    help_id = help_tip.parent.props.get('id', [])
-    data_id = data_tip.parent.props.get('id', [])
-    if len(help_id) != 1 or len(data_id) != 1 or help_id == data_id:
-        return False
-    branches = set(help_id + data_id)
-    loaders = [
-        node
-        for node in component.nodes
-        if node.kind == 'Loader' and branches.intersection(node.props.get('sourceComponent', []))
-    ]
-    if len(loaders) != 1 or loaders[0].parent is not component.root:
-        return False
-    loader = loaders[0]
-    choice = loader.props.get('sourceComponent', [])
-    return (
-        census.effective(help_tip, 'data')[0] in ([], ['false'])
-        and census.effective(data_tip, 'data')[0] == ['true']
-        and len(choice) == 5
-        and choice[1:] == ['?', *help_id, ':', *data_id]
-        and choice[0] in loader.props
-        and bool(loader.props.get('active'))
-    )
-
-
 def contract_owner_issues(inventory):
     # These are the declared base entrances, not a second whole-application census.
     # The separate ancestry and ownership gates retain all wrappers and prior sites.
@@ -727,10 +725,6 @@ def contract_owner_issues(inventory):
         ]
         if 'toolTipWarning' in inputs:
             check_combo_popup(census, component, ordinary)
-        elif component.name == 'ListViewLabel' and list_label_loads_one_popup(
-            census, component, ordinary
-        ):
-            continue
         elif len(ordinary) != 1:
             census.failure(component.root, 'ADR-0076 base declares exactly one ordinary popup')
         if 'warned' not in inputs:
@@ -768,24 +762,21 @@ def test_contract_bases_declare_inputs_and_yield_to_the_warning_owner():
 def check_list_label_loader_contract(clean):
     label_path = 'base/Gui/Components/ListViewLabel.qml'
     label = clean[label_path].split('ToolTip {', 1)[0] + (
-        'Loader { property bool showsHelp: control.ToolTip.text !== ""; '
-        'active: control.hovered; sourceComponent: showsHelp ? helpTip : dataTip } '
-        'component CellToolTip: ToolTip { parent: control; requested: true } '
-        'Component { id: helpTip; CellToolTip { text: control.ToolTip.text } } '
-        'Component { id: dataTip; CellToolTip { text: control.fullText; data: true } } }'
+        'Loader { active: control.hovered; sourceComponent: ToolTip { '
+        'parent: control; requested: true; text: control.fullText + control.ToolTip.text } } }'
     )
     assert not contract_owner_issues({**clean, label_path: label}), (
-        'ADR-0076 one loader may choose between the label help and data popups'
+        'ADR-0076 one loaded popup may compose the full label and its help'
     )
-    for replacement in (
-        label.replace('data: true', 'data: false'),
-        label[:-1] + 'Loader { active: control.hovered; sourceComponent: dataTip } }',
-        label[:-1] + 'ToolTip { text: control.fullText; requested: true } }',
-    ):
-        assert any(
-            'exactly one ordinary popup' in issue
-            for issue in contract_owner_issues({**clean, label_path: replacement})
-        ), 'ADR-0076 label branches must stay distinct and share their only popup loader'
+    duplicate = label[:-1] + 'ToolTip { text: control.fullText; requested: true } }'
+    assert any(
+        'exactly one ordinary popup' in issue
+        for issue in contract_owner_issues({**clean, label_path: duplicate})
+    ), 'ADR-0076 an extra popup for the full label is rejected'
+    data_only = label.replace('requested: true;', 'requested: true; data: true;')
+    assert data_tooltip_paths(Census({label_path: data_only})) == [label_path], (
+        'ADR-0076 even a single popup cannot opt out of its level or delay'
+    )
 
 
 def test_contract_input_and_warning_boundary_controls():
@@ -939,9 +930,63 @@ def test_contract_input_and_warning_boundary_controls():
         }), 'ADR-0076 removing an assigned base cannot silently shrink the owner inventory'
 
 
+def test_selector_may_first_say_why_a_ruled_out_option_was_refused():
+    owner = 'EasyApplication.Gui.Elements.ComboBox'
+    clean = {
+        'base/Gui/Elements/ComboBox.qml': (
+            'import QtQuick.Templates as T; T.ComboBox { id: control; '
+            'property string toolTipWarning: ""; '
+            'ToolTip { text: control.toolTipWarning || control.ToolTip.text; '
+            'warning: control.toolTipWarning !== ""; requested: control.hovered } }'
+        )
+    }
+    assert owner in CONTRACT_OWNERS, 'ADR-0076 the ComboBox owns the one popup of a selector'
+    guard = 'ruledOutToken !== "" && options'
+    ruled_out = (
+        'ComboBox { property string refusal: ""; property string ruledOutToken: ""; '
+        'property string optionDisabledReason: ""; property var options: null; '
+        f'toolTipWarning: {guard} ? '
+        '(optionDisabledReason !== "" ? optionDisabledReason : qsTr("Why")) : refusal }'
+    )
+    assert not Census({**clean, 'app/qml/SelectorField.qml': ruled_out}).run(), (
+        'ADR-0076 a selector may first say why its own ruled-out option was refused'
+    )
+    for old, new in (
+        (': refusal }', ': "" }'),
+        (': refusal }', ': other.refusal }'),
+        (guard, 'other.' + guard),
+        (guard, 'options'),
+        (guard, guard + ' || options'),
+        (guard, guard.replace('!==', '===')),
+        ('qsTr("Why")', '""'),
+        ('qsTr("Why")', 'qsTr("")'),
+        ('qsTr("Why")', 'helpText'),
+        ('property string ruledOutToken: ""; ', ''),
+    ):
+        changed = ruled_out.replace(old, new)
+        assert changed != ruled_out, 'Each counterexample changes the selector'
+        assert Census({**clean, 'app/qml/SelectorField.qml': changed}).run(), (
+            'ADR-0076 a ruled-out option neither hides the refusal nor lacks a reason'
+        )
+
+
+def data_tooltip_paths(census):
+    return sorted({
+        component.path
+        for component in census.components
+        for node in component.nodes
+        if census.tip(node) and 'data' in node.props
+    })
+
+
 def test_help_has_one_element_owner_and_refusal_priority():
     inventory = sources()
-    failures = Census(inventory).run()
+    census = Census(inventory)
+    failures = census.run()
+    legacy = data_tooltip_paths(census)
+    assert not legacy, 'ADR-0076 hover text cannot opt out of its level or delay: ' + ', '.join(
+        legacy
+    )
     assert not failures, (
         'Every control has one element-owned help route and refusal priority:\n'
         + '\n'.join(failures)

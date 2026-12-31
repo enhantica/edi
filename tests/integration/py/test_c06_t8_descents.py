@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.c06_t8.descent_contract import RETIRED, VALID, advertisements
+from tests.fixtures.c06_t8.descent_contract import FORMER, RETIRED, VALID, advertisements
 
 ROOT = Path(__file__).resolve().parents[3]
 PRODUCT = 'edi'
@@ -162,7 +162,7 @@ def test_python_registry_and_default_match_the_owner_decision():
     engine = module()
     ids = list(engine._descent_ids())
     assert len(ids) == len(VALID) and set(ids) == VALID, (
-        'The live Python registry contains each of the four retained descents exactly once'
+        'The live Python registry contains each of the three descents exactly once'
     )
     assert ids[0] == engine._default_descent() == 'fast_descent', (
         'Fast descent must be first and be advertised as the engine default'
@@ -171,15 +171,15 @@ def test_python_registry_and_default_match_the_owner_decision():
     assert project.descent == project.analysis.descent == 'fast_descent', (
         'Both public Python selectors must resolve an absent declaration to fast descent'
     )
-    for explicit in ('auto', 'ladder', 'fast_descent_and_ladder', 'fast_descent'):
+    for explicit in ('ladder', 'combined', 'fast_descent'):
         project.analysis.descent = explicit
         assert project.descent == project.analysis.descent == explicit, (
             'Every explicit descent keeps its identity independently of the fast descent default'
         )
-    project.analysis.descent = 'auto'
+    project.analysis.descent = 'combined'
     project.analysis.descent = None
     assert project.descent == project.analysis.descent == 'fast_descent', (
-        'Clearing explicit Auto must restore fast descent through both public selectors'
+        'Clearing explicit Combined must restore fast descent through both public selectors'
     )
 
 
@@ -201,18 +201,19 @@ def test_retired_token_cannot_remain_an_active_python_selection(token, surface):
     )
 
 
+@pytest.mark.parametrize('former', FORMER)
 @pytest.mark.parametrize('surface', ['declaration', 'project', 'analysis'])
-def test_former_default_id_normalizes_and_saves_canonically_twice(tmp_path, surface):
+def test_former_id_normalizes_and_saves_canonically_twice(tmp_path, surface, former):
     engine = module()
     if surface == 'declaration':
-        project = engine.Project.load(copied(tmp_path, 'multistart_prune'))
+        project = engine.Project.load(copied(tmp_path, former))
     else:
         project = engine.Project.load(copied(tmp_path, None))
         owner = project if surface == 'project' else project.analysis
-        owner.descent = 'multistart_prune'
+        owner.descent = former
     for index in range(2):
-        assert project.descent == project.analysis.descent == 'fast_descent_and_ladder', (
-            'Every former-default input must expose the canonical effective selector'
+        assert project.descent == project.analysis.descent == 'combined', (
+            'Every former input must expose the canonical effective selector'
         )
         destination = tmp_path / f'canonical-{index}'
         project.save_as(destination)
@@ -221,7 +222,5 @@ def test_former_default_id_normalizes_and_saves_canonically_twice(tmp_path, surf
             (destination / 'analysis/analysis.edi').read_text(),
             re.MULTILINE,
         )
-        assert rows == ['fast_descent_and_ladder'], (
-            'Each save must write exactly one canonical default declaration'
-        )
+        assert rows == ['combined'], 'Each save must write exactly one canonical declaration'
         project = engine.Project.load(destination)

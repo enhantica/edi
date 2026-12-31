@@ -1,5 +1,7 @@
 # Subscription provider connections
 
+Not the default connection: the app uses the official runtime (ADR-0057).
+
 Status: Accepted
 Date: 2026-10-15
 Implementation: Partial; desktop ChatGPT candidate, live account proof pending

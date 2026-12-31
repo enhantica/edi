@@ -420,15 +420,15 @@ def test_signed_child_infers_the_parent_reciprocal_class(tmp_path, route, parent
         pytest.param('origin-two', 'a,b,c;1/4,1/4,1/4', True, id='alternate-correct'),
         pytest.param('origin-two', 'a,b,c;1/8,0,0', False, id='alternate-wrong-shift'),
         pytest.param('origin-one', 'a,b,c;0,0,0', True, id='standard-identity'),
-        pytest.param('origin-two', 'a,b,c;0,0,0', False, id='alternate-identity'),
+        pytest.param('origin-two', 'a,b,c;0,0,0', True, id='alternate-identity'),
         pytest.param(
-            'origin-two', ' a , b , c ; 0 , 0 , 0 ', False, id='alternate-spaced-identity'
+            'origin-two', ' a , b , c ; 0 , 0 , 0 ', True, id='alternate-spaced-identity'
         ),
     ],
 )
 def test_recorded_origin_checks_explicit_identity(tmp_path, route, native, name, claim, admitted):
-    # The origin choices have distinct inversion translations. An identity map
-    # cannot transform one into the other, while a quarter origin shift can.
+    # Origin choice 2 is the standard, so the identity states it. Older files started from
+    # choice 1, a quarter shift away, and are still read. No choice lies at an eighth.
     source = child_document(name, native=native, setting_claim=claim)
     if admitted:
         child = read_recorded_child(tmp_path, source, route, native=native)

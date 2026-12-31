@@ -16,6 +16,7 @@ from conftest import project_record_datetime, tree_bytes_with_normalized_project
 from tests.fixtures.c09_t6_ncaf_5bank_absorption.tof_tied_decimals import tied_decimal_pin
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_bytes
+from tests.fixtures.project_save.source_positions import with_shortest_positions
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
 from tests.unit.py.e04_t5_calculator_bytes import without_calculator
 
@@ -227,8 +228,12 @@ def require_existing_tof_writer_goldens(tmp_path: Path) -> None:
         actual['analysis/analysis.edi'] = historical_analysis(
             source, actual['analysis/analysis.edi']
         )
+        given = _tree_bytes(source)
         actual = {
-            name: historical_single_fraction(name, without_calculator(name, data))
+            name: historical_single_fraction(
+                name,
+                without_calculator(name, with_shortest_positions(name, data, given.get(name))),
+            )
             for name, data in actual.items()
         }
         from tests.fixtures.report_units.iucr_reference import saved_record  # noqa: PLC0415
@@ -242,7 +247,7 @@ def require_existing_tof_writer_goldens(tmp_path: Path) -> None:
             'adding project identity must leave every pre-existing canonical TOF golden path '
             'and byte unchanged apart from the checked calculator block '
             'and independent saved tokens, tied coordinate decimals and the checked unity '
-            'fraction column'
+            'fraction column, with measured positions as the source spells them'
         )
         normalized = tree_bytes_with_normalized_project_metadata(
             destination, 'created', 'last_modified'

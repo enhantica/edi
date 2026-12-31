@@ -6,7 +6,6 @@ import re
 from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
-    CERIA_ROUND_ROBIN_SAMPLE,
 )
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
@@ -92,28 +91,18 @@ def _download_path(tree, load, argument):
 def _assert_ceria_downloads(stem, code):
     tree = ast.parse(python_syntax(code))
     statements = [ast.unparse(node) for node in tree.body]
-    if stem == CERIA_ROUND_ROBIN:
-        workflow = (
-            f"""path = edi.download_data('{stem}-annealed', destination='data')
+    workflow = (
+        f"""path = edi.download_data('{stem}-annealed', destination='data')
 project.structures.add_from_edi_path(path)""",
-            f"""path = edi.download_data('{stem}-standard', destination='data')
+        f"""path = edi.download_data('{stem}-standard', destination='data')
 project.experiments.add_from_edi_path(path)""",
-            "standard.save_instrument_file('lemans.irf')",
-        )
-    else:
-        workflow = (
-            f"""irf = shutil.copy(
-    edi.download_data('{stem}-lemans', destination='data'), 'lemans.irf'
-)""",
-            f"""path = edi.download_data('{stem}-broadened', destination='data')
+        "standard.save_instrument_file('lemans.irf')",
+        f"""path = edi.download_data('{stem}-broadened', destination='data')
 project.structures.add_from_edi_path(path)""",
-            f"""sample.load_instrument_file(irf)
-path = edi.download_data('{stem}-sample-data', destination='data')
-sample.data = edi.ExperimentFactory.from_data_path(
-    name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray'
-).data""",
-            'project.experiments.add(sample)',
-        )
+        f"""path = edi.download_data('{stem}-sample', destination='data')
+project.experiments.add_from_edi_path(path)""",
+        "project.analysis.fitting_mode = 'independent'",
+    )
 
     def downloads(tree):
         return [
@@ -140,8 +129,8 @@ sample.data = edi.ExperimentFactory.from_data_path(
 def assert_case_downloads(stem, code, root):
     """Require the case project or every declared asset to reach its model consumer."""
     paths = load_paths(code)
-    if stem in {CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE}:
-        assert not paths, 'Each Ceria tutorial builds its project from the declared inputs'
+    if stem == CERIA_ROUND_ROBIN:
+        assert not paths, 'The Ceria tutorial builds its project from the declared inputs'
         _assert_ceria_downloads(stem, code)
         return
     if paths:

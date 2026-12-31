@@ -27,10 +27,10 @@ void require(bool condition, const char* message) {
     }
 }
 
-void require_parameter(const crysta::Parameter& actual, double value, double esd, bool free,
+void require_parameter(const crysta::Parameter& actual, double value, crysta::Uncertainty esd, bool free,
                        const char* message) {
     require(actual.value() == value, message);
-    require(actual.uncertainty() == esd, message);
+    require(actual.uncertainty_state() == esd, message);
     require(actual.free() == free, message);
 }
 
@@ -54,7 +54,7 @@ void require_absorption_uses_public_value_cache_behavior(const edi::Project& sou
     require(project.experiment().absorption.size() == 1,
             "the converted Hewat cylinder must contain only its active coefficient");
     require_parameter(
-        project.experiment().absorption.at(0), 0.0, 0.0, false,
+        project.experiment().absorption.at(0), 0.0, {}, false,
         "the active absorption coefficient preserves value uncertainty and free state");
     const crysta::NeutronScattering scattering =
         source.structure().scattering_lengths_fm.empty()
@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
     require_parameter(converted.instrument[1], 20123.4, 0.16, false, "dtt1 mapping");
     require_parameter(converted.instrument[2], -1.375, 0.17, true, "dtt2 mapping");
     if (converted.instrument.size() == 4) {
-        require_parameter(converted.instrument[3], 0.0, 0.0, false, "fixed reciprocal mapping");
+        require_parameter(converted.instrument[3], 0.0, {}, false, "fixed reciprocal mapping");
     }
     require_parameter(converted.scale(), 1.7, 0.18, false, "scale mapping");
     require(converted.background.size() == 1, "background count");

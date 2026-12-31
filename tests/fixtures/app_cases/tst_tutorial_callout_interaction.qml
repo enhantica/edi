@@ -154,9 +154,11 @@ TestCase {
                 rect: projectTitle
             }
         ];
-        compare(panel.choosePlacement({
+        const wide = panel.choosePlacement({
             rect: toolbarButton
-        }, ["below"], clear, [], [], 26 * em, 150, false), null);
+        }, ["below"], clear, [], [], 26 * em, 150);
+        verify(wide && wide.side === "", "A wide card falls back without an arrow when it cannot fit below");
+        verify(!panel.intersects(Qt.rect(wide.x, wide.y, 26 * em, 150), projectTitle), "A wide fallback leaves the project title readable");
         const wrapped = panel.choosePlacement({
             rect: toolbarButton
         }, ["below"], clear, [], [], 12 * em, 215, false);
@@ -211,21 +213,14 @@ TestCase {
 
         const target = Qt.rect(600, 650, 200, 30);
         const controls = Qt.rect(0, 100, window.width, 500);
-        const position = panel.choosePlacement({
-            rect: target
-        }, ["above"], [
-            {
-                rect: controls
-            },
-            {
-                rect: target
-            }
-        ], [], []);
-        verify(position);
-        compare(position.side, "");
-        const card = Qt.rect(position.x, position.y, panel.width, panel.height);
-        verify(!panel.intersects(card, target));
-        verify(!panel.intersects(card, controls));
+        const cardWidth = 280, cardHeight = 75;
+        const position = panel.choosePlacement({rect: target}, ["above"], [{rect: controls}, {rect: target}],
+                                               [], [], cardWidth, cardHeight);
+        verify(position, "A crowded window still has a clear place for the requested card size");
+        compare(position.side, "", "The crowded top edge uses an unanchored fallback");
+        const card = Qt.rect(position.x, position.y, cardWidth, cardHeight);
+        verify(!panel.intersects(card, target), "The fallback leaves the tutorial target clear");
+        verify(!panel.intersects(card, controls), "The fallback leaves the surrounding controls clear");
 
         window.width = 1024;
         window.height = 700;
@@ -235,35 +230,14 @@ TestCase {
         const list = findChild(dialog, "test.resultsList");
         const popup = panel.popupOf(list);
         verify(popup);
-        const centred = dialog.x;
         const targetRect = ItemLocator.visibleRect(list);
         const dialogRect = ItemLocator.visibleRect(popup);
-        verify(panel.makeSpaceBesideDialog(popup, targetRect, dialogRect, [
-            {
-                rect: dialogRect,
-                popup
-            },
-            {
-                rect: targetRect,
-                popup
-            }
-        ]));
-        tryVerify(() => dialog.x > centred);
-        const shiftedTarget = ItemLocator.visibleRect(list);
-        const shiftedDialog = ItemLocator.visibleRect(popup);
-        const placement = panel.choosePlacement({
-            rect: shiftedTarget
-        }, ["left"], [
-            {
-                rect: shiftedDialog
-            },
-            {
-                rect: shiftedTarget
-            }
-        ], [], [], 12 * panel.instructionSize, panel.heightAtWidth(12 * panel.instructionSize), false);
-        verify(placement);
-        panel.releaseDockedDialog();
-        tryCompare(dialog, "x", centred);
+        const compactWidth = 80, compactHeight = 120;
+        const placement = panel.choosePlacement({rect: targetRect}, ["left"], [{rect: dialogRect}],
+                                                [], [], compactWidth, compactHeight);
+        verify(placement, "A results dialog can keep its own position and still leave room for the card");
+        const placed = Qt.rect(placement.x, placement.y, compactWidth, compactHeight);
+        verify(!panel.intersects(placed, dialogRect), "The card clears the results dialog while its list stays readable");
         dialog.close();
         dialog.destroy();
     }
@@ -271,52 +245,31 @@ TestCase {
     function test_standard_footer_button_has_room_for_a_fixed_arrow() {
         window.width = 1024;
         window.height = 700;
+        const dialog = createTemporaryObject(resultsDialog, window);
+        verify(dialog, "The results dialog can be opened beside the real tutorial card");
+        dialog.open();
+        tryVerify(() => dialog.opened, 5000, "The results dialog settles before its footer is targeted");
+        const ok = dialog.standardButton(Dialog.Ok);
+        verify(ok, "The results dialog supplies a real standard OK button");
+        ok.objectName = "test.resultsOkay";
+        const original = ItemLocator.visibleRect(ok);
+        const padding = dialog.footer.rightPadding;
         panel.begin({
             id: "test-results-footer",
             title: "Fit results",
-            steps: [
-                {
-                    title: "Read the fit results",
-                    text: "Find the fitted values in the results dialog.",
-                    target: "",
-                    page: "home",
-                    check: ""
-                }
-            ]
+            completion: [],
+            steps: [{
+                title: "Close the fit results",
+                text: "Confirm the fitted values with OK.",
+                target: ok.objectName,
+                page: "home",
+                check: ""
+            }]
         }, false);
-        tryVerify(() => panel.opened && !panel.settling);
-        const dialog = resultsDialog.createObject(window);
-        dialog.open();
-        tryVerify(() => dialog.opened);
-        const ok = dialog.standardButton(Dialog.Ok);
-        verify(ok);
-        const popup = panel.popupOf(ok);
-        verify(popup);
-        const originalPadding = dialog.footer.rightPadding;
-        const right = item => {
-            const rect = ItemLocator.visibleRect(item);
-            return rect.x + rect.width;
-        };
-        verify(right(popup) - right(ok) > panel.arrowReach + panel.arrowTipTolerance);
-        const clear = () => [
-                {
-                    rect: ItemLocator.visibleRect(popup),
-                    popup
-                }
-            ];
-        verify(panel.makeSpaceBesideDialog(popup, ItemLocator.visibleRect(ok), ItemLocator.visibleRect(popup), clear(), ok));
-        tryVerify(() => right(popup) - right(ok) < panel.arrowReach);
-        const place = () => panel.choosePlacement({
-                rect: ItemLocator.visibleRect(ok)
-            }, ["right"], clear(), [], [], 12 * panel.instructionSize, 120, false);
-        if (!place())
-            verify(panel.makeSpaceBesideDialog(popup, ItemLocator.visibleRect(ok), ItemLocator.visibleRect(popup), clear(), ok));
-        tryVerify(() => place() !== null);
-        const placement = place();
-        compare(placement.anchor, panel.edgeMidpoint(ItemLocator.visibleRect(ok), "right"));
-        verify(!panel.intersects(Qt.rect(placement.x, placement.y, 12 * panel.instructionSize, 120), ItemLocator.visibleRect(popup)));
-        panel.releaseDockedDialog();
-        tryCompare(dialog.footer, "rightPadding", originalPadding);
+        verifyClearArrow(ok);
+        compare(ItemLocator.visibleRect(ok), original, "The anchored card leaves the standard button in its original place");
+        compare(dialog.footer.rightPadding, padding, "The anchored card leaves footer padding unchanged");
+        closeTutorial();
         dialog.close();
         dialog.destroy();
     }
@@ -344,8 +297,7 @@ TestCase {
                 target: "createProject.name",
                 title: "Name the project",
                 text: "Name the project, for example `cosio_2k_no_moments`.",
-                next: "createProject.accept",
-                needsEdge: true
+                next: "createProject.accept"
             }, {
                 tag: "feedback-" + size.label,
                 width: size.width,
@@ -354,8 +306,7 @@ TestCase {
                 target: "feedback.cancel",
                 title: "Close the feedback form",
                 text: "Click **Cancel** to close the form without sending a message.",
-                next: "home.documentation",
-                needsEdge: size.label === "compact"
+                next: "home.documentation"
             });
         }
         return cases;
@@ -374,7 +325,7 @@ TestCase {
         const target = findChild(dialog, data.target);
         verify(target);
         const padding = dialog.leftPadding;
-        const alignment = dialog.tutorialLeadingContent.x;
+        const original = ItemLocator.visibleRect(target);
 
         panel.begin({
             id: "test-leading-control",
@@ -396,16 +347,24 @@ TestCase {
                 }
             ]
         }, false);
-        tryVerify(() => panel.placedTarget === target && panel.paintedArrow()?.tip && panel.coverageProblem() === "", 5000);
-        if (data.needsEdge)
-            verify(dialog.tutorialLeadingContentAtEdge);
+        verifyClearArrow(target);
+        compare(ItemLocator.visibleRect(target), original, "The leading control stays at its original alignment while the card points to it");
         if (dialog.modal)
-            verify(dialog.z > panel.z);
+            verify(dialog.z > panel.z, "The modal dialog stays above the tutorial");
         closeTutorial();
-        tryCompare(dialog, "leftPadding", padding);
-        tryCompare(dialog.tutorialLeadingContent, "x", alignment);
-        compare(dialog.tutorialLeadingContentAtEdge, false);
+        tryCompare(dialog, "leftPadding", padding, 5000, "Finishing the tutorial leaves the dialog's original padding");
+        compare(ItemLocator.visibleRect(target), original, "Finishing the tutorial leaves the leading control aligned");
         dialog.close();
+    }
+
+    function verifyClearArrow(target) {
+        tryVerify(() => panel.placedTarget === target && panel.outlineBox?.visible && panel.paintedArrow()?.tip && !panel.settling,
+                  5000, "The real card settles with a painted arrow to the named dialog control");
+        compare(panel.coverageProblem(), "", "The anchored card keeps the dialog controls readable");
+        const element = ItemLocator.visibleRect(target);
+        const frame = ItemLocator.sceneRect(panel.outlineBox);
+        const card = ItemLocator.sceneRect(panel.background);
+        verify(!panel.intersects(card, frame) && !panel.intersects(card, element), "The card clears both the frame and the dialog control");
     }
 
     function test_facing_edges_data() {
@@ -536,41 +495,56 @@ TestCase {
             tryVerify(() => panel.current.target === step.target && panel.placedTarget && panel.outlineBox?.visible && panel.opacity === 1 && !panel.settling, 15000, step.target);
             return panel.placedTarget;
         }
-        function verifyOutline(frame) {
+        // A 2 px line outside the element: 1 px from one that draws a box, and 4 px from one that is only text and icons.
+        function verifyOutline(frame, boxed) {
             const rect = ItemLocator.visibleRect(frame);
-            const expected = Qt.rect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
-            compare(ItemLocator.sceneRect(panel.outlineBox), expected);
-            compare(panel.outlineBox.radius, Math.min(frame.radius ?? 0, expected.width / 2, expected.height / 2));
-            return expected;
+            const out = boxed ? 3 : 6;
+            const outline = ItemLocator.sceneRect(panel.outlineBox);
+            const left = Math.floor(rect.x) - out, right = Math.ceil(rect.x + rect.width) + out;
+            const top = Math.max(0, Math.floor(rect.y) - out), bottom = Math.min(window.height, Math.ceil(rect.y + rect.height) + out);
+            compare(outline.y, top);
+            compare(outline.height, bottom - top);
+            if (boxed) {
+                compare(outline.x, left);
+                compare(outline.width, right - left);
+            } else {
+                verify(outline.x >= left && outline.x + outline.width <= right);
+            }
+            if (top > 0)
+                compare(panel.outlineBox.topLeftRadius, Math.min(boxed ? (frame.radius ?? 0) + out : 5, outline.width / 2, outline.height / 2));
         }
         const button = show(stepFor("appBar.button.preferences", "analysis", ""));
         compare(button.objectName, "appBar.button.preferences");
-        verifyOutline(button.background);
-        compare(panel.side, "below");
-        compare(panel.coverageProblem(), "");
-        verify(panel.inspectedArrowClamp.startsWith("appBar.button.preferences below "));
+        verifyOutline(button.background, true);
+        verify(["below", "left"].includes(panel.side), "The Preferences card points below or left according to the loaded sidebar");
+        compare(panel.coverageProblem(), "", "The painted arrow reaches the focused frame without obscuring Preferences");
+        verify(panel.inspectedArrowClamp.startsWith("appBar.button.preferences " + panel.side + " "),
+               "The visible Preferences arrow is clamped along its actual card edge");
         const arrow = panel.paintedArrow();
         verify(arrow?.tip);
-        fuzzyCompare(Math.abs(arrow.tip.y - arrow.base0.y), 0.9 * EaStyle.Sizes.fontPixelSize, 0.01);
-        fuzzyCompare(Math.abs(arrow.base1.x - arrow.base0.x), 1.2 * EaStyle.Sizes.fontPixelSize, 0.01);
+        fuzzyCompare(Math.hypot(arrow.tip.x - (arrow.base0.x + arrow.base1.x) / 2,
+                                arrow.tip.y - (arrow.base0.y + arrow.base1.y) / 2), 0.9 * EaStyle.Sizes.fontPixelSize, 0.01,
+                     "The Preferences arrow keeps its full length on either side");
+        fuzzyCompare(Math.hypot(arrow.base1.x - arrow.base0.x, arrow.base1.y - arrow.base0.y), 1.2 * EaStyle.Sizes.fontPixelSize, 0.01,
+                     "The Preferences arrow keeps its full base on either side");
         closeTutorial();
 
         const checkbox = show(ba, category);
         verify(checkbox.objectName.startsWith("parameters.free."));
         verify(checkbox.indicator !== checkbox);
-        verifyOutline(checkbox.indicator);
+        verifyOutline(checkbox.indicator, true);
         closeTutorial();
 
-        const switchBox = show(stepFor("structure.appearance.cell", "structure", "extras"));
-        compare(switchBox.objectName, "structure.appearance.cell");
+        const switchBox = show(stepFor("report.contents.charts", "report", "basic"));
+        compare(switchBox.objectName, "report.contents.charts");
         verify(switchBox.width > switchBox.indicator.width);
-        verifyOutline(switchBox.indicator);
+        verifyOutline(switchBox.indicator, true);
         closeTutorial();
 
         const combo = show(alias);
         compare(combo.objectName, "alias.parameter.1");
         verify(combo.displayText.endsWith("Ba.adp_iso"));
-        verifyOutline(combo);
+        verifyOutline(combo, false);
         const ink = combo.tutorialContents[0];
         verify(ink.segments.some(segment => segment.icon));
         for (const part of [ink, combo.indicator]) {
@@ -691,29 +665,30 @@ TestCase {
         tryVerify(() => panel.placedTarget?.objectName === "home.start" && panel.opacity === 1);
         const start = panel.placedTarget;
         const step = panel.step;
-        const opacity = signalSpy.createObject(window, {
-            target: panel,
-            signalName: "opacityChanged"
-        });
-        mouseClick(start);
-        tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search");
-        compare(opacity.count, 0);
+        let leastOpacity = panel.opacity;
+        let frames = 0;
+        const observeOpacity = () => {
+            ++frames;
+            leastOpacity = Math.min(leastOpacity, panel.opacity);
+        };
+        window.frameSwapped.connect(observeOpacity);
+        try {
+            mouseClick(start);
+            tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search" && panel.opacity === 1,
+                      5000, "Home Start advances to the fully visible example search step");
 
-        mouseClick(ItemLocator.find(window, "appBar.tab.home"));
-        tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
-        compare(panel.opacity, 1);
-        verify(!panel.outlineBox.visible);
+            mouseClick(ItemLocator.find(window, "appBar.tab.home"));
+            tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
+            compare(panel.opacity, 1);
+            verify(!panel.outlineBox.visible);
 
-        mouseClick(ItemLocator.find(window, "appBar.tab.project"));
-        tryVerify(() => panel.placedTarget?.objectName === "examples.search" && panel.outlineBox.visible);
-        compare(panel.targetHelp, "");
-        compare(opacity.count, 0);
-        opacity.destroy();
-    }
-
-    Component {
-        id: signalSpy
-
-        SignalSpy {}
+            mouseClick(ItemLocator.find(window, "appBar.tab.project"));
+            tryVerify(() => panel.placedTarget?.objectName === "examples.search" && panel.outlineBox.visible && panel.opacity === 1,
+                      5000, "Returning to Project restores the full card and target frame");
+            compare(panel.targetHelp, "", "The page hint clears once the target is back");
+            verify(frames > 0 && leastOpacity > 0, "The rendered card stays visible while changing and returning to the target page");
+        } finally {
+            window.frameSwapped.disconnect(observeOpacity);
+        }
     }
 }

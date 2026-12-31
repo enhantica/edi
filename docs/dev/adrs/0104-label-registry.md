@@ -1,6 +1,6 @@
 # 0104. The label registry
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-26
 - **Implementation:** 🟡 Partially implemented — the registry, its check, the table headers of `.edi` items, the selector
   short forms and the Evolution selector's derived names; other labels still set their texts themselves
@@ -30,6 +30,9 @@ fits, and this ADR.
    (`Session.labelForms` asks `Session.label`, `optionLabel` or `categoryTitle`); the registry's long column copies it so
    the table lists every form, and `tools/data/build_labels.py --check` fails when the copy differs. The registry adds
    the short form and the icon. For any other key the registry's long form is shown.
+   Two rules of edi stand over it, in `core/src/display.cpp` and `build_labels.py` alike: a digit index is its small
+   character (j₀ for j0), and the approximations of a magnetic form factor have the names of ADR-0078. They are for
+   what is shown (`shown_label`, `shown_option_label`); `label` and `option_label` give the dictionary's plain names.
 3. **One label component.** `AdaptiveLabel` shows the long form if it fits its width, else the short one, else the
    icon alone; it is never cut, and while it shows another form its tooltip holds the long text. `longWidth`,
    `shortWidth` and `iconWidth` come from the font and the forms alone, and `formFor(width)` names the form a width

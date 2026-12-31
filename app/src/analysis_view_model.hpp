@@ -2,6 +2,9 @@
 #ifndef EDI_APP_ANALYSIS_VIEW_MODEL_HPP
 #define EDI_APP_ANALYSIS_VIEW_MODEL_HPP
 
+#include <functional>
+#include <map>
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -15,6 +18,7 @@
 #include "edi/model.hpp"
 #include "option_list_model.hpp"
 #include "project_editor.hpp"
+#include "entry_table_model.hpp"
 #include "row_table_model.hpp"
 
 namespace edi_app {
@@ -49,9 +53,10 @@ class SequentialExtractListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setRequired(int row, bool required);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;
@@ -73,18 +78,23 @@ class AliasListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to the analysis")
     // Every refinable parameter of the project, by unique name, in the slot walk's order.
     Q_PROPERTY(QStringList parameterNames READ parameterNames NOTIFY parameterNamesChanged)
+    // Those names, then each other name an alias stands for (a parameter that follows a constraint, or one that is gone).
+    Q_PROPERTY(QStringList listedNames READ listedNames NOTIFY listedNamesChanged)
 
    public:
     AliasListModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
     void sync();
     QStringList parameterNames() const { return parameter_names_; }
+    QStringList listedNames() const { return listed_names_; }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    signals:
     void parameterNamesChanged();
+    void listedNamesChanged();
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override { return setText(row, role, value.toString()); }
@@ -92,16 +102,18 @@ class AliasListModel : public RowTableModel {
    private:
     edi::Project& project_;
     ProjectEditor& editor_;
-    QStringList parameter_names_;
+    QStringList parameter_names_, listed_names_;
 };
 
 // The declared constraints (`_constraint`): `id` and `expression`, editable as text, and `enabled` (a
 // disabled constraint stays in the project and is not applied); append, duplicate and remove as the
 // aliases.
-class ConstraintListModel : public RowTableModel {
+class ConstraintListModel : public EntryTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to the analysis")
+    // Why Add has nothing to add: no alias, or each has a constraint. Empty when it has.
+    Q_PROPERTY(QString addBlocked READ addBlocked NOTIFY addBlockedChanged)
 
    public:
     ConstraintListModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
@@ -109,16 +121,51 @@ class ConstraintListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setEnabled(int row, bool enabled);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // A click on the row's switch or on Duplicate: asked first, as an entered row is, when it ends a free state or
+    // changes a value.
+    Q_INVOKABLE void switchRow(int row, bool enabled);
+    Q_INVOKABLE void duplicateRow(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
+    Q_INVOKABLE void answer(bool yes) override;
+    QString addBlocked() const { return add_blocked_; }
+    // A fit has run with the constraints as they are: a free mark they ended is not given back any more.
+    void forgetFreed() { freed_.clear(); }
+
+   signals:
+    void addBlockedChanged();
+    void refused(const QString& reason);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;
+    bool direct() const override { return editor_.control_prepared(); }
+    void addNow() override { append(); }
+    QList<QVariant> newRow() override;
+    bool suggests() const override { return true; }
+    bool filled(const QList<QVariant>& values) const override;
+    QVariant valueOf(const QString& role, const QString& text) const override;
+    Question question(const void* key, const QList<QVariant>& values, bool typed) override;
+    QString applyRow(const void* key, const QList<QVariant>& values) override;
 
    private:
+    // The question before `change` is made to a copy of the project; empty when it changes no parameter, or meets a
+    // refusal, which the edit itself then gives.
+    QString consequence(const QString& expression, const std::function<void(edi::Project&)>& change, bool free_only) const;
+    std::string unusedId(const std::string& stem) const;
+    std::function<void(edi::Project&)> rowChange(const void* key, const QList<QVariant>& values) const;
+    void ask(const QString& title, const QString& text, const std::function<QString()>& change);
+
     edi::Project& project_;
     ProjectEditor& editor_;
+    // The parameters whose free mark each constraint ended since the last fit, by its id: they get it back when the
+    // constraint goes, is switched off or sets another one.
+    std::vector<std::string> endedBy(const std::function<void(edi::Project&)>& change) const;
+    std::vector<std::string> takeFreed(const std::string& id);
+    std::map<std::string, std::vector<std::string>> freed_;
+    QString add_blocked_;
+    std::function<QString()> pending_;
 };
 
 // The persisted pre-fit start state (`_fit_parameter`, read-only: a fit writes it, undo restores it):
@@ -147,15 +194,25 @@ class SequentialFitViewModel : public QObject {
     Q_PROPERTY(bool declared READ declared NOTIFY declaredChanged)
     Q_PROPERTY(QString dataDir READ dataDir NOTIFY dataDirChanged)
     Q_PROPERTY(QString filePattern READ filePattern NOTIFY filePatternChanged)
+    // A series of joint fits selects its files by one pattern per experiment, and the scan's own pattern is unused:
+    // the experiments' names, and their patterns in the same order. Empty for a scan of one experiment.
+    Q_PROPERTY(QStringList bankExperiments READ bankExperiments NOTIFY bankExperimentsChanged)
+    Q_PROPERTY(QStringList bankPatterns READ bankPatterns NOTIFY bankPatternsChanged)
     Q_PROPERTY(bool reverse READ reverse NOTIFY reverseChanged)
+    // Each fitted pattern saved as CSV in analysis/patterns (edi ADR-0145).
+    Q_PROPERTY(bool savePatterns READ savePatterns WRITE setSavePatterns NOTIFY savePatternsChanged)
     Q_PROPERTY(int extractRules READ extractRules NOTIFY extractRulesChanged)
 
    public:
-    SequentialFitViewModel(const edi::Project& project, QObject* parent);
+    SequentialFitViewModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
     bool declared() const { return declared_; }
     QString dataDir() const { return data_dir_; }
     QString filePattern() const { return file_pattern_; }
+    QStringList bankExperiments() const { return bank_experiments_; }
+    QStringList bankPatterns() const { return bank_patterns_; }
     bool reverse() const { return reverse_; }
+    bool savePatterns() const { return save_patterns_; }
+    void setSavePatterns(bool on);
     int extractRules() const { return extract_rules_; }
     void sync();
 
@@ -163,13 +220,18 @@ class SequentialFitViewModel : public QObject {
     void declaredChanged();
     void dataDirChanged();
     void filePatternChanged();
+    void bankPatternsChanged();
+    void bankExperimentsChanged();
     void reverseChanged();
+    void savePatternsChanged();
     void extractRulesChanged();
 
    private:
-    const edi::Project& project_;
-    bool declared_ = false, reverse_ = false;
+    edi::Project& project_;
+    ProjectEditor& editor_;
+    bool declared_ = false, reverse_ = false, save_patterns_ = false;
     QString data_dir_, file_pattern_;
+    QStringList bank_experiments_, bank_patterns_;
     int extract_rules_ = 0;
 };
 
@@ -181,7 +243,8 @@ class AnalysisViewModel : public QObject {
     QML_UNCREATABLE("Belongs to a project")
     Q_PROPERTY(QString fittingMode READ fittingMode WRITE setFittingMode NOTIFY fittingModeChanged)
     Q_PROPERTY(edi_app::OptionListModel* fittingModeOptions READ fittingModeOptions CONSTANT)
-    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting.
+    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting,
+    // and the project's own count, however large.
     Q_PROPERTY(QString parallelFits READ parallelFits WRITE setParallelFits NOTIFY parallelFitsChanged)
     Q_PROPERTY(edi_app::OptionListModel* parallelFitsOptions READ parallelFitsOptions CONSTANT)
     Q_PROPERTY(QString descent READ descent WRITE setDescent NOTIFY descentChanged)

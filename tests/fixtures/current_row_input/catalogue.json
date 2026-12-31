@@ -33,7 +33,10 @@
       3
     ],
     "passive": false,
-    "textColumn": 3
+    "textColumn": 3,
+    "editControls": {"2": "atomSiteAdp.type", "3": "atomSiteAdp.iso"},
+    "cursorRow": 0,
+    "readOnlyPopupColumn": 3
   },
   {
     "type": "ScatteringLengthsGroup",
@@ -45,7 +48,8 @@
       2
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"1": "scatteringLength.typeSymbol", "2": "scatteringLength.lengthFm"}
   },
   {
     "type": "ExperimentsGroup",
@@ -68,7 +72,8 @@
       3
     ],
     "passive": false,
-    "textColumn": 3
+    "textColumn": 3,
+    "editControls": {"2": "linkedStructure.structureId", "3": "linkedStructure.scale"}
   },
   {
     "type": "PreferredOrientationGroup",
@@ -76,12 +81,12 @@
     "path": "Pages/Experiment/PreferredOrientationGroup.qml",
     "owner": "experiment",
     "editable": [
-      1,
       2,
-      5
+      3,
+      6
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 3
   },
   {
     "type": "BackgroundGroup",
@@ -125,6 +130,7 @@
   {
     "type": "MeasuredRangeGroup",
     "table": "data.list",
+    "hoverTint": false,
     "path": "Pages/Experiment/MeasuredRangeGroup.qml",
     "owner": "experiment",
     "editable": [],
@@ -134,6 +140,7 @@
   {
     "type": "ReflectionsGroup",
     "table": "reflections.list",
+    "hoverTint": false,
     "path": "Pages/Experiment/ReflectionsGroup.qml",
     "owner": "experiment",
     "editable": [],
@@ -149,7 +156,8 @@
       2
     ],
     "passive": false,
-    "textColumn": 2
+    "textColumn": 2,
+    "editControls": {"2": "parameters.value"}
   },
   {
     "type": "JointFitGroup",
@@ -189,6 +197,7 @@
   {
     "type": "FitStartGroup",
     "table": "fitStart.list",
+    "hoverTint": false,
     "path": "Pages/Analysis/FitStartGroup.qml",
     "owner": "analysis",
     "editable": [],
@@ -229,6 +238,7 @@
     "owner": "",
     "editable": [],
     "passive": true,
+    "rowMarker": true,
     "textColumn": null
   },
   {
@@ -247,6 +257,7 @@
     "owner": "",
     "editable": [],
     "passive": true,
+    "rowMarker": true,
     "textColumn": null
   },
   {
@@ -256,6 +267,7 @@
     "owner": "",
     "editable": [],
     "passive": true,
+    "rowMarker": true,
     "textColumn": null
   },
   {
@@ -270,6 +282,7 @@
   {
     "type": "SingleCrystalTable",
     "table": "singleCrystal.reflections",
+    "hoverTint": false,
     "path": "Components/SingleCrystalTable.qml",
     "owner": "experiment",
     "editable": [],

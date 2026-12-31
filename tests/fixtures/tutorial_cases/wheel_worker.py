@@ -2,11 +2,13 @@
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 import nbformat
 from nbclient import NotebookClient
+from packaging.version import Version
 
 PRELUDE = """import importlib.metadata as _clean_md
 import importlib.util as _clean_util
@@ -99,11 +101,18 @@ def witness(cell, prefix):
     return json.loads(rows[0]) if len(rows) == 1 else None
 
 
-def run(source, output, kernel):
+def run(source, output, kernel, candidate_version=None):
     original = nbformat.read(source, as_version=4)
     for cell in original.cells:
         if cell.cell_type == 'code':
             cell.update(outputs=[], execution_count=None)
+            if candidate_version is not None:
+                cell.source = re.sub(
+                    r'(?m)^([ \t]*%pip install easydiffraction==)[^ \t\n]+'
+                    r'(?= --extra-index-url https://download\.easydiffraction\.org/pypi/simple/$)',
+                    lambda match: match[1] + str(candidate_version),
+                    cell.source,
+                )
     document = nbformat.from_dict(dict(original))
     document.cells = [
         nbformat.v4.new_code_cell('_clean_expected = ' + repr(sys.prefix) + '\n' + PRELUDE),
@@ -140,8 +149,9 @@ def main():
     parser.add_argument('source', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--kernel', default='edi-wheel-clean')
+    parser.add_argument('--candidate-version', type=Version)
     args = parser.parse_args()
-    return run(args.source, args.output, args.kernel)
+    return run(args.source, args.output, args.kernel, args.candidate_version)
 
 
 if __name__ == '__main__':

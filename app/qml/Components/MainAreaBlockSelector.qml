@@ -69,7 +69,9 @@ Item {
         when: placement.current
         restoreMode: Binding.RestoreNone
     }
-    height: showsExperiment ? selector.height : bankSelector.height
+    // Every selector's height, from the start: a selector made visible has none until its row is laid out, and the
+    // charts below would be laid out and drawn twice.
+    height: EaStyle.Sizes.comboBoxHeight
 
     // The row's band, across the main area, in the chart's background.
     Rectangle {

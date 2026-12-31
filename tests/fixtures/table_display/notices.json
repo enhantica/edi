@@ -192,7 +192,7 @@
     },
     {
       "component": "three.js",
-      "version": "0.160.0",
+      "version": "0.160.1",
       "licence": "MIT",
       "use": "the report's structure views: `build/three.module.min.js` and `examples/jsm/controls/OrbitControls.js` of `three`"
     },

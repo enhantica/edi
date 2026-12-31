@@ -33,9 +33,6 @@ TestCase {
         });
         verify(app && waitForRendering(app.contentItem), "Untitled work uses the rendered production window");
         app.requestActivate();
-        if (Ui.control(Probe, app, "home.start"))
-            Ui.click(test, Probe, app, "home.start");
-        Ui.click(test, Probe, app, "appBar.tab.project");
     }
     function cleanup() {
         if (app) {
@@ -50,7 +47,13 @@ TestCase {
         app = null;
         Turn.end(selected, message => test.warn(message));
     }
+    function openProjectPage() {
+        if (Ui.control(Probe, app, "home.start"))
+            Ui.click(test, Probe, app, "home.start");
+        Ui.click(test, Probe, app, "appBar.tab.project");
+    }
     function draft() {
+        openProjectPage();
         verify(Session.project === null, "Opening Project alone creates no work container");
         AppState.open(AppState.Page.Structure);
         tryVerify(() => Session.project !== null, 2000, "Opening Structure supplies the unnamed work");
@@ -62,12 +65,24 @@ TestCase {
         const p = draft();
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "structures.create");
-        compare(p.structures.count, 1, "Structure is usable before a project is named");
+        const structureDialog = findChild(app, "structures.createDialog");
+        verify(structureDialog !== null, "Create opens the structure type dialog");
+        tryCompare(structureDialog, "opened", true, 2000, "The structure type dialog finishes opening");
+        compare(p.structures.count, 0, "Opening the type dialog leaves the untitled structure list empty");
+        press(structureDialog.standardButton(Dialog.Ok));
+        tryCompare(p.structures, "count", 1, 2000, "Confirming the default structure type adds usable untitled work");
+        tryCompare(structureDialog, "visible", false, 2000, "The structure dialog releases modal input before navigation");
         p.currentStructure.cell.lengthA.value = 7.125;
         verify(AppState.experimentPageEnabled, "Adding a structure enables Experiment before naming the project");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "experiments.create");
-        compare(p.experiments.count, 1, "Experiment is usable before a project is named");
+        const dialog = Ui.experimentDialog(test, app, "experiments.createDialog");
+        compare(p.experiments.count, 0, "Opening the type dialog leaves the untitled experiment list empty");
+        const create = Ui.dialogButton(dialog, "experiments.createDialog.create");
+        verify(create !== null, "The Create experiment window has its own Create button");
+        press(create);
+        tryCompare(p.experiments, "count", 1, 2000, "Confirming the default experiment type adds usable untitled work");
+        tryCompare(dialog, "visible", false, 2000, "The experiment dialog releases modal input before the next action");
         verify(p.modified, "Actual untitled edits enable ordinary Save and unsaved-work protection");
         return p;
     }
@@ -338,6 +353,7 @@ TestCase {
         compare(Session.project.currentStructure.cell.lengthA.value, 7.125, "Quit's Save preserves the nontrivial untitled scientific edit");
     }
     function test_e_dialog_labels() {
+        openProjectPage();
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         Ui.click(test, Probe, app, "project.create");
         const dialog = creation();
@@ -371,6 +387,7 @@ TestCase {
         ].sort((a, b) => a.tag < b.tag ? -1 : 1);
     }
     function test_f_dialog_hints(data) {
+        openProjectPage();
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         Ui.click(test, Probe, app, "project.create");
         const dialog = creation(), field = findChild(dialog, "createProject." + data.tag);
@@ -380,5 +397,50 @@ TestCase {
         verify(!/directory/i.test(hint), "The create placeholder calls its destination a Folder");
         if (data.tag === "authors")
             verify(/;/.test(hint), "The Authors placeholder explains semicolon separation");
+    }
+    function test_start_structure_and_save_without_a_named_project() {
+        verify(Session.project === null, "The fresh application has no working project");
+        verify(!Ui.control(Probe, app, "statusBar.project"), "Home shows no Project status item");
+        Ui.click(test, Probe, app, "home.start");
+        const structure = () => Ui.control(Probe, app, "appBar.tab.structure");
+        tryVerify(() => structure()?.enabled, 5000,
+                  "Start enables the real Structure tab before any project exists");
+        verify(Session.project === null, "Start leaves the choice of whether to start working to the user");
+        verify(!Ui.control(Probe, app, "statusBar.project"), "Start shows no Project status item before work begins");
+
+        Ui.click(test, Probe, app, "appBar.tab.structure");
+        tryVerify(() => structure()?.checked && Session.project && Session.untitled && Session.needsSaveAs, 5000,
+                  "Pointer input selects Structure and starts untitled work without a saved location");
+        verify(!Ui.control(Probe, app, "statusBar.project"), "The status bar hides Project while work is untitled");
+        Ui.click(test, Probe, app, "structures.create");
+        const structureDialog = findChild(app, "structures.createDialog");
+        verify(structureDialog !== null, "The Structure page owns the structure type dialog");
+        tryCompare(structureDialog, "opened", true, 2000, "Create structure opens the type dialog");
+        const confirmStructure = structureDialog.standardButton(Dialog.Ok);
+        verify(confirmStructure !== null, "The structure type dialog offers its Create action");
+        press(confirmStructure);
+        tryCompare(structureDialog, "visible", false, 2000, "The structure type dialog releases the window before Save");
+        tryCompare(Session.project.structures, "count", 1, 5000, "A real Structure edit makes the untitled work saveable");
+        const name = Session.project.currentStructure.name;
+
+        Ui.click(test, Probe, app, "appBar.button.save");
+        const dialog = creation();
+        compare(dialog.title, "Create project", "App-bar Save sends untitled work to Create project for naming");
+        const folder = fill(dialog);
+        verify(!Ui.control(Probe, app, "statusBar.project"), "An unconfirmed short name does not appear in the status bar");
+        press(dialog.standardButton(Dialog.Ok));
+        tryVerify(() => !dialog?.visible && Session.project && !Session.untitled && !Session.needsSaveAs, 5000,
+                  "Confirming Create publishes a named project from the untitled work");
+        verify(SettingsProof.fileObservation(folder, "project.edi").exists, "The named Save publishes the project document");
+        compare(Session.project.structures.count, 1, "Naming preserves the structure created in the untitled work");
+        tryVerify(() => {
+            const projectStatus = Ui.control(Probe, app, "statusBar.project");
+            const value = projectStatus && findChild(projectStatus, "statusBar.value");
+            return Ui.rendered(value) && value.text === "lbco_hrpt-7";
+        }, 5000, "After saving, the rendered Project status shows the short name entered in Create project");
+        Session.closeProject();
+        verify(Session.openProject(folder), "The newly named project reopens from its saved location");
+        compare(Session.project.structures.count, 1, "The saved project contains the structure made before naming");
+        compare(Session.project.currentStructure.name, name, "Reopening retains the structure that was created and saved");
     }
 }

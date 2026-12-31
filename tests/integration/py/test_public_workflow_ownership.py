@@ -10,11 +10,13 @@ from tests.system.py import test_e04_t12_public_release as policy
 @pytest.mark.parametrize('damage', ['other-local', 'remote', 'missing-producer', 'not-callable'])
 def test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership(damage):
     documents = policy.workflows()
-    assert not policy.public_token_findings(documents), (
-        'Reviewed producer ownership first admits before every reusable-workflow challenge'
+    baseline = set(policy.public_token_findings(documents))
+    assert not any('unreviewed reusable workflow' in finding for finding in baseline), (
+        'All reusable workflows have a reviewed owner before a mutation'
     )
     for caller, name, producer in (
-        ('ci.yml', 'crysta-sdk', 'crysta-sdk.yml'),
+        ('ci.yml', 'crysta-sdk', 'crysta-archives.yml'),
+        ('crysta-pin.yml', 'crysta-sdk', 'crysta-sdk.yml'),
         ('dev-nightly.yml', 'focused-replay', 'focused-replay.yml'),
     ):
         changed = copy.deepcopy(documents)
@@ -30,8 +32,8 @@ def test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership(damage
                 if damage == 'other-local'
                 else f'enhantica/edi/.github/workflows/{producer}@main'
             )
-        assert f'{caller}:{name}:unreviewed reusable workflow' in policy.public_token_findings(
-            changed
+        assert f'{caller}:{name}:unreviewed reusable workflow' in (
+            set(policy.public_token_findings(changed)) - baseline
         ), 'Local producer allowances refuse remote, absent, uncallable and unrelated workflows'
 
 

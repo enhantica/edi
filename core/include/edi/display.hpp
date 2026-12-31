@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -39,6 +40,8 @@ std::string uid_of(const ParameterSpec& spec);
 
 /// Whether the dictionary has an item with this uid.
 bool has_item(std::string_view uid);
+/// Whether the dictionary has a category of this id.
+bool has_category(std::string_view id);
 /// The dictionary's type of item `uid`: `float`, `int`, `bool`, `string` or `enum`; empty for an item it does not
 /// hold.
 std::string item_dtype(std::string_view uid);
@@ -47,7 +50,7 @@ std::string item_dtype(std::string_view uid);
 /// for a uid the dictionary does not hold.
 std::string label(std::string_view uid, std::string_view variant = {});
 /// The label and the description the screens and the report show: the dictionary's, except where an item's meaning in
-/// edi differs from its entry (an experiment's χ²).
+/// edi differs from its entry (an experiment's χ²), and with the order of a Bessel integral below the line (j₀).
 std::string shown_label(std::string_view uid, std::string_view variant = {});
 std::string shown_description(std::string_view uid);
 /// The item's units as shown ("Å", "deg"), empty when it has none.
@@ -64,6 +67,12 @@ std::vector<DisplayOption> options(std::string_view uid);
 /// The name shown for one value of a selector. Throws std::invalid_argument for a token that is
 /// not one of its values.
 std::string option_label(std::string_view uid, std::string_view token);
+/// The same as the screens show it: the approximations of a magnetic form factor in words, each with its sum.
+std::string shown_option_label(std::string_view uid, std::string_view token);
+/// Every token `_fit_result.stopping_rule` takes with the words for it, the one source of the Report page, the written
+/// reports and the Fit result; the words for one of them, or the token itself for one not listed.
+const std::vector<DisplayOption>& stopping_rules();
+std::string stopping_rule_text(std::string_view rule);
 /// The tooltip of a selector: its `.edi` name and the current token, `_peak_profile.function cwl_gaussian`.
 std::string option_tooltip(std::string_view uid, std::string_view token);
 
@@ -120,6 +129,8 @@ std::string display_text(std::string_view uid, double value, std::string_view va
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
 /// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
+// The number that text writes: the value, or a hundred times it where the item is shown in percent (0.1432 as 14.32).
+double shown_number(std::string_view uid, double value, std::string_view variant = {});
 /// A stored value as an editor starts from it: the fewest digits, 15 to 17, that read back the same number.
 std::string edit_text(double value);
 /// What every surface shows for an agreement factor the data leave undefined, as over no merged group (ADR-0095).
@@ -172,11 +183,12 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Struc
 /// The same for one experiment, in a project or not.
 std::unordered_map<const Parameter*, std::string> parameter_variants(const ExperimentBase& experiment);
 
-/// What a save of a project writes exactly (crysta's save_spelling): every value, or the cell of each named structure,
-/// whose rounded values would not load. A field shows the value as the save writes it.
+/// What a save of a project writes exactly (crysta's save_spelling): every value, or the cell of each named structure
+/// and each named value, which rounded would not load or not calculate. A field shows the value as the save writes it.
 struct SaveSpelling {
     bool all_exact = false;
-    std::vector<std::string> exact_cells;  ///< structure names
+    std::vector<std::string> exact_cells;   ///< structure names
+    std::vector<std::string> exact_values;  ///< unique names of parameters
 };
 SaveSpelling save_spelling(const Project& project);
 /// Widget spelling validates the inputs' round trip only. Never reconstructs a calculated pattern;
@@ -184,10 +196,19 @@ SaveSpelling save_spelling(const Project& project);
 SaveSpelling input_spelling(const Project& project);
 /// Whether `spelling` writes `parameter` of `project` exactly.
 bool written_exactly(const SaveSpelling& spelling, const Project& project, const Parameter& parameter);
+/// Every parameter of `project` that `spelling` writes exactly, from one walk: for a caller that asks for many.
+std::unordered_set<const Parameter*> exact_parameters(const SaveSpelling& spelling, const Project& project);
 
 /// A number with `decimals` decimals, as `fixed N` shows one: for a table column that keeps one number of decimals
 /// for every row, chosen from its values.
 std::string fixed_text(double value, int decimals);
+
+/// A value whose s.u. the data could not determine, so no s.u. rounds it: seven significant digits, which keep what the
+/// data do fix readable, such as the sum of two parameters they cannot tell apart.
+std::string undetermined_text(double value);
+
+/// A number inside a sentence or a suggested constraint: at most six significant digits, no zeros at the end.
+std::string sentence_text(double value);
 
 /// The exact fraction a value the space group fixes shows as (`1/3`), or nullopt.
 std::optional<std::string> exact_fraction(double value);

@@ -1,9 +1,9 @@
 # 0100. Naming and first saving of untitled work as one operation
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-23
-- **Implementation:** 🟡 Partial: manual Create, Save, guard Save and the assistant's Create on untitled work; desktop
-  fresh and Replace writes; the browser's claimed first save
+- **Implementation:** ✅ Implemented — manual Create, Save, guard Save and the assistant's Create on untitled work;
+  desktop fresh and Replace writes; the browser's claimed first save
 - **Priority:** High
 
 ## Context
@@ -49,6 +49,9 @@ could reach a later request or another project.
    there, moves it back if it is not the approved one, and removes it only while it still is, after the new folder
    is in place.
 7. **Browser.** The first save writes into a stage of its own, `stage-<id>-<uuid>`, never the untitled place's key.
+   With a folder picked on the disk as Location, the stage is the new project folder made in it (ADR-0052 decision 9):
+   the same claim, checks and publication, asked once more before the folder is made; a publish that is lost or
+   rejected leaves the folder and says so, as that decision asks.
    Each stage has one claim record, `claim:<stage>`, naming the untitled place, the operation and the stage; no other
    stage ever writes it. It is taken once, live, before the stage is written; a revoke that came first left it
    revoked, and then it is never taken. After the stage is written, one IndexedDB transaction checks the claim and,
@@ -72,8 +75,8 @@ could reach a later request or another project.
 
 8. **Fenced handoffs.** Publications that can reenter go on only while the session and the project they belong to are
    still the open ones, checked before each: `Session::restoreProjectSetAside` after `replaceProject` and after each
-   state write and signal (a refused restore leaves the project set aside); Save As into an existing folder after
-   `takeStaged` and each location signal; Save As to a .zip after `publishArchive` and each location signal; and the
+   state write and signal (a refused restore leaves the project set aside); Save into the project's own folder and Save As after
+   `takeStaged` and each location signal; and the
    untitled operation's own write, `saved` steps, error messages and place changes, which also need the operation to
    be still open and current.
 

@@ -10,6 +10,7 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <numbers>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -18,7 +19,6 @@
 #include <vector>
 
 #include "edi/background_estimate.hpp"
-#include "edi/constants.hpp"
 #include "edi/display.hpp"
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
@@ -115,15 +115,12 @@ std::vector<std::string> applicable_fitting_modes(const Project& project) {
         return {"sequential", "independent", "joint", "single"};
     }
     if (project.experiments.size() > 1) {
-        return {"joint", "independent"};  // independent: each experiment alone (ADR-0081)
+        return {"single", "joint", "independent"};  // single: the shown experiment; independent: each alone (ADR-0081)
     }
     return {"single"};
 }
 
 void select_peak_profile(ExperimentBase& experiment, const std::string& token) {
-    if (std::string refusal = profile_change_refusal(experiment); !refusal.empty()) {
-        throw std::invalid_argument(refusal);
-    }
     const BeamModeEnum mode = experiment.effective_beam_mode();
     const std::optional<BeamModeEnum> token_mode = peak_type_beam_mode(token);
     if (!token_mode.has_value()) {
@@ -161,7 +158,7 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
         if (kappa != peak.storage_kappa.has_value()) {
             // In place, so a held reference to the slot stays valid.
             peak.decay_beta_1.value = 0.0;
-            peak.decay_beta_1.uncertainty = 0.0;
+            peak.decay_beta_1.uncertainty = Uncertainty::none();
             peak.decay_beta_1.free = false;
         }
         keep_if(peak.storage_kappa, kappa, spec::peak_storage_kappa);
@@ -188,8 +185,26 @@ void select_absorption(ExperimentBase& experiment, const std::string& value) {
     // The one setter rule, which the Python AbsorptionBase.type setter calls too. The
     // vocabulary and the registry-token-to-file-spelling mapping are crysta's own table,
     // through the adapter — edi lists and maps nothing itself.
-    apply_absorption_family(experiment.absorption,
-                            absorption_file_token(experiment.effective_beam_mode(), value));
+    const std::string token = absorption_file_token(experiment.effective_beam_mode(), value);
+    require_absorption_choice(experiment, token);
+    apply_absorption_family(experiment.absorption, token);
+}
+
+void require_absorption_choice(const ExperimentBase& experiment, const std::string& token) {
+    if (token == "none" || !experiment.surface_roughness.declared()) return;
+    throw std::invalid_argument("experiment '" + experiment.name + "': absorption type '" + token +
+                                "' states a cylinder, and the surface roughness is for a flat specimen in reflection; "
+                                "set the surface roughness to none first");
+}
+
+void select_surface_roughness(ExperimentBase& experiment, const std::string& token) {
+    const std::vector<std::string> known = surface_roughness_tokens();
+    if (std::find(known.begin(), known.end(), token) != known.end() && token != "none") {
+        if (const std::string why = surface_roughness_refusal(experiment); !why.empty()) {
+            throw std::invalid_argument("experiment '" + experiment.name + "': " + why);
+        }
+    }
+    apply_surface_roughness_type(experiment.surface_roughness, token);
 }
 
 // Each value of a selector by its dictionary name (edi ADR-0051).
@@ -542,7 +557,7 @@ PdCalculationRange pd_calculation_range(const ExperimentBase& experiment) {
         if (instrument.setup_wavelength) {
             const double wavelength = instrument.setup_wavelength->value.get();
             const auto two_theta = [wavelength](double d) {
-                return 2.0 * std::asin(std::min(wavelength / (2.0 * d), 0.999999)) * 180.0 / kPi;
+                return 2.0 * std::asin(std::min(wavelength / (2.0 * d), 0.999999)) * 180.0 / std::numbers::pi;
             };
             low = two_theta(d_max);
             high = std::min(two_theta(d_min), 170.0);

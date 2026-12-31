@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The edi app's Qt Quick Test runner: runs the tst_*.qml cases of the hidden tier (tests/unit/app,
 // or the directory `-input` names) over the host's own module and engine setup.
+#include <QGraphsTheme>
 #include <QQmlEngine>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
@@ -9,6 +10,7 @@
 
 #include "edi/version.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "assistant_test_settings.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -19,8 +21,12 @@ class Setup : public QObject {
    public slots:
     // Before any engine exists: the application font the host uses (engine_setup.hpp).
     void applicationAvailable() {
+        edi_app::use_neutral_formats();
         edi_app::use_design_font();
         edi_app::use_fresh_settings();  // never the machine's saved settings
+        // Qt Graphs looks for OpenGL once per process, at its first theme, and warns where there is none. That is
+        // done here, so that the first case with a chart does not fail for a warning that is not its own.
+        const QGraphsTheme first;
     }
     void qmlEngineAvailable(QQmlEngine* engine) {
         edi_app::configure_engine(*engine);

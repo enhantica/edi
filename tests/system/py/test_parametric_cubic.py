@@ -13,6 +13,7 @@ import edi as engine
 import pytest
 
 from tests.fixtures.parametric_series import cases
+from tests.system.py.test_cli_performance_options import executable as performance_executable
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/parametric_series'
 
@@ -60,7 +61,7 @@ SEED_COLUMNS = (
 )
 
 
-def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
+def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None, outlier=100):
     shutil.copytree(FIXTURE / 'cubic', root)
     analysis = root / 'analysis/analysis.edi'
     text = analysis.read_text().split('loop_', 1)[0]
@@ -76,10 +77,16 @@ def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
     cases.set_cubic_widths(experiment, w)
     if shared_w is not None:
         cases.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
+    # Uncertainties that differ: one value in every row counts as not measured (ADR-0126).
+    for path in (root / 'scan').glob('p?.xy'):
+        points = [line.split()[:2] for line in path.read_text().splitlines()]
+        path.write_text(
+            ''.join(f'{x} {y} {1 + 0.25 * (index % 3)}\n' for index, (x, y) in enumerate(points))
+        )
     poor_point = root / 'scan/p1.xy'
     lines = poor_point.read_text().splitlines()
     x, intensity, uncertainty = lines[8].split()
-    lines[8] = f'{x} {float(intensity) + 100} {uncertainty}'
+    lines[8] = f'{x} {float(intensity) + outlier} {uncertainty}'
     poor_point.write_text('\n'.join(lines) + '\n')
     return engine.Project.load(root)
 
@@ -291,9 +298,89 @@ def parallel_fit_rows(root):
     return rows
 
 
+def batch_start_events(trace, threads):
+    starts = [
+        event
+        for event in map(json.loads, trace.read_text().splitlines())
+        if event['kind'] == 'start'
+    ]
+    assert [Path(event['file']).name for event in starts] == list(POINT_FILES), (
+        'The native observer receives each actual start in scan order'
+    )
+    effective_threads = min(threads, engine._visible_cpu_count())
+    assert [event['threads'] for event in starts] == [effective_threads] * len(starts), (
+        'Each start uses the requested threads up to the process CPU limit'
+    )
+    assert all(event['parallel'] == 1 for event in starts), (
+        'The CLI leaves grouping to the stored batch width at both worker budgets'
+    )
+    return starts
+
+
+def assert_batch_predecessors(rows, observed, batch, template_scale, predecessors):
+    scale = 'zeta.linked_structure.phase.scale'
+    seeds = {row: float(rows[row][scale]) for row in set(predecessors) - {None}}
+    assert all(rows[row]['fit_result.success'] == 'True' for row in seeds), (
+        'Each authored predecessor index points to a successful published fit'
+    )
+    assert all(abs(seed - template_scale) > 0.05 for seed in seeds.values()), (
+        'Every tested predecessor gives a seed distinguishable from the template'
+    )
+    assert len({round(seed, 5) for seed in seeds.values()}) == len(seeds), (
+        'The predecessor seeds can distinguish a handoff from the wrong point'
+    )
+    # Compare actual handoffs to published values at the authored predecessor indices.
+    expected = [template_scale if row is None else seeds[row] for row in predecessors]
+    for threads in (1, 4):
+        starts = [event['values'][scale] for event in observed[batch, threads]]
+        assert starts == pytest.approx(expected), (
+            f'Every point uses its specified predecessor for batch {batch} at {threads} cores'
+        )
+
+
+def assert_published_start_cells(batch, chain, template_cell):
+    assert batch[0] == chain[0] and chain[0]['fit_result.success'] == 'True', (
+        'The first fitted CSV row must agree across both schedules and record a converged fit'
+    )
+    start_cell = 'start.phase.cell.length_a'
+    assert all(Decimal(row[start_cell]) == template_cell for row in batch[:2]), (
+        'The CSV records the authored cell for every member of the first batch'
+    )
+    assert Decimal(chain[0][start_cell]) == template_cell, (
+        'The CSV records the authored cell for the first point of the chain'
+    )
+    fitted, rounding = published_value(chain[0], 'phase.cell.length_a')
+    carried = Decimal(chain[1][start_cell])
+    assert abs(fitted - template_cell) > rounding, (
+        'The first fitted cell is distinguishable from the template at published precision'
+    )
+    assert carried != template_cell and abs(carried - fitted) <= rounding, (
+        'The second chain row starts from the published first fitted cell'
+    )
+
+
+def add_pattern_scatter(pattern):
+    scatter = Decimal('0.001')
+    rows = (line.split() for line in pattern.read_text().splitlines())
+    pattern.write_text(
+        ''.join(
+            f'{x} {Decimal(y) + (-1) ** index * scatter * Decimal(su)} {su}\n'
+            for index, (x, y, su) in enumerate(rows)
+        )
+    )
+
+
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
-    project = stage_scan_cubic(root, 'sequential')
+    # Keep enough published scale digits to compare with the observer's raw starts.
+    project = stage_scan_cubic(root, 'sequential', outlier=1)
+    template_scale = 1.8
+    template_cell = Decimal('4.095')
+    project.structures['phase'].cell.length_a.value = float(template_cell)
+    project.experiments['zeta'].linked_structures['phase'].scale.value = template_scale
+    # Each predecessor needs a converged fit. Exact residuals can exhaust polish at roundoff.
+    for filename in POINT_FILES:
+        add_pattern_scatter(root / 'scan' / filename)
     assert project.analysis.sequential_fit.parallel_fits == 1, (
         'An omitted Parallel fits setting means a pure chain'
     )
@@ -312,12 +399,22 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     native = Path(os.environ.get('EDI_CLI_EXECUTABLE', default_cli))
     assert native.is_file(), 'The stored batch needs a real native Edi CLI'
     hosts = {'native': [str(native.resolve())], 'python': [sys.executable, '-m', 'edi']}
+    observed = {}
 
-    def fit_saved_batch(host, threads, batch):
+    def fit_saved_batch(host, threads, batch, *, observe=False):
         target = tmp_path / f'{host}-{threads}-batch-{batch}'
+        if observe:
+            target = target.with_name(target.name + '-observed')
+        command = hosts[host]
+        environment = os.environ.copy()
+        trace = None
+        if observe:
+            trace = target.with_suffix('.jsonl')
+            command = [str(performance_executable(observer=True))]
+            environment['EDI_CLI_PERFORMANCE_TRACE'] = str(trace)
         run = subprocess.run(
             [
-                *hosts[host],
+                *command,
                 'fit',
                 str(root),
                 '--output',
@@ -331,6 +428,7 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
             text=True,
             check=False,
             timeout=20,
+            env=environment,
         )
         assert run.returncode == 0, (
             'The real CLI must fit the stored Sequential scan: ' + run.stderr
@@ -342,6 +440,8 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
         assert [row['file_path'] for row in rows] == list(POINT_FILES), (
             'Sequential results contain all five ordered points, including the final batch'
         )
+        if trace is not None:
+            observed[batch, threads] = batch_start_events(trace, threads)
         return rows
 
     # Exercise every budget through the number of scan points, including odd budgets.
@@ -350,6 +450,11 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
         for host in hosts
         for threads in range(1, len(POINT_FILES) + 1)
     }
+    for threads in (1, 4):
+        assert (
+            fit_saved_batch('native', threads, batch=2, observe=True)
+            == batch_two['native', threads]
+        ), 'The start observer preserves the ordinary CLI results for a batch of two'
     analysis = root / 'analysis/analysis.edi'
     analysis.write_text(
         cases.replace_line(
@@ -367,15 +472,20 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     assert batch_one['native'] == batch_one['python'], (
         'The explicit one-core chain produces identical rows on both CLI hosts'
     )
-    for host in hosts:
-        assert batch_two[host, 1] == batch_one[host], (
-            f'{host} clamps to one core and matches every row of the explicit chain'
-        )
+    # The cores decide how long a scan takes, never its results (ADR-0116).
     for (host, threads), rows in batch_two.items():
-        if threads >= 2:
-            assert rows == batch_two['native', 2], (
-                f'{host} with {threads} cores must match every row for the saved batch of two'
-            )
-    assert [row['fit_result.iterations'] for row in batch_two['native', 4]] != [
-        row['fit_result.iterations'] for row in chain_at_four
-    ], 'Changing only the saved batch size must change the CLI witness relative to a pure chain'
+        assert rows == batch_two['native', 2], (
+            f'{host} with {threads} cores must match every row for the saved batch of two'
+        )
+    assert chain_at_four == batch_one['native'], (
+        'The saved batch of one gives the same chain at both worker budgets'
+    )
+    for threads in (1, 4):
+        assert fit_saved_batch('native', threads, batch=1, observe=True) == chain_at_four, (
+            'The start observer preserves the ordinary CLI results for the pure chain'
+        )
+    assert_batch_predecessors(chain_at_four, observed, 1, template_scale, (None, 0, 1, 2, 3))
+    assert_batch_predecessors(
+        batch_two['native', 2], observed, 2, template_scale, (None, None, 1, 1, 3)
+    )
+    assert_published_start_cells(batch_two['native', 2], chain_at_four, template_cell)

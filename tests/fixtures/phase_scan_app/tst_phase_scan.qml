@@ -31,6 +31,10 @@ TestCase {
         id: descriptionFactory
         DescriptionTab { width: 1000; height: 600; project: test.project }
     }
+    Component {
+        id: questionFactory
+        SignalSpy { signalName: "oneWayAsked" }
+    }
     property int largestFitted: 0
     Connections {
         target: test.project ? test.project.fit : null
@@ -106,7 +110,10 @@ TestCase {
             const wasScan = project.fit.scanSummary;
             if (expected.kind === "single-after-skips") {
                 project.currentExperimentIndex = 0;
+                tryVerify(() => project.currentExperimentIndex === 0 && project.readyForEdit(), 3000,
+                          "The selected dataset finishes loading before the Single mode edit");
                 project.analysis.fittingMode = "single";
+                compare(project.analysis.fittingMode, "single", "The project accepts the Single mode");
                 tryVerify(() => !project.calculating && Probe.datasetReady(project) && project.fit.available, 3000, "A positive selected dataset permits an actual single fit after rowless scan history");
                 project.fit.start();
                 tryVerify(() => running.count >= 2 && !project.fit.running, 3000, "The actual single-fit worker finishes after the all-skipped scan");
@@ -172,7 +179,12 @@ TestCase {
         verify(Session.openProject(Probe.referenceUrl("saved")), "Saved multiphase scan results reopen in the app");
         tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "The reopened dataset finishes projecting before checking Fit");
         verify(project.fit.available && !project.fit.continuable && project.fit.canReset, "Reopened completed scans allow Fit again and Reset without offering Continue");
+        const question = createTemporaryObject(questionFactory, test, {target: project});
         project.fit.reset();
+        compare(question.count, 1, "Reset asks before it removes the results, for it has no Undo");
+        compare(question.signalArguments[0][1], "statusBar.fit.resetDialog", "The question is the one about Reset");
+        verify(project.fit.canReset, "Nothing is removed before the answer");
+        project.answerOneWay(question.signalArguments[0][0], true);
         verify(project.fit.available && !project.fit.continuable && !project.fit.canReset, "Reset clears fitted and rowless skipped completion state together");
         compare(project.fit.scanProgress, 0, "Reset returns processed progress to zero");
         Session.closeProject();

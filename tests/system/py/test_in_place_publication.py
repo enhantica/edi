@@ -18,6 +18,7 @@ from tests.fixtures.project_output.command_publication import (
     refuse_second_calc_document,
 )
 from tests.fixtures.read_access import deny_windows_replacement
+from tests.fixtures.surface_roughness.project import specimen, standalone_command
 from tests.system.py.test_calc_output_snapshot import (
     BANK,
     CELL,
@@ -349,3 +350,30 @@ def test_calc_detects_a_changed_input_after_load(tmp_path, monkeypatch, capsys, 
             assert _snapshot(source) == mutations[0] and field.read_text() == revision, (
                 'A calc copy must preserve the edited observation and original project'
             )
+
+
+def test_refused_adopting_fit_write_preserves_the_original_project(tmp_path, command_fault):
+    commands = [('python', [sys.executable, '-m', 'edi']), ('native', standalone_command())]
+    for name, prefix in commands:
+        source = tmp_path / name
+        specimen(source, 'rounding-sign')
+        check_refused_live_fit_publish(source, command_fault, name, prefix)
+
+
+def check_refused_live_fit_publish(source, command_fault, name, prefix):
+    before = _snapshot(source)
+    receipt = source.parent / f'{name}-live-replacement.txt'
+    target = source.resolve()
+    result = invoke(
+        [*prefix, 'fit', source, '--report', 'machine'],
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+        EDI_COMMAND_PUBLICATION_LIVE_TARGET=str(target.resolve()),
+    )
+    assert receipt.is_file() and receipt.read_text() == 'live replacement refused\n', (
+        f'{name} reaches the live project publication after scratch settlement'
+    )
+    assert result.returncode != 0, f'{name} reports the refusal of the final live publish'
+    assert _snapshot(source) == before, (
+        f'{name} preserves the original project and adds no result row after failed publication'
+    )

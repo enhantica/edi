@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Render experiment tags and a searchable catalogue from native app metadata."""
+"""Render the tag chips and the filter bars from the app's tag registry."""
 
 from __future__ import annotations
 
-import argparse
-import hashlib
 import html
 import json
 import re
-import shutil
-import subprocess
 from itertools import starmap
 from pathlib import Path
 
@@ -19,12 +15,23 @@ from icon_fonts import glyphs as edi_icon_glyphs
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
-ASSETS = DOCS / 'assets/reference'
+REGISTRY = ROOT.parent / 'app/examples/tags.json'
+CHIP = ROOT.parent / 'app/qml/Components/TagChip.qml'
+APP_EXAMPLES = ROOT.parent / 'app/examples/metadata.json'
+PROJECTS = ROOT.parent / 'docs/user/cli/projects.yml'
 
 
-def badge(family: str, token: str, *, prefix: str = '../') -> str:
-    definitions = json.loads((ASSETS / 'experiment-tags.json').read_text())
-    item = definitions['tags'][family][token]
+def tag_registry() -> dict:
+    """The app's tag registry: each tag's label, meaning, tone and icon, and the tones' colours."""
+    return json.loads(REGISTRY.read_text(encoding='utf-8'))
+
+
+def badge(family: str, token: str, *, prefix: str = '../', link: str = '') -> str:
+    """A registered tag as the app draws it (TagChip.qml), linked to `link` or its Glossary entry.
+
+    As in the app, a tag that is not its family's default is plain, without the tint.
+    """
+    item = tag_registry()['tags'][family][token]
     icon = item.get('icon', '')
     glyph = chr(edi_icon_glyphs()[icon[3:]]) if icon.startswith('ed:') else item.get('glyph', '')
     symbol = (
@@ -32,10 +39,11 @@ def badge(family: str, token: str, *, prefix: str = '../') -> str:
         if glyph
         else ''
     )
+    outlined = '' if item.get('default') else ' ed-tag--outlined'
+    target = link or f'{prefix}user-guide/glossary/#{item["anchor"]}'
     return (
-        f'<a class="ed-tag ed-tag--{item["tone"]}" data-ed-tag="{family}" '
-        f'data-ed-token="{html.escape(token, quote=True)}" '
-        f'href="{prefix}user-guide/glossary/#{item["anchor"]}" '
+        f'<a class="ed-tag ed-tag--{item["tone"]}{outlined}" data-ed-tag="{family}" '
+        f'data-ed-token="{html.escape(token, quote=True)}" href="{target}" '
         f'title="{html.escape(item["meaning"], quote=True)}">'
         f'{symbol}{html.escape(item["label"])}</a>'
     )
@@ -57,14 +65,41 @@ def replace(path: Path, key: str, content: str) -> None:
     path.write_text(text, encoding='utf-8')
 
 
+def _mixed(base: str, ink: str, share: float) -> str:
+    """`ink` over the opaque `base` at `share` opacity, as an opaque colour."""
+    pairs = zip(bytes.fromhex(base[1:]), bytes.fromhex(ink[1:]), strict=True)
+    return '#' + ''.join(f'{round(under + (over - under) * share):02x}' for under, over in pairs)
+
+
+def _chip_drawing() -> dict:
+    """The app chip's base colour in each theme, and its tint's and border's opacity."""
+    source = CHIP.read_text(encoding='utf-8')
+    ink = r'Qt\.rgba\(ink\.r, ink\.g, ink\.b, ([\d.]+)\)'
+    base = re.search(r'color base: \S+ \? "(#[0-9a-f]{6})" : "(#[0-9a-f]{6})"', source)
+    tint = re.search(r'color: outlined \? base : Qt\.tint\(base, ' + ink, source)
+    border = re.search(r'border\.color: ' + ink, source)
+    if not (base and tint and border):
+        raise SystemExit(f'{CHIP.name}: the chip is drawn in a way the docs do not know')
+    return {
+        'dark': base[1],
+        'light': base[2],
+        'tint': float(tint[1]),
+        'border': float(border[1]),
+    }
+
+
 def _write_tag_css(registry: dict) -> None:
     css = [
         '/* Generated from the app experiment tag registry. */',
         (
             '.ed-tag {display:inline-flex;align-items:center;gap:.28em;white-space:nowrap;'
-            'border-radius:3px;padding:.08em .38em;margin:.12em .16em .12em '
-            '0;font-size:.82em;line-height:1.5;text-decoration:none!important}'
+            'border:1px solid;border-radius:3px;padding:.08em .45em;margin:.12em .16em .12em '
+            '0;font-size:.82em;line-height:1.5;text-decoration:none!important;'
+            # As in the app, the border lies on the page, not on the tint.
+            'background-clip:padding-box}'
         ),
+        # The theme fades a link's colour; a chip's text, tint and border change together.
+        '.md-typeset .ed-tag {transition:none}',
         '.ed-tag .ed-reference-icon {margin:0}',
         (
             '.ed-tag:hover,.ed-tag:focus-visible {text-decoration:underline!important;'
@@ -84,24 +119,24 @@ def _write_tag_css(registry: dict) -> None:
             'color:var(--md-default-fg-color)}'
         ),
         '.ed-example-search {display:flex;gap:.5rem;min-width:0}',
+        # After an even number of selectors the search field has a line of its own, as in the app.
+        '.ed-example-search:nth-child(odd) {grid-column:1/-1}',
         (
             '.ed-example-search button {flex:none;width:2.4em;padding:0;display:inline-flex;'
             'align-items:center;justify-content:center;cursor:pointer}'
         ),
         '.ed-example-search button svg {width:1em;height:1em;fill:currentColor}',
+        # An example's name, its chips and its description stand one under the other.
         '.ed-example-name {display:block}',
         '.ed-example-tags {display:block;margin-top:.25em}',
-        '.ed-tutorial-section th {font-weight:700}',
-        # The table spans the content at every filter state, and a section row reads as a heading:
-        # no hover, no side borders, the line above it drawn as the previous row's bottom edge (the
-        # owner, 2026-11-09).
+        # The table spans the content at every filter state.
         '.md-typeset [data-example-catalogue] table:not([class]) {border:none}',
         (
-            '.md-typeset [data-example-catalogue] tr:not(.ed-tutorial-section) > :first-child '
+            '.md-typeset [data-example-catalogue] tr > :first-child '
             '{border-left:.05rem solid var(--md-typeset-table-color)}'
         ),
         (
-            '.md-typeset [data-example-catalogue] tr:not(.ed-tutorial-section) > :last-child '
+            '.md-typeset [data-example-catalogue] tr > :last-child '
             '{border-right:.05rem solid var(--md-typeset-table-color)}'
         ),
         (
@@ -115,29 +150,24 @@ def _write_tag_css(registry: dict) -> None:
             '.md-typeset [data-example-catalogue] tbody tr.ed-last-visible td '
             '{border-bottom:.05rem solid var(--md-typeset-table-color)}'
         ),
-        (
-            '.md-typeset [data-example-catalogue] .ed-tutorial-section th '
-            '{border-top:.05rem solid var(--md-typeset-table-color);background:none}'
-        ),
-        (
-            '.md-typeset [data-example-catalogue] tbody tr.ed-tutorial-section:hover '
-            '{background-color:transparent;box-shadow:none}'
-        ),
-        '.ed-tutorial-section .twemoji {margin-right:.35em}',
-        # An interface column is one icon plus its padding wide; the tutorial text takes the rest.
-        '.ed-tutorial-link {text-align:center;white-space:nowrap;width:1%}',
-        '.ed-tutorial-link svg {flex:none;width:1.2em;height:1.2em;fill:currentColor}',
-        '[data-example-row][hidden],[data-tutorial-section][hidden] {display:none}',
+        # The lesson's title takes the width the chips leave; interfaces stack when it is narrow.
+        '.md-typeset [data-example-catalogue] td {vertical-align:middle}',
+        '[data-example-row][hidden] {display:none}',
     ]
+    drawing = _chip_drawing()
     for tone, colors in registry['tones'].items():
         for scheme, key in [('default', 'light'), ('slate', 'dark')]:
-            color = colors[key]
+            color, base = colors[key], drawing[key]
             if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
                 raise ValueError('Invalid tag colour')
-            css.append(
-                f'[data-md-color-scheme="{scheme}"] .ed-tag--{tone} '
-                f'{{color:{color};background:{color}21}}'
-            )
+            tint = _mixed(base, color, drawing['tint'])
+            red, green, blue = bytes.fromhex(color[1:])
+            border = f'rgba({red},{green},{blue},{drawing["border"]})'
+            rule = f'[data-md-color-scheme="{scheme}"] .ed-tag--{tone}'
+            css.extend((
+                f'{rule} {{color:{color};background-color:{tint};border-color:{border}}}',
+                f'{rule}.ed-tag--outlined {{background-color:{base}}}',
+            ))
     (DOCS / 'assets/experiment-tags.css').write_text('\n'.join(css) + '\n')
 
 
@@ -217,8 +247,11 @@ def _write_experiment_types(registry: dict) -> None:
         ),
         'interface': (
             'Interface',
-            'A tutorial that works with an AI assistant, built in or your own.',
+            'Where a lesson runs, and whether it works with an AI assistant.',
         ),
+        'level': ('Lesson level', 'How much experience a lesson expects.'),
+        'topic': ('Lesson topic', 'The section of the learning path a lesson belongs to.'),
+        'all': ('Every experiment type', 'A feature that works for every kind of experiment.'),
     }
     meanings = {
         'fitting': (
@@ -342,10 +375,6 @@ TYPE_TOKENS = {
     'cwl': ('beamMode', 'constant wavelength'),
     'tof': ('beamMode', 'time-of-flight'),
 }
-ALL_TYPES = (
-    '<span class="ed-tag ed-tag--neutral" data-ed-tag="all" '
-    'title="Applies to every experiment type">All types</span>'
-)
 # A row links its feature, or names it in plain text, then its tags, while no interface has it.
 FEATURE_ROW = re.compile(
     r'^\| (?:\[([^\]\n]+)\]\(([^)\n]+)\)|([^|<\[\n]+?)(?= *<(?:a|span) class="ed-tag))'
@@ -391,7 +420,7 @@ def _tag_features(source: str, relative: str) -> str:
             raise SystemExit(f'Features row {text!r} occurs more often than its declared types')
         types = entries[position]
         if types == 'all':
-            tags = ALL_TYPES
+            tags = badge('all', 'types', prefix=relative)
         else:
             tags = ' '.join(badge(*TYPE_TOKENS[token], prefix=relative) for token in types)
         name = f'[{text}]({match[2]})' if match[1] else text
@@ -403,7 +432,7 @@ def _tag_features(source: str, relative: str) -> str:
 
 
 def _features_filter(registry: dict) -> list[str]:
-    """The tutorials catalogue's filter bar for Features: three types, search and reset."""
+    """The lesson table's filter bar for Features: three types, search and reset."""
     selects = []
     for family, title in [
         ('sampleForm', 'Sample form'),
@@ -413,7 +442,7 @@ def _features_filter(registry: dict) -> list[str]:
         tokens = sorted({TYPE_TOKENS[t][1] for t in TYPE_TOKENS if TYPE_TOKENS[t][0] == family})
         labels = [(token, registry['tags'][family][token]['meaning']) for token in tokens]
         selects.append((family, title, labels))
-    controls = _filter_bar(selects, 'feature', 'Search features', 'Search features')
+    controls = filter_bar(selects, 'feature', 'Search features', 'Search features')
     controls[0] = '<div class="ed-example-filters" data-feature-bar>'
     return [*controls, '</div>']
 
@@ -449,8 +478,8 @@ def _write_page_labels(registry: dict) -> None:
         path.write_text(''.join(blocks))
 
 
-def _filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[str]:
-    """One filter bar, the tutorials catalogue's and the Features page's alike.
+def filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[str]:
+    """One filter bar for the lesson table, the examples table and the Features page.
 
     Its selectors two to a line, then the search field and a square reset (the owner, 2026-11-08),
     sized by the same styles. `kind` names the data attributes the page's script reads
@@ -479,41 +508,98 @@ def _filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[
     return controls
 
 
+# The app's Examples filters, in its order, and the chips of a row, in page order.
+EXAMPLE_FILTERS = [
+    ('purpose', 'Purpose'),
+    ('calculation', 'Fit method'),
+    ('fittingMode', 'Fitting mode'),
+    ('sampleForm', 'Sample form'),
+    ('probe', 'Probe'),
+    ('beamMode', 'Beam mode'),
+]
+EXAMPLE_TAGS = [
+    'structure',
+    'calculation',
+    'sampleForm',
+    'probe',
+    'beamMode',
+    'scatteringType',
+    'purpose',
+    'fittingMode',
+]
+
+
+def example_catalogue(registry: dict) -> str:
+    """Every example of the app's list, with its chips, a search field and the app's filters.
+
+    The rows come from the metadata the app itself ships, so the two lists cannot differ.
+    """
+    examples = json.loads(APP_EXAMPLES.read_text(encoding='utf-8'))['examples']
+    projects = yaml.safe_load(PROJECTS.read_text(encoding='utf-8'))['projects']
+    listed = [row['id'] for row in projects if row['id'] in examples]
+    if len(listed) != len(examples):
+        raise SystemExit('An app example is not in docs/user/cli/projects.yml')
+    selects = []
+    for family, title in EXAMPLE_FILTERS:
+        used = {token for name in listed for token in examples[name]['values'][family]}
+        labels = [
+            (token, item['label'] if family == 'calculation' else item['meaning'])
+            for token, item in registry['tags'][family].items()
+            if token in used
+        ]
+        selects.append((family, title, labels))
+    out = [
+        '<div data-example-catalogue data-example-noun="examples">',
+        *filter_bar(selects, 'example', 'Search examples', 'Search examples'),
+        '</div>',
+        '<p data-example-count aria-live="polite"></p>',
+        '<table><thead><tr><th>Example</th></tr></thead><tbody>',
+    ]
+    for name in listed:
+        example = examples[name]
+        values = example['values']
+        title = ' · '.join(filter(None, [' / '.join(example['samples']), example['origin']]))
+        chips = [
+            (family, token)
+            for family in EXAMPLE_TAGS
+            for token in values[family]
+            if token in registry['tags'][family]
+        ]
+        words = [
+            title,
+            example['detail'],
+            *example['searchAliases'],
+            *(registry['tags'][family][token]['label'] for family, token in chips),
+        ]
+        tokens = ' '.join(
+            f'data-{family.lower()}="{html.escape(json.dumps(values[family]), quote=True)}"'
+            for family, _ in EXAMPLE_FILTERS
+        )
+        out.append(
+            f'<tr data-example-row data-example-id="{name}" {tokens} '
+            f'data-search="{html.escape(" ".join(words).lower(), quote=True)}"><td>'
+            f'<span class="ed-example-name">{html.escape(title)}</span>'
+            f'<span class="ed-example-tags">'
+            f'{" ".join(badge(family, token, prefix="../../") for family, token in chips)}</span>'
+            f'{html.escape(example["detail"])}</td></tr>'
+        )
+    return '\n'.join([*out, '</tbody></table>', '</div>'])
+
+
 def render() -> None:
-    if not (ASSETS / 'experiment-tags.json').exists():
-        return
-    registry = json.loads((ASSETS / 'experiment-tags.json').read_text())
+    registry = tag_registry()
     _write_tag_css(registry)
     _write_experiment_types(registry)
     _write_page_labels(registry)
+    replace(
+        DOCS / 'application/project/examples.md',
+        'example-catalogue',
+        example_catalogue(registry),
+    )
     replace(
         DOCS / 'user-guide/features.md', 'features-filter', '\n'.join(_features_filter(registry))
     )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--import-native', type=Path)
-    args = parser.parse_args()
-    if args.import_native:
-        ASSETS.mkdir(parents=True, exist_ok=True)
-        source = args.import_native.resolve()
-        provenance = {
-            'edi_commit': subprocess.check_output(
-                ['git', 'rev-parse', 'HEAD'], cwd=source, text=True
-            ).strip(),
-            'files': {},
-        }
-        for name, filename in [('tags', 'tags.json'), ('examples', 'metadata.json')]:
-            path = source / 'app/examples' / filename
-            data = path.read_bytes()
-            provenance['files'][filename] = hashlib.sha256(data).hexdigest()
-            shutil.copyfile(
-                path, ASSETS / ('experiment-tags.json' if name == 'tags' else 'examples.json')
-            )
-        (ASSETS / 'experiment-provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
-    render()
-
-
 if __name__ == '__main__':
-    main()
+    render()

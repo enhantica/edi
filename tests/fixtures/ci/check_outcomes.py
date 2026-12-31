@@ -1,0 +1,872 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""How each test program's result becomes one outcome, and how a run's lists are read."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tools/ci'))
+
+import cpp_outcomes  # noqa: E402
+import known_reds  # noqa: E402
+import outcomes  # noqa: E402
+import qt_tier  # noqa: E402
+import run_report  # noqa: E402
+import scan_save_outcomes  # noqa: E402
+
+pytest_plugins = ['pytester']
+
+# Written by hand in the form of Qt Test's text report.
+QT = """********* Start testing of edi_app *********
+PASS   : edi_app::Tabs::initTestCase()
+PASS   : edi_app::Tabs::test_rows(one)
+QDEBUG : edi_app::Tabs::test_rows(two) qml: opened
+FAIL!  : edi_app::Tabs::test_rows(two) Compared values are not the same
+   Actual   (): 3
+   Expected (): 4
+   Loc: [tests/unit/app/tst_tabs.qml(12)]
+PASS   : edi_app::Tabs::test_rows(three)
+XFAIL  : edi_app::Tabs::test_known() not yet
+PASS   : edi_app::Tabs::test_known()
+SKIP   : edi_app::Tabs::test_sound() no device
+PASS   : edi_app::Tabs::cleanupTestCase()
+Totals: 6 passed, 1 failed, 1 skipped, 0 blacklisted, 20ms
+"""
+
+
+def test_one_failed_data_row_fails_its_function():
+    found, ended = qt_tier.parse(QT)
+    assert ended
+    outcome, message = found['Tabs::test_rows']
+    assert outcome == 'failed'
+    assert message.startswith('(two) Compared values')
+    assert 'Expected (): 4' in message
+    assert found['Tabs::test_known'][0] == 'passed'
+    assert found['Tabs::test_sound'] == ('skipped', '() no device\n')
+
+    # The width overflow alone is listed. An earlier or later Qt warning in
+    # the same function must still fail, even with no test-file location.
+    case = qt_tier.CASES / 'tst_table_geometry.qml'
+    function = 'RenderedTableGeometry::test_ordinary_datablock_names_at_minimum_width'
+    nodeid = qt_tier.name(case, function)
+    width = (
+        f"FAIL!  : edi_app::{function}() 'The header cell experiments.header.instrument "
+        "overflows the minimum-width table: 388.96 in 332 px' returned FALSE. ()\n"
+        '   Loc: [tests/unit/app/tst_table_geometry.qml(842)]\n'
+    )
+    warning = (
+        f"FAIL!  : edi_app::{function}() 'Binding loop detected for property ruledWidths'\n"
+        '   Loc: [qrc:/DataTable.qml(12)]\n'
+    )
+    width_message = qt_tier.parse(width)[0][function][1]
+    listed = known_reds.KnownRed(
+        'owner',
+        'overflow',
+        date(2027, 1, 15),
+        ('Linux',),
+        error=known_reds.qml_identity(width_message),
+        single_failure=True,
+    )
+    for report, expected in ((width, True), (warning + width, False), (width + warning, False)):
+        (outcome, message) = qt_tier.parse(report)[0][function]
+        assert (
+            qt_tier.all_listed(case, {function: (outcome, message, 0)}, {nodeid: listed})
+            == expected
+        ), 'The Qt part accepts only the listed overflow on its own'
+        assert (
+            known_reds.row_matches(listed, {'id': nodeid, 'outcome': outcome, 'message': message})
+            == expected
+        ), 'The stored Qt outcome leaves any additional failure unlisted'
+
+
+def test_native_scan_save_known_red_needs_both_suites_and_the_exact_failure():
+    failure = (
+        'FAIL!  : ScanSaveTests::heldScale() Wrong scale (0.25)\n'
+        '   Loc: [/checkout/app/tests/scan_save_tests.cpp(42)]\n'
+    )
+    complete = (
+        failure + 'Totals: 99 passed, 1 failed, 0 skipped, 0 blacklisted, 20ms\n'
+        '********* Finished testing of ScanSaveTests *********\n'
+        'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms\n'
+        '********* Finished testing of SetAsideFolderTests *********\n'
+    )
+    node = 'app/tests/scan_save_tests.cpp::ScanSaveTests::heldScale'
+    entry = known_reds.KnownRed(
+        'edi',
+        'wrong scale',
+        date(2027, 1, 15),
+        ('Linux',),
+        error='app/tests/scan_save_tests.cpp(42) Wrong scale',
+        message_contains='(0.25)',
+    )
+    assert scan_save_outcomes.listed_failures(complete, 1, {node: entry}, 'Linux') == [
+        (node, entry)
+    ]
+    for changed in (
+        complete.replace('(42)', '(43)'),
+        complete.replace('(0.25)', '(0.5)'),
+        complete.replace('heldScale()', 'heldScale(other)'),
+        complete.replace('Finished testing of SetAsideFolderTests', 'Stopped the other suite'),
+        failure + complete,
+        complete.replace('7 passed, 0 failed', '6 passed, 1 failed'),
+    ):
+        assert not scan_save_outcomes.listed_failures(changed, 1, {node: entry}, 'Linux')
+    assert not scan_save_outcomes.listed_failures(complete, 1, {node: entry}, 'macOS')
+    assert not scan_save_outcomes.listed_failures(complete, -6, {node: entry}, 'Linux')
+
+
+def test_a_report_without_its_last_line_is_not_complete():
+    cut = QT[: QT.index('PASS   : edi_app::Tabs::test_rows(three)')]
+    assert qt_tier.parse(cut)[1] is False
+
+
+LOADS = '********* Start testing of edi_app *********\nTabs::test_rows()\nTabs::test_known()\n'
+# What Qt 6.11 prints for a file with the same import twice, and exits 1.
+BROKEN = """********* Start testing of edi_app *********
+QWARN  : edi_app::tst_broken::compile()
+  /w/tests/unit/app/tst_broken.qml produced 1 error(s):
+FAIL!  : edi_app::tst_broken::compile() Script import qualifiers must be unique.
+   Loc: [/w/tests/unit/app/tst_broken.qml(9)]
+Totals: 0 passed, 1 failed, 0 skipped, 0 blacklisted, 3ms
+********* Finished testing of edi_app *********
+"""
+
+
+@pytest.fixture
+def screen_files(tmp_path, monkeypatch):
+    """Two screen test files, of which one does not load, and a runner that answers for both."""
+    folder = tmp_path / 'tests/unit/app'
+    folder.mkdir(parents=True)
+    files = [folder / 'tst_broken.qml', folder / 'tst_tabs.qml']
+    for path in files:
+        path.write_text('', encoding='utf-8')
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+
+    def answer(command, **_options):
+        broken = 'tst_broken.qml' in command[2]
+        return subprocess.CompletedProcess(command, int(broken), BROKEN if broken else LOADS, '')
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    return files
+
+
+def test_a_screen_file_that_does_not_load_is_one_test_of_the_list(screen_files):
+    assert qt_tier.listing('runner', screen_files) == [
+        ('tests/unit/app/tst_broken.qml::tst_broken::compile', True),
+        ('tests/unit/app/tst_tabs.qml::Tabs::test_rows', True),
+        ('tests/unit/app/tst_tabs.qml::Tabs::test_known', True),
+    ], 'One file that does not load must not take the other files off the list'
+
+
+def test_a_runner_that_loads_no_screen_file_ends_the_list(screen_files):
+    with pytest.raises(SystemExit, match='no function of any file'):
+        qt_tier.listing('runner', screen_files[:1])
+
+
+def test_a_screen_file_that_does_not_load_is_one_red_of_its_part(
+    screen_files, tmp_path, monkeypatch
+):
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (screen_files[0], 0, 1), target, {}) == (1, False), (
+        'A screen file that does not load must leave its part red and let it go on'
+    )
+    (row,) = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert (row['id'], row['outcome']) == (
+        'tests/unit/app/tst_broken.qml::tst_broken::compile',
+        'failed',
+    ), 'The red must carry the same name as the entry of the list'
+    assert 'Script import qualifiers must be unique' in row['message'], (
+        'The report must say why the file does not load'
+    )
+    assert row['error'] == (
+        'tests/unit/app/tst_broken.qml(9) () Script import qualifiers must be unique.'
+    ), 'The red must name the line at which the file does not load'
+
+
+def record(tmp_path, text):
+    path = tmp_path / 'part.jsonl'
+    path.write_text(text, encoding='utf-8')
+    return outcomes.read(path)
+
+
+def test_a_started_test_without_an_end_is_unfinished(tmp_path, monkeypatch):
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    raw = tmp_path / 'raw'
+    raw.write_text(
+        'start\t/w/tests/unit/cpp/test_a.cpp\tgood\npassed\t/w/tests/unit/cpp/test_a.cpp\tgood\t0.5\n'
+        'start\tC:\\w\\tests\\unit\\cpp\\test_a.cpp\tbad\nnote\ta.cpp:3: x==4\n'
+        'failed\tC:\\w\\tests\\unit\\cpp\\test_a.cpp\tbad\t0.1\nstart\t/w/tests/unit/cpp/b.cpp\tcrash\n',
+        encoding='utf-8',
+    )
+    cpp_outcomes.record(raw, outcomes.Writer(tmp_path, 'cpp unit'))
+    part = outcomes.read(tmp_path / 'cpp-unit.jsonl')
+    assert {row['id']: (row['outcome'], row['message']) for row in part['outcomes']} == {
+        'tests/unit/cpp/test_a.cpp::good': ('passed', ''),
+        'tests/unit/cpp/test_a.cpp::bad': ('failed', 'a.cpp:3: x==4'),
+        'tests/unit/cpp/b.cpp::crash': ('unfinished', 'the part stopped while this test ran'),
+    }
+
+
+def test_a_line_cut_by_a_lost_machine_ends_the_record(tmp_path):
+    part = record(
+        tmp_path,
+        '{"platform": "Linux", "part": "core", "attempt": 1}\n{"start": "a"}\n{"id": "a", "ou',
+    )
+    assert [row['outcome'] for row in part['outcomes']] == ['unfinished']
+
+
+def test_pytest_outcomes(pytester, monkeypatch):
+    pytester.makepyfile("""
+        import pytest
+        def test_good(): pass
+        def test_bad(): assert 1 == 2
+        @pytest.mark.skip(reason='not here')
+        def test_skip(): pass
+        @pytest.mark.xfail
+        def test_known(): assert False
+        @pytest.fixture
+        def ends_badly():
+            yield
+            raise RuntimeError('teardown broke')
+        def test_teardown(ends_badly): pass
+        def test_inner():
+            import os
+            assert not {'EDI_OUTCOMES', 'EDI_OUTCOME_PART', 'EDI_TEST_LIST'} & os.environ.keys()
+    """)
+    monkeypatch.setenv('PYTHONPATH', str(ROOT))
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'core')
+    monkeypatch.setenv('EDI_TEST_LIST', str(pytester.path / 'list.jsonl'))
+    pytester.runpytest_subprocess('-p', 'tools.ci.outcomes', '--collect-only')
+    listed = [json.loads(line) for line in (pytester.path / 'list.jsonl').read_text().splitlines()]
+    assert {row['id'].partition('::')[2]: row['applicable'] for row in listed} == {
+        'test_good': True,
+        'test_bad': True,
+        'test_skip': False,
+        'test_known': True,
+        'test_teardown': True,
+        'test_inner': True,
+    }
+    monkeypatch.delenv('EDI_TEST_LIST')
+    monkeypatch.setenv('EDI_OUTCOMES', str(pytester.path / 'out'))
+    pytester.runpytest_subprocess('-p', 'tools.ci.outcomes')
+    part = outcomes.read(pytester.path / 'out/core.jsonl')
+    assert {row['id'].partition('::')[2]: row['outcome'] for row in part['outcomes']} == {
+        'test_good': 'passed',
+        'test_bad': 'failed',
+        'test_skip': 'skipped',
+        'test_known': 'passed',
+        'test_teardown': 'failed',
+        'test_inner': 'passed',
+    }
+
+
+def test_the_job_limit_stops_pytest_in_time(pytester, monkeypatch):
+    pytester.makepyfile('import time\ndef test_a(): time.sleep(1)\ndef test_b(): pass')
+    monkeypatch.setenv('PYTHONPATH', str(ROOT))
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'core 1/1')
+    monkeypatch.setenv('EDI_OUTCOMES', str(pytester.path / 'out'))
+    monkeypatch.setenv('EDI_JOB_DEADLINE', '1')
+    done = pytester.runpytest_subprocess('-p', 'tools.ci.outcomes')
+    part = outcomes.read(pytester.path / 'out/core-1-1.jsonl')
+    assert done.ret == 2
+    assert len(part['outcomes']) < 2
+
+
+def test_a_new_attempt_of_the_build_replaces_its_list(tmp_path):
+    row = {'platform': 'Linux', 'part': 'core', 'applicable': True}
+    for attempt, name in ((9, 'old'), (10, 'new')):
+        folder = tmp_path / f'tests-Linux-{attempt}'
+        folder.mkdir()
+        (folder / 'Linux.jsonl').write_text(json.dumps({'id': name, **row}) + '\n')
+    assert [row['id'] for row in run_report.gather(tmp_path)[0]] == ['new']
+
+
+def test_a_file_that_skips_itself_stands_for_its_tests():
+    row = {'part': 'system', 'applicable': False}
+    expected = [
+        {'id': 'tests/a.py::one', 'platform': 'Linux', 'part': 'system', 'applicable': True},
+        {'id': 'tests/a.py', 'platform': 'macOS', **row},
+        {'id': 'tests/b.py', 'platform': 'macOS', **row},
+    ]
+    assert [(r['platform'], r['id']) for r in run_report.expand_files(expected)] == [
+        ('Linux', 'tests/a.py::one'),
+        ('macOS', 'tests/a.py::one'),
+        ('macOS', 'tests/b.py'),
+    ]
+
+
+@pytest.mark.parametrize(('platform', 'count'), [('Linux', 20), ('macOS', 36)])
+def test_cif_report_requires_the_last_planned_part(tmp_path, monkeypatch, capsys, platform, count):
+    case = {'id': 'case', 'platform': platform, 'part': 'cif', 'applicable': True}
+    outcome = {'id': case['id'], 'outcome': 'passed', 'duration': 1}
+    part = {**case, 'part': f'cif 1/{count}', 'attempt': 1, 'outcomes': [outcome]}
+    monkeypatch.setattr(run_report, 'gather', lambda _: ([case], [part]))
+    monkeypatch.setattr(run_report, 'bind', lambda records, *_: (records, []))
+    args = SimpleNamespace(outcomes=tmp_path, one_platform=True, previous='', save='', summary='')
+    jobs = [
+        {'name': f'CIF · {platform} · {number}/{count}', 'conclusion': 'success'}
+        for number in range(1, count + 1)
+    ]
+    assert run_report.report_outcomes(args, jobs, jobs) == 0, (
+        'The report accepts the complete CIF job list and its passing test outcome'
+    )
+    assert run_report.report_outcomes(args, jobs[:-1], jobs[:-1]) == 1, (
+        'The report requires every planned CIF part even when the listed test has an outcome'
+    )
+    skipped = [*jobs[:-1], {**jobs[-1], 'conclusion': 'skipped'}]
+    assert run_report.report_outcomes(args, skipped, skipped) == 1, (
+        'The report refuses a skipped job on an active CIF route'
+    )
+    assert jobs[-1]['name'] in capsys.readouterr().out, 'The report names the missing CIF job'
+
+
+@pytest.mark.parametrize('passes', [True, False])
+def test_crysta_lines_are_withheld_from_a_message(tmp_path, monkeypatch, passes):
+    class Known:
+        @staticmethod
+        def quoted_in_line(line):
+            return passes and b'secret' in line
+
+    monkeypatch.setattr(outcomes, 'source', Known)
+    target = outcomes.Writer(tmp_path, 'core')
+    target.start('a')
+    target.end('a', 'failed', 1, 'first\nE  secret line\nlast')
+    message = outcomes.read(tmp_path / 'core.jsonl')['outcomes'][0]['message']
+    middle = '[source line withheld]' if passes else 'E  secret line'
+    assert message == f'first\n{middle}\nlast'
+
+
+# Job rows of a real run, as (attempt, name, conclusion). Attempts 1 to 3 were cancelled, attempt 4
+# ran everything it planned. A matrix job cancelled or skipped before it starts keeps its
+# unexpanded name.
+COMPILE = 'compile · ${{ matrix.platform }}'
+TEST = 'test · Linux · ${{ matrix.shard }}'
+CIF = 'CIF · Linux · ${{ matrix.part }}/8'
+RUN = [
+    *[(1, name, 'cancelled') for name in ('changes', 'lint', 'build · Linux', COMPILE, TEST, CIF)],
+    *[
+        (2, name, 'success')
+        for name in ('changes', 'lint', 'compile · Linux', 'compile · Windows')
+    ],
+    *[(2, name, 'cancelled') for name in ('build · Linux', TEST, CIF)],
+    *[
+        (3, name, 'success')
+        for name in ('changes', 'lint', 'compile · Linux', 'compile · Windows')
+    ],
+    *[(3, name, 'cancelled') for name in ('build · Linux', TEST, CIF)],
+    *[
+        (4, name, 'success')
+        for name in ('changes', 'lint', 'compile · Linux', 'compile · Windows')
+    ],
+    *[
+        (4, name, 'success')
+        for name in ('build · Linux', *(f'test · Linux · {k}/6' for k in range(1, 7)))
+    ],
+    (4, CIF, 'skipped'),
+]
+
+
+def reds_of(monkeypatch, rows, attempt):
+    listed = [
+        {'id': i, 'run_attempt': a, 'name': name, 'conclusion': conclusion}
+        for i, (a, name, conclusion) in enumerate(rows)
+    ]
+    monkeypatch.setattr(run_report, 'every_job', lambda *_: listed)
+    return run_report.report(run_report.jobs('o/r', '1', str(attempt), ''), set())[1]
+
+
+def test_a_matrix_job_that_ran_again_replaces_its_cancelled_placeholder(monkeypatch):
+    assert reds_of(monkeypatch, RUN, 4) == []
+
+
+def test_a_matrix_job_cancelled_in_the_newest_attempt_stays_red(monkeypatch):
+    names = ('build · Linux', TEST, CIF)
+    assert reds_of(monkeypatch, RUN, 3) == [f'{name}: cancelled' for name in names]
+    again = [*RUN, (5, TEST, 'cancelled')]
+    assert reds_of(monkeypatch, again, 5) == [f'{TEST}: cancelled']
+
+
+@pytest.mark.parametrize(
+    ('job', 'conclusion'),
+    [
+        ('system · Linux · ${{ matrix.part }}/24', 'cancelled'),
+        ('test · macOS · ${{ matrix.shard }}', 'cancelled'),
+        ('docs', 'failure'),
+        # A name without a title of its own could be any job's, so nothing replaces it.
+        ('${{ matrix.name }}', 'cancelled'),
+    ],
+)
+def test_a_red_job_that_did_not_run_again_stays_red(monkeypatch, job, conclusion):
+    assert reds_of(monkeypatch, [*RUN, (3, job, conclusion)], 4) == [f'{job}: {conclusion}']
+
+
+def test_a_red_part_of_a_matrix_job_that_ran_again_is_red(monkeypatch):
+    rows = [(a, n, 'failure' if n.endswith('3/6') else c) for a, n, c in RUN]
+    assert reds_of(monkeypatch, rows, 4) == ['test · Linux · 3/6: failure']
+
+
+# Rows of a real run whose test part 6/6 alone ran again: attempt 2 lists the seven other jobs once
+# more, with their runners and times of attempt 1. (attempt, id, name, conclusion, runner, started,
+# completed, created), the times in December 2026.
+COPIED = [
+    (
+        1,
+        159774805416,
+        'build · Linux',
+        'success',
+        1000097883,
+        '24T23:30:38',
+        '25T00:19:07',
+        '24T23:30:35',
+    ),
+    (
+        1,
+        159795395451,
+        'test · Linux · 1/6',
+        'success',
+        1000098025,
+        '25T00:19:10',
+        '25T00:31:02',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395463,
+        'test · Linux · 2/6',
+        'success',
+        1000098024,
+        '25T00:19:10',
+        '25T00:31:12',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395459,
+        'test · Linux · 3/6',
+        'success',
+        1000098021,
+        '25T00:19:10',
+        '25T00:29:02',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395482,
+        'test · Linux · 4/6',
+        'success',
+        1000098022,
+        '25T00:19:10',
+        '25T00:30:09',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395377,
+        'test · Linux · 5/6',
+        'success',
+        1000098020,
+        '25T00:19:10',
+        '25T00:31:07',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395480,
+        'test · Linux · 6/6',
+        'failure',
+        1000098023,
+        '25T00:19:10',
+        '25T00:32:43',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159801505899,
+        'Report',
+        'failure',
+        1000098058,
+        '25T00:33:20',
+        '25T00:33:30',
+        '25T00:33:18',
+    ),
+    (
+        2,
+        159801944904,
+        'build · Linux',
+        'success',
+        1000097883,
+        '24T23:30:38',
+        '25T00:19:07',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801946823,
+        'test · Linux · 1/6',
+        'success',
+        1000098025,
+        '25T00:19:10',
+        '25T00:31:02',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801947784,
+        'test · Linux · 2/6',
+        'success',
+        1000098024,
+        '25T00:19:10',
+        '25T00:31:12',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801948532,
+        'test · Linux · 3/6',
+        'success',
+        1000098021,
+        '25T00:19:10',
+        '25T00:29:02',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801947512,
+        'test · Linux · 4/6',
+        'success',
+        1000098022,
+        '25T00:19:10',
+        '25T00:30:09',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801948581,
+        'test · Linux · 5/6',
+        'success',
+        1000098020,
+        '25T00:19:10',
+        '25T00:31:07',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801946167,
+        'test · Linux · 6/6',
+        'success',
+        1000098059,
+        '25T00:34:23',
+        '25T00:45:16',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159806748863,
+        'Report',
+        'failure',
+        1000098103,
+        '25T00:50:21',
+        '25T00:50:41',
+        '25T00:45:28',
+    ),
+]
+
+
+def copied_run():
+    names = ('run_attempt', 'id', 'name', 'conclusion', 'runner_id')
+    times = ('started_at', 'completed_at', 'created_at')
+    rows = []
+    for row in COPIED:
+        job = dict(zip(names, row[:5], strict=True))
+        job |= {key: f'2026-12-{at}Z' for key, at in zip(times, row[5:], strict=True)}
+        rows.append({**job, 'runner_name': f'GitHub Actions {row[4]}'})
+    return rows
+
+
+def part_of(job):
+    """The record that execution kept, written a second before it ended."""
+    ended = job['completed_at']
+    return {
+        'platform': 'Linux',
+        'part': job['name'].removeprefix('test · Linux · '),
+        'attempt': job['run_attempt'],
+        'runner': job['runner_name'],
+        'written': ended[:-3] + f'{int(ended[-3:-1]) - 1:02}Z',
+    }
+
+
+def ran_in(rows, attempt):
+    return [r for r in rows if r['name'].startswith('test') and r['run_attempt'] == attempt]
+
+
+def test_jobs_copied_into_a_new_attempt_keep_their_records(monkeypatch, tmp_path):
+    rows = copied_run()
+    monkeypatch.setattr(run_report, 'every_job', lambda *_: rows)
+    latest = run_report.jobs('o/r', '1', '2', '')
+    assert {r['name']: r['run_attempt'] for r in latest} == {
+        'build · Linux': 1,
+        **{f'test · Linux · {k}/6': 1 for k in range(1, 6)},
+        'test · Linux · 6/6': 2,
+        'Report': 2,
+    }
+    again = next(r for r in ran_in(rows, 2) if r['name'].endswith('6/6'))
+    parts = [part_of(r) for r in [*ran_in(rows, 1), again]]
+    kept, problems = run_report.bind(parts, rows, latest)
+    assert problems == []
+    # Part 6/6 counts by its second run alone.
+    assert sorted((p['part'], p['attempt']) for p in kept) == [
+        *((f'{k}/6', 1) for k in range(1, 6)),
+        ('6/6', 2),
+    ]
+    listed = tmp_path / 'tests-linux-1'
+    listed.mkdir()
+    (listed / 'Linux.jsonl').write_text('', encoding='utf-8')
+    assert run_report.lists_problems(tmp_path, latest) == []
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        {'runner_id': 7, 'runner_name': 'GitHub Actions 7'},
+        {'started_at': '2026-12-25T00:35:00Z', 'completed_at': '2026-12-25T00:40:00Z'},
+    ],
+)
+def test_a_job_that_ran_again_is_no_copy(monkeypatch, change):
+    rows = copied_run()
+    first = next(r for r in ran_in(rows, 1) if r['name'].endswith('1/6'))
+    second = next(r for r in ran_in(rows, 2) if r['name'].endswith('1/6'))
+    second.update(change)
+    monkeypatch.setattr(run_report, 'every_job', lambda *_: rows)
+    latest = run_report.jobs('o/r', '1', '2', '')
+    assert second in latest
+    kept, problems = run_report.bind([part_of(first)], rows, latest)
+    assert kept == []
+    assert len(problems) == 1
+    assert 'its latest execution kept no outcomes' in problems[0]
+
+
+def test_explicit_qt_pieces_are_spread_across_parts(tmp_path, monkeypatch):
+    case = tmp_path / 'tst_saves.qml'
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: {'qt_file_pieces': {case.name: 4}})
+    parts = qt_tier.split([case], {case.name: 48}, 3, start=[0, 100, 200])
+    assert sorted(map(len, parts)) == [1, 1, 2], (
+        'An explicitly split file uses every part before it doubles up on one'
+    )
+    assert sorted(piece for part in parts for _, piece, _ in part) == list(range(4)), (
+        'Spreading the file still assigns every piece exactly once'
+    )
+
+    night = qt_tier.split([case], {case.name: 48}, 4, start=[0, float('inf'), 100, 200])
+    assert not night[1] and sorted(map(len, night)) == [0, 1, 1, 2], (
+        'Night spreads a forced file across eligible parts and leaves the dedicated part empty'
+    )
+    assert sorted(piece for part in night for _, piece, _ in part) == list(range(4)), (
+        'The dedicated part does not lose or duplicate a forced Qt piece'
+    )
+
+
+@pytest.mark.parametrize(
+    ('file_limit', 'qt_timeout', 'limit'),
+    [(None, '', None), (30, '240000', 30), (None, '240000', 240)],
+)
+def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(
+    tmp_path, monkeypatch, file_limit, qt_timeout, limit
+):
+    case = tmp_path / 'tests/unit/app/tst_tabs.qml'
+    roster = tmp_path / 'rows.json'
+    roster.write_text('{"test_rows": ["first:part", "second"]}', encoding='utf-8')
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    table = {'qt_data_rows': {case.name: roster.name}}
+    if file_limit:
+        table['qt_function_limits'] = {case.name: {'limit': file_limit, 'functions': 1}}
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: table)
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: ['Tabs::test_rows'])
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    monkeypatch.setenv('QTEST_FUNCTION_TIMEOUT', qt_timeout)
+    prefix = 'tests/unit/app/tst_tabs.qml::Tabs::test_rows'
+    assert qt_tier.listing('runner', [case]) == [
+        (prefix + ':first:part', True),
+        (prefix + ':second', True),
+    ], 'The manifest names both separately scheduled data rows'
+
+    def answer(command, **options):
+        assert options['timeout'] == limit, 'A selected row keeps the existing timeout policy'
+        # The second invocation reporting a different, green row must stay red.
+        (selected,) = command[7:]
+        assert selected in {'Tabs::test_rows:first:part', 'Tabs::test_rows:second'}, (
+            'Each runner invocation selects one listed row'
+        )
+        Path(command[4].removesuffix(',txt')).write_text(
+            'PASS   : edi_app::Tabs::test_rows(first:part)\nTotals: all passed\n', encoding='utf-8'
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (2, False), (
+        'A different passing row leaves this part red'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert [(row['id'], row['outcome']) for row in rows] == [
+        (prefix + ':first:part', 'passed'),
+        (prefix + ':second', 'failed'),
+    ], 'The recorded results retain the two exact scheduled row identities'
+
+
+def test_a_split_qt_file_applies_the_qt_deadline_and_continues(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_saves.qml'
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: {'qt_file_pieces': {case.name: 2}})
+    names = ['Saves::test_first', 'Saves::test_second']
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: names)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'macOS')
+    monkeypatch.setenv('QTEST_FUNCTION_TIMEOUT', '240000')
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    ran = []
+
+    def answer(command, **options):
+        (selected,) = command[7:]
+        ran.append(selected)
+        assert options['timeout'] == 240, 'The outer process enforces the configured Qt deadline'
+        if selected == names[0]:
+            raise subprocess.TimeoutExpired(command, options['timeout'])
+        Path(command[4].removesuffix(',txt')).write_text(
+            f'PASS   : edi_app::{selected}()\nTotals: all passed\n', encoding='utf-8'
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (2, False), (
+        'A timed-out selector leaves the part red and the following selector has its own outcome'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert ran == names and [row['outcome'] for row in rows] == ['failed', 'passed'], (
+        'Every independent process runs even when a previous selector reaches its own deadline'
+    )
+    assert '240 s limit' in rows[0]['message'], 'The timed-out outcome names its selector deadline'
+
+
+def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_tabs.qml'
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier, 'limits', dict)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    names = ['Tabs::test_a', 'Tabs::test_b', 'Tabs::test_c', 'Tabs::test_d']
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: names)
+    ran = []
+
+    def answer(command, **_options):
+        batch = command[7:] or names
+        ran.append(batch)
+        lines = [f'PASS   : edi_app::{name}()' for name in batch]
+        if 'Tabs::test_c' in batch:  # the program ends in it, so the report has no last line
+            lines = lines[: batch.index('Tabs::test_c')]
+        else:
+            lines.append('Totals: all passed')
+        Path(command[4].removesuffix(',txt')).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        return subprocess.CompletedProcess(command, 139 if 'Tabs::test_c' in batch else 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (4, False), (
+        'A crash must leave its part red, and every function of the file with an outcome'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert {row['id'].rpartition('::')[2]: row['outcome'] for row in rows} == {
+        'test_a': 'passed',
+        'test_b': 'passed',
+        'test_c': 'failed',
+        'test_d': 'passed',
+    }, 'Only the function in which the program ends may be red'
+    assert max(ran.count(batch) for batch in ran) == 1, 'No batch may run twice after a crash'
+
+
+@pytest.mark.parametrize(
+    ('platform', 'limits'),
+    [('Linux', [15, 15, 6, 10, 10, 10, 2]), ('macOS', [45, 45, 6, 45, 45, 10, 2])],
+)
+def test_a_named_setup_has_its_own_limit_and_the_others_keep_theirs(monkeypatch, platform, limits):
+    long = 'tests/integration/app/test_e04_t1_runtime_escapes.py'
+    projects = 'tests/integration/app/test_e04_t1_projects.py'
+    chart = 'tests/integration/app/test_shared_pattern_chart.py'
+    scan = 'tests/system/py/test_scan_app_execution.py'
+    accidents = 'tests/system/py/test_scan_accident_paths.py'
+    other = 'tests/integration/app/test_other.py'
+    monkeypatch.delenv('EDI_SETUP_MINUTES', raising=False)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', platform)
+    monkeypatch.setattr(outcomes, 'SHORT_SETUP', {chart, 'listed.py'})
+    found = [
+        outcomes.setup_minutes(f'{path}::test_a')
+        for path in (long, projects, chart, scan, accidents, other, 'listed.py')
+    ]
+    assert found == limits, 'Only the named set-ups may differ from the common limits'
+    assert all(
+        (ROOT / path).is_file() for path in outcomes.LONG_SETUP | outcomes.LONG_SETUP_MACOS
+    ), 'Every named set-up must belong to a test file that exists'
+
+
+def test_a_missing_input_fails_the_tests_that_need_it_and_no_other(tmp_path):
+    (tmp_path / 'test_needs.py').write_text(
+        'import pathlib, pytest\n'
+        "BUNDLE = pathlib.Path('build/onboarding-capture')\n"
+        'def test_reads():\n    (BUNDLE / "manifest.json").read_text()\n'
+        'def test_skips():\n    pytest.skip(f"no {BUNDLE}")\n'
+        'def test_other_skip():\n    pytest.skip("not on this platform")\n'
+        'def test_other():\n    pass\n',
+        encoding='utf-8',
+    )
+    environment = os.environ | {
+        'EDI_NOT_PREPARED': ' build/onboarding-capture',
+        'EDI_OUTCOMES': str(tmp_path / 'out'),
+        'EDI_OUTCOME_PART': 'app 1/1',
+        'PYTHONPATH': str(ROOT),
+        'PYTEST_ADDOPTS': '-p tools.ci.outcomes',
+    }
+    subprocess.run(
+        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'test_needs.py'],
+        cwd=tmp_path,
+        env=environment,
+        check=False,
+    )
+    rows = outcomes.read(tmp_path / 'out/app-1-1.jsonl')['outcomes']
+    found = {row['id'].rpartition('::')[2]: row for row in rows}
+    assert {name: row['outcome'] for name, row in found.items()} == {
+        'test_reads': 'failed',
+        'test_skips': 'failed',
+        'test_other_skip': 'skipped',
+        'test_other': 'passed',
+    }, 'Only the tests that need the missing input may fail, and none may skip for it'
+    told = 'not prepared: the step that makes build/onboarding-capture failed'
+    assert all(told in found[name]['message'] for name in ('test_reads', 'test_skips'))
+
+
+@pytest.mark.parametrize(('left', 'status'), [(None, 0), (16, 0), (14, 1), (-1, 1)])
+def test_a_step_after_the_uploads_needs_enough_time(monkeypatch, capsys, left, status):
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    if left is not None:
+        monkeypatch.setenv('EDI_JOB_DEADLINE', str(int(time.time()) + left * 60))
+    assert outcomes.main(['left', '15']) == status
+    assert ('not run' in capsys.readouterr().out) == bool(status)
+
+
+@pytest.mark.parametrize(('first', 'status'), [('false', 1), ('true', 0)])
+def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
+    done = subprocess.run(
+        ['bash', str(ROOT / 'tools/ci/run-each.sh'), first, 'echo ran > later'],
+        cwd=tmp_path,
+        check=False,
+    )
+    assert done.returncode == status
+    assert (tmp_path / 'later').is_file()

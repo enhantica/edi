@@ -6,6 +6,7 @@
 #include <crysta/model.hpp>
 #include <crysta/structure_geometry.hpp>
 #include <iomanip>
+#include <numbers>
 #include <set>
 #include <string_view>
 #include <thread>
@@ -690,7 +691,7 @@ TEST_CASE("E04-T10 I13 I14 both projections and pointer transformations") {
     CHECK_MESSAGE(edi::zoomed(scene, minimum, viewport, 200, 200, -120).magnification == .05,
                   " I14 wheel zoom respects the lower magnification bound");
     view.projection = edi::Projection::Perspective;
-    const double D = 1.05 * H / std::tan(std::acos(-1.) / 12), ps = 400 / (2.1 * H);
+    const double D = 1.05 * H / std::tan(std::numbers::pi / 12), ps = 400 / (2.1 * H);
     for (double z : {0., 10.}) {
         const auto q = edi::project(scene, view, viewport, {10, 0, z});
         CHECK_MESSAGE(

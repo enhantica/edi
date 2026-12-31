@@ -43,6 +43,8 @@ TERMINALS = {
     'resolve_instrument_label',
 }
 TERMINAL_SITES = {
+    # ADR-0149: this overload returns a history section mask, without reading any value.
+    'core/include/edi/footprint.hpp:parameters',
     'src/core/symmetry.cpp:resolve_space_group_by_hm',
     'src/core/dictionary.cpp:dictionary_unit',
     'src/core/tokens.cpp:require_model_token',

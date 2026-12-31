@@ -26,7 +26,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import NamedTuple
 
-import edi
 import pytest
 
 
@@ -230,6 +229,16 @@ def _build_native_observer(destination: Path) -> tuple[Path, str]:
 
 
 @pytest.fixture(scope='session')
+def scan_app_receipt(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Share the checked scan build across the two files assigned to one system part."""
+    from tests.fixtures.scan_app.harness import (  # noqa: PLC0415 - imports corpus helpers here
+        Harness,
+    )
+
+    return Harness.prepare_receipt(tmp_path_factory.mktemp('scan-app-host'))
+
+
+@pytest.fixture(scope='session')
 def session_joint_fit(tmp_path_factory: pytest.TempPathFactory) -> SessionJointFit:
     """The F-live producer — the ONE declared live fit anchor.
 
@@ -284,7 +293,9 @@ def session_joint_fit(tmp_path_factory: pytest.TempPathFactory) -> SessionJointF
         uncertainty=record['uncertainty'],
         banks=[SimpleNamespace(**bank) for bank in record['banks']],
     )
-    project = edi.Project.load(case / 'project')
+    from edi import Project  # noqa: PLC0415 - only the native fit fixture needs edi
+
+    project = Project.load(case / 'project')
     return SessionJointFit(project, outcome, record, observations)
 
 
@@ -381,8 +392,10 @@ def assert_matches_golden_pin(
 
 def crysta_reference_prefix() -> Path:
     """Match the comparison CLI to the extension actually imported, including overrides."""
+    import edi  # noqa: PLC0415 - browser test collection has no native extension
+
     root = Path(__file__).resolve().parents[1]
-    artifact = Path(sys.modules['edi._edi'].__file__).resolve().parents[2]
+    artifact = Path(edi._edi.__file__).resolve().parents[2]
     configurations = {
         (root / 'build/ci').resolve(): root / 'build/crysta-prefix',
         (root / 'build/ci-consumer').resolve(): root / 'build/crysta-consumer-prefix',

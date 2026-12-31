@@ -25,7 +25,8 @@ def inputs(host, folder, count, total_bytes=None):
     files, rows = [], []
     for index in range(count):
         values = [
-            [21.5 + k * 0.7, 17.25 + index * 11 + k * 2.5, 0.75 + k * 0.25] for k in range(4)
+            [21.5 + k * 0.7, 17.25 + index * 11 + k * (2.5 + index), 0.75 + k * 0.25]
+            for k in range(4)
         ]
         path = folder / f'sample{index}.xye'
         path.write_text(''.join(' '.join(map(str, row)) + '\n' for row in values))
@@ -61,7 +62,21 @@ def test_copy_size_default_at_each_boundary(dataset_host, tmp_path, size):
 
 def test_separate_equals_individual_copies_and_switches_to_joint(dataset_host, tmp_path):
     inputs(dataset_host, tmp_path / 'external-data', 3)
-    dataset_host.check('dataset_separate')
+    # Run the publication and the subsequent Fit independently so either failure is visible.
+    failures = []
+    checks = [
+        ('dataset_separate', ''),
+        ('single_batch_fit', 'ordinary'),
+        ('single_batch_fit', 'replace-scan'),
+    ]
+    for case, state in checks:
+        try:
+            dataset_host.check(case, state)
+        except AssertionError as error:
+            failures.append(str(error))
+    assert not failures, 'Separate loading and the first Fit both retain Single: ' + '\n'.join(
+        failures
+    )
 
 
 def test_scan_links_external_files_and_stays_single(dataset_host, tmp_path):

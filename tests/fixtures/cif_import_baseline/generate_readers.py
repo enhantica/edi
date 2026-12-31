@@ -65,6 +65,10 @@ PATH_MOVES = {
     'sc-neut-cwl_pr2nio4-5c2_fit/': 'sc-neut-cwl_pr2nio4-5c2/',
     'sc-neut-cwl_tb2ti2o7-heidi_fit/': 'sc-neut-cwl_tb2ti2o7-heidi/',
     'sc-neut-tof_taurine_fit/': 'sc-neut-tof_taurine-senju/',
+    # 26.20 links the LATP scan; the four-pattern case holds its template byte for byte as before.
+    'pd-xray-cwl_latp-bm01_scan/project/experiments/bm01.edi': (
+        'pd-xray-cwl_latp_scan-4f/project/experiments/bm01.edi'
+    ),
 }
 
 

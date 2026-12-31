@@ -9,7 +9,12 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-xray-cwl_latp-bm01_scan/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "renewed_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The starting files and the engine changed since the pins were taken. The template's fit now takes 3 iterations instead of 4 and ends at a reduced chi-square 3.4e-5 higher, 142233552.7 instead of 142228766.8, which is within what the stop rules tell apart. Accepted on 25 December 2026. See PROVENANCE.md."
+    }
   },
   "template": true,
   "quantities": {
@@ -26,13 +31,13 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 4.0,
+      "value": 3.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 142228766.8,
+      "value": 142233552.7,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

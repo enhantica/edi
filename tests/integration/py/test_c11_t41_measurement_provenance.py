@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import os
 import shutil
 import subprocess
@@ -191,10 +192,13 @@ def test_i5_ruling_17_provenance_is_validated(
     replacement: str | None,
 ) -> None:
     checker = _runtime_checker()
-    manifest = (ROOT / 'tests/per-pr-runtimes.tsv').read_text(encoding='utf-8')
+    # The committed header over one row; the other rows say nothing about where they were measured.
+    with (ROOT / 'tests/per-pr-runtimes.tsv').open(encoding='utf-8') as committed:
+        header = ''.join(itertools.takewhile(str.strip, committed))
+    manifest = f'{header}\n0.001\ttests/unit/py/test_one.py::test_one\n'
     expected = RULING_17_PROVENANCE[field]
     declaration = f'# {field} = {expected}\n'
-    assert manifest.count(declaration) == 1
+    assert manifest.count(declaration) == 1, f'The committed table declares its {field} once'
     mutated = manifest.replace(
         declaration,
         '' if replacement is None else f'# {field} = {replacement}\n',
@@ -209,13 +213,12 @@ def test_i5_ruling_17_provenance_is_validated(
 
 def test_i5_ruling_17_provenance_is_regenerated() -> None:
     checker = _runtime_checker()
-    rendered = checker.render_manifest(
-        {'tests/unit/py/test_one.py::test_one': 0.001},
-        provenance=[],
-    )
+    rendered = checker.render_manifest({'tests/unit/py/test_one.py::test_one': 0.001})
 
     for field, expected in RULING_17_PROVENANCE.items():
-        assert rendered.count(f'# {field} = {expected}\n') == 1
+        assert rendered.count(f'# {field} = {expected}\n') == 1, (
+            f'Every written table declares its {field} exactly once'
+        )
 
 
 def test_i5_measurement_neutralizes_parallel_pytest_defaults(tmp_path: Path) -> None:
@@ -490,11 +493,7 @@ def test_i5_an_interrupted_artifact_holes_end_to_end(
     """
     checker = _runtime_checker()
     manifest = tmp_path / 'per-pr-runtimes.tsv'
-    manifest.write_text(
-        '# inventory_python = 0\n# inventory_cpp = 0\n'
-        '# inventory_measured = 0\n# inventory_unmeasured = 0\n',
-        encoding='utf-8',
-    )
+    manifest.write_text(checker.render_manifest({}), encoding='utf-8')
     log = tmp_path / 'durations.txt'
     log.write_text('0.05s call tests/unit/py/test_reached.py::test_reached\n', encoding='utf-8')
 

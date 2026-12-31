@@ -25,7 +25,9 @@ struct PointState {
     std::string id;
     double position, intensity;
     bool free;
-    std::optional<double> uncertainty, start_value, start_uncertainty;
+    crysta::Uncertainty uncertainty;
+    std::optional<double> start_value;
+    crysta::Uncertainty start_uncertainty;
     bool operator==(const PointState&) const = default;
 };
 struct BackgroundState {

@@ -4,6 +4,10 @@ One tutorial for each example: it loads the example's project with `edi.Project.
 edi's Python API, from the model to the fit and the report. The same project is the one the command line fits and
 the app opens.
 
+A tutorial that saves its project writes a new folder and never replaces one that is there. Before you run it a second
+time, change the name in its `project.save_as(...)` line, or rename the earlier folder, or delete it if you need nothing
+in it.
+
 The tutorials are not run when the documentation is built yet: they load their projects from the edi repository,
 and run once a tutorial runner can provide the projects elsewhere. [`execution-exclusions.yml`](execution-exclusions.yml)
 lists each one with what it waits for.
@@ -23,7 +27,7 @@ lists each one with what it waits for.
 | [Rietveld fit: herbertsmithite, HRPT](pd-neut-cwl_hs-hrpt.ipynb) | ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI |
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20.ipynb) | Co₂SiO₄ [Pnma] · D20 @ ILL |
 | [Magnetic structure fit: Co₂SiO₄ at 2.3 K, D20](pd-neut-cwl_cosio-d20_2k.ipynb) | Co₂SiO₄ [Pnma.1] · D20 @ ILL |
-| [Type IV magnetic structure fit: NiO, simulated D20 pattern](pd-neut-cwl_nio-d20_synthetic.ipynb) | NiO [C_c2/c] · D20 @ ILL, simulated |
+| [Type IV magnetic structure fit: NiO, simulated pattern](pd-neut-cwl_nio-d20_synthetic.ipynb) | NiO [C_c2/c] · simulated |
 | [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b.ipynb) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL |
 | [Size and strain fit: LaMnO₃, 3T2](pd-neut-cwl_lamn-3t2.ipynb) | LaMnO₃ [Pbnm] · 3T2 @ LLB |
 | [Rietveld fit: LiNiO₂, ECHIDNA](pd-neut-cwl_lmo-echidna.ipynb) | LiNiO₂ [R-3m] · ECHIDNA @ ANSTO |
@@ -45,9 +49,7 @@ lists each one with what it waits for.
 
 | tutorial | what it shows |
 | --- | --- |
-| [Rietveld fit: PbSO₄, laboratory X-ray](pd-xray-cwl_pbso4-lab.ipynb) | PbSO₄ [Pnma] · Laboratory X-ray |
-| [Instrument from a standard: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin.ipynb) | CeO₂ [Fm-3m] · Laboratory X-ray |
-| [A sample with an instrument file: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin_sample.ipynb) | CeO₂ [Fm-3m] · Laboratory X-ray |
+| [Instrument and sample: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin.ipynb) | CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray |
 | [Rietveld fit: high-entropy perovskite, P02.1](pd-xray-cwl_lam7o3-p021.ipynb) | La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III |
 
 ## Neutron and X-ray joint

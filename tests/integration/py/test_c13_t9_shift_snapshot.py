@@ -46,10 +46,10 @@ def test_zero_fixed_shift_snapshot_survives_save_load_undo(tmp_path, probe, bank
         for term_index, name in enumerate(terms):
             parameter = getattr(experiment.instrument, name)
             assert parameter is not None, ' a snapshot requires a declared, resolvable shift slot'
-            # Edi's fixed-value grammar canonicalizes absent current uncertainty to zero.
+            # A fixed value has no uncertainty (ADR-0152).
             # The nonzero snapshot uncertainty remains a separate persistence requirement.
-            assert parameter.value == 0 and not parameter.free and parameter.uncertainty == 0, (
-                ' persist zero, fixed status and canonical fixed uncertainty'
+            assert parameter.value == 0 and not parameter.free and parameter.uncertainty is None, (
+                ' persist zero, fixed status and no uncertainty of its own'
             )
             assert parameter.start_value == pytest.approx(
                 0.17 + bank_index * 0.1 + term_index * 0.03

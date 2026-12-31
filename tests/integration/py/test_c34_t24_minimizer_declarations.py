@@ -82,20 +82,25 @@ def test_unknown_descent_error_names_the_registry(tmp_path):
     source = copy_project(tmp_path, {**FIELDS, 'descent': 'not_registered'})
     with pytest.raises((ValueError, RuntimeError)) as caught:
         engine.Project.load(source)
-    # Crysta ADR-0125 retires both linear-snap ids; the public registry retains
+    # Crysta ADR-0125 retires both linear-snap ids, ADR-0159 joins the two-trial ones; it has
     # these three strategies, independent of this project's parser.
     for name in (
         'ladder',
         'fast_descent',
-        'fast_descent_and_ladder',
+        'combined',
     ):
         assert name in str(caught.value), (
             ' unknown descent must identify the complete valid registry'
         )
 
-    for name in ('fast_descent_linear_snap', 'fast_descent_guarded_linear_snap'):
+    for name in (
+        'fast_descent_linear_snap',
+        'fast_descent_guarded_linear_snap',
+        'fast_descent_and_ladder',
+        'multistart_prune',
+    ):
         assert name not in str(caught.value), (
-            'The unknown-selector diagnostic must not advertise a retired descent'
+            'The unknown-selector diagnostic must not advertise a retired or former descent'
         )
 
 

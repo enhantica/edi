@@ -12,7 +12,7 @@ import edi.app
 
 // A page's Text tab (easydiffractionbeta Pages/*/SideBarText.qml): the block's text view, filling the tab
 // (SideBarText/TextView.qml, edi ADR-0017 §7). The text is the `.edi` text a save writes for the block, in PT Mono,
-// or the writer's refusal when it cannot be written. Under Show's Editable it can be edited, and ✓ applies the edit
+// or the writer's refusal when it cannot be written. Under Show's Editable it can be edited, and the button beside Show applies the edit
 // as opening a file holding it would; Everything is read-only. Show is one setting for every Text tab. The tab has no block selector of its
 // own (edi ADR-0017 §7): on Structure and Experiment the sidebar's selector serves every tab, and Project,
 // Analysis and Report have one block each — the app opens one project at a time, so there is nothing to choose.
@@ -34,6 +34,8 @@ EaComponents.SideBarColumn {
     property bool edited: false
     // Why the last apply was refused, shown until the text is applied or put back.
     property string refusal: ""
+    // What this tab says of it: nothing when the project has shown it itself.
+    readonly property string ownRefusal: Session.project !== null ? Session.project.notYetShown(refusal) : refusal
     // The file whose text the view shows, and the unapplied edits of the blocks left with one kept, by file: a block
     // left with its edit kept shows it again when it is shown again.
     property string shownFile: ""
@@ -43,13 +45,10 @@ EaComponents.SideBarColumn {
     property var keptRefusals: ({})
     // True while the tab itself puts a block's text in the view, which is no edit.
     property bool showing: false
-    // Whether the page and this tab are shown, and the page's block (WorkflowPage sets both): leaving the edit asks
-    // first, and a kept edit asks the page to come back to it.
+    // Whether the page and this tab are shown (WorkflowPage sets it): leaving the edit asks first, and a kept edit asks
+    // the page to come back to it.
     property bool shown: true
-    property int blockIndex: -1
-    property int shownBlockIndex: -1
     signal stayRequested
-    signal blockRequested(int index)
 
     function showBlock() {
         ApplicationInfo.textTabShowBlock();
@@ -61,7 +60,7 @@ EaComponents.SideBarColumn {
     function applyEdit() {
         ApplicationInfo.textTabApplyEdit();
     }
-    // Leaving the edit with it unapplied asks (the owner, 2026-10-27): Apply applies it as ✓ does and leaves, and a
+    // Leaving the edit with it unapplied asks (the owner, 2026-10-27): Apply applies it as the button does and leaves, and a
     // refused apply stays on the text with its reason; Don't apply drops it and leaves; Cancel stays. `apply` gives
     // the refusal, `leave` leaves, `drop` drops the edit and leaves, `stay` comes back to the edit.
     function askLeave(apply, leave, drop, stay) {
@@ -74,13 +73,20 @@ EaComponents.SideBarColumn {
         ApplicationInfo.textTabSettleEdit(then, abandoned);
     }
     // The one tab with an unapplied edit is the one AppState settles (a tab left with its edit asks first).
-    onDirtyChanged: ApplicationInfo.textTabDirtyChanged(false)
+    onDirtyChanged: {
+        ApplicationInfo.textTabDirtyChanged(false);
+        // Typed back to the block's text: the refusal leaves with the edit, in the tab and in Messages.
+        if (!tab.dirty && !tab.showing) {
+            tab.refusal = "";
+            if (Session.project !== null && tab.source !== null && tab.source.file !== "")
+                Session.project.dropTextRefusal(tab.source.file);
+        }
+    }
     Component.onDestruction: ApplicationInfo.textTabDirtyChanged(true)
     onShownTextChanged: ApplicationInfo.textTabChanged(0)
     // Another block: its own text shows, and the edit of the one left is kept while the user is asked; kept, that
     // block is shown again with it.
     onSourceChanged: ApplicationInfo.textTabSourceChanged()
-    onBlockIndexChanged: ApplicationInfo.textTabChanged(1)
     // Another page or sidebar tab: kept, the page and this tab are shown again.
     onShownChanged: ApplicationInfo.textTabChanged(2)
     Component.onCompleted: tab.showBlock()
@@ -99,12 +105,13 @@ EaComponents.SideBarColumn {
             EaAnimations.ThemeChange {}
         }
 
-        // Show, then ✓, over the text's top right corner (the owner, 2026-10-25 and 2026-10-27).
+        // Show, then the apply button, over the text's top left corner (the owner, 2026-10-25, 2026-10-27 and
+        // 2026-12-18: at the left on every Text tab).
         Row {
             id: controls
 
             anchors.top: parent.top
-            anchors.right: parent.right
+            anchors.left: parent.left
             anchors.margins: AppSizes.textViewPadding
             spacing: AppSizes.toolbarSpacing
             z: 1
@@ -123,27 +130,29 @@ EaComponents.SideBarColumn {
                         showBox.currentIndex = Qt.binding(() => showBox.shownIndex);
                     })
             }
+            // Square, the Show selector's height, with the application bar's Save icon and colours (the owner, 2026-12-28).
             ChartToolButton {
                 id: applyButton
 
                 objectName: "text.apply"
+                height: showBox.height
+                width: height
                 enabled: tab.editable && tab.dirty
-                alert: true
-                fontIcon: "ed:files-whose-fit-converged"
-                // What it does, or why it cannot: one text, which the button shows disabled too.
-                toolTip: tab.everything ? qsTr("Switch Show to Editable to edit the text") : !tab.dirty ? qsTr("Edit the text to apply it") : qsTr("Apply the edited text to the project")
+                highlighted: true
+                fontIcon: "ed:save"
+                toolTip: qsTr("Apply the text to the project. The project is not saved to disk")
                 onClicked: tab.applyEdit()
             }
         }
         // Why the last apply was refused, over the text under the controls; the edited text stays as it was.
         Rectangle {
             anchors.top: controls.bottom
-            anchors.right: parent.right
+            anchors.left: parent.left
             anchors.topMargin: AppSizes.textViewPadding / 2
-            anchors.rightMargin: AppSizes.textViewPadding
+            anchors.leftMargin: AppSizes.textViewPadding
             width: Math.min(parent.width - 2 * AppSizes.textViewPadding, refusalLabel.implicitWidth + 2 * AppSizes.textViewPadding)
             height: refusalLabel.height + AppSizes.textViewPadding
-            visible: tab.refusal !== "" && tab.dirty
+            visible: tab.ownRefusal !== "" && tab.dirty
             color: EaStyle.Colors.contentBackground
             border.color: EaStyle.Colors.red
             border.width: EaStyle.Sizes.borderThickness
@@ -157,11 +166,11 @@ EaComponents.SideBarColumn {
                 width: parent.width - 2 * AppSizes.textViewPadding
                 wrapMode: Text.Wrap
                 color: EaStyle.Colors.red
-                text: tab.refusal
+                text: tab.ownRefusal
             }
         }
 
-        // The controls sit at the frame's top right corner; the text and its scroll bar start below them, so no line runs
+        // The controls sit at the frame's top left corner; the text and its scroll bar start below them, so no line runs
         // under them (the owner, 2026-12-12).
         Item {
             id: textFrame
@@ -194,6 +203,8 @@ EaComponents.SideBarColumn {
                 id: textEdit
                 objectName: "text.view"
                 readonly property Item tutorialFrame: textFrame
+                // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+                readonly property bool standsForView: true
                 readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true

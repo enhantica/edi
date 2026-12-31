@@ -41,6 +41,8 @@ crysta may have no derivative for it yet, such as the wavelength of an X-ray exp
    that let a single crystal's cell be fitted; only a load clears it. A value no enabled link reads (a disabled link's
    scale and texture, a structure no enabled link names) is the exception, marked idle by crysta's rule: its flag is
    kept for when a link reads it again, so the fit leaves it out and neither the fit nor a load refuses or clears it.
+   Where a constraint sets a parameter the fit calculates with from such a value, the fit varies it and it counts as
+   free.
 6. **The Analysis table** can list every numerical input of the structures and experiments, fittable or not: each
    parameter, and each value that is no parameter (a background point's position, a polynomial term's order, the peak
    cutoff, a texture direction's indices, a scattering length), which is shown read-only and edited on its page.

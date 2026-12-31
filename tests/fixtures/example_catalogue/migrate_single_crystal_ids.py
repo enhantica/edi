@@ -187,15 +187,7 @@ def migrate_runtime_ids():
     }
     holes = {identity: value for identity, value in adapted.items() if isinstance(value, str)}
     costs = writer.load_module_costs(path)
-    output = writer.render_manifest(
-        measured,
-        [
-            'Recorded from: metadata-only catalogue identity adaptation; no node re-measured',
-            'Original durations, declared holes and module costs retained under decided case ids',
-        ],
-        costs,
-        holes,
-    )
+    output = writer.render_manifest(measured, costs, holes)
     path.write_text(output)
     _, loaded = writer.load_manifest(path)
     require(

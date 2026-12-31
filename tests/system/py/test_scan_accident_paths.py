@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import shutil
 from itertools import pairwise
 from pathlib import Path
 
@@ -14,10 +15,11 @@ import pytest
 from tests.conftest import _build_native_observer, crysta_reference_source  # noqa: PLC2701
 from tests.fixtures.scan_app.accident_inputs import project
 from tests.fixtures.scan_app.harness import (
-    Harness,
+    GivenHost,
     csv_text,
     files,
     measured_hash,
+    parameter_columns,
     projection_csv,
     read_csv,
     scale_project,
@@ -25,10 +27,10 @@ from tests.fixtures.scan_app.harness import (
 
 
 @pytest.fixture(scope='module')
-def accidents(tmp_path_factory):
+def accidents(tmp_path_factory, scan_app_receipt):
     root = tmp_path_factory.mktemp('scan-accidents')
     library, preload = _build_native_observer(root)
-    return root, Harness(root, library, preload)
+    return root, GivenHost(root, scan_app_receipt, library, preload)
 
 
 @pytest.mark.parametrize(
@@ -53,10 +55,9 @@ def test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state
         assert observed['nativeInputs'] and all(
             value == measured_hash(files(target)[1]) for value in observed['nativeInputs']
         ), 'Pending Fit: every actual optimizer snapshot must contain the selected dataset bytes'
-        if observed['after']['held']:
-            assert Path(observed['after']['template']).name == files(target)[1].name, (
-                'Pending Fit: a retained result designates the dataset that was actually fitted'
-            )
+        assert not observed['after']['template'], (
+            'Pending Fit: fitting a dataset on its own leaves the scan start where it was'
+        )
     elif action in {'value', 'free', 'setting'}:
         assert not observed['admitted'] and observed['refusal'], (
             'Pending edit: value, free flag and minimizer settings refuse visibly until '
@@ -89,11 +90,11 @@ def test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state
         ), 'Pending Reset: older captured rows cannot reinstate cleared dataset fit facts'
     elif action == 'undo':
         assert observed['admitted'], (
-            'Pending Undo: restores scan results while a view read is pending'
+            'Pending Undo: takes back the last edit while a view read is pending'
         )
-        assert all(row['fitOutcome'] for row in observed['after']['rows']), (
-            'Pending Undo: older unfitted projections cannot erase the restored fitted rows'
-        )
+        assert all(value is None for value in observed['files'].values()) and all(
+            not row['fitOutcome'] for row in observed['after']['rows']
+        ), 'Pending Undo: the results that Reset fits cleared do not come back (ADR-0149)'
     else:
         assert observed['admitted'] and (target.parent / (target.name + '-saved')).is_dir(), (
             'Pending Save As: admitted destination receives the project during a view read'
@@ -127,23 +128,19 @@ def test_reset_after_a_single_fit_clears_every_visible_and_held_result(accidents
     )
 
 
-def test_one_reset_undo_restores_the_whole_prior_fit_state(accidents):
+def test_undo_after_reset_leaves_the_cleared_results_cleared(accidents):
     observed = reset_observation(accidents)
-    assert observed['filesRestored'], 'Reset Undo: every prior output byte is restored as one step'
-    before, after = observed['beforeReset'], observed['undoReset']
-    for field in (
-        'parameterFacts',
-        'parameters',
-        'rows',
-        'summary',
-        'held',
-        'template',
-        'stale',
-        'evolutionStale',
-    ):
-        assert after[field] == before[field], (
-            'Reset Undo: parameter state, dataset outcomes, summary kind/time, template and stale '
-            'markers return together to their complete prior state; '
+    assert observed['beforeReset']['held'], 'Reset witness: fitted results precede the reset'
+    assert observed['undoFiles'] == observed['resetFiles'], (
+        'Reset fits has no Undo: the step before it writes no cleared result file (ADR-0149)'
+    )
+    reset, after = observed['reset'], observed['undoReset']
+    assert len(after['rows']) == 3 and not any(
+        row['fitted'] or row['fitOutcome'] for row in after['rows']
+    ), 'Reset fits has no Undo: every dataset stays without a fit'
+    for field in ('summary', 'held', 'template', 'stale', 'evolutionStale'):
+        assert after[field] == reset[field], (
+            'Reset fits has no Undo: summary, start and stale marks stay as the reset left them; '
             f'changed observable: {field}'
         )
 
@@ -158,13 +155,127 @@ def test_single_fit_undo_restores_the_scan_summary_live_and_after_reopening(acci
     )
 
 
-@pytest.mark.parametrize('action', ['reset', 'undo'])
-@pytest.mark.parametrize('output', [0, 1, 2], ids=['csv', 'provenance', 'run-summary'])
+def shown_ranges(seen):
+    """The Rp and Rwp ranges of the summary, each as its least and greatest percentage."""
+    found = {}
+    for row in seen['summary']:
+        name = row['metric'].removesuffix(' range')
+        if name in {'Rp', 'Rwp'} and name != row['metric']:
+            ends = [float(end) for end in row['value'].removesuffix('%').split('\u2013')]
+            found[name] = (ends[0], ends[-1])
+    return found
+
+
+def recorded_ranges(text):
+    """The same ranges from the rows of a results file, whose factors are fractions."""
+    rows = read_csv(text)
+    ranges = {}
+    for name, column in (('Rp', 'fit_result.r_p'), ('Rwp', 'fit_result.r_wp')):
+        values = [100 * float(row[column]) for row in rows]
+        ranges[name] = (min(values), max(values))
+    return ranges
+
+
+def check_ranges(seen, table, moment):
+    shown, recorded = shown_ranges(seen), recorded_ranges(seen[table])
+    assert set(shown) == {'Rp', 'Rwp'}, (
+        f'Scan summary, {moment}: a scan with recorded factors shows both ranges'
+    )
+    for name, ends in recorded.items():
+        # The summary shows two decimals.
+        assert shown[name] == pytest.approx(ends, rel=0, abs=0.00501), (
+            f'Scan summary, {moment}: the {name} range is that of the results on disk'
+        )
+
+
+def test_another_project_with_the_same_files_does_not_show_the_ranges_of_the_last_scan(accidents):
+    root, harness = accidents
+    fitted, other = project(root / 'ranges-fitted'), project(root / 'ranges-other', fitted=True)
+    assert [path.name for path in files(fitted)] == [path.name for path in files(other)], (
+        'Range witness: both projects list measured files of the same names'
+    )
+    observed = harness.invoke('scan-ranges', fitted, other)
+    assert observed['firstRun']['completed'] == 3, 'Range witness: the first project is fitted'
+    check_ranges(observed['first'], 'points', 'after the scan')
+    assert 'fit_result.r_p' not in observed['other']['points'], (
+        'Range witness: the results of the other project record no Rp'
+    )
+    assert any(row['metric'] == 'Files fitted' for row in observed['other']['summary']), (
+        'Range witness: the other project shows the summary of its own scan'
+    )
+    assert not shown_ranges(observed['other']), (
+        'Scan summary of the other project: without recorded factors it shows no Rp or Rwp range'
+    )
+
+
+@pytest.fixture(scope='module')
+def repeated_scans(accidents):
+    import edi  # noqa: PLC0415 - calculates the private series of two banks
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    root, harness = accidents
+    inputs = {
+        'points': project(root / 'ranges-one-bank'),
+        'banks': cases.generated_series(root / 'ranges-two-banks', edi),
+    }
+    return {table: harness.invoke('scan-ranges', path) for table, path in inputs.items()}
+
+
+@pytest.mark.parametrize('table', ['points', 'banks'])
+@pytest.mark.parametrize('moment', ['first', 'second', 'undone', 'reopened'])
+def test_scan_ranges_are_those_of_the_results_on_disk(repeated_scans, table, moment):
+    observed = repeated_scans[table]
+    assert observed['firstRun']['completed'] == observed['secondRun']['completed'] == 3, (
+        'Range witness: both scans fit every point'
+    )
+    assert not observed['saveError'], 'Range witness: the scan is saved in another folder'
+    if table == 'points':
+        assert recorded_ranges(observed['first'][table]) != recorded_ranges(
+            observed['second'][table]
+        ), 'Range witness: the second scan ends with other factors than the first'
+    else:
+        assert len({row['experiment'] for row in read_csv(observed[moment][table])}) == 2, (
+            'Range witness: the results record both banks of every point'
+        )
+        assert recorded_ranges(observed[moment]['banks']) != recorded_ranges(
+            observed[moment]['points']
+        ), 'Range witness: the banks and their pooled factors have different ranges'
+    check_ranges(observed[moment], table, moment)
+
+
+def test_ranges_of_two_banks_need_no_pooled_factors(accidents, repeated_scans):
+    root, harness = accidents
+    path = root / 'ranges-two-banks'
+    results = path / 'analysis/results.csv'
+    assert repeated_scans['banks']['second']['points'] == results.read_text(), (
+        'Range witness: the project still holds the results of its second scan'
+    )
+    rows = read_csv(results.read_text())
+    for row in rows:
+        del row['fit_result.r_p'], row['fit_result.r_wp']
+    results.write_text(csv_text(rows))
+    observed = harness.invoke('scan-ranges', path, 'opened')
+    check_ranges(observed['opened'], 'banks', 'without pooled factors')
+
+
+# A new fit writes no provenance file, but a project fitted by an older version still has one, and
+# Reset clears it with the other results (ADR-0026). Undo writes only the run record, back to what
+# it was before one dataset's own fit.
+@pytest.mark.parametrize(
+    ('action', 'output'),
+    [('reset', 0), ('reset', 1), ('reset', 2), ('undo', 2)],
+    ids=['csv-reset', 'provenance-reset', 'run-summary-reset', 'run-summary-undo'],
+)
 def test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output(accidents, action, output):
     root, harness = accidents
-    observed = harness.invoke(
-        'io-rollback', project(root / f'io-{action}-{output}'), action, output
-    )
+    older = output == 1
+    target = project(root / f'io-{action}-{output}', fitted=older)
+    if older:
+        (target / 'analysis/results-provenance.csv').write_text(
+            'file_path,template\n' + files(target)[0].name + ',an older version of the template\n'
+        )
+    observed = harness.invoke('io-rollback', target, action, output)
     assert observed['hit'] > 0, (
         'Output transaction: the storage failure must reach a real mutation of its selected output'
     )
@@ -193,31 +304,32 @@ def test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output(accident
 
 
 @pytest.mark.parametrize('edit', ['value', 'free', 'setting'])
-def test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo(accidents, edit):
+def test_an_edited_scan_is_fitted_again_through_save_reopen_and_reset(accidents, edit):
     root, harness = accidents
     observed = harness.invoke('mixed', project(root / ('mixed-' + edit)), edit, observe=True)
     assert observed['first']['completed'] == 1 and not observed['editError'], (
         'Mixed-generation witness: a stopped prefix precedes a real admitted template edit'
     )
-    assert observed['edited']['stale'] and observed['edited']['available'], (
-        'Refit: a template value, free flag or setting edit enables '
-        'replacement of the old generation'
+    assert observed['edited']['available'], 'Refit: Fit stays available after an edit'
+    assert observed['edited']['stale'] == (edit != 'value'), (
+        'Refit: a free flag or setting edit makes the results out of date; a typed value is only '
+        'the next start of the shown dataset (ADR-0116, point 13)'
     )
     assert observed['continued']['completed'] == 3 and observed['refitted']['completed'] == 3, (
-        'Refit: every edited template refits all files, including a previously fitted prefix'
+        'Refit: a changed template, or a start typed at the fitted dataset, fits that dataset '
+        'and all after it again (ADR-0145, point 6), and a complete scan is fitted again '
+        'as a whole'
     )
-    assert observed['refitUndoRestored'], (
-        'Refit Undo: the previous prefix and provenance bytes are restored exactly'
+    assert observed['refitUndoKept'], (
+        'Refit has no Undo: the older step leaves the bytes of the new results (ADR-0149)'
     )
-    for field in ('rows', 'summary', 'template', 'stale', 'evolutionStale'):
-        assert observed['undoRefit'][field] == observed['edited'][field], (
-            'Refit Undo: the previous result rows, summary, template designation '
-            'and stale state restore'
-        )
+    assert observed['undoRefit']['stale'] == (edit != 'value'), (
+        'Refit: taking the edit back makes the results of the edited template out of date'
+    )
     assert not observed['saveError'], 'Refit: Save As of the new results must succeed'
     for name in ('mixed', 'reopened', 'undoReset'):
         assert not observed[name]['stale'] and not observed[name]['evolutionStale'], (
-            'Refit: the new generation stays current through Save As, reopen and Reset Undo'
+            'Refit: the new generation stays current through Save As, reopen and Reset fits'
         )
     assert observed['fresh']['completed'] == 3 and not observed['freshState']['stale'], (
         'Reset: clearing results still permits a full fresh fit'
@@ -354,15 +466,13 @@ def test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point(
     )
 
 
-@pytest.mark.parametrize('damage', ['csv', 'sidecar-json', 'sidecar-types', 'foreign-path'])
+@pytest.mark.parametrize('damage', ['csv', 'sidecar-json', 'sidecar-types'])
 def test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start(accidents, damage):
     root, harness = accidents
     target = project(root / ('damaged-' + damage), fitted=True)
     csv = target / 'analysis/results.csv'
     if damage == 'csv':
         csv.write_text(csv.read_text().replace('10.126', 'XX.XXX'))
-    elif damage == 'foreign-path':
-        csv.write_text(csv.read_text().replace('experiments/d20_scan/', '/foreign/d20_scan/'))
     elif damage == 'sidecar-json':
         (target / 'analysis/scan-run.json').write_text('{"template":')
     else:
@@ -379,6 +489,76 @@ def test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start(ac
         'Damaged results: Start cannot silently take or replace invalid retained result files; '
         'Reset is the explicit recovery action'
     )
+
+
+def test_foreign_folder_results_survive_open_and_unanswered_start(accidents):
+    root, harness = accidents
+    target = project(root / 'foreign-path')
+    data = files(target)
+    # A negative measured point gives the producing run a real scan note.
+    pattern = target / 'experiments/d20_scan/all594687.dat'
+    text = pattern.read_text()
+    assert '25.0953           548.061' in text, 'The fixture supplies the authored scan point'
+    pattern.write_text(text.replace('25.0953           548.061', '25.0953            -1.000', 1))
+    produced = harness.invoke('run', target)
+    assert produced['entered'] and produced['ended'] and produced['completed'] == len(data), (
+        'The app produces a complete generation before the data link changes'
+    )
+    analysis = target / 'analysis'
+    results = read_csv((analysis / 'results.csv').read_text())
+    assert {row['file_path'] for row in results} == {
+        f'experiments/d20_scan/{path.name}' for path in data
+    }, 'The producing run records all the files of the original data folder'
+    assert json.loads((analysis / 'scan-run.json').read_bytes())['last'] == 'scan', (
+        'The retained generation includes the run record the app wrote'
+    )
+    assert any(
+        Path(row['file_path']).name == pattern.name and int(row['negative_points']) > 0
+        for row in read_csv((analysis / 'scan-notes.csv').read_text())
+    ), 'The retained generation includes the app note for the authored negative point'
+
+    shutil.copytree(target / 'experiments/d20_scan', target / 'foreign/d20_scan')
+    link = analysis / 'analysis.edi'
+    saved = link.read_text()
+    link_tag = '_sequential_fit.data_dir'
+    original_link = link_tag + ' experiments/d20_scan'
+    assert original_link in saved, (
+        'The project initially names the folder that produced the retained files'
+    )
+    link.write_text(saved.replace(original_link, link_tag + ' foreign/d20_scan', 1))
+
+    observed = harness.invoke('result-path-boundary', target, 'start')
+    assert not (observed['lastError'] or observed['unavailableReason'] or observed['refused']), (
+        'ADR-0069: opening results from a different folder does not report an error'
+    )
+    assert observed['datasets'] == len(data), 'The relocated scan has all three input datasets'
+    assert observed['fitted'] == 0 and not observed['outcome'], (
+        'ADR-0069: the new folder inherits neither fitted datasets nor the old run outcome'
+    )
+    assert observed['unchangedOnOpen'], (
+        'ADR-0069: opening preserves the names and bytes of the complete retained file set'
+    )
+    assert observed['questions'] == ['statusBar.fit.againDialog'], (
+        'ADR-0149: Start asks once before replacing the earlier results'
+    )
+    assert not observed['entered'] and observed['unchangedWhileAsked'], (
+        'ADR-0149: while the question is unanswered the worker stays idle and every file is kept'
+    )
+
+
+def test_results_with_a_later_row_from_another_folder_are_refused(accidents):
+    root, harness = accidents
+    target = project(root / 'mixed-result-paths', fitted=True)
+    csv = target / 'analysis/results.csv'
+    rows = read_csv(csv.read_text())
+    foreign_path = 'foreign/d20_scan/' + Path(rows[1]['file_path']).name
+    rows[1]['file_path'] = foreign_path
+    csv.write_text(csv_text(rows))
+
+    observed = harness.invoke('result-path-boundary', target)
+    assert observed['refused'] and foreign_path in (
+        observed['lastError'] + observed['unavailableReason']
+    ), 'Mixed results: the refusal names the full path of the later row from another folder'
 
 
 def test_an_externally_changed_indexed_row_never_becomes_a_template_value(accidents):
@@ -434,8 +614,9 @@ def test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values
     target = scale_project(harness, root / f'column-{count}', count)
     projection_csv(target, count)
     observed = harness.invoke('evolution', target)
-    columns = {column['name']: column for column in observed['columns']}
-    assert len(observed['columns']) == len(columns) == 2 and set(columns) == {
+    listed = parameter_columns(observed['columns'])
+    columns = {column['name']: column for column in listed}
+    assert len(listed) == len(columns) == 2 and set(columns) == {
         'cosio.cell.length_a',
         'd20.background.1.intensity',
     }, 'Evolution rebuild: list all free model parameters once and exclude CSV metadata'
@@ -443,10 +624,10 @@ def test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values
         not axis['points'] and axis['count'] == 0
         for axis in columns['d20.background.1.intensity']['axes']
     ), 'Evolution rebuild: an unrecorded free parameter must have no fabricated points'
-    assert [column['name'] for column in observed['columns']] == [
-        'd20.background.1.intensity',
+    assert [column['name'] for column in listed] == [
         'cosio.cell.length_a',
-    ], 'Evolution rebuild: free model names precede additional CSV parameter columns'
+        'd20.background.1.intensity',
+    ], 'Evolution rebuild: parameters follow the order of the Analysis table (ADR-0017)'
     points = next(
         axis['points'] for axis in columns['cosio.cell.length_a']['axes'] if axis['mode'] == 1
     )
@@ -495,9 +676,9 @@ def observe(accidents, route, change, access):
         'before final rows are judged'
     )
     assert not observed.get('error') or (
-        route == 'reset-undo' and change == 'empty' and names[0] in observed['error']
+        route == 'rule-undo' and change == 'empty' and names[0] in observed['error']
     ), (
-        'Scan row lifetime: only Undo of results naming a now-empty scan may report '
+        'Scan row lifetime: only Undo in a now-empty scan may report '
         'a missing authored-file diagnostic; notification reads must still be safe'
     )
     assert [row['file'] for row in observed['before']] == names, (
@@ -528,7 +709,7 @@ def check_notifications(observed, names, expected):
             )
 
 
-@pytest.mark.parametrize('route', ['save', 'save-as', 'reset-undo', 'reopen'])
+@pytest.mark.parametrize('route', ['save', 'save-as', 'rule-undo', 'reopen'])
 @pytest.mark.parametrize('change', ['shrink', 'empty', 'grow', 'same'])
 @pytest.mark.parametrize('access', ['get', 'data'])
 def test_relisted_scan_rows_remain_readable_during_notifications(accidents, route, change, access):

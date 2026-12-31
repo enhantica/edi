@@ -56,3 +56,5 @@ reduced_chi_square 3.610940746 → 3.610945792; multistart-prune rwp 0.069410044
 moved.
 
 **Renamed 2026-11-14.** The default descent is now called `fast_descent_and_ladder`, so the `multistart-prune` variant is now `fast-descent-and-ladder`. Same fit; no value moved.
+
+**Renamed 2026-12-25.** The descent is now called `combined`, and so is the variant. Same fit; no value moved.

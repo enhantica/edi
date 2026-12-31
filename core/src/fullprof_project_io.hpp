@@ -4,10 +4,13 @@
 
 #include "edi/io.hpp"
 
+#include <set>
 #include <string_view>
 
 namespace edi::detail {
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol);
+// The standard setting of a group FullProf names by its number (1 to 230), else nothing.
+std::optional<SpaceGroupSettingName> fullprof_numbered_space_group(const std::string& symbol);
 Project import_fullprof_project(const std::string& path, const WarningSink& on_warning = {});
 double fullprof_range_tolerance(double value);
 double native_tof_cutoff_from_fullprof(double cutoff);
@@ -18,14 +21,41 @@ inline std::string_view fullprof_phase_peak_key(const ParameterSpec& spec) {
     return std::string_view(spec.category) == "peak_correction" ? spec.edi_names.front() : spec.name;
 }
 
-struct FullProfRelationDirection {
+// A parameter that follows one free parameter linearly: target = offset + slope × source, the offset left to the
+// values. The user's constraints, and with `symmetry` also the ties symmetry makes (cell, positions, displacements).
+// A tie on several free parameters, or a nonlinear one, is refused in `program`'s name. The `idle` targets are left out.
+struct RelationDirection {
     const Parameter* target = nullptr;
     const Parameter* source = nullptr;
     double slope = 0.;
     std::string name;
 };
-std::vector<FullProfRelationDirection> fullprof_relation_directions(Project& model);
+std::vector<RelationDirection> relation_directions(Project& model, const std::string& program = "FullProf",
+                                                   bool symmetry = false,
+                                                   const std::set<const Parameter*>& idle = {});
 std::optional<double> fullprof_default_neutron_length(const std::string& type);
+// An atom type's f0 at one 2θ (degrees), f' and f'' at one wavelength (Å), from the tables the FullProf import and
+// export use (it1992, sasaki1989); nothing for a type or wavelength outside them.
+struct XrayScattering {
+    double f0 = 0.;
+    double real = 0.;
+    double imaginary = 0.;
+};
+std::optional<XrayScattering> fullprof_xray_scattering(const std::string& type, double wavelength,
+                                                       double two_theta = 0.);
+// How far another program's f' and f'' of an atom type are from those EDI takes from its table at the pattern's
+// wavelength, as a share of the atom's intensity at one 2θ.
+struct DispersionDifference {
+    double share = 0.;
+    std::string text;  // the atom type and the values of both
+};
+std::optional<DispersionDifference> dispersion_difference(const std::string& type, double wavelength, double two_theta,
+                                                          std::optional<double> real, std::optional<double> imaginary,
+                                                          const std::string& program);
+// EDI holds no f' and f'' of the user's own. A file that gives others is refused from 1 % at zero angle on, with
+// the first sentence; below that EDI's own replace them, with the second from 0.1 % at the pattern's highest angle on.
+std::string unread_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held);
+std::string replaced_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held);
 std::string fullprof_scattering_type(const std::string& type);
 std::optional<crysta::MagneticRadialCoefficients> fullprof_magnetic_radial(const std::string& label);
 std::string fullprof_signed_operator(const std::string& spatial, const std::string& moment);
@@ -38,6 +68,15 @@ struct FullProfSiteGeometry {
     int site_multiplicity = 0;
 };
 FullProfSiteGeometry fullprof_site_geometry(const Structure& structure, const AtomSite& site);
+// How many atoms the calculation takes for a site, and its position ("4c"). No atoms for a structure whose sites have no
+// letters from the tables.
+struct SiteCount {
+    int atoms = 0;
+    std::string position;
+};
+SiteCount site_count(const Structure& structure, const AtomSite& site);
+// The images of a point that differ, two within `tolerance` in every coordinate being one, as other programs count.
+int image_count(const Structure& structure, const std::array<double, 3>& fract, double tolerance);
 std::array<double, 6> fullprof_rotated_beta(const std::array<double, 6>& beta, const std::array<int, 9>& rotation);
 struct FullProfEnumeratedMoment {
     std::string ion;

@@ -23,7 +23,7 @@ def test_focused_writer_separates_shared_cost_before_per_test_bound(shared, monk
     module = 'tests/system/py/test_shared_measurement.py'
     node = module + '::test_first_row'
     manifest = tmp_path / 'manifest.tsv'
-    manifest.write_text(audit.render_manifest({}, ['Recorded from: prior.log']))
+    manifest.write_text(audit.render_manifest({}))
     monkeypatch.setattr(audit, 'MANIFEST', manifest)
     monkeypatch.setattr(audit, 'collect_nodeids', lambda: [node])
     log = tmp_path / 'durations.log'

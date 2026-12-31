@@ -590,6 +590,10 @@ def _write_stage_tables(glyphs: dict) -> None:
             name = Path(entry['page']).name
             title = f'{icon(entry["icon"], glyphs)}[{entry["title"]}]({name})'
             rows.append(f'| {title} | {entry["tab"]} | {tags} |')
+            # A group on another tab that shares this page links to its own section.
+            for part in entry.get('parts', []):
+                title = f'{icon(entry["icon"], glyphs)}[{part["title"]}]({name}#{part["section"]})'
+                rows.append(f'| {title} | {part["tab"]} | {tags} |')
         replace(DOCS / f'application/{stage}/index.md', 'sidebar-groups', '\n'.join(rows))
 
 
@@ -665,8 +669,6 @@ def _inject(path: Path, key: str, content: str) -> None:
 
 
 def render() -> None:
-    if not (ASSETS / 'dictionary.json').exists():
-        return
     dictionary = json.loads((ASSETS / 'dictionary.json').read_text())
     paths = json.loads((ASSETS / 'python-paths.json').read_text())['paths']
     rules = json.loads((ASSETS / 'gui-parameter-icons.json').read_text())

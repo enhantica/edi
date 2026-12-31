@@ -13,7 +13,7 @@ import edi.app
 // (ProjectViewModel.setExperimentType). The four axes show their values by the dictionary's names (edi ADR-0051).
 // Each axis lists every option; one no type crysta computes allows with the other choices is greyed and cannot be
 // picked (Time-of-flight greys X-ray, X-ray greys Time-of-flight and single crystal; the owner, 2026-11-16).
-// A grid three wide, so each name fits (edi ADR-0017 §2): each box sets its own width, as the base's divides the
+// A grid three wide, or two in a narrow dialog, so each name fits (edi ADR-0017 §2): each box sets its own width, as the base's divides the
 // row by its parent's children.
 Grid {
     id: row
@@ -23,14 +23,17 @@ Grid {
     property int experimentIndex: -1
     // Create experiment's selectors: the type the new experiment will take (ProjectViewModel.setNewExperimentType).
     property bool creating: false
+    // Create experiment holds files, which were read for this type.
+    property bool drafting: false
     // A loaded instrument belongs to its experiment type.
     readonly property bool calibrated: !creating && experiment !== null && (experiment.instrumentFile !== "" || experiment.resolutionTable)
     // The type axes may change while nothing measured is held: a calculation grid, or a single crystal with no
     // reflections loaded yet.
-    readonly property bool editable: creating ? project !== null : experiment !== null && experiment.calculationOnly && !calibrated
-    readonly property string fixedReason: experiment === null && !creating ? qsTr("Add an experiment first") : calibrated ? qsTr("Create a new experiment to keep the calibrated instrument of %1").arg(experiment.name) : qsTr("Fixed by the measured data: an experiment without data can change its type")
+    readonly property bool editable: creating ? project !== null && !drafting : experiment !== null && experiment.calculationOnly && !calibrated
+    readonly property string fixedReason: experiment === null && !creating ? qsTr("Add an experiment first") : drafting ? qsTr("Fixed by the loaded files: cancel to start again") : calibrated ? qsTr("Create a new experiment to keep the calibrated instrument of %1").arg(experiment.name) : qsTr("Fixed by the measured data: an experiment without data can change its type")
     readonly property string noAlternativeReason: qsTr("No other value is available for this experiment type")
-    readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - (row.columns - 1) * row.columnSpacing) / row.columns
+    property real availableWidth: EaStyle.Sizes.sideBarContentWidth
+    readonly property real cellWidth: (availableWidth - (row.columns - 1) * row.columnSpacing) / row.columns
 
     function canChoose(options: OptionListModel, token: string): bool {
         // The revision changes when availability changes without a new row count.

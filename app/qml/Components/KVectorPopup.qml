@@ -153,6 +153,7 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: popup.searching
+            color: EaStyle.Colors.themeForegroundMinor
             text: popup.searchProgress
         }
         // The ranked vectors, in the app's table (DataTable, as Excluded regions and the parameter table): the row
@@ -282,9 +283,9 @@ AppDialog {
         EaElements.ToolTip {
             id: indexedTip
             objectName: indexedCell.toolTipName
+            reading: true
             parent: indexedCell
             requested: indexedHover.hovered
-            data: true
             text: indexedCell.roles.map(r => r.text).join("\n")
             contentItem: Column {
                 spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.25)

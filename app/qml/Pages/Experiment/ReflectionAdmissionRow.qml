@@ -37,6 +37,7 @@ Column {
             enabled: row.experiment !== null && row.experiment.beamMode !== ExperimentViewModel.TimeOfFlight
             options: row.experiment ? row.experiment.reflnsMergeOptions : null
             token: row.experiment ? (row.experiment.reflnsMerge || "none") : ""
+            optionDisabledReason: qsTr("Anisotropic Larson extinction needs the reflections as measured: choose another extinction type")
             onSelected: token => row.experiment.reflnsMerge = token
         }
         SelectorField {
@@ -50,10 +51,12 @@ Column {
     }
     EaElements.Label {
         objectName: "reflns.admissionSummary"
+        color: EaStyle.Colors.themeForegroundMinor
         visible: row.admission !== null && row.admission.available
         width: EaStyle.Sizes.sideBarContentWidth
         wrapMode: Text.WordWrap
-        text: row.admission === null ? "" : qsTr("Measured %1, unique %2, used %3, excluded %4, absent %5; Rint %6, R-sigma %7").arg(row.admission.measured).arg(row.admission.unique).arg(row.admission.used).arg(row.admission.excluded).arg(row.admission.absent).arg(row.ratio("fit_result_bank.r_int", row.admission.rInt)).arg(row.ratio("fit_result_bank.r_sigma", row.admission.rSigma))
+        textFormat: Text.RichText
+        text: row.admission === null ? "" : FactorText.rich(qsTr("Measured %1, unique %2, used %3, excluded %4, absent %5; Rint %6, R-sigma %7").arg(row.admission.measured).arg(row.admission.unique).arg(row.admission.used).arg(row.admission.excluded).arg(row.admission.absent).arg(row.ratio("fit_result_bank.r_int", row.admission.rInt)).arg(row.ratio("fit_result_bank.r_sigma", row.admission.rSigma)))
     }
     EaElements.Label {
         objectName: "reflns.absencesWarning"

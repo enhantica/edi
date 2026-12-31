@@ -28,22 +28,49 @@ EaComponents.ListViewTextInput {
     // A number as the file spells it (by the app's rule for numbers without an item), shown by the rule for numbers
     // while it is not edited (a power of ten where that is shorter, NumberText.compact), with the file's spelling, or
     // the number in full without an item, on hover.
-    readonly property bool numeric: accepts === "number" && typeof value === "number" && isFinite(value)
+    readonly property bool numeric: showsNumber && typeof value === "number" && isFinite(value)
+    // Whether the cell shows a value: one that takes numbers, or one its page marks (`numberCell`). A name, an ID, a
+    // label or a file name that reads as a number (2104226, 1e5) is not one, and is shown as it is written.
+    readonly property bool showsNumber: accepts === "number" || numberCell
+    // The row that is checked when it is left, not cell by cell (EntryRow), with the role this cell writes: the text is
+    // kept as typed, a number (`numberCell`) or not, and the row says what is wrong with it.
+    property EntryRow entryRow: null
+    property string entryRole: ""
+    readonly property bool entryKept: entryRow !== null && entryRow.waiting
+    // Not named `number`: a table takes a cell with a `number` for a NumberLabel and measures that property's text.
+    property bool numberCell: false
+    // What an empty cell asks for, grey.
+    property string prompt: ""
     // A read-only value the program computed (an output category's) is shown by its item's display format instead, as
     // every read-only surface is (edi ADR-0051): rounded, so a value within rounding of zero reads as zero.
     property bool displayed: false
     readonly property string written: numeric ? (uid !== "" ? (displayed ? Session.display(uid, value) : Session.written(uid, value)) : NumberText.plain(value, 8)) : String(value)
+    // The number the cell's text writes, for its shorter forms and the hover text: a ratio shown in percent is 14.32, not 0.1432.
+    readonly property real displayNumber: !numeric ? NaN : displayed && uid !== "" ? Session.displayNumber(uid, value) : value
     readonly property real room: width - leftPadding - rightPadding
     // Like ParameterCell, do not bind displayed text back to its own implicit width.
     property string shownValue: written
     readonly property string shown: shownValue
+    // A position on the pattern's axis keeps its digits in any column (NumberText.measured).
+    property bool whole: false
     function refit() {
         ApplicationInfo.textCellRefit();
+        if (whole && numeric && !typing)
+            shownValue = NumberText.measured(NumberText.compact(written), displayNumber);
     }
     onRoomChanged: refit()
     onWrittenChanged: refit()
-    // A number shows by the rule for numbers, and as written while it is edited.
-    onActiveFocusChanged: refit()
+    // A number shows by the rule for numbers, and as written while it is edited. One that takes no edit stays fitted to its
+    // column in focus too, as all its digits, cut, would read as another number.
+    readonly property bool typing: activeFocus && !readOnly
+    onTypingChanged: refit()
+    // Copied, such a number is whole.
+    Keys.onPressed: event => {
+        if (readOnly && fitted && selectedText !== "" && event.matches(StandardKey.Copy)) {
+            ApplicationInfo.copyText(fullText);
+            event.accepted = true;
+        }
+    }
     onNumericChanged: refit()
     Component.onCompleted: refit()
     // Existing row declarations supply their actual delegate/model/index. The
@@ -93,14 +120,19 @@ EaComponents.ListViewTextInput {
     }
     function cancelTextEdit(event) {
         ApplicationInfo.editorEscape(ApplicationInfo.TextCellEditor, event);
+        if (entryRow !== null)
+            entryRow.drop();
     }
     // As wide as the whole number, not the shown text: a cell no table has sized (DataTable's measuring rows) takes this
     // width, and a width that followed `shown` would feed back into it.
     implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(written, metrics), numeric ? NumberText.renderedWidth(NumberText.compact(written), metrics) : 0)) + leftPadding + rightPadding
-    // A number wider than its cell is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21); so is one a
-    // page wrote as text (a moment's components or angles).
-    readonly property bool scaled: !activeFocus && (numeric || ((readOnly || accepts === "number") && NumberText.isNumber(shown)))
-    font.pixelSize: scaled ? NumberText.fittedPixelSize(shown, room, metrics) : EaStyle.Sizes.fontPixelSize
+    // A number wider than its cell shows fewer digits, then two digits times a power of ten, while it is not edited,
+    // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
+    // that shows a value.
+    readonly property bool fitted: !typing && (numeric || showsNumber && NumberText.isNumber(shown))
+    // A parameter's value as text, as the file writes it, with its uncertainty in brackets: a number to its column.
+    property bool parameterValue: false
+    font.pixelSize: EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
     // Why the last commit was refused; empty once a commit takes or the value changes.
@@ -125,7 +157,10 @@ EaComponents.ListViewTextInput {
     readonly property color inkColor: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || (readOnly && (!locked || infoValue)) || minored ? EaStyle.Colors.textReadOnly : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
     // A text too long for its cell (a name in a narrow table) keeps both its ends and a middle ellipsis while it is not
     // edited; the input, which can only cut it, then shows nothing.
-    readonly property bool cut: !scaled && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5
+    readonly property bool cut: !fitted && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5
+    // In a column that widens to its numbers, one it is still too narrow for shows nothing until then.
+    property bool waitsForWidth: false
+    readonly property bool waiting: waitsForWidth && fitted && room > 0 && metrics.advanceWidth(shown) > room + 0.5
     color: cut ? "transparent" : inkColor
     Loader {
         anchors.fill: parent
@@ -149,7 +184,7 @@ EaComponents.ListViewTextInput {
     Binding {
         target: cell
         property: "text"
-        value: cell.shown
+        value: cell.waiting ? "" : cell.shown
         when: cell.draft === null && !cell.assistantEditing && !cell.assistantCommitReady && cell.commitInProgress === null && !cell.inputMethodComposing
         restoreMode: Binding.RestoreNone
     }
@@ -175,20 +210,42 @@ EaComponents.ListViewTextInput {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         onFontChanged: cell.refit()
     }
-    // The base owns the ordinary popup (edi ADR-0076 point 6): the number as the file writes it, or in full, while the
-    // cell shows it shorter or it overflows; a cut name whole.
-    fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(value)
-    shortened: shown !== written || (scaled && font.pixelSize < EaStyle.Sizes.fontPixelSize) || cut || overflows
+    // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number as the file writes it,
+    // or in full, where the cell cannot be clicked into; a click into any other shows every digit.
+    fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(displayNumber)
+    shortened: shown !== written || waiting || cut || overflows
+    fullTextOnHover: cut || readOnly
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit
     // only here: accepted keeps the base's visual feedback, and cannot acquire
     // a newer draft admitted during synchronous publication of this edit.
     // A genuine later Return or focus loss has its own editingFinished.
     onEditingFinished: commit()
+    onCommitted: text => {
+        if (entryRow !== null)
+            entryRow.enter(entryRole, text);
+    }
+    onAccepted: if (entryRow !== null)
+        entryRow.finish(cell)
+    Loader {
+        anchors.fill: parent
+        active: cell.prompt !== "" && cell.text === "" && !cell.activeFocus
+        sourceComponent: Component {
+            EaElements.Label {
+                leftPadding: cell.leftPadding
+                rightPadding: cell.rightPadding
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: cell.horizontalAlignment
+                font: cell.font
+                color: EaStyle.Colors.textPlaceholder
+                text: cell.prompt
+            }
+        }
+    }
     // A double click selects the whole text, as the app's other text fields do (the owner, 2026-11-04).
     TapHandler {
         acceptedButtons: Qt.LeftButton
-        enabled: !cell.locked
+        enabled: !cell.locked && cell.opacity > 0
         onDoubleTapped: cell.selectAll()
     }
 

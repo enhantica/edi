@@ -396,50 +396,50 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Symmetry operation](../physics/parameters.md#space-group-symop-operation-xyz) | — |
+    | [Symmetry operation](../physics/parameters.md#space-group-symop-operation-xyz) | <code>project.structures[0].space_group_symop.operation_xyz</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="expanded-atom-site" aria-hidden="true">&#62113;</span> Atom in the cell](../physics/parameters.md#expanded-atom-site)**
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Source atom site](../physics/parameters.md#expanded-atom-site-atom-site-id) | — |
-    | [Generating symmetry operation](../physics/parameters.md#expanded-atom-site-site-symmetry) | — |
-    | [Fractional x-coordinate](../physics/parameters.md#expanded-atom-site-fract-x) | — |
-    | [Fractional y-coordinate](../physics/parameters.md#expanded-atom-site-fract-y) | — |
-    | [Fractional z-coordinate](../physics/parameters.md#expanded-atom-site-fract-z) | — |
-    | [Cartesian x-coordinate](../physics/parameters.md#expanded-atom-site-cartn-x) | — |
-    | [Cartesian y-coordinate](../physics/parameters.md#expanded-atom-site-cartn-y) | — |
-    | [Cartesian z-coordinate](../physics/parameters.md#expanded-atom-site-cartn-z) | — |
-    | [Occupancy](../physics/parameters.md#expanded-atom-site-occupancy) | — |
-    | [Isotropic displacement U](../physics/parameters.md#expanded-atom-site-u-iso) | — |
-    | [Coincident-atom cluster](../physics/parameters.md#expanded-atom-site-cluster-id) | — |
+    | [Source atom site](../physics/parameters.md#expanded-atom-site-atom-site-id) | <code>project.structures[0].expanded_atom_sites.atom_site_id</code> |
+    | [Generating symmetry operation](../physics/parameters.md#expanded-atom-site-site-symmetry) | <code>project.structures[0].expanded_atom_sites.site_symmetry</code> |
+    | [Fractional x-coordinate](../physics/parameters.md#expanded-atom-site-fract-x) | <code>project.structures[0].expanded_atom_sites.fract_x</code> |
+    | [Fractional y-coordinate](../physics/parameters.md#expanded-atom-site-fract-y) | <code>project.structures[0].expanded_atom_sites.fract_y</code> |
+    | [Fractional z-coordinate](../physics/parameters.md#expanded-atom-site-fract-z) | <code>project.structures[0].expanded_atom_sites.fract_z</code> |
+    | [Cartesian x-coordinate](../physics/parameters.md#expanded-atom-site-cartn-x) | <code>project.structures[0].expanded_atom_sites.cartn_x</code> |
+    | [Cartesian y-coordinate](../physics/parameters.md#expanded-atom-site-cartn-y) | <code>project.structures[0].expanded_atom_sites.cartn_y</code> |
+    | [Cartesian z-coordinate](../physics/parameters.md#expanded-atom-site-cartn-z) | <code>project.structures[0].expanded_atom_sites.cartn_z</code> |
+    | [Occupancy](../physics/parameters.md#expanded-atom-site-occupancy) | <code>project.structures[0].expanded_atom_sites.occupancy</code> |
+    | [Isotropic displacement U](../physics/parameters.md#expanded-atom-site-u-iso) | <code>project.structures[0].expanded_atom_sites.u_iso</code> |
+    | [Coincident-atom cluster](../physics/parameters.md#expanded-atom-site-cluster-id) | <code>project.structures[0].expanded_atom_sites.cluster_id</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="geom-bond" aria-hidden="true">&#63396;</span> Bond](../physics/parameters.md#geom-bond)**
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Atom 1](../physics/parameters.md#geom-bond-expanded-atom-site-id-1) | — |
-    | [Atom 2](../physics/parameters.md#geom-bond-expanded-atom-site-id-2) | — |
-    | [Site 1](../physics/parameters.md#geom-bond-atom-site-label-1) | — |
-    | [Site 2](../physics/parameters.md#geom-bond-atom-site-label-2) | — |
-    | [Symmetry 1](../physics/parameters.md#geom-bond-site-symmetry-1) | — |
-    | [Symmetry 2](../physics/parameters.md#geom-bond-site-symmetry-2) | — |
-    | [Distance](../physics/parameters.md#geom-bond-distance) | — |
+    | [Atom 1](../physics/parameters.md#geom-bond-expanded-atom-site-id-1) | <code>project.structures[0].geom_bond.expanded_atom_site_id_1</code> |
+    | [Atom 2](../physics/parameters.md#geom-bond-expanded-atom-site-id-2) | <code>project.structures[0].geom_bond.expanded_atom_site_id_2</code> |
+    | [Site 1](../physics/parameters.md#geom-bond-atom-site-label-1) | <code>project.structures[0].geom_bond.atom_site_label_1</code> |
+    | [Site 2](../physics/parameters.md#geom-bond-atom-site-label-2) | <code>project.structures[0].geom_bond.atom_site_label_2</code> |
+    | [Symmetry 1](../physics/parameters.md#geom-bond-site-symmetry-1) | <code>project.structures[0].geom_bond.site_symmetry_1</code> |
+    | [Symmetry 2](../physics/parameters.md#geom-bond-site-symmetry-2) | <code>project.structures[0].geom_bond.site_symmetry_2</code> |
+    | [Distance](../physics/parameters.md#geom-bond-distance) | <code>project.structures[0].geom_bond.distance</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="atom-sites-cartn-transform" aria-hidden="true">&#62923;</span> Cartesian frame](../physics/parameters.md#atom-sites-cartn-transform)**
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Coordinate-transform element 11](../physics/parameters.md#atom-sites-cartn-transform-mat-11) | — |
-    | [Coordinate-transform element 12](../physics/parameters.md#atom-sites-cartn-transform-mat-12) | — |
-    | [Coordinate-transform element 13](../physics/parameters.md#atom-sites-cartn-transform-mat-13) | — |
-    | [Coordinate-transform element 21](../physics/parameters.md#atom-sites-cartn-transform-mat-21) | — |
-    | [Coordinate-transform element 22](../physics/parameters.md#atom-sites-cartn-transform-mat-22) | — |
-    | [Coordinate-transform element 23](../physics/parameters.md#atom-sites-cartn-transform-mat-23) | — |
-    | [Coordinate-transform element 31](../physics/parameters.md#atom-sites-cartn-transform-mat-31) | — |
-    | [Coordinate-transform element 32](../physics/parameters.md#atom-sites-cartn-transform-mat-32) | — |
-    | [Coordinate-transform element 33](../physics/parameters.md#atom-sites-cartn-transform-mat-33) | — |
-    | [Axes](../physics/parameters.md#atom-sites-cartn-transform-axes) | — |
+    | [Coordinate-transform element 11](../physics/parameters.md#atom-sites-cartn-transform-mat-11) | <code>project.structures[0].atom_sites_cartn_transform.mat_11</code> |
+    | [Coordinate-transform element 12](../physics/parameters.md#atom-sites-cartn-transform-mat-12) | <code>project.structures[0].atom_sites_cartn_transform.mat_12</code> |
+    | [Coordinate-transform element 13](../physics/parameters.md#atom-sites-cartn-transform-mat-13) | <code>project.structures[0].atom_sites_cartn_transform.mat_13</code> |
+    | [Coordinate-transform element 21](../physics/parameters.md#atom-sites-cartn-transform-mat-21) | <code>project.structures[0].atom_sites_cartn_transform.mat_21</code> |
+    | [Coordinate-transform element 22](../physics/parameters.md#atom-sites-cartn-transform-mat-22) | <code>project.structures[0].atom_sites_cartn_transform.mat_22</code> |
+    | [Coordinate-transform element 23](../physics/parameters.md#atom-sites-cartn-transform-mat-23) | <code>project.structures[0].atom_sites_cartn_transform.mat_23</code> |
+    | [Coordinate-transform element 31](../physics/parameters.md#atom-sites-cartn-transform-mat-31) | <code>project.structures[0].atom_sites_cartn_transform.mat_31</code> |
+    | [Coordinate-transform element 32](../physics/parameters.md#atom-sites-cartn-transform-mat-32) | <code>project.structures[0].atom_sites_cartn_transform.mat_32</code> |
+    | [Coordinate-transform element 33](../physics/parameters.md#atom-sites-cartn-transform-mat-33) | <code>project.structures[0].atom_sites_cartn_transform.mat_33</code> |
+    | [Axes](../physics/parameters.md#atom-sites-cartn-transform-axes) | <code>project.structures[0].atom_sites_cartn_transform.axes</code> |
 
 === "CIF"
 
@@ -1216,12 +1216,12 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Min](../physics/parameters.md#data-range-two-theta-min) | — |
-    | [Max](../physics/parameters.md#data-range-two-theta-max) | — |
+    | [Min](../physics/parameters.md#data-range-two-theta-min) | <code>project.experiments[0].data_range.two_theta_min</code> |
+    | [Max](../physics/parameters.md#data-range-two-theta-max) | <code>project.experiments[0].data_range.two_theta_max</code> |
     | [Step](../physics/parameters.md#data-range-two-theta-step) | — |
     | [Scattering angle](../physics/parameters.md#data-range-two-theta) | — |
-    | [Min](../physics/parameters.md#data-range-time-of-flight-min) | — |
-    | [Max](../physics/parameters.md#data-range-time-of-flight-max) | — |
+    | [Min](../physics/parameters.md#data-range-time-of-flight-min) | <code>project.experiments[0].data_range.time_of_flight_min</code> |
+    | [Max](../physics/parameters.md#data-range-time-of-flight-max) | <code>project.experiments[0].data_range.time_of_flight_max</code> |
     | [Step](../physics/parameters.md#data-range-time-of-flight-step) | — |
     | [Time of flight](../physics/parameters.md#data-range-time-of-flight) | — |
 
@@ -1257,15 +1257,15 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Estimation mode](../physics/parameters.md#background-estimate-mode) | — |
-    | [Method](../physics/parameters.md#background-estimate-method) | — |
-    | [Peak width](../physics/parameters.md#background-estimate-width) | — |
-    | [Smoothness](../physics/parameters.md#background-estimate-smoothness) | — |
-    | [Number of background anchors](../physics/parameters.md#background-estimate-n-points) | — |
-    | [Background thinning tolerance](../physics/parameters.md#background-estimate-tolerance) | — |
-    | [Anchors within peaks](../physics/parameters.md#background-estimate-in-peaks) | — |
-    | [Calculated-peak treatment](../physics/parameters.md#background-estimate-use-model) | — |
-    | [Max terms](../physics/parameters.md#background-estimate-max-terms) | — |
+    | [Estimation mode](../physics/parameters.md#background-estimate-mode) | <code>project.experiments[0].background_estimate.mode</code> |
+    | [Method](../physics/parameters.md#background-estimate-method) | <code>project.experiments[0].background_estimate.method</code> |
+    | [Peak width](../physics/parameters.md#background-estimate-width) | <code>project.experiments[0].background_estimate.width</code> |
+    | [Smoothness](../physics/parameters.md#background-estimate-smoothness) | <code>project.experiments[0].background_estimate.smoothness</code> |
+    | [Number of background anchors](../physics/parameters.md#background-estimate-n-points) | <code>project.experiments[0].background_estimate.n_points</code> |
+    | [Background thinning tolerance](../physics/parameters.md#background-estimate-tolerance) | <code>project.experiments[0].background_estimate.tolerance</code> |
+    | [Anchors within peaks](../physics/parameters.md#background-estimate-in-peaks) | <code>project.experiments[0].background_estimate.in_peaks</code> |
+    | [Calculated-peak treatment](../physics/parameters.md#background-estimate-use-model) | <code>project.experiments[0].background_estimate.use_model</code> |
+    | [Max terms](../physics/parameters.md#background-estimate-max-terms) | <code>project.experiments[0].background_estimate.max_terms</code> |
     | [Inputs digest](../physics/parameters.md#background-estimate-inputs-digest) | — |
     | [Points digest](../physics/parameters.md#background-estimate-points-digest) | — |
 
@@ -1317,7 +1317,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Gaussian broadening W](../physics/parameters.md#instrument-profile-broad-gauss-w) | <code>project.experiments[0].instrument_profile.broad_gauss_w</code> |
     | [Lorentzian broadening X](../physics/parameters.md#instrument-profile-broad-lorentz-x) | <code>project.experiments[0].instrument_profile.broad_lorentz_x</code> |
     | [Lorentzian broadening Y](../physics/parameters.md#instrument-profile-broad-lorentz-y) | <code>project.experiments[0].instrument_profile.broad_lorentz_y</code> |
-    | [Lorentzian broadening Z](../physics/parameters.md#instrument-profile-broad-lorentz-z) | — |
+    | [Lorentzian broadening Z](../physics/parameters.md#instrument-profile-broad-lorentz-z) | <code>project.experiments[0].instrument_profile.broad_lorentz_z</code> |
     | [FCJ asymmetry S/L](../physics/parameters.md#instrument-profile-asym-fcj-sl) | <code>project.experiments[0].instrument_profile.asym_fcj_sl</code> |
     | [FCJ asymmetry D/L](../physics/parameters.md#instrument-profile-asym-fcj-dl) | <code>project.experiments[0].instrument_profile.asym_fcj_dl</code> |
     | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#instrument-profile-asym-bb-a0) | <code>project.experiments[0].instrument_profile.asym_bb_a0</code> |
@@ -1333,20 +1333,20 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Ξ size](../physics/parameters.md#microstructure-size-mixing) | — |
-    | [Ξ strain](../physics/parameters.md#microstructure-strain-mixing) | — |
-    | [Size G](../physics/parameters.md#microstructure-size-gauss) | — |
-    | [Strain G](../physics/parameters.md#microstructure-strain-gauss) | — |
-    | [Size L](../physics/parameters.md#microstructure-size-lorentz) | — |
-    | [Strain L](../physics/parameters.md#microstructure-strain-lorentz) | — |
-    | [Structure](../physics/parameters.md#microstructure-structure-id) | — |
-    | [Size model](../physics/parameters.md#microstructure-size-model) | — |
-    | [Ellipsoid form](../physics/parameters.md#microstructure-size-ellipsoid-form) | — |
-    | [Axial form](../physics/parameters.md#microstructure-size-axial-form) | — |
-    | [Strain model](../physics/parameters.md#microstructure-strain-model) | — |
-    | [H](../physics/parameters.md#microstructure-size-index-h) | — |
-    | [K](../physics/parameters.md#microstructure-size-index-k) | — |
-    | [L](../physics/parameters.md#microstructure-size-index-l) | — |
+    | [Ξ size](../physics/parameters.md#microstructure-size-mixing) | <code>project.experiments[0].microstructure[0].size_mixing</code> |
+    | [Ξ strain](../physics/parameters.md#microstructure-strain-mixing) | <code>project.experiments[0].microstructure[0].strain_mixing</code> |
+    | [Size G](../physics/parameters.md#microstructure-size-gauss) | <code>project.experiments[0].microstructure[0].size_gauss</code> |
+    | [Strain G](../physics/parameters.md#microstructure-strain-gauss) | <code>project.experiments[0].microstructure[0].strain_gauss</code> |
+    | [Size L](../physics/parameters.md#microstructure-size-lorentz) | <code>project.experiments[0].microstructure[0].size_lorentz</code> |
+    | [Strain L](../physics/parameters.md#microstructure-strain-lorentz) | <code>project.experiments[0].microstructure[0].strain_lorentz</code> |
+    | [Structure](../physics/parameters.md#microstructure-structure-id) | <code>project.experiments[0].microstructure[0].structure_id</code> |
+    | [Size model](../physics/parameters.md#microstructure-size-model) | <code>project.experiments[0].microstructure[0].size_model</code> |
+    | [Ellipsoid form](../physics/parameters.md#microstructure-size-ellipsoid-form) | <code>project.experiments[0].microstructure[0].size_ellipsoid_form</code> |
+    | [Axial form](../physics/parameters.md#microstructure-size-axial-form) | <code>project.experiments[0].microstructure[0].size_axial_form</code> |
+    | [Strain model](../physics/parameters.md#microstructure-strain-model) | <code>project.experiments[0].microstructure[0].strain_model</code> |
+    | [H](../physics/parameters.md#microstructure-size-index-h) | <code>project.experiments[0].microstructure[0].size_index_h</code> |
+    | [K](../physics/parameters.md#microstructure-size-index-k) | <code>project.experiments[0].microstructure[0].size_index_k</code> |
+    | [L](../physics/parameters.md#microstructure-size-index-l) | <code>project.experiments[0].microstructure[0].size_index_l</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="microstructure-size-coefficient" aria-hidden="true">&#63007;</span> Size coefficient](../physics/parameters.md#microstructure-size-coefficient)**
 
@@ -1360,9 +1360,9 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Value](../physics/parameters.md#microstructure-strain-coefficient-value) | — |
-    | [Structure](../physics/parameters.md#microstructure-strain-coefficient-structure-id) | — |
-    | [Basis label](../physics/parameters.md#microstructure-strain-coefficient-basis-label) | — |
+    | [Value](../physics/parameters.md#microstructure-strain-coefficient-value) | <code>project.experiments[0].microstructure_strain_coefficients[0].value</code> |
+    | [Structure](../physics/parameters.md#microstructure-strain-coefficient-structure-id) | <code>project.experiments[0].microstructure_strain_coefficients[0].structure_id</code> |
+    | [Basis label](../physics/parameters.md#microstructure-strain-coefficient-basis-label) | <code>project.experiments[0].microstructure_strain_coefficients[0].basis_label</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="microstructure-shape" aria-hidden="true">&#63007;</span> Crystallite shape](../physics/parameters.md#microstructure-shape)**
 
@@ -1399,18 +1399,18 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Domain radius](../physics/parameters.md#extinction-domain-radius) | — |
-    | [Mosaic spread](../physics/parameters.md#extinction-mosaic-spread) | — |
-    | [Crystal radius](../physics/parameters.md#extinction-crystal-radius) | — |
-    | [Extinction coefficient](../physics/parameters.md#extinction-coefficient) | — |
-    | [X11](../physics/parameters.md#extinction-coefficient-11) | — |
-    | [X22](../physics/parameters.md#extinction-coefficient-22) | — |
-    | [X33](../physics/parameters.md#extinction-coefficient-33) | — |
-    | [X12](../physics/parameters.md#extinction-coefficient-12) | — |
-    | [X13](../physics/parameters.md#extinction-coefficient-13) | — |
-    | [X23](../physics/parameters.md#extinction-coefficient-23) | — |
-    | [Type](../physics/parameters.md#extinction-type) | — |
-    | [Mosaic distribution](../physics/parameters.md#extinction-mosaic-distribution) | — |
+    | [Domain radius](../physics/parameters.md#extinction-domain-radius) | <code>project.experiments[0].extinction.domain_radius</code> |
+    | [Mosaic spread](../physics/parameters.md#extinction-mosaic-spread) | <code>project.experiments[0].extinction.mosaic_spread</code> |
+    | [Crystal radius](../physics/parameters.md#extinction-crystal-radius) | <code>project.experiments[0].extinction.crystal_radius</code> |
+    | [Extinction coefficient](../physics/parameters.md#extinction-coefficient) | <code>project.experiments[0].extinction.coefficient</code> |
+    | [X11](../physics/parameters.md#extinction-coefficient-11) | <code>project.experiments[0].extinction.coefficient_11</code> |
+    | [X22](../physics/parameters.md#extinction-coefficient-22) | <code>project.experiments[0].extinction.coefficient_22</code> |
+    | [X33](../physics/parameters.md#extinction-coefficient-33) | <code>project.experiments[0].extinction.coefficient_33</code> |
+    | [X12](../physics/parameters.md#extinction-coefficient-12) | <code>project.experiments[0].extinction.coefficient_12</code> |
+    | [X13](../physics/parameters.md#extinction-coefficient-13) | <code>project.experiments[0].extinction.coefficient_13</code> |
+    | [X23](../physics/parameters.md#extinction-coefficient-23) | <code>project.experiments[0].extinction.coefficient_23</code> |
+    | [Type](../physics/parameters.md#extinction-type) | <code>project.experiments[0].extinction.type</code> |
+    | [Mosaic distribution](../physics/parameters.md#extinction-mosaic-distribution) | <code>project.experiments[0].extinction.mosaic_distribution</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="linked-structure" aria-hidden="true">&#62973;</span> Linked structure](../physics/parameters.md#linked-structure)**
 
@@ -1419,7 +1419,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Scale](../physics/parameters.md#linked-structure-scale) | <code>project.experiments[0].linked_structures[0].scale</code> |
     | [Structure](../physics/parameters.md#linked-structure-structure-id) | <code>project.experiments[0].linked_structures[0].structure_id</code> |
     | [Enabled](../physics/parameters.md#linked-structure-enabled) | <code>project.experiments[0].linked_structures[0].enabled</code> |
-    | [Phase mass fraction](../physics/parameters.md#linked-structure-weight-fraction) | — |
+    | [Phase mass fraction](../physics/parameters.md#linked-structure-weight-fraction) | <code>project.experiments[0].linked_structures[0].weight_fraction</code> |
     | [Mode](../physics/parameters.md#linked-structure-magnetic-d-min-mode) | <code>project.experiments[0].linked_structures[0].magnetic_d_min_mode</code> |
     | [Min d](../physics/parameters.md#linked-structure-magnetic-d-min) | <code>project.experiments[0].linked_structures[0].magnetic_d_min</code> |
 
@@ -1435,12 +1435,12 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [March-Dollase coefficient](../physics/parameters.md#preferred-orientation-march-r) | — |
-    | [Randomly oriented fraction](../physics/parameters.md#preferred-orientation-march-random-fract) | — |
-    | [Structure](../physics/parameters.md#preferred-orientation-structure-id) | — |
-    | [Miller index h](../physics/parameters.md#preferred-orientation-index-h) | — |
-    | [Miller index k](../physics/parameters.md#preferred-orientation-index-k) | — |
-    | [Miller index l](../physics/parameters.md#preferred-orientation-index-l) | — |
+    | [March-Dollase coefficient](../physics/parameters.md#preferred-orientation-march-r) | <code>project.experiments[0].preferred_orientation[0].march_r</code> |
+    | [Randomly oriented fraction](../physics/parameters.md#preferred-orientation-march-random-fract) | <code>project.experiments[0].preferred_orientation[0].march_random_fract</code> |
+    | [Structure](../physics/parameters.md#preferred-orientation-structure-id) | <code>project.experiments[0].preferred_orientation[0].structure_id</code> |
+    | [Miller index h](../physics/parameters.md#preferred-orientation-index-h) | <code>project.experiments[0].preferred_orientation[0].index_h</code> |
+    | [Miller index k](../physics/parameters.md#preferred-orientation-index-k) | <code>project.experiments[0].preferred_orientation[0].index_k</code> |
+    | [Miller index l](../physics/parameters.md#preferred-orientation-index-l) | <code>project.experiments[0].preferred_orientation[0].index_l</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="reflns" aria-hidden="true">&#61616;</span> Observed reflections](../physics/parameters.md#reflns)**
 
@@ -1454,9 +1454,9 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [X-ray form factors](../physics/parameters.md#scattering-source-xray-form-factor) | — |
-    | [X-ray dispersion](../physics/parameters.md#scattering-source-xray-dispersion) | — |
-    | [Neutron scattering lengths](../physics/parameters.md#scattering-source-neutron-scattering-length) | — |
+    | [X-ray form factors](../physics/parameters.md#scattering-source-xray-form-factor) | <code>project.experiments[0].xray_form_factor</code> |
+    | [X-ray dispersion](../physics/parameters.md#scattering-source-xray-dispersion) | <code>project.experiments[0].xray_dispersion</code> |
+    | [Neutron scattering lengths](../physics/parameters.md#scattering-source-neutron-scattering-length) | <code>project.experiments[0].neutron_scattering_length</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="data-source" aria-hidden="true">&#62831;</span> Data source](../physics/parameters.md#data-source)**
 
@@ -1468,14 +1468,14 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Scattering angle](../physics/parameters.md#data-two-theta) | — |
-    | [Time of flight](../physics/parameters.md#data-time-of-flight) | — |
-    | [Measured intensity](../physics/parameters.md#data-intensity-meas) | — |
-    | [Measured intensity uncertainty](../physics/parameters.md#data-intensity-meas-su) | — |
-    | [Interplanar spacing](../physics/parameters.md#data-d-spacing) | — |
-    | [Calculated intensity](../physics/parameters.md#data-intensity-calc) | — |
-    | [Background intensity](../physics/parameters.md#data-intensity-bkg) | — |
-    | [Calculation status](../physics/parameters.md#data-calc-status) | — |
+    | [Scattering angle](../physics/parameters.md#data-two-theta) | <code>project.experiments[0].data.two_theta</code> |
+    | [Time of flight](../physics/parameters.md#data-time-of-flight) | <code>project.experiments[0].data.time_of_flight</code> |
+    | [Measured intensity](../physics/parameters.md#data-intensity-meas) | <code>project.experiments[0].data.intensity_meas</code> |
+    | [Measured intensity uncertainty](../physics/parameters.md#data-intensity-meas-su) | <code>project.experiments[0].data.intensity_meas_su</code> |
+    | [Interplanar spacing](../physics/parameters.md#data-d-spacing) | <code>project.experiments[0].data.d_spacing</code> |
+    | [Calculated intensity](../physics/parameters.md#data-intensity-calc) | <code>project.experiments[0].data.intensity_calc</code> |
+    | [Background intensity](../physics/parameters.md#data-intensity-bkg) | <code>project.experiments[0].data.intensity_bkg</code> |
+    | [Calculation status](../physics/parameters.md#data-calc-status) | <code>project.experiments[0].data.calc_status</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="data-calc" aria-hidden="true">&#61950;</span> Calculated point](../physics/parameters.md#data-calc)**
 
@@ -1499,21 +1499,21 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Structure](../physics/parameters.md#refln-structure-id) | — |
-    | [Interplanar spacing](../physics/parameters.md#refln-d-spacing) | — |
-    | [Sin θ/λ](../physics/parameters.md#refln-sin-theta-over-lambda) | — |
-    | [Miller index h](../physics/parameters.md#refln-index-h) | — |
-    | [Miller index k](../physics/parameters.md#refln-index-k) | — |
-    | [Miller index l](../physics/parameters.md#refln-index-l) | — |
-    | [F calc](../physics/parameters.md#refln-f-calc) | — |
+    | [Structure](../physics/parameters.md#refln-structure-id) | <code>project.experiments[0].refln.structure_id</code> |
+    | [Interplanar spacing](../physics/parameters.md#refln-d-spacing) | <code>project.experiments[0].refln.d_spacing</code> |
+    | [Sin θ/λ](../physics/parameters.md#refln-sin-theta-over-lambda) | <code>project.experiments[0].refln.sin_theta_over_lambda</code> |
+    | [Miller index h](../physics/parameters.md#refln-index-h) | <code>project.experiments[0].refln.index_h</code> |
+    | [Miller index k](../physics/parameters.md#refln-index-k) | <code>project.experiments[0].refln.index_k</code> |
+    | [Miller index l](../physics/parameters.md#refln-index-l) | <code>project.experiments[0].refln.index_l</code> |
+    | [F calc](../physics/parameters.md#refln-f-calc) | <code>project.experiments[0].refln.f_calc</code> |
     | [F meas](../physics/parameters.md#refln-f-meas) | — |
-    | [F² calc](../physics/parameters.md#refln-f-squared-calc) | — |
-    | [Measured intensity](../physics/parameters.md#refln-intensity-meas) | — |
-    | [Measured intensity uncertainty](../physics/parameters.md#refln-intensity-meas-su) | — |
-    | [Calculated intensity](../physics/parameters.md#refln-intensity-calc) | — |
+    | [F² calc](../physics/parameters.md#refln-f-squared-calc) | <code>project.experiments[0].refln.f_squared_calc</code> |
+    | [Measured intensity](../physics/parameters.md#refln-intensity-meas) | <code>project.experiments[0].refln.intensity_meas</code> |
+    | [Measured intensity uncertainty](../physics/parameters.md#refln-intensity-meas-su) | <code>project.experiments[0].refln.intensity_meas_su</code> |
+    | [Calculated intensity](../physics/parameters.md#refln-intensity-calc) | <code>project.experiments[0].refln.intensity_calc</code> |
     | [Λ](../physics/parameters.md#refln-wavelength) | — |
-    | [Scattering angle](../physics/parameters.md#refln-two-theta) | — |
-    | [Time of flight](../physics/parameters.md#refln-time-of-flight) | — |
+    | [Scattering angle](../physics/parameters.md#refln-two-theta) | <code>project.experiments[0].refln.two_theta</code> |
+    | [Time of flight](../physics/parameters.md#refln-time-of-flight) | <code>project.experiments[0].refln.time_of_flight</code> |
 
 === "CIF"
 
@@ -2252,11 +2252,11 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [HTML](../physics/parameters.md#report-html) | — |
-    | [PDF](../physics/parameters.md#report-pdf) | — |
-    | [CIF](../physics/parameters.md#report-cif) | — |
-    | [Embed chart libraries](../physics/parameters.md#report-html-offline) | — |
-    | [Excluded](../physics/parameters.md#report-excluded) | — |
+    | [HTML](../physics/parameters.md#report-html) | <code>project.report.html</code> |
+    | [PDF](../physics/parameters.md#report-pdf) | <code>project.report.pdf</code> |
+    | [CIF](../physics/parameters.md#report-cif) | <code>project.report.cif</code> |
+    | [Embed chart libraries](../physics/parameters.md#report-html-offline) | <code>project.report.html_offline</code> |
+    | [Excluded](../physics/parameters.md#report-excluded) | <code>project.report.excluded</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="correlation-chart" aria-hidden="true">&#61450;</span> Correlation chart](../physics/parameters.md#correlation-chart)**
 
@@ -2301,16 +2301,16 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Alias](../physics/parameters.md#alias-id) | — |
-    | [Parameter](../physics/parameters.md#alias-parameter-unique-name) | — |
+    | [Alias](../physics/parameters.md#alias-id) | <code>project.analysis.aliases[0].id</code> |
+    | [Parameter](../physics/parameters.md#alias-parameter-unique-name) | <code>project.analysis.aliases[0].parameter_unique_name</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="constraint" aria-hidden="true">&#62764;</span> Constraint](../physics/parameters.md#constraint)**
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Id](../physics/parameters.md#constraint-id) | — |
-    | [Expression](../physics/parameters.md#constraint-expression) | — |
-    | [Enabled](../physics/parameters.md#constraint-enabled) | — |
+    | [Id](../physics/parameters.md#constraint-id) | <code>project.analysis.constraints[0].id</code> |
+    | [Expression](../physics/parameters.md#constraint-expression) | <code>project.analysis.constraints[0].expression</code> |
+    | [Enabled](../physics/parameters.md#constraint-enabled) | <code>project.analysis.constraints[0].enabled</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="joint-fit" aria-hidden="true">&#61633;</span> Joint-fit weights](../physics/parameters.md#joint-fit)**
 
@@ -2322,9 +2322,9 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Data directory](../physics/parameters.md#sequential-fit-data-dir) | — |
-    | [Files](../physics/parameters.md#sequential-fit-file-pattern) | — |
-    | [Reverse](../physics/parameters.md#sequential-fit-reverse) | — |
+    | [Data directory](../physics/parameters.md#sequential-fit-data-dir) | <code>project.analysis.sequential_fit.data_dir</code> |
+    | [Files](../physics/parameters.md#sequential-fit-file-pattern) | <code>project.analysis.sequential_fit.file_pattern</code> |
+    | [Reverse](../physics/parameters.md#sequential-fit-reverse) | <code>project.analysis.sequential_fit.reverse</code> |
     | [Template](../physics/parameters.md#sequential-fit-template-file) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="sequential-fit-extract" aria-hidden="true">&#61616;</span> Scan extraction rule](../physics/parameters.md#sequential-fit-extract)**

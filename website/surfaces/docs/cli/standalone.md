@@ -20,8 +20,10 @@ Extract the ZIP and run `./edi` from that folder, or `.\edi.exe` in Windows
 PowerShell. Add the folder to your PATH to use `edi` from other directories.
 
 The standalone executable fits projects with `edi fit` and prints a
-final report. Use the [Python package route](python.md) for live progress or
-for calculation, export, undo, collections, and reports.
+final report. It also [downloads data and tutorials](data.md), exports projects
+to other programs, loads and saves instrument files and sets bond rules. Use
+the [Python package route](python.md) for live progress, calculation, reports,
+undo, magnetic symmetry and project archives.
 
 ## Run a project
 

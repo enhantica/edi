@@ -130,7 +130,8 @@ def injections(root):
     if not compiler:
         raise RuntimeError('A native C compiler is required for loader observations')
     caller = root / 'platform-call'
-    command([compiler, '-O0', HERE / 'platform_call.c', '-o', caller])
+    loader = [] if sys.platform == 'darwin' else ['-ldl']
+    command([compiler, '-O0', HERE / 'platform_call.c', '-o', caller, *loader])
     libraries = {}
     for name, source in {
         'temporary': ROOT / 'tests/fixtures/report_storage/temporary_failure.c',
@@ -147,7 +148,7 @@ def injections(root):
             HERE / 'platform_loaded.c',
             '-o',
             library,
-            *([] if sys.platform == 'darwin' else ['-ldl']),
+            *loader,
         ])
         libraries[name] = library
     cases = [

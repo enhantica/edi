@@ -71,7 +71,7 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
                 'adopt_saved_project',
             ),
         ),
-        ('adapter.cpp.o', ('save_report_settings', 'read_scan_dataset')),
+        ('adapter.cpp.o', ('save_report_settings', 'read_scan_dataset', 'read_data_file')),
     ):
         io_member = output / member_name
         with io_member.open('wb') as stream:
@@ -236,17 +236,23 @@ def filesystem_calls(trace, method):
     )
 
 
-def observe_publication_files(prefix, command, output, observer, native):
-    """Redirect the actual filesystem imports in private copies of every static input."""
-    names = {}
-    for receiver, method in [
+def publication_delegate_names(prefix, observer):
+    """Bind each compiler-selected filesystem import to its matching observer."""
+    darwin = sys.platform == 'darwin'
+    delegates = [
         ('publication_copy', 'copy'),
         ('publication_copy_file', 'copy_file'),
-        ('publication_copy_file_throwing', 'copy_file'),
         ('publication_rename', 'rename'),
         ('publication_hard_link', 'create_hard_link'),
-    ]:
-        alias = ('_' if sys.platform == 'darwin' else '') + receiver
+    ]
+    if not darwin:
+        delegates += [
+            ('publication_copy_file_throwing', 'copy_file'),
+            ('publication_rename_throwing', 'rename'),
+        ]
+    names = {}
+    for receiver, method in delegates:
+        alias = ('_' if darwin else '') + receiver
         trace = run([
             str(prefix / 'bin/llvm-objdump'),
             '-dr',
@@ -254,23 +260,28 @@ def observe_publication_files(prefix, command, output, observer, native):
             str(observer),
         ])
         typed = filesystem_calls(trace, method)
-        tagged = {symbol for symbol in typed if re.search(r'B\d+[a-z0-9]+E', symbol)}
-        if len(typed) == 1 and tagged:
-            # libc++ (macOS) inlines the call into a hidden wrapper; follow it to the exported one.
-            inner = run([
-                str(prefix / 'bin/llvm-objdump'),
-                '-dr',
-                '--disassemble-symbols=' + next(iter(tagged)),
-                str(observer),
-            ])
-            typed = {s for s in filesystem_calls(inner, method) if f'__{method}E' in s}
         if len(typed) != 1:
             seen = sorted(set(re.findall(r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*', trace)))
             raise RuntimeError(
                 'Every filesystem observer has exactly its compiler-typed delegate: '
                 f'{alias} calls {seen}'
             )
-        names[next(iter(typed))] = alias
+        symbol = next(iter(typed))
+        if darwin and (
+            f'__{method}E' not in symbol or not re.search(r'P[A-Za-z0-9_]*10error_codeE$', symbol)
+        ):
+            raise RuntimeError(
+                f'The libc++ publication delegate must take an error pointer: {symbol}'
+            )
+        if symbol in names:
+            raise RuntimeError(f'Two filesystem observers claim the same typed import: {symbol}')
+        names[symbol] = alias
+    return names
+
+
+def observe_publication_files(prefix, command, output, observer, native):
+    """Redirect the actual filesystem imports in private copies of every static input."""
+    names = publication_delegate_names(prefix, observer)
     actual = set()
     originals = {}
     result = list(command)
@@ -422,7 +433,8 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             {
                 'pickOpen': 'boundary_open',
                 'load': 'boundary_load',
-                'pickSave': 'boundary_pick',
+                'pickFolder': 'boundary_pick_folder',
+                'pickFile': 'boundary_pick_file',
                 'write': 'boundary_write',
                 'publishUntitled': 'boundary_untitled_publish',
                 'dropRecovery': 'boundary_drop',
@@ -433,6 +445,7 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             'edi_app::WebFiles',
             {
                 'available': 'boundary_available',
+                'openFiles': 'boundary_open_files',
                 'download': 'boundary_download',
             },
         ),
@@ -458,13 +471,13 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             ]
             if len(actual) != 1 or len(targets) != 1:
                 raise RuntimeError(
-                    'Every browser boundary requires one compiled method and observer'
+                    f'{scope}::{method} requires one compiled method and {observer} observer'
                 )
             signature = (
                 run([str(prefix / 'bin/llvm-cxxfilt'), actual[0]]).strip().partition('(')[2]
             )
             wrapper = run([str(prefix / 'bin/llvm-cxxfilt'), targets[0]]).strip().partition('(')[2]
-            if scope == 'edi_app::WebStorage':
+            if scope == 'edi_app::WebStorage' or observer == 'boundary_open_files':
                 receiver = scope + '*, '
                 if not wrapper.startswith(receiver):
                     raise RuntimeError('A browser method observer requires its typed receiver')
@@ -652,17 +665,37 @@ def build(root, native, output, *, frozen_inputs=None):  # noqa: PLR0912, PLR091
     native_names = observe_native_publication(prefix, member)
     defined = run([str(prefix / 'bin/llvm-nm'), '--defined-only', str(member)])
     archive_names = {}
+    linker_prefix = '_' if sys.platform == 'darwin' else ''
+    for scope, spelling, replacement, payload, suffix in [
+        ('edi', 'write_project_archive', 'transaction_real_archive', '7ProjectE', '_with_project'),
+        (
+            'edi::detail',
+            'write_project_archive_fresh',
+            'transaction_real_fresh_archive',
+            '7ProjectE',
+            '_with_project',
+        ),
+        (
+            'edi',
+            'project_archive_bytes',
+            'transaction_real_archive_bytes',
+            'mapI',
+            '_with_replacements',
+        ),
+    ]:
+        matches = observed_function_symbols(defined, probe_defined, scope, spelling)
+        if len(matches) != 2 or sum(payload in name for name in matches) != 1:
+            raise RuntimeError(f'Archive observation requires both overloads of {spelling}')
+        for name in matches:
+            archive_names[name] = linker_prefix + replacement + (suffix if payload in name else '')
     for scope, spelling, replacement in [
-        ('edi', 'write_project_archive', 'transaction_real_archive'),
         ('edi', 'fresh_archive_directory', 'transaction_real_directory'),
         ('edi::detail', 'publish_fresh_project_path', 'transaction_real_publish_fresh'),
-        ('edi::detail', 'write_project_archive_fresh', 'transaction_real_fresh_archive'),
-        ('edi', 'project_archive_bytes', 'transaction_real_archive_bytes'),
     ]:
         matches = observed_function_symbols(defined, probe_defined, scope, spelling)
         if len(matches) != 1:
             raise RuntimeError('Each archive observation delegates exactly one real definition')
-        archive_names[matches[0]] = ('_' if sys.platform == 'darwin' else '') + replacement
+        archive_names[matches[0]] = linker_prefix + replacement
     subprocess.run(
         [
             str(prefix / 'bin/llvm-objcopy'),

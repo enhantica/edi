@@ -20,6 +20,7 @@
 #include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "project_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
@@ -307,6 +308,7 @@ private slots:
 int main(int argc, char** argv) {
     edi_app::finish_each_garbage_collection();
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     LinkedStructureCalculationTests tests;
     return QTest::qExec(&tests, argc, argv);
 }

@@ -27,35 +27,35 @@ TestCase {
     }
     function test_original_reset_literal_types_and_boundaries() {
         const result = UsageAccountProof.resetLiterals(ApplicationInfo);
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
     function test_original_color_coercion_and_same_engine_throw_identity() {
         const result = UsageAccountProof.colorsAndThrows(ApplicationInfo);
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
     function test_original_translation_and_actual_binding_dependencies() {
         const result = UsageAccountProof.translationAndBindings(ApplicationInfo);
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
     function test_original_projection_catch_reentry_and_detached_owner_lifetime() {
         const result = UsageAccountProof.projectionAndOwnerLifetime(ApplicationInfo);
         projectionWitness = result;
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
 
     function test_original_null_member_receiver_descriptions() {
         const result = UsageAccountProof.nullMemberReceivers(ApplicationInfo);
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
     function test_original_actual_context_lookup_and_notifications() {
         const result = UsageAccountProof.actualContextLookups(ApplicationInfo);
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
 
     function test_original_dot_and_name_lookup_order() {
         const result = UsageAccountProof.callLookupOrder(ApplicationInfo);
         mathWitness = result;
-        verify(result.ok, JSON.stringify(result));
+        verify(result.ok, result.error);
     }
 
     function cleanupTestCase() {

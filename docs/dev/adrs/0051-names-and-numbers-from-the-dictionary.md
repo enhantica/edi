@@ -37,16 +37,15 @@ value as the file and the Text tab spell it (2026-10-24).
    its display name, units, description and LaTeX come from the dictionary. `category_title.cpp`,
    `parameter_symbol.cpp` and the label functions in `selectors.cpp` are gone. This amends ADR-0010.
 3. **Labels and tooltips.** A table header, a field title and a group title show the item's display name, and a
-   header, field, cell or group names the item, or the category, in its tooltip (`WP: _atom_site.wyckoff_letter`,
-   `Cell: _cell`). A selector's tooltip names the
+   header, field or cell names the item in its tooltip (`WP: _atom_site.wyckoff_letter`). A group title's tooltip says
+   what the group holds, in the first sentence of the category's description, without its `.edi` name (2026-11-08); it
+   opens at level All only ([ADR-0076](0076-tooltip-levels-and-the-app-bar.md) point 1). A selector's tooltip names the
    item and the stored token, and its values show their dictionary names. A displacement column takes the name of the
    site's type (`U₁₁`, `B iso`). The titles, icons and field names [ADR-0017](0017-app-gui-design.md) §3, §5, §8 and
    §21 chose are now dictionary values, not app code.
 4. **What a number shows.**
-   1. An input field, an editable cell, the slider and the Analysis table show the value exactly as a project save
-      writes it under the project's s.u. rule, the s.u. in its own column, so they read as the Text tab does, exactly
-      where the save writes a value exactly (crysta's save spelling), and a cell too narrow for the token draws it smaller
-      ([ADR-0017](0017-app-gui-design.md) §21). When editing a mode amplitude, the field starts with the stored
+   1. What a cell or field shows is set by [ADR-0017](0017-app-gui-design.md) §21, the s.u. in its own column; editing
+      always starts from the value the file holds. When editing a mode amplitude, the field starts with the stored
       coefficient at round-trip precision. A field left as it was writes nothing.
    2. A read-only table, a readout, the report and the CLI show a value the space group fixes as its exact fraction, a
       value with an s.u. as `value(su)` by the project's rule, and any other value in its item's display format. The
@@ -56,7 +55,7 @@ value as the file and the Text tab spell it (2026-10-24).
       [ADR-0037](0037-exact-fractions-and-constrained-values-on-screen.md), except that a constrained value without an
       s.u. takes its own item's format (amending its §2).
    3. A number with no dictionary item (a duration, a chart tick) keeps the app's own rule,
-      and a value too wide for its cell is drawn smaller (owner, 2026-12-10).
+      and a value too wide for its cell shows fewer digits, never a smaller font ([ADR-0017](0017-app-gui-design.md) §21).
    4. The report's Data table keeps one number of decimals for every row of an intensity column, chosen from the
       largest measured value, with no exponent (owner, 2026-10-13); its axis column, like the reflections table, takes
       its item's fixed format.
@@ -69,7 +68,7 @@ value as the file and the Text tab spell it (2026-10-24).
 ## Consequences
 
 A name or a rounding is changed once, in crysta's dictionary, and every surface follows: the app, the CLI, the report
-and Python. A field shows the same text as the file, so editing never starts from a rounded value. Some visible text
+and Python. Editing starts from the value the file holds, never from a rounded one. Some visible text
 changes with this: selector values read as names (`X-ray`, not `xray`), the measured range's step is labelled `step`,
 and the chart's measured axis reads `TOF` where it read `time-of-flight`.
 

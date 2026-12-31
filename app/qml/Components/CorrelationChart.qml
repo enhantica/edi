@@ -327,18 +327,26 @@ Item {
         readonly property real widestLabel: ApplicationInfo.correlationWidestLabel()
         readonly property real rowLabelWidth: Math.min(widestLabel, width * 0.4) + chart.em * 0.5
         readonly property real colourBarWidth: chart.namesShown ? chart.em * 4.5 : 0
-        readonly property real flatLabelHeight: chart.em * 2
+        // The numbers' gap and line.
+        readonly property real flatLabelHeight: chart.em * 0.5 + Math.ceil(metrics.height)
         readonly property real gridWidth: width - rowLabelWidth - colourBarWidth
-        readonly property real flatCell: chart.count > 0 ? Math.floor(Math.min(gridWidth, height - flatLabelHeight) / chart.count) : 0
+        readonly property real flatCell: chart.count > 0 ? Math.floor(Math.min(gridWidth, height - labelRoom(flatLabelHeight)) / chart.count) : 0
         // The column names stand level when each fits its cell, else at 45 degrees, as long as the widest needs.
         readonly property bool slanted: widestLabel > flatCell * 0.95
         readonly property real columnLabelHeight: slanted ? Math.min(widestLabel, width * 0.4) * Math.SQRT1_2 + chart.em * 1.5 : flatLabelHeight
-        readonly property real cell: chart.count > 0 ? Math.max(0, Math.floor(Math.min(gridWidth, height - columnLabelHeight) / chart.count)) : 0
+        readonly property real cell: chart.count > 0 ? Math.max(0, Math.floor(Math.min(gridWidth, height - labelRoom(columnLabelHeight)) / chart.count)) : 0
         readonly property real side: cell * chart.count
         // Every k-th name on each axis, k as small as keeps neighbours a line apart: a row's names stand a cell apart,
         // the slanted column names a cell times sin 45° apart (owner, 2026-10-11). The tool tip names every cell.
         readonly property int rowLabelStep: cell > 0 ? Math.max(1, Math.ceil(metrics.height / cell)) : 1
         readonly property int columnLabelStep: cell > 0 && slanted ? Math.max(1, Math.ceil(metrics.height / (cell * Math.SQRT1_2))) : 1
+
+        // The height the column labels take from the matrix. The space below the matrix equals the space above it (ADR-0017
+        // §20), so its numbers stand in the margin and only what passes it counts, on both sides. The names count with
+        // the matrix, and the two together have equal space.
+        function labelRoom(labels) {
+            return chart.namesShown ? labels : 2 * Math.max(0, labels - chart.sideMargin);
+        }
 
         x: chart.sideMargin
         y: Math.round(toolbar.y + toolbar.height + chart.sideMargin)
@@ -350,7 +358,12 @@ Item {
             id: grid
 
             objectName: "correlations.grid"
+            // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+            readonly property bool standsForView: true
+            // No fit to show, however large the window (TutorialPanel.lacksRoom).
+            readonly property bool drawsNothing: chart.count < 2
             x: Math.round(area.rowLabelWidth + (area.gridWidth - area.side) / 2)
+            y: Math.round((area.height - area.side - (chart.namesShown ? area.columnLabelHeight : 0)) / 2)
             width: area.side
             height: area.side
 
@@ -358,6 +371,8 @@ Item {
                 objectName: "correlations.cells"
                 model: chart.count * chart.count
                 delegate: Rectangle {
+                    // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
+                    readonly property bool partOfView: true
                     required property int index
                     readonly property int row: Math.floor(index / chart.count)
                     readonly property int column: index % chart.count
@@ -424,7 +439,7 @@ Item {
 
                     EaElements.ToolTip {
                         objectName: "correlations.toolTip"
-                        data: true
+                        reading: true
                         requested: pointer.containsMouse && !isNaN(pointer.value)
                         text: requested ? qsTr("%1\n%2\ncorrelation: %3").arg(chart.labels[pointer.column]).arg(chart.labels[pointer.row]).arg(Session.display("fit_parameter_correlation.correlation", pointer.value)) : ""
                     }

@@ -369,14 +369,22 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
 
     root.mkdir(parents=True, exist_ok=True)
     job = workflow['jobs']['system-time']
-    matrix = [
-        row
-        for name in ('system', 'system-macos')
-        if name in workflow['jobs']
-        for row in workflow['jobs'][name]['strategy']['matrix']['include']
-    ]
+    matrix = []
+    # Only the jobs the timing job waits for: the macOS parts have a run of their own.
+    awaited = dependencies(workflow['jobs'], 'system-time')
+    systems = [name for name in ('system', 'system-macos') if name in awaited]
+    assert systems, 'The timing job must wait for the system parts it compares'
+    for name in systems:
+        system = workflow['jobs'][name]
+        legs = system['strategy']['matrix']
+        if 'part' in legs:
+            platform = system['env']['APP_PLATFORM']
+            matrix.extend({'platform': platform, 'part': part} for part in legs['part'])
+        else:
+            matrix.extend(legs['include'])
     inventory = collections.Counter(row['platform'] for row in matrix)
-    history = nightly_history()
+    dev = 'inputs.scheduled' in str(job.get('if', ''))
+    history = nightly_history(dev=dev)
     history['shards'] = {sha: dict(inventory) for sha in history['shards']}
     if slow is None:
         history['list'] = [page('workflow_runs', [history['runs']['31']])]

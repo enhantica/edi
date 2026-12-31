@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A Qt-free metadata boundary vehicle. Production publish/refresh/setter bodies
 // are inserted unchanged by the hidden gate; only notification plumbing is inert.
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
+// The two Qt helpers that the publication uses, as far as it uses them.
+template <class T>
+struct QPointer {
+    T* object;
+    explicit QPointer(T* value) : object(value) {}
+    explicit operator bool() const { return object != nullptr; }
+    T* operator->() const { return object; }
+};
+struct ScopeGuard {
+    std::function<void()> leave;
+    ~ScopeGuard() { leave(); }
+};
+ScopeGuard qScopeGuard(std::function<void()> leave) { return {std::move(leave)}; }
 namespace edi {
 struct Parameter {
     double value;
@@ -34,12 +48,26 @@ struct ParameterItem {
     const edi::Parameter* parameter() const { return parameter_; }
     void setRefinable(bool);
     void refinableChanged() {}
+    bool isDescriptorValue() const { return false; }
     void publish() {}
 };
 struct ParameterRegistry {
     std::vector<ParameterItem*> items_;
     void refreshRefinable(edi::Project&);
+    // What else a publication brings up to date does not touch the set of parameters.
     void refreshElements(const edi::Project&) {}
+    void refreshFittability(const edi::Project&) {}
+    void refreshEstimated(const edi::Project&) {}
+    void refreshSpelling(const edi::Project&) {}
+    void refreshDefiniteness(const edi::Project&) {}
+    std::shared_ptr<int> beginFileText(const edi::Project&) {
+        ++file_text_publication_depth_;
+        return {};
+    }
+    void finishFileText(const std::shared_ptr<int>&, const edi::Project&) {}
+    int file_text_publication_depth_ = 0;
+    std::shared_ptr<int> file_text_publication_;
+    bool spelling_deferred_ = false;
     void publish(edi::Project&);
 };
 #define emit

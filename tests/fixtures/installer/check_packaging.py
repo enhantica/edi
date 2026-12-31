@@ -485,7 +485,15 @@ def test_packaging_uses_acquired_licenses_when_the_original_cache_is_absent(tmp_
 
 # Voice input links Qt Multimedia itself (ADR-0107); its QML part is still refused.
 @pytest.mark.parametrize(
-    'name', ['libQt6WebEngineCore.so.6', 'Qt6MultimediaQuick.dll', 'QtWebEngineCore']
+    'name',
+    [
+        'libQt6WebEngineCore.so.6',
+        'Qt6MultimediaQuick.dll',
+        'QtWebEngineCore',
+        'libQt6Widgets.so.6',
+        'Qt6Widgets.dll',
+        'QtWidgets',
+    ],
 )
 def test_bundle_audit_rejects_unrelated_native_qt_components(tmp_path, name):
     (tmp_path / name).write_bytes(b'\x7fELFunneeded module')
@@ -513,16 +521,16 @@ def test_bundle_audit_rejects_deployed_ffmpeg(tmp_path, name, magic):
         AUDIT.audit_bundle(tmp_path)
 
 
-def test_bundle_audit_counts_one_library_and_keeps_required_widgets(tmp_path):
-    library = tmp_path / 'libQt6Widgets.so.6'
-    library.write_bytes(b'\x7fELFmath text dependency')
+def test_bundle_audit_counts_one_library_and_lists_its_module(tmp_path):
+    library = tmp_path / 'libQt6Gui.so.6'
+    library.write_bytes(b'\x7fELFgui library')
     (tmp_path / 'alias').symlink_to(library.name)
     result = AUDIT.audit_bundle(tmp_path)
     assert result['regular_file_bytes'] == library.stat().st_size, (
-        'Bundle audit counts one library and keeps required widgets.'
+        'Bundle audit counts one library and lists its module.'
     )
     assert result['qt_modules'] == [library.name], (
-        'Bundle audit counts one library and keeps required widgets.'
+        'Bundle audit counts one library and lists its module.'
     )
 
 

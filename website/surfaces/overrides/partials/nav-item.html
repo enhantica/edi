@@ -12,7 +12,16 @@
 {% endmacro %}
 {% macro render_title(nav_item, ref) %}
   {% set ref = ref or nav_item %}
-  {{ ref.title or nav_item.title }}
+  {% set title = ref.title or nav_item.title %}
+  {% if config.extra.title_chips and title in config.extra.title_chips %}
+    <span class="ed-nav-chips" role="img" title="{{ title }}" aria-label="{{ title }}">
+      {%- for chip in config.extra.title_chips[title] -%}
+        <span class="ed-tag ed-tag--type" aria-hidden="true">{{ chip }}</span>
+      {%- endfor -%}
+    </span>
+  {% else %}
+    {{ title }}
+  {% endif %}
 {% endmacro %}
 {% macro render_content(nav_item, ref, level) %}
   {% set ref = ref or nav_item %}

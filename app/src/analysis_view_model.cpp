@@ -8,6 +8,8 @@
 #include <map>
 #include "run_log.hpp"
 
+#include <QPointer>
+#include <QSet>
 #include <QMetaObject>
 
 #include <algorithm>
@@ -17,6 +19,7 @@
 
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/row_entry.hpp"
 #include "edi/scan.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
@@ -24,6 +27,7 @@
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
 #include "project_editor.hpp"
+#include "project_view_model.hpp"
 
 namespace edi_app {
 
@@ -114,7 +118,7 @@ bool SequentialExtractListModel::setRequired(int row, bool required) {
     return rule != nullptr && editor_.apply_extract_rules(edi::Edit::assign(rule->required, required)).isEmpty();
 }
 
-void SequentialExtractListModel::append() {
+QString SequentialExtractListModel::append() {
     // A starting rule for the user to edit: the sample temperature, the value most scans follow, while no rule reads
     // it. Not required, so a file without a match is still read and fitted.
     edi::SequentialExtractRule rule = edi::temperature_rule(unusedName("rule_"));
@@ -123,13 +127,13 @@ void SequentialExtractListModel::append() {
     const bool read = std::any_of(rules.begin(), rules.end(),
                                   [&temperature](const auto& held) { return held->target.value() == temperature; });
     if (read) rule.target = rule.id.value();
-    editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, rule));
+    return editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, rule));
 }
 
-void SequentialExtractListModel::duplicate(int row) {
+QString SequentialExtractListModel::duplicate(int row) {
     const edi::SequentialExtractRule* source = ruleAt(row);
     if (source == nullptr) {
-        return;
+        return {};
     }
     // Two rules cannot write one results column: the copy's target is the source's with a number, kept to the two parts
     // a target may have, whatever the rule's id is.
@@ -150,14 +154,14 @@ void SequentialExtractListModel::duplicate(int row) {
     } catch (const std::invalid_argument&) {
         copy.target = unusedName("value_");
     }
-    editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, copy));
+    return editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, copy));
 }
 
-void SequentialExtractListModel::remove(int row) {
+QString SequentialExtractListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
-    editor_.apply_extract_rules(edi::Edit::erase_extract_rule(project_, static_cast<std::size_t>(row)));
+    return editor_.apply_extract_rules(edi::Edit::erase_extract_rule(project_, static_cast<std::size_t>(row)));
 }
 
 // ---- AliasListModel -----------------------------------------------------------------------------
@@ -182,10 +186,22 @@ void AliasListModel::sync() {
     for (const edi::NamedParameter& named : edi::named_parameters(project_)) {
         if (view.shown(named.parameter)) names.append(QString::fromStdString(named.unique_name));
     }
-    if (names != parameter_names_) {
-        parameter_names_ = names;
-        emit parameterNamesChanged();
+    QStringList listed = names;
+    QSet<QString> seen(names.begin(), names.end());
+    for (const Row& row : std::as_const(rows)) {
+        const QString name = row.values.at(1).toString();
+        if (!seen.contains(name)) {
+            seen.insert(name);
+            listed.append(name);
+        }
     }
+    // Both are set before either is told, so a reader of the two never sees one without the other.
+    const bool offered = names != parameter_names_;
+    const bool other = listed != listed_names_;
+    parameter_names_ = names;
+    listed_names_ = listed;
+    if (offered) emit parameterNamesChanged();
+    if (other) emit listedNamesChanged();
 }
 
 bool AliasListModel::setText(int row, const QString& role, const QString& value) {
@@ -203,7 +219,7 @@ bool AliasListModel::setText(int row, const QString& role, const QString& value)
     return false;
 }
 
-void AliasListModel::append() {
+QString AliasListModel::append() {
     edi::Project& project = project_;
     edi::ParameterAlias alias;
     alias.id = unused_name("alias_", [&project](const std::string& id) { return holds_id(project.aliases, id); });
@@ -220,36 +236,37 @@ void AliasListModel::append() {
             break;
         }
     }
-    editor_.apply_relation_control(edi::Edit::append(project.aliases, alias), {ProjectEditor::RelationAction::Kind::AliasAppend});
+    return editor_.apply_relation_control(edi::Edit::append(project.aliases, alias), {ProjectEditor::RelationAction::Kind::AliasAppend});
 }
 
-void AliasListModel::duplicate(int row) {
+QString AliasListModel::duplicate(int row) {
     const auto* source = static_cast<const edi::ParameterAlias*>(keyAt(row));
     if (source == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     edi::ParameterAlias copy = *source;
     copy.id = unused_name(source->id.value() + "_", [&project](const std::string& id) { return holds_id(project.aliases, id); });
-    editor_.apply_relation_edit(edi::Edit::append(project.aliases, copy));
+    return editor_.apply_relation_edit(edi::Edit::append(project.aliases, copy));
 }
 
-void AliasListModel::remove(int row) {
+QString AliasListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     // The row's own alias: a shown row maps to the model in one place, edi::ActiveView (reviews 31 and 33).
     const std::optional<std::size_t> found = edi::ActiveView(project).alias_index(static_cast<std::size_t>(row));
-    if (!found || project.aliases[*found].get() != keyAt(row)) return;
+    if (!found || project.aliases[*found].get() != keyAt(row)) return {};
     const std::size_t index = *found;
-    editor_.apply_relation_control(edi::Edit::erase(project.aliases, index), {ProjectEditor::RelationAction::Kind::AliasRemove,keyAt(row)});
+    return editor_.apply_relation_control(edi::Edit::erase(project.aliases, index), {ProjectEditor::RelationAction::Kind::AliasRemove,keyAt(row)});
 }
 
 // ---- ConstraintListModel ------------------------------------------------------------------------
 
 ConstraintListModel::ConstraintListModel(edi::Project& project, ProjectEditor& editor, QObject* parent)
-    : RowTableModel({"id", "expression", "enabled"}, parent), project_(project), editor_(editor) {
+    : EntryTableModel({"id", "expression", "enabled"}, parent), project_(project), editor_(editor) {
+    connect(this, &EntryTableModel::entriesChanged, this, [this] { editor_.rows_waiting_changed(); });
     sync();
 }
 
@@ -263,7 +280,13 @@ void ConstraintListModel::sync() {
                      {QString::fromStdString(constraint->id.value()),
                       QString::fromStdString(constraint->expression.value()), constraint->enabled.get()}});
     }
-    setTableRows(rows);
+    showRows(rows);
+    std::string blocked;
+    edi::constraint_possible(project_, &blocked);
+    if (const QString reason = QString::fromStdString(blocked); reason != add_blocked_) {
+        add_blocked_ = reason;
+        emit addBlockedChanged();
+    }
 }
 
 bool ConstraintListModel::setRole(int row, const QString& role, const QVariant& value) {
@@ -272,7 +295,7 @@ bool ConstraintListModel::setRole(int row, const QString& role, const QVariant& 
 
 bool ConstraintListModel::setText(int row, const QString& role, const QString& value) {
     auto* constraint =
-        const_cast<edi::ParameterConstraint*>(static_cast<const edi::ParameterConstraint*>(keyAt(row)));
+        const_cast<edi::ParameterConstraint*>(static_cast<const edi::ParameterConstraint*>(storedKey(row)));
     if (constraint == nullptr) {
         return false;
     }
@@ -289,62 +312,189 @@ bool ConstraintListModel::setText(int row, const QString& role, const QString& v
 
 bool ConstraintListModel::setEnabled(int row, bool enabled) {
     auto* constraint =
-        const_cast<edi::ParameterConstraint*>(static_cast<const edi::ParameterConstraint*>(keyAt(row)));
+        const_cast<edi::ParameterConstraint*>(static_cast<const edi::ParameterConstraint*>(storedKey(row)));
     if (constraint == nullptr) {
         return false;
     }
-    return editor_.apply_relation_control(edi::Edit::constraint_enabled(project_, *constraint, enabled), {ProjectEditor::RelationAction::Kind::ConstraintEnabled,constraint,{},enabled}).isEmpty();
+    const std::string id = constraint->id.value();
+    std::vector<std::string> ended;
+    if (enabled)
+        ended = endedBy([&](edi::Project& candidate) {
+            for (std::size_t at = 0; at < project_.constraints.size(); ++at)
+                if (project_.constraints[at].get() == constraint) candidate.constraints[at]->enabled = true;
+        });
+    const std::vector<std::string> freed = enabled ? std::vector<std::string>() : takeFreed(id);
+    const bool made = editor_.apply_relation_control(edi::Edit::constraint_enabled(project_, *constraint, enabled, freed), {ProjectEditor::RelationAction::Kind::ConstraintEnabled,constraint,{},enabled}).isEmpty();
+    // Remembered only once the change is made; a refused one leaves what was remembered.
+    if (made && !ended.empty()) freed_[id] = std::move(ended);
+    if (!made && !freed.empty()) freed_[id] = freed;
+    return made;
 }
 
-void ConstraintListModel::append() {
-    edi::Project& project = project_;
-    edi::ParameterConstraint constraint;
-    constraint.id =
-        unused_name("constraint_", [&project](const std::string& id) { return holds_id(project.constraints, id); });
-    // A starting expression for the user to edit, from the first two aliases whose dependent no constraint
-    // sets yet: one already set would be refused, and Append would then add nothing. With none free it starts
-    // empty, as it does with fewer than two aliases. Appending applies it at once, so it must change no value:
-    // the dependent equal to the first alias when they already agree, else equal to its own value, which the
-    // user then edits. Nor may it fix a free parameter: making it a dependent clears its free flag, and
-    // editing the expression to another dependent afterwards does not set the flag again.
-    std::set<std::string> dependents;
-    for (const auto& existing : project.constraints) {
-        const std::string& text = existing->expression.value();
-        const auto equals = text.find('=');
-        if (equals == std::string::npos) continue;
-        std::string left = text.substr(0, equals);
-        left.erase(0, left.find_first_not_of(" \t"));
-        left.erase(left.find_last_not_of(" \t") + 1);
-        dependents.insert(left);
+QString ConstraintListModel::append() {
+    if (const auto* prepared = editor_.prepared_append()) {
+        const auto row = *prepared;
+        const ProjectEditor::RelationOutcome outcome = appendComplete(row.text, row.expression, row.enabled);
+        return outcome.applied ? QString() : outcome.message;
     }
-    std::map<std::string, double> values;
-    std::set<std::string> free;
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
-        values[named.unique_name] = named.parameter->value.get();
-        if (named.parameter->free.get()) free.insert(named.unique_name);
+    const ProjectEditor::RelationOutcome outcome = appendComplete(
+        QString::fromStdString(unusedId("constraint_")), QString::fromStdString(edi::suggested_constraint(project_)), true);
+    return outcome.applied ? QString() : outcome.message;
+}
+
+std::string ConstraintListModel::unusedId(const std::string& stem) const {
+    return unused_name(stem, [this](const std::string& id) { return holds_id(project_.constraints, id); });
+}
+
+QList<QVariant> ConstraintListModel::newRow() {
+    const std::string expression = edi::suggested_constraint(project_);
+    if (expression.empty()) {
+        emit refused(tr("No alias can be constrained now: none of the links holds"));
+        return {};
     }
-    // Only the aliases the table shows: a disabled phase's stay out of a new expression too.
-    const edi::ActiveView view(project);
-    std::vector<const edi::ParameterAlias*> shown;
-    for (const auto& owned : project.aliases)
-        if (view.shown(*owned)) shown.push_back(owned.get());
-    for (std::size_t dependent = 1; dependent < shown.size() && constraint.expression.value().empty(); ++dependent) {
-        const std::string& name = shown[dependent]->id.value();
-        if (dependents.contains(name) || free.contains(shown[dependent]->parameter_unique_name.value())) continue;
-        const auto own = values.find(shown[dependent]->parameter_unique_name.value());
-        const auto first = values.find(shown[0]->parameter_unique_name.value());
-        if (own == values.end() || first == values.end() || own->second == first->second) {
-            constraint.expression = name + " = " + shown[0]->id.value();
-        } else {
-            // Without the last binary digits: 1 - 0.95 reads 0.05, not 0.050000000000000044.
-            std::array<char, 32> text{};
-            const auto written = std::to_chars(text.data(), text.data() + text.size(), own->second,
-                                               std::chars_format::general, std::numeric_limits<double>::digits10);
-            constraint.expression = name + " = " + std::string(text.data(), written.ptr);
+    return {QString::fromStdString(unusedId("constraint_")), QString::fromStdString(expression), true};
+}
+
+bool ConstraintListModel::filled(const QList<QVariant>& values) const {
+    return !values.at(0).toString().trimmed().isEmpty() && !values.at(1).toString().trimmed().isEmpty();
+}
+
+QVariant ConstraintListModel::valueOf(const QString& role, const QString& text) const {
+    return role == QLatin1String("enabled") ? QVariant(text == QLatin1String("true")) : QVariant(text.trimmed());
+}
+
+QString ConstraintListModel::consequence(const QString& expression, const std::function<void(edi::Project&)>& change, bool free_only) const {
+    try {
+        const std::vector<edi::ConstraintEffect> effects = edi::constraint_effects(project_, change);
+        if (free_only && std::ranges::none_of(effects, &edi::ConstraintEffect::ends_free)) return {};
+        const auto number = [](const edi::Parameter& parameter, double value) {
+            return parameter.spec != nullptr ? edi::display_text(std::string(parameter.spec->category) + "." + std::string(parameter.spec->name), value) : QString::number(value).toStdString();
+        };
+        return QString::fromStdString(edi::constraint_question(project_, expression.toStdString(), effects, {}, number));
+    } catch (const std::exception&) {
+        return {};  // the edit meets the same refusal and says it
+    }
+}
+
+std::vector<std::string> ConstraintListModel::endedBy(const std::function<void(edi::Project&)>& change) const {
+    std::vector<std::string> names;
+    try {
+        for (const edi::ConstraintEffect& effect : edi::constraint_effects(project_, change))
+            if (effect.ends_free) names.push_back(effect.unique_name);
+    } catch (const std::exception&) {
+        names.clear();  // refused: the edit says why
+    }
+    return names;
+}
+
+std::vector<std::string> ConstraintListModel::takeFreed(const std::string& id) {
+    const auto held = freed_.extract(id);
+    return held.empty() ? std::vector<std::string>() : held.mapped();
+}
+
+// What a row of the table does to a copy of the project: `key` null adds it.
+std::function<void(edi::Project&)> ConstraintListModel::rowChange(const void* key, const QList<QVariant>& values) const {
+    return [this, key, values](edi::Project& candidate) {
+        const std::string expression = values.at(1).toString().toStdString();
+        if (key == nullptr) {
+            edi::ParameterConstraint row;
+            row.id = values.at(0).toString().toStdString();
+            row.expression = expression;
+            row.enabled = values.at(2).toBool();
+            candidate.constraints.push_back(row);
+            return;
         }
+        for (std::size_t at = 0; at < project_.constraints.size(); ++at)
+            if (project_.constraints[at].get() == key) candidate.constraints[at]->expression = expression;
+    };
+}
+
+ConstraintListModel::Question ConstraintListModel::question(const void* key, const QList<QVariant>& values, bool typed) {
+    const QString expression = values.at(1).toString();
+    if (!values.at(2).toBool() || !filled(values)) return {};
+    return {key == nullptr ? tr("Add this constraint?") : tr("Change this constraint?"), consequence(expression, rowChange(key, values), typed && !(key == nullptr && expression.toStdString() == edi::suggested_constraint(project_)))};
+}
+
+QString ConstraintListModel::applyRow(const void* key, const QList<QVariant>& values) {
+    const QString id = values.at(0).toString(), expression = values.at(1).toString();
+    if (id.isEmpty()) return tr("the constraint needs an ID");
+    if (expression.isEmpty()) return tr("the constraint needs an expression, such as alias_2 = alias_1");
+    std::vector<std::string> ended = endedBy(rowChange(key, values));
+    if (key == nullptr) {
+        const ProjectEditor::RelationOutcome outcome = appendComplete(id, expression, values.at(2).toBool());
+        if (outcome.applied && !ended.empty()) freed_[id.toStdString()] = std::move(ended);
+        return outcome.applied ? QString() : outcome.message;
     }
-    (void)appendComplete(QString::fromStdString(constraint.id.value()),
-                         QString::fromStdString(constraint.expression.value()), constraint.enabled.get());
+    if (!edi::ActiveView(project_).admits(expression.toStdString())) return tr("a constraint cannot name an alias of a disabled phase");
+    auto* constraint = const_cast<edi::ParameterConstraint*>(static_cast<const edi::ParameterConstraint*>(key));
+    const std::string before = constraint->id.value();
+    const std::vector<std::string> freed = takeFreed(before);
+    QString refusal = editor_.apply_relation_edit(edi::Edit::constraint_row(project_, *constraint, id.toStdString(), expression.toStdString(), freed));
+    if (!refusal.isEmpty()) {
+        if (!freed.empty()) freed_[before] = freed;
+        return refusal;
+    }
+    // Of the earlier ones only those it still sets: another is the user's to free or fix again.
+    for (const edi::NamedSlot& slot : edi::named_slots(project_))
+        if (slot.parameter->dependence == edi::Dependence::Constrained && std::ranges::find(freed, slot.unique_name) != freed.end())
+            ended.push_back(slot.unique_name);
+    if (!ended.empty()) freed_[id.toStdString()] = std::move(ended);
+    return {};
+}
+
+void ConstraintListModel::ask(const QString& title, const QString& text, const std::function<QString()>& change) {
+    if (asking()) {
+        emit refused(questionRefusal());
+    } else if (!text.isEmpty()) {
+        pending_ = change;
+        raise({title, text});
+    } else if (const QString refusal = change(); !refusal.isEmpty()) {
+        emit refused(refusal);
+    }
+}
+
+void ConstraintListModel::answer(bool yes) {
+    if (!pending_) {
+        EntryTableModel::answer(yes);
+        return;
+    }
+    const std::function<QString()> change = std::exchange(pending_, {});
+    const QPointer<ConstraintListModel> self(this);
+    closeQuestion();
+    if (!self || !yes) return;
+    if (const QString refusal = change(); !refusal.isEmpty()) emit refused(refusal);
+}
+
+void ConstraintListModel::switchRow(int row, bool enabled) {
+    const auto* constraint = static_cast<const edi::ParameterConstraint*>(storedKey(row));
+    if (constraint == nullptr) return;
+    // The row is found again when the question is answered: it may have gone by then.
+    const auto change = [this, constraint, enabled]() -> QString {
+        for (int at = 0; at < count(); ++at)
+            if (storedKey(at) == constraint) return setEnabled(at, enabled) ? QString() : editor_.last_refusal();
+        return {};
+    };
+    const QString text = !enabled || direct() ? QString() : consequence(QString::fromStdString(constraint->expression.value()), [&](edi::Project& candidate) {
+        for (std::size_t at = 0; at < project_.constraints.size(); ++at)
+            if (project_.constraints[at].get() == constraint) candidate.constraints[at]->enabled = true;
+    }, false);
+    ask(tr("Enable this constraint?"), text, change);
+}
+
+void ConstraintListModel::duplicateRow(int row) {
+    const auto* constraint = static_cast<const edi::ParameterConstraint*>(storedKey(row));
+    if (constraint == nullptr) return;
+    const auto change = [this, constraint]() -> QString {
+        for (int at = 0; at < count(); ++at)
+            if (storedKey(at) == constraint) return duplicate(at);
+        return {};
+    };
+    const QString text = consequence(QString::fromStdString(constraint->expression.value()), [&](edi::Project& candidate) {
+        edi::ParameterConstraint copy = *constraint;
+        copy.id = unusedId(constraint->id.value() + "_");
+        candidate.constraints.push_back(copy);
+    }, false);
+    ask(tr("Duplicate this constraint?"), text, change);
 }
 
 ProjectEditor::RelationOutcome ConstraintListModel::appendComplete(const QString& id, const QString& expression, bool enabled) {
@@ -356,28 +506,29 @@ ProjectEditor::RelationOutcome ConstraintListModel::appendComplete(const QString
     return editor_.append_constraint(project_, std::move(row), action);
 }
 
-void ConstraintListModel::duplicate(int row) {
-    const auto* source = static_cast<const edi::ParameterConstraint*>(keyAt(row));
+QString ConstraintListModel::duplicate(int row) {
+    const auto* source = static_cast<const edi::ParameterConstraint*>(storedKey(row));
     if (source == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     edi::ParameterConstraint copy = *source;
     copy.id = unused_name(source->id.value() + "_",
                           [&project](const std::string& id) { return holds_id(project.constraints, id); });
-    editor_.apply_relation_edit(edi::Edit::append(project.constraints, copy));
+    return editor_.apply_relation_edit(edi::Edit::append(project.constraints, copy));
 }
 
-void ConstraintListModel::remove(int row) {
-    if (keyAt(row) == nullptr) {
-        return;
+QString ConstraintListModel::remove(int row) {
+    if (storedKey(row) == nullptr) {
+        dropRow(row);  // a waiting one
+        return {};
     }
     edi::Project& project = project_;
     // The row's own constraint: a shown row maps to the model in one place, edi::ActiveView (reviews 31 and 33).
     const std::optional<std::size_t> found = edi::ActiveView(project).constraint_index(static_cast<std::size_t>(row));
-    if (!found || project.constraints[*found].get() != keyAt(row)) return;
+    if (!found || project.constraints[*found].get() != storedKey(row)) return {};
     const std::size_t index = *found;
-    editor_.apply_relation_control(edi::Edit::erase(project.constraints, index), {ProjectEditor::RelationAction::Kind::ConstraintRemove,keyAt(row)});
+    return editor_.apply_relation_control(edi::Edit::erase_constraint(project, index, takeFreed(project.constraints[index]->id.value())), {ProjectEditor::RelationAction::Kind::ConstraintRemove,storedKey(row)});
 }
 
 // ---- FitStartListModel --------------------------------------------------------------------------
@@ -401,7 +552,7 @@ void FitStartListModel::sync() {
         const edi::Parameter& parameter = *start.parameter;
         rows.append({start.parameter,
                      {QString::fromStdString(start.id), parameter.start_value.value_or(0.0),
-                      parameter.start_uncertainty ? QVariant(*parameter.start_uncertainty) : QVariant(),
+                      parameter.start_uncertainty.get().is_known() ? QVariant(*parameter.start_uncertainty.get()) : QVariant(),
                       QVariant::fromValue<QObject*>(registry_ != nullptr ? registry_->find(start.parameter) : nullptr)}});
     }
     setTableRows(rows);
@@ -409,9 +560,14 @@ void FitStartListModel::sync() {
 
 // ---- SequentialFitViewModel ---------------------------------------------------------------------
 
-SequentialFitViewModel::SequentialFitViewModel(const edi::Project& project, QObject* parent)
-    : QObject(parent), project_(project) {
+SequentialFitViewModel::SequentialFitViewModel(edi::Project& project, ProjectEditor& editor, QObject* parent)
+    : QObject(parent), project_(project), editor_(editor) {
     sync();
+}
+
+void SequentialFitViewModel::setSavePatterns(bool on) {
+    if (on == save_patterns_) return;
+    editor_.apply_setting(edi::Edit::save_patterns(project_, on));
 }
 
 void SequentialFitViewModel::sync() {
@@ -425,7 +581,20 @@ void SequentialFitViewModel::sync() {
     update(declared_, fit.declared(), &SequentialFitViewModel::declaredChanged);
     update(data_dir_, QString::fromStdString(fit.data_dir), &SequentialFitViewModel::dataDirChanged);
     update(file_pattern_, QString::fromStdString(fit.file_pattern), &SequentialFitViewModel::filePatternChanged);
+    QStringList experiments;
+    QStringList patterns;
+    for (const auto& member : fit.experiments) {
+        experiments.append(QString::fromStdString(member->experiment_id.value()));
+        patterns.append(QString::fromStdString(member->file_pattern.value()));
+    }
+    if (experiments != bank_experiments_ || patterns != bank_patterns_) {
+        bank_experiments_ = std::move(experiments);
+        bank_patterns_ = std::move(patterns);
+        emit bankPatternsChanged();
+        emit bankExperimentsChanged();
+    }
     update(reverse_, fit.reverse, &SequentialFitViewModel::reverseChanged);
+    update(save_patterns_, fit.save_patterns, &SequentialFitViewModel::savePatternsChanged);
     update(extract_rules_, static_cast<int>(fit.extract.size()), &SequentialFitViewModel::extractRulesChanged);
 }
 
@@ -442,7 +611,7 @@ AnalysisViewModel::AnalysisViewModel(edi::Project& project, ProjectEditor& edito
       moments_near_zero_options_(new OptionListModel(this)),
       minimizer_type_options_(new OptionListModel(this)),
       joint_weights_(new JointWeightListModel(project, this)),
-      sequential_fit_(new SequentialFitViewModel(project, this)),
+      sequential_fit_(new SequentialFitViewModel(project, editor, this)),
       sequential_extract_(new SequentialExtractListModel(project, editor, this)),
       fit_start_(new FitStartListModel(project, this)),
       aliases_(new AliasListModel(project, editor, this)),
@@ -536,7 +705,8 @@ void AnalysisViewModel::setRefineLsThresholdSigma(double sigma) {
     setLastError(editor_.apply_setting(edi::Edit::refine_ls_threshold_sigma(project, value)));
 }
 
-void AnalysisViewModel::setLastError(const QString& error) {
+void AnalysisViewModel::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();
@@ -547,10 +717,9 @@ void AnalysisViewModel::setLastError(const QString& error) {
 // saved count off that list as its own entry, so the project's choice always shows. Called again when Preferences
 // change the cores, so the list follows them without reopening.
 void AnalysisViewModel::refreshParallelFits() {
-    // A saved count above the budget shows, and runs, at the budget, as a saved Cores count above the machine's shows its
-    // cores; the project keeps its count, so a larger budget shows it again.
+    // A saved count above the budget shows, and runs, as saved: it decides the results, the cores only the time.
     const int budget = std::max(1, edi::cores_for_fitting());
-    const int saved = std::min(project_.sequential_fit.parallel_fits, budget);
+    const int saved = project_.sequential_fit.parallel_fits;
     std::vector<std::string> tokens{"1"};
     for (int n = 2; n < budget; n *= 2) tokens.push_back(std::to_string(n));
     if (budget > 1) tokens.push_back(std::to_string(budget));

@@ -60,6 +60,8 @@ std::vector<std::string> shared_group_problems(const Project& project);
 /// ADR-0116: shares or unshares `parameter` in the parametric fit: one value for every point, fixed or free. The free
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared);
+/// Ends what the last fit's list says of `parameters`: they are shared or set by another rule now (ADR-0152).
+void forget_fitted(Project& project, const std::vector<Parameter*>& parameters);
 
 /// ADR-0116: shares every parameter of `parameters` in one action. The whole action is checked before anything changes
 /// (edi ADR-0126): each parameter's entry rules, and every value a new group writes to its copies, together. A refusal
@@ -70,11 +72,17 @@ std::vector<Parameter*> share_parameters(Project& project, const std::vector<Par
 /// experiment, when shared; otherwise the parameter alone.
 std::vector<Parameter*> shared_group(Project& project, Parameter& parameter);
 
-/// The parameter that carries `parameter`'s shared group where sharing takes effect: the one Shared was ticked on, whose
-/// name the project lists, the one row the Analysis page shows; null when it is not shared.
+/// The parameter `parameter`'s shared group is listed under where sharing takes effect: the one Shared was ticked on,
+/// whose name the project's file and a scan's pending starts keep; null when it is not shared.
+const Parameter* shared_listed(const Project& project, const Parameter& parameter);
+
+/// The parameter that carries `parameter`'s shared group: the one a joint fit varies and the one row the Analysis page
+/// shows. It is the listed one, or, while a fit leaves that one out (its phase is off), the first copy that takes part.
+/// Null when it is not shared.
 const Parameter* shared_leader(const Project& project, const Parameter& parameter);
 
-/// ADR-0116: one free flag per shared group: sets it on every member. Returns false when a member is a dependent.
+/// ADR-0116: one free flag per shared group: sets it on every member, one of a switched-off phase included when
+/// another can be fitted. Returns false when a member is a dependent.
 bool set_group_free(Project& project, Parameter& parameter, bool free);
 
 /// ADR-0116: one value per shared group: writes it to every member through write_values.
@@ -103,9 +111,10 @@ std::map<std::string, std::string> phase_redirects(const Project& project);
 
 /// ADR-0129: a change of an experiment's links that keeps each phase's size and strain with it.
 /// Appending links `link`; a phase of an experiment whose terms are shared starts at the groups' values. Retargeting
-/// moves the phase's row to the new structure, its models back to none (the new class may not allow them). Removing
-/// drops the phase's rows. A listed group named after a copy that goes is renamed after the next phase's copy, and an
-/// alias reading it reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
+/// moves the phase's row to the new structure, its models back to none (the new class may not allow them), and its
+/// texture as it is; its shape and extracted intensities go. Removing drops the phase's rows, its texture included.
+/// A listed group named after a copy that goes is renamed after the next phase's copy, and an alias reading it
+/// reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
 void append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link);
 void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);

@@ -7,6 +7,7 @@
 // fit entries read those marks; none keeps a list of its own.
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,13 @@ namespace edi {
 // when the project mixes measured and data-free experiments, else all; in a scan mode the scan's one experiment
 // (a scan with more refuses at the fit).
 std::vector<std::size_t> fit_context(const Project& project);
+// The experiment a single fit takes in a project of several with measured data and no scan: the one
+// `single_fit_experiment` names, whether or not it has data (without, its fit is refused), else the first with data.
+// Empty for every other project.
+std::optional<std::size_t> single_fit_index(const Project& project);
+// Whether the fit the mode runs has anything to vary: Project::anything_to_fit, over the one experiment a single fit
+// takes and its structures where there are several.
+bool fit_has_free(Project& project);
 
 // Marks every parameter of the project with what keeps a fit of its context from varying it (Parameter::fit_blocker
 // and fit_reason), by crysta's rule. A parameter crysta's model does not hold (an inert slot of the other beam mode)

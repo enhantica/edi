@@ -8,6 +8,7 @@ import QtQuick.Templates as T
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
@@ -29,6 +30,14 @@ Popup {
     readonly property bool offersKeep: temporary && tutorial !== null && tutorial.completion.includes("keep")
     readonly property var steps: tutorial ? tutorial.steps : []
     readonly property var current: step < steps.length ? steps[step] : null
+    // What this card and the next ones on its page point at (AppState.tutorialFields).
+    readonly property list<string> cardFields: {
+        const names = [];
+        for (let at = panel.step; at < panel.steps.length && panel.steps[at].page === panel.steps[panel.step].page; ++at)
+            names.push(panel.steps[at].target ?? "");
+        return names;
+    }
+    onCardFieldsChanged: AppState.tutorialFields = panel.cardFields
     // Every tutorial opens with the same introduction (app/tutorials/introduction.json), told by its kind: it is not
     // counted as a step, so the steps keep the numbers the documentation gives them.
     readonly property int firstStep: steps.length > 0 && steps[0].kind === "introduction" ? 1 : 0
@@ -81,6 +90,11 @@ Popup {
     property var savedInstruments: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
+    property url savingFolder
+    // The run, step and project that save was asked for in, and why it did not finish, the card's reason until it is
+    // asked for again.
+    property var savingFor: null
+    property string saveFailure: ""
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
     property int fitsAtStep: 0
     property int resultsAtStep: 0
@@ -100,6 +114,12 @@ Popup {
     // The step the reason belongs to: it shows until the step changes, through every placing of the card.
     property int waitStep: -1
     readonly property bool waiting: waitText !== "" && waitStep === step
+    // Next asked for a fit that has neither started nor been refused yet.
+    property bool fitAsked: false
+    // Why that fit was refused, the card's reason until a fit can run.
+    property string fitRefusal: ""
+    // Why the files this step loads did not arrive, the card's reason until Next asks for them again.
+    property string filesFailure: ""
     // Along the callout's edge facing the control, where the pointer points from.
     property point arrowAnchor: Qt.point(0, 0)
     readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
@@ -121,6 +141,12 @@ Popup {
     readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
+    // The step's table row has been brought into view. It is done once for a step: from then on the user scrolls the
+    // table, and the callout only follows the row while it shows.
+    property bool rowBrought: false
+    // When that row was first made and where it was last seen: until it stays in sight it is brought again, for 10 s.
+    property real rowSince: 0
+    property string rowPlace: ""
     // Whether the callout has been placed, with or without a target.
     property bool anchored: false
     // The step's control is in a dialog or popup, which can close under it.
@@ -547,7 +573,9 @@ Popup {
         // An instrument file this run did not export is the tutorial files' copy (lesson 3.17).
         const stagedInstrument = name === "instrument-file" && !panel.savedInstruments[argument];
         if ((savingProject && panel.projectSaveFolder === "") || ((panel.needsFiles(name) || stagedInstrument) && panel.stagedFolder === "")) {
-            if (panel.afterStaging !== null)
+            // Files already asked for by this step in this project come by themselves; asked for in a project that has
+            // been replaced, they would be dropped, so they are asked for again.
+            if (panel.afterStaging !== null && panel.afterStaging.project === Session.project)
                 return;
             const waiting = {
                 run: panel.run,
@@ -558,6 +586,8 @@ Popup {
             };
             waiting.request = Session.stageTutorialFiles(!savingProject, panel.inputFiles());
             panel.afterStaging = waiting;
+            panel.filesFailure = "";
+            panel.saveFailure = "";
             return;
         }
         const project = Session.project;
@@ -658,9 +688,11 @@ Popup {
             if (project !== null && project.experiments.rowCount() === 0) {
                 // Through the Create experiment dialog when a step opened it, so it closes as a click on Create closes it.
                 const create = panel.locate("experiments.createDialog.create") as T.AbstractButton;
-                if (create !== null && create.enabled && ItemLocator.shown(create))
+                if (create !== null && ItemLocator.shown(create)) {
+                    if (!create.enabled)
+                        return;
                     create.click();
-                else
+                } else
                     project.createExperiment();
             }
             if (argument !== "" && project !== null && project.currentExperiment !== null)
@@ -811,8 +843,8 @@ Popup {
             (panel.locate("parameters.clearFilters") as T.AbstractButton)?.click();
             return;
         case "fit-running":
-            if (project !== null && !project.fit.running && project.readyForEdit())
-                project.fit.start();
+            if (project !== null && !project.fit.running)
+                panel.askFit();
             return;
         case "fit-stopped":
             if (project !== null && project.fit.running)
@@ -827,12 +859,10 @@ Popup {
                     panel.closeResults();
                 return;
             }
-            // A fit asked for while the project still recalculates is refused; it is asked again until it runs.
-            // Pressed only once the project takes it: an edit still being published would refuse it with a message.
+            // While the project still recalculates the fit is asked for again, until it runs or is refused.
             if (project !== null && !project.fit.running) {
-                if (project.readyForEdit())
-                    project.fit.start();
-                if (!project.fit.running) {
+                panel.askFit();
+                if (panel.fitAsked && !project.fit.waitingForData) {
                     fitAgain.tries = 0;
                     fitAgain.start();
                 }
@@ -845,6 +875,18 @@ Popup {
         case "constraint":
             if (project !== null) {
                 const constraints = project.analysis.constraints;
+                const wanted = panel.namedConstraint(argument);
+                if (wanted.id !== "") {
+                    // The row the cards filled in: its own question is answered with OK, and no other one.
+                    const row = panel.constraintRow(constraints, wanted, true);
+                    if (row < 0)
+                        return;
+                    constraints.leaveRow(row);
+                    const ok = panel.locate("entry.question.ok", false) as T.AbstractButton;
+                    if (constraints.askingRow() === row && ok !== null && ok.visible)
+                        ok.click();
+                    return;
+                }
                 constraints.append();
                 constraints.setText(constraints.rowCount() - 1, "expression", argument);
             }
@@ -908,11 +950,20 @@ Popup {
                     panel.press(button);
                 return;
             }
+        case "web-asked":
         case "web-dialog":
             {
                 // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
                 // data menu's From web address…. The status bar's Next is a
                 // press outside the menu, which closes it, so the menu is opened again first when it has closed.
+                // Over measured data the app asks first (edi ADR-0149): "web-asked" is done once that question is up,
+                // and "web-dialog" then agrees to it with its OK, as the user does.
+                const asked = panel.replaceQuestion();
+                if (asked !== null) {
+                    if (check.startsWith("web-dialog:"))
+                        asked.click();
+                    return;
+                }
                 const name = panel.webEntries[argument];
                 const entry = panel.locate(name) as T.AbstractButton;
                 if (entry !== null && entry.visible) {
@@ -987,12 +1038,17 @@ Popup {
                 // "aliases.append=2": the button pressed until its list has that many rows.
                 const equals = argument.indexOf("=");
                 const name = argument.slice(0, equals);
-                const button = panel.locate(name) as T.AbstractButton;
+                const wanted = Number(argument.slice(equals + 1));
                 // Pressed only while its list is seen to hold fewer rows: a list not found counts -1, and pressing
-                // then would append a row on every Next.
-                const count = panel.rowCount(name);
-                if (button !== null && button.enabled && count >= 0 && count < Number(argument.slice(equals + 1)))
+                // then would append a row on every Next. A press that adds no row at once ends it.
+                for (let before = -1, count = panel.rowCount(name); count > before && count < wanted; ) {
+                    const button = panel.locate(name) as T.AbstractButton;
+                    if (button === null || !button.enabled)
+                        return;
                     button.click();
+                    before = count;
+                    count = panel.rowCount(name);
+                }
                 return;
             }
         case "magnetic-group":
@@ -1096,6 +1152,11 @@ Popup {
                     filter.datablockFilter = panel.datablockKey(filter, argument);
                 return;
             }
+        case "shown-experiment":
+            // "lab": the experiment of the card's own row shown, as a click on the row shows it.
+            if (project !== null && !panel.holds(check))
+                project.selectExperimentGroup(Number(panel.current.target.split(".").pop()));
+            return;
         case "fitting-mode":
             if (project !== null)
                 project.analysis.fittingMode = argument;
@@ -1167,6 +1228,29 @@ Popup {
                 const adps = structure !== null ? structure.atomSiteAdps : null;
                 for (let row = 0; adps !== null && row < adps.rowCount(); ++row)
                     adps.setType(row, argument);
+                return;
+            }
+        case "atom-type":
+            {
+                // "0=La": the atom type of site 1. Through the Atom type window when the step's site has it open, typed
+                // and taken as Enter takes it, so the window closes as a choice closes it; a window open for another
+                // site is closed without a choice. Else set in the structure, as the window's choice sets it.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const type = argument.slice(equals + 1);
+                const sites = structure !== null ? structure.atomSites : null;
+                if (sites === null || row >= sites.rowCount())
+                    return;
+                const search = panel.locate("atomType.search", false) as T.TextField;
+                const typeWindow = search !== null && search.visible && ItemLocator.shown(search) ? panel.dialogOwner(panel.popupOf(search)) : null;
+                if (typeWindow !== null && typeWindow.siteRow === row) {
+                    search.text = type;
+                    search.accepted();
+                } else if (typeWindow !== null) {
+                    typeWindow.reject();
+                }
+                if (!panel.holds(check))
+                    sites.setText(row, "typeSymbol", type);
                 return;
             }
         case "zoomed":
@@ -1252,6 +1336,7 @@ Popup {
     }
     // Whether a step's `check` holds in the open project (app/tutorials/manifest.json); a step without one has
     // nothing to wait for.
+    // Only looks: it runs from a timer, so it never scrolls a table to what it looks for.
     function holds(check) {
         if (!check)
             return true;
@@ -1433,16 +1518,19 @@ Popup {
         case "text":
             {
                 // "createProject.name=lbco": the field holds a text, the user's or the one Next types.
-                const field = panel.locate(argument.split("=")[0]) as TextInput;
+                const field = panel.locate(argument.split("=")[0], false) as TextInput;
                 return field !== null && field.text !== "";
             }
         case "example":
             return project !== null && project.name === argument;
         case "menu":
             {
-                const entry = panel.locate(argument);
+                const entry = panel.locate(argument, false);
                 return entry !== null && entry.visible;
             }
+        case "web-asked":
+            // The question before measured data are replaced is up; with no data to replace, the window itself.
+            return panel.replaceQuestion() !== null || panel.holds("web-dialog:" + argument);
         case "web-dialog":
             {
                 if (argument === "address")
@@ -1457,7 +1545,7 @@ Popup {
             }
         case "menu-closed":
             {
-                const entry = panel.locate(argument);
+                const entry = panel.locate(argument, false);
                 return entry === null || !entry.visible;
             }
         case "examples-search":
@@ -1468,18 +1556,23 @@ Popup {
         case "field":
             {
                 const equals = argument.indexOf("=");
-                return panel.fieldHolds(panel.locate(argument.slice(0, equals)), argument.slice(equals + 1));
+                const name = argument.slice(0, equals);
+                // A parameter's value is its own: its table row need not be made.
+                const field = name.includes("@") ? {
+                    item: panel.parameterNamed(name.slice(name.indexOf("@") + 1))
+                } : panel.locate(name, false);
+                return panel.fieldHolds(field, argument.slice(equals + 1));
             }
         case "pick":
             {
                 const equals = argument.indexOf("=");
-                const box = panel.locate(argument.slice(0, equals)) as T.ComboBox;
+                const box = panel.locate(argument.slice(0, equals), false) as T.ComboBox;
                 return box !== null && box.currentIndex >= 0 && box.currentIndex === panel.optionIndex(box, argument.slice(equals + 1));
             }
         case "token":
             {
                 const equals = argument.indexOf("=");
-                const selector = panel.locate(argument.slice(0, equals));
+                const selector = panel.locate(argument.slice(0, equals), false);
                 return selector !== null && selector.token === argument.slice(equals + 1);
             }
         case "rows":
@@ -1490,19 +1583,19 @@ Popup {
         case "shown":
             {
                 // A dialog, popup or control on screen.
-                const item = panel.locate(argument);
+                const item = panel.locate(argument, false);
                 return item !== null && item.visible && ItemLocator.shown(item);
             }
         case "hidden":
             {
                 // A panel or control gone from the screen, as a toggle hides it.
-                const item = panel.locate(argument);
+                const item = panel.locate(argument, false);
                 return item === null || !item.visible || !ItemLocator.shown(item);
             }
         case "current":
             {
                 const equals = argument.indexOf("=");
-                const list = panel.locate(argument.slice(0, equals));
+                const list = panel.locate(argument.slice(0, equals), false);
                 return list !== null && list.currentIndex === Number(argument.slice(equals + 1));
             }
         case "reflection-excluded":
@@ -1520,7 +1613,7 @@ Popup {
         case "checked":
             {
                 const equals = argument.indexOf("=");
-                const box = panel.locate(argument.slice(0, equals));
+                const box = panel.locate(argument.slice(0, equals), false);
                 return box !== null && box.checked === (argument.slice(equals + 1) === "true");
             }
         case "free-menu":
@@ -1549,6 +1642,8 @@ Popup {
                 const filter = panel.parameterFilter();
                 return filter !== null && filter.datablockFilter === panel.datablockKey(filter, argument);
             }
+        case "shown-experiment":
+            return experiment !== null && experiment.name === argument;
         case "fitting-mode":
             return project !== null && project.analysis.fittingMode === argument;
         case "max-iterations":
@@ -1594,6 +1689,14 @@ Popup {
                     return false;
                 return wanted.every(([position, intensity], row) => Math.abs(Number(points.text(row, "position")) - Number(position)) < 0.0005 && near(points.item(row, "intensity") as ParameterItem, intensity));
             }
+        case "atom-type":
+            {
+                // The site's type in the structure, however it was chosen: a tile, an isotope row or a typed symbol.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const sites = structure !== null ? structure.atomSites : null;
+                return sites !== null && row < sites.rowCount() && sites.text(row, "typeSymbol").toLowerCase() === argument.slice(equals + 1).toLowerCase();
+            }
         case "adp-type":
             {
                 const adps = structure !== null ? structure.atomSiteAdps : null;
@@ -1625,7 +1728,7 @@ Popup {
         case "open":
             {
                 // A group unfolded, or a tab chosen.
-                const item = panel.locate(argument);
+                const item = panel.locate(argument, false);
                 const group = item as EaElements.GroupBox;
                 const tab = item as T.AbstractButton;
                 return (group !== null && !group.collapsed) || (tab !== null && (tab.checked || (tab.TabBar.tabBar !== null && tab.TabBar.tabBar.currentIndex === tab.TabBar.index)));
@@ -1688,16 +1791,37 @@ Popup {
         return true;
     }
     // A constraint reads `expression`, spaces aside.
-    function hasConstraint(constraints, expression) {
-        const wanted = expression.replace(/\s+/g, "");
+    // "alias_2 = alias_1", or with the constraint's ID "tie:alias_2 = alias_1".
+    function namedConstraint(argument) {
+        const colon = argument.indexOf(":");
+        return {
+            "id": argument.slice(0, Math.max(colon, 0)).trim(),
+            "expression": argument.slice(colon + 1).trim()
+        };
+    }
+    // Its enabled row, one that still waits or one in the project; -1 for none.
+    function constraintRow(constraints, wanted, waiting) {
+        const plain = text => text.replace(/\s+/g, "");
         for (let row = 0; row < constraints.rowCount(); ++row) {
-            if (constraints.text(row, "expression").replace(/\s+/g, "") === wanted)
-                return true;
+            const named = wanted.id === "" || (constraints.text(row, "id") === wanted.id && constraints.text(row, "enabled") === "true");
+            if (named && (constraints.text(row, "waiting") === "true") === waiting && plain(constraints.text(row, "expression")) === plain(wanted.expression))
+                return row;
         }
-        return false;
+        return -1;
+    }
+    function hasConstraint(constraints, argument) {
+        return panel.constraintRow(constraints, panel.namedConstraint(argument), false) >= 0;
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
+        if (panel.saveFailure !== "" || panel.filesFailure !== "")
+            panel.clearWait();
+        panel.savingFolder = folder;
+        panel.savingFor = {
+            run: panel.run,
+            step: panel.step,
+            project: Session.project
+        };
         panel.savingRequest = Session.saveTutorialFiles(folder, panel.inputFiles());
     }
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
@@ -1733,7 +1857,7 @@ Popup {
         const menu = header !== null ? header.menu : null;
         if (menu && menu.visible && !check.startsWith("free-choice"))
             menu.close();
-        if (check.startsWith("web-dialog") || check.startsWith("menu-closed"))
+        if (/^(web-asked|web-dialog|menu-closed)/.test(check))
             return;
         for (const name of Object.values(panel.webEntries)) {
             const entry = panel.locate(name);
@@ -1791,6 +1915,7 @@ Popup {
     function show() {
         panel.inspectionCardHidden = panel.inspectLayout;
         panel.closeLeftMenus();
+        panel.leaveEntryRow();
         panel.showFittedExperiment();
         panel.revealTries = 0;
         // What the step counts from, read as it becomes the step: Next may be pressed before its callout has faded in.
@@ -1830,8 +1955,22 @@ Popup {
         panel.hideOutline();
         panel.side = "";
         panel.revealed = null;
+        panel.rowBrought = false;
+        panel.rowSince = 0;
+        panel.rowPlace = "";
         panel.revealing = true;
         changePageLater.restart();
+    }
+    // A table row is applied when it is left (EntryRow): a step about something else leaves the one just filled in.
+    function leaveEntryRow() {
+        const cell = Overlay.overlay?.Window.activeFocusItem as TextCell;
+        if (!cell || cell.entryRow === null)
+            return;
+        for (let item = panel.locate(panel.current?.target ?? ""); item; item = item.parent) {
+            if (item === cell.entryRow)
+                return;
+        }
+        cell.entryRow.leave();
     }
     // Open the step's page and reveal its control when the layout is ready.
     function change() {
@@ -1896,9 +2035,8 @@ Popup {
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const item = panel.locate(panel.current.target, false);
-        const activeTab = panel.sidebarTabs.indexOf(`sideBar.tab.${panel.current.tab}`);
-        if (panel.current.tab && (!item || !panel.onCurrentTabs(item) || ![-1, activeTab].includes(panel.sidebarTabOf(item))))
-            (ItemLocator.find(window, `sideBar.tab.${panel.current.tab}`) as T.AbstractButton)?.click();
+        panel.openTabs(window, item);
+        panel.askConstraint();
         if (item && panel.current.open && ItemLocator.shown(item))
             (item as T.AbstractButton)?.click();
         panel.revealing = false;
@@ -1907,6 +2045,82 @@ Popup {
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    // A step about the question a new constraint asks: reached by Next, nobody has left the row yet, so it is left here,
+    // once. A question the user has closed stays closed until Next.
+    function askConstraint() {
+        const clause = panel.current.target === "entry.question.ok" ? panel.checkClauses(panel.current.check).find(one => one.startsWith("constraint:")) : undefined;
+        if (clause === undefined || !Session.project)
+            return;
+        const constraints = Session.project.analysis.constraints;
+        const row = panel.constraintRow(constraints, panel.namedConstraint(clause.slice("constraint:".length)), true);
+        if (row >= 0)
+            constraints.leaveRow(row);
+    }
+
+    // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
+    // tab as it is: the user opens it, or `open` does. A Text tab with an edit not yet applied stays, since leaving it
+    // asks, unless the step's control is on another sidebar tab. The buttons are those of the step's own page: every
+    // page has tabs of the same names, and the pages between slide past while it opens.
+    function openTabs(window, item) {
+        const page = panel.current.page;
+        const host = ItemLocator.findAnywhere(window, `workflow.${page}.sidebarHost`);
+        const keepsEdit = AppState.textEdit !== null && item && panel.sidebarTabOf(item) < 0;
+        const sidebarTab = host && host.parent && panel.current.tab && !keepsEdit ? ItemLocator.findUnder(host.parent, `sideBar.tab.${panel.current.tab}`) : null;
+        const view = AppState.mainView as MainView;
+        const viewShown = view && view.shown && view.pageKey === page && !panel.current.target.startsWith("mainArea.tab.");
+        const mainTab = !viewShown ? null : panel.current.mainTab ? view.tabs.find(tab => tab.objectName === panel.current.mainTab) : view.bar?.itemAt(view.ownTab);
+        for (const tab of [sidebarTab, mainTab]) {
+            const button = tab as T.AbstractButton;
+            const bar = button?.TabBar.tabBar ?? null;
+            if (bar && button.enabled && button.visible && bar.currentIndex !== button.TabBar.index)
+                button.click();
+        }
+    }
+
+    // The chart toolbar whose More chart options the step opened, closed when the step ends.
+    property ToolbarLines revealedToolbar: null
+    function closeRevealedToolbar() {
+        panel.revealedToolbar?.closeTutorialControl();
+        panel.revealedToolbar = null;
+    }
+
+    function placeOf(item) {
+        const r = item && ItemLocator.shown(item) ? ItemLocator.visibleRect(item) : null;
+        return r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : "none";
+    }
+    // Scroll `table` to its row, which starts the time the step has to bring it into view.
+    function bringRow(table, row) {
+        const made = table.revealRow(row);
+        if (made && panel.rowSince === 0)
+            panel.rowSince = Date.now();
+        return made;
+    }
+    // Brought once the row is in sight and has stopped moving.
+    function noteRow() {
+        const row = panel.tableOf(panel.revealed) !== null;
+        if (row && panel.rowSince === 0)
+            panel.rowSince = Date.now();
+        const place = row ? panel.placeOf(panel.revealed) : "none";
+        panel.rowBrought = place !== "none" && place === panel.rowPlace;
+        panel.rowPlace = place;
+    }
+    function tableOf(item) {
+        return panel.ancestors(item).find(ancestor => ancestor instanceof DataTable) as DataTable ?? null;
+    }
+    // A table makes only the rows in its view. For a control of a row not made yet (`atomSite.label.7`), the same
+    // control of the nearest row above it, whose table can bring the row into view; null when nothing is missing.
+    function nearestRow(window, name) {
+        const at = name.lastIndexOf(".") + 1;
+        if (!/^\d+$/.test(name.slice(at)) || ItemLocator.findAnywhere(window, name))
+            return null;
+        for (let row = Number(name.slice(at)) - 1; row >= 0; --row) {
+            const item = ItemLocator.findAnywhere(window, name.slice(0, at) + row);
+            if (item)
+                return panel.tableOf(item) ? item : null;
+        }
+        return null;
     }
 
     function revealControl() {
@@ -1919,7 +2133,8 @@ Popup {
         // A virtual row may not exist yet. Open the group through its list, then bring the row into that list's viewport.
         // A folded Aliases or Constraints group has no rows to find: it is opened through its Append button.
         const relation = name.match(/^(alias|constraint)\.remove\./);
-        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
+        const near = panel.nearestRow(window, name);
+        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : near ? near.objectName : name;
         const visible = panel.locate(container, false);
         const host = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`);
         const candidates = host?.parent ? panel.named(host.parent, container) : [];
@@ -1927,23 +2142,39 @@ Popup {
         const eligible = item => panel.onCurrentTabs(item) && (tab < 0 || [-1, tab].includes(panel.sidebarTabOf(item)));
         const folded = item => panel.ancestors(item).some(ancestor => ancestor instanceof SideBarGroup && ancestor.visible && ancestor.collapsed);
         const item = visible && eligible(visible) && visible.visible ? visible : candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
-        if (!item)
+        if (!item) {
+            // A report figure is made only once it comes near the view: its record is scrolled to, and the figure is
+            // found at a later look, when it is made.
+            const preview = /^report\.(pattern|structure)\.\d+$/.test(name) ? panel.locate("report.preview", false) : null;
+            if (preview !== null && typeof preview.showFigure === "function")
+                preview.showFigure(name);
             return;
+        }
 
         const ancestors = panel.ancestors(item);
+        const toolbar = ancestors.find(ancestor => ancestor instanceof ToolbarLines) as ToolbarLines;
+        if (toolbar?.overflow.includes(item)) {
+            // Its copy in More chart options is found once they have opened.
+            if (toolbar.revealTutorialControl(item))
+                panel.revealedToolbar = toolbar;
+            return;
+        }
         for (const group of ancestors) {
             if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !action))
                 group.collapsed = false;
         }
         let target = item;
-        if (examplesRow) {
+        if (near) {
+            const table = panel.tableOf(near);
+            target = panel.bringRow(table, Number(name.split(".").pop())) ? ItemLocator.findUnder(table, name) : null;
+        } else if (examplesRow) {
             const table = item as DataTable;
             const id = name.slice("examples.open.".length);
             target = ItemLocator.findUnder(table, name);
             if (!target || !ItemLocator.shown(target)) {
                 for (let row = 0; table && row < table.count; ++row) {
                     if (Session.examples.text(row, "exampleId") === id) {
-                        table.revealRow(row);
+                        panel.bringRow(table, row);
                         target = ItemLocator.findUnder(table, name);
                         break;
                     }
@@ -1967,14 +2198,21 @@ Popup {
             // each style's SwipeView is a type of its own.
             if (!viewport || parent.parent instanceof T.SwipeView || !panel.isWithin(item, viewport.contentItem))
                 continue;
+            // A sidebar's lines of folded groups and its open group's title stay over the content that scrolls: a control
+            // is brought clear of them, and a title in a line is in view as it is.
+            const column = viewport as EaComponents.SideBarColumn;
+            const group = item as SideBarGroup;
+            if (column && group && (group.inLine || group === column.lastTitle))
+                continue;
+            const above = column && !group ? column.coveredAbove : 0, below = column && !group ? column.coveredBelow : 0;
             const point = item.mapToItem(viewport.contentItem, 0, 0);
-            const scroll = (current, start, size, view, origin, content) => {
-                const end = start + Math.min(size, view);
-                const wanted = start < current ? start : end > current + view ? end - view : current;
+            const scroll = (current, start, size, view, origin, content, before, after) => {
+                const end = start + Math.min(size, view - before - after);
+                const wanted = start < current + before ? start - before : end > current + view - after ? end - view + after : current;
                 return Math.max(origin, Math.min(origin + Math.max(0, content - view), wanted));
             };
-            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth);
-            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight);
+            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth, 0, 0);
+            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight, above, below);
             if (viewport.contentX !== x)
                 viewport.contentX = x;
             if (viewport.contentY !== y)
@@ -1998,21 +2236,63 @@ Popup {
         return String(check ?? "").split(";").map(clause => clause.trim()).filter(Boolean);
     }
 
+    // Next's fit. Asked for only once the project takes it: an edit still being published would refuse it.
+    function askFit() {
+        panel.fitAsked = true;
+        panel.fitRefusal = "";
+        if (Session.project.readyForEdit())
+            Session.project.fit.start();
+    }
+    function endFitAsk() {
+        fitAgain.stop();
+        panel.fitAsked = false;
+    }
+    // The refusal of the fit Next asked for is said on the card, so the window shows no popup for it: true then.
+    function takeFitRefusal(message) {
+        if (!panel.fitAsked)
+            return false;
+        RunLog.note(`tutorial fit refused: ${message}`);
+        panel.endFitAsk();
+        panel.fitRefusal = message;
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        return true;
+    }
+
     function clearWait() {
+        panel.endFitAsk();
+        panel.fitRefusal = "";
+        panel.filesFailure = "";
+        panel.saveFailure = "";
         panel.waitStep = -1;
         panel.waitText = "";
+    }
+
+    // Whether the card that asked for files is still the one shown, in the same project.
+    function asksStill(asked: var): bool {
+        return panel.opened && asked.run === panel.run && asked.step === panel.step && asked.project === Session.project;
+    }
+    function showWait() {
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        panel.place();
     }
 
     function updateWait() {
         if (panel.waitStep !== panel.step || !panel.current)
             return;
+        // Also where the step itself asks for nothing more: the user asked for the files.
+        if (panel.saveFailure !== "") {
+            panel.waitText = panel.saveFailure;
+            return;
+        }
         const clause = panel.checkClauses(panel.current.check).find(part => !panel.holds(part));
         if (!clause) {
             panel.clearWait();
             return;
         }
         const hint = panel.waitReason(clause);
-        panel.waitText = panel.repeatsInstruction(clause, hint) ? "" : hint;
+        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.filesFailure !== "" ? panel.filesFailure : panel.repeatsInstruction(clause, hint) ? "" : hint;
     }
 
     function waitReason(check) {
@@ -2090,7 +2370,7 @@ Popup {
             return qsTr("Choose %1 in the highlighted list first.").arg(panel.optionLabel(subject, value));
         case "field":
             if (target === "text.apply")
-                return qsTr("Click the check mark above the Text editor to apply your edit.");
+                return qsTr("Click the save button above the Text editor to apply your edit.");
             if (target === "appBar.button.undo")
                 return qsTr("Click Undo in the app bar first.");
             if (subject === "onlineLoad.field.id")
@@ -2118,6 +2398,8 @@ Popup {
             return qsTr("Click Save report first.");
         case "adp-type":
             return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
+        case "atom-type":
+            return qsTr("Choose %1 as the type of the highlighted site first.").arg(value);
         case "sites":
             return qsTr("Enter the atom sites this step lists first.");
         case "background-points":
@@ -2141,7 +2423,18 @@ Popup {
         case "aliases":
             return qsTr("Add the aliases this step lists first.");
         case "constraint":
-            return qsTr("Add the constraint this step gives first.");
+            {
+                const wanted = panel.namedConstraint(argument);
+                const constraints = Session.project ? Session.project.analysis.constraints : null;
+                if (wanted.id === "" || constraints === null)
+                    return qsTr("Add the constraint this step gives first.");
+                const row = panel.constraintRow(constraints, wanted, true);
+                if (row < 0)
+                    return qsTr("Add constraint %1 with the expression %2 again, then click OK in its question.").arg(wanted.id).arg(wanted.expression);
+                if (constraints.question !== "" && constraints.askingRow() !== row)
+                    return qsTr("Answer the open question first, then press Next.");
+                return qsTr("Click OK in the question first. If it is closed, press Next to open it again.");
+            }
         case "rows":
             {
                 const button = panel.locate(subject, false) as T.AbstractButton;
@@ -2186,7 +2479,10 @@ Popup {
             return qsTr("Press Create a new project first.");
         case "project":
             return qsTr("Create the project with OK first.");
+        case "web-asked":
         case "web-dialog":
+            if (panel.replaceQuestion() !== null)
+                return qsTr("Click OK in the question first.");
             if (argument === "address")
                 return qsTr("Choose From web address… in the Load menu first.");
             return qsTr("Choose From online database… in the Load menu first.");
@@ -2276,6 +2572,8 @@ Popup {
             return qsTr("Choose %1 as the datablock filter first.").arg(argument);
         case "category":
             return qsTr("Choose %1 as the category filter first.").arg(argument);
+        case "shown-experiment":
+            return qsTr("Click the row of %1 first.").arg(argument);
         case "fitting-mode":
             return qsTr("Choose %1 in the Mode list under Fitting mode.").arg(panel.optionLabel("fittingMode.type", argument));
         case "max-iterations":
@@ -2318,6 +2616,15 @@ Popup {
             data: "experiments.load.dataWeb",
             address: "experiments.load.dataAddress"
         })
+    // The OK of the question asked before a load replaces measured data or a scan (edi ADR-0149), while it is shown.
+    function replaceQuestion() {
+        for (const name of ["datasets.replaceData.ok", "datasets.replaceScan.ok"]) {
+            const ok = panel.locate(name, false) as T.AbstractButton;
+            if (ok !== null && ok.visible && ItemLocator.shown(ok))
+                return ok;
+        }
+        return null;
+    }
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {
@@ -2413,6 +2720,10 @@ Popup {
         }
         return false;
     }
+    // The More chart options button of the toolbar a control is named after.
+    function moreOf(name) {
+        return name.includes(".toolbar.") ? name.replace(/[^.]+$/, "more") : "";
+    }
     function locate(name, revealParameter = true) {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
@@ -2435,6 +2746,12 @@ Popup {
             const menuControl = ItemLocator.find(window, name + ".overflow");
             if (menuControl)
                 return menuControl;
+            // Moved into its toolbar's More chart options while they are closed: the control itself, kept out of sight.
+            const more = panel.moreOf(name);
+            const toolbar = more ? ItemLocator.find(window, more)?.parent as ToolbarLines : null;
+            const moved = toolbar?.overflow.find(control => control.objectName === name);
+            if (moved)
+                return moved;
         }
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
@@ -2485,7 +2802,8 @@ Popup {
                     name: item.objectName || qsTr("a dialog control"),
                     rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
                     popup,
-                    yieldsLast: !occupied
+                    yieldsLast: !occupied,
+                    yieldsToArrow: true
                 });
                 return;
             }
@@ -2539,7 +2857,7 @@ Popup {
         const shown = parameter !== null && table.sourceModel ? table.sourceModel.rowOf(parameter) : -1;
         if (shown < 0)
             return built;
-        table.revealRow(shown);
+        panel.bringRow(table, shown);
         rows.length = 0;
         walk(host ? host.parent : window.contentItem);
         for (const row of rows) {
@@ -2603,7 +2921,8 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
-        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
+        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -2612,9 +2931,17 @@ Popup {
             panel.revealedInPopup = panel.popupOf(again) !== null;
             return again;
         }
+        // A plot without room, in the tab shown: the search above finds in the main view only what is drawn.
+        const view = AppState.mainView as MainView;
+        const held = view?.shown && view.pageKey === panel.current.page && view.displayedItem ? panel.named(view.displayedItem, panel.current.target).find(item => shown(item)) ?? null : null;
+        if (held) {
+            panel.revealed = held;
+            panel.revealedInPopup = false;
+            return held;
+        }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
-        // opens it again, so the step keeps its callout.
-        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
+        // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
+        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
         const opener = via ? ItemLocator.find(window, via) : null;
         return shown(opener) ? opener : null;
     }
@@ -2651,14 +2978,14 @@ Popup {
         return null;
     }
     function visualTarget(item) {
-        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
-            return item;
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
+        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
+            return item;
         if (item instanceof T.CheckBox || item instanceof T.Switch)
             return ItemLocator.shown(item.indicator) ? item.indicator : item;
         if (item instanceof T.ToolButton || (item instanceof T.AbstractButton && item.fontIcon && !item.text))
-            return panel.boxOf(item) ?? item;
+            return panel.ownBox(item) ?? item;
         if ((item as T.AbstractButton) !== null)
             return item;
         if ((item as EaElements.GroupBox) !== null)
@@ -2667,7 +2994,7 @@ Popup {
         // A table combo has a transparent background. Its fitted width includes the value and both sets of icons.
         if (input instanceof T.ComboBox && input.inTable)
             return input;
-        return panel.boxOf(input) ?? (ItemLocator.shown(input) ? input : item);
+        return panel.ownBox(input) ?? (ItemLocator.shown(input) ? input : item);
     }
 
     function stepTarget() {
@@ -2681,15 +3008,214 @@ Popup {
         return name;
     }
 
-    function targetGeometry(item) {
-        const visual = panel.visualTarget(item);
-        const frame = visual instanceof Rectangle ? visual : panel.boxOf(visual);
-        let rect = ItemLocator.visibleRect(visual);
-        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
-            rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
+    // Whether a rectangle draws a box of its own, rather than only holding a text or an icon.
+    function hasBox(frame) {
+        return frame instanceof Rectangle && (frame.color.a > 0 || frame.border.width > 0 && frame.border.color.a > 0);
+    }
+
+    // The background of a control that has a box of its own, else null. A background drawn only under the pointer or with the
+    // focus is none, whenever the step starts: such a control says so (`backgroundAtRest`), and one whose box is a painted
+    // child names it (`tutorialFrame`).
+    function ownBox(control) {
+        const box = panel.boxOf(control);
+        return control?.backgroundAtRest !== false && panel.hasBox(box) ? box : null;
+    }
+
+    // The part of a control without a box that its texts and icons take across: a table cell is wider than its number.
+    function drawnSpan(item, span) {
+        if (!item.visible || item.opacity === 0)
+            return span;
+        if ((item instanceof Text || item instanceof TextInput) && item.text !== "" && item.contentWidth > 0) {
+            const free = item.width - item.leftPadding - item.rightPadding - item.contentWidth;
+            const alignment = item.effectiveHorizontalAlignment;
+            const start = item.leftPadding + (free <= 0 || alignment === Text.AlignLeft || alignment === Text.AlignJustify ? 0 : alignment === Text.AlignRight ? free : free / 2);
+            const left = item.mapToItem(Overlay.overlay, start, 0).x;
+            const right = item.mapToItem(Overlay.overlay, start + item.contentWidth, 0).x;
+            span = span ? {
+                left: Math.min(span.left, left),
+                right: Math.max(span.right, right)
+            } : {
+                left,
+                right
+            };
+        }
+        for (const child of item.children)
+            span = panel.drawnSpan(child, span);
+        return span;
+    }
+
+    // The frame around what a step shows, the same rule for every element (edi ADR-0120): completely outside it, close to
+    // an element with a box of its own, with more room around one that is only text or icons, its corners concentric with
+    // the element's.
+    readonly property int frameLine: 2
+    readonly property int boxClearance: 1
+    readonly property int textClearance: 4
+    readonly property int textFrameRadius: 5
+    // `within`: what holds the frame, the window or the open menu of a row.
+    function frameAround(element, boxed, radius, within) {
+        const out = panel.frameLine + (boxed ? panel.boxClearance : panel.textClearance);
+        const left = Math.floor(element.x) - out, top = Math.floor(element.y) - out;
+        const right = Math.ceil(element.x + element.width) + out, bottom = Math.ceil(element.y + element.height) + out;
+        return panel.heldInside(within, left, top, right, bottom, boxed ? radius + out : panel.textFrameRadius);
+    }
+    // At the border of the window or of an open menu a side without room stops there and is drawn whole, over the element's
+    // outermost pixels; the other sides stay outside. A held side ends in a square corner, whose line covers nothing further
+    // in; in a rounded corner of the window the frame takes that rounding.
+    function heldInside(within, left, top, right, bottom, radius) {
+        const farRight = within.x + within.width, farBottom = within.y + within.height;
+        const atLeft = left <= within.x, atTop = top <= within.y, atRight = right >= farRight, atBottom = bottom >= farBottom;
+        const rect = Qt.rect(Math.max(within.x, left), Math.max(within.y, top), 0, 0);
+        rect.width = Math.min(farRight, right) - rect.x;
+        rect.height = Math.min(farBottom, bottom) - rect.y;
+        const own = Math.min(radius, rect.width / 2, rect.height / 2);
+        const corner = (one, other) => one && other ? within.cornerRadius : one || other ? 0 : own;
         return {
             rect,
-            radius: frame instanceof Rectangle ? frame.radius : 0
+            atLeft,
+            atTop,
+            atRight,
+            atBottom,
+            topLeft: corner(atLeft, atTop),
+            topRight: corner(atRight, atTop),
+            bottomLeft: corner(atLeft, atBottom),
+            bottomRight: corner(atRight, atBottom)
+        };
+    }
+    // How round the system draws the corners of a window; one that fills the screen has square ones.
+    function cornerRadiusOf(visibility, os) {
+        return visibility !== Window.Windowed ? 0 : os === "osx" ? 10 : os === "windows" ? 8 : 0;
+    }
+    property real windowCornerRadius: panel.cornerRadiusOf(Overlay.overlay?.Window.window?.visibility, Qt.platform.os)
+
+    // The element last framed and whether it has a box, settled once: a button that is only text gets a tint under the
+    // pointer, and its frame must not move for that.
+    property Item framedItem: null
+    property bool framedBox: false
+
+    // The main view `item` is in, else null: the same chart in a report has none.
+    function mainViewOf(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            if (at instanceof MainView)
+                return at as MainView;
+        }
+        return null;
+    }
+    // Whether `item` stands for its view as a whole: it says so (`standsForView`) and is in no other such view, as a figure
+    // of the report is.
+    function standsForAll(item) {
+        return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
+    }
+    // Whether a step on `item` frames its view: it stands for the view, or it is a part (`partOfView`) with less than half
+    // of it in sight, as in a window too low for it. A view is there once its area is, whether or not its plot is drawn.
+    function framesView(item) {
+        if (panel.standsForAll(item))
+            return true;
+        if (item.partOfView !== true || panel.mainViewOf(item) === null)
+            return false;
+        const seen = ItemLocator.visibleRect(item);
+        return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
+    }
+    // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
+    // is in sight, or its plot is lower or narrower than a readable one. An empty plot is not a matter of room.
+    function lacksRoom(item) {
+        if (!panel.framesView(item) || item.drawsNothing === true)
+            return false;
+        if (!panel.standsForAll(item))
+            return true;
+        const seen = ItemLocator.visibleRect(item), plot = item.plotArea ?? seen;
+        if (Math.min(seen.width, seen.height, plot.width, plot.height) < AppSizes.readablePlot)
+            return true;
+        // A text is as long as it is: only its pane has to be in sight.
+        const pane = panel.mainViewOf(item)?.pane ?? panel.visualTarget(item);
+        return seen.width * seen.height < Math.min(item.width, pane.width) * Math.min(item.height, pane.height) / 2;
+    }
+    // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
+    // above them, or, where that takes more than a third of it, starts at their right.
+    function clearOfButtons(main, item, element) {
+        const out = panel.frameLine + (panel.framedBox ? panel.boxClearance : panel.textClearance);
+        for (const button of main.cornerButtons) {
+            if (!ItemLocator.shown(button) || panel.isWithin(item, button))
+                continue;
+            const box = ItemLocator.visibleRect(button);
+            const right = element.x + element.width, bottom = element.y + element.height;
+            const apart = right + out <= box.x || element.x - out >= box.x + box.width || bottom + out <= box.y || element.y - out >= box.y + box.height;
+            const around = element.x <= box.x && right >= box.x + box.width && element.y <= box.y && bottom >= box.y + box.height;
+            if (apart || around)
+                continue;
+            const height = Math.floor(box.y) - out - element.y, left = Math.ceil(box.x + box.width) + out;
+            if (height >= element.height * 2 / 3)
+                element = Qt.rect(element.x, element.y, element.width, height);
+            else if (left < right)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        return element;
+    }
+
+    // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
+    // keeps its distance from.
+    function targetGeometry(item) {
+        // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        // The Text tab and the report have no main view around them and are their area themselves.
+        const main = panel.mainViewOf(item);
+        const framesView = panel.framesView(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : framesView ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
+        const edges = area ? {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+            cornerRadius: 0
+        } : null;
+        if (framesView) {
+            const element = area;
+            const frame = panel.frameAround(element, true, 0, edges);
+            return {
+                element,
+                rect: frame.rect,
+                frame
+            };
+        }
+        const visual = panel.visualTarget(item);
+        const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
+        if (panel.framedItem !== visual) {
+            panel.framedItem = visual;
+            panel.framedBox = panel.hasBox(box);
+        }
+        let element = ItemLocator.visibleRect(visual);
+        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
+            element = Qt.rect(element.x, element.y, element.width, Math.min(element.height, EaStyle.Sizes.fontPixelSize * 2.5));
+        if (element.width <= 0 || element.height <= 0)
+            return {
+                element,
+                rect: element,
+                frame: null
+            };
+        // A control with a tick or a circle beside its text is framed whole, and so is a row as wide as its menu, whose edge
+        // holds the frame: the card's arrow reaches it from outside the menu, over no other row.
+        const popup = panel.popupOf(visual);
+        const menu = popup && element.width >= ItemLocator.visibleRect(popup).width - 2 ? ItemLocator.visibleRect(popup) : null;
+        const whole = menu !== null || (visual as T.AbstractButton)?.indicator?.visible;
+        if (!panel.framedBox && !whole && (visual instanceof T.AbstractButton || visual instanceof T.ComboBox || visual instanceof TextInput || visual instanceof Text)) {
+            const span = panel.drawnSpan(visual, null);
+            const left = span ? Math.max(element.x, span.left) : 0, right = span ? Math.min(element.x + element.width, span.right) : 0;
+            if (right > left)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        // A part of a view is held by the view's area too.
+        const inView = main !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
+        if (inView)
+            element = panel.clearOfButtons(main, item, element);
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
+            x: menu?.x ?? 0,
+            y: menu?.y ?? 0,
+            width: menu?.width ?? Overlay.overlay.width,
+            height: menu?.height ?? Overlay.overlay.height,
+            cornerRadius: menu ? 0 : panel.windowCornerRadius
+        });
+        return {
+            element,
+            rect: frame.rect,
+            frame
         };
     }
 
@@ -2747,7 +3273,7 @@ Popup {
                 name: context.objectName,
                 rect,
                 yields: tab,
-                yieldsLast: inTable || name === "correlations.grid"
+                yieldsLast: !tab
             });
             // A card may lie over other rows of the table, never over the target's own.
             if (inTable) {
@@ -2814,11 +3340,29 @@ Popup {
                     name,
                     // The next card moves off its own target.
                     yieldsLast: !(panel.current.reads ?? []).includes(name) && !(next?.reads ?? []).includes(name),
+                    // A card never lies over what its own step asks to read: there the pointer gives way.
+                    yieldsToArrow: !(panel.current.reads ?? []).includes(name),
                     rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });
         }
         return controls;
+    }
+
+    // Where the target's own list opens below it, so that a card placed as a last resort need not move for it. Also
+    // while it is open: as it starts to open it has no size yet.
+    function listRoom(item) {
+        const box = item as T.ComboBox;
+        if (!box?.popup)
+            return [];
+        const at = box.mapToItem(Overlay.overlay, box.popup.x, 0);
+        return [
+            {
+                name: qsTr("the closed list"),
+                // A list never opened yet has no height of its own.
+                rect: Qt.rect(at.x, at.y, box.popup.width, Math.max(box.popup.height, box.count * EaStyle.Sizes.comboBoxHeight))
+            }
+        ];
     }
 
     function groupHeaderRect(control) {
@@ -2850,9 +3394,8 @@ Popup {
             panel.placementItems(child, plots, controls);
     }
 
+    // Measured the same way for the width the card has and for any other, so two places are compared alike.
     function heightAtWidth(width) {
-        if (Math.abs(width - panel.width) < 0.01 && cardBody.implicitHeight > 0)
-            return cardBody.implicitHeight + panel.topPadding + panel.bottomPadding;
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
         for (const child of cardBody.children) {
@@ -2903,15 +3446,30 @@ Popup {
         }
     }
 
-    function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth, cardHeight) {
-        const rect = geometry.rect;
+    // The top and bottom edges a card stays between: the window's margins and its two bars.
+    function cardReach(protectedControls) {
         const margin = EaStyle.Sizes.fontPixelSize;
-        const minX = 1;
-        const maxX = Overlay.overlay.width - cardWidth - minX;
         const appBar = protectedControls.find(entry => entry.name === "appBar")?.rect;
         const statusBar = protectedControls.find(entry => entry.name === "statusBar")?.rect;
-        const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
-        const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - cardHeight;
+        return {
+            top: Math.max(margin, appBar ? appBar.y + appBar.height : 0),
+            bottom: Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity)
+        };
+    }
+
+    // What a card there lies over: a chart's data 3, a control 2, a chart without data 1, nothing 0.
+    function coverTier(outer, controls, plots, plotRects) {
+        const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && plot.tutorialPlotted(outer));
+        return overData ? 3 : controls.some(r => panel.intersects(r, outer)) ? 2 : plotRects.some(r => panel.intersects(r, outer)) ? 1 : 0;
+    }
+
+    function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth, cardHeight) {
+        const rect = geometry.rect;
+        const minX = 1;
+        const maxX = Overlay.overlay.width - cardWidth - minX;
+        const reach = panel.cardReach(protectedControls);
+        const minY = reach.top;
+        const maxY = reach.bottom - cardHeight;
         const keepClear = protectedControls.map(entry => entry.rect);
         const plotRects = plots.map(plot => ItemLocator.visibleRect(plot));
         const obstacles = keepClear.concat(controls, plotRects);
@@ -2984,9 +3542,7 @@ Popup {
             if (best && covered > best.covered)
                 return;
             const overControls = controls.filter(r => panel.intersects(r, outer)).length;
-            const overPlot = plotRects.some(r => panel.intersects(r, outer));
-            const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && plot.tutorialPlotted(outer));
-            const tier = overData ? 3 : overControls > 0 ? 2 : overPlot ? 1 : 0;
+            const tier = panel.coverTier(outer, controls, plots, plotRects);
             const travel = Math.abs(candidate.offset ?? candidate.travel);
             const rank = [covered, tier, travel > 0.5 ? 1 : 0, overControls, sides.indexOf(candidate.side), travel, candidate.shift ?? 0];
             const difference = rank.findIndex((value, i) => value !== bestRank[i]);
@@ -3083,12 +3639,16 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's view has the frame, but the window is too small for what the step names (lacksRoom).
+    property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
     // The card lies over controls this step does not use, so that it can point at its target.
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
     property bool yieldedLast: false
+    // The step, the control's rectangle and the window the card was last placed for, and what it covered.
+    property var standing: null
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
@@ -3168,11 +3728,16 @@ Popup {
         }
         const geometry = panel.targetGeometry(panel.placedTarget);
         const r = geometry.rect;
+        const e = geometry.element, f = geometry.frame;
         const o = ItemLocator.sceneRect(panel.outlineBox);
         const past = (value, wanted) => Math.abs(value - wanted) > 0.75;
         const problems = covered;
-        if (past(o.x, r.x + 2) || past(o.y, r.y + 2) || past(o.width, r.width - 4) || past(o.height, r.height - 4) || past(panel.outlineBox.radius, Math.min(geometry.radius, o.width / 2, o.height / 2)))
+        const box = panel.outlineBox;
+        if (!f || past(o.x, r.x) || past(o.y, r.y) || past(o.width, r.width) || past(o.height, r.height) || past(box.topLeftRadius, f.topLeft) || past(box.topRightRadius, f.topRight) || past(box.bottomLeftRadius, f.bottomLeft) || past(box.bottomRightRadius, f.bottomRight))
             problems.push(`the outline does not match ${panel.current.target}`);
+        const line = box.border.width;
+        if (f && (!f.atLeft && o.x + line > e.x || !f.atTop && o.y + line > e.y || !f.atRight && o.x + o.width - line < e.x + e.width || !f.atBottom && o.y + o.height - line < e.y + e.height))
+            problems.push(`the outline lies over ${panel.current.target}`);
         for (const content of panel.placedTarget.tutorialContents ?? [panel.placedTarget.tutorialContent]) {
             if (!content)
                 continue;
@@ -3223,15 +3788,17 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.needsRoom = item !== null && panel.lacksRoom(item);
+        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
             rect: Qt.rect(width / 2, height / 2, 0, 0),
-            radius: 0
+            element: Qt.rect(width / 2, height / 2, 0, 0),
+            frame: null
         };
-        const r = geometry.rect;
+        const r = geometry.rect, e = geometry.element;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
@@ -3248,7 +3815,7 @@ Popup {
         // Charts live in a view beside the workflow content item. Use the view that actually draws on screen.
         const main = view?.shown && view.pageKey === activePage ? view : ItemLocator.find(window, `workflow.${activePage}.mainContent`);
         const sidebarRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
-        const withinSidebar = r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1 && r.y >= sidebarRect.y - 1 && r.y + r.height <= sidebarRect.y + sidebarRect.height + 1;
+        const withinSidebar = e.x >= sidebarRect.x - 1 && e.x + e.width <= sidebarRect.x + sidebarRect.width + 1 && e.y >= sidebarRect.y - 1 && e.y + e.height <= sidebarRect.y + sidebarRect.height + 1;
         const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || withinSidebar);
         let sides = [];
         if (item) {
@@ -3274,11 +3841,13 @@ Popup {
                 rect: r,
                 popup
             });
+        // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
+            for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
                 const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3290,16 +3859,18 @@ Popup {
                 }
             }
         }
-        panel.yielded = false;
-        panel.yieldedLast = false;
+        let level = 0;
         if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
-            // As a last resort the card also lies over other rows of the target's table, or its dialog's empty space.
+            // Next the card also lies over other rows of the target's table, or its dialog's empty space, and as a last
+            // resort over the other controls its dialog holds or the next step uses, never over what the step reads.
             let nearest = null;
-            for (const last of [false, true]) {
-                const firm = keepClear.filter(entry => !entry.yields && !(last && entry.yieldsLast));
-                const yielding = controls.concat(keepClear.filter(entry => entry.yields).map(entry => entry.rect));
-                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+            for (const next of [1, 2, 3]) {
+                const firm = keepClear.filter(entry => !panel.yieldsAt(entry, next));
+                if (next === 3)
+                    firm.push(...panel.listRoom(item));
+                const yielding = panel.yieldingRects(keepClear, controls, next);
+                for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;
@@ -3308,12 +3879,28 @@ Popup {
                 }
                 if (nearest) {
                     position = nearest;
-                    panel.yielded = true;
-                    panel.yieldedLast = last;
+                    level = next;
                     break;
                 }
             }
         }
+        // A card that points at its control moves only to a better place, never to another as good.
+        const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls) : null;
+        if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && panel.coversNoMore(stands, position)))) {
+            position = stands;
+            cardWidth = panel.placedWidth;
+            level = stands.level;
+        }
+        panel.yielded = level > 0;
+        panel.yieldedLast = level > 1;
+        panel.standing = position?.side && position.covered === 0 ? {
+            step: panel.step,
+            level,
+            tier: position.tier,
+            overControls: position.overControls,
+            rect: r,
+            window: Qt.size(width, height)
+        } : null;
         const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;
         if (compact) {
             position = compact;
@@ -3323,25 +3910,75 @@ Popup {
         panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
         panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
-        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
+        panel.side = position?.covered === 0 && item && e.width > 4 && e.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = position.anchor;
             panel.arrowOffset = position.offset;
         }
-        if (!item || r.width <= 4 || r.height <= 4)
+        if (!item || e.width <= 4 || e.height <= 4)
             return;
         const parent = popup ?? Overlay.overlay;
         if (panel.outlineBox === null)
             panel.outlineBox = outlineComponent.createObject(parent);
         else if (panel.outlineBox.parent !== parent)
             panel.outlineBox.parent = parent;
-        const start = Overlay.overlay.mapToItem(parent, r.x + 2, r.y + 2);
+        const start = Overlay.overlay.mapToItem(parent, r.x, r.y);
+        const frame = geometry.frame;
         panel.outlineBox.x = start.x;
         panel.outlineBox.y = start.y;
-        panel.outlineBox.width = r.width - 4;
-        panel.outlineBox.height = r.height - 4;
-        panel.outlineBox.radius = Math.min(geometry.radius, (r.width - 4) / 2, (r.height - 4) / 2);
+        panel.outlineBox.width = r.width;
+        panel.outlineBox.height = r.height;
+        panel.outlineBox.topLeftRadius = frame.topLeft;
+        panel.outlineBox.topRightRadius = frame.topRight;
+        panel.outlineBox.bottomLeftRadius = frame.bottomLeft;
+        panel.outlineBox.bottomRightRadius = frame.bottomRight;
         panel.outlineBox.visible = true;
+    }
+
+    function yieldsAt(entry, level) {
+        return level > 0 && entry.yields === true || level > 1 && entry.yieldsLast === true || level > 2 && entry.yieldsToArrow === true;
+    }
+
+    // The controls a card does better not to lie over, with those that gave way to it.
+    function yieldingRects(keepClear, controls, level) {
+        return controls.concat(keepClear.filter(entry => level > 0 && entry.yields || level > 2 && entry.yieldsToArrow).map(entry => entry.rect));
+    }
+
+    function coversNoMore(a, b) {
+        return a.tier < b.tier || a.tier === b.tier && a.overControls <= b.overControls;
+    }
+
+    // Where the card stands now, while it still points at the step's unmoved control and covers no more than it did;
+    // else null.
+    function standingPlacement(rect, keepClear, plots, controls) {
+        const was = panel.standing;
+        const overlay = Overlay.overlay;
+        const same = (a, b) => a.width === b.width && a.height === b.height;
+        if (!was || was.step !== panel.step || panel.side === "" || was.rect.x !== rect.x || was.rect.y !== rect.y || !same(was.rect, rect) || !same(was.window, overlay))
+            return null;
+        const width = panel.placedWidth, height = panel.heightAtWidth(width);
+        const vertical = panel.side === "above" || panel.side === "below";
+        const along = vertical ? panel.arrowAnchor.x - width / 2 - panel.arrowOffset : panel.arrowAnchor.y - height / 2 - panel.arrowOffset;
+        const origin = panel.originAtEdge(panel.side, panel.arrowAnchor, along, width, height);
+        const outer = Qt.rect(origin.x, origin.y, width, height);
+        const reach = panel.cardReach(keepClear);
+        if (outer.x < 1 || outer.x + width > overlay.width - 1 || outer.y < reach.top || outer.y + height > reach.bottom)
+            return null;
+        if (keepClear.some(entry => !panel.yieldsAt(entry, was.level) && panel.intersects(entry.rect, outer)))
+            return null;
+        const over = panel.yieldingRects(keepClear, controls, was.level);
+        const stands = {
+            side: panel.side,
+            x: origin.x,
+            y: origin.y,
+            offset: panel.arrowOffset,
+            anchor: panel.arrowAnchor,
+            covered: 0,
+            level: was.level,
+            tier: panel.coverTier(outer, over, plots, plots.map(plot => ItemLocator.visibleRect(plot))),
+            overControls: over.filter(r => panel.intersects(r, outer)).length
+        };
+        return panel.coversNoMore(stands, was) ? stands : null;
     }
 
     function betterPlacement(candidate, current) {
@@ -3444,12 +4081,12 @@ Popup {
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         ++panel.projectChooserVisit;
+        panel.closeRevealedToolbar();
         panel.afterStaging = null;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
         readyAgain.tries = 0;
-        fitAgain.stop();
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
@@ -3462,13 +4099,14 @@ Popup {
             panel.outlineBox.destroy();
         if (panel.tutorial !== null) {
             AppState.tutorialRunning = false;
+            AppState.tutorialFields = [];
         }
     }
     onClosed: {
         panel.anchored = false;
+        panel.closeRevealedToolbar();
         readyAgain.stop();
         readyAgain.tries = 0;
-        fitAgain.stop();
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
@@ -3593,13 +4231,40 @@ Popup {
             panel.perform(waiting.check);
         }
         function onTutorialFilesSaved(request) {
-            if (request === panel.savingRequest)
+            if (request === panel.savingRequest) {
+                panel.savingRequest = 0;
                 panel.filesSaved = true;
+            }
         }
         function onTutorialFilesFailed(request, message) {
-            if (panel.afterStaging !== null && panel.afterStaging.request === request)
+            const waiting = panel.afterStaging;
+            if (waiting !== null && waiting.request === request) {
                 panel.afterStaging = null;
+                if (panel.asksStill(waiting)) {
+                    panel.filesFailure = message;
+                    panel.showWait();
+                }
+            }
+            if (request === panel.savingRequest) {
+                panel.savingRequest = 0;
+                if (panel.asksStill(panel.savingFor)) {
+                    panel.saveFailure = message;
+                    panel.showWait();
+                }
+            }
             RunLog.note(`tutorial files not available: ${message}`);
+        }
+        // The online sources changed while files were on their way: what waited asks for them again.
+        function onTutorialFilesOutdated() {
+            const waiting = panel.afterStaging;
+            panel.afterStaging = null;
+            if (panel.savingRequest !== 0) {
+                const asked = panel.savingFor;
+                panel.saveFiles(panel.savingFolder);
+                panel.savingFor = asked;
+            }
+            if (waiting !== null && panel.opened && waiting.run === panel.run && waiting.step === panel.step && waiting.project === Session.project)
+                panel.perform(waiting.check);
         }
     }
 
@@ -3624,12 +4289,42 @@ Popup {
         target: Session.project ? Session.project.fit : null
         enabled: panel.tutorial !== null
         function onRunningChanged() {
-            if (Session.project.fit.running)
+            if (Session.project.fit.running) {
                 panel.fitRunning = true;
+                panel.endFitAsk();
+                panel.fitRefusal = "";
+            }
             panel.countFit();
+        }
+        // A fit waiting for its data starts by itself. Once the wait is over it runs, is refused or was stopped.
+        function onWaitingForDataChanged() {
+            if (Session.project.fit.waitingForData)
+                fitAgain.stop();
+            else
+                Qt.callLater(panel.endFitAsk);
+        }
+        // A question before the fit: the answer is the user's, so the fit is not asked for again.
+        function onPatternOutputAsked() {
+            panel.endFitAsk();
+        }
+        // What refused the fit is mended.
+        function onAvailableChanged() {
+            if (Session.project.fit.available)
+                panel.fitRefusal = "";
+        }
+        function onUserFitLockedChanged() {
+            if (!Session.project.fit.userFitLocked)
+                panel.fitRefusal = "";
         }
         function onOutcomeChanged() {
             panel.countFit();
+        }
+    }
+    Connections {
+        target: Session.project
+        enabled: panel.tutorial !== null
+        function onOneWayAsked() {
+            panel.endFitAsk();
         }
     }
     // The background points were estimated: the list replaced or its points moved.
@@ -3756,7 +4451,7 @@ Popup {
         onTriggered: {
             const fit = Session.project ? Session.project.fit : null;
             if (fit === null || fit.running || ++tries > 240 || !panel.current || !["fitted", "fit-done"].includes(panel.current.check) || panel.fitsDone > panel.fitsAtStep) {
-                stop();
+                panel.endFitAsk();
                 return;
             }
             if (Session.project.readyForEdit())
@@ -3786,11 +4481,9 @@ Popup {
             }
             if (panel.stepTarget())
                 panel.revealControl();
-            const item = panel.revealed;
-            const r = item && ItemLocator.shown(item) ? ItemLocator.visibleRect(item) : null;
-            const now = r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : "none";
+            const now = panel.placeOf(panel.revealed);
             const elapsed = Date.now() - since;
-            if ((now !== last || elapsed < 250 || (!r && panel.stepTarget())) && elapsed < 3000) {
+            if ((now !== last || elapsed < 250 || (now === "none" && panel.stepTarget())) && elapsed < 3000) {
                 last = now;
                 return;
             }
@@ -3798,6 +4491,8 @@ Popup {
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;
+            panel.rowPlace = last;
+            panel.noteRow();
             panel.settling = false;
             panel.place();
         }
@@ -3813,8 +4508,15 @@ Popup {
             panel.updateWait();
             // A page opened for the first time can still be building when the step's reveal ends: its folded group is
             // opened once the control exists, until it has been found.
-            if (panel.revealed === null && !panel.revealing && !panel.settling && panel.stepTarget())
-                panel.revealControl();
+            if ((panel.revealed === null || panel.tableOf(panel.revealed) !== null) && !panel.rowBrought && !panel.revealing && !panel.settling && panel.stepTarget()) {
+                // The time is looked at first: once it is up, the table is not scrolled again.
+                if (panel.rowSince > 0 && Date.now() - panel.rowSince > 10000) {
+                    panel.rowBrought = true;
+                } else {
+                    panel.revealControl();
+                    panel.noteRow();
+                }
+            }
             panel.place();
         }
     }
@@ -3881,7 +4583,7 @@ Popup {
             visible: false
             z: 1000
             color: "transparent"
-            border.width: 2
+            border.width: panel.frameLine
             border.color: AppColors.calloutBorder
 
             function pulse() {
@@ -3973,7 +4675,8 @@ Popup {
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        spacing: EaStyle.Sizes.fontPixelSize * 0.75
+        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {

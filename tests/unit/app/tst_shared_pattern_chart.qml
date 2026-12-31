@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Window
 import QtTest
 import "ExampleProjects.js" as Examples
+import "MeasuredLoad.js" as MeasuredLoad
 import edi.app
 import EdiAcceptance 1.0
 import "RenderedTable.js" as Render
@@ -210,8 +211,7 @@ Item {
         }
         function test_structure_pattern_requires_experiment() {
             openExample();
-            while (Session.project.experiments.count)
-                Session.project.removeExperiment(0);
+            MeasuredLoad.removeExperiments(test, app, Session.project);
             compare(Session.project.experiments.count, 0, "The disabled-tab witness really has no experiment");
             const current = showPage("structure", false);
             const view = current.pageViewItem;

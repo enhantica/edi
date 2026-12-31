@@ -14,6 +14,7 @@
 #include "edi/model.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
+#include "entry_table_model.hpp"
 #include "row_table_model.hpp"
 
 namespace edi { struct BackgroundPointInput; }
@@ -97,11 +98,12 @@ class BackgroundListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setId(int row, const QString& id);
     Q_INVOKABLE bool setPosition(int row, double position);
-    Q_INVOKABLE void append();
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
     Q_INVOKABLE edi_app::BackgroundEditOutcome changeDefined(const QString& operation, const QString& id, double position, double intensity, bool free);
     Q_PROPERTY(QString operationError READ operationError NOTIFY operationErrorChanged)
     QString operationError() const { return operation_error_; }
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString remove(int row);
  signals:
     void operationErrorChanged();
 
@@ -132,8 +134,9 @@ class BackgroundTermListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setId(int row, const QString& id);
     Q_INVOKABLE bool setOrder(int row, int order);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -250,9 +253,13 @@ class SingleCrystalReflectionModel : public RowTableModel {
     QVariant fileValue(qsizetype row, const QString& role) const;
     /// Whether calculated cells currently display a running fit frame.
     bool showingFrame() const noexcept { return bool(frame_); }
+    /// The running fit's F²calc the table and chart show; null when they show the model's own.
+    std::shared_ptr<const std::vector<double>> shownFrame() const noexcept { return frame_; }
     // The hover read-out of one reflection: h k l, the measured value with its su by the project's IUCr rule and the
     // calculated value to the same decimals, in F² or F; rich text, one line each.
     Q_INVOKABLE QString hoverText(int row, bool squared) const;
+    // Why the fit leaves the measured reflection `row` out, as a read-out's line; empty for one it uses.
+    QString leftOutText(std::size_t row) const;
     QList<double> calculatedF() const { return calculated_f_; }
     QList<double> measuredF() const { return measured_f_; }
     QList<double> measuredFSu() const { return measured_f_su_; }
@@ -291,7 +298,10 @@ class SingleCrystalReflectionModel : public RowTableModel {
     void sortAscendingChanged();
 
    private:
+    struct Points;
     void publish();
+    void addMeasured(Points& points, const std::optional<double>& cutoff, bool table) const;
+    void addGenerated(Points& points, bool table) const;
     void refresh(bool table = true);
 
     QList<Row> file_rows_;
@@ -325,8 +335,9 @@ class SingleCrystalReflectionModel : public RowTableModel {
     double position_high_ = 1.0;
 };
 
-// The excluded regions: `start`, `end` pairs, editable, with append and remove.
-class ExcludedRegionListModel : public RowTableModel {
+// The experiment's excluded regions: `start`, `end` pairs, editable, with append and remove. Points that were not measured
+// are none of them (ADR-0126): the Measured range group counts them.
+class ExcludedRegionListModel : public EntryTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
@@ -339,11 +350,12 @@ class ExcludedRegionListModel : public RowTableModel {
     Q_INVOKABLE bool setEnd(int row, double end);
     // A single crystal's region axis, `d_spacing` or `sin_theta_over_lambda`.
     Q_INVOKABLE bool setAxis(int row, const QString& axis);
-    Q_INVOKABLE void append();
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
     // Estimate: the regions the data's detectors find (edi ADR-0126: the low-angle direct beam of constant-wavelength
     // powder data), each added unless an equal one is there, as one undo step. Empty when one was added, else why not.
     Q_INVOKABLE QString estimate();
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -353,8 +365,18 @@ class ExcludedRegionListModel : public RowTableModel {
                : role == QLatin1String("axis") ? setAxis(row, value.toString())
                                               : false;
     }
+    bool direct() const override;
+    void addNow() override { append(); }
+    QList<QVariant> newRow() override;
+    bool filled(const QList<QVariant>& values) const override;
+    QVariant valueOf(const QString& role, const QString& text) const override;
+    QString applyRow(const void* key, const QList<QVariant>& values) override;
 
    private:
+    // Whether a row is one of the experiment's own regions.
+    bool stored(int row) const {
+        return row >= 0 && static_cast<std::size_t>(row) < experiment_.excluded_regions.size() && row < count();
+    }
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
 };
@@ -466,23 +488,30 @@ class LinkedStructureListModel : public RowTableModel {
     bool extracting_ = false;
 };
 
-// The preferred-orientation rows: `structureId`, the texture axis `indexH/K/L` (the library's bounds,
-// edits.hpp), and `marchR`, `marchRandomFract` (ParameterItems); one row per textured linked structure.
+// The preferred-orientation rows: `structureId`, `colorIndex` (the structure's place in the project, its colour), the
+// texture axis `indexH/K/L` (the library's bounds, edits.hpp), and `marchR`, `marchRandomFract` (ParameterItems); one
+// row per textured linked structure.
 class PrefOrientListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
+    // The structures the experiment links, and for each why no other row can take it, empty where one can.
+    Q_PROPERTY(QStringList structureNames READ structureNames NOTIFY structureNamesChanged)
+    Q_PROPERTY(QStringList structureRefusals READ structureRefusals NOTIFY structureRefusalsChanged)
     Q_PROPERTY(bool canAppend READ canAppend NOTIFY canAppendChanged)
 
    public:
-    PrefOrientListModel(edi::ExperimentBase& experiment, ProjectEditor& editor, ParameterRegistry& registry,
-                        QObject* parent);
+    PrefOrientListModel(const edi::Project& project, edi::ExperimentBase& experiment, ProjectEditor& editor,
+                        ParameterRegistry& registry, QObject* parent);
     void sync();
+    QStringList structureNames() const { return structure_names_; }
+    QStringList structureRefusals() const { return structure_refusals_; }
     bool canAppend() const { return can_append_; }
     Q_INVOKABLE bool setStructureId(int row, const QString& id);
     Q_INVOKABLE bool setIndex(int row, const QString& axis, int value);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -493,12 +522,16 @@ class PrefOrientListModel : public RowTableModel {
     }
 
    signals:
+    void structureNamesChanged();
+    void structureRefusalsChanged();
     void canAppendChanged();
 
    private:
+    const edi::Project& project_;
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
     ParameterRegistry& registry_;
+    QStringList structure_names_, structure_refusals_;
     bool can_append_ = true;
 };
 

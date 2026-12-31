@@ -49,14 +49,18 @@ Item {
             Session.closeProject();
             return result;
         }
-        function test_observe_real_value_and_su_pairs() {
+        function test_observe_real_value_and_su_pairs_data() {
             const values = [0.000999, 0.001, 999.9, 1000, -0.000999, -0.001, -999.9, -1000];
-            const plain = [0, ...values, 0.000000000186515, 7453675696].map(value => observe(value, 0, "iucr_19").shown);
-            const pairs = [];
+            const rows = [0, ...values, 0.000000000186515, 7453675696]
+                .map((value, i) => ({tag: "plain-" + i, value, su: 0, rule: "iucr_19"}));
             for (const rule of ["iucr_19", "iucr_99"])
-                for (const value of values)
-                    pairs.push(observe(value, Math.abs(value) < 1 ? 0.00000201 : 0.00201, rule));
-            console.log("PARAMETER_NOTATION_PAIRS " + JSON.stringify({plain, pairs}));
+                values.forEach((value, i) => rows.push({
+                    tag: rule + "-" + i, value, su: Math.abs(value) < 1 ? 0.00000201 : 0.00201, rule
+                }));
+            return rows;
+        }
+        function test_observe_real_value_and_su_pairs(data) {
+            console.log("PARAMETER_NOTATION_ROW " + JSON.stringify(observe(data.value, data.su, data.rule)));
         }
     }
 }

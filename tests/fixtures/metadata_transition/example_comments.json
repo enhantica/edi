@@ -1,0 +1,55 @@
+{
+  "bba17dd64fb3f0a8830a023b89e7d5405fc4479f6fa8fbe6c588781a6339ecfb": {
+    "before": "1e2166e842987e3577181981ce8901641f646e7c3ca8fd22b32420b52c4d9cce",
+    "line": 2,
+    "removed": [
+      "# Keep the family explicit for readers that do not infer magnetic settings."
+    ]
+  },
+  "f2c3febef30bb8311539e673a8ffeb1192a167cadf5bbfc53caed9cb78335892": {
+    "before": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269",
+    "line": 2,
+    "removed": [
+      "# Keep the family explicit for readers that do not infer magnetic settings."
+    ]
+  },
+  "7878e3305f80e076bdab0a5fe9b1312d90aa3ab39c0dbc6b3c3a1d4c30f9325b": {
+    "before": "a0aaa52898b4db099e637fb1e911f2a14bfc4f7cb8832c3f2fe13893a49b402c",
+    "line": 2,
+    "removed": [
+      "# Keep the family explicit for readers that do not infer magnetic settings."
+    ]
+  },
+  "551bd2f3dbb54ac81d4c69794c6b1722570f442c651f641f05760883b564ac9b": {
+    "before": "28360b1e07555b0f6d3e2dadb5b318000a3641f3b1d90a1ce986a82e21dd6426",
+    "line": 2,
+    "removed": [
+      "# Keep the family explicit for readers that do not infer magnetic settings."
+    ]
+  },
+  "c89465dd48f499d5a0a7b7b0cce736a6e931b52e11f36bf95c0951bbe1bab32e": {
+    "before": "9435a547f610e8b99188e50e38d4e4189679a41e0059830067c7da8fc10200d4",
+    "line": 9,
+    "removed": [
+      "# Deliberately unsupported (edi ADR-0017 §14): opening this project warns",
+      "# `unsupported _rendering_plot.type \"plotly\" - using auto`, a third message for the app's list."
+    ]
+  },
+  "d72fbe12c54c9d71c6c82a3fa3e4fdef2b5be1c91fc147900949d3e1c444d453": {
+    "before": "7936851a579a0171a425595f5090909d327362a0da203615725f2f2ceacbf642",
+    "line": 4,
+    "removed": [
+      "# Deliberately unsupported (edi ADR-0017 §14): opening this project warns",
+      "# `unsupported _minimizer.type \"bumps (lm)\" - using crysta`, so the app's message list always has an",
+      "# example to show. The fit runs with crysta."
+    ]
+  },
+  "dfb34dca56cd6ae8ad13f1db2bddcaa7ef2d65a325cd3992476b40577c5981ef": {
+    "before": "b81d4fe5f5527b18ee7fc5e38d23a80ad572df02903490c58c1af507b8fd26f0",
+    "line": 4,
+    "removed": [
+      "# Deliberately unsupported (edi ADR-0017 §14): opening this project warns",
+      "# `unsupported _calculator.type \"cryspy\" - using crysta`, and the calculation runs with crysta."
+    ]
+  }
+}

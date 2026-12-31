@@ -1,6 +1,6 @@
 # Fit correlations computed once per fit and shared
 
-Status: Proposed
+Status: Accepted; implemented
 
 Forward constraint: a per-file fit result (correlations today, per-phase R factors next) is made once, from that
 file's fit, and kept as an immutable shared object. Nothing rebuilds a scan's results from the start, copies them for
@@ -58,7 +58,7 @@ and save, and copies all the rows on Reset fits. The fits themselves did not get
    those numbers while it shows the same rows again.
 6. **Shared, not copied.** Undo records, the scan template's stash, Reset fits and the results refresh hold the map of
    shared pointers, so copying the fit record copies pointers. The app keeps no second cache: its per-dataset view
-   reads the record's map. Reset fits clears the map, and its Undo puts the same map back.
+   reads the record's map. Reset fits clears the map and has no Undo (ADR-0149).
 7. **Renames rewrite names, not pairs.** A rename that changes parameter unique names gives each names vector holding
    one of them a renamed copy, shared by every table that held the old vector. It also rewrites the persisted rows, as
    now, and gives a bundle's read rows renamed copies. The same rename rules apply (the block's own parameters by exact
@@ -70,7 +70,8 @@ and save, and copies all the rows on Reset fits. The fits themselves did not get
    (decision 3), whose first member is the correlation table. Per-phase R-factor rows join it as another immutable member, made in
    the same per-file event and shared the same way, so a later per-file result adds no second map and no copies.
 10. **The saved format does not change.** The `_fit_parameter_correlation` loop keeps its columns, and a scan saves the
-    template's pairs only.
+    template's pairs only. A template whose file name is not plain ASCII (`mesuré.dat`), which the table cannot hold,
+    has its pairs left out, and the save says so.
 11. **Rows hold numbers (amended 2026-10-24).** A row's coefficient is a double, in edi and in crysta. A single or joint
     fit's rows take crysta's doubles directly, and a loaded row's text is parsed once, when the file is read. Text is
     made only when saving. The chart, the report, Python's `correlation` and crysta's weight-fraction s.u. read the

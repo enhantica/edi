@@ -13,7 +13,7 @@ and Xcode; portable build/runtime libraries come from Pixi. Native compilation u
 
 ## Local Linux build
 
-Obtain the `edi-crysta-sdk-linux-64` artifact from a successful `crysta-sdk.yml` producer run
+Obtain the `edi-crysta-sdk-linux-64` artifact from a successful `Crysta pin` run
 for the commit pinned in `pixi.toml`. Keep its SDK and checksum together in
 `build/crysta-sdk-archives`, or set `CRYSTA_SDK_ARCHIVES` to that directory. The packager verifies
 the qualification, source identity, binary hashes and compatibility with the installer lock.
@@ -86,7 +86,10 @@ download.easydiffraction.org serves itself: `Updates.xml`, the `.sha1` and
 `meta.7z` files, and `redirect.htaccess`, the rules that redirect each archive
 to its asset ([ADR-0071](adrs/0071-desktop-installers.md)). Before attaching anything, **Publish release** checks
 the live host (`tools/release/redirect_check.py`): per platform, the first archive its `Updates.xml` lists must
-redirect to exactly that asset and its `.sha1` must be served. The complete
+redirect to exactly that asset and its `.sha1` must be served. It also checks that the addresses built into the
+programs answer (`tools/release/address_check.py`): the example collection, the lessons and the update feeds. A
+mirror that does not answer only gives a warning. The release plan and the nightly run make both checks too, and the
+nightly fails on such a mirror (`--strict`). The complete
 repositories are kept only in the publish run's `offsite` artifact, not on the
 release. The Pages site keeps only the current
 release's wheels next to the package index; older versions in the index link
@@ -171,7 +174,8 @@ update there (ADR-0106).
 Each versioned native build also produces a CPython 3.12+ stable-ABI wheel.
 The wheel uses the same release version and native engine as the standalone
 CLI and includes the JavaScript needed for offline reports. Qualification
-installs the wheel in a fresh virtual environment without a package index,
+installs the wheel in a fresh virtual environment beside the NumPy that
+`tools/installer/wheel-requirements.txt` pins by checksum (the nightly CLI build takes the newest one),
 then checks the import, command line, refinement and offline report. Linux retains
 a private static C++ runtime with hidden symbols and rejects a dynamic libstdc++ dependency.
 Qualification preloads the OS C++ runtime and exercises real calculations with both

@@ -118,7 +118,8 @@ Column {
 
             required property string structureId
             required property int colorIndex
-            // The Hill-Howard weight fraction: `value` and `uncertainty` (0 without one), empty when there is none.
+            // The Hill-Howard weight fraction: `value` and `uncertainty` (0 without one, `undefined` when it
+            // is unknown), empty when there is none.
             required property var weightFraction
             // The structure is Le Bail or Pawley: its intensities are extracted, not calculated from its atoms.
             required property bool extracted
@@ -143,56 +144,14 @@ Column {
             // until another is picked; nothing is calculated for the experiment meanwhile. A structure crysta cannot
             // link here (a Le Bail or Pawley one on a single crystal) is greyed in the list, its reason on hover.
             ComboCell {
-                SearchableComboBox {
-                    id: structureBox
-
-                    readonly property bool missing: group.rows !== null && group.rows.structureNames.indexOf(row.structureId) < 0
-
-                    inTable: true
-                    horizontalAlignment: Text.AlignLeft
-                    anchors.verticalCenter: parent.verticalCenter
+                StructureSelector {
                     objectName: `linkedStructure.structureId.${row.index}`
                     enabled: row.model.enabled
-                    model: group.rows ? group.rows.structureNames : []
-                    currentIndex: group.rows ? group.rows.structureNames.indexOf(row.structureId) : -1
-                    displayText: row.structureId
-                    foregroundColor: missing ? EaStyle.Colors.red : _foregroundColor()
-                    ToolTip.text: missing ? qsTr("The project holds no structure '%1'; pick one of its structures").arg(row.structureId) : row.structureId
-                    onActivated: index => {
-                        const refusal = group.rows ? (group.rows.structureRefusals[index] ?? "") : "";
-                        if (refusal !== "") {
-                            currentIndex = Qt.binding(() => group.rows ? group.rows.structureNames.indexOf(row.structureId) : -1);
-                            Session.reportRefusal(refusal);
-                            return;
-                        }
-                        ApplicationInfo.scientificSelectorChanged(index, 4, () => {
-                            currentIndex = Qt.binding(() => group.rows ? group.rows.structureNames.indexOf(row.structureId) : -1);
-                        });
-                    }
-
-                    delegate: EaElements.MenuItem {
-                        id: entry
-
-                        required property int index
-                        required property var modelData
-                        // By name: a typed search lists the entries in an order of its own.
-                        readonly property string refusal: group.rows ? (group.rows.structureRefusals[group.rows.structureNames.indexOf(String(entry.modelData))] ?? "") : ""
-                        // Whether the entry passes the search, read from the name alone (the text may carry colour).
-                        readonly property bool matching: structureBox.matches(String(entry.modelData))
-
-                        width: entry.parent !== null ? entry.parent.width : 0
-                        height: matching ? EaStyle.Sizes.comboBoxHeight : 0
-                        opacity: matching ? 1 : 0
-                        font.family: structureBox.listFontFamily
-                        textFormat: Text.RichText
-                        elide: structureBox.elide
-                        text: refusal === "" ? String(entry.modelData) : `<font color="${EaStyle.Colors.themeForegroundDisabled}">${entry.modelData}</font>`
-                        enabled: refusal === ""
-                        highlighted: structureBox.highlightedIndex === entry.index
-                        hoverEnabled: structureBox.hoverEnabled
-                        warned: entry.refusal !== ""
-                        ToolTip.text: entry.refusal
-                    }
+                    structureId: row.structureId
+                    names: group.rows ? group.rows.structureNames : []
+                    refusals: group.rows ? group.rows.structureRefusals : []
+                    missingText: qsTr("The project holds no structure '%1'; pick one of its structures").arg(row.structureId)
+                    onPicked: name => group.rows.setStructureId(row.index, name)
                 }
             }
             // Numbers right-aligned under their right-aligned headers (ADR-0029; the owner, 2026-11-21). A Le Bail or
@@ -201,7 +160,7 @@ Column {
             ParameterCell {
                 columnAlignment: Text.AlignRight
                 objectName: `linkedStructure.scale.${row.index}`
-                enabled: row.model.enabled && refinable
+                active: row.model.enabled
                 item: row.model.scale
                 fitBlocked: row.extracted && item !== null && !item.fittable
                 helpToolTip: fitBlocked
@@ -216,10 +175,11 @@ Column {
                 readonly property real fractionError: known ? row.weightFraction.uncertainty : 0
 
                 objectName: `linkedStructure.weightFraction.${row.index}`
-                enabled: row.model.enabled
+                active: row.model.enabled
                 shownValue: known ? Session.valueText("linked_structure.weight_fraction", fractionValue, fractionError) : row.weightFraction?.extracted ? "—" : ""
                 fullValue: known ? NumberText.plainFull(fractionValue) : ""
-                uncertainty: known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
+                uncertaintyReason: known && row.weightFraction.undefined ? NumberText.noDerivedUncertainty : ""
+                uncertainty: uncertaintyReason !== "" ? "" : known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
                 uid: "linked_structure.weight_fraction"
                 shortName: Session.label(uid)
                 sourceItem: row.model.scale ?? null

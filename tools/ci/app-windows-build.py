@@ -52,11 +52,15 @@ def main() -> None:
         '-DEDI_BUILD_APP=ON',
         '-DEDI_BUILD_BINDINGS=OFF',
         f'-DCMAKE_PREFIX_PATH={prefix.as_posix()};{qt.as_posix()}',
+        # CMake remembers where it found crysta; a kept work folder must follow a moved pin.
+        f'-Dcrysta_DIR={prefix.as_posix()}/lib/cmake/crysta',
     ])
     if args.configure_only:
         return
     # Every file compiles even after one fails, so one run lists every warning made an error.
     targets = ['--target', 'edi_app', 'easydiffraction', 'edi_app_tests']
+    large = Path(__file__).resolve().parent / 'compile_large.py'
+    build.run([sys.executable, large, app, *targets[1:], '--keep-going'])
     build.run(['cmake', '--build', app, *targets, '--parallel', '4', '--', '-k', '0'])
     # The programs' own embedded manifests, and Python's, which must fail the same check.
     check = Path(__file__).resolve().parent / 'windows_manifest.py'

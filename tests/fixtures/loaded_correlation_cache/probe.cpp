@@ -7,9 +7,13 @@
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "correlation_view_model.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
+#include "../../../app/src/neutral_formats.hpp"
 
 namespace {
 int reads = 0;
@@ -71,6 +75,8 @@ QJsonObject run(const std::string& channel, const std::string& scenario) {
     edi::Project project;
     project.experiment().name = "bank";
     project.fit_result.result_kind = "deterministic";
+    // Every fit and every opened project says what was fitted.
+    project.fit_result.scope = "single";
     edi_app::CorrelationViewModel view(nullptr);
     QJsonArray frames;
     const auto publish = [&](const Rows& rows, const std::string& file = "first.xy", int experiment = 0) {
@@ -99,6 +105,7 @@ QJsonObject run(const std::string& channel, const std::string& scenario) {
     } else if (scenario == "file-switch" && channel == "record") {
         project.experiments.push_back(std::make_shared<edi::BraggPdExperiment>());
         project.experiments.back()->name = "other";
+        project.fit_result.scope = "joint";
         second->parameter_unique_name_i = "other.background.base.coef";
         second->parameter_unique_name_j = "other.background.ramp.coef";
         publish({first, second}, "", 0);
@@ -141,13 +148,37 @@ QJsonObject run(const std::string& channel, const std::string& scenario) {
                           !first.owner_before(third) && !third.owner_before(first)},
             {"frames", frames}};
 }
+
+QJsonValue number(const std::optional<double>& value) { return value ? QJsonValue(*value) : QJsonValue(); }
+
+// A saved project as the app opens it: the matrix and the fit numbers shown for each experiment.
+QJsonObject saved(const std::string& folder) {
+    const edi::Project project = edi::load_project(folder);
+    edi_app::CorrelationViewModel view(nullptr);
+    QJsonArray experiments;
+    for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+        view.setRecord(project, static_cast<int>(i), true);
+        QJsonObject shown = snapshot(view, {}, true);
+        const edi::FitReading fit = edi::experiment_fit(project, i);
+        shown["name"] = QString::fromStdString(project.experiments[i]->name.value());
+        shown["held"] = fit.held();
+        shown["exit_reason"] = QString::fromStdString(fit.exit_reason);
+        shown["reduced_chi_square"] = number(fit.reduced_chi_square);
+        shown["prof_wr_factor"] = number(fit.prof_wr_factor);
+        shown["n_data_points"] = fit.n_data_points ? QJsonValue(*fit.n_data_points) : QJsonValue();
+        experiments.append(shown);
+    }
+    return {{"scope", QString::fromStdString(project.fit_result.scope)}, {"experiments", experiments}};
+}
 }  // namespace
 
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
+    edi_app::use_neutral_formats();
     if (argc != 3) return 2;
     try {
-        std::cout << QJsonDocument(run(argv[1], argv[2])).toJson(QJsonDocument::Compact).constData() << '\n';
+        const std::string channel = argv[1];
+        std::cout << QJsonDocument(channel == "saved" ? saved(argv[2]) : run(channel, argv[2])).toJson(QJsonDocument::Compact).constData() << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -1,29 +1,29 @@
+## ➕ Added
+
+- Undo and redo edits and the first data load. `desktop` `web` <!-- interfaces: desktop,web -->
+- Open GSAS, MAUD, TOPAS, Jana2006 and Jana2020 projects. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Export powder projects to TOPAS, MAUD, GSAS-II and Jana2020. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- Load Bruker, PANalytical, Rigaku, STOE and older ILL data, and choose how files become experiments. `desktop` `web` <!-- interfaces: desktop,web -->
+- Fit X-ray surface roughness, and use isotopes such as ¹¹B and ⁷Li in neutron fits. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- See what Auto fit tried, kept or took back, or watch it work. `desktop` `web` <!-- interfaces: desktop,web -->
+- Recover an unsaved project after the app closes unexpectedly. `desktop` <!-- interfaces: desktop -->
+- Pick atoms in a periodic table, and save patterns as CSV or a structure as CIF. `desktop` `web` <!-- interfaces: desktop,web -->
+
 ## 🔄 Changed
 
-- The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
-- Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Auto fit chooses what to free when nothing is ticked, and marks values that cannot be true. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Combined replaces Auto and Fast descent and ladder; scans that used Fast descent and ladder can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Le Bail and joint fits are improved and can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Patterns can change: corrected X-ray values of some elements, Eu²⁺ for a magnetic Eu, and atoms given at an equivalent point. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Data without usable uncertainties get counting errors, and masked points are left out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- After loading or replacing data, choose Joint again. `desktop` `web` <!-- interfaces: desktop,web -->
+- Instrument files end in .edi. 26.20 cannot open projects saved with Combined or other new features. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Import or export FullProf time-of-flight projects with extinction again. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
-- On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->
-- After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->
-- A field shows one help pop-up at a time. `desktop` `web` <!-- interfaces: desktop,web -->
-- Saving a project keeps a linked web series linked instead of copying it. `desktop` `web` <!-- interfaces: desktop,web -->
-- A web address whose file is missing gives a clear message. `desktop` `web` <!-- interfaces: desktop,web -->
-- A closed magnetic search no longer blocks the next one. `desktop` `web` <!-- interfaces: desktop,web -->
-- The load window refuses a DIFC of zero or less, as loading does. `desktop` `web` <!-- interfaces: desktop,web -->
-- Closing a project while its scan view is shown no longer reports an error. `desktop` `web` <!-- interfaces: desktop,web -->
-- The evolution chart's filter says All experiments when there are no banks. `desktop` `web` <!-- interfaces: desktop,web -->
-- Stop keeps its small icon beside Auto fit. `desktop` `web` <!-- interfaces: desktop,web -->
-- GSAS instrument files with non-English characters load on Windows. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
-- Lesson 5.6 draws its measured versus calculated chart with EasyDiffraction's own view, so it needs no extra package. `py` <!-- interfaces: python -->
-- From folder with Copy ticked copies every file into the project. `desktop` <!-- interfaces: desktop -->
-- The app no longer closes unexpectedly when a second project is opened while the first one is still loading. `desktop` `web` <!-- interfaces: desktop,web -->
-- The assistant opens the Extra tab when it sets the peak cutoff. `desktop` <!-- interfaces: desktop -->
-- Reports and exported CIF files name the release version, and saved reports stay current after an update. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- With software drawing, the sidebar tables show current values after a fit. `desktop` <!-- interfaces: desktop -->
-- Reflection tables keep the h k l columns in view. `desktop` `web` <!-- interfaces: desktop,web -->
-- Lesson pages offer Open in Google Colab again. `py` <!-- interfaces: python -->
-- Lessons 1.3, 2.5 and 3.1 match what the app shows, and lessons use fit and free throughout. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A project whose linked data folder was moved, renamed or deleted opens, names the folder and offers Locate folder. `desktop` <!-- interfaces: desktop -->
-- A project whose experiments have no measured data names them when it opens and on the Fit button, and each experiment can load its data file again. `desktop` `web` <!-- interfaces: desktop,web -->
+- Archives with linked data open again, and saved fits keep their patterns and uncertainties. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Opening a project while another loads no longer closes the app. `desktop` `web` <!-- interfaces: desktop,web -->
+- Pawley, time-of-flight and scan fits are faster. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Stop keeps your earlier values, and Save protects changes made outside the app. `desktop` `web` <!-- interfaces: desktop,web -->
+- Tables fit narrow windows, and the window opens at its last size. `desktop` <!-- interfaces: desktop -->

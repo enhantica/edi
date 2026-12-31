@@ -23,6 +23,7 @@ Column {
     spacing: AppSizes.groupContentSpacing
 
     DataTable {
+        id: table
         objectName: "excludedRegions.list"
         defaultInfoText: qsTr("No excluded regions yet")
         sourceModel: group.regions
@@ -68,13 +69,18 @@ Column {
             }
         }
 
-        delegate: TableRow {
+        delegate: EntryRow {
             id: row
 
             required property var model
-            required property real start
-            required property real end
+            // Numbers, or the text typed so far.
+            required property var start
+            required property var end
             required property string axis
+
+            entries: group.regions
+            fields: [idCell, startCell, endCell]
+            firstField: startCell
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -83,29 +89,39 @@ Column {
                 text: row.index + 1
             }
             TextCell {
+                id: idCell
+                entryRow: row
+                entryRole: "id"
                 editMember: row
                 editModel: group.regions
                 editIndex: row.index
                 horizontalAlignment: Text.AlignLeft
                 objectName: `excludedRegion.id.${row.index}`
                 value: row.model.id
-                onCommitted: text => group.regions.setId(row.index, text)
             }
             TextCell {
+                id: startCell
+                entryRow: row
+                entryRole: "start"
+                prompt: Session.label("excluded_region.start").toLowerCase()
+                numberCell: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
+                whole: true
                 value: row.start
-                accepts: "number"
-                onCommitted: text => group.regions.setStart(row.index, Number(text))
             }
             TextCell {
+                id: endCell
+                entryRow: row
+                entryRole: "end"
+                prompt: Session.label("excluded_region.end").toLowerCase()
+                numberCell: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
+                whole: true
                 value: row.end
-                accepts: "number"
-                onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
             ComboCell {
                 SearchableComboBox {
@@ -121,7 +137,13 @@ Column {
                     onActivated: index => {
                         const at = row.index;
                         const token = group.axisOptions.tokenAt(index);
-                        Qt.callLater(() => group.regions.setAxis(at, token));
+                        currentIndex = Qt.binding(() => group.axisOptions ? group.axisOptions.indexOf(row.axis) : -1);
+                        Qt.callLater(() => {
+                            if (row.waiting)
+                                group.regions.enter(at, "axis", token);
+                            else if (!group.regions.setAxis(at, token))
+                                Session.reportRefusal(Session.project.lastError);
+                        });
                     }
                 }
             }
@@ -131,12 +153,20 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this region")
-                onClicked: group.regions.remove(row.index)
+                onClicked: Session.reportRefusal(group.regions.remove(row.index))
             }
         }
     }
 
-    // Append new region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0126), placed
+    EntryNotes {
+        id: notes
+        objectName: "excludedRegions.problem"
+        entries: group.regions
+        table: table
+        cells: "excludedRegion"
+    }
+
+    // Add region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0126), placed
     // and styled as the Linked structures group's two. Two at equal widths.
     Row {
         id: regionButtons
@@ -153,8 +183,8 @@ Column {
             objectName: "excludedRegions.append"
             width: regionButtons.buttonWidth
             fontIcon: "ed:add-an-item"
-            text: qsTr("Append new region")
-            onClicked: group.regions.append()
+            text: qsTr("Add region")
+            onClicked: notes.add()
         }
         // A disabled button takes no hover, so its tooltip, which then says why, hangs on the item around it.
         Item {
@@ -169,7 +199,7 @@ Column {
                 enabled: group.regions !== null && regionButtons.measured && regionButtons.detectable
                 fontIcon: "ed:estimate-automatically"
                 text: qsTr("Estimate")
-                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends found in the measured time-of-flight data") : qsTr("Exclude the direct beam found at the lowest angles of the measured data")
+                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends and the unmeasured points found in the time-of-flight data") : qsTr("Exclude the direct beam at the lowest angles and the unmeasured points")
                 onClicked: estimateNote.text = group.regions.estimate()
             }
         }

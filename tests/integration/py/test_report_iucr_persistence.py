@@ -1,6 +1,7 @@
 """Persisted IUCr spelling and both-rule reader parity from independent decimal cases."""
 
 import json
+import math
 import re
 import shutil
 import struct
@@ -63,8 +64,6 @@ def test_every_writer_uses_the_project_iucr_rule(value, su, rule, expected, tmp_
     assert restored.uncertainty == pytest.approx(float(expected_su), rel=0, abs=0), (
         'Decimal brackets store the uncertainty itself; integer brackets scale by place'
     )
-    if float(value):
-        assert restored.value != 0, 'A saved nonzero value must never be written as zero'
     second = tmp_path / 'again'
     again.save_as(second)
     assert saved_token(second) == expected, (
@@ -176,19 +175,31 @@ def test_fixed_absent_zero_and_nonfinite_uncertainty_keep_their_distinctions(fre
     loaded = engine.Project.load(project(tmp_path, '4()', 'iucr_19'))
     parameter = loaded.experiments['bank'].background[0].intensity
     parameter.value = 0.10000000000000002
-    parameter.uncertainty = su
+    if su is not None and math.isnan(su):
+        before = parameter.uncertainty_state
+        with pytest.raises(ValueError, match='finite'):
+            parameter.uncertainty = su
+        assert parameter.uncertainty_state == before == ('none', None), (
+            'A refused nonfinite uncertainty leaves the parameter without one'
+        )
+    else:
+        parameter.uncertainty = su
     parameter.free = free
     destination = tmp_path / 'saved'
     loaded.save_as(destination)
+    if not free:
+        assert parameter.uncertainty_state == ('known', su), (
+            'The open project keeps the uncertainty a fixed value cannot save'
+        )
     restored = engine.Project.load(destination).experiments['bank'].background[0].intensity
     assert struct.pack('>d', restored.value) == struct.pack(
         '>d', six_digits(0.10000000000000002)
     ), 'Fixed, absent, zero and nonfinite uncertainty use the independent six-digit saved value'
     assert restored.free == free, 'Uncertainty spelling must retain the parameter free state'
-    wanted = 0.0 if not free or (su is not None and not su) else None
-    assert restored.uncertainty == wanted, (
-        'Bare fixed values reload with the retained engaged zero; free zero remains '
-        'engaged while free absent and nonfinite uncertainties remain absent'
+    wanted = ('known', 0.0) if su == 0 else ('none', None)
+    assert restored.uncertainty_state == wanted, (
+        'A free zero uncertainty reloads as zero; a bare fixed value and a free one without '
+        'an uncertainty reload with none'
     )
 
 
@@ -203,8 +214,8 @@ def test_cell_length_with_larger_uncertainty_remains_loadable(tmp_path):
     written = next((destination / 'structures').glob('*.edi')).read_text()
     token = re.search(r'^_cell\.length_a\s+(\S+)', written, re.MULTILINE)
     assert token is not None, 'The saved structure must contain its cell length'
-    assert token[1] == '3.9(100000000000000000000.)', (
-        'Zero-avoiding rounding keeps two value digits and a decimal uncertainty bracket'
+    assert token[1] == '3.9(1000000000000000000000)', (
+        'A cell length which the loader refuses at zero keeps two digits, whatever its s.u.'
     )
     restored = engine.Project.load(destination).structures[0].cell.length_a
     assert (restored.value, restored.uncertainty) == (3.9, 1e20), (

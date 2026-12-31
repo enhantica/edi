@@ -269,10 +269,75 @@ QList<QUrl> stable_feed_urls() {
     }
     return result;
 }
-QString markdown_title(QString text) {
-    text = text.toHtmlEscaped();
-    for (const QChar character : QStringLiteral("\\`*_[]!#")) text.replace(character, QStringLiteral("\\") + character);
+// A title as HTML, letter for letter: only `code` between two backticks and the text of a <sub> or <sup> pair have a tag,
+// which the dialog draws (WhatsNewDialog.qml).
+QString note_html(const QString& title) {
+    static const QRegularExpression drawn(QStringLiteral("`([^`]+)`|<(sub|sup)>([^<>`]+)</\\2>"));
+    QString text;
+    qsizetype from = 0;
+    for (auto found = drawn.globalMatch(title); found.hasNext();) {
+        const auto match = found.next();
+        const bool code = match.hasCaptured(1);
+        const QString tag = code ? QStringLiteral("code") : match.captured(2);
+        text += title.mid(from, match.capturedStart() - from).toHtmlEscaped() +
+                QStringLiteral("<%1>%2</%1>").arg(tag, match.captured(code ? 1 : 3).toHtmlEscaped());
+        from = match.capturedEnd();
+    }
+    return text + title.mid(from).toHtmlEscaped();
+}
+// Whether this app shows a change: one that names its interfaces names this app. Older changes name none.
+bool shown_here(const QJsonObject& item) {
+#ifdef __EMSCRIPTEN__
+    const QString here = QStringLiteral("web");
+#else
+    const QString here = QStringLiteral("desktop");
+#endif
+    const auto interfaces = item.value(QStringLiteral("interfaces"));
+    return !interfaces.isArray() || interfaces.toArray().contains(here);
+}
+// One change as a line of the list, or an empty string when its title or its pull request is not valid.
+QString change_line(const QJsonObject& item, bool preview) {
+    const auto title = item.value(QStringLiteral("title")).toString();
+    const auto number = item.value(QStringLiteral("pull_request")).toInteger();
+    if (title.trimmed().isEmpty() || title.size() > 512 || title.contains('\n') || title.contains('\r') ||
+        (!preview && number <= 0))
+        return {};
+    return QStringLiteral("- ") + note_html(title) + QStringLiteral("\n");
+}
+// The changes of one release this app shows, under their section headings; empty when none is for this app. No value
+// when there are no changes at all or one is not valid.
+std::optional<QString> notes_text(const QJsonObject& notes, bool preview) {
+    QString text;
+    bool any = false;
+    static const std::pair<QString, QString> sections[] = {
+        {QStringLiteral("Added"), QStringLiteral("➕ Added")},
+        {QStringLiteral("Changed"), QStringLiteral("🔄 Changed")},
+        {QStringLiteral("Fixed"), QStringLiteral("🐞 Fixed")},
+    };
+    for (const auto& [group, heading] : sections) {
+        if (!notes.value(group).isArray()) return std::nullopt;
+        QString lines;
+        for (const auto& entry : notes.value(group).toArray()) {
+            const auto item = entry.toObject();
+            const QString line = change_line(item, preview);
+            if (line.isEmpty()) return std::nullopt;
+            any = true;
+            if (shown_here(item)) lines += line;
+        }
+        if (!lines.isEmpty()) text += QStringLiteral("## ") + heading + QStringLiteral("\n\n") + lines + QLatin1Char('\n');
+    }
+    if (!any) return std::nullopt;
     return text;
+}
+// Whether a release's date is a day of the calendar, written YYYY-MM-DD.
+bool valid_date(const QString& date) {
+    return QDate::fromString(date, Qt::ISODate).isValid() &&
+           QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) == date;
+}
+// Whether a release's commit is a whole commit id.
+bool valid_commit(const QString& id) {
+    static const QRegularExpression commit(QStringLiteral("\\A[0-9a-f]{40}\\z"));
+    return commit.match(id).hasMatch();
 }
 }  // namespace
 
@@ -293,36 +358,17 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
         const QString version = release.value(QStringLiteral("version")).toString();
         const auto key = release_version_key(version);
         const auto date = release.value(QStringLiteral("date")).toString();
-        static const QRegularExpression commit(QStringLiteral("\\A[0-9a-f]{40}\\z"));
         const auto notes = release.value(QStringLiteral("notes")).toObject();
-        if (!key || seen.contains(version) || (!QDate::fromString(date, Qt::ISODate).isValid() || QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) != date) ||
-            !commit.match(release.value(QStringLiteral("commit")).toString()).hasMatch() || notes.size() != 3) return {};
+        if (!key || seen.contains(version) || !valid_date(date) ||
+            !valid_commit(release.value(QStringLiteral("commit")).toString()) || notes.size() != 3)
+            return {};
         seen.insert(version);
-        QString text;
-        static const std::pair<QString, QString> sections[] = {
-            {QStringLiteral("Added"), QStringLiteral("➕ Added")},
-            {QStringLiteral("Changed"), QStringLiteral("🔄 Changed")},
-            {QStringLiteral("Fixed"), QStringLiteral("🐞 Fixed")},
-        };
-        for (const auto& [group, heading] : sections) {
-            if (!notes.value(group).isArray()) return {};
-            const auto entries = notes.value(group).toArray();
-            if (entries.isEmpty()) continue;
-            text += QStringLiteral("## ") + heading + QStringLiteral("\n\n");
-            for (const auto& entry : entries) {
-                const auto item = entry.toObject();
-                const auto title = item.value(QStringLiteral("title")).toString();
-                const auto number = item.value(QStringLiteral("pull_request")).toInteger();
-                if (title.trimmed().isEmpty() || title.size() > 512 || title.contains('\n') || title.contains('\r') || (!preview && number <= 0)) return {};
-                text += QStringLiteral("- ") + markdown_title(title) + QStringLiteral("\n");
-            }
-            text += QLatin1Char('\n');
-        }
-        if (text.isEmpty()) return {};
+        const auto text = notes_text(notes, preview);
+        if (!text) return {};
         if (!upper || *key <= *upper) {
             QVariantMap entry{{QStringLiteral("version"), version},
                               {QStringLiteral("date"), date},
-                              {QStringLiteral("text"), text.trimmed()}};
+                              {QStringLiteral("text"), text->trimmed()}};
             if (preview) entry.insert(QStringLiteral("preview"), true);
             result.append(entry);
         }

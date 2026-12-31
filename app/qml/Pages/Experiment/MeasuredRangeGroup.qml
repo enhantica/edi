@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -30,7 +31,7 @@ Column {
 
     // Each column, measured or calculated, in its item's display format; the table shows the data, it does not edit it.
     function shown(uid, value) {
-        return ApplicationInfo.formShownValue(uid, value, true);
+        return NumberText.measured(ApplicationInfo.formShownValue(uid, value, true), value);
     }
     // The step, or the smallest and largest steps of an uneven pattern, in the step's display format.
     function increment(summary) {
@@ -39,9 +40,19 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
-    EaElements.GroupRow {
-        spacing: AppSizes.inputSpacing
+    // One row where the step, a range for uneven data, fits its field whole; else even rows (edi ADR-0103).
+    Grid {
+        id: summary
+
+        readonly property bool hasUnmeasured: group.range !== null && group.range.unmeasured > 0
+        readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (columns - 1) * columnSpacing) / columns
+
+        columns: AppSizes.fieldColumnsOf(hasUnmeasured ? 5 : 4, 5, EaStyle.Sizes.sideBarContentWidth, columnSpacing, AppSizes.fieldWidthFor(step.value, step.unit))
+        columnSpacing: AppSizes.inputSpacing
+        rowSpacing: AppSizes.groupContentSpacing
+
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.minimum"
             editable: group.editable
             onCommitted: text => group.experiment.setRange(Number(text), group.range.maximum, group.range.step)
@@ -50,6 +61,7 @@ Column {
             fieldValue: group.range ? group.range.minimum : ""
         }
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.maximum"
             editable: group.editable
             onCommitted: text => group.experiment.setRange(group.range.minimum, Number(text), group.range.step)
@@ -58,6 +70,9 @@ Column {
             fieldValue: group.range ? group.range.maximum : ""
         }
         ValueField {
+            id: step
+
+            width: summary.fieldWidth
             objectName: "range.step"
             editable: group.editable
             onCommitted: text => group.experiment.setRange(group.range.minimum, group.range.maximum, Number(text))
@@ -66,11 +81,24 @@ Column {
             fieldValue: group.increment(group.range)
         }
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.points"
             editable: false
             accepts: "integer"
             label: qsTr("Points")
             fieldValue: group.range ? group.range.points : ""
+        }
+        // Points with an uncertainty of zero, which no fit takes; shown only where the data hold some. The load's message
+        // counts them without the empty bins.
+        ValueField {
+            width: summary.fieldWidth
+            objectName: "range.unmeasured"
+            visible: summary.hasUnmeasured
+            editable: false
+            accepts: "integer"
+            label: qsTr("Not measured")
+            ToolTip.text: qsTr("Points with an uncertainty of zero, left out of the fit, with the empty bins (no counts, no uncertainty)")
+            fieldValue: group.range ? group.range.unmeasured : ""
         }
     }
 
@@ -92,6 +120,13 @@ Column {
         // structure; each as wide as its content, the spare at the right end.
         // The status column is as wide as its header, never cut ("short", not a fixed icon width).
         columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "short"].concat(componentNames.map(() => "number"))
+        // The position keeps every digit its file writes, so two neighbouring points never look alike, and a measured
+        // intensity and its s.u. their six (ADR-0017).
+        columnSamples: ({
+                1: group.range ? group.range.longestPosition : "",
+                2: group.range ? group.range.longestIntensity : "",
+                3: group.range ? group.range.longestUncertainty : ""
+            })
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -151,21 +186,22 @@ Column {
                 text: row.index + 1
             }
             NumberLabel {
+                position: true
                 horizontalAlignment: Text.AlignHCenter
-                number: group.shown(group.axisItem, row.model.x)
-                full: NumberText.plainFull(row.model.x)
+                number: row.model.positionText ?? ""
             }
-            NumberLabel {
-                horizontalAlignment: Text.AlignHCenter
-                number: group.shown("data.intensity_meas", row.model.intensityMeas)
-                full: NumberText.plainFull(row.model.intensityMeas)
+            MeasuredCell {
+                objectName: `data.intensityMeas.${row.index}`
+                uid: "data.intensity_meas"
+                measured: row.model.intensityMeas
+                color: row.greyed ? EaStyle.Colors.textReadOnly : EaStyle.Colors.themeForeground
             }
-            NumberLabel {
-                horizontalAlignment: Text.AlignHCenter
+            MeasuredCell {
+                objectName: `data.intensityMeasSu.${row.index}`
+                uid: "data.intensity_meas_su"
+                measured: row.model.intensityMeasSu
                 color: EaStyle.Colors.textSecondary
-                basePixelSize: EaStyle.Sizes.textMinorPixelSize
-                number: group.shown("data.intensity_meas_su", row.model.intensityMeasSu)
-                full: NumberText.plainFull(row.model.intensityMeasSu)
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignHCenter
@@ -200,7 +236,7 @@ Column {
                 icon: status === "incl" ? FitOutcomes.icon("success") : status === "excl" ? "ed:assistant-activity-hidden" : status === "failed" ? FitOutcomes.icon("failed") : ""
                 iconColor: String(status === "incl" ? EaStyle.Colors.green : status === "failed" ? EaStyle.Colors.red : EaStyle.Colors.themeForegroundMinor)
                 ring: status === "pending"
-                toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? qsTr("Excluded: left out of the calculation and the fit") : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""
+                toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? (row.model.unmeasured ? qsTr("Not measured: left out of the calculation and the fit") : row.model.outsideAxis ? qsTr("Outside 0° to 180° with the 2θ offset applied: left out of the calculation and the fit") : qsTr("In an excluded region: left out of the calculation and the fit")) : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""
             }
             // One cell per structure on every row, an empty one where the point has no curve (an excluded point, or
             // before a calculation): the base centres a row's cells, so a row with fewer would sit apart from the
@@ -215,5 +251,17 @@ Column {
                 }
             }
         }
+    }
+
+    // A measured intensity or its s.u.: six digits, and a click opens the popup with all of them (ADR-0017).
+    component MeasuredCell: DerivedCell {
+        required property real measured
+
+        computed: false
+        columnAlignment: Text.AlignHCenter
+        shownValue: NumberText.sixDigits(measured)
+        fullValue: NumberText.plainFull(measured)
+        shortName: Session.label(uid)
+        derivedName: group.experiment ? `${group.experiment.name}.${uid}` : uid
     }
 }

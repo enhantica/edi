@@ -1,9 +1,9 @@
 # 0098. Import projects from other programs
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-21
-- **Implementation:** ✅ The shared base with the cryspy, FullProf and GSAS-II importers and the cryspy and FullProf
-  exporters; GSAS-II has no exporter yet (ADR-0097)
+- **Implementation:** ✅ Implemented — the shared base, the importers for cryspy, FullProf, GSAS-II, GSAS, MAUD, TOPAS
+  and Jana, and the exporters for cryspy, FullProf, GSAS-II, MAUD, Jana2020 and TOPAS
 - **Priority:** High
 - **Forward constraint:** A new program joins by adding one importer to the base. The session, the GUI and the
   loader never test for one program's files, and crysta gets no option that exists only to match one program.
@@ -20,10 +20,14 @@ one of them lost parameter metadata by replacing whole parameters during convers
 
 1. **One base.** `edi/project_import.hpp` holds the list of importers. An importer gives the program's name,
    the file suffixes it reads, and a conversion from a file to a new project. The Load project menu lists them in
-   this order: cryspy, FullProf, GSAS-II. Another program can register an importer. A suffix that another importer
-   already reads is refused. The app builds the menu's import entries and their file chooser from this list, so a
-   registered importer appears there with no change to the GUI. Every import first asks about unsaved changes, as
-   opening a project does.
+   this order: cryspy, FullProf, GSAS-II, then GSAS, MAUD, TOPAS and Jana (ADR-0142). Another program can register
+   an importer. A suffix that another importer already reads is refused. The app builds the menu's import entries
+   and their file chooser from this list, so a registered importer appears there with no change to the GUI. In the
+   browser the user chooses the files: an importer whose file names others (`reads_neighbours`, FullProf) takes them
+   all at once into one folder, and `imported_project_among` finds the project among them, refusing none or several.
+   The session owns the request with the project it would replace: another project opened meanwhile, or a newer open,
+   ends it, and edits made meanwhile refuse it. An upload's copies are removed once nothing reads them, but for the
+   file a refusal's problem report names. Every import first asks about unsaved changes, as opening a project does.
 2. **Detection.** The project loader asks the base whether a file belongs to an importer (by suffix, ignoring case,
    longest suffix first) before it tries the EasyDiffraction formats. The session uses the same test for recent
    projects. Neither one names a program.
@@ -49,10 +53,12 @@ one of them lost parameter metadata by replacing whole parameters during convers
    missing feature is listed in the importer's ADR under "What EasyDiffraction does not have". If it is needed
    later, it is added to crysta as a general feature that every project can use.
 
-7. **Export.** The same header lists the exporters, `project_exporters()`: a program's name, the menu's hint and a
-   writer that creates a new directory holding a copy. Save project as offers them, always as a copy, in the order
-   cryspy, FullProf; `export_project` picks one by name. A writer refuses by name what the other program cannot
-   hold rather than writing it approximately. GSAS-II has no writer yet, so its entry stays disabled.
+7. **Export.** The same header lists the exporters, `project_exporters()`: a program's name, the kinds of
+   file its exports can hold, which the menu shows, and a writer that creates a new directory holding a copy. Every
+   writer fills a private folder first. An export with a file of another kind is refused there, before it is moved to
+   the chosen place, so an existing folder is never touched. Save project as offers the exporters, always as a copy,
+   in the order of the list; `export_project` picks one by name. A writer refuses by name what the other program cannot
+   hold rather than writing it approximately.
 
 ## Consequences
 

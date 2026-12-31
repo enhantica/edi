@@ -278,7 +278,7 @@ TEST_CASE("Incoming TOF grids check the second phase before publishing observati
         };
         const auto before = write_ids();
         // A dataset with no saved results still projects the template's parameters.
-        std::vector<edi::Edit::ScanValue> projection;
+        edi::Edit::ScanValues projection;
         bool projects_cell = false;
         for (const auto& slot : edi::named_slots(project)) {
             const auto& parameter = *slot.parameter;

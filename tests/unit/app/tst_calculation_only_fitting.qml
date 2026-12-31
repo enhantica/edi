@@ -197,7 +197,7 @@ TestCase {
                 compare(header.interactionEnabled, false, "The exported header interaction state follows the disabled bulk pointer actor without measured data");
             } else {
                 noFreeChange(() => input(header), "Clicking the disabled free header cannot change parameter flags");
-                verify(!Probe.visiblePopups(appWindow).some(popup => findChild(popup, "parameters.freeHeader.free") !== null), "The disabled free header cannot open its bulk-free menu");
+                verify(!Probe.visiblePopups(appWindow).some(popup => findChild(popup, "parameters.freeHeader.free")?.visible), "The disabled free header cannot open its bulk-free menu");
             }
         } else {
             let field = control("parameters.value.0");
@@ -340,6 +340,9 @@ TestCase {
         } else if (data.flow === "remove-last-data") {
             verify(project.createExperiment(), "The removal control keeps a real calculation-only experiment beside the measured one");
             project.removeExperiment(0);
+            // Measured data go only after the question is answered (ADR-0149).
+            Ui.experimentDialog(this, appWindow, "experiments.removeData").accept();
+            tryCompare(project.experiments, "count", 1, 5000, "The confirmed removal takes the measured experiment away");
             ready();
             verify(project.currentExperiment.calculationOnly, "Removing the last measured experiment leaves only a calculation-only experiment");
         } else
@@ -352,11 +355,26 @@ TestCase {
     function test_measured_and_mixed_projects() {
         open(true);
         measuredControls(true);
-        verify(Session.project.createExperiment(), "The mixed control adds a real calculation-only experiment beside measured data");
+        const project = Session.project;
+        verify(project.createExperiment(), "The mixed control adds a real calculation-only experiment beside measured data");
         ready();
-        verify(Session.project.currentExperiment.calculationOnly, "The mixed witness selects its calculation-only experiment");
-        verify(control("statusBar.fit.button").clickable && Session.project.fit.available, "Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only");
-        Session.project.currentExperimentIndex = 0;
+        const calculation = project.currentExperiment;
+        const fitButton = control("statusBar.fit.button");
+        verify(calculation.calculationOnly, "The mixed witness selects its calculation-only experiment");
+        compare(project.analysis.fittingMode, "single", "The mixed project starts in Single");
+        verify(!fitButton.clickable && !project.fit.available, "Single cannot fit the selected experiment without data");
+        compare(project.fit.unavailableReason, `${calculation.name} has no measured data: load its data, or select another experiment to fit`,
+                "The Fit button explains how to fit another experiment in Single");
+        // ADR-0081 §5: only Single limits the fit to the shown experiment.
+        for (const mode of ["joint", "independent"]) {
+            project.analysis.fittingMode = mode;
+            ready();
+            compare(project.analysis.fittingMode, mode, "The mixed project uses the requested mode");
+            compare(project.currentExperiment, calculation, "Changing modes keeps the calculation-only experiment selected");
+            verify(fitButton.clickable && project.fit.available, "The measured experiment remains fit-eligible in " + mode);
+        }
+        project.analysis.fittingMode = "single";
+        project.currentExperimentIndex = 0;
         ready();
         running.clear();
         Session.project.fit.start();
@@ -548,22 +566,40 @@ TestCase {
         const project = Session.project, experiment = project.currentExperiment;
         tryVerify(() => !project.calculating, 10000, "The saved single-crystal calculation settles before data replacement");
         experiment.scale.value = 2.3;
+        tryVerify(() => !project.calculating, 10000, "The entered scale settles before requesting replacement");
         const before = experiment.text.inputText;
         const original=SettingsProof.text(source,"experiments/bank.edi").split("_refln.intensity_meas_su\n")[1].trim().split("\n");
         // The original observations are nonproportional; scaling their intensities changes
         // merged scatter weights while retaining the rejected weak row below cutoff.
         const data=original.map(line=>{const row=line.trim().split(/\s+/).map(Number);row[3]=row[3]*1.7;return row.join(" ");}).join("\n")+"\n";
         verify(SettingsProof.write(source,"replacement.hkl",data),"The single-crystal replacement includes strong excluded/absent points and unequal-weight merged equivalents");
-        MeasuredLoad.run(this, appWindow, Session.project, () =>
-            verify(project.loadDataInto(experiment,Qt.resolvedUrl(source+"/replacement.hkl")),"The actual single-crystal data loader reaches the common-factor trigger"));
-        tryVerify(()=>!project.calculating,10000,"The single-crystal data replacement settles");
-        const afterScale=project.currentExperiment.scale.value;
-        const expected=JSON.parse(SettingsProof.text(source,"reference.json")).replacement.scale;
+        const file = Qt.resolvedUrl(source + "/replacement.hkl");
+        const beforeLoad = project.startedDataLoad();
+        const ask = () => {
+            verify(!project.loadDataInto(experiment, file), "Replacing measured reflections waits for confirmation (ADR-0149)");
+            compare(project.startedDataLoad(), beforeLoad, "No reflection load starts before the replacement is confirmed");
+            return Ui.experimentDialog(test, appWindow, "datasets.replaceData");
+        };
+        MeasuredLoad.answerOneWay(test, ask(), false);
+        compare(project.startedDataLoad(), beforeLoad, "Cancelling the question never starts a reflection load");
+        compare(experiment.text.inputText, before, "Cancelling preserves the complete original input declaration");
+        fuzzyCompare(experiment.scale.value, 2.3, 1e-12, "Cancelling preserves the entered scale");
+
+        const title = project.title;
+        project.title = "Measured replacement history witness";
+        compare(project.title, "Measured replacement history witness", "An independent title edit precedes the replacement");
+        MeasuredLoad.run(this, appWindow, project, () => MeasuredLoad.answerOneWay(test, ask(), true));
+        tryVerify(() => !project.calculating, 10000, "The single-crystal data replacement settles");
+        const after = project.currentExperiment.text.inputText;
+        const expected = JSON.parse(SettingsProof.text(source, "reference.json")).replacement.scale;
+        verify(after !== before, "A confirmed replacement changes the single-crystal input declaration");
+        fuzzyCompare(project.currentExperiment.scale.value, expected, 1e-5, "Single-crystal data replacement composes merging, absence policy, omission, range and fit cutoff in the independent weighted optimum");
+        verify(project.canUndo, "The earlier title edit remains reachable after measured replacement");
         project.undo();
-        tryVerify(() => !project.calculating, 10000, "Undo of the single-crystal data load settles");
-        fuzzyCompare(project.currentExperiment.scale.value,2.3,1e-12,"One undo restores the previous single-crystal scale with its data");
-        compare(project.currentExperiment.text.inputText,before,"One undo restores the complete previous single-crystal input declaration");
-        fuzzyCompare(afterScale,expected,1e-5,"Single-crystal data replacement composes merging, absence policy, omission, range and fit cutoff in the independent weighted optimum");
+        tryVerify(() => !project.calculating, 10000, "Undo of the earlier title edit settles");
+        compare(project.title, title, "One Undo takes back the earlier, unrelated title edit");
+        compare(project.currentExperiment.text.inputText, after, "Undo retains the complete replacement input declaration (ADR-0149)");
+        fuzzyCompare(project.currentExperiment.scale.value, expected, 1e-5, "Undo retains the replacement's estimated scale (ADR-0149)");
     }
     function test_disabling_phase_keeps_both_scales() {
         loadPowderStimulus();

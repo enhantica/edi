@@ -259,7 +259,10 @@ SideBarGroup {
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create structure") : qsTr("Create")
                 ToolTip.text: qsTr("Add a structure with one atom site, to edit into the one you need")
-                onClicked: typeDialog.openCreate()
+                onClicked: {
+                    if (group.project.takesChanges())
+                        typeDialog.openCreate();
+                }
             }
             EaElements.SideBarButton {
                 id: loadButton
@@ -306,7 +309,10 @@ SideBarGroup {
                         hint: ".cif .mcif .edi"
                         toolTip: qsTr("Load a structure from a CIF, magnetic CIF or .edi file")
                         // In the browser the files come through the page (edi ADR-0023).
-                        onTriggered: ApplicationInfo.loadFormFiles(false)
+                        onTriggered: {
+                            if (group.project.takesChanges())
+                                ApplicationInfo.loadFormFiles(false);
+                        }
                     }
                     LoadMenuItem {
                         id: webEntry
@@ -361,7 +367,7 @@ SideBarGroup {
     property var webRequestProject: null
     property var webIntent: null
     function chooseStructure() {
-        return ApplicationInfo.chooseStructureFile();
+        return project !== null && project.takesChanges() && ApplicationInfo.chooseStructureFile();
     }
     function takeWebIntent(request) {
         return ApplicationInfo.takeStructureWebIntent(request);

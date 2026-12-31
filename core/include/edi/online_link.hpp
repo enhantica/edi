@@ -8,6 +8,8 @@
 #include <string_view>
 #include <vector>
 
+#include "edi/safe_names.hpp"
+
 /// Linked measured data (ADR-0130): what a project saves about data it reads from the web instead of holding, the
 /// digest of a source of several files, the shared cache every interface reads, and the block table that binds a
 /// piecewise read to the saved identity. The core decides; an interface supplies the transport.
@@ -98,6 +100,10 @@ class Sha256Stream {
 
 /// The SHA-256 of a file's bytes, read in pieces; refuses a file it cannot read.
 std::string file_sha256(const std::string& path);
+
+/// On Windows, which file `path` names now, by its volume and its number there: another file put in its place has
+/// another. Empty elsewhere, where a file's change time tells that, and where Windows gives no whole number.
+std::string file_number(const std::string& path);
 
 /// The block table of one file: its header binds it to the file's size and digest, then one SHA-256 per block.
 struct BlockTable {
@@ -228,8 +234,10 @@ struct VerifiedView {
 VerifiedView verified_view(const DataLink& link, const std::string& folder);
 /// The same for one verified cache file `path` of content `digest` (a linked series read whole): a read-only copy
 /// checked against `digest`, under the file's own name, so links to the same bytes under different names each read
-/// their own.
-VerifiedView verified_file_view(const std::string& digest, const std::string& path);
+/// their own. `names` is the rule the name must meet: a user's own file outside any cache keeps any name the project
+/// rule admits (accents, spaces).
+VerifiedView verified_file_view(const std::string& digest, const std::string& path,
+                                NameRule names = NameRule::collection);
 
 /// For `file` in a folder of the data cache, the SHA-256 the folder's verified list records for it: what a read of
 /// that member must find. Nothing for a folder outside the cache. Refuses a cache folder whose list is missing or

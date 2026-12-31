@@ -2,8 +2,6 @@ data_beer
 
 _edi.schema_version 6
 
-# Deliberately unsupported (edi ADR-0017 §14): opening this project warns
-# `unsupported _calculator.type "cryspy" - using crysta`, and the calculation runs with crysta.
 _calculator.type cryspy
 
 _scattering_source.neutron_scattering_length sears1992

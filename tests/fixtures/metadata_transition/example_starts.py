@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import example_constraints
 from tests.fixtures.metadata_transition.microstructure_inputs import restore
 from tests.fixtures.path_keys import repository_key
 
@@ -25,13 +26,16 @@ def rows():
 
 def project_hashes(project):
     return {
-        path.relative_to(project).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        path.relative_to(project).as_posix(): hashlib.sha256(
+            example_constraints.previous_content(path.read_bytes())
+        ).hexdigest()
         for path in sorted(project.rglob('*'))
         if path.is_file()
     }
 
 
 def previous_bytes(name, data):
+    data = example_constraints.previous_content(data)
     row = rows().get(repository_key(name))
     if row is not None and hashlib.sha256(data).hexdigest() == row['after_sha256']:
         return restore(data, row)
@@ -44,6 +48,7 @@ def by_content():
 
 
 def previous_content(data):
+    data = example_constraints.previous_content(data)
     row = by_content().get(hashlib.sha256(data).hexdigest())
     return restore(data, row) if row is not None else data
 

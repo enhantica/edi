@@ -65,7 +65,8 @@ first. The 162-file scan ran to its end in both kits.
 
 - The scan's worker reads and writes its files without waiting for the page's thread.
 - Sockets cannot be used in the browser build; nothing in the app uses them.
-- What the page keeps across reloads is unchanged: settings stay in local storage, files stay in memory for the session.
+- What the page keeps across reloads: settings stay in local storage, and a project is kept in the browser's storage or
+  in a folder or `.zip` on the disk (ADR-0052 decision 9).
 
 ## Alternatives considered
 

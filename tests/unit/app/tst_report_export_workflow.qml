@@ -10,6 +10,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import ReportBoundaryAcceptance 1.0
 import "RenderedTable.js" as Render
+import "ReportHtmlProof.js" as HtmlProof
 
 Rectangle {
     width: 1300
@@ -65,10 +66,10 @@ Rectangle {
         function group() {
             let value = webGroup;
             if (!value) {
-                const pane = Ui.selectSidebarTab(test, page, "tools");
+                const pane = Ui.selectSidebarTab(test, page, "basic");
                 value = findChild(pane, "group.reportExport");
             }
-            verify(value !== null, "The selected Report Tools pane exposes Export");
+            verify(value !== null, "The selected Report Main pane exposes Export");
             if (value.collapsed)
                 mouseClick(value.titleArea, value.titleArea.width / 2, value.titleArea.height / 2);
             tryCompare(value, "collapsed", false, 1000, "The Export group is open before pointer input");
@@ -138,12 +139,14 @@ Rectangle {
             signalName: "saveFailed"
         }
         function browserBoundary() {
-            Ui.selectSidebarTab(test, page, "tools");
-            const desktop = findChild(page, "group.reportExport");
+            const pane = Ui.selectSidebarTab(test, page, "basic");
+            const desktop = findChild(pane, "group.reportExport");
             verify(desktop !== null, "The browser witness starts at the actual Export group");
             desktop.visible = false;
-            webGroup = SettingsProof.webExport(page, Session.project.report, findChild(page, "report.preview"));
+            webGroup = SettingsProof.webExport(desktop.parent, Session.project.report, findChild(page, "report.preview"));
             verify(webGroup !== null && waitForPolish(webGroup), "The actual Export resource reaches its browser capability branch: " + SettingsProof.webExportError);
+            verify(webGroup.inBrowser, "The replacement Export group applies browser capability");
+            webGroup.savingChanged.connect(() => page.saving = webGroup.saving);
         }
         function test_named_report_paths_follow_current_output_identity_data() {
             const cases = [];
@@ -175,14 +178,14 @@ Rectangle {
             Session.project.name = "current";
             tryVerify(() => BoundaryProof.fullModel(report).name === "current", 2000, "The renamed project changes the filename this Save report would write");
             expected("rename before save", null);
-            if (data.format === "cif") {
-                verify(!box("CIF").enabled, "The retained CIF row gate preserves the unavailable writer's disabled control");
-                verify(SettingsProof.write(location, "reports/current.cif", "independent future-format bytes") && BoundaryProof.referenceRow(Session.project, "cif", "current.cif"), "A valid stored CIF row reaches the same selector without enabling its writer");
-            } else {
-                report.writesPdf = data.format === "pdf";
-                group().saveReport();
-                tryVerify(() => report.savedReports.some(row => row.name === "current." + data.format), 15000, "The actual Save report adds the current filename's row beside the older names");
-            }
+            setChecked(box("HTML"), data.format === "html");
+            setChecked(box("PDF"), data.format === "pdf");
+            setChecked(box("CIF"), data.format === "cif");
+            group().saveReport();
+            tryVerify(() => report.savedReports.some(row => row.name === "current." + data.format), 15000,
+                      "The actual Save report adds the current filename's row beside the older names");
+            if (data.format === "cif")
+                verify(/^data_\S+/m.test(SettingsProof.text(location, "reports/current.cif")), "The enabled CIF writer produces a real data block");
             expected("after save with several rows", "current." + data.format);
             verify(SettingsProof.remove(location, "reports/former." + data.format), "The historical file is genuinely removed beside the saved current report");
             report.active = false;
@@ -376,13 +379,7 @@ Rectangle {
         function test_browser_path_rows_use_the_session_file_state(data) {
             prepare(undefined, "tests/fixtures/report_options/pairs");
             Session.project.report.setIncluded("charts", false);
-            Ui.selectSidebarTab(test, page, "tools");
-            const desktop = findChild(page, "group.reportExport");
-            verify(desktop !== null, "The browser capability seam starts with the actual app's Report group and model");
-            desktop.visible = false;
-            webGroup = SettingsProof.webExport(page, Session.project.report, findChild(page, "report.preview"));
-            verify(webGroup !== null && SettingsProof.webAvailable, "The web path-state seam creates the actual Export resource and real report model with browser capability true; actual error=" + SettingsProof.webExportError);
-            verify(waitForPolish(webGroup), "The actual Export resource lays out under the browser capability seam");
+            browserBoundary();
             const html = pathField("html");
             compare(String(html.text), "", "A fresh browser session reads no saved path before an actual report save");
             verify(/not saved yet/i.test(html.placeholderText), "The fresh browser session displays the grey not-saved placeholder");
@@ -403,9 +400,12 @@ Rectangle {
         function evolutionWitness(included) {
             prepare(undefined, "tests/fixtures/report_evolution/project");
             const reference = JSON.parse(SettingsProof.repoText("tests/fixtures/report_evolution/reference.json"));
+            // The authored results.csv records χ² = 1 without an uncertainty at all three temperatures.
+            reference.names.push("fit_result.reduced_chi_square");
+            reference.points.push(reference.x.map(x => ({ x: x, y: 1, su: null })));
             const model = Session.project.evolution.parameters;
             const order = [], titles = [];
-            compare(model.count, reference.names.length, "The scan's actual Evolution tab lists all six independently declared free parameters");
+            compare(model.count, reference.names.length, "Evolution lists the six authored parameters and the reduced chi-square series");
             for (let i = 0; i < model.count; ++i) {
                 order.push(model.text(i, "name"));
                 Session.project.evolution.currentParameter = i;
@@ -450,6 +450,15 @@ Rectangle {
                 verify(waitForPolish(page), "The narrow preview lays out its actual text column before checking one chart per row");
             }
             const preview = witness.preview;
+            tryCompare(Session.project.report, "complete", true, 15000, "The native preview receives the finished report model");
+            if (data.included) {
+                tryVerify(() => {
+                    if (Render.descendants(preview).filter(item => item.objectName === "report.evolution").length === witness.order.length)
+                        return true;
+                    preview.contentY = Math.min(Math.max(0, preview.contentHeight - preview.height), preview.contentY + preview.height / 2);
+                    return false;
+                }, 10000, "Scrolling through the report makes each Evolution figure near the viewport");
+            }
             const allCharts = Render.descendants(preview).filter(item => item.objectName === "report.evolution");
             const charts = allCharts.filter(item => item.visible);
             const failures = [];
@@ -467,7 +476,9 @@ Rectangle {
                     failures.push("chart " + i + " actual reportSeries parameter=" + JSON.stringify(series));
                 const points = chart.reportPoints;
                 const expected = witness.reference.points[i];
-                if (!points || !expected || points.length !== expected.length || expected.some((row, index) => ["x", "y", "su"].some(key => Math.abs(points[index][key] - row[key]) > 1e-9)))
+                if (!points || !expected || points.length !== expected.length || expected.some((row, index) =>
+                    !matchesCoordinate(points[index]?.x, row.x) || !matchesCoordinate(points[index]?.y, row.y) ||
+                    !matchesUncertainty(points[index]?.su, row.su)))
                     failures.push("chart " + i + " numeric points and uncertainties=" + JSON.stringify(points));
                 const yTitle = findChild(chart, "report.evolution.title") || findChild(chart, "evolution.title.y"), xTitle = findChild(chart, "evolution.title.x");
                 if (!yTitle || yTitle.text !== witness.titles[i] || !xTitle || xTitle.text !== Session.project.evolution.xTitle)
@@ -480,6 +491,13 @@ Rectangle {
                 }
             }
             compare(failures.length, 0, "The scan preview shows every free parameter's evolution in tab order, retains titles, axes, points and s.u. bars, uses one chart per row at every width, and leaves Evolution out only when excluded; actual " + failures.join("; "));
+        }
+        function matchesCoordinate(actual, expected) {
+            return Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9;
+        }
+        function matchesUncertainty(actual, expected) {
+            return expected === null ? actual === null || actual === undefined
+                                     : matchesCoordinate(actual, expected);
         }
         function test_browser_observer_reaches_independent_plot_geometry_data() {
             return [
@@ -547,7 +565,13 @@ Rectangle {
                     failures.push(view + " actual browser Plotly trace order=" + JSON.stringify(names) + "; DOM figures=" + JSON.stringify(facts.figures) + "; runtime diagnostics=" + JSON.stringify(facts.errors));
                 for (let i = 0; i < plots.length; ++i) {
                     const plot = plots[i], trace = plot.traces[0], expected = witness.reference.points[i];
-                    if (plot.traces.length !== 1 || !expected || expected.some((point, index) => ["x", "y"].some(key => Math.abs(trace[key][index] - point[key]) > 1e-9) || Math.abs((trace.error_y.array || [])[index] - point.su) > 1e-9) || !trace.error_y.visible)
+                    const uncertainty = trace?.error_y?.array;
+                    if (plot.traces.length !== 1 || !expected ||
+                        [trace.x, trace.y, uncertainty].some(values => values?.length !== expected.length) ||
+                        expected.some((point, index) => !matchesCoordinate(trace.x[index], point.x) ||
+                            !matchesCoordinate(trace.y[index], point.y) ||
+                            (point.su === null ? uncertainty[index] !== null : !matchesUncertainty(uncertainty[index], point.su))) ||
+                        !trace.error_y?.visible)
                         failures.push(view + " chart " + i + " numeric coordinates/s.u. bars=" + JSON.stringify(plot.traces));
                     if (!plot.xTitle || !plot.xTitle.includes("K") || (plot.title || plot.yTitle) !== witness.titles[i])
                         failures.push(view + " chart " + i + " actual title=" + plot.title + "; y-axis title=" + plot.yTitle + "; expected parameter title=" + witness.titles[i] + "; x-axis/temperature units=" + plot.xTitle);
@@ -580,8 +604,13 @@ Rectangle {
         function test_pdf_keeps_all_evolution_charts_whole(data) {
             const witness = evolutionWitness(data.included);
             setChecked(box("PDF"), true);
+            publicationFailed.target = Session.project.report;
+            publicationFailed.clear();
             saveReport();
-            tryVerify(() => SettingsProof.fileFacts(location, reportName("pdf")).bytes > 100, 15000, "The scan evolution gate reaches a real saved app PDF");
+            tryVerify(() => publicationFailed.count > 0 || SettingsProof.fileFacts(location, reportName("pdf")).bytes > 100,
+                      15000, "Saving the Evolution PDF returns an actual file or a failure message");
+            compare(publicationFailed.count, 0, "The Evolution PDF is saved: " + JSON.stringify(publicationFailed.signalArguments));
+            publicationFailed.target = null;
             const facts = SettingsProof.pdfFacts(SettingsProof.childUrl(location, reportName("pdf")));
             verify(!facts.error && facts.pages.length > 0, "The actual evolution PDF is independently readable and nonempty: " + facts.error);
             const draws = [];
@@ -618,14 +647,17 @@ Rectangle {
             compare(html.checked, true, "I34 absent formats select HTML");
             compare(pdf.checked, false, "I34 absent formats leave PDF unticked");
             compare(cif.checked, false, "I34 absent formats leave CIF unticked");
-            compare(cif.enabled, false, "I38 CIF is disabled until its writer task");
-            verify(String(cif.ToolTip.text).includes("CIF"), "I38 the disabled CIF box explains its pending writer");
-            // Before: two checkbox columns. After: one path row per format and its own Embed row.
+            compare(cif.enabled, true, "The shipped CIF writer is selectable");
+            // Each format has a path row. The HTML row also holds its own Embed option.
             const h = html.mapToItem(group(), 0, 0), p = pdf.mapToItem(group(), 0, 0), c = cif.mapToItem(group(), 0, 0), e = embed.mapToItem(group(), 0, 0);
             verify(p.y > h.y && c.y > p.y, "Each export format has its own HTML, PDF, CIF row in that order");
-            verify(e.y > h.y && e.y < p.y, "Embed has its own unindented row immediately below HTML");
-            fuzzyCompare(e.x, h.x, 1, "The HTML Embed row is not indented relative to the format checkboxes");
-            verify(embed.width >= group().contentItem.width - 1 && embed.text.includes("HTML"), "Embed occupies a full-width row explicitly naming HTML");
+            verify(Math.abs(e.y + embed.height / 2 - h.y - html.height / 2) <= 1,
+                   "Embed belongs to the HTML row");
+            const htmlPath = pathField("html");
+            verify(e.x >= htmlPath.mapToItem(group(), htmlPath.width, 0).x,
+                   "The HTML path and Embed option do not overlap");
+            verify(embed.text.includes("Embed") && embed.ToolTip.text.includes("HTML"),
+                   "The Embed option identifies what it changes about the HTML report");
             verify(html.mapToItem(group(), 0, 0).y < pdf.mapToItem(group(), 0, 0).y, "I38 the HTML row precedes the PDF row");
             setChecked(embed, true);
             setChecked(html, false);
@@ -634,6 +666,9 @@ Rectangle {
             compare(button().enabled, false, "I38 no ticked format disables Save report");
             setChecked(pdf, true);
             compare(button().enabled, true, "I38 a PDF selection enables the same Save report action");
+            setChecked(pdf, false);
+            setChecked(cif, true);
+            compare(button().enabled, true, "A CIF selection enables the same Save report action");
         }
         function test_project_save_writes_settings_only_and_preserves_unchanged_bytes_and_time() {
             prepare();
@@ -768,7 +803,7 @@ Rectangle {
             verify(SettingsProof.text(location, "reports/report.edi").includes(pdfName.split('/').pop()), "I36 the unticked PDF retains its saved-file row");
             const oldRecord = SettingsProof.text(location, "reports/report.edi");
             const oldHtml = SettingsProof.fileFacts(location, htmlName);
-            const destination = SettingsProof.emptyDirectory();
+            const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
             verify(String(destination) !== "", "I35 Save as uses a genuinely empty independent destination folder");
             verify(Session.saveAs(destination), "I35 the app Save as publishes a different project folder");
             compare(SettingsProof.text(destination, "reports/report.edi"), oldRecord, "I35 Save as copies report settings and both saved-file rows byte for byte");
@@ -778,44 +813,99 @@ Rectangle {
             tryVerify(() => ["pdf", "html"].every(format => String(pathField(format).text) === reportName(format)), 2000, "I35 the new folder's Export fields reach both copied report paths");
             verify(["pdf", "html"].every(format => String(pathField(format).color) === String(EaStyle.Colors.themeForeground)), "I35 both copied report paths remain normal after Save as changes only the path and metadata time");
         }
-        function checkHtmlGeometry(text) {
-            const facts = SettingsProof.htmlFigureFacts(text);
-            verify(!facts.error, "I40 the actual HTML shared-site and legend producers execute: " + facts.error);
-            compare(JSON.stringify(facts.legend), JSON.stringify([
-                {
-                    color: "#ff0000",
-                    text: "red"
-                },
-                {
-                    color: "#0000ff",
-                    text: "blue"
-                }
-            ]), "I40 legend entries use their own series colours and identities");
-            verify(facts.positions.length > 0 && facts.positions.length === facts.normals.length && facts.positions.length === facts.colours.length, "I40 the HTML producer emits actual coloured sphere surface vertices");
-            let red = 0, blue = 0;
-            for (let at = 0; at < facts.positions.length; at += 3) {
-                const x = facts.positions[at] - 1, y = facts.positions[at + 1] - 2, z = facts.positions[at + 2] - 3;
-                fuzzyCompare(Math.sqrt(x * x + y * y + z * z), 2.7, 0.00001, "I40 every emitted shared-site vertex lies on the independent nontrivial-radius sphere");
-                const colour = facts.colours.slice(at, at + 3);
-                if (JSON.stringify(colour) === "[1,0,0]") {
-                    verify(x >= -0.00001 && y >= -0.00001, "I40 the quarter red occupancy stays within its independent quarter-turn wedge");
-                    red++;
-                } else {
-                    compare(JSON.stringify(colour), "[0,0,1]", "I40 the remaining vertices use blue and emit no zero-occupancy green wedge");
-                    verify(x <= 0.00001 || y <= 0.00001 || Math.abs(z) >= 2.69999, "I40 the three-quarter blue occupancy stays outside the red quarter-turn interior");
-                    blue++;
-                }
-            }
-            verify(red > 0 && blue > red, "I40 both nonzero occupancies reach distinct coloured surface wedges");
-        }
         function test_html_geometry_observer_reaches_the_actual_prior_producers() {
-            checkHtmlGeometry(SettingsProof.repoText("data/report/report.js"));
+            const mesh = {
+                positions: [1, 0, 0, 0, 1, 0, 0, 0, 1], normals: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                colours: [1, 0, 0, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2]
+            };
+            const html = SettingsProof.repoText("data/report/report.js");
+            const facts = HtmlProof.observe(html, mesh,
+                [{ element: "red", color: "#ff0000" }, { element: "blue", color: "#0000ff" }]);
+            verify(!facts.error, "The actual renderer uploads a native mesh and draws the structure legend: " + facts.error);
+            for (const key of ["positions", "normals", "colours", "indices"])
+                compare(facts[key], mesh[key], "The actual renderer uploads the independent " + key + " exactly");
+            compare(facts.legend, [
+                { color: "#ff0000", mark: "ed:atom-sites", text: "red" },
+                { color: "#0000ff", mark: "ed:atom-sites", text: "blue" }
+            ], "The actual legend renderer uses each supplied colour, icon and label");
         }
         function test_saved_html_carries_executable_split_spheres_and_series_coloured_legend() {
-            prepare();
+            const input = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
+            const path = "structures/lbco.edi", text = SettingsProof.text(input, path);
+            const la = "La La 0. 0. 0. a 1 0.5 0.5() Biso", ba = "Ba Ba 0. 0. 0. a 1 0.5 0.5 Biso";
+            verify(text.includes(la) && text.includes(ba), "The authored common site is found at the origin");
+            verify(SettingsProof.write(input, path, text.replace(la, "La La 0. 0. 0. a 1 0.25 0.5() Biso")
+                .replace(ba, "Ba Ba 0. 0. 0. a 1 0.75 0.5 Biso\nSr Sr 0. 0. 0. a 1 0.0 0.5 Biso")),
+                "The fixture authors one quarter La, three quarters Ba, and zero Sr at the same site");
+            prepare(undefined, input);
+            setChecked(box("Embed the chart libraries"), true);
             saveReport();
-            tryVerify(() => SettingsProof.fileFacts(location, reportName("html")).bytes > 100, 15000, "I40 the geometry gate consumes an actual saved HTML report");
-            checkHtmlGeometry(SettingsProof.text(location, reportName("html")));
+            tryVerify(() => SettingsProof.fileFacts(location, reportName("html")).bytes > 100, 15000,
+                      "The geometry gate consumes an actual saved HTML report");
+            const url = SettingsProof.childUrl(location, reportName("html"));
+            const structure = SettingsProof.htmlModel(url).structures?.find(part => part.id === "lbco");
+            const variant = structure?.browser?.variants?.jmol?.asymmetric;
+            verify(variant?.shared && variant.legend.length === 5, "The actual HTML projects the native asymmetric shared mesh and all declared legend rows");
+            compare(structure.browser.schemes[0].token, "jmol", "The saved report opens in the first Jmol scheme");
+            const facts = HtmlProof.observe(SettingsProof.text(location, reportName("html")), variant.shared, variant.legend);
+            verify(!facts.error, "The saved HTML uploads its native mesh and produces its legend: " + facts.error);
+            const legendNames = ["La", "Ba", "Sr", "Co", "O"];
+            // ADR-0047 adjusts the element colours on the report's white paper. The mesh keeps the element palette.
+            const jmolLegend = ["#5EC2ED", "#00C900", "#00D400", "#F090A0", "#FF0D0D"];
+            compare(facts.legend, legendNames.map((text, i) => ({color: jmolLegend[i], mark: "ed:atom-sites", text})),
+                    "The report's Jmol legend retains the exact readable colour, symbol and atom icon for each element");
+            const bounds = facts.positions.length;
+            verify(bounds > 0 && bounds % 3 === 0 && facts.normals.length === bounds && facts.colours.length === bounds,
+                   "Every shared sphere vertex has a position, normal and colour");
+            verify(facts.indices.length > 0 && facts.indices.length % 3 === 0 &&
+                   facts.indices.every(i => Number.isInteger(i) && i >= 0 && i < bounds / 3),
+                   "The exported shared wedge mesh uploads real in-range triangle indices");
+            const frame = structure.scene.frame;
+            const [u, v, w] = frame.view_up;
+            const [a, b, c] = frame.view_direction;
+            const right = [v*c - w*b, w*a - u*c, u*b - v*a];
+            const radius = 0.3 * Math.sqrt(2.15); // ADR-0022's atom scale and the major Ba covalent radius.
+            const linear = hex => [1, 3, 5].map(i => {
+                const channel = parseInt(hex.slice(i, i + 2), 16) / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+            const laColour = linear("#70D4FF"), baColour = linear("#00C900");
+            let laCount = 0, baCount = 0;
+            const dot = (p, q) => p.reduce((sum, component, i) => sum + component * q[i], 0);
+            for (let i = 0; i < bounds; i += 3) {
+                const at = facts.positions.slice(i, i + 3), normal = facts.normals.slice(i, i + 3);
+                verify(Math.abs(Math.hypot(...at) - radius) < 0.00001,
+                       "Every shared-site vertex lies on the independently sized Ba sphere at the origin");
+                verify(normal.every((value, j) => Math.abs(value * radius - at[j]) < 0.00001), "The shared-site normals are radial");
+                const rgb = facts.colours.slice(i, i + 3), onLa = rgb.every((value, j) => Math.abs(value - laColour[j]) < 0.00001);
+                const x = dot(at, frame.view_up), y = dot(at, right);
+                if (onLa) {
+                    verify(x >= -0.00001 && y >= -0.00001, "The La quarter sector lies on the expected side of the home-view planes");
+                    ++laCount;
+                } else {
+                    verify(rgb.every((value, j) => Math.abs(value - baColour[j]) < 0.00001), "The remaining wedges are Ba, with no wedge for zero-occupancy Sr");
+                    verify(x <= 0.00001 || y <= 0.00001, "The Ba sector stays out of the La quarter-sector interior");
+                    ++baCount;
+                }
+            }
+            verify(laCount > 0 && baCount > laCount * 2, "Both occupancies have geometry, with the larger share assigned to Ba");
+            const browser = SettingsProof.htmlStructureFacts(url);
+            const browserLog = "\nBrowser output:\n" + (browser.browser_log || "(empty)");
+            verify(!browser.error, "An actual browser opens the saved HTML and draws its structure: "
+                   + browser.error + browserLog);
+            const asRgb = hex => "rgb(" + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ") + ")";
+            const expected = legendNames.map((text, i) => ({text, color: asRgb(jmolLegend[i]), icon: true}));
+            for (const viewport of ["wide", "narrow"]) {
+                const actual = browser[viewport];
+                const diagnostics = "\nPage errors: " + JSON.stringify(actual?.errors || [])
+                                  + "\nWebGL context messages: " + JSON.stringify(actual?.contextMessages || [])
+                                  + browserLog;
+                verify(actual?.structureInstrumentation && actual.ready && actual.structures.length === 1
+                       && actual.structures[0].canvases.some(canvas => canvas.draws > 0),
+                       "The actual browser draws the native structure in the " + viewport + " report" + diagnostics);
+                const observed = actual.structures[0].legend.map(row => ({text: row.text, color: row.color, icon: row.icon}));
+                compare(observed, expected, "The " + viewport + " browser DOM retains the element legend" + diagnostics);
+            }
         }
         function test_report_after_project_save_adopts_rounded_values_and_stays_current() {
             const input = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
@@ -834,10 +924,13 @@ Rectangle {
             verify(saveStarts.valid && saveFinishes.valid && savePublishes.valid, "The save observer reaches actual worker start/finish and publication signals, without using busy state as a count proxy");
             verify(Session.save(), "The actual app project Save succeeds before saving its report");
             tryCompare(project, "calculating", false, 15000, "The one post-save calculation settles before taking the report");
-            compare(parameter.value, 5.04, "The already-open cell view adopts the independent file-rounded value; actual=" + parameter.value);
+            // The project uses two significant digits for s.u.: 0.0692616 rounds up to 0.070.
+            verify(/^_cell\.length_a\s+5\.036\(70\)$/m.test(SettingsProof.text(location, structureFile)),
+                   "The disk records the value to the thousandth set by its two-digit uncertainty");
+            compare(parameter.value, 5.036, "The already-open cell view adopts the independent file-rounded value; actual=" + parameter.value);
             compare(parameter.uncertainty, 0.07, "The already-open cell view adopts the upward IUCr s.u.; actual=" + parameter.uncertainty);
-            compare(saveStarts.count, 1, "Successful project Save starts exactly one real calculation; actual=" + saveStarts.count);
-            compare(saveFinishes.count, 1, "Successful project Save finishes exactly one real calculation; actual=" + saveFinishes.count);
+            compare(saveStarts.count, 0, "Adopting the staged save does not queue a second calculation worker");
+            compare(saveFinishes.count, 0, "Adopting the staged save does not finish a second calculation worker");
             compare(savePublishes.count, 1, "Successful project Save publishes its coherent saved-value calculation once; actual=" + savePublishes.count);
             compare(project.modified, false, "File-value adoption leaves the project saved, rather than introducing a new edit");
             compare(project.canUndo, undoBefore, "File-value adoption introduces no extra undo step");
@@ -848,7 +941,7 @@ Rectangle {
             page = null;
             Session.closeProject();
             prepare(undefined, savedLocation);
-            compare(Session.project.currentStructure.cell.lengthA.value, 5.04, "The reopened app sees precisely the saved cell used by its report");
+            compare(Session.project.currentStructure.cell.lengthA.value, 5.036, "The reopened app sees precisely the saved cell used by its report");
             tryVerify(() => !pathIsRed("html"), 2000, "The actual saved report remains current after reopening; actual path colour=" + pathField("html").color);
             verify(SettingsProof.fileFacts(location, name).bytes > 100, "The current mark describes a real saved HTML file rather than a missing-file placeholder");
             [saveStarts, saveFinishes, savePublishes].forEach(spy => spy.target = null);

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+#include "../../../../app/src/neutral_formats.hpp"
+#endif
 #include <QDir>
 #include <QFile>
 #include <QQmlApplicationEngine>
@@ -38,7 +41,12 @@ class TrialLockTests : public QObject {
         f->setAssistantBusy(true);
     }
 private slots:
-    void initTestCase() { use_fresh_settings(); }
+    void initTestCase() {
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+        use_neutral_formats();
+#endif
+        use_fresh_settings();
+    }
     void freshAssistantTestsUseTheRequestedModelAndKeepExplicitChoices() {
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -63,7 +71,12 @@ private slots:
             import EasyApplication.Gui.Style as Style
             import edi.app
             Item {
-                IconLink { objectName: "aboutReference"; text: "Download"; fontIcon: "external-link-alt" }
+                // About uses IconLink for its third-party licence link.
+                IconLink {
+                    objectName: "aboutReference"
+                    text: "Third-party licences"
+                    fontIcon: "ed:open-licence-information"
+                }
                 AssistantDownloadLink { objectName: "downloadSubject" }
                 function theme(dark) {
                     Style.Colors.theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
@@ -78,9 +91,22 @@ private slots:
         for (bool dark : {false, true}) {
             QVERIFY2(QMetaObject::invokeMethod(root.data(), "theme", Q_ARG(QVariant, dark)),
                      "The style comparison must exercise both app themes");
-            for (const char* property : {"color", "font", "fontIcon"})
-                QVERIFY2(reference->property(property) == subject->property(property),
-                         "The assistant download link must share the About link's presentation");
+            QVERIFY2(reference->property("font") == subject->property("font"),
+                     "The download and About links must share the theme's text font");
+            // Down and hover use the same foreground role in the base Button.
+            for (bool highlighted : {false, true}) {
+                QVERIFY2(reference->setProperty("down", highlighted)
+                             && subject->setProperty("down", highlighted),
+                         "Both IconLinks must exercise the normal and highlighted foreground");
+                QVariant expected;
+                QVariant actual;
+                QVERIFY2(QMetaObject::invokeMethod(reference, "foregroundColor", Q_RETURN_ARG(QVariant, expected))
+                             && QMetaObject::invokeMethod(subject, "foregroundColor", Q_RETURN_ARG(QVariant, actual))
+                             && expected.isValid() && actual.isValid() && actual == expected,
+                         "The download and About links must share the theme's foreground colour");
+            }
+            QVERIFY2(subject->property("fontIcon").toString() == QStringLiteral("ed:external-link"),
+                     "ADR-0023 gives the download page link the external-navigation glyph");
             QVERIFY2(subject->property("text").toString().contains("page"),
                      "The download link must explain that it opens a page");
         }
@@ -108,8 +134,9 @@ private slots:
         QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
         QTemporaryDir ordinarySave;
         QVERIFY2(ordinarySave.isValid(), "The ordinary save control needs a writable folder");
-        QVERIFY2(session.saveAs(QUrl::fromLocalFile(ordinarySave.path())), qPrintable(session.lastError()));
-        QVERIFY2(QFile::exists(ordinarySave.filePath("project.edi")),
+        const QDir destination(ordinarySave.filePath("project"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(destination.path())), qPrintable(session.lastError()));
+        QVERIFY2(QFile::exists(destination.filePath("project.edi")),
                  "An ordinary Session save must publish the accepted project before the trial");
         ProjectViewModel& p = *session.project();
         const auto acceptedCell = p.assistantProject()->structures[0]->cell.length_a.value.get();
@@ -197,21 +224,38 @@ private slots:
         p.assistantProject()->path = output.path().toStdString();
         begin(p);
         QDir(output.path()).mkdir("reports");
-        const auto reportPath = output.filePath("reports/trial.html");
-        QFile report(reportPath);
-        QVERIFY2(report.open(QIODevice::WriteOnly), "The trial report fixture must be created");
-        report.write("trial report");
-        report.close();
+        // The trial notes each report it saves, as ReportViewModel does (ADR-0149).
+        const auto saveReport = [&](const char* name) {
+            const auto path = output.filePath(QStringLiteral("reports/") + QLatin1String(name));
+            const QByteArray bytes("trial report");
+            p.fit()->noteTrialFile(path);
+            QFile report(path);
+            if (!report.open(QIODevice::WriteOnly) || report.write(bytes) != bytes.size()) return QString();
+            report.close();
+            p.fit()->noteTrialReport(path, bytes);
+            edi::ReportFile row;
+            row.name = name;
+            row.format = "html";
+            p.assistantProject()->report_files.push_back(row);
+            p.fit()->noteTrialReport(path, {}, &row);
+            return path;
+        };
+        p.assistant_edit_ = 41;
+        const auto reportPath = saveReport("trial.html");
+        const auto changedPath = saveReport("changed.html");
+        p.assistant_edit_ = 0;
+        QVERIFY2(!reportPath.isEmpty() && !changedPath.isEmpty(), "The trial report fixtures must be created");
+        QFile changed(changedPath);
+        QVERIFY2(changed.open(QIODevice::Append) && changed.write(" edited") == 7,
+                 "The user's later change of a trial report must be written");
+        changed.close();
         QFile unrelated(output.filePath("reports/notes.txt"));
         QVERIFY2(unrelated.open(QIODevice::WriteOnly), "The unrelated file fixture must be created");
         unrelated.write("keep");
         unrelated.close();
-        edi::ReportFile row;
-        row.name = "trial.html";
-        row.format = "html";
-        p.assistantProject()->report_files.push_back(std::move(row));
         QVERIFY2(p.fit()->restoreAccepted(41), "The trial owner must restore the accepted project");
         QVERIFY2(!QFile::exists(reportPath), "Whole-project rollback must remove the trial's report file");
+        QVERIFY2(QFile::exists(changedPath), "Rollback must keep a trial report changed since the trial saved it");
         QVERIFY2(QFile::exists(unrelated.fileName()), "Rollback must preserve unrelated report-folder files");
     }
     void interruptedSecondFitRestoresFirstRecord() {

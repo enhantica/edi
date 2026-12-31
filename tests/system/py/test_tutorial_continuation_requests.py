@@ -58,3 +58,11 @@ def test_tutorial_reply_completes_only_its_originating_request(continuation_host
 
 def test_staging_and_save_files_terminal_replies_keep_their_actual_request_ids(continuation_host):
     continuation_host.check('tutorial_producer_tags_each_terminal_reply')
+
+
+def test_tutorial_step_goes_on_by_itself_after_a_source_change(continuation_host):
+    continuation_host.check('tutorial_goes_on_after_a_source_change')
+
+
+def test_tutorial_files_are_saved_where_chosen_after_a_source_change(continuation_host):
+    continuation_host.check('tutorial_saves_where_chosen_after_a_source_change')

@@ -1,0 +1,17 @@
+{
+  "engine": "FullProf.2k 8.40, Le Bail",
+  "cycle": 56,
+  "sha256": {
+    "lebail.pcr": "0390b30910af4a40baccac3f5f3d5176970d9d825a057aed1415a1cbddc23a55",
+    "lebail.dat": "516996fc3e3a7deaf3dde6155f69d450f02c4797142c7e430ae4923a3de6e26a",
+    "lebail.out": "7dfedcabab12c7ea2eca39e18419b32c185e4299ea4fa453773e7c4b0ddd00a2"
+  },
+  "quantities": {
+    "n_points_fitted": 22053,
+    "rwp": 0.0508,
+    "param.cell_length_a.value": 10.810481,
+    "param.cell_length_b.value": 8.6646309,
+    "param.cell_length_c.value": 7.7159133,
+    "param.cell_angle_beta.value": 102.98309
+  }
+}

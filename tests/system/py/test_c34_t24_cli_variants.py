@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -216,6 +217,62 @@ def assert_minimizer_unchanged(call, source):
     ], 'A project variant retains all minimizer conditions, including implicit defaults'
 
 
+def offline_template(project_id, expected, texts):
+    """A template fit of a linked scan reads its file from the case's `scan` folder, which is what
+    the data collection publishes for the entry, so the check runs without the network."""
+    if expected.get('template') is not True:
+        return texts
+    link = re.compile(
+        r'(?m)^_data_source\.file_name (\S+)\n_data_source\.collection_id '
+        + re.escape(project_id)
+        + r'-scan-files\n(?:_data_source\.(?:digest|bytes|file_count) \S+\n){3}'
+    )
+
+    def local(match):
+        path = CLI / project_id / 'scan' / match[1]
+        assert path.is_file(), 'A linked template names a file its case publishes'
+        return f'_data_source.file_name {match[1]}\n_data_source.path "{path.as_posix()}"\n'
+
+    return {name: link.sub(local, text) for name, text in texts.items()}
+
+
+def assert_held_wavelength_variant(experiments, original, selected):
+    assert experiments.keys() == original.keys(), (
+        'A project variant must retain every original experiment file'
+    )
+    coefficients = set()
+    if selected == 'asymmetry-off':
+        coefficients = {
+            f'_instrument_profile.asym_{item}'
+            for item in ('bb_a0', 'bb_b0', 'bb_a1', 'bb_b1', 'fcj_sl', 'fcj_dl')
+        }
+    found_asymmetry = held_wavelengths = 0
+    for name, text in original.items():
+        before = text.splitlines(keepends=True)
+        after = experiments[name].splitlines(keepends=True)
+        assert len(after) == len(before), 'A project variant retains every experiment line'
+        for source_line, launched in zip(before, after, strict=True):
+            fields = source_line.split()
+            if fields and fields[0] in coefficients:
+                found_asymmetry += 1
+                assert launched.split() == [fields[0], '0'], (
+                    'Declared asymmetry coefficients must be fixed at zero'
+                )
+            elif fields and fields[0] == '_instrument.setup_wavelength' and '(' in fields[1]:
+                held_wavelengths += 1
+                assert launched == source_line[: source_line.index('(')] + '\n', (
+                    'The comparison holds each originally free wavelength at its start'
+                )
+            else:
+                assert launched == source_line, (
+                    'The comparison retains every other experiment line byte for byte'
+                )
+    if selected == 'asymmetry-off':
+        assert found_asymmetry > 0, 'The asymmetry-off control reaches declared coefficients'
+    else:
+        assert held_wavelengths > 0, 'The wavelength-held control reaches a free wavelength'
+
+
 def assert_launched_unit(call, selected, expected, project_id):
     assert call['argv'][3] == ('calc' if selected == 'calc' else 'fit'), (
         'Each declared unit must launch calculation or fitting according to its record'
@@ -226,42 +283,26 @@ def assert_launched_unit(call, selected, expected, project_id):
         '--chi-square-tolerance',
         '--max-iter',
     }, 'Every unit must carry its conditions in project data rather than CLI switches'
-    if selected not in {'default', 'edi', 'calc', 'asymmetry-off', 'form-factor-j0'}:
+    if selected not in {
+        'default',
+        'edi',
+        'calc',
+        'asymmetry-off',
+        'form-factor-j0',
+        'wavelength-held',
+    }:
         assert declared(call['analysis'], 'descent') == selected.replace('-', '_'), (
             'Each descent variant must declare its own registered descent'
         )
     source = project_source(CLI / project_id)
     parsed = project_payload(source)
-    original = experiment_texts(parsed)
+    original = offline_template(project_id, expected, experiment_texts(parsed))
     if source.is_file():
         assert Path(call['argv'][4]).name == source.name and call['archive_digests'] == {
             name: hashlib.sha256(data).hexdigest() for name, data in parsed.items()
         }, 'The archive variant fits the committed project.h5 with every named input intact'
-    if selected == 'asymmetry-off':
-        assert call['experiments'].keys() == original.keys(), (
-            'A project variant must retain every original experiment file'
-        )
-        coefficients = {
-            f'_instrument_profile.asym_{item}'
-            for item in ('bb_a0', 'bb_b0', 'bb_a1', 'bb_b1', 'fcj_sl', 'fcj_dl')
-        }
-        found = 0
-        for name, text in original.items():
-            before = text.splitlines(keepends=True)
-            after = call['experiments'][name].splitlines(keepends=True)
-            assert len(after) == len(before), 'Asymmetry-off retains every experiment line'
-            for source, launched in zip(before, after, strict=True):
-                fields = source.split()
-                if fields and fields[0] in coefficients:
-                    found += 1
-                    assert launched.split() == [fields[0], '0'], (
-                        'Declared asymmetry coefficients must be fixed at zero'
-                    )
-                else:
-                    assert launched == source, (
-                        'Asymmetry-off retains every other experiment line byte for byte'
-                    )
-        assert found > 0, 'The asymmetry-off control must reach declared asymmetry coefficients'
+    if selected in {'asymmetry-off', 'wavelength-held'}:
+        assert_held_wavelength_variant(call['experiments'], original, selected)
         assert_minimizer_unchanged(call, parsed)
     else:
         assert call['experiments'] == original, (
@@ -277,8 +318,11 @@ def assert_launched_unit(call, selected, expected, project_id):
         ), 'The j0 variant fixes the unused coefficient and retains every other structure byte'
         assert_minimizer_unchanged(call, parsed)
     if expected.get('template') is True:
-        assert '_fitting_mode.type single' in call['analysis'].splitlines(), (
-            'A declared scan template comparison must launch a single fit'
+        # A scan of several banks fits each point jointly, so its template fit is joint too.
+        banks = '_sequential_fit_experiment.' in parsed['analysis/analysis.edi'].decode()
+        mode = '_fitting_mode.type ' + ('joint' if banks else 'single')
+        assert mode in call['analysis'].splitlines(), (
+            'A declared scan template comparison must launch one fit of the template point'
         )
         assert not any(
             line.startswith('_sequential_fit.') for line in call['analysis'].splitlines()

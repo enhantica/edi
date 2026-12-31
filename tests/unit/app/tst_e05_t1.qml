@@ -38,12 +38,18 @@ TestCase {
         }
     }
     function rangeTooltip(input) {
+        // The pointer over the value or the keyboard focus on it shows the tooltip.
+        mouseMove(input, input.width / 2, input.height / 2);
         input.forceActiveFocus();
         let warning = null;
         tryVerify(() => {
-            warning = Probe.visiblePopups(appWindow).find(popup => popup.parent === input && popup.opened && typeof popup.text === "string" && popup.text.toLowerCase().includes("outside"));
+            // A table cell makes its tooltip only when it can show, in a loader of its own.
+            const own = Array.from(input.children).map(child => child.item).filter(item => item);
+            const says = popup => popup.opened && [input].concat(Array.from(input.children)).includes(popup.parent) && typeof popup.text === "string" && popup.text.toLowerCase().includes("outside");
+            // The search of the whole window is slow, so only where the input has no tooltip of its own.
+            warning = own.find(says) || Probe.visiblePopups(appWindow).find(says);
             return warning !== undefined;
-        }, 3000, "Out-of-range values explain their actual range in a visible tooltip");
+        }, 15000, "Out-of-range values explain their actual range in a visible tooltip");
         const reference = createTemporaryObject(ordinaryTooltip, input);
         verify(reference !== null, "The normal app tooltip supplies the independently retained style reference");
         compare(warning.font.family, reference.font.family, "Range tooltips retain the ordinary app tooltip font");
@@ -56,7 +62,7 @@ TestCase {
             compare(background.radius, reference.borderRadius, "Range tooltips retain the ordinary rounded background geometry");
             verify(background.color.r >= reference.backgroundColor.r && background.color.g < reference.backgroundColor.g && background.color.b < reference.backgroundColor.b, "The actual tooltip background is tinted by the red warned text");
         }
-        const shadows = Probe.objectsWithProperty(warning.background, "shadowColor");
+        const shadows = Probe.objectsWithProperty(warning.background, "shadowColor").concat(Render.descendants(warning.background.parent).filter(item => item.shadowColor !== undefined));
         verify(shadows.length > 0, "The warning tooltip has its actual app border-shadow effect");
         verify(shadows.some(shadow => String(shadow.shadowColor) === String(input.color)), "The actual tooltip border-shadow uses the warned text colour");
         input.focus = false;
@@ -100,11 +106,26 @@ TestCase {
         Style.Colors.theme = savedTheme;
     }
     function open(path) {
-        Session.openProject(Probe.repoUrl(path));
+        openUrl(Probe.repoUrl(path));
+    }
+    function openUrl(location) {
+        Session.openProject(location);
         verify(Session.hasProject, " gate 1 independently declared CLI input opens");
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
         tryVerify(() => Ui.control(Probe, appWindow, "statusBar.fit.button") !== null, 5000, " gate 1 real fitting button reaches the selected Analysis page");
         tryVerify(() => !Session.project.calculating, 10000, " gate 1 initial calculation completes before fitting begins");
+    }
+    // In a narrow window the sidebar covers the chart, which then has no height.
+    function wideWindow(controller) {
+        appWindow.width = 1280;
+        appWindow.height = 900;
+        const size = [];
+        tryVerify(() => {
+            const now = [controller.plotWidth, controller.plotHeight, controller.residualPlotHeight];
+            const settled = now.every((value, i) => value > 0 && value === size[i]);
+            now.forEach((value, i) => size[i] = value);
+            return settled;
+        }, 5000, "The chart takes its size in the wider window");
     }
     function fitPopup(name) {
         // QObject ownership includes Popup objects outside the visual item tree.
@@ -124,27 +145,72 @@ TestCase {
     function near(actual, expected) {
         return Math.abs(actual - expected) <= Math.max(5e-10, 5e-9 * Math.abs(expected));
     }
-    function currentFitExpected(data) {
-        const expected = FitOracle.expected(data.path);
-        // Crysta ADR-0150 normalizes equal bank weights to one. The frozen CLI records
-        // listed here still describe their original fit with common weights applied.
-        const datasetWeights = {
-            "pd-neut-tof_ferrite-austenite-beer": 0.5,
-            "pd-neut-tof_ferrite-austenite-beer_joint": 0.5,
-            "pd-neut-xray-cwl_pbso4-d1a-lab": 0.5
-        };
-        const weight = datasetWeights[data.tag];
-        if (weight !== undefined)
-            expected.reduced_chi_square = Number(expected.reduced_chi_square) / weight;
-        return expected;
+    // A table shows a number of 1000 or more with three significant digits, a smaller chi-square with two decimals.
+    function shownNear(text, value) {
+        const unit = value >= 1000 ? Math.pow(10, Math.floor(Math.log10(value)) - 2) : .01;
+        return text.trim() !== "" && Math.abs(Number(text) - value) <= unit / 2 * (1 + 1e-9);
     }
-    function test_cli_fit_and_atomic_consumers_data() {
+    // The solver's trial steps stand beside its counted iterations: "10 + 6 trial".
+    function shownIterations(expected) {
+        const trial = Number(expected.multistart_probe_iterations || 0);
+        return expected.iterations + (trial > 0 ? " + " + trial + " trial" : "");
+    }
+    // Every eighth project: all of them are too long for one function of a CI part.
+    function share(first) {
         const rows = FitOracle.cases();
         verify(rows.length > 0 && rows.some(row => row.mode === "joint"), " gate 1 CLI oracle is nonempty and covers both single and joint");
-        return rows;
+        return rows.filter((row, i) => i % 8 === first);
     }
-    function test_cli_fit_and_atomic_consumers(data) {
-        const expected = currentFitExpected(data);
+    function test_cli_fit_and_atomic_consumers_1_data() {
+        return share(0);
+    }
+    function test_cli_fit_and_atomic_consumers_1(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_2_data() {
+        return share(1);
+    }
+    function test_cli_fit_and_atomic_consumers_2(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_3_data() {
+        return share(2);
+    }
+    function test_cli_fit_and_atomic_consumers_3(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_4_data() {
+        return share(3);
+    }
+    function test_cli_fit_and_atomic_consumers_4(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_5_data() {
+        return share(4);
+    }
+    function test_cli_fit_and_atomic_consumers_5(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_6_data() {
+        return share(5);
+    }
+    function test_cli_fit_and_atomic_consumers_6(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_7_data() {
+        return share(6);
+    }
+    function test_cli_fit_and_atomic_consumers_7(data) {
+        checkFitAndConsumers(data);
+    }
+    function test_cli_fit_and_atomic_consumers_8_data() {
+        return share(7);
+    }
+    function test_cli_fit_and_atomic_consumers_8(data) {
+        checkFitAndConsumers(data);
+    }
+    function checkFitAndConsumers(data) {
+        const expected = FitOracle.expected(data.path);
         verify(FitOracle.inputsMatchCli(data.path), " gate 1 every input byte is tied to the frozen CLI reference");
         open(data.path);
         verify(button().clickable, " gate 1 Start fitting enables every registered single or joint project");
@@ -157,8 +223,8 @@ TestCase {
         tryVerify(() => project.fit !== undefined && project.fit.status !== "" && !project.fit.running, 20000, " gate 1 clicking Start fitting produces a stop status");
         tryVerify(() => project.fit.running === false, 20000, " gate 2 final delivery clears fitting state");
         compare(canonicalStatus(project.fit.status), expected.status.replace(/[_ ]/g, ""), " gate 1 GUI stop reason equals the CLI fit of the same project");
-        compare(Number(project.fit.iterations), Number(expected.iterations), " gate 1 GUI iteration count equals frozen CLI fit");
-        verify(Math.abs(Number(project.fit.goodnessOfFit.split("→").pop()) - Number(expected.reduced_chi_square)) <= .005, " gate 1 GUI chi-square equals frozen CLI fit within existing parity tolerance");
+        compare(project.fit.iterations, shownIterations(expected), " gate 1 GUI iteration and trial counts equal the CLI fit");
+        verify(shownNear(project.fit.goodnessOfFit.split("→").pop(), Number(expected.reduced_chi_square)), " gate 1 GUI chi-square equals frozen CLI fit within existing parity tolerance");
         verify(FitOracle.tableEqualsCli(project, data.path), " gates 1 4 every shown value free flag and e.s.d. equals the CLI fitted model");
         verify(FitOracle.freshCalculated(project), " gate 4 every final calculated bank equals a fresh calculation at the fitted state");
         const progress = FitOracle.progress().filter(i => i > 0);
@@ -168,71 +234,105 @@ TestCase {
         verify(FitOracle.ownerThread(), " gate 2 every GUI progress notification runs on the owner thread");
         const chi = statusChi();
         verify(chi !== null && /→|->/.test(chi.valueText), " gate 4 status bar presents chi-square before to after");
-        const chart = Review.find(Ui.page(appWindow), "chart");
+        const chart = Review.find(Ui.page(appWindow), "chart") || Review.find(Ui.page(appWindow), "singleCrystal.chart");
         verify(chart !== null, " gate 4 final result reaches the visible production chart");
-        const calc = ChartOracle.object(chart, "chart.series.calc");
-        tryVerify(() => ChartOracle.points(calc).length > 0, 5000, " gate 4 final calculated curve is rendered");
-        tryVerify(() => FitOracle.chartFresh(chart, project), 5000, " gate 4 every actually drawn calculated point equals a fresh fitted-state calculation");
+        const intensities = FitOracle.freshIntensities(project);
+        if (intensities.length > 0) {
+            const shown = Array.from(project.currentExperiment.singleCrystalReflections.calculated);
+            verify(shown.length === intensities.length && shown.every((value, i) => near(value, intensities[i])), " gate 4 every reflection the crystal's chart takes equals a fresh fitted-state calculation");
+        } else {
+            const calc = ChartOracle.object(chart, "chart.series.calc");
+            tryVerify(() => ChartOracle.points(calc).length > 0, 5000, " gate 4 final calculated curve is rendered");
+            tryVerify(() => FitOracle.chartFresh(chart, project), 5000, " gate 4 every actually drawn calculated point equals a fresh fitted-state calculation");
+        }
         verify(FitOracle.bankDeliveryWork(data.path, "fit").length > 0, " gate 7 actual owner delivery work is measured and reported for the existing latency ratchet");
         checkResultsPopup(expected);
         const dialog = fitPopup("fit.results");
         const close = dialog ? dialog.standardButton(Dialog.Ok) : null;
         verify(close !== null, " scope 9 finished popup has an actual close control");
         mouseClick(close);
+        // Closing gives the focus back to the Fit button, so nothing else can hold it before.
+        tryVerify(() => fitPopup("fit.results") === null, 3000, "The dialog of the fit has closed");
         verify(undo.enabled, " gate 3 completed fit enables the app-bar Undo arrow");
+        checkRangeColours(data);
         Ui.click(test, Probe, appWindow, "appBar.button.undo");
         tryVerify(() => FitOracle.bytes(project) === before, 10000, " gate 3 app-bar Undo restores the whole pre-fit saved state");
         verify(!undo.enabled, " gate 3 single-level Undo is consumed after restoration");
+        Ui.click(test, Probe, appWindow, "appBar.button.redo");
+        // The project keeps the iterations of its fit, not the trial steps beside them.
+        tryVerify(() => String(project.fit.iterations).split(" ")[0] === String(expected.iterations), 10000, "Redo brings the fit and its result back");
+        if (!savedApart.includes(data.path))
+            checkReopened(expected, saveFit(expected));
     }
-    function test_fit_result_save_reopen_data() {
-        return FitOracle.cases();
+    // Too long for one data row of the CI (240 s): saved and opened again after a fit of its own.
+    readonly property var savedApart: ["docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"]
+    function test_longest_fit_is_saved_and_opened_again_data() {
+        const rows = FitOracle.cases().filter(row => savedApart.includes(row.path));
+        compare(rows.length, savedApart.length, "Every project saved apart is one of the reference");
+        return rows;
     }
-    function test_fit_result_save_reopen(data) {
-        const expected = currentFitExpected(data);
+    function test_longest_fit_is_saved_and_opened_again(data) {
+        const expected = FitOracle.expected(data.path);
         open(data.path);
-        verify(button().clickable, " valid CLI fixture enables the actual Start fitting control");
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");
-        tryVerify(() => Session.project.fit && !Session.project.fit.running && Session.project.fit.iterations !== "", 20000, " gate 8 actual app fit completes before save");
-        const popup = fitPopup("fit.results");
-        verify(popup !== null && popup.visible, " gate 8 save follows the final fit delivery");
-        mouseClick(popup.standardButton(Dialog.Ok));
+        tryVerify(() => Session.project.fit !== undefined && Session.project.fit.status !== "" && !Session.project.fit.running, 60000, "The fit ends");
+        tryVerify(() => fitPopup("fit.results") !== null, 5000, "The finished fit opens its results");
+        mouseClick(fitPopup("fit.results").standardButton(Dialog.Ok));
+        tryVerify(() => fitPopup("fit.results") === null, 3000, "The dialog of the fit has closed");
+        checkReopened(expected, saveFit(expected));
+    }
+    function saveFit(expected) {
+        tryVerify(() => !Session.project.calculating, 10000, "The project is calculated before it is saved");
         tryVerify(() => FitOracle.fitSettled(Session.project.fit), 5000, "The fit result writer releases Save As before the persisted-result check");
         const target = FitOracle.directory();
         verify(Session.saveAs(target), " gate 8 app save path writes its completed fit: " + Session.lastError);
         const result = FitOracle.savedResult(target);
         compare(Number(result.iterations), Number(expected.iterations), " gate 8 app save stores CLI iteration count");
-        const savedChi = Number(expected.savedAgreement ? expected.savedAgreement.reduced_chi_square : expected.reduced_chi_square);
-        const savedRwp = Number(expected.savedAgreement ? expected.savedAgreement.prof_wr_factor : expected.rwp);
-        verify(near(Number(result.reduced_chi_square), savedChi) && near(Number(result.prof_wr_factor), savedRwp), " gate 8 app saved chi-square and Rwp equal the independently persisted CLI values");
+        const reference = savedReference(expected);
+        verify(near(Number(result.reduced_chi_square), reference.reduced_chi_square) && near(Number(result.prof_wr_factor), reference.rwp), " gate 8 app saved chi-square and Rwp equal the independently persisted CLI values");
         verify(Number(result.fitting_time) > 0, " gate 8 app persists a positive fit duration in seconds");
+        return target;
+    }
+    function savedReference(expected) {
+        return {
+            reduced_chi_square: Number(expected.savedAgreement ? expected.savedAgreement.reduced_chi_square : expected.reduced_chi_square),
+            rwp: Number(expected.savedAgreement ? expected.savedAgreement.prof_wr_factor : expected.rwp)
+        };
+    }
+    function checkReopened(expected, target) {
+        const reference = savedReference(expected);
         Session.closeProject();
         verify(Session.openProject(target), " gate 8 saved app fit reopens successfully: " + Session.lastError);
         compare(Number(Session.project.fit.iterations), Number(expected.iterations), " gate 8 reopening restores status-bar iterations");
         compare(canonicalStatus(Session.project.fit.status), canonicalStatus(expected.status), " gate 8 reopening restores the last-fit stop reason");
-        verify(Math.abs(Number(Session.project.fit.goodnessOfFit.split("→").pop()) - savedChi) <= .005, " gate 8 reopening restores final status-bar chi-square");
-        compare(Probe.rows(Session.project.fit.results).length, 4, "Reopening restores the four-row fit summary");
-        const reopened = fitPopup("fit.results");
-        reopened.open();
-        tryCompare(reopened, "opened", true, 3000, "The saved result reopens its actual two-table dialog");
-        checkResultsPopup(Object.assign({}, expected, {reduced_chi_square: savedChi, rwp: savedRwp}));
+        verify(shownNear(Session.project.fit.goodnessOfFit.split("→").pop(), reference.reduced_chi_square), " gate 8 reopening restores final status-bar chi-square");
+        tryVerify(() => fitPopup("fit.results") === null, 3000, "The dialog of the fit has closed");
+        Ui.click(test, Probe, appWindow, "statusBar.fit.outcome");
+        const shown = () => fitPopup("statusBar.fitResults");
+        tryVerify(() => shown() !== null && shown().opened, 3000, "The status bar's outcome opens the saved result's two-table dialog");
+        const reopened = shown();
+        checkResultsPopup(Object.assign({}, expected, expected.savedAgreement, reference), reopened);
         mouseClick(reopened.standardButton(Dialog.Ok));
         verify(Ui.control(Probe, appWindow, "appBar.button.undo").enabled, " gate 8 reopened fit keeps app-bar Undo available");
         Ui.click(test, Probe, appWindow, "appBar.button.undo");
         verify(Session.save(), " gate 8 Undo can be saved through the app path");
         compare(Object.keys(FitOracle.savedResult(target)).length, 0, " gate 8 app Undo clears the persisted fit-result category");
     }
-    function checkResultsPopup(expected) {
-        const dialog = fitPopup("fit.results");
+    function checkResultsPopup(expected, dialog = fitPopup("fit.results")) {
         verify(dialog !== null && dialog.visible, " scope 9 completed fit opens the actual fit-finished pop-up");
         const table = Review.find(dialog.contentItem, "fit.results.list");
         verify(table !== null && table.model, " scope 9 pop-up renders the fit-results metric table");
         const rows = Probe.rows(table.model);
+        const extracting = FitOracle.extracting(Session.project);
         function metric(name) {
             const row = rows.find(row => row.metric === name);
             verify(row !== undefined, " scope 9 pop-up contains the declared " + name + " metric");
             return row.value;
         }
-        compare(rows.length, 4, "The fit summary contains only status, time, iterations and reduced chi-square");
+        // ADR-0114: a Pawley or Le Bail fit also counts the intensities it extracted.
+        const extracted = rows.filter(row => /^[1-9][0-9]* \((Pawley, fitted|Le Bail, shared from the data)\)$/.test(row.value));
+        compare(extracted.length, extracting ? 1 : 0, "The summary counts extracted intensities exactly for a Pawley or Le Bail fit");
+        compare(rows.length - extracted.length, 4, "The fit summary contains only status, time, iterations and reduced chi-square besides");
         verify(!rows.some(row => row.metric === "Minimizer"), "The owner-retired minimizer row is absent from the summary");
         compare(PatternProof.fitRecord(Session.project).descent, expected.descent, "The retained producing descent equals the independent CLI minimizer provenance");
         compare(canonicalStatus(metric("Overall status")), canonicalStatus(expected.status), " scope 9 status equals independent CLI final result");
@@ -240,12 +340,14 @@ TestCase {
         verify(/^[0-9]+(?:\.[0-9]+)? s$/.test(time) && Number(time.slice(0, -2)) > 0, "The fitting time is positive seconds with its unit beside the value");
         verify(PatternProof.fitRecord(Session.project).duration > 0, "The recorded duration remains positive in unrounded seconds");
         compare(Number(metric("Iterations")), Number(expected.iterations), " scope 9 iterations equal independent CLI final result");
-        verify(Math.abs(Number(metric("Goodness-of-fit (reduced χ²)")) - Number(expected.reduced_chi_square)) <= .005, " scope 9 reduced chi-square equals independent CLI final result");
+        verify(shownNear(metric("Goodness-of-fit (reduced χ²)"), Number(expected.reduced_chi_square)), " scope 9 reduced chi-square equals independent CLI final result");
         const agreement = Review.find(dialog.contentItem, "fit.results.agreement");
         verify(agreement !== null && agreement.model, "The actual dialog renders the separate agreement-factor table");
         const factors = Probe.rows(agreement.model);
         const columns = Session.project.fit.results.agreement.columns;
-        compare(columns[1].factor, "R<sub>wp</sub>", "The Rwp comparison reads the declared rich-text agreement column");
+        // A single crystal's fit is over F², and its weighted factor is named so.
+        const crystal = FitOracle.freshIntensities(Session.project).length > 0;
+        compare(columns[1].factor, crystal ? "wR(F²)" : "R<sub>wp</sub>", "The weighted factor reads the declared agreement column");
         function checkRwp(row, reference) {
             verify(row !== undefined, "Each global or bank Rwp retains its named agreement row");
             verify(Math.abs(Number(row.values[1]) - Number(reference) * 100) <= .005, "Displayed agreement Rwp equals the independent CLI fraction converted to percent at display precision: " + row.values[1] + " versus " + reference);
@@ -254,7 +356,9 @@ TestCase {
         const datasets = factors.filter(row => row.place >= 0);
         if (banks.length > 0) {
             compare(datasets.length, banks.length, "Agreement dataset rows exactly cover the independent CLI joint banks");
-            checkRwp(factors.find(row => row.label === "All datasets"), expected.rwp);
+            // The pooled row of several crystals has its own test below.
+            if (!crystal)
+                checkRwp(factors.find(row => row.label === "All datasets"), expected.rwp);
             banks.forEach(key => checkRwp(datasets.find(row => row.label === key.slice(5, -4)), expected[key]));
         } else {
             compare(datasets.length, 1, "A single CLI fit retains its one named dataset");
@@ -263,6 +367,17 @@ TestCase {
         }
     }
 
+    function test_joint_crystals_show_their_pooled_factors() {
+        // ADR-0045: the row of all datasets comes first, for crystals fitted together too.
+        const path = "docs/user/cli/sc-neut-tof_taurine-senju/project";
+        const expected = FitOracle.expected(path);
+        open(path);
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => Session.project.fit && !Session.project.fit.running && Session.project.fit.iterations !== "", 20000, "The six crystals are fitted together");
+        const first = Probe.rows(Session.project.fit.results.agreement)[0];
+        compare(first.label, "All datasets", "The results of several crystals start with the row of all datasets");
+        verify(Math.abs(Number(first.values[1]) - Number(expected.rwp) * 100) <= .005, "The pooled factor equals the command line's");
+    }
     function test_producing_minimizer_survives_reopen_data() {
         return [
             {
@@ -299,18 +414,29 @@ TestCase {
         const changed = expected.minimizer.includes("(fast_descent)") ? "ladder" : "fast_descent";
         Session.project.analysis.descent = changed;
         compare(Session.project.analysis.descent, changed, " gate 8 setting change reaches the current Analysis model");
+        compare(JSON.stringify(Probe.rows(Session.project.fit.results)), JSON.stringify(before), " gate 8 editing current minimizer changes no completed or cancelled historical metric");
+        compare(JSON.stringify(Probe.rows(Session.project.fit.results.agreement)), JSON.stringify(beforeAgreement), "Editing current minimizer settings changes no historical bank or phase agreement cell");
+        tryVerify(() => FitOracle.fitSettled(Session.project.fit), 5000, "The fit's record is written before Save As");
         const target = FitOracle.directory();
-        verify(Session.saveAs(target), " gate 8 completed and cancelled results save after a minimizer edit");
+        // A save asked for straight after a change waits until the change is calculated, then writes.
+        Session.saveAs(target);
+        tryVerify(() => !Session.project.modified && Object.keys(FitOracle.savedResult(target)).length > 0, 10000, " gate 8 completed and cancelled results save after a minimizer edit");
+        // ADR-0036: a save rounds the values, and the open project takes them as a reopen reads them.
+        tryVerify(() => !Session.project.calculating, 10000, "The saved values are calculated");
+        const saved = Probe.rows(Session.project.fit.results), file = FitOracle.savedResult(target);
         Session.closeProject();
         verify(Session.openProject(target), " gate 8 edited minimizer and historical result reopen together");
         compare(Session.project.analysis.descent, changed, " gate 8 reopened settings preserve the changed minimizer control");
         const after = Probe.rows(Session.project.fit.results);
         compare(PatternProof.fitRecord(Session.project).descent, producing, "Reopening keeps the historical producing descent despite changed current minimizer settings");
-        compare(JSON.stringify(Probe.rows(Session.project.fit.results.agreement)), JSON.stringify(beforeAgreement), "Editing current minimizer settings changes no historical bank or phase agreement cell");
-        before.forEach(row => {
+        // The file's factors are those of the rounded values, so they may differ from the fit's in the last digit.
+        const agreement = Probe.rows(Session.project.fit.results.agreement);
+        compare(JSON.stringify(agreement.map(row => row.label)), JSON.stringify(beforeAgreement.map(row => row.label)), "Reopening gives the same rows of agreement factors");
+        ["prof_r_factor", "prof_wr_factor", "prof_wr_expected", "prof_cr_factor", "prof_cwr_factor"].forEach((name, i) => verify(Math.abs(Number(agreement[0].values[i]) - 100 * Number(file[name])) <= .0051, "Reopening shows the saved file's " + name + ": " + agreement[0].values[i] + " versus " + file[name]));
+        saved.forEach(row => {
             const retained = after.find(value => value.metric === row.metric);
             verify(retained !== undefined, " gate 8 reopening retains each named historical result row");
-            compare(retained.value, row.value, " gate 8 editing current minimizer changes no completed or cancelled historical metric");
+            compare(retained.value, row.value, " gate 8 reopening gives each historical metric of the saved project");
         });
     }
     function test_early_stop_reasons_data() {
@@ -319,7 +445,7 @@ TestCase {
     function test_early_stop_reasons(data) {
         const expected = FitOracle.expected(data.path);
         verify(FitOracle.inputsMatchCli(data.path), " gate 1 stop-case inputs are tied to actual author-time CLI fits");
-        open(data.path);
+        openUrl(FitOracle.copied(data.path));
         verify(button().clickable, " valid CLI fixture enables the actual Start fitting control");
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");
         tryVerify(() => Session.project.fit && !Session.project.fit.running && Session.project.fit.iterations !== "", 20000, " gate 2 early-stop fit reaches final delivery");
@@ -346,8 +472,9 @@ TestCase {
     function test_scan_modes_are_disabled(data) {
         open("tests/fixtures/e04_t5/" + data.mode);
         verify(!button().clickable, " gate 5 scan modes keep Start fitting disabled");
-        compare(button().ToolTip.text, "Fit the free parameters", "The status Fit action uses the owner tooltip even while unavailable");
-        verify(String(Session.project.fit.unavailableReason).includes(data.mode), "The unavailable fit model keeps its mode-specific refusal reason");
+        // Before: a tooltip that did not say why. These scans have two template experiments.
+        compare(button().ToolTip.text, "A scan fits one template experiment against each file; this project has 2 experiments", "The unavailable Fit button says why this scan cannot run");
+        compare(Session.project.fit.unavailableReason, button().ToolTip.text, "The button shows the fit's own reason");
     }
     function test_cancel_and_blocked_edits() {
         open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project");
@@ -378,12 +505,12 @@ TestCase {
     function test_calculation_only_refusal_dialog() {
         open("app/examples/pd-xray-cwl_lif/project");
         const before = FitOracle.modelValues(Session.project);
-        verify(button().clickable, " gate 5 calculation-only single mode reaches the fitting refusal");
+        // Before: a click was refused in a message. Now Fit is off and its tooltip says why (2026-11-10).
+        verify(!button().clickable, " gate 5 a project without measured data cannot be fitted");
+        compare(button().ToolTip.text, "A fit needs measured data: no experiment in this project has any", " gate 5 the button says why");
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");
-        tryVerify(() => {
-            const error = fitPopup("fit.error");
-            return error !== null && error.visible && error.message.length > 0;
-        }, 10000, " gate 5 actual message dialog displays the refused fit reason");
+        const error = fitPopup("fit.error");
+        verify(error === null || !error.visible, " gate 5 a click on the button that is off does nothing");
         compare(FitOracle.modelValues(Session.project), before, " gate 5 refusal preserves all saved model bytes");
         const results = fitPopup("fit.results");
         verify(results === null || !results.visible, " scope 9 refusal never opens a fit-finished pop-up");
@@ -396,12 +523,18 @@ TestCase {
         verify(button().clickable, " gate 5 a loaded measured single project reaches the actual fit attempt");
         const before = FitOracle.bytes(Session.project);
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        // With nothing free, Fit offers Auto fit (the owner, 2026-12-14); Cancel leaves the project as it is.
+        tryVerify(() => fitPopup("statusBar.fit.autoDialog") !== null && fitPopup("statusBar.fit.autoDialog").visible, 5000, " gate 5 Fit with nothing free offers Auto fit");
+        fitPopup("statusBar.fit.autoDialog").reject();
+        tryVerify(() => fitPopup("statusBar.fit.autoDialog") === null || !fitPopup("statusBar.fit.autoDialog").visible, 5000, " gate 5 Cancel closes the offer");
+        Session.project.fit.start();
         tryVerify(() => {
             const error = fitPopup("fit.error");
             return error !== null && error.visible && error.message.length > 0;
         }, 10000, " gate 5 failed fit displays its reason in the actual message dialog");
         const error = fitPopup("fit.error");
-        verify(String(error.message).includes(reference.reason), " gate 5 the dialog contains the independently recorded CLI failure reason");
+        compare(reference.reason, "no free parameters", " gate 5 the command line refuses the same project for the same reason");
+        verify(String(error.message).includes("Select at least one free parameter"), " gate 5 the dialog names what is missing");
         compare(FitOracle.bytes(Session.project), before, " gate 5 failed fit preserves all saved model bytes");
         const results = fitPopup("fit.results");
         verify(results === null || !results.visible, " scope 9 a failed fit never opens a successful fit-finished popup");
@@ -428,6 +561,7 @@ TestCase {
         const chart = Review.find(Ui.page(appWindow), "chart");
         const controller = FitOracle.controller(chart);
         verify(controller !== null, " scope 8 animated zoom exercises the production chart controller");
+        wideWindow(controller);
         const axis = ChartOracle.object(chart, "chart.axis.x");
         const left = axis.min, right = axis.max, span = right - left;
         const yAxis = ChartOracle.object(chart, "chart.axis.y");
@@ -444,6 +578,11 @@ TestCase {
             targetTop = top;
         }
         const startLeft = axis.min, startRight = axis.max;
+        // Every range the axis takes is followed, as a busy machine may draw none of those in between.
+        let between = false;
+        const follow = () => between = between || (axis.min !== startLeft && axis.min !== targetLeft) || (axis.max !== startRight && axis.max !== targetRight);
+        axis.minChanged.connect(follow);
+        axis.maxChanged.connect(follow);
         verify(FitOracle.observePresentation(controller), " scope 8 animated frames are measured on the actual owner delivery path");
         if (data.action === "rectangle")
             controller.zoomTo(.2 * controller.plotWidth, .8 * controller.plotWidth, .15 * controller.plotHeight, .85 * controller.plotHeight);
@@ -459,15 +598,14 @@ TestCase {
             controller.wheelAt(.25 * controller.plotWidth, 120);
         } else
             mouseClick(ChartOracle.object(chart, "chart.toolbar.reset"));
-        let intermediate = false, ended = false;
+        let ended = false;
         for (let frame = 0; frame < 180 && !ended; ++frame) {
             verify(waitForRendering(appWindow.contentItem, 5000), " scope 8 zoom progress is observed in rendered frames without sleeping");
-            const atStart = axis.min === startLeft && axis.max === startRight;
             ended = axis.min === targetLeft && axis.max === targetRight && yAxis.min === targetBottom && yAxis.max === targetTop;
-            if (!atStart && !ended)
-                intermediate = true;
         }
-        verify(intermediate, " scope 8 zoom shows an intermediate frame instead of an instant range jump");
+        axis.minChanged.disconnect(follow);
+        axis.maxChanged.disconnect(follow);
+        verify(between, " scope 8 zoom passes through ranges between its start and its end instead of an instant range jump");
         verify(ended, " scope 8 animation ends at exactly the prior instant zoom ranges");
         verify(FitOracle.pointsEqualInstant(chart, Session.project, targetLeft, targetRight), " scope 8 regression against the instant path preserves every final decimated point exactly");
         for (const family of ["chart.series.calc", "chart.series.bragg."]) {
@@ -485,41 +623,65 @@ TestCase {
         }
         verify(FitOracle.bankDeliveryWork("docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project", "zoom-" + data.action).length > 0, " scope 8 animated presentation work is reported for the  median ratchet");
     }
-    function test_fitted_values_outside_range_are_red_data() {
-        return FitOracle.cases();
+    // ADR-0152: U, V and W are red where the Gaussian width squared is not positive in the measured range, only the
+    // negative ones of them when there are any.
+    function badWidth(rows, path) {
+        const at = path.match(/^experiments?(?:\[(.*)\])?\.instrument_profile\.broad_gauss_[uvw]$/);
+        if (!at)
+            return false;
+        const [u, v, w] = ["u", "v", "w"].map(name => rows.find(row => row.path === path.slice(0, -1) + name).parameter.value);
+        const own = ({
+                u: u,
+                v: v,
+                w: w
+            })[path.slice(-1)];
+        if (own >= 0 && Math.min(u, v, w) < 0)
+            return false;
+        const experiment = Probe.rows(Session.project.experiments).find(row => at[1] === undefined || row.name === at[1]).experiment || Session.project.currentExperiment;
+        const range = experiment.measuredRange;
+        return Array.from({
+            length: 2001
+        }, (_, i) => Math.tan((range.minimum + (range.maximum - range.minimum) * i / 2000) * Math.PI / 360)).some(t => u * t * t + v * t + w <= 0);
     }
-    function test_fitted_values_outside_range_are_red(data) {
-        const expected = FitOracle.fittedRangeRows(data.path);
+    function checkRangeColours(data) {
+        const expected = FitOracle.fittedRangeRows(Session.project, data.path);
         verify(expected.length > 0, " scope 11 independent CLI fixtures include fitted rows with declared ranges");
-        open(data.path);
-        verify(button().clickable, " valid CLI fixture enables the actual Start fitting control");
-        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
-        tryVerify(() => Session.project.fit && !Session.project.fit.running && Session.project.fit.iterations !== "", 20000, " scope 11 table coloring follows the final fit delivery");
-        const popup = fitPopup("fit.results");
-        verify(popup !== null && popup.visible, " scope 11 fitted table inspection follows the final popup");
-        mouseClick(popup.standardButton(Dialog.Ok));
         const table = Ui.control(Probe, appWindow, "parameters.list");
         verify(table !== null, " scope 11 actual Analysis parameter table is rendered");
         Ui.scrollIntoView(table);
         verify(waitForPolish(appWindow, 2000), " scope 11 actual table layout settles before inspecting colors");
         const rows = Probe.rows(table.model);
+        const model = FitOracle.rawParameters(Session.project);
         let outside = 0, inside = 0;
         expected.forEach(reference => {
-            const actual = FitOracle.rawParameter(Session.project, reference.path);
-            verify(actual.value !== undefined && near(actual.value, reference.value), " scope 11 every fitted CLI value remains intact, including symmetry followers");
+            const actual = model[reference.path];
+            verify(actual !== undefined && near(actual.value, reference.value), " scope 11 every fitted CLI value remains intact, including symmetry followers");
             compare(actual.independent, reference.independent, " scope 11 actual parameter freedom equals the independent crysta symmetry map");
             const index = rows.findIndex(row => row.path === reference.path);
             if (!reference.independent) {
                 compare(index, -1, " scope 11 ADR-0019 symmetry followers have no Analysis table row");
                 return;
             }
-            verify(index >= 0, " scope 11 every independent fitted CLI identity is present in the table");
+            const item = index < 0 ? Probe.rows(Session.project.parameters).find(row => row.path === reference.path) : undefined;
+            if (item !== undefined && item.parameter.sharedFollower) {
+                // Values shared by several datasets have one row, the first dataset's.
+                const name = reference.path.replace(/^[^.]*\./, "");
+                verify(rows.some(row => row.path !== reference.path && row.path.replace(/^[^.]*\./, "") === name && near(row.parameter.value, reference.value)), "The shared value has the row of its first dataset: " + reference.path);
+                return;
+            }
+            if (reference.unused) {
+                // ADR-0114: extracted intensities come neither from the atoms nor from the scale, which keep their
+                // values and flags in the file.
+                compare(index, -1, "The table leaves out what an extracted structure does not use: " + reference.path);
+                return;
+            }
+            verify(index >= 0, " scope 11 every independent fitted CLI identity is present in the table: " + reference.path);
             verify(near(rows[index].parameter.value, reference.value), " scope 11 out-of-range fitted values are retained at CLI precision");
             table.forceLayout();
             table.positionViewAtIndex(index, ListView.Center);
             tryVerify(() => Review.find(table, "parameters.value." + index) !== null, 2000, " scope 11 scrolling instantiates every actual fitted value cell");
             const cell = Review.find(table, "parameters.value." + index);
-            tryVerify(() => (String(cell.color).toLowerCase() === String(Style.Colors.red).toLowerCase()) === reference.outside, 2000, " scope 11 value text is red exactly for fitted rows outside ParameterSpec.range");
+            tryVerify(() => (String(cell.color).toLowerCase() === String(Style.Colors.red).toLowerCase()) === (reference.outside || badWidth(rows, reference.path)), 2000, " scope 11 value text is red exactly for fitted rows outside ParameterSpec.range, or whose width is not positive: " + reference.path);
             if (reference.outside) {
                 rangeTooltip(cell);
                 const field = createTemporaryObject(rangeField, appWindow.contentItem, {
@@ -536,8 +698,9 @@ TestCase {
                 ++inside;
         });
         verify(inside > 0, " scope 11 in-range fitted rows provide the non-red control");
-        if (data.path.includes("cosio-d20_start-1"))
-            verify(outside > 0 && expected.some(row => row.path.includes("Co1") && row.value < 0 && row.outside), " scope 11 negative CLI Co1 ADP is the nontrivial zero-to-ten range witness");
+        // Before: Co1 of cosio-d20_start-1, whose fit now ends above zero.
+        if (data.path.includes("yap-spodi_3k"))
+            verify(outside > 0 && expected.some(row => row.path.endsWith(".adp_iso") && row.value < 0 && row.outside), " scope 11 a displacement the command line fits below zero is the out-of-range witness");
     }
     function residualEntryColours(text, palette) {
         const entry = text.split(/<br\s*\/?\s*>/i).find(line => Probe.plainText(line).startsWith("meas − calc:"));
@@ -571,6 +734,7 @@ TestCase {
         verify(chart !== null, " gate 6 hover reaches the production pattern chart");
         const controller = FitOracle.controller(chart);
         verify(controller !== null, " gate 6 hover reaches actual chart controller");
+        wideWindow(controller);
         const r = FitOracle.hoverReference(controller, Session.project, data.pane);
         verify(r.x !== undefined, " gate 6 independent source row and signed Miller indices exist");
         const height = data.pane === 2 ? controller.residualPlotHeight : data.pane === 1 ? 100 : controller.plotHeight;
@@ -586,7 +750,13 @@ TestCase {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2
                 })), " gate 6 every displayed hover number equals its independent source row at read-out precision"));
-            const palette = JSON.parse(SettingsProof.repoText("tests/fixtures/approved_palettes/colours.json")).palettes[0].light;
+            // ADR-0017's Main palette, the default one.
+            const palette = {
+                measured: ["#618EC8"],
+                total_calculation: "#E5533D",
+                background: "#8A8A8A",
+                difference: "#737373"
+            };
             [palette.measured[0], palette.total_calculation, palette.background].forEach(color => verify(text.toLowerCase().includes(color.toLowerCase()), "Every tooltip operand uses its approved palette colour, matching the axis title"));
             verify(residualEntryColours(text, palette), "The residual tooltip entry independently colours meas, calc and its numerical value with their approved operand and difference colours");
             const residual = text.split(/<br\s*\/?\s*>/i).find(line => Probe.plainText(line).startsWith("meas − calc:"));

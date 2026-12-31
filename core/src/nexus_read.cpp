@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
 
@@ -34,9 +35,25 @@ namespace edi::nexus {
 namespace {
 
 std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
+}
+
+// A unit in small ASCII letters: Å, its own sign U+212B and å become angstrom, either µ becomes u and ° becomes
+// deg.
+std::string plain_unit(const std::string& units) {
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 6> signs{{{"\u00C5", "angstrom"},
+                                                                                         {"\u212B", "angstrom"},
+                                                                                         {"\u00E5", "angstrom"},
+                                                                                         {"\u00B5", "u"},
+                                                                                         {"\u03BC", "u"},
+                                                                                         {"\u00B0", "deg"}}};
+    std::string unit = lower(units);
+    for (const auto& [sign, name] : signs) {
+        for (auto at = unit.find(sign); at != std::string::npos; at = unit.find(sign, at)) {
+            unit.replace(at, sign.size(), name);
+        }
+    }
+    return unit;
 }
 
 // The worker's queue and thread. Never destroyed: a job may still be queued while the process
@@ -98,13 +115,12 @@ bool has_hdf5_extension(std::string_view path) {
 }
 
 Axis axis_of_units(const std::string& units) {
-    const std::string unit = lower(units);
+    const std::string unit = plain_unit(units);
     if (unit == "deg" || unit == "degree" || unit == "degrees") return Axis::TwoTheta;
     if (unit == "us" || unit == "microsecond" || unit == "microseconds")
         return Axis::TimeOfFlight;
-    if (unit == "angstrom" || unit == "a" || unit == "å") return Axis::DSpacing;
-    if (unit == "1/angstrom" || unit == "angstrom^-1" || unit == "1/a" || unit == "å^-1")
-        return Axis::Q;
+    if (unit == "angstrom" || unit == "a") return Axis::DSpacing;
+    if (unit == "1/angstrom" || unit == "angstrom^-1" || unit == "1/a") return Axis::Q;
     throw std::invalid_argument("the axis unit '" + units +
                                 "' is not one edi reads (deg, us, Angstrom, 1/Angstrom)");
 }
@@ -417,6 +433,61 @@ Layout danmax_pattern(const HighFive::Group& group, const std::string& base, con
     return pattern_in(group, base, signal, degrees ? two_theta : "q", degrees ? "deg" : "", {error});
 }
 
+// DanMAX's files from before NXazint1d, where plaid-xrd reads them; none when the entry holds neither signal.
+std::optional<Layout> older_danmax_layout(const HighFive::Group& entry_group, const std::string& entry,
+                                          const std::string& path) {
+    for (const auto& [group, signal, two_theta] :
+         {std::array<const char*, 3>{"data1d", "I", "2th"}, std::array<const char*, 3>{"dataxrd1d", "xrd", "tth"}}) {
+        if (!entry_group.exist(group) || entry_group.getObjectType(group) != HighFive::ObjectType::Group ||
+            !entry_group.getGroup(group).exist(signal))
+            continue;
+        Layout found = danmax_pattern(entry_group.getGroup(group), "/" + entry + "/" + group, signal,
+                                      two_theta, std::string(signal) + "_error");
+        found.key_prefix = plaid_prefix(path);
+        return found;
+    }
+    return std::nullopt;
+}
+
+// `axes` names one dataset per signal dimension, "." for none; the pattern's x is the last. Empty when the group has
+// no such attribute.
+std::string x_axis_name(const HighFive::Group& data_group) {
+    std::string axis;
+    if (data_group.hasAttribute("axes")) {
+        const HighFive::Attribute attribute = data_group.getAttribute("axes");
+        std::vector<std::string> names;
+        if (attribute.getSpace().getElementCount() == 1) {
+            std::string one;
+            try {
+                one = attribute.read<std::string>();
+            } catch (const HighFive::Exception&) {
+                one = attribute.read<std::vector<std::string>>().front();
+            }
+            // An old-style "a:b" or "a,b" list.
+            std::size_t start = 0;
+            for (std::size_t at = 0; at <= one.size(); ++at)
+                if (at == one.size() || one[at] == ':' || one[at] == ',') {
+                    names.push_back(one.substr(start, at - start));
+                    start = at + 1;
+                }
+        } else {
+            names = attribute.read<std::vector<std::string>>();
+        }
+        if (!names.empty()) axis = names.back();
+    }
+    return axis;
+}
+
+// azint divides each bin by the pixels it collected (`norm`); a bin no pixel reached holds nothing. The path
+// of that dataset, empty when the group has none.
+std::string norm_dataset(const HighFive::Group& data_group, const std::string& base, const Layout& found) {
+    if (!has_dataset(data_group, "norm")) return {};
+    const std::vector<std::size_t> norm = dimensions(data_group.getDataSet("norm"));
+    if (norm != std::vector<std::size_t>{found.shape.back()} && norm != found.shape)
+        throw std::invalid_argument(base + "/norm does not match the length of " + found.signal);
+    return base + "/norm";
+}
+
 }  // namespace
 
 static Layout read_layout(const std::string& path, const std::string& wanted = {}) {
@@ -429,17 +500,8 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             const HighFive::Group entry_group = root.getGroup(entry);
             const bool azint = definition_of(entry_group) == "nxazint1d";
             if (wanted.empty() && !azint) {
-                // DanMAX's files from before NXazint1d, where plaid-xrd reads them.
-                for (const auto& [group, signal, two_theta] :
-                     {std::array<const char*, 3>{"data1d", "I", "2th"}, std::array<const char*, 3>{"dataxrd1d", "xrd", "tth"}}) {
-                    if (!entry_group.exist(group) || entry_group.getObjectType(group) != HighFive::ObjectType::Group ||
-                        !entry_group.getGroup(group).exist(signal))
-                        continue;
-                    Layout found = danmax_pattern(entry_group.getGroup(group), "/" + entry + "/" + group, signal,
-                                                  two_theta, std::string(signal) + "_error");
-                    found.key_prefix = plaid_prefix(path);
-                    return found;
-                }
+                if (std::optional<Layout> older = older_danmax_layout(entry_group, entry, path))
+                    return *std::move(older);
             }
             const std::string data = wanted.empty() ? child_of_class(entry_group, "NXdata", "/" + entry) : wanted;
             const HighFive::Group data_group = entry_group.getGroup(data);
@@ -448,31 +510,7 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             if (signal.empty() || !data_group.exist(signal))
                 throw std::invalid_argument(base +
                                             " names no signal dataset (its `signal` attribute)");
-            // `axes` names one dataset per signal dimension, "." for none; the pattern's x is the
-            // last.
-            std::string axis;
-            if (data_group.hasAttribute("axes")) {
-                const HighFive::Attribute attribute = data_group.getAttribute("axes");
-                std::vector<std::string> names;
-                if (attribute.getSpace().getElementCount() == 1) {
-                    std::string one;
-                    try {
-                        one = attribute.read<std::string>();
-                    } catch (const HighFive::Exception&) {
-                        one = attribute.read<std::vector<std::string>>().front();
-                    }
-                    // An old-style "a:b" or "a,b" list.
-                    std::size_t start = 0;
-                    for (std::size_t at = 0; at <= one.size(); ++at)
-                        if (at == one.size() || one[at] == ':' || one[at] == ',') {
-                            names.push_back(one.substr(start, at - start));
-                            start = at + 1;
-                        }
-                } else {
-                    names = attribute.read<std::vector<std::string>>();
-                }
-                if (!names.empty()) axis = names.back();
-            }
+            const std::string axis = x_axis_name(data_group);
             if (axis.empty() || axis == "." || !data_group.exist(axis))
                 throw std::invalid_argument(
                     base + " names no x axis for its signal (its `axes` attribute)");
@@ -498,13 +536,7 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
                         }
                     }
                 }
-                // azint divides each bin by the pixels it collected (`norm`); a bin no pixel reached holds nothing.
-                if (has_dataset(data_group, "norm")) {
-                    const std::vector<std::size_t> norm = dimensions(data_group.getDataSet("norm"));
-                    if (norm != std::vector<std::size_t>{found.shape.back()} && norm != found.shape)
-                        throw std::invalid_argument(base + "/norm does not match the length of " + found.signal);
-                    found.norm = base + "/norm";
-                }
+                found.norm = norm_dataset(data_group, base, found);
             }
             return found;
         } catch (const HighFive::Exception& error) {
@@ -518,7 +550,7 @@ namespace {
 // The factor that takes a value in `units` to edi's unit, from the units edi knows for it; none when unknown.
 std::optional<double> unit_factor(const std::string& units,
                                   std::initializer_list<std::pair<const char*, double>> known) {
-    const std::string unit = lower(units);
+    const std::string unit = plain_unit(units);
     for (const auto& [name, factor] : known)
         if (unit == name) return factor;
     return std::nullopt;
@@ -581,8 +613,7 @@ static Metadata read_metadata(const std::string& path, const Layout& layout) {
             if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group) {
                 const HighFive::Group group = file.getGroup(mono);
                 found.wavelength = scalar_field(group, "wavelength", mono,
-                                                {{"angstrom", 1.0}, {"a", 1.0}, {"å", 1.0}, {"Å", 1.0}, {"nm", 10.0}},
-                                                "wavelength");
+                                                {{"angstrom", 1.0}, {"a", 1.0}, {"nm", 10.0}}, "wavelength");
                 if (!found.wavelength) {
                     // λ = hc / E, hc = 12.398419843 keV·Å (CODATA 2018).
                     const std::optional<double> energy =
@@ -835,6 +866,9 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
             const double norm = block->norm[one_norm ? i : at + i];
             if (!(norm > 0.0)) continue;  // no pixel reached this bin
             sigma = std::sqrt(layout.normalized ? std::max(y, 0.0) / norm : std::max(y, 0.0));
+            // A bin without counts was measured, so it has the uncertainty of one count. Only the file's own uncertainty
+            // of 0 says that a point was not.
+            if (!(y > 0.0)) sigma = layout.normalized ? 1.0 / norm : 1.0;
         }
         rows.x.push_back(block->x[i]);
         rows.y.push_back(y);

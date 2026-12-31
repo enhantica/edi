@@ -157,10 +157,9 @@ def historical(_immutable_sources):
     selected = {column: next(iter(paths)) for column, paths in candidates.items()}
     record = fields(
         (
-            ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific/ncaf-native-report.txt'
+            ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific/ncaf-tight-stop-report.txt'
         ).read_text()
     )
-    record['stopping_rule'] = 'chi_square_change'
     callbacks = [
         {
             'iteration': ordinal,
@@ -188,7 +187,7 @@ def historical(_immutable_sources):
         'su_rule': 'iucr_99',
         'free_count': len(selected),
         'max_iterations': 1000,
-        'chi_square_tolerance': 1e-4,
+        'chi_square_tolerance': 1e-14,
         **solver_vehicles.HISTORICAL,
     }
     return SimpleNamespace(
@@ -242,6 +241,7 @@ def current(historical):
     loaded = {
         **control.loaded,
         'max_iterations': 50,
+        'chi_square_tolerance': 1e-4,
         **control.fixture['_iteration_domain']['conditions'],
     }
     return SimpleNamespace(raw=raw, record=record, loaded=loaded, expected=expected)
@@ -282,7 +282,9 @@ def test_historical_wasm_report_rejects_each_changed_original_value_or_su(
 ):
     record = dict(historical.record)
     key = f'param.{historical.old["labels"][column]}.{operand}'
-    record[key] = str(float(record[key]) + max(abs(float(record[key])) * 1e-5, 1e-4))
+    su = float(record[f'param.{historical.old["labels"][column]}.uncertainty'])
+    # Five hundred times less than the 0.1 s.u. that would matter to a reader of the result.
+    record[key] = str(float(record[key]) + 2e-4 * su)
     with pytest.raises(ValueError, match=r'.+'):
         solver_vehicles.qualify_historical_report(
             historical.fixture, historical.old, report_text(record)
@@ -464,6 +466,95 @@ def test_historical_vehicle_preserves_every_other_input_byte_and_source(tmp_path
         [b'_minimizer.descent', b'ladder'],
         [b'_minimizer.stop_rules', b'chi_square_change'],
     ], 'Exactly the two source-backed historical selectors may be appended'
+
+
+def test_tight_stop_replaces_only_the_declared_stop(tmp_path):
+    source, target = tmp_path / 'source', tmp_path / 'destination'
+    (source / 'analysis').mkdir(parents=True)
+    (source / 'analysis/analysis.edi').write_bytes(
+        b'_minimizer.max_iterations 1000\n_minimizer.chi_square_tolerance 1e-4\n'
+    )
+    solver_vehicles.vehicle(source, target, 1e-14)
+    assert (target / 'analysis/analysis.edi').read_bytes() == (
+        b'_minimizer.max_iterations 1000\n_minimizer.chi_square_tolerance 1e-14\n'
+        b'\n_minimizer.descent ladder\n_minimizer.stop_rules chi_square_change\n'
+    ), 'A tight stop takes the place of the declared one and leaves every other line alone'
+
+
+@pytest.mark.parametrize('operand', ['value', 'uncertainty'])
+@pytest.mark.parametrize('direction', [-0.1, 0.1])
+def test_a_tenth_of_an_su_is_refused_in_both_routes(historical, operand, direction):
+    for column, path in historical.selected.items():
+        label = historical.old['labels'][column]
+        su = historical.raw['uncertainty'][path]
+        record = dict(historical.record)
+        key = f'param.{label}.{operand}'
+        record[key] = str(float(record[key]) + direction * su)
+        with pytest.raises(ValueError, match='value or SU'):
+            solver_vehicles.qualify_historical_report(
+                historical.fixture, historical.old, report_text(record)
+            )
+        raw = copy.deepcopy(historical.raw)
+        raw['values' if operand == 'value' else 'uncertainty'][path] += direction * su
+        with pytest.raises(ValueError, match='value or SU'):
+            written.qualify_raw_numbers(
+                historical.fixture, historical.old, raw, historical.selected
+            )
+
+
+def test_only_the_tight_stop_leaves_the_iteration_count_out(historical):
+    """A shorter route to the same minimum passes there and nowhere else."""
+    record = {
+        key: value
+        for key, value in historical.record.items()
+        if not (key.startswith('iter.') and int(key.split('.')[1]) > 14)
+    }
+    record['iterations'] = '14'
+    solver_vehicles.qualify_historical_report(
+        historical.fixture, historical.old, report_text(record)
+    )
+    loose = {k: v for k, v in historical.old.items() if k != 'chi_square_tolerance'}
+    with pytest.raises(ValueError, match='original condition'):
+        solver_vehicles.qualify_historical_report(historical.fixture, loose, report_text(record))
+    record['iterations'] = '15'
+    with pytest.raises(ValueError, match='history'):
+        solver_vehicles.qualify_historical_report(
+            historical.fixture, historical.old, report_text(record)
+        )
+
+
+def test_the_reference_from_the_loose_stop_no_longer_passes(historical):
+    """The replaced capture ended 0.045 s.u. away, far outside what the tight stop allows."""
+    record = json.loads(
+        (
+            ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific/ncaf-tight-stop.json'
+        ).read_text()
+    )
+    previous = record['replaced']
+    distance = max(
+        abs(before - after) / historical.raw['uncertainty'][historical.selected[column]]
+        for column, (before, after) in enumerate(
+            zip(previous['values'], record['fit']['values'], strict=True)
+        )
+    )
+    assert distance == pytest.approx(0.045, abs=0.001), (
+        'The recorded old values must show how far the loose stop was from the minimum'
+    )
+    assert distance > 1000 * solver_vehicles.stop_reach(historical.old), (
+        'The allowed distance must stay far below the one that made the old reference go'
+    )
+
+
+def test_changed_tight_stop_reference_is_refused(tmp_path, historical):
+    source = ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific'
+    target = tmp_path / source.relative_to(ROOT)
+    target.mkdir(parents=True)
+    for name in solver_vehicles.TIGHT_STOPS['ncaf']:
+        shutil.copyfile(source / name, target / name)
+    path = target / 'ncaf-tight-stop.json'
+    path.write_text(path.read_text().replace('"iterations": 22', '"iterations": 14'))
+    with pytest.raises(ValueError, match='declared hash'):
+        solver_vehicles.tight_stop(tmp_path, 'ncaf', historical.fixture, historical.old)
 
 
 class StopBeforeCurrentFitError(Exception):
@@ -680,10 +771,15 @@ def test_wasm_orchestration_checks_historical_vehicle_before_current_default(
             )
             before = (historical.source / 'analysis/analysis.edi').read_bytes()
             after = (project / 'analysis/analysis.edi').read_bytes()
-            assert after == before + (
+            tight = before.replace(
+                b'_minimizer.chi_square_tolerance 1e-4\n',
+                b'_minimizer.chi_square_tolerance 1e-14\n',
+            )
+            assert tight != before, 'The control needs the loose stop the project declares'
+            assert after == tight + (
                 b'\n_minimizer.descent ladder\n_minimizer.stop_rules chi_square_change\n'
                 b'_minimizer.max_iterations 1000\n'
-            ), 'The historical WASM command receives only its two declared solver additions'
+            ), 'The historical WASM command receives only its declared solver lines and stop'
             events.append('historical-executed')
             record = dict(historical.record)
             if historical_bad:

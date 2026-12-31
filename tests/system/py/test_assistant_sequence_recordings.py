@@ -8,7 +8,13 @@ import shutil
 
 import pytest
 
-from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES, ROOT
+from tests.fixtures.assistant_sequence.oracles import (
+    BEER_CASE,
+    CASES,
+    FAMILIES,
+    ROOT,
+    beer_reference_banks,
+)
 from tools.assistant_matrix import runtime_pin
 
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
@@ -21,6 +27,10 @@ FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 # Measured from the verified Linux 0.172.0 package's bin/codex-app-server.
 # Its input.json archive SHA-256 matches tools/deps/assistant-runtime/recipe.yaml.
 CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
+
+
+class ArchivedInputOutsideCorpusError(RuntimeError):
+    """The fit policy refused the verified historical input for this case."""
 
 
 def peak_members(peak, path):
@@ -118,11 +128,12 @@ def assert_canonical_call(call, case, digest):
 
 
 def assert_capture_exchange(record):
-    revision = record.get('edi_revision')
-    assert isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision), (
-        'The capture must retain the running app revision'
+    capture = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))['chatgpt']
+    revision = capture['edi_revision']
+    assert re.fullmatch(r'[0-9a-f]{40}', revision) and record.get('edi_revision') == revision, (
+        'The capture must retain the running app revision named by the capture manifest'
     )
-    sdk = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))['chatgpt']['crysta_revision']
+    sdk = capture['crysta_revision']
     assert re.fullmatch(r'[0-9a-f]{40}', sdk) and record.get('crysta_revision') == sdk, (
         'The capture must identify the crysta source used by the recorded build'
     )
@@ -134,7 +145,8 @@ def assert_capture_exchange(record):
         'version': pin.replace('codex ', 'codex-app-server ', 1),
         'sha256': CAPTURE_RUNTIME_SHA256,
     }, 'The capture must retain the verified VM Codex executable and version'
-    instructions = (ROOT / 'data/assistant/instructions.md').read_bytes()
+    # Shallow CI retains the exact capture-revision bytes alongside the recordings.
+    instructions = (CAPTURES / 'instructions' / f'{revision}.txt').read_bytes()
     assert record.get('instruction_digest') == hashlib.sha256(instructions).hexdigest(), (
         'The capture must bind the canonical instruction bytes'
     )
@@ -157,8 +169,16 @@ def assert_capture_exchange(record):
     ), 'The capture must retain the completed assistant message and native terminal'
 
 
-def load_chatgpt_recording(case):
-    source = CASES / case / 'project'
+def prepare_chatgpt_project(case, destination):
+    project = shutil.copytree(CASES / case / 'project', destination)
+    # Keep only the files that differ from the capture revision in the fixture.
+    original = CAPTURES / case / 'capture-inputs'
+    if original.is_dir():
+        shutil.copytree(original, project, dirs_exist_ok=True)
+    return project
+
+
+def load_chatgpt_recording(case, source):
     path = CAPTURES / case / 'chatgpt.json'
     assert path.is_file(), f'{case} requires its VM-recorded ChatGPT capture'
     record = json.loads(path.read_text(encoding='utf-8'))
@@ -213,7 +233,14 @@ def test_capture_manifest_accounts_for_every_prep_case_and_provider():
     assert re.fullmatch(r'[0-9a-f]{40}', chatgpt.get('crysta_revision', '')), (
         'The manifest must record the crysta source used by the recorded build'
     )
-    assert {key: value for key, value in chatgpt.items() if key != 'crysta_revision'} == {
+    assert re.fullmatch(r'[0-9a-f]{40}', chatgpt.get('edi_revision', '')), (
+        'The manifest must record the app revision used by the recorded build'
+    )
+    assert {
+        key: value
+        for key, value in chatgpt.items()
+        if key not in {'edi_revision', 'crysta_revision'}
+    } == {
         'model': 'gpt-6.2-sol',
         'effort': 'medium',
         'capture_site': 'task VM',
@@ -248,32 +275,63 @@ def test_adr_records_provider_as_not_yet_captured(provider):
     )
 
 
-@pytest.fixture(scope='module')
-def captured_engine_fits(tmp_path_factory):
+@pytest.fixture(scope='module', params=tuple(FAMILIES))
+def captured_engine_fit(request, tmp_path_factory):
     import edi  # noqa: PLC0415 - The provenance checks run without the native engine.
 
-    results = {}
-    for case in FAMILIES:
-        record, _, table = load_chatgpt_recording(case)
-        target = tmp_path_factory.mktemp(case) / 'project'
-        shutil.copytree(CASES / case / 'project', target)
+    from tools.testing import fit_policy  # noqa: PLC0415 - Only the live fit uses the policy.
+
+    case = request.param
+    target = prepare_chatgpt_project(case, tmp_path_factory.mktemp(case) / 'project')
+    record, _, table = load_chatgpt_recording(case, target)
+    try:
         observed = edi.Project.load(target).fit_sequence()
-        results[case] = record['report'], table, observed.pop('table'), observed
-    return results
+    except fit_policy.FitPolicyViolation as refusal:
+        operation, _, reason = str(refusal).partition(' — ')
+        expected_reason = (
+            f'its project does not resolve to a corpus case ({target.resolve()}). '
+            'A unit test never fits; an integration/system test fits only a pinned corpus case '
+            'or a registered reference.'
+        )
+        if (
+            not operation.endswith(' may not reach edi.Project.fit_sequence')
+            or reason != expected_reason
+            or fit_policy._corpus_root() is None
+        ):
+            raise
+        raise ArchivedInputOutsideCorpusError(f'{case}: {reason}') from refusal
+    return case, record['report'], table, observed.pop('table'), observed
 
 
-@pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_chatgpt_recording_matches_inputs_and_engine_report(case, captured_engine_fits):
-    expected, _, _, observed = captured_engine_fits[case]
+def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit):
+    case, expected, _, _, observed = captured_engine_fit
     assert observed['stages'] and observed['parameters'], (
         'The fresh engine witness must execute and return a scientific fit for this case'
     )
+    if case == BEER_CASE:
+        reference = beer_reference_banks()
+        banks = {row['name']: row for row in observed['banks']}
+        assert banks.keys() == reference.keys(), 'Both FullProf banks contribute to the joint fit'
+        assert all(
+            banks[name]['n_points'] == len(bank.observations) for name, bank in reference.items()
+        ), 'Each joint-fit residual uses the same measured points as the archived FullProf input'
+        dof = observed['n_points'] - observed['n_free']
+        reported = math.fsum(row['chi_square'] for row in banks.values()) / dof
+        absolute = (
+            math.fsum(reference[name].weight * row['chi_square'] for name, row in banks.items())
+            / dof
+        )
+        assert observed['reduced_chi_square'] == pytest.approx(reported, rel=1e-10), (
+            'The reported reduced chi-square pools the bank sums with unit-mean weights'
+        )
+        assert round(absolute, 2) == 6.93, (
+            'The same residuals with archived absolute weights reproduce the earlier result'
+        )
     compare(expected, observed)
 
 
-@pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
-    _, captured, observed, _ = captured_engine_fits[case]
+def test_chatgpt_recording_matches_engine_table(captured_engine_fit):
+    _, _, captured, observed, _ = captured_engine_fit
     assert observed == captured, 'The captured table must match the fresh engine table'
 
 
@@ -309,7 +367,9 @@ def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
     ],
 )
 def test_capture_exchange_refuses_missing_or_changed_evidence(field, value, requirement):
-    record, _, _ = load_chatgpt_recording('pd-neut-cwl_lbco-hrpt')
+    path = CAPTURES / 'pd-neut-cwl_lbco-hrpt' / 'chatgpt.json'
+    record = json.loads(path.read_text(encoding='utf-8'))
+    assert_capture_exchange(record)
     key, _, nested = field.partition('.')
     if nested:
         record[key][nested] = value

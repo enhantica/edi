@@ -49,11 +49,15 @@ EaElements.ComboBox {
     // a wider column keeps the space after the box. Plain text where the shown text has no markup: rich text cannot
     // elide, and a long name ran under the arrow; a name with markup (a coloured part) stays rich.
     textFormat: displayText.indexOf("<") >= 0 ? Text.RichText : Text.PlainText
-    readonly property real fittedWidth: Math.ceil(Math.max(inTable ? 0 : widthMetrics.optionTextWidth, widthMetrics.displayTextWidth) + Math.max(contentItemLabel ? contentItemLabel.leftPadding + contentItemLabel.rightPadding : 0, contentItem ? contentItem.implicitWidth - widthMetrics.displayTextWidth : 0) + font.pixelSize * (inTable ? 0.45 : 0.5)) + leftPadding + rightPadding
+    readonly property real fittedWidth: Math.ceil(Math.max(inTable ? 0 : widthMetrics.optionTextWidth, widthMetrics.displayTextWidth) + Math.max(contentItemLabel ? contentItemLabel.leftPadding + contentItemLabel.rightPadding : 0, contentItem ? contentItem.implicitWidth - widthMetrics.displayTextWidth : 0) + font.pixelSize * (atRight ? 0 : inTable ? 0.45 : 0.5)) + leftPadding + rightPadding
+    // At the right of its cell: every row's value ends at one edge, the same small gap before the arrow.
+    readonly property bool atRight: inTable && horizontalAlignment === Text.AlignRight
     readonly property real optionWidth: Math.ceil(Math.max(widthMetrics.optionTextWidth, widthMetrics.displayTextWidth)) + font.pixelSize * 3
     ComboBoxMetrics {
         id: widthMetrics
-        comboBox: control
+        // In a table the options' widths size the open list alone, so a row's box measures them while its list is open:
+        // the parameters of a large project, once for every row, made such a table slow to unfold and to scroll.
+        comboBox: !control.inTable || control.listOpen ? control : null
         count: control.count
         textRole: control.textRole
         displayText: control.displayText
@@ -77,6 +81,13 @@ EaElements.ComboBox {
         return holdsExtra ? index - 1 : index;
     }
     readonly property bool searchable: count > searchThreshold
+    // From the list's opening until it has closed.
+    property bool listOpen: false
+    // The list was opened once.
+    property bool listShown: false
+    // Asked of the box, not in each entry: an entry that read the model itself was evaluated again when a choice
+    // replaced the list, after its own row was gone.
+    readonly property bool modelIsArray: Array.isArray(model)
     // What the list says when the search matches no entry.
     property string noMatchText: qsTr("No entry matches")
     property string searchText: ""
@@ -84,7 +95,7 @@ EaElements.ComboBox {
     // value need not be an entry (a site's type takes any isotope of a listed element). Enter then gives it to
     // typedAccepted, unless an entry is spelled as typed.
     property string typedEntry: ""
-    property Item searchField: null
+    property SearchField searchField: null
     readonly property string filter: searchable ? control.folded(searchText) : ""
     // Some entry matches the search, or the box takes it as typed (true while there is none).
     readonly property bool anyMatch: ApplicationInfo.searchAnyMatch()
@@ -292,15 +303,16 @@ EaElements.ComboBox {
         required property var model
 
         // Whether the entry passes the search; one that does not is folded to no height and not drawn.
-        readonly property bool matching: control.matches(text)
+        readonly property bool matching: control.matches(plainText)
+        readonly property string plainText: control.textRole ? (control.modelIsArray ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
 
         width: entry.parent !== null ? entry.parent.width : 0
         height: matching ? EaStyle.Sizes.comboBoxHeight : 0
         opacity: matching ? 1 : 0
         font.family: control.listFontFamily
-        textFormat: control.textFormat
+        textFormat: control.indexed ? Text.RichText : control.textFormat
         elide: control.elide
-        text: control.textRole ? (Array.isArray(control.model) ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
+        text: control.indexed ? FactorText.rich(control.nameOf(plainText)) : plainText
         // The entry the keys or the pointer are on; while none is, the box's own value, so it shows selected on opening.
         highlighted: control.highlightedIndex >= 0 ? control.highlightedIndex === entry.index : control.currentIndex === entry.index
         hoverEnabled: control.hoverEnabled
@@ -319,6 +331,9 @@ EaElements.ComboBox {
             height: control.searchable ? column.implicitHeight : 0
             visible: control.searchable
             color: control.popupBackgroundColor
+            // The line under the field gets its place and height after the search has placed the list: placed again.
+            onHeightChanged: if (popupLayout.opening)
+                popupLayout.schedule(popupLayout.opening)
 
             function clear() {
                 field.clear();
@@ -332,13 +347,12 @@ EaElements.ComboBox {
 
                 width: parent.width
 
-                EaElements.TextField {
+                SearchField {
                     id: field
 
                     objectName: "comboBox.search"
                     Component.onCompleted: control.searchField = field
                     width: parent.width
-                    horizontalAlignment: TextInput.AlignLeft
                     placeholderText: qsTr("Search")
                     // Red while the text matches no entry and is not taken as typed, until it is.
                     warned: !control.anyMatch
@@ -350,16 +364,16 @@ EaElements.ComboBox {
                     }
                     onAccepted: ApplicationInfo.searchAccepted()
                 }
-                EaElements.Label {
+                EmptyStateLabel {
                     id: noMatch
 
                     objectName: "comboBox.noMatch"
+                    compact: true
+                    compactSize: EaStyle.Sizes.textMinorPixelSize
+                    horizontalAlignment: Text.AlignLeft
                     width: parent.width
                     padding: field.leftPadding
                     visible: control.searchable && !control.anyMatch
-                    wrapMode: Text.WordWrap
-                    color: EaStyle.Colors.textSecondary
-                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: control.noMatchText
                 }
             }
@@ -372,14 +386,15 @@ EaElements.ComboBox {
     Component.onCompleted: ApplicationInfo.searchCompleted(() => {
         control.contentItemLabel.horizontalAlignment = Qt.binding(() => control.inTable ? control.horizontalAlignment : Text.AlignLeft);
     }, () => {
-        // A short list has no search field, and its header is not made: every box in a table row made one before.
-        control.popup.contentItem.header = Qt.binding(() => control.searchable ? searchHeader : null);
+        // A short list has no search field, and its header is not made; a table row's box makes it as its list opens first.
+        control.popup.contentItem.header = Qt.binding(() => control.searchable && (!control.inTable || control.listShown) ? searchHeader : null);
         control.popup.contentItem.model = Qt.binding(() => control.popup.visible ? (control.ordered ?? control.delegateModel) : null);
     }, () => {
         control.popup.focus = Qt.binding(() => control.searchable);
     }, () => {
         control.indicator.x = Qt.binding(() => control.width - control.indicator.width - control.padding);
         control.indicator.visible = Qt.binding(() => !control.readOnly);
+        control.contentItemLabel.rightPadding = Qt.binding(() => control.atRight && !control.readOnly ? AppSizes.listArrowRoom - control.rightPadding : 0);
     })
 
     Timer {
@@ -395,6 +410,13 @@ EaElements.ComboBox {
     Connections {
         target: control.popup
         function onAboutToShow() {
+            // Measured, and the search field made, before the list is placed.
+            if (!control.listOpen) {
+                control.listOpen = true;
+                control.listShown = true;
+                if (control.inTable)
+                    widthMetrics.measure();
+            }
             ApplicationInfo.searchAboutToShow();
         }
         function onAboutToHide() {
@@ -407,6 +429,9 @@ EaElements.ComboBox {
             control.dropOrder();
             control.popup.contentItem.currentIndex = Qt.binding(() => control.highlightedIndex);
             control.typedFilter = "";
+            control.listOpen = false;
+            // A search left behind would go through the entries at every change of the list.
+            control.searchField?.clear();
         }
     }
 }

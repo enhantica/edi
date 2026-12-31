@@ -61,8 +61,8 @@ def follow_page(page, root):
         page = redirect_target(page, root)
 
 
-def hub_navigation(root):
-    homepage = root / 'index.html'
+def hub_navigation(root, homepage=None):
+    homepage = homepage or root / 'index.html'
     soup = BeautifulSoup(homepage.read_text(), 'html.parser')
     nav = soup.select_one('.md-nav--primary')
     assert nav is not None, 'Gate 3/4: the actual site exposes its primary navigation'
@@ -175,7 +175,8 @@ def group_label(node):
     )
 
 
-def observe_bold_group(root, group, tutorials, folder):
+def observe_bold_group(page_path, group, tutorials, folder):
+    """The weights of two menu labels as this page shows them; None for a hidden label."""
     from tests.system.py.test_tutorial_pattern_toolbar import chromium  # noqa: PLC0415
 
     folder.mkdir()
@@ -185,15 +186,14 @@ def observe_bold_group(root, group, tutorials, folder):
       const weights = selectors.map(selector => {
         const node = document.querySelector(selector);
         const label = node && (node.querySelector('.md-ellipsis') || node);
-        return label ? getComputedStyle(label).fontWeight : null;
+        const shown = label && label.getClientRects().length;
+        return shown ? getComputedStyle(label).fontWeight : null;
       });
       const witness = document.createElement('pre'); witness.id = 'assistant-nav-witness';
       witness.textContent = JSON.stringify(weights); document.body.appendChild(witness);
     });</script>""".replace('SELECTORS', json.dumps(selectors))
-    source = (
-        (root / 'index.html')
-        .read_text()
-        .replace('<head>', '<head><base href="' + root.as_uri() + '/">', 1)
+    source = page_path.read_text().replace(
+        '<head>', '<head><base href="' + page_path.parent.as_uri() + '/">', 1
     )
     page = folder / 'index.html'
     page.write_text(source.replace('</body>', script + '</body>'))
@@ -207,6 +207,7 @@ def observe_bold_group(root, group, tutorials, folder):
             '--host-resolver-rules=MAP * ~NOTFOUND',
             '--allow-file-access-from-files',
             '--user-data-dir=' + str(folder / 'profile'),
+            '--window-size=1400,900',
             '--virtual-time-budget=1000',
             '--dump-dom',
             page.as_uri(),

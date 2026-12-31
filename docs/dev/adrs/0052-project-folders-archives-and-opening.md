@@ -1,6 +1,6 @@
 # 0052. Project folders, archives and opening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-25
 - **Implementation:** 🟡 Partially implemented — folders, archives, export, the open routes and the save sequence on
   the desktop app, the command line and Python, and the web app's places (decision 9); the web app's checks in a real
@@ -26,14 +26,17 @@ not the project being read (measured with the app's software renderer, as on the
    every surface.
 
 1. **The archive.** A project archive is a `.zip` of the folder with each member named relative to it, deflated and
-   carrying its file's time. Build and cache files are left out: any name starting with `.`, `build` and `__pycache__`
-   folders, `*.pyc` and a save's `*.edi-staged` files. A member is named by where it is in the folder: a link to a
+   carrying its file's time. Build and cache files are left out: hidden names, `build` and `__pycache__`
+   folders, `*.pyc` and a save's `*.edi-staged` files. A name that starts with `.` is hidden, unless a digit follows:
+   there the dot is a decimal point, and `.5K.dat` is a measured file. A member is named by where it is in the folder: a link to a
    file is archived as that file under the link's name, and a link to a folder or to nothing refuses the archive. The
    core writes it (`project_archive_bytes`,
    `write_project_archive`) with miniz, compiled into the core. Reading accepts `project.edi` at the archive's top or
    inside its one top folder, so archives zipped by hand open too. Every member name is checked before anything is
    written: an absolute name, a drive, a backslash or a `..` component refuses the whole archive; a link is not
-   unpacked.
+   unpacked. A member with a hidden name in any part of its path is not unpacked either, since no archive holds one by
+   the rule above, and the opened project's warnings name what was left out. Files macOS and Windows add by themselves
+   (`.DS_Store`, `._*`, `__MACOSX`, `desktop.ini`, `Thumbs.db` and the like) are left out without a warning.
 
 1. **Opening.** `load_project` takes a folder, a `project.edi` (its folder) or a `.zip`. An archive unpacks into a new
    temporary folder. The archive is then the project's location (owner, 2026-10-25, reversing "an opened archive is
@@ -42,7 +45,14 @@ not the project being read (measured with the app's software renderer, as on the
    the project to that folder, leaving the archive as it was. The command line is the exception: its `fit` and `calc`
    take a `.zip` too but write back only into `--output DIR`, since an input is never a command's output. Save opens Save project as only where writing back is
    impossible: a bundled example, an archive in a read-only place, or the browser's uploaded copy. The unpacked
-   folder's other files, its reports among them, are carried into every save. There is one *Open project…*, the same on the
+   folder's other files, its reports among them, are carried into every save. An archive with a top folder can hold
+   files beside it, which are not the project's: opening it warns, naming them (not a system's own, such as
+   `.DS_Store`), and *Save* and `save()` stop before they rewrite that archive, as they would remove them. The desktop
+   app asks, with Save as…, Overwrite and Cancel, and `save(overwrite=True)` rewrites it (owner, 2026-12-24); the web
+   app refuses, and Save as keeps the archive as it is. The web app refuses this after a reload too, and when
+   Save project as picks that same file: the browser empties a picked file at once, so its bytes are read before and
+   put back. The same question comes when another program changed the
+   project's files or its archive since the project was opened or last saved (ADR-0137 decision 10). There is one *Open project…*, the same on the
    desktop and in every browser (owner, 2026-10-25): a small dialog asks for a Folder or a Zip archive, then the
    matching chooser opens, a folder chooser for the project folder or a file chooser for a `.zip` (a chooser picks
    files or a folder, never both). No platform picks a `project.edi` file. A folder, a `project.edi` or a `.zip`
@@ -55,18 +65,36 @@ not the project being read (measured with the app's software renderer, as on the
    read-only folder. The web app shows *In this browser only*, or the disk's folder or `.zip` by its name (decision 9).
 
 1. **Unsaved changes and temporary folders.** Opening, creating or closing a project, or quitting, while the project
-   has unsaved changes first asks to save or discard them (a project with nowhere to write yet opens Save as). When the assistant would
-   close a project that is not empty, the same question asks even with nothing unsaved (ADR-0057). Each
+   has unsaved changes first asks to save or discard them (a project with nowhere to write yet opens Save as). When a
+   conversation chosen in Sessions would close a project that is not empty, the same question asks even with nothing
+   unsaved. A new project the user asked the assistant for needs no answer: the open project is saved and closed, and the
+   chat names it (ADR-0057). Each
    temporary folder (an unpacked archive, a zip-saved project's working folder, a copy on its way into an archive)
    carries its process's id. The app releases a project's folder when the project is replaced, saved elsewhere or
    closed; a process removes the rest of its own when it ends; and each start of the app removes those a crashed
    process left (`remove_stale_archive_directories`).
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
-   for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is; then the
-   system's dialog asks where (a folder accepts with *Choose*, a `.zip` with *Save*). A project saved as a zip keeps
+   for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is (the check box
+   *Stay in this project*, hint "save a copy", since 2026-12-19; *Save a copy* before and in this text); then the
+   system's dialog asks where (the button is *Save*). A project saved as a zip keeps
    the archive as its location: it works in a folder of its own and every later Save rewrites the archive from it. A
-   copy is the project as it stands, written there, its values and location unchanged. `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project
+   copy is the project as it stands, written there, its values and location unchanged.
+
+   *Save project as* and *Save a copy* never replace anything in the desktop app (2026-12-17). They write to a name that
+   does not exist yet, whoever asks: the menu, a question about unsaved changes, untitled work, Save report, a tutorial
+   or the assistant. Anything that exists there is refused, an empty folder, a link and the project's own place
+   included: "This folder already exists. Choose a new name." Nothing in it is opened, repaired or removed. A name
+   beside which a stopped save keeps its project is refused too: opening that project, from Recent for example, gets it
+   back, and the save only looks (the command line's `--output` the same). The reason:
+   the system's question before a save does not say that a whole folder goes, and measured data or notes in it would
+   be lost. The last check and the write are one step, a rename that refuses an existing name. Where the file system
+   has no such rename (NFS, some network drives), an archive gets the name as a second link, which refuses any existing
+   name, and a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on this computer:
+   no other way to add a folder there is sure not to replace one another program made at that moment. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
+   (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
+
+   `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project
    opened from an archive exports the unpacked folder, one with no folder yet a temporary save of it.
 
 1. **The save sequence.** Every surface writes through crysta's writer (`save_project`), then calls
@@ -79,7 +107,7 @@ not the project being read (measured with the app's software renderer, as on the
    file spells, either in the calculated columns or in the residual derived from them. Such an experiment is not a
    result, by crysta's one test: it is written uncomputed, it has no R factors, and every calculation, the save's own
    and any later one, leaves it calculated with no values, so no view shows them. A NaN is a point that was not
-   calculated, as before.
+   calculated, as before. While the assistant works on a trial, edits, Undo and every save are refused (ADR-0055).
 
 1. **Opening fast.** The pages let go of a project before it is replaced and are built again in the background, one
    after another in the order Project, Structure, Experiment, Analysis, Report (owner, 2026-10-25): asynchronous loaders
@@ -103,6 +131,12 @@ not the project being read (measured with the app's software renderer, as on the
    none: closing the window during a tutorial brings the user's project back just before the quit, and its pages were
    still building when the QML engine went. A Save while pages or the first calculation are pending runs the save
    sequence of decision 7 on the model, unaffected.
+   Without a project, Project and Structure are built while Home is shown, 0.3 s after the intro (2026-12-29), in
+   slices of about 8 ms with pauses as long, so Home stays even and both are there at the first click. Opening
+   Structure by its tab or by Continue starts the untitled project once the page has slid into place and is not being
+   built; a finished page stays, since there was no project to let go. Any other project still gets a page built afresh.
+   While the pages slide to a finished one, no slice is built, for at most 2 s; a page opened before it is there goes on
+   in slices of 4 ms, so it slides in evenly too and is there as soon as before.
 
 1. **The web app** (owner, 2026-10-25). Every project there has a place, and Save writes into it: no download and no
    dialog. The place is the browser's own storage (its origin private file system, which survives a reload), shown as
@@ -115,9 +149,34 @@ not the project being read (measured with the app's software renderer, as on the
    answers *UnknownError*), Location reads that the project is only in this tab, Save saves nothing and says so in the
    same dialog, and nothing touches that storage again; a write that fails later does the same, in plain words. In
    Chrome and Edge, where the File System Access API exists, Open takes a folder or a `.zip` on the disk, which stays the project's place: Save writes it back, the files a save removed from the folder are removed
-   there too, and an archive is rewritten whole. Save project as… always opens edi's own dialog. In Chrome and Edge it
+   there too, but never what a stored copy leaves out (a `.git`, a `build` folder), and an archive is rewritten whole. A picked
+   folder without a `project.edi` whose one visible folder holds one opens that project: its place is that inner folder,
+   and the files beside it are read, as the project may link them, but never written or removed. Any other folder is
+   refused, and the message says which to choose. Save project as… always opens edi's own dialog. In Chrome and Edge it
    is the desktop's: a folder or a `.zip` the user picks becomes the place (or, with *Save a copy*, only receives
-   one), the chooser starting where the project is and suggesting its name. In Firefox and Safari, Folder is shown
+   one), the chooser starting where the project is and suggesting its name. The browser empties a file the moment it is
+   picked, so for a `.zip` or `.h5` the chooser opens last: once a running calculation has ended, the save's questions
+   are answered and its files are ready. The browser's folder picker names no
+   new folder, so the folder picked is always the parent, as in the desktop's Create and Save as: the project folder,
+   named as the suggestion, is made inside it by the save itself, after the save's own checks. A name already taken
+   there is refused, a project folder included. The browser cannot make a folder only if it is new, so saves that make
+   one take turns across tabs (the Web Lock `edi-new-folder`, held until the place is recorded), a folder that holds
+   anything right after it was made came from elsewhere and is refused, and a save into a new folder never writes over
+   a file it finds there. A save that fails after making its folder, also when only its record in the browser fails,
+   removes nothing: the browser cannot tell whose files the folder holds, and they may be the only copy of the work. The
+   message names the folder that was left and asks to check it or to save under another name. The folder of a save cut
+   short by a closed tab stays too, so its name is taken until the user moves or removes it. A Save into a
+   place already on the disk first compares each file it would write or remove, or the archive, with what this tab last
+   read or wrote there, by SHA-256 (kept changes carry it in their browser record over a reload). If another tab or
+   program changed, removed or added one, the Save is refused, the disk keeps its version, and
+   the message offers Save project as or opening the project again. Only a file the project surely never reads does not
+   refuse it: one that is no `.edi`, lies outside `structures`, `experiments`, `analysis` and the scan folder, and is
+   named by no project text. A file a stored copy leaves out (a hidden file, one in a `build` folder) counts as read only
+   in the scan folder or where a project text gives its whole path; the Save then compares it and leaves it in place. An added one stays. One the Save would
+   merely put back as it was read stays as the disk has it, and a notice names it. Create project's Location is such a folder too, chosen with *Choose…* and shown by its name; it belongs to that showing of
+   the dialog and is forgotten when the dialog closes. Any step on a folder the browser cannot use yet, a cloud folder
+   (OneDrive) still syncing, can answer *NotFoundError*, *NotReadableError* or *InvalidStateError*: the save is refused
+   with a message that says so and asks to wait or choose another folder. In Firefox and Safari, Folder is shown
    disabled with a tooltip saying why, Zip archive is chosen and Save a copy is checked and disabled: OK hands a copy
    of the project, as a Save writes it, to the browser as a `.zip` named as the project came, leaving the project and
    the browser's storage as they are. The browser decides where downloads go, so replacing the original file goes
@@ -125,7 +184,9 @@ not the project being read (measured with the app's software renderer, as on the
    folder or a `.zip`, then the browser's own chooser. Each place has a record in the browser's IndexedDB (kind, name,
    and the disk's handle), which Recent projects lists; a project's unsaved state is kept beside it three seconds
    after its last edit, so after a reload or a closed tab Recent projects offers *Continue where you left off* with
-   those changes, until a Save or a discard drops them. The page writes the browser's storage from a worker with
+   those changes, until a Save or a discard drops them. Removing a row asks first when the browser deletes something
+   with it, a project stored there or the unsaved changes kept for one; a row that only names a place on the disk goes
+   at once. The page writes the browser's storage from a worker with
    synchronous file handles, which Firefox and Safari have where they lack writable streams.
 
    A tutorial records the browser-selected name and a SHA-256 fingerprint of the ordered project member names and
@@ -328,10 +389,11 @@ B could null that controller while A still had pending asynchronous pages.
 Each accepted engine now gets its own PageIncubation parented as a QObject child.
 Qt does not take controller ownership in setIncubationController; QObject
 parenting supplies that ownership. No controller is shared or restored onto an
-older engine. The existing QTimer interval zero, one timeout connection,
-incubateFor(50), count-based start/stop, page order and readiness protocol remain
-unchanged on desktop and WASM. There is no extra timer, event pump, observer,
-private Qt call, reattachment hook or longer readiness deadline.
+older engine. The existing QTimer (1 ms between slices), one timeout connection,
+incubateFor(50), page order and readiness protocol remain unchanged on desktop and
+WASM. The timer starts with the first unfinished object and stops at the tick that
+finds none. There is no event pump, observer, reattachment
+hook or longer readiness deadline.
 
 Pinned Qt destroys QObject children in QObject's destructor body, before its
 private-data scoped pointer is destroyed. Therefore the engine-owned controller
@@ -371,6 +433,33 @@ the original offered choice. Closing/dismissing the guard is not a Discard
 receipt, and Reset never bypasses unsaved work merely because the browser lacks
 an accessibility node. No missing browser accessibility subtree is claimed fixed
 by naming: its Qt/WASM role/lifecycle propagation is a separate platform issue.
+
+### No garbage is collected while a workflow page loads
+
+Qt 6.11.2 collects QML garbage in steps of about 5 ms, between which other work runs, so between the slices of a page
+too. With such steps forced on Linux, a `Connections` of a page had lost a handler's function when the page was
+completed, and the app crashed in the same call as at Start on macOS. Qt 6.11.3 checks for the missing function
+(QTBUG-148459), which leaves the page without its handler.
+
+The controller therefore holds collections back while one of the five workflow Loaders is loading. It reads their
+state at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold
+also ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. The
+next project's pages start with limits of their own. The Project page stays when the project is replaced; if it is
+still loading then, the hold goes on without a gap. Whatever else is built in slices (figures of the Report, rows of a
+list) does not hold collections back, so scrolling never waits for one to be finished at once.
+
+A page let go before it was finished is deleted once every page has let go of the project and before the next one is
+announced, not in a handler of that signal: Qt ends the program when an object is deleted while a handler of its own
+runs. Left to the event loop, its bindings could still reach a part of the engine that is already freed. The same
+holds for a tab of the Project page, which stays: an Extra, Info or Text tab still being built lets go of what it had
+and is built anew for the next project, or for none. A button that opens or closes a project does so on the next turn
+of the event loop, never in its own handler.
+
+A collection that is running when a hold begins is finished first, in one go. Afterwards collections go on in steps, with
+both of the engine's marks as they were. Running every collection in one go was tried and dropped: it stopped the window
+for up to 0.3 s while a table was scrolled. This writes fields of Qt's private memory manager (`qv4mm_p.h`). The hold
+is in effect only where the app is built with Qt 6.11.2 and runs with it. With any other version it is off, though its
+code is still compiled and may need a change there: check it again, or drop it.
 
 ## Scans before the first Save
 
@@ -493,3 +582,32 @@ qualification continues to reject every runtime exception.
 
 Pinned upstream source:
 [Qt 6.11.2 QWasmAccessibility](https://github.com/qt/qtbase/blob/v6.11.2/src/plugins/platforms/wasm/qwasmaccessibility.cpp).
+
+## The recovery copy
+
+On the desktop, an untitled project that has changes is kept as a recovery copy 3 s after its last edit, once no fit
+runs, the same timing the web app uses for its own copy (decision 9). The copy is a normal project folder,
+`<app data>/recovery/<id>/project`, written by `save_project_copy` with all digits of every value, so it can be
+fitted again after opening. Links in it are absolute, because untitled work has no folder of its own. No new file
+format.
+
+- **One entry, one owner.** The open untitled project has one entry: its id, its lock, one writer thread and a
+  closed flag. The lock is the file `<app data>/recovery/<id>.lock`, held through the operating system, so an app that
+  is killed lets go of it. Each write is saved whole into a folder of its own beside the copy, off the GUI thread. It
+  is then put in place by two renames, the copy to `.earlier` and the new folder to `project`, while the entry's mutex
+  is held. A stop between them leaves `.earlier`, which the next start renames back. A stop leaves the earlier copy or
+  the new one, never a mix. An entry whose earlier copy cannot be put back is kept and not offered.
+- **Deleted** by a published naming save, or after Don't save once the project is certainly replaced (close, Clear,
+  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing sets the flag under the mutex,
+  so it waits at most for the two renames, and a write that has not reached them puts nothing in place. It then writes
+  the empty file `<id>.closed` beside the lock before it returns. A start that finds that file deletes the entry and
+  never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
+  message and the log names the folder. The folder is renamed to `<id>.gone` and removed on the entry's thread, then
+  the mark, and the lock goes last. A `.gone` folder a stop left is removed at the next start, on a thread of its own.
+  A tutorial that sets the project aside keeps its entry with it.
+- **Offered** at the next start, newest first, if the app can take the entry's lock; an entry another app holds is not
+  offered. The lock stays held while the question is open. Open loads the copy as an untitled project with changes and
+  an empty history, and the entry becomes that project's own. Discard deletes it. Not now lets go of the lock, and the
+  copy is offered again at the next start. A copy that does not load stays, and the message names its folder.
+- A stop between a naming save and the deletion leaves the copy, which is offered once more. That never loses data.
+- Named projects keep no recovery copy. Tests and screenshot runs use a fresh data folder.

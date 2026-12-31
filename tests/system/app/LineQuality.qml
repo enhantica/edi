@@ -15,12 +15,14 @@ import "../../fixtures/scan_views/input.js" as Input
 Rectangle {
     id: surface
     width: 512
-    height: 384
+    // A 512×384 item is taller than the Cocoa backing store on the CI desktop at DPR 2.
+    // Use one complete viewport for both production rasters and the independent stroke.
+    height: 300
     color: "white"
     Item {
         id: viewport
         width: 512
-        height: 384
+        height: surface.height
         clip: true
     }
     Component {
@@ -138,7 +140,7 @@ Rectangle {
             view.parent = viewport;
             view.anchors.fill = undefined;
             view.width = 512;
-            view.height = 384;
+            view.height = viewport.height;
             view.marginLeft = 0;
             view.marginRight = 0;
             view.marginTop = 0;
@@ -163,6 +165,10 @@ Rectangle {
             layer.y = 0;
             layer.width = view.plotArea.width;
             layer.height = view.plotArea.height;
+            // The stack keeps a margin clear above and below its rows; without it the row spans 0 to 1, as the
+            // reference's own ranges do, and only the drawn line is compared.
+            verify(layer.edgeMargin > 0, "The production stack keeps its rows clear of the plot's edges");
+            layer.edgeMargin = 0;
             scan.setZoom([10, 80], [-0.1, 1.1]);
             layer.opacity = data.shape === "peak" ? 0.3 : 1;
             view.opacity = layer.opacity * .75;

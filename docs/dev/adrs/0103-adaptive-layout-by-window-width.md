@@ -41,8 +41,11 @@ built from it was accepted on 2026-11-21.
    the Analysis parameter table's columns (W4); nothing else.
 
 2. **Content by priority, as it fits.** What does not fit gives way by priority, in the schemes that already exist
-   rather than a new one: the Analysis parameter table drops whole columns by its priority list (decision 4; every
-   other table keeps its columns and its numbers lose digits), the chart toolbar moves controls to
+   rather than a new one: the Analysis parameter table drops whole columns by its priority list (decision 4), and
+   so do the results of Load online, the COD search and the collection, by the same rule (2026-12-18): a structure
+   search gives up Reference, Cell, Space group, then Formula; a collection search Instrument, Description, Technique,
+   Radiation, then Formula. Their ID and Name stay at every width, and the columns shown keep their whole titles. Every
+   other table keeps its columns and its numbers keep their digits, the chart toolbar moves controls to
    its ⋯ popup by its priority list (`toolbar_row.cpp`, ADR-0090 point 7), and the status bar gives way from the end
    (ADR-0017 §17). All three follow the room they have, so they adapt to every width without a per-range cut-off
    (amended 2026-11-21 to the accepted proposal). In the compact range the app bar shows the pages as icons only and
@@ -55,13 +58,14 @@ built from it was accepted on 2026-11-21.
    its widest tab bar on one line; from it the sidebar is at the side, below it at the bottom.
 
    - **W1** Auto depends on the window width only: the same to the pixel on every page, before and after a fit, with
-     and without a project.
+     and without a project. One exception: while the Parameters table shows the Shared column (Joint mode), Auto and
+     Full are wider by that column ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md) point 9).
    - **W2** Full is edi main's rule, the window's right edge to the centre of the Experiment button, the same to the
      pixel on every page.
    - **W3** At the switch width the sidebar is at most half the window and shows Name, Value, s.u. and Free.
    - **W4** Auto grows with the window and never shrinks; the Analysis parameter table adds Start, Min, Max and Change
-     in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap:
-     681 px in the 14 px font, every gap of the table one em (T1); the sidebar goes to the bottom below 913 px.
+     in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap
+     (T1), at most 681 px in the 14 px font; the sidebar goes to the bottom below 913 px.
    - **W5** At the Auto stop the empty space before Free is at most one column gap for every bundled example: the name
      budget is the widest bundled example's name.
    - **W6** Compact shows Name, Value, s.u. and Free (no unit column) and is wide enough for the three filter combos
@@ -91,10 +95,12 @@ built from it was accepted on 2026-11-21.
    width and 600 px high from it.
 
 4. **Tables (rules T1-T12).** Every sidebar table declares its columns' kinds (`DataTable.columnKinds`): the row
-   number, a mark, a name, short or long text, a number (value, s.u., displacement, change), a unit, a control, or a
-   fixed width; a user's id or label is a name, a fitted parameter a value.
+   number, a mark, a name, short or long text, a number (value, s.u., displacement, change, or a value with its s.u. in
+   brackets, as the tables the app makes from the dictionary show a parameter), a unit, a control, or a fixed width; a
+   user's id or label is a name, a fitted parameter a value.
 
-   - **T1** The gap between neighbouring columns' content is 1 em ± 1 px.
+   - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
+     before); before WP it is one and a half em (T9).
    - **T2** A unit starts one space after its value ± 1 px, in the value's size and never bold.
    - **T3** Trailing check boxes and buttons end at the table's right edge less the cell margin ± 1 px, with no spare
      after them.
@@ -102,10 +108,21 @@ built from it was accepted on 2026-11-21.
    - **T5** A column's width comes from its kind and parameter type, the full typical value reserved, never from the
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
-     kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23).
+     kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
+     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
+     narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
+     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell, modes) that limit
+     comes from its own numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles,
+     one for a kind, whose columns stay equal. Kinds with room to spare give it first, and the table scrolls only when
+     the limits together pass the panel. The limits are held: another model or structure sets them afresh, and after that
+     a kind only gains, when a number no longer fits it, and only at rest, a second after the last change with no field in
+     use, no slider held, no calculation and no fit running. Of more than 200 rows the first and last 100 and those in view
+     are read, the latter again a second after others are in view (a scroll, a taller window): a row further down asks for
+     its room when it is seen. The numbers of a read-only table are
+     measured without the bold, which only a free value has.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
-     - a number, unit, mark or control column reads no row;
+     - a number, unit, mark or control column reads no row, but for the limits above;
      - a name, ID or file column reads a bounded number of texts, at most 200 in a model of more than 1000 rows;
      - the widths are found at most once per whole change (a load, a replacement, an undo, a project opened), never once
        per row, so a model publishes neighbouring rows together;
@@ -114,48 +131,71 @@ built from it was accepted on 2026-11-21.
        rows in any other QML file. Its exceptions are `DatasetsGroup.qml`, which shares its room by its own rule, and a
        few files whose lists are short, each with the number of places it may keep.
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
-     load of the same project, a page switch and back, and every frame of a fast scroll.
+     load of the same project, a page switch and back, and every frame of a fast scroll. A column at its limit whose new
+     number has no whole form that fits gains the width it lacks once all is at rest (T5). Another exception: a table shown
+     before all its rows were measured (after 400 ms) widens a text column once when a later row needs more, as a text
+     is cut only where the row has no room left (the owner, 2026-12-27).
+     A table comes to rest after each change of its width or data: no header chooses its form again from the width that
+     form gave it, also in a table not laid out yet.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
-     At a narrow reserved width they reduce the font if the compact form still needs more room.
+     Their font never gets smaller: short of room they show fewer digits (T8).
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
      height less everything else in it (group titles, the rest of its group, the open groups after it), each group
      counted at the height it rests at, so a group still opening already counts as open. A table whose rows fit shows
-     them all. One whose rows do not fit shows whole rows and half the next as the cue that it scrolls, and only the
-     table scrolls. The sidebar scrolls only when that would leave a table under 2.5 rows; the table then shows 2.5.
-     Open tables share the room: one needing less than an equal share keeps all its rows and leaves the rest to the
-     others. A row taller than the table's own (an example whose description wraps) counts at its own height. It is one
-     rule for every sidebar table (`DataTable.placeRoom`); no table sets its own row count. A table is drawn from its
-     first frame at that height and does not change while nothing around it opens, closes or
-     resizes.
-   - **T8** Numbers show at most six significant digits. A number wider than its column keeps its text and is drawn
-     smaller ([ADR-0017](0017-app-gui-design.md) §21); it is never cut and never loses digits.
+     them all. One whose rows do not fit takes the height that is left to the pixel, its last row cut where the height
+     ends, and only the table scrolls; its scroll bar is the cue (the owner, 2026-12-24, replacing "whole rows and half
+     the next"). The folded groups around the open one give up their titles' height for it
+     where they do not all fit ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would
+     have under 2.5 rows; the table then shows those. Open tables share the room: one needing less than an equal share
+     keeps all its rows and leaves the rest to the others. A row taller than the table's own (an example whose
+     description wraps) counts at its own height. It is one rule for every sidebar table (`SideBarColumn.plan`); no
+     table sets its own row count. A table is drawn from its first frame at that height and does not change while
+     nothing around it opens, closes or resizes.
+   - **T8** Numbers show at most six significant digits, never in a smaller font. Where a column is short of the room its
+     kind reserves (T5), a value in brackets first shows without its s.u., then a number shows fewer digits, then two
+     digits times a power of ten, then one digit, in a table as in a row of fields; a click shows all, or hovering where
+     there is none to click ([ADR-0017](0017-app-gui-design.md) §21). A table that scrolls sideways by T5 stops at that
+     limit: its columns narrow no further, stay equal, and the table scrolls.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
-     left, controls centred) ± 1 px.
+     left, controls centred) ± 1 px. One text stands at the right, its title too: the Wyckoff position (WP), in every
+     table that has it, one and a half em after its neighbour; where it is chosen from a list, the arrow follows that
+     edge (the owner, 2026-12-28). Names, types and IDs stay at the left.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
      characters, the whole text in a tooltip.
    - **T11** The row-number column shows at every width.
-   - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
+   - **T12** The vertical scroll bar shows exactly when the content is taller than the view, and the sideways one exactly
+     when the columns are wider than it, at rest too: nothing else says that there are more columns to the right.
+     That bar has a strip of its own, 12 px below the rows, by which the table is higher. The list of magnetic sites is
+     as much higher, so its last site stays above it.
 
-   Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is never drawn smaller to fit (the owner, 2026-12-12). A table never scrolls sideways, with three
+   Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
+   2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with seven
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
-   columns pass the panel at the default sidebar width (the owner, 2026-12-12). Both Reflections
+   columns pass the panel at the default sidebar width (the owner, 2026-12-12); and Atomic displacement, once its seven
+   number columns are at the shortest whole form of their own numbers and still pass the panel: its
+   row number and atom stay in view; and Atom sites the same way. The columns of one kind stay equal there and the table
+   scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
+   (the owner, 2026-12-29). Atoms in the cell follows Atom sites, its row number, ID and site kept in view. The tables of
+   modes too, their row number kept: the amplitude is their last column. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
-   not shown and takes no input.
+   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
+   press there is a press on the row, and it comes into view when the keyboard gives it the focus.
+   The fill behind the kept columns has every colour the row has, under the pointer too, and the current row's marker
+   stands at their left edge however far the table is scrolled.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
    (2) nothing moves after it is shown, sidebar width, column widths, table heights, cell positions; (3) columns show;
    (4) where the spare goes; (5) breathing room.
 
-   **Never:** a number or header cut or ending in "…"; a fixed label cut; text under a combo arrow or another control;
-   two sibling controls overlapping; a sideways scroll bar in the sidebar (but the three tables above); a vertical
-   scroll bar with nothing to scroll; a sidebar or column width change after a project is shown; a table growing row by
-   row; a cell drawn at another column's x; a unit in bold; a header repeating its group's title.
+   **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the seven tables above); N5 a vertical
+   scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
+   row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 
    **What the rules do not count, and why it is not a violation** (each is in the layout check where its rule is):
 
@@ -247,12 +287,17 @@ built from it was accepted on 2026-11-21.
      field per row does not fit. No value is cut. All the field rows of one group share one grid: the same column count,
      column width and x positions to the pixel, so every field stands under the one above it (S/L and D/L under U and
      V), and a short row never stretches its fields to fill (the owner, 2026-11-23, "one grid per group").
+     The room a field needs is that of its own unit: a row whose widest unit leaves the shortest form of a free value (bold,
+     a sign, a power of ten with two raised digits) no room takes every second or third edge of the same grid. The strain
+     coefficients (10⁻¹² Å⁻⁴) stand three in a row under rows of six (the owner, 2026-12-29). The gap before the unit
+     gives way to a number that is still too wide, down to 2 px, and the number's form is chosen for the room with it; a
+     unit that begins with a digit keeps its whole gap, or the two would read as one number.
    - **F2** A click on any parameter, a table cell or a field, opens its popup within 100 ms, at the cell or field.
    - **F3** The popup is one row under its titles: Full name, the parameter's `.edi` name (W10) as a link to its
      documentation; Value, the value input with its unit inside; s.u.; Min and Max; and Free. The s.u., Min and Max are
      disabled inputs, there before a fit too (Min and Max for now). The gaps between neighbouring cells are equal, 1 em,
      and the s.u., Min and Max inputs have one width, a whole s.u.'s in either form it is written in (0.00021,
-     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is drawn smaller as in a table's cell, in full on hover (the
+     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is drawn smaller there, in full on hover (the
      owner, 2026-11-24). Every cell's vertical centre is equal ± 1 px. The popup's layout and width are the same before
      and after a fit, to the pixel (the owner, 2026-11-23). Editing happens in the popup; Enter commits, Escape closes.
    - **F3a** A derived value in a table (|M|, θ, ϕ, a weight fraction and any other computed, not fittable, quantity)

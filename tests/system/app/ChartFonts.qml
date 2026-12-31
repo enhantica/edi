@@ -11,7 +11,6 @@ Rectangle {
     id: surface
     width: 1200; height: 800; color: "white"
     ChartFontProbe { id: probe }
-    FontLoader { id: alternate; source: "qrc:/qt/qml/EasyApplication/Gui/Resources/Fonts/Noto_Sans/NotoSans-Regular.ttf" }
     Component { id: powder; PatternChart { anchors.fill: parent; shown: true } }
     Component { id: single; SingleCrystalChart { anchors.fill: parent; shown: true } }
     Component { id: scan; ScanViewChart { anchors.fill: parent; shown: true } }
@@ -131,11 +130,12 @@ Rectangle {
             });
             if (data.pane === "bragg") {
                 const rows = objects(chart).filter(item => item.objectName === "chart.bragg.label" && item.visible);
-                verify(rows.length > 0, "The Bragg strip has actual structure-name labels as well as its axis theme");
+                verify(rows.length > 0, "The Bragg strip has actual structure labels as well as its axis theme");
+                // The coloured icon alone names the structure here; its name is the tooltip's (edi ADR-0084 section 7).
                 rows.forEach(row => {
-                    const names = texts(row).filter(item => item.isIcon !== true);
-                    verify(names.length > 0, "Every Bragg structure label has real name text");
-                    names.forEach(item => equal(item.font, expected, data.tag + "/structure-name/" + phase));
+                    compare(texts(row).filter(item => item.isIcon === true).length, 1, "Every Bragg structure label shows its one icon");
+                    compare(texts(row).filter(item => item.isIcon !== true && item.visible).length, 0, "No Bragg structure label writes its name in the pane's edge");
+                    verify(objects(row).some(item => item.text === row.modelData.text && item.text !== ""), "Every Bragg structure label keeps its structure's name in a tooltip");
                 });
             }
             if (data.mode === "map") for (const end of ["min", "max"]) {
@@ -170,6 +170,7 @@ Rectangle {
         function test_fonts(data) {
             open(data);
             inspect(data, "default");
+            const alternate = Style.Fonts.ptMono;
             tryCompare(alternate, "status", FontLoader.Ready, 2000, "The font-family stimulus uses an actually bundled alternate face");
             verify(alternate.name !== Style.Fonts.fontFamily, "The shared-font stimulus changes family as well as nontrivial pixel size");
             Style.Fonts.ptSansRegular = alternate;

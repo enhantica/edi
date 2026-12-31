@@ -45,6 +45,12 @@ Item {
         }
     }
     Component {
+        id: datasets
+        DatasetsGroup {
+            collapsed: false
+        }
+    }
+    Component {
         id: background
         BackgroundGroup {}
     }
@@ -164,6 +170,11 @@ Item {
                 verify(left >= -0.6 && left + ring.width <= cell.width + 0.6, "A fixed status column fits the whole independently drawn ring");
             }
         }
+        // The text of an identifier: the cell itself, or the list the cell holds.
+        function identityText(data, cell) {
+            return data.kinds[data.idColumn] !== "selector" ? cell
+                : Render.descendants(cell).find(item => typeof item.displayText === "string");
+        }
         function assertSuppliedTextFits(cell, supplied, title) {
             ink.font = Qt.font({
                 family: EaStyle.Fonts.fontFamily,
@@ -200,7 +211,7 @@ Item {
         }
         function naturalInk(cell) {
             let needed = 0;
-            if (cell.font && typeof cell.number === "number")
+            if (cell.font && typeof cell.number === "string")
                 needed = advance(cell.number, cell.font);
             for (const item of Render.texts(cell))
                 needed = Math.max(needed, advance(Probe.plainText(item.text), item.font));
@@ -213,6 +224,8 @@ Item {
         }
         function declaredChrome(data, column, owner) {
             const kind = data.kinds[column];
+            if (kind === "experiment-name")
+                return 2 * AppSizes.tableCellMargin;
             if (owner === "body" && kind === "held-text")
                 return 0; // Experiments' file Item and its nested Labels have no base padding.
             return kind === "text" || kind === "held-text" || kind === "number"
@@ -224,7 +237,7 @@ Item {
         }
         function identityTitle(data) {
             if (data.tag.startsWith("experiments"))
-                return "Datablock";
+                return "Name";
             const uid = data.tag.startsWith("atoms") ? "atom_site.id"
                 : data.tag.startsWith("orientation") ? "preferred_orientation.structure_id"
                 : data.tag.startsWith("background") ? "background.id" : "excluded_region.id";
@@ -232,14 +245,15 @@ Item {
         }
         function sourceAlignment(kind) {
             return kind === "number" ? Text.AlignRight
-                : kind === "text" || kind === "held-text" ? Text.AlignLeft : Text.AlignHCenter;
+                : kind === "text" || kind === "held-text" || kind === "experiment-name"
+                    ? Text.AlignLeft : Text.AlignHCenter;
         }
         function chromeErrors(data, record) {
             const errors = [];
             const gap = EaStyle.Sizes.tableColumnSpacing;
             for (let column = 1; column < data.count; ++column) {
                 const kind = data.kinds[column];
-                if (kind !== "text" && kind !== "held-text" && kind !== "number")
+                if (kind !== "text" && kind !== "held-text" && kind !== "number" && kind !== "experiment-name")
                     continue; // Fixed icons/actions, selector Items and the hidden slot are separate declarations.
                 for (const owner of ["body", "head"]) {
                     const cell = record[owner][column];
@@ -253,8 +267,10 @@ Item {
                             errors.push("source-owned cell chrome");
                         continue;
                     }
-                    const left = kind === "number" ? 0 : gap;
-                    const right = kind === "number" ? gap : 0;
+                    const left = kind === "experiment-name" ? AppSizes.tableCellMargin
+                        : kind === "number" ? 0 : gap;
+                    const right = kind === "experiment-name" ? AppSizes.tableCellMargin
+                        : kind === "number" ? gap : 0;
                     if (cell.padding === null || !Number.isFinite(cell.padding.left)
                             || !Number.isFinite(cell.padding.right)
                             || Math.abs(cell.padding.left - left) >= 0.6
@@ -284,57 +300,54 @@ Item {
             verify(type !== null && wyckoff !== null, "Both real atom selectors are present in the measured row");
             const names = group.sites.wyckoffNames;
             verify(names.length > 0, "The genuine current space group supplies its closed-selector position names");
-            const symbols = ApplicationInfo.elementSymbols;
-            compare(type.count, symbols.length, "The type selector exposes the declared element vocabulary");
-            let widestType = 0, widestPosition = 0;
             const positionFont = Qt.font({family: EaStyle.Fonts.fontFamily,
                 pixelSize: EaStyle.Sizes.fontPixelSize});
-            for (let i = 0; i < symbols.length; ++i) {
-                compare(type.textAt(i), symbols[i], "Every measured type option is the actual public catalogue entry");
-                widestType = Math.max(widestType, advance(symbols[i], type.font));
-            }
+            let widestPosition = 0;
             for (const name of names)
                 widestPosition = Math.max(widestPosition, advance(name, positionFont));
-            const pieces = Render.texts(type.contentItem).filter(item => item.font.family === EaStyle.Fonts.iconsFamily);
-            verify(pieces.length === 1, "The type selector has its genuine single atom-category glyph");
-            const glyph = advance(pieces[0].text, pieces[0].font);
-            const result = [];
-            for (const selector of [type, wyckoff]) {
-                verify(selector.indicator !== null && selector.indicator.visible, "The actual selector retains its declared arrow");
-                compare(selector.indicator.text, "\uf0d7", "The pinned base selector's arrow is the declared caret glyph");
-                compare(selector.indicator.font.family, EaStyle.Fonts.iconsFamily,
-                    "The selector arrow uses its declared icon face");
-                const arrow = advance("\uf0d7", selector.indicator.font);
-                verify(Math.abs(selector.indicator.width - arrow) < 1,
-                    "The arrow's own width fits exactly its independently measured glyph");
-                compare(selector.padding, 0, "The pinned template selector has no unspecified base padding");
-                compare(selector.spacing, 0, "The pinned template selector has no unspecified extra spacing");
-                verify(!selector.mirrored, "This authored left-to-right fixture retains its declared layout direction");
-                compare(selector.leftPadding, 0, "The genuine selector has its source-declared left padding");
-                verify(Math.abs(selector.rightPadding - arrow) < 1,
-                    "The genuine selector reserves only its declared arrow on the right");
-                const isType = selector === type;
-                // IconLine's half-em gap plus the type content's extra half-em;
-                // the pinned ComboBox supplies its own padding, spacing and arrow.
-                const text = isType ? widestType + glyph + EaStyle.Sizes.fontPixelSize : widestPosition;
-                const natural = text + arrow; // Pinned base padding/spacing are independently required to be zero.
-                const minimum = Math.max(naturalInk(head[isType ? 2 : 6]), natural,
-                    isType ? EaStyle.Sizes.fontPixelSize * 4.5 : 0);
-                // Preserve the type vocabulary/chrome ceiling. WP instead has
-                // its FIRST group's explicit widest-name/header plus 2.5-em width.
-                const maximum = isType ? minimum + EaStyle.Sizes.tableColumnSpacing * 6 + arrow
-                    : Math.max(widestPosition, advance("WP", positionFont)) + EaStyle.Sizes.fontPixelSize * 2.5;
-                result.push({column: isType ? 2 : 6, minimum, maximum});
-            }
-            return result;
+            const iconLine = Ui.find(type.parent, "atomSite.icon.0");
+            const arrowLabel = Ui.find(type.parent, "atomSite.typeArrow.0");
+            verify(iconLine !== null && arrowLabel !== null && arrowLabel.visible,
+                   "The atom type button keeps its element line and selector arrow");
+            const typeInk = Render.texts(iconLine);
+            const label = typeInk.find(item => item.text === "Si");
+            const glyph = typeInk.find(item => item !== label);
+            verify(glyph && label, "The Type button displays an atom glyph and its current symbol");
+            const labelStart = label.mapToItem(type.parent, 0, 0).x;
+            const glyphEnd = glyph.mapToItem(type.parent, advance(glyph.text, glyph.font), 0).x;
+            verify(labelStart >= glyphEnd - 0.6, "The current type is spaced clear of its atom glyph");
+            const arrowStart = arrowLabel.mapToItem(type.parent, 0, 0).x;
+            verify(arrowStart >= labelStart + advance(label.text, label.font) - 0.6,
+                   "The atom type symbol stays clear of the selector arrow");
+            const typeWidth = Math.max(naturalInk(head[2]), arrowStart + advance(arrowLabel.text, arrowLabel.font));
+            const typeCeiling = Math.max(typeWidth, EaStyle.Sizes.fontPixelSize * 4.5) + EaStyle.Sizes.tableColumnSpacing * 6;
+
+            verify(wyckoff.indicator !== null && wyckoff.indicator.visible, "The Wyckoff selector retains its declared arrow");
+            compare(wyckoff.indicator.text, "\uf0d7", "The Wyckoff selector keeps the pinned caret");
+            compare(wyckoff.indicator.font.family, EaStyle.Fonts.iconsFamily, "The Wyckoff caret uses its declared icon face");
+            const arrow = advance("\uf0d7", wyckoff.indicator.font);
+            verify(Math.abs(wyckoff.indicator.width - arrow) < 1, "The caret width fits its glyph");
+            compare(wyckoff.padding, 0, "The Wyckoff selector keeps the pinned padding");
+            compare(wyckoff.spacing, 0, "The Wyckoff selector keeps the pinned spacing");
+            compare(wyckoff.leftPadding, 0, "The Wyckoff selector keeps its left padding");
+            verify(Math.abs(wyckoff.rightPadding - arrow) < 1, "The Wyckoff selector reserves its caret width");
+            return [
+                {column: 2, minimum: typeWidth, maximum: typeCeiling},
+                {column: 6, minimum: Math.max(naturalInk(head[6]), widestPosition + arrow),
+                    maximum: Math.max(widestPosition, advance("WP", positionFont)) + EaStyle.Sizes.fontPixelSize * 2.5}
+            ];
         }
         function fixedColumns(data, head) {
             const fixed = [];
+            const experiment = data.tag.startsWith("experiments");
             for (const column of data.actions)
-                fixed.push({column, width: AppSizes.iconColumnWidth});
-            if (data.tag.startsWith("experiments")) {
-                fixed.push({column: 1, width: AppSizes.iconOnlyColumnWidth});
-                const fit = Math.ceil(Math.max(advance("Fit", Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize})), EaStyle.Sizes.fontPixelSize * 1.15)) + EaStyle.Sizes.tableColumnSpacing;
+                fixed.push({column, width: experiment
+                    ? EaStyle.Sizes.tableRowHeight - 4 + AppSizes.tableCellMargin : AppSizes.iconColumnWidth});
+            if (experiment) {
+                fixed.push({column: 1, width: AppSizes.tableControlWidth});
+                const fit = advance("Fitted", Qt.font({
+                    family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize
+                })) + 2 * AppSizes.tableCellMargin;
                 fixed.push({column: 2, width: fit});
             }
             return fixed;
@@ -406,7 +419,7 @@ Item {
                 if (data.elasticColumn >= 0
                         && Math.abs(second.body[data.elasticColumn].width - first.body[data.elasticColumn].width
                                     - (second.width - first.width)) >= 0.6)
-                    errors.push("name column does not receive spare width");
+                    errors.push("declared elastic column does not receive spare width");
             }
             return errors;
         }
@@ -422,7 +435,7 @@ Item {
             const removed = data.tag.startsWith("experiments") ? 5 : data.count - 1;
             broken.body.splice(removed, 1);
             broken.head.splice(removed, 1);
-            verify(policyErrors(data, broken).includes("column population"), "Removing even a hidden placeholder cannot satisfy the complete column observer");
+            verify(policyErrors(data, broken).includes("column population"), "Removing a declared column cannot satisfy the complete column observer");
             for (const fixed of second.fixed) {
                 broken = copy();
                 broken.body[fixed.column].width *= 2;
@@ -496,6 +509,16 @@ Item {
             settleGeometry(table);
             verify(!table.columnFitLife.queued && !table.refitting, "The ordinary callback returns to truthful settled geometry under the same bound");
         }
+        function geometryCells(root, kind) {
+            const cells = Render.cells(root);
+            if (cells.length === 0)
+                return cells;
+            if (kind === "atoms" || kind === "background")
+                return Array.from(cells[0].parent.children);
+            if (kind === "reflections")
+                return cells.filter(cell => cell.visible);
+            return cells;
+        }
         function test_actual_column_geometry_data() {
             const kinds = [
                 {
@@ -513,51 +536,53 @@ Item {
                 {
                     tag: "experiments",
                     expandedGroupBoxOwner: true,
-                    kinds: ["numbering", "icon", "icon", "text", "held-text", "hidden", "icon"],
+                    kinds: ["numbering", "icon", "icon", "experiment-name", "selector", "selector", "selector", "icon"],
                     expectedPolicy: "content",
-                    actions: [6],
+                    actions: [7],
                     component: experiments,
                     table: "experiments.list",
-                    count: 7,
-                    flex: [4],
+                    count: 8,
+                    flex: [4, 5],
                     idColumn: 3,
-                    icons: [1, 2, 6]
+                    icons: [1, 2, 7]
                 },
                 {
                     tag: "background",
-                    kinds: ["numbering", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
-                    actions: [4],
+                    actions: [5],
                     component: background,
                     table: "background.list",
-                    count: 5,
+                    count: 6,
                     flex: [2, 3],
                     idColumn: 1,
-                    icons: [4]
+                    elasticColumn: 4,
+                    icons: [5]
                 },
                 {
                     tag: "exclusions",
-                    kinds: ["numbering", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
-                    actions: [4],
+                    actions: [5],
                     component: exclusions,
                     table: "excludedRegions.list",
-                    count: 5,
+                    count: 6,
                     flex: [2, 3],
                     idColumn: 1,
-                    icons: [4]
+                    elasticColumn: 4,
+                    icons: [5]
                 },
                 {
                     tag: "orientation",
-                    kinds: ["numbering", "text", "text", "text", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
-                    actions: [7],
+                    actions: [8],
                     component: orientation,
                     table: "preferredOrientation.list",
-                    count: 8,
-                    flex: [2, 3, 4, 5, 6],
-                    idColumn: 1,
-                    icons: [7]
+                    count: 9,
+                    flex: [3, 4, 5, 6, 7],
+                    idColumn: 2,
+                    icons: [1, 8]
                 },
                 {
                     tag: "reflections",
@@ -577,13 +602,19 @@ Item {
                 for (const count of [12, 112])
                     result.push(Object.assign({}, kind, {
                         tag: kind.tag + "-" + count,
-                        elasticColumn: kind.tag === "experiments" ? 4 : kind.idColumn,
+                        elasticColumn: kind.tag === "experiments" ? 6 : (kind.elasticColumn ?? kind.idColumn),
                         rows: count
                     }));
             return result;
         }
         function test_actual_column_geometry(data) {
+            const kind = data.tag.split("-")[0];
             const p = parameter();
+            const experiment = data.tag.startsWith("experiments") ? {
+                datasetCount: 1, bankCount: 1, banked: false, firstDataset: 0,
+                fittedCount: 0, pendingData: "", typeTags: null,
+                datasetsTag: Object.assign({}, Session.tag("fittingMode", "single"), {label: "×1"})
+            } : {};
             const seed = {
                 id: "row",
                 label: "row",
@@ -603,7 +634,11 @@ Item {
                 intensity: p,
                 start: 10,
                 end: 20,
+                waiting: false,
+                refused: false,
                 structureId: "phase",
+                colorIndex: 0,
+                axis: "",
                 indexH: 1,
                 indexK: 0,
                 indexL: 0,
@@ -614,7 +649,7 @@ Item {
                 fSquaredCalc: 123.4
             };
             for (let i = 0; i < data.rows; ++i)
-                rows.append(Object.assign({}, seed, {
+                rows.append(Object.assign({}, experiment, seed, {
                     id: "r" + i,
                     label: "r" + i,
                     name: "r" + i,
@@ -633,7 +668,10 @@ Item {
             const table = group.objectName === data.table ? group : Ui.find(group, data.table);
             verify(table !== null, "The production table consumer is discoverable");
             table.sourceModel = rows;
-            table.maxRowCountShow = 4;
+            if (data.tag.startsWith("experiments"))
+                table.roomHeight = table.heightFor(4.5);
+            else
+                table.maxRowCountShow = 4;
             tryCompare(table, "count", data.rows, 2000, "The supplied numbering-length input reaches the delegate model");
             const widths = [], records = [], seenIdentifiers = [];
             for (const width of [610, 930]) {
@@ -643,7 +681,7 @@ Item {
                 settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
                 const delegate = table.itemAtIndex(0);
                 verify(delegate !== null, "The actual first delegate exists");
-                const body = Render.cells(delegate), head = Render.cells(table.headerItem);
+                const body = geometryCells(delegate, kind), head = geometryCells(table.headerItem, kind);
                 if (data.idColumn >= 0 && data.expectedPolicy !== "equal")
                     rememberShownIdentifiers(data, table, seenIdentifiers);
                 compare(body.length, data.count, "The rendered row has every declared column");
@@ -678,14 +716,10 @@ Item {
                     } else if (column === 0) {
                         needs[column] = needed + 2 * AppSizes.fieldSpacing;
                         naturalTotal += needs[column];
-                    } else if (data.tag.startsWith("experiments") && column === 5) {
-                        needs[column] = 0;
-                        compare(body[column].visible, false, "The ordinary experiment keeps the declared hidden scan placeholder");
-                        compare(head[column].visible, false, "The header preserves the same hidden scan slot");
                     } else {
                         let natural = naturalCellNeed(data, column, body[column], head[column]);
                         if (column === data.idColumn)
-                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), body[column].font)
+                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), identityText(data, body[column]).font)
                                 + declaredChrome(data, column, "body"));
                         needs[column] = natural + margin;
                         naturalInkNeeds[column] = natural;
@@ -725,16 +759,17 @@ Item {
                     assertCellInkFits(head[data.idColumn]);
                     for (const authored of identifierInputs(data, seenIdentifiers))
                         assertSuppliedTextFits(body[data.idColumn], authored, identityTitle(data));
-                    compare(body[data.idColumn].horizontalAlignment, Text.AlignLeft, "Identifiers align left across the loop tables");
+                    compare(identityText(data, body[data.idColumn]).horizontalAlignment, Text.AlignLeft, "Identifiers align left across the loop tables");
                 }
                 if (data.tag.startsWith("background") || data.tag.startsWith("exclusions") || data.tag.startsWith("orientation")) {
                     const uid = data.tag.startsWith("background") ? "background.id"
                         : data.tag.startsWith("exclusions") ? "excluded_region.id" : "preferred_orientation.structure_id";
-                    compare(head[1].uid, uid, "Each stored identity keeps its actual source-declared semantic header");
-                    compare(head[1].text, Session.label(uid), "The declared ID or Structure heading remains visible");
+                    compare(head[data.idColumn].uid, uid, "Each stored identity keeps its actual source-declared semantic header");
+                    compare(head[data.idColumn].text, Session.label(uid), "The declared ID or Structure heading remains visible");
                 }
                 for (const column of data.flex) {
-                    const alignment = sourceAlignment(data.kinds[column]);
+                    const alignment = data.tag.startsWith("experiments") ? Text.AlignLeft
+                        : sourceAlignment(data.kinds[column]);
                     compare(body[column].horizontalAlignment, alignment, "Scientific columns retain their declared numeric or text alignment");
                     compare(head[column].horizontalAlignment, alignment, "Scientific headers retain the corresponding independently declared alignment");
                 }
@@ -754,9 +789,9 @@ Item {
                 }
                 table.forceLayout();
                 settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
-                const longCells = Render.cells(table.itemAtIndex(0));
+                const longCells = geometryCells(table.itemAtIndex(0), kind);
                 const longWidth = longCells[data.idColumn].width;
-                const longHead = Render.cells(table.headerItem);
+                const longHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, longCells, longHead, fixedColumns(data, longHead), data.expectedPolicy === "equal" ? selectorBounds(group, longCells, longHead) : [])).length, 0, "Long identifiers preserve all fixed, selector and header/body boundaries");
                 compare(longWidth, widths[1][data.idColumn], "A long user identifier cannot move its allocated column");
                 for (let column = 0; column < longCells.length; ++column)
@@ -770,21 +805,24 @@ Item {
                         rows.setProperty(i, role, "r" + i);
                 table.forceLayout();
                 settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
-                const shortCells = Render.cells(table.itemAtIndex(0));
-                const shortHead = Render.cells(table.headerItem);
+                const shortCells = geometryCells(table.itemAtIndex(0), kind);
+                const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
                 compare(shortCells[data.idColumn].width, widths[1][data.idColumn], "The ID column returns to its original independently supplied short-content width");
                 for (const authored of identifierInputs(data, seenIdentifiers))
                     assertSuppliedTextFits(shortCells[data.idColumn], authored, identityTitle(data));
             }
-            compare(transitionErrors(data, records[0], records[1]).length, 0, "A wider roomy viewport gives spare room to the user name alone");
+            compare(transitionErrors(data, records[0], records[1]).length, 0, "A wider roomy viewport gives its spare room to the declared elastic column alone");
             armPolicyEscapes(data, records[0], records[1]);
             verify(Math.abs(widths[1][0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
-        function test_datablock_names_fit_until_the_table_reaches_its_minimum_data() {
-            return [{tag: "ordinary", scan: false}, {tag: "scan-with-extracts", scan: true}];
+        function test_ordinary_datablock_names_at_minimum_width() { checkDatablockNamesFit({scan: false}); }
+        function test_scan_datablock_names_with_extracts_at_minimum_width() { checkDatablockNamesFit({scan: true}); }
+        function test_ordinary_instrument_header_fits_at_minimum_width() {
+            checkDatablockNamesFit({scan: false, instrumentHeaderOnly: true});
         }
-        function openDatablockScan(name) {
+
+        function openDatablockScan(names) {
             const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-sequential"));
             const file = "analysis/analysis.edi";
             const analysis = SettingsProof.text(location, file);
@@ -798,15 +836,13 @@ Item {
                 ...rules.map(([id, target, pattern, required]) => `${id} ${target} "${pattern}" ${required}`)].join("\n");
             verify(analysis.length > 0 && SettingsProof.write(location, file, analysis.trim() + "\n\n" + extractLoop + "\n"),
                 "The scratch analysis gets the complete temperature, pressure and field extract loop");
-            const bankFile = "experiments/bank.edi";
-            const bank = SettingsProof.text(location, bankFile);
-            verify(bank.startsWith("data_bank") && SettingsProof.write(location, bankFile, bank.replace("data_bank", "data_" + name)),
-                "The scan's saved datablock has the independently authored long name");
-            for (const dataset of ["01.xy", "02.xy"]) {
-                const path = "experiments/scan/" + dataset;
-                const points = SettingsProof.text(location, path);
-                verify(points.length > 0 && SettingsProof.write(location, path, "# TEMP 295\n# PRESS 12.5\n# FIELD 3.7\n" + points),
-                    "Each real scan file carries its independently supplied extract values");
+            for (const [index, dataset] of ["01.xy", "02.xy"].entries()) {
+                const relative = "experiments/scan/";
+                const points = SettingsProof.text(location, relative + dataset);
+                verify(points.length > 0 && SettingsProof.write(location, relative + names[index] + ".xy",
+                       "# TEMP 295\n# PRESS 12.5\n# FIELD 3.7\n" + points) &&
+                       SettingsProof.remove(location, relative + dataset),
+                    "Each real scan file carries its own long name and independently supplied extract values");
             }
             Session.closeProject();
             verify(Session.openProject(location), "The scratch project opens as an Experiments scan: " + Session.lastError);
@@ -815,15 +851,20 @@ Item {
             compare(JSON.stringify(loadedRules), JSON.stringify(rules),
                 "The loaded scratch project retains each extract rule's id, target, pattern and required flag in order");
         }
-        function assertDatablockRowFits(table, row, header) {
+        function assertDatablockRowFits(table, row, header, separateEdge = "") {
             const cells = Render.cells(row).filter(cell => cell.visible);
             verify(cells.length > 0, "The minimum-width observation finds the actual " + header + " cells");
             let last = 0;
-            for (const cell of cells) {
+            for (const [index, cell] of cells.entries()) {
                 const left = cell.mapToItem(table, 0, 0).x;
                 const right = cell.mapToItem(table, cell.width, 0).x;
-                verify(cell.width > 0 && left >= last - 0.6 && right <= table.width + 0.6,
-                    "Every visible " + header + " cell fits, in order, inside the minimum-width table");
+                const name = cell.objectName || cell.text || "column " + (index + 1);
+                verify(cell.width > 0 && left >= last - 0.6,
+                    "Every visible " + header + " cell has width and does not overlap its neighbour: " + name);
+                if (name !== separateEdge)
+                    verify(right <= table.width + 0.6,
+                        "The " + header + " cell " + name + " overflows the minimum-width table: "
+                        + right + " in " + table.width + " px");
                 last = right;
             }
         }
@@ -854,28 +895,34 @@ Item {
                 Preferences.toolTipLevel = level;
             }
         }
-        function test_datablock_names_fit_until_the_table_reaches_its_minimum(data) {
-            const longName = "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026";
-            const names = [data.scan ? longName : "experiment1", longName];
+        function checkDatablockNamesFit(data) {
+            const longName = data.scan ? "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026"
+                : "experimentCalibrationForTheWarmDetector2026";
+            const names = [data.scan ? longName + "A" : "experiment1", data.scan ? longName + "B" : longName];
             const headings = ["Temperature", "Pressure", "Field"];
             const values = ["295 K", "12.5", "3.7"];
-            if (data.scan)
-                openDatablockScan(longName);
-            else
-                for (const name of names)
-                    rows.append({name, experiment: Session.project.currentExperiment,
-                        fitOutcome: "", file: "pattern.dat", extracted: [], isTemplate: false});
-            compare(Session.project.scan, data.scan, "The Datablock actor uses the requested real project mode");
-            const widths = data.scan ? [1150, AppSizes.minimumAppWidth] : [930, 1150, AppSizes.minimumAppWidth];
+            if (data.scan) {
+                openDatablockScan(names);
+            } else {
+                Session.project.currentExperiment.name = names[0];
+                verify(Session.project.createExperiment(), "The real project gains a second ordinary experiment");
+                Session.project.currentExperiment.name = names[1];
+                compare(Probe.rows(Session.project.experimentGroups).map(row => row.name), names,
+                        "The production model owns both independent experiment names");
+            }
+            compare(Session.project.scan, data.scan, "The name actor uses the requested real project mode");
+            const widths = data.instrumentHeaderOnly ? [AppSizes.minimumAppWidth] : data.scan
+                ? [1150, AppSizes.minimumAppWidth] : [1150, 930, AppSizes.minimumAppWidth];
+            const owner = data.scan ? datasets : experiments;
+            const prefix = data.scan ? "datasets" : "experiments";
             for (const width of widths) {
-                const group = createTemporaryObject(experiments, surface, {width, project: Session.project, pageShown: true});
-                verify(group !== null, "The names appear in the actual Experiments group");
-                const table = Ui.find(group, "experiments.list");
-                verify(table !== null, "The expanded group exposes the production experiments table");
-                compare(Array.from(group.scanColumns), data.scan ? headings : [],
-                    "The production table receives the configured extract columns in order");
-                if (!data.scan)
-                    table.sourceModel = rows;
+                const group = createTemporaryObject(owner, surface, {width, project: Session.project, pageShown: true});
+                verify(group !== null, "The names appear in their production experiment or dataset group");
+                const table = Ui.find(group, prefix + ".list");
+                verify(table !== null, "The expanded group exposes its production table");
+                if (data.scan)
+                    compare(Array.from(group.scanColumns), headings,
+                        "The production Datasets table receives the configured extract columns in order");
                 table.width = width;
                 table.maxRowCountShow = names.length;
                 table.forceLayout();
@@ -887,21 +934,25 @@ Item {
                 settleGeometry(table, group);
 
                 const atMinimum = width === AppSizes.minimumAppWidth;
-                verify(atMinimum ? table.fillerWidth <= 1 : table.fillerWidth > 1,
-                    "The sampled widths distinguish the minimum table from those with actual spare room");
-                if (atMinimum)
-                    assertDatablockRowFits(table, table.headerItem, "header");
+                if (data.instrumentHeaderOnly) {
+                    const instrument = Render.cells(table.headerItem)
+                        .find(cell => cell.visible && cell.objectName === "experiments.header.instrument");
+                    verify(instrument && instrument.width > 0, "The ordinary table renders the Instrument file header");
+                    const right = instrument.mapToItem(table, instrument.width, 0).x;
+                    verify(right <= table.width + 0.6,
+                        "The header cell experiments.header.instrument overflows the minimum-width table: "
+                        + right + " in " + table.width + " px");
+                    return;
+                }
                 if (data.scan)
                     assertExtractCells(table, table.headerItem, headings);
                 for (let index = 0; index < names.length; ++index) {
                     const name = names[index];
                     const row = table.itemAtIndex(index);
-                    verify(row !== null && row.visible, "Each Datablock has a real visible experiment row");
-                    if (atMinimum)
-                        assertDatablockRowFits(table, row, "row");
+                    verify(row !== null && row.visible, "Each independently named block has a real visible row");
                     if (data.scan)
                         assertExtractCells(table, row, values);
-                    const cell = Ui.find(row, "experiments.name." + index);
+                    const cell = Ui.find(row, prefix + ".name." + index);
                     verify(cell !== null && cell.visible, "The real Datablock name cell is displayed");
                     verify(cell.mapToItem(table, cell.width, 0).x <= table.width + 0.6,
                         "The Datablock cell must fit inside the table even at its minimum width");
@@ -909,7 +960,9 @@ Item {
                         compare(cell.text, name, "The full name remains in the Datablock cell while it fits");
                         verify(cell.color.a > 0
                             && cell.width - cell.leftPadding - cell.rightPadding + 0.6 >= advance(name, cell.font),
-                            "A full Datablock name has visible ink and enough room for both ends");
+                            "A full block name has visible ink and enough room for both ends at " + width
+                            + " px: " + name + " needs " + advance(name, cell.font)
+                            + ", cell " + cell.width + ", ink " + cell.color);
                         continue;
                     }
                     const renderer = Render.texts(cell).find(item => item.truncated === true && item.color.a > 0);
@@ -923,9 +976,16 @@ Item {
                     verify(ends.length === 2 && ends.every(part => part.length > 0)
                         && name.startsWith(ends[0]) && name.endsWith(ends[1])
                         && ends[0].length + ends[1].length >= 10,
-                        "The middle ellipsis preserves both ends and at least ten name characters");
+                        "The middle ellipsis preserves both ends and at least ten name characters: "
+                        + drawn + " in " + room + " px");
                     if (index === names.length - 1)
                         assertDatablockHover(cell, name);
+                }
+                if (atMinimum) {
+                    assertDatablockRowFits(table, table.headerItem, "header",
+                                           data.scan ? "" : "experiments.header.instrument");
+                    for (let index = 0; index < names.length; ++index)
+                        assertDatablockRowFits(table, table.itemAtIndex(index), "row");
                 }
                 group.destroy();
             }
@@ -966,13 +1026,19 @@ Item {
                 "Returning to the first real row releases the later delegate under the same clock");
             compare(Render.cells(table.itemAtIndex(0))[1].width, before,
                 "Releasing the wider delegate leaves the whole-model width unchanged");
-            rows.setProperty(last, "id", "r" + last);
+            const longer = "longer.late.identifier.with.room.111";
+            rows.setProperty(last, "id", longer);
             table.forceLayout();
             settleGeometry(table);
-            compare(Render.cells(table.itemAtIndex(0))[1].width, before,
-                "Changing unseen model content leaves the declared width unchanged");
-            compare(rows.get(last).id, "r" + last, "Measurement preserves the independently changed source ID");
-            compare(table.count, last + 1, "Fixed column sizing preserves unseen model rows");
+            table.positionViewAtIndex(last, ListView.Contain);
+            table.forceLayout();
+            tryVerify(() => table.itemAtIndex(last) !== null && geometrySettled(table), 2000,
+                "The changed late row becomes visible after measuring its new identifier");
+            const changed = Render.cells(table.itemAtIndex(last))[1];
+            assertSuppliedTextFits(changed, longer, Session.label("background.id"));
+            verify(changed.width > before, "The text column uses spare row width when a later identifier needs it");
+            compare(rows.get(last).id, longer, "Measurement preserves the independently changed source ID");
+            compare(table.count, last + 1, "Fitting the changed text preserves all model rows");
         }
         function test_loop_table_boundaries_align_for_identical_identifiers() {
             const p = parameter();
@@ -983,18 +1049,25 @@ Item {
                     intensity: p,
                     start: 10,
                     end: 20,
+                    waiting: false,
+                    refused: false,
                     structureId: "phase",
+                    colorIndex: 0,
+                    axis: "",
                     indexH: 1,
                     indexK: 0,
                     indexL: 0,
                     marchR: p,
                     marchRandomFract: p
                 });
+            // The contents of two neighbouring columns stand two thirds of an em apart (the owner, 2026-12-08).
+            const contentsApart = EaStyle.Sizes.fontPixelSize * 2 / 3;
             const boundaries = [];
             const sources = [
-                {component: background, uid: "background.id"},
-                {component: exclusions, uid: "excluded_region.id"},
-                {component: orientation, uid: "preferred_orientation.structure_id"}
+                {component: background, uid: "background.id", column: 1},
+                {component: exclusions, uid: "excluded_region.id", column: 1},
+                // The mark of the structure stands before its name.
+                {component: orientation, uid: "preferred_orientation.structure_id", column: 2}
             ];
             for (const source of sources) {
                 const group = createTemporaryObject(source.component, surface, {
@@ -1010,16 +1083,19 @@ Item {
                 settleGeometry(table);
                 const body = Render.cells(table.itemAtIndex(0));
                 const head = Render.cells(table.headerItem);
-                compare(head[1].uid, source.uid, "Each table keeps its own declared semantic heading");
+                const id = source.column;
+                compare(head[id].uid, source.uid, "Each table keeps its own declared semantic heading");
                 const title = Session.label(source.uid);
-                compare(head[1].text, title, "The ID or Structure title comes from its declared dictionary item");
-                assertSuppliedTextFits(body[1], "phase", title);
-                compare(body[1].text, "phase", "The first visible ID retains the independently supplied stored key");
+                compare(head[id].text, title, "The ID or Structure title comes from its declared dictionary item");
+                assertSuppliedTextFits(body[id], "phase", title);
+                const shown = Render.texts(body[id]).find(item => item.text === "phase");
+                verify(shown !== undefined, "The first visible ID retains the independently supplied stored key");
+                const start = column => body[column].mapToItem(table, 0, 0).x;
+                const marks = id === 1 ? 0 : body[1].width + EaStyle.Sizes.tableColumnSpacing;
                 boundaries.push({
-                    starts: [body[0].mapToItem(table, 0, 0).x, body[1].mapToItem(table, 0, 0).x,
-                        body[2].mapToItem(table, 0, 0).x], width: body[1].width,
-                    need: Math.max(advance("phase", body[1].font), advance(title, head[1].font))
-                        + EaStyle.Sizes.tableColumnSpacing + 3 * EaStyle.Sizes.tableColumnSpacing});
+                    starts: [start(0), start(id) - marks, start(id + 1) - marks], width: body[id].width,
+                    need: Math.max(advance("phase", shown.font), advance(title, head[id].font))
+                        + contentsApart - EaStyle.Sizes.tableColumnSpacing});
             }
             compare(loopStartErrors(boundaries).length, 0,
                 "Common numbering/ID starts agree; each next start fits its own declared heading, chrome and margin");
@@ -1030,7 +1106,7 @@ Item {
             verify(loopStartErrors(broken).includes("per-heading ID boundary"),
                 "An offset from the declared Structure column cannot satisfy the observed boundary");
         }
-        function test_real_overflow_clips_without_ellipsis_data() {
+        function test_real_overflow_keeps_the_number_whole_data() {
             return [
                 {
                     tag: "table-cell",
@@ -1044,7 +1120,7 @@ Item {
                 }
             ];
         }
-        function test_real_overflow_clips_without_ellipsis(data) {
+        function test_real_overflow_keeps_the_number_whole(data) {
             const parent = createTemporaryObject(canvas, surface);
             const input = createTemporaryObject(data.component, parent, {
                 width: data.width,
@@ -1052,7 +1128,6 @@ Item {
             });
             verify(input !== null && waitForPolish(input), "Both actual parameter consumers complete the narrow layout");
             input.focus = false;
-            const isCell = data.tag === "table-cell";
             ink.font = input.fullMetrics.font;
             const widthOf = text => {
                 ink.text = text;
@@ -1060,17 +1135,27 @@ Item {
             };
             const plain = "22900000";
             const normalSize = ink.font.pixelSize;
-            input.width = Math.ceil(widthOf(plain) * 0.6) + input.leftPadding + input.rightPadding;
+            // ADR-0017 §21: 23000000 is as wide as every digit, so two digits take a power of ten.
+            const short = "2.3×10⁷";
+            const shortWidth = Math.ceil(widthOf(short)) + 1;
+            input.width = shortWidth + input.leftPadding + input.rightPadding;
             verify(waitForPolish(input), "The production narrow number finishes real layout");
             compare(Ui.numericText(input.item.fileValue), 22900000, "The supplied IUCr99 pair retains its canonical written value");
             compare(Ui.numericText(input.item.fileSu), 100000, "The supplied pair retains its written uncertainty");
-            const room = input.width - input.leftPadding - input.rightPadding;
-            verify(widthOf(plain) > room, "The allocated width cannot show the complete ordinary token");
-            tryCompare(input, "text", plain, 2000, "The narrow numeric input keeps the chosen decimal and every digit");
-            verify(input.font.pixelSize < normalSize, "The narrow numeric input reduces its font size");
-            verify(input.contentWidth <= room + 0.5, "The entire scaled number fits the native input");
-            if (!isCell)
-                compare(input.cursorPosition, 0, "The narrow standalone field retains its leading digit");
+            const room = () => input.width - input.leftPadding - input.rightPadding;
+            verify(widthOf(plain) > room(), "The allocated width cannot show the complete ordinary token");
+            tryCompare(input, "text", short, 2000, "The narrow numeric input shows two digits times a power of ten");
+            compare(input.font.pixelSize, normalSize, "The narrow numeric input keeps its font size");
+            verify(input.contentWidth <= room() + 0.5, "The entire shortened number fits the native input");
+            const one = "2×10⁷";
+            const oneWidth = (widthOf(one) + widthOf(short)) / 2;
+            input.width = oneWidth + input.leftPadding + input.rightPadding;
+            verify(waitForPolish(input), "The still narrower number finishes real layout");
+            verify(widthOf(one) <= room() && room() < widthOf(short),
+                   "One complete significant digit and its power fit where the two-digit form cannot");
+            tryCompare(input, "text", one, 2000, "One digit replaces the two-digit form without losing its exponent");
+            compare(input.font.pixelSize, normalSize, "The one-digit number keeps its font size");
+            verify(input.contentWidth <= room() + 0.5, "The one-digit number is wholly inside the native input");
             verify(!String(input.text).includes("…"), "Numeric text does not substitute an ellipsis");
             const ownerWindow = parent.Window.window;
             verify(ownerWindow !== null && ownerWindow === surface.Window.window

@@ -6,6 +6,7 @@ import QtQuick.Dialogs
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Globals as EaGlobals
+import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
@@ -109,6 +110,19 @@ AppDialog {
             selectedTextColor: EaStyle.Colors.themeBackground
             verticalAlignment: Qt.AlignVCenter
             selectByMouse: true
+        }
+        // The frame of the other fields (ComboBox, TextField), hovered or being typed into.
+        background: Rectangle {
+            readonly property bool marked: spin.enabled && (spin.hovered || spin.activeFocus)
+            radius: 2
+            color: marked ? EaStyle.Colors.appBarComboBoxBackgroundHovered : EaStyle.Colors.appBarComboBoxBackground
+            Behavior on color {
+                EaAnimations.ThemeChange {}
+            }
+            border.color: marked ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.appBarComboBoxBorder
+            Behavior on border.color {
+                EaAnimations.ThemeChange {}
+            }
         }
         up.indicator: EaElements.Label {
             x: spin.iconRight - width
@@ -1291,6 +1305,7 @@ AppDialog {
                 spacing: AppSizes.unit
                 EaElements.Label {
                     width: parent.width
+                    color: EaStyle.Colors.themeForegroundMinor
                     text: qsTr("Public GitHub repository or skill folder URL. Companion files are captured; repository code is never run.")
                     wrapMode: Text.Wrap
                 }

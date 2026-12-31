@@ -5,6 +5,8 @@ libgomp-LICENSE
 llvm-openmp-LICENSE
 libc++-LICENSE
 miniz-LICENSE
+pugixml-LICENSE
 HDF5-LICENSE
 HighFive-LICENSE
 zlib-LICENSE
+GSAS-II-LICENSE

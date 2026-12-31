@@ -22,7 +22,8 @@ from promote import (
     validate_repository,
 )
 
-# Testing repositories are still pushed to edi-sites, where GitHub refuses a file over 100 MiB.
+# A repository recovered for edi-sites is pushed there, and GitHub refuses a file over 100 MiB.
+# A test build's archives are release assets of edi-test-builds, with a release's limit (ADR-0071).
 PUSHED_ARCHIVE_LIMIT = 95_000_000
 
 
@@ -193,7 +194,9 @@ def copy_preview(
         allowed = [names | {MAINTENANCE_COMPONENT} for names in allowed]
     if packages not in allowed:
         raise ValueError(f'Unknown preview component set: {platform}')
-    validate_repository(repository, version, expected=packages, limit=PUSHED_ARCHIVE_LIMIT)
+    # Only a repository that is pushed also saves its installer.
+    limit = PUSHED_ARCHIVE_LIMIT if save_installer else None
+    validate_repository(repository, version, expected=packages, limit=limit)
     shutil.copytree(repository, output / 'components' / 'testing' / platform)
     if save_installer:
         (output / 'assets').mkdir(exist_ok=True)

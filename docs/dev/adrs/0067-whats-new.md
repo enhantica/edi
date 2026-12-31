@@ -45,3 +45,9 @@ titles. Its implementation reuses this popup, manual access and accessible prese
 dated implementation remains the prior art during that transition. A release's heading is its version and date,
 `26.17 · 26 Nov 2026`, and releases are ordered by the key of [ADR-0106](0106-versions-and-checksum-updates.md), so a
 26.N app lists the 2026.11 releases after its own.
+
+**Amended 2026-12-17 (the site's page):** `website/render_release_notes.py` makes the site's What's new page from the
+GitHub releases. It lists published releases only, never a preview or a draft, in the same version order, whatever the
+publication times say; old releases keep their `v2026.11.N` names. Each change is its own list item with its own interface
+labels. `website/check_changelog.py` checks the built page against the release list and stops the site build on a
+preview, a missing or misplaced release, or changes run together.

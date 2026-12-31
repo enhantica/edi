@@ -6,10 +6,10 @@ import EasyApplication.Gui.Style as EaStyle
 import edi.app
 
 // `cell` (easydiffractionbeta Pages/Model/SideBarBasic/Cell.qml): the six cell parameters in one row, or three and
-// three where one row would crop a value (AppSizes.fieldColumns; the owner, 2026-11-23).
+// three where one row would crop a value (AppSizes.fieldColumnsOf; the owner, 2026-11-23).
 Grid {
     id: row
-    columns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, columnSpacing, "deg")
+    columns: AppSizes.fieldColumnsOf(6, 6, EaStyle.Sizes.sideBarContentWidth, columnSpacing, AppSizes.fieldWidthFor("-0.000", "deg"))
     columnSpacing: AppSizes.inputSpacing
     rowSpacing: AppSizes.groupContentSpacing
     readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (columns - 1) * columnSpacing) / columns

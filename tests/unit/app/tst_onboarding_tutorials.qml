@@ -161,6 +161,9 @@ TestCase {
     }
     function test_each_tutorial_begins_with_the_shared_introduction() {
         const entries = tutorials();
+        // These lessons ask the learner to create an empty project before opening any example.
+        const newProjectLessons = ["lesson-2.1", "lesson-2.2", "lesson-3.2",
+                                   "lesson-3.17", "lesson-5.2", "lesson-5.3"];
         for (const entry of entries) {
             const original = Session.project;
             openIntroduction(entry.id);
@@ -169,8 +172,8 @@ TestCase {
             compare(Session.project, original, "Showing the introduction leaves the user's project untouched");
             const copy = control("tutorial.text").text;
             const expected = entry.id === "tour-preferences" ? /opens no project/i :
-                entry.id.startsWith("lesson-") ? /new, empty project/i : /example projects/i;
-            verify(expected.test(copy), "The introduction explains whether this entry opens an example, begins empty or uses the current project");
+                newProjectLessons.includes(entry.id) ? /new, empty project/i : /project of its own, opened beside yours/i;
+            verify(expected.test(copy), "The introduction explains the project mode for " + entry.id);
             activate(introButton("Start"), "Start the selected tutorial");
             tryVerify(() => panel.shown && panel.shown.target === entry.steps[0].target,
                       3000, "Start reaches that tutorial's original first step");
@@ -197,9 +200,20 @@ TestCase {
     }
 
     function test_popup_lists_the_shared_scripts() {
-        for (const entry of tutorials()) {
-            const row = control("tutorials.row." + entry.id);
-            verify(row.visible && row.enabled, "Each built-in script has an available Tutorials row");
+        const entries = tutorials();
+        const table = control("tutorials.list");
+        const ids = Probe.rows(chooser.catalogue).map(row => row.exampleId);
+        compare(table.count, entries.length, "The Tutorials list presents the whole verified catalogue");
+        for (const entry of entries) {
+            const index = ids.indexOf(entry.id), name = "tutorials.row." + entry.id;
+            // Opening the popup finishes before the offscreen delegate cache is complete.
+            table.positionViewAtIndex(index, ListView.Contain);
+            let row;
+            tryVerify(() => {
+                row = table.itemAtIndex(index);
+                return row && row.objectName === name && row.enabled && Ui.exposed(row);
+            }, 2000, "The requested tutorial gets its own visible, enabled row in the viewport: " + entry.id);
+            compare(control(name), row, "The single named tutorial control belongs to the expected model row");
             verify(Probe.objectsWithProperty(row, "text").some(item => item.text === entry.title) || row.text === entry.title, "The popup displays the title from the script it opens");
         }
     }

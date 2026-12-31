@@ -12,6 +12,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import zipfile
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
@@ -626,6 +627,74 @@ def validate(
     return {route: len(names) for route, names in expected.items()}
 
 
+def assistant_inventory() -> dict[str, list[dict]]:
+    """The examples and intake cases of this checkout, each run with Show actions on and off."""
+    sys.path.insert(0, str(lesson_pages.ROOT / 'tools'))
+    import assistant_intake  # noqa: PLC0415 - beside the tools it drives, not in this folder
+    import assistant_matrix  # noqa: PLC0415
+
+    names = assistant_matrix.examples('')
+    return {
+        'examples': [{'case': name, 'project': name} for name in names],
+        'intake': [{'case': name, 'project': f'intake-{name}'} for name in assistant_intake.CASES],
+    }
+
+
+def assistant_receipt_problems(head: str, expected: dict, witnesses: list) -> list[str]:
+    """Why the live assistant runs do not cover every case in both modes at this commit."""
+    rows = [*expected['examples'], *expected['intake']]
+    projects = {row['case']: row['project'] for row in rows}
+    wanted = {(case, shown) for case in projects for shown in (True, False)}
+    if not rows or len(projects) != len(rows):
+        return ['the list of assistant cases is empty or names a case twice']
+    problems, seen = [], set()
+    for witness in witnesses:
+        row = witness if isinstance(witness, dict) else {}
+        case, shown = row.get('case'), row.get('show_actions')
+        mode = {True: 'on', False: 'off'}.get(shown) if isinstance(shown, bool) else None
+        label = f'{case} with Show actions {mode}'
+        if not isinstance(case, str) or mode is None or (case, shown) not in wanted:
+            problems.append(f'{label}: not a case of this commit')
+            continue
+        if (case, shown) in seen:
+            problems.append(f'{label}: reported twice')
+        seen.add((case, shown))
+        if row.get('result') != 'pass':
+            problems.append(f'{label}: {row.get("result") or "no result"}, not pass')
+        record = row.get('record')
+        record = record if isinstance(record, dict) else {}
+        if record.get('edi_revision') != head:
+            problems.append(f'{label}: its app is {record.get("edi_revision")}, not {head}')
+        if (record.get('project'), record.get('show_actions')) != (projects[case], shown):
+            problems.append(f'{label}: its record is of another run')
+        if record.get('outcome', 'ended') != 'ended':
+            problems.append(f'{label}: the run {record["outcome"]}')
+        if not has_digest(row.get('log_sha256')):
+            problems.append(f'{label}: no digest of its log')
+    for case, shown in sorted(wanted - seen):
+        problems.append(f'{case} with Show actions {"on" if shown else "off"}: missing')
+    return problems
+
+
+def assistant_witnesses(folders: list[Path]) -> list[dict]:
+    """The rows for the receipt from the output of assistant_matrix.py and assistant_intake.py."""
+    rows = []
+    for folder in folders:
+        for row in json.loads((folder / 'summary.json').read_text(encoding='utf-8')):
+            out = folder / row['case'] / row.get('mode', '')
+            passed = row['green'] and row.get('agreement', 'yes') == 'yes'
+            if not (out / 'record.json').is_file():
+                continue  # the check names it as missing
+            rows.append({
+                'case': row['case'],
+                'show_actions': row['mode'] == 'on',
+                'result': 'pass' if passed else 'fail',
+                'record': json.loads((out / 'record.json').read_text(encoding='utf-8')),
+                'log_sha256': hashlib.sha256((out / 'app.log').read_bytes()).hexdigest(),
+            })
+    return rows
+
+
 def capture(args: list[str]) -> str:
     """Read an immutable Git object or an authenticated GitHub response."""
     return subprocess.check_output(args, cwd=lesson_pages.ROOT, text=True, timeout=30).strip()
@@ -659,18 +728,39 @@ def check_commit(revision: str, wheel: dict) -> dict:
             )
         return json.loads(capture(command))
 
+    rows = json.loads(read('assistant.json'), object_pairs_hook=unique_pairs)
+    cases = assistant_inventory()
+    if problems := assistant_receipt_problems(head, cases, rows):
+        raise ReceiptError('assistant: ' + '; '.join(problems[:20]))
     counts = validate(read, head, tree, inventory(), wheel=wheel, source_api=source_api)
+    counts['assistant'] = len(rows)
     return {'candidate': head, 'tree': tree, 'receipt_commit': revision, 'passes': counts}
 
 
 def main() -> int:
     """Validate a receipt commit provided to the full release workflow."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('receipt_commit', help='full SHA of the committed release evidence')
     parser.add_argument(
-        '--wheel-run', required=True, type=Path, help='installed candidate notebook run summary'
+        'receipt_commit', nargs='?', default='', help='full SHA of the committed release evidence'
+    )
+    parser.add_argument('--wheel-run', type=Path, help='installed candidate notebook run summary')
+    parser.add_argument(
+        '--assistant',
+        nargs='+',
+        type=Path,
+        metavar='OUTPUT',
+        help='print assistant.json from the output folders of the matrix and the intake runs',
     )
     args = parser.parse_args()
+    if args.assistant:
+        rows = assistant_witnesses(args.assistant)
+        print(json.dumps(rows, indent=1))
+        head = capture(['git', 'rev-parse', 'HEAD'])
+        problems = assistant_receipt_problems(head, assistant_inventory(), rows)
+        print('\n'.join(problems), file=sys.stderr)
+        return int(bool(problems))
+    if args.wheel_run is None:
+        parser.error('--wheel-run is required')
     revision = args.receipt_commit
     if not SHA.fullmatch(revision):
         parser.error('receipt commit must be a full lower-case Git SHA')

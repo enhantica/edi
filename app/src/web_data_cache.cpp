@@ -296,7 +296,8 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                     if (record.tab !== C.tab && !held.has(record.lock)) t.objectStore("holds").delete(record.tab);
             });
         };
-        C.safeName = name => !!name && !name.includes("/") && !name.startsWith(".");
+        // A dot hides a name unless a digit follows it, as edi::hidden_name reads `.5K.dat`.
+        C.safeName = name => !!name && !name.includes("/") && (name[0] !== "." || (name[1] >= "0" && name[1] <= "9"));
         // The files one link names, with the SHA-256 each must have, from the link alone: a file under its name and
         // its block table, or a folder's list and every member it names. Nothing else is taken; a folder whose list is
         // not there yet (still downloading) and a file not yet whole are not complete. Only the list is read here.

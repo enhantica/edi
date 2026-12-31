@@ -1,10 +1,10 @@
 # 0049. Single-crystal experiments
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-22
-- **Implementation:** 🟡 Partially implemented — constant-wavelength single crystals load, calculate, fit, save, show
-  their chart and table and appear in the report; a new experiment loads reflection files; the Python surface and
-  time of flight are pending
+- **Implementation:** ✅ Implemented — single crystals at constant wavelength and by time of flight load, calculate,
+  fit, save, show their chart and table and appear in the report, in the app, the command line and Python; a new
+  experiment loads reflection files
 - **Priority:** High
 
 ## Context

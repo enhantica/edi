@@ -20,8 +20,11 @@ EaElements.Dialog {
     // A modeless tool can designate its empty interior as available for a tutorial card.
     property bool tutorialAllowsEmptyArea: false
 
-    // Keep a modal dialog's contents above any running tutorial card.
-    z: modal ? 2000 : 0
+    // Keep a modal dialog's contents above any running tutorial card, and every dialog above those already open: what
+    // a dialog asks next, modal or not, would else open behind it (edi ADR-0017 §14).
+    property real openLevel: 0
+    z: Math.max(modal ? 2000 : 0, openLevel)
+    onAboutToShow: openLevel = AppState.dialogOpening(dialog)
     // Modal without the base's veil: the window behind stays as it is (the owner, 2026-12-08).
     T.Overlay.modal: Item {}
 

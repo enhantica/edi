@@ -1,11 +1,26 @@
 """Public checks for workflow predecessor outputs and trusted runner routing."""
 
+import json
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import active, ci_route, crysta_macos_host, load_workflow
+from tests.fixtures.e09_t75_workflow import (
+    ARCHIVE_PRODUCERS,
+    active,
+    archive_download_context,
+    archive_downloads,
+    archive_expression,
+    archive_readers,
+    ci_route,
+    condition_text,
+    load_workflow,
+    selector_archive_guard,
+)
 from tools.ci import run_report
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
@@ -14,13 +29,19 @@ CRYSTA = load_workflow(WORKFLOWS / 'crysta.yml')['jobs']
 
 
 @pytest.mark.parametrize(
-    ('event', 'base'), [('push', ''), ('pull_request', 'main'), ('workflow_dispatch', '')]
+    ('event', 'base', 'lint', 'motif'),
+    [
+        ('push', '', True, False),
+        ('pull_request', 'main', False, False),
+        ('workflow_dispatch', '', True, True),
+    ],
+    ids=['push-', 'pull_request-main', 'workflow_dispatch-'],
 )
-def test_full_checks_run_after_the_changes_plan(event, base):
-    route = ci_route(CI, event, base)
-    assert active(CI['lint'], event, **route)
-    assert active(CI['motif-check'], event, **route)
-    assert active(CI['report'], event, **route)
+def test_full_checks_run_after_the_changes_plan(event, base, lint, motif):
+    route = ci_route(CI, event, base, ref='refs/heads/dev' if event == 'push' else None)
+    assert active(CI['lint'], event, **route) is lint, 'Lint runs on dev and full dispatches'
+    assert active(CI['motif-check'], event, **route) is motif, 'Motif runs on full dispatches'
+    assert active(CI['report'], event, **route), 'Report also summarizes the release pull request'
 
 
 def test_replay_route_uses_the_changes_plan():
@@ -76,12 +97,16 @@ def test_focused_app_qualification_reuses_linux_replay_only():
         )
     ), 'Protected qualification alone restores native inputs and runs strict cases'
     assert not active(CI['replay-app'], event, **route)
-    for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
+    for job in ('crysta-sdk', 'cli-native', 'fast-gate'):
         assert not active(CI[job], event, **route)
-    assert not active(CI['build-linux'], event, states={'sdk-linux': 'skipped'}, **route)
+    assert not active(CI['build-linux'], event, states={'crysta-sdk': 'skipped'}, **route)
     assert not active(CI['test-linux'], event, states={'build-linux': 'skipped'}, **route)
     assert 'qualify-app-linux' in CI['report']['needs']
-    assert not active(focused, event, **ci_route(CI, event, bindings={'inputs.scheduled': True}))
+    with pytest.raises(subprocess.CalledProcessError) as invalid:
+        ci_route(CI, event, bindings=enabled | {'inputs.scheduled': True})
+    assert 'requires a dev replay producer' in invalid.value.stderr, (
+        'Changes refuses focused qualification combined with a scheduled run'
+    )
 
 
 def test_changes_publishes_cadence_and_fast_groups():
@@ -89,12 +114,19 @@ def test_changes_publishes_cadence_and_fast_groups():
     assert outputs['mode'] == '${{ steps.cadence.outputs.mode }}'
     for group in ('core', 'cli', 'app', 'lessons'):
         assert outputs[f'fast_{group}'] == '${{ steps.fast-inputs.outputs.' + group + ' }}'
-    assert outputs['fast_crysta'] == '${{ steps.fast-crysta.outputs.run }}'
 
 
-@pytest.mark.parametrize('job', ['sdk-macos', 'moc-macos', 'static-macos', 'report-macos'])
+@pytest.mark.parametrize('job', ['build-macos', 'static-macos', 'report-macos'])
 def test_macos_reachable_only_on_full_native_routes(job):
-    assert active(CI[job], 'push', **ci_route(CI, 'push'))
+    event = 'workflow_dispatch'
+    expected = job != 'static-macos'
+    assert active(CI[job], event, **ci_route(CI, event)) is expected, (
+        'Full dev dispatch builds and reports on macOS, with static analysis disabled'
+    )
+    candidate = ci_route(CI, event, bindings={'inputs.release': True})
+    assert active(CI[job], event, **candidate) is expected, (
+        'The candidate builds and reports on macOS, with static analysis disabled'
+    )
     assert not active(CI[job], 'push', **ci_route(CI, 'push', ref='refs/heads/dev'))
     assert not active(
         CI[job],
@@ -104,12 +136,174 @@ def test_macos_reachable_only_on_full_native_routes(job):
 
 
 def test_macos_test_uses_its_build_result():
-    route = ci_route(CI, 'push')
-    assert active(CI['test-macos'], 'push', **route)
-    assert not active(CI['test-macos'], 'push', states={'build-macos': 'skipped'}, **route)
+    event = 'workflow_dispatch'
+    route = ci_route(CI, event)
+    assert active(CI['test-macos'], event, **route), 'The native build makes macOS tests reachable'
+    assert not active(CI['test-macos'], event, states={'build-macos': 'skipped'}, **route), (
+        'macOS tests require a successful build'
+    )
     report = CI['report-macos']
     step = next(s for s in report['steps'] if s.get('name') == 'C++ unit tests')
-    assert active(step, 'push', **route)
+    assert active(step, event, **route), 'macOS still reports its C++ tests'
+
+
+# The intended reader membership and any plan inputs unique to that route.
+READER_PLANS = {
+    ('build-linux', 'app_archive', 'app-inputs-linux'): {},
+    ('build-linux', 'app_archive', 'test-linux'): {},
+    ('build-linux', 'app_archive', 'system'): {},
+    ('build-linux', 'app_archive', 'builders'): {},
+    ('build-linux', 'app_archive', 'cif'): {'needs.changes.outputs.cif': 'true'},
+    ('build-linux', 'app_archive', 'selector'): {},
+    ('build-linux', 'moc_archive', 'static-linux'): {},
+    ('build-macos', 'app_archive', 'test-macos'): {},
+    ('build-macos', 'app_archive', 'system-macos'): {'needs.changes.outputs.macos_only': 'true'},
+    ('build-macos', 'app_archive', 'cif-macos'): {'needs.changes.outputs.macos_only': 'true'},
+    ('build-macos', 'moc_archive', 'static-macos'): {'needs.changes.outputs.static_macos': '1'},
+}
+READER_CASES = [
+    pytest.param(build, archive, job, id=job)
+    for build in ARCHIVE_PRODUCERS
+    for archive, readers in archive_readers(CI, build).items()
+    for job in sorted(readers)
+]
+
+
+@pytest.mark.parametrize(('build', 'archive', 'job'), READER_CASES)
+def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
+    event = 'workflow_dispatch'
+    route = ci_route(CI, event, bindings={'inputs.scheduled': True})
+    route['bindings'] |= READER_PLANS.get((build, archive, job), {})
+    kept = f'needs.{build}.outputs.{archive}'
+    reader = CI[job]
+    downloads = archive_downloads(CI, build)[archive][job]
+
+    def starts(result, upload, **context):
+        bound = {**route, 'bindings': route['bindings'] | {kept: upload}}
+        states = {build: result}
+        if job == 'selector':
+            receipt_runs = active(CI['selector-receipt'], event, **bound, **context)
+            states['selector-receipt'] = 'success' if receipt_runs else 'skipped'
+        return active(reader, event, states=states, **bound, **context)
+
+    assert starts('success', 'success')
+    assert starts('failure', 'success'), 'Another red step of the build does not hold the job back'
+    full = archive_download_context(
+        reader,
+        route['bindings']
+        | {
+            'github.event_name': event,
+            'github.ref': route['ref'],
+            f'needs.{build}.result': 'failure',
+            kept: 'success',
+        },
+        app_selected=True,
+    )
+    for step in downloads:
+        assert archive_expression(condition_text(step), full), (
+            f'{job} must run its {archive} download after a red build with the archive kept'
+        )
+
+    if job in {'test-linux', 'test-macos'}:
+        core = ci_route(CI, event, bindings={'inputs.core_only': True})
+        states = {build: 'success'}
+        if job == 'test-linux':
+            states['app-inputs-linux'] = 'skipped'
+        assert active(reader, event, states=states, **core), (
+            f'{job} must still start for its core tests without an app archive'
+        )
+        without_app = archive_download_context(
+            reader,
+            core['bindings']
+            | {'github.event_name': event, 'github.ref': core['ref'], kept: ''}
+            | {f'needs.{name}.result': result for name, result in states.items()},
+            app_selected=False,
+        )
+        for step in downloads:
+            assert not archive_expression(condition_text(step), without_app), (
+                f'{job} must skip its app download when only core tests are selected'
+            )
+
+    assert not starts('failure', 'success', cancelled=True)
+    if job == 'selector':
+        check_selector_missing_archive(reader, downloads, starts, kept, full)
+    else:
+        for upload in ('failure', 'skipped', ''):
+            assert not starts('failure', upload), 'Without the archive the job does not start'
+    route['bindings']['needs.changes.outputs.mode'] = 'content'
+    if not job.startswith('test-'):
+        assert not starts('failure', 'success'), 'The archive selects no job of another route'
+
+
+def check_selector_missing_archive(reader, downloads, starts, kept, full):
+    guard = selector_archive_guard(reader, downloads)
+    assert not archive_expression(condition_text(guard), full), (
+        'A kept archive bypasses the selector diagnostic'
+    )
+    diagnostic = subprocess.run(
+        ['bash', '-c', guard['run']], capture_output=True, text=True, timeout=5, check=False
+    )
+    assert diagnostic.returncode == 1 and (
+        '::error::The Linux build job stored no app in this run' in diagnostic.stdout
+    ), 'The real guard step fails with a specific missing-archive diagnostic'
+    for upload in ('failure', 'skipped', ''):
+        assert starts('failure', upload), 'The selector starts to report the missing archive'
+        context = full | {kept: upload}
+        assert archive_expression(condition_text(guard), context)
+        failed_guard = context | {'success()': False, 'failure()': True}
+        assert all(
+            not archive_expression(condition_text(step), failed_guard) for step in downloads
+        ), 'The selector cannot fetch an archive after the guard fails'
+
+
+@pytest.mark.parametrize('build', ['build-linux', 'build-macos'])
+def test_each_archive_output_is_the_result_of_its_upload(build):
+    readers = archive_readers(CI, build)
+    assert readers == {
+        archive: {
+            job
+            for producer, receipt, job in READER_PLANS
+            if (producer, receipt) == (build, archive)
+        }
+        for archive in ('app_archive', 'moc_archive')
+    }, 'The live downloads must match the intended reader sets'
+    steps = {step.get('id'): step for step in CI[build]['steps'] if step.get('id')}
+    event = 'workflow_dispatch'
+    full = {'inputs.scheduled': True}
+    if build == 'build-macos':
+        full['needs.changes.outputs.static_macos'] = '1'
+    for ident, output, name in (
+        ('app-archive', 'app_archive', 'edi-app-test-'),
+        ('moc-archive', 'moc_archive', '${{ steps.moc.outputs.artifact }}'),
+    ):
+        assert CI[build]['outputs'][output] == f'${{{{ steps.{ident}.outcome }}}}'
+        assert steps[ident]['uses'] == './.github/actions/store'
+        assert steps[ident]['with']['artifact'].startswith(name)
+        assert steps[ident]['with']['if-no-files-found'] == 'error'
+        assert not steps[ident].get('continue-on-error')
+        # Test the receipt separately from readers that also accept a green build.
+        receipt = {
+            'needs': ['changes', build],
+            'if': f"needs.{build}.outputs.{output} == 'success'",
+        }
+        assert active(receipt, event, **ci_route(CI, event, bindings=full)), (
+            'The full route must upload the archive before a reader can use its receipt'
+        )
+        guarded = {**steps[ident], 'if': f'failure() && ({condition_text(steps[ident])})'}
+        producer = {
+            **CI[build],
+            'steps': [guarded if step is steps[ident] else step for step in CI[build]['steps']],
+        }
+        damaged = CI | {build: producer}
+        assert not active(receipt, event, **ci_route(damaged, event, bindings=full)), (
+            'A failure-only upload cannot supply a receipt on a green full route'
+        )
+        receipt['if'] = f"needs.{build}.outputs.{output} == ''"
+        for inputs in ({'inputs.pr_cadence': True}, {'inputs.core_only': True}):
+            assert active(receipt, event, **ci_route(CI, event, bindings=inputs)), (
+                'Fast and core routes have no archive receipts'
+            )
+    assert not steps['observer'].get('continue-on-error'), 'A failed observer makes the build red'
 
 
 @pytest.mark.parametrize('selected', [True, False])
@@ -117,13 +311,13 @@ def test_fast_checks_use_the_declared_predecessor_receipts(selected):
     event, ref = 'push', 'refs/heads/dev'
     outputs = {
         ('cadence', 'mode'): 'fast',
+        ('cadence', 'macos_only'): 'false',
         ('fast-inputs', 'core'): str(selected).lower(),
         ('fast-inputs', 'cli'): 'false',
-        ('fast-crysta', 'run'): str(selected).lower(),
     }
-    assert active(CI['lint'], event, ref, outputs=outputs)
+    assert active(CI['lint'], event, ref, outputs=outputs), 'Fast dev still runs lint'
     assert active(CI['test-linux'], event, ref, outputs=outputs) is selected
-    assert active(CI['crysta'], event, ref, outputs=outputs) is selected
+    assert active(CI['crysta-sdk'], event, ref, outputs=outputs), 'Fast dev still needs the SDK'
     assert not active(CI['build-webassembly'], event, ref, outputs=outputs)
     assert not active(CI['notebooks'], event, ref, outputs=outputs)
 
@@ -152,40 +346,50 @@ def test_undelivered_and_unknown_outputs_remain_distinct():
     assert not active(CI['lint'], 'push', states={'changes': 'failure'})
     with pytest.raises(AssertionError, match='preceding outputs'):
         active(CI['lint'], 'push')
-    assert active(CI['report'], 'push', states={'changes': 'failure'})
+    assert active(CI['report'], 'push', states={'changes': 'failure'}), (
+        'Report stays reachable when Changes fails'
+    )
     with pytest.raises(AssertionError, match='preceding outputs'):
         active({'if': "needs.changes.outputs.mode == 'fast'"}, 'push')
     with pytest.raises(AssertionError, match='preceding outputs'):
         active({'needs': 'changes', 'if': "needs.changes.outputs.unknown == ''"}, 'push')
 
 
-def test_opted_in_mac_mini_still_requires_a_trusted_branch_event():
-    assert crysta_macos_host(CRYSTA['full-macos']['runs-on']) == 'macos-15'
+def test_crysta_macos_suite_runs_on_the_hosted_image():
+    assert CRYSTA['full-macos']['runs-on'] == 'macos-15'
 
 
 @pytest.mark.parametrize('platform', ['Linux', 'macOS', 'Windows'])
 @pytest.mark.parametrize('core_only', [True, False])
 def test_native_report_checks_only_the_planned_app_and_static_work(platform, core_only):
     event = 'workflow_dispatch'
-    route = ci_route(CI, event, ref='refs/heads/main', bindings={'inputs.core_only': core_only})
+    route = ci_route(CI, event, bindings={'inputs.core_only': core_only})
     report = CI[f'report-{platform.lower()}']
+    static = platform == 'Linux' and not core_only
     assert active(report, event, **route)
-    assert active(CI[f'static-{platform.lower()}'], event, **route) is not core_only
-    bindings = {**route['bindings'], 'env.APP_PLATFORM': platform, 'env.STATIC_PARTS': '3'}
+    assert active(CI[f'static-{platform.lower()}'], event, **route) is static, (
+        'The full native route runs static analysis only on Linux'
+    )
+    bindings = {
+        **route['bindings'],
+        'env.APP_PLATFORM': platform,
+        'env.STATIC_PARTS': '3' if platform == 'Linux' else '0',
+    }
     outputs = {('inputs', 'run'): str(not core_only).lower()}
+    report_route = {**route, 'outputs': outputs, 'bindings': bindings}
     steps = {step.get('name'): step for step in report['steps']}
     app = (
         'App cases on Windows'
         if platform == 'Windows'
         else "qmllint over edi's QML (zero warnings)"
     )
-    for name in (
-        app,
-        'The static parts processed every unit of the full build with zero findings',
-    ):
-        assert active(
-            steps[name], event, **{**route, 'outputs': outputs, 'bindings': bindings}
-        ) is (not core_only)
+    for name, expected in {
+        app: not core_only,
+        'The static parts processed every unit of the full build with zero findings': static,
+    }.items():
+        assert active(steps[name], event, **report_route) is expected, (
+            'The platform report checks only the work selected for the route'
+        )
     assert active(steps['C++ unit tests'], event, **route)
 
 
@@ -199,36 +403,231 @@ def test_webassembly_report_runs_on_full_even_with_a_skipped_build():
 
 
 @pytest.mark.parametrize(
-    ('mode', 'stage', 'result', 'expected'),
+    ('platform', 'mode', 'static_parts', 'stage', 'result', 'expected'),
     [
-        ('core', 'static', 'skipped', 0),
-        ('core', 'static', None, 0),
-        ('full', 'static', 'success', 0),
-        ('full', 'static', 'skipped', 1),
-        ('core', 'static', 'failure', 1),
-        ('core', 'static', 'cancelled', 1),
-        ('core', 'test', 'skipped', 1),
-        ('core', 'test', None, 1),
-        ('full', 'build', 'skipped', 1),
+        ('Linux', 'core', 0, 'static', 'skipped', 0),
+        ('Linux', 'core', 0, 'static', None, 0),
+        ('Linux', 'full', 1, 'static', 'success', 0),
+        ('Linux', 'full', 1, 'static', 'skipped', 1),
+        ('Linux', 'full', 1, 'static', None, 1),
+        ('Windows', 'full', 0, 'static', 'skipped', 0),
+        ('macOS', 'full', 0, 'static', None, 0),
+        ('Windows', 'full', 0, 'static', 'failure', 1),
+        ('macOS', 'full', 0, 'static', 'cancelled', 1),
+        ('Windows', 'core', 0, 'test', 'skipped', 1),
+        ('Windows', 'core', 0, 'test', None, 1),
+        ('Windows', 'full', 0, 'build', 'skipped', 1),
     ],
 )
-def test_platform_report_verdict_tracks_the_plan(monkeypatch, mode, stage, result, expected):
+def test_platform_report_verdict_tracks_the_plan(
+    monkeypatch, platform, mode, static_parts, stage, result, expected
+):
     names = {
-        'build': 'build · Windows',
-        'test': 'test · Windows · 1/2',
-        'static': 'static · Windows · 1/1',
+        'build': f'build · {platform}',
+        'test': f'test · {platform} · 1/2',
+        'static': f'static · {platform} · 1/1',
     }
     jobs = [{'name': name, 'conclusion': 'success'} for key, name in names.items() if key != stage]
     if stage != 'test' or result is not None:
-        jobs.append({'name': 'test · Windows · 2/2', 'conclusion': 'success'})
+        jobs.append({'name': f'test · {platform} · 2/2', 'conclusion': 'success'})
     if result is not None:
         jobs.append({'name': names[stage], 'conclusion': result})
     monkeypatch.setattr(run_report, 'jobs', lambda *_: jobs)
     monkeypatch.setattr(
         sys,
         'argv',
-        ['run_report.py', '--run', '1', '--summary', '', '--platform', 'Windows', '--mode', mode],
+        ['run_report.py', '--run', '1', '--summary', '', '--platform', platform, '--mode', mode],
     )
     monkeypatch.setenv('GITHUB_REPOSITORY', 'enhantica/edi')
     monkeypatch.setenv('GITHUB_TOKEN', 'fixture-token')
-    assert run_report.main() == expected
+    monkeypatch.setenv('STATIC_PARTS', str(static_parts))
+    assert run_report.main() == expected, (
+        'A platform report requires planned stages and reports any failed or cancelled stage'
+    )
+
+
+REPORT_WITH_JOBS = """
+import json, os, runpy, sys
+sys.path.insert(0, 'tools/ci')
+if sys.argv[1].endswith('run_report.py'):
+    import run_report
+    run_report.jobs = lambda *_: json.loads(os.environ['FOUND_JOBS'])
+    sys.argv = sys.argv[1:]
+    sys.exit(run_report.main())
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+
+
+ASSISTANT_PARTS = {
+    'assistant_ui': "Check the assistant's interface",
+    'assistant_ui_slow': 'Check the slow shown Auto fit cases',
+    'assistant_ui_sequence': 'Check the shown Auto fit sequence cases',
+}
+
+
+@pytest.mark.parametrize('unit', ASSISTANT_PARTS)
+@pytest.mark.parametrize(
+    ('conclusion', 'expected'), [('success', 0), ('cancelled', 1), ('skipped', 1), (None, 1)]
+)
+def test_the_linux_night_report_requires_each_assistant_part(tmp_path, unit, conclusion, expected):
+    root = WORKFLOWS.parents[1]
+
+    def planned(*arguments: str) -> list[str]:
+        done = subprocess.run(
+            [sys.executable, 'tools/ci/ci_shard.py', *arguments],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return json.loads(done.stdout)
+
+    parts = planned('unit-matrix', 'Linux', 'night', unit)
+    assert len(parts) == 1, 'Each group has one part'
+    others = [
+        planned('unit-matrix', 'Linux', 'night', other)
+        for other in ASSISTANT_PARTS
+        if other != unit
+    ]
+    assert parts not in others, 'and shares it with no other group'
+    name = ASSISTANT_PARTS[unit]
+    steps = [] if conclusion is None else [{'name': name, 'conclusion': conclusion}]
+    result = 'success' if conclusion == 'success' else 'cancelled'
+    jobs = [{'name': f'test · Linux · {parts[0]}', 'conclusion': result, 'steps': steps}]
+    script = tmp_path / 'report.py'
+    script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
+    shim = tmp_path / 'python3'
+    shim.write_text(
+        '#!/bin/sh\n'
+        f'case "$1" in *run_report.py) exec "{sys.executable}" "{script}" "$@" ;; esac\n'
+        f'exec "{sys.executable}" "$@"\n',
+        encoding='utf-8',
+    )
+    shim.chmod(0o755)
+    step = next(s for s in CI['report-linux']['steps'] if s.get('name') == name)
+    env = os.environ | {
+        'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        'FOUND_JOBS': json.dumps(jobs),
+        'APP_PLATFORM': 'Linux',
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_RUN_ID': '1',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md'),
+    }
+    done = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, done.stderr)
+    assert done.returncode == expected, 'A group that was cut or did not run is red'
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
+def test_the_assistant_groups_run_every_function_once(tmp_path):
+    root = WORKFLOWS.parents[1]
+    declared = re.findall(
+        r'^    void (\w+)\(\) \{',
+        (root / 'app/tests/assistant_ui_tests.cpp').read_text(encoding='utf-8'),
+        re.MULTILINE,
+    )
+    names = [name for name in dict.fromkeys(declared) if not name.endswith('_data')]
+    listing = tmp_path / 'functions'
+    listing.write_text(''.join(f'{name}()\n' for name in names), encoding='utf-8')
+    runner = tmp_path / 'runner'
+    runner.write_text(
+        f'#!/bin/sh\n[ "$1" = -functions ] && exec cat "{listing}"\nprintf "%s\\n" "$@"\n',
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+
+    def ran(mode: str) -> list[str]:
+        done = subprocess.run(
+            ['bash', 'tools/ci/app-test-assistant-ui.sh', str(runner)],
+            cwd=root,
+            env=os.environ | {'EDI_ASSISTANT_UI_CASES': mode},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return done.stdout.splitlines()
+
+    groups = [ran(mode) for mode in ('ordinary', 'shown', 'sequence')]
+    assert all(groups)
+    together = [line for group in groups for line in group]
+    assert sorted(together) == sorted(ran('all'))
+    assert len(together) == len(set(together))
+    assert {line.split(':')[0] for line in together} - {'--companion-suites'} == set(names)
+
+
+@pytest.mark.parametrize(
+    ('cadence', 'fault', 'expected'),
+    [
+        ('push', '', 0),
+        ('push', 'part missing', 1),
+        ('push', 'part failed', 1),
+        ('push', 'step skipped', 1),
+        ('push', 'step absent', 1),
+        ('push', 'step on another part', 1),
+        ('platform', '', 0),
+        ('platform', 'part missing', 1),
+        ('platform', 'part failed', 1),
+    ],
+)
+def test_the_macos_report_requires_every_planned_part(tmp_path, cadence, fault, expected):
+    root = WORKFLOWS.parents[1]
+    planned = subprocess.run(
+        [sys.executable, 'tools/ci/ci_shard.py', 'matrix', 'macOS', cadence],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    parts = json.loads(planned)
+    interface = "Check the assistant's interface"
+    ran_on = parts[0] if fault == 'step on another part' else parts[-1]
+    jobs = [{'name': f'{stage} · macOS', 'conclusion': 'success'} for stage in ('native', 'build')]
+    for part in parts[:-1] if fault == 'part missing' else parts:
+        ran = cadence == 'push' and part == ran_on and fault != 'step skipped'
+        step = {'name': interface, 'conclusion': 'success' if ran else 'skipped'}
+        steps = [] if fault == 'step absent' else [step]
+        jobs.append({'name': f'test · macOS · {part}', 'conclusion': 'success', 'steps': steps})
+    if fault == 'part failed':
+        jobs[-2]['conclusion'] = 'failure'
+    script = tmp_path / 'report.py'
+    script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
+    shim = tmp_path / 'python3'
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', encoding='utf-8')
+    shim.chmod(0o755)
+    step = next(
+        s
+        for s in CI['report-macos']['steps']
+        if s.get('name') == "Every job's and step's result on this platform"
+    )
+    env = os.environ | {
+        'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        'FOUND_JOBS': json.dumps(jobs),
+        'APP_PLATFORM': 'macOS',
+        'MODE': 'full',
+        'CI_CADENCE': 'night',
+        'MACOS_CADENCE': cadence,
+        'MACOS_TEST_SHARDS': planned,
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_RUN_ID': '1',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md'),
+    }
+    done = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, done.stderr)
+    assert done.returncode == expected, 'The report requires the planned parts and their steps'

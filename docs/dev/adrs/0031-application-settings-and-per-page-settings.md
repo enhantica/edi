@@ -28,8 +28,9 @@ to know where Qt puts it.
 
 ## Decision
 
-1. **The split.** A project's data, Main and Extras on every page, lives in the project's `.edi` files. Everything else
-   lives in one app-settings store and never in `.edi`:
+1. **The split.** A project's data, Main and Extras on every page, lives in the project's `.edi` files. Four view
+   settings belong to the project and are in `.edi`: structure view, correlation level, chart x axis and Evolution
+   chart. Everything else lives in one app-settings store and never in `.edi`:
    - the app bar's settings (the Preferences dialog);
    - each page's Settings tab (2);
    - the window's size and position;
@@ -142,6 +143,20 @@ settings writer/readback, using actual window/Settings/Qt identities. This sourc
 not a build, runtime, platform, full migration or task-acceptance claim. The unrelated external
 ai-assistant-on-dev workstream is not copied or changed and still requires eventual reconciliation.
 
+
+### One kept size, applied before the window shows
+
+The base components also keep the window's size, the maximized one included, and showed the window with it before the
+`Window` group replaced it. On macOS the window was then maximized again while its content was laid out for the kept
+size. The `Window` group is the one that counts, since it holds the size to go back to:
+
+- The window is shown only after that size is applied. The base's group is still written, and gives the size only when the
+  `Window` group holds none.
+- `state` is kept beside the size: `windowed`, `maximized` or `fullscreen`. A closing or minimized window stores nothing.
+- The size and place are stored at every change while the window is neither maximized nor full screen. The system enlarges
+  the window before it reports that state, so a window that fills its screen's free area is stored only at closing.
+- A window larger than the screen's free area is made as large as that area.
+- If the system changes the size as the window is shown, the content is laid out for it before the first picture.
 
 ## Native preference and shared view procedures
 

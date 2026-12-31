@@ -9,6 +9,7 @@ import pytest
 
 from tests.conftest import crysta_reference_prefix
 from tests.fixtures.correlations.rename_history import literal_source
+from tests.fixtures.plain_data.host import binary as plain_data_host
 from tests.fixtures.report_units.iucr_reference import rounded_correlation
 from tests.integration.py.test_default_structure_rename import observe
 from tests.integration.py.test_parameter_correlations import correlations
@@ -35,24 +36,7 @@ def save_observations(tmp_path_factory):
         if os.environ.get('EDI_PLAIN_DATA_HOST_BUILD')
         else root / 'host'
     )
-    command = [
-        'pixi',
-        'run',
-        '-e',
-        'app',
-        'python',
-        str(ROOT / 'tests/fixtures/plain_data/build_probe.py'),
-        '--root',
-        str(ROOT),
-        '--build',
-        str(build),
-        '--sdk',
-        str(sdk),
-    ]
-    if gui := os.environ.get('EDI_SCAN_APP_GUI_SOURCE'):
-        command += ['--gui-source', gui]
-    subprocess.run(command, check=True)
-    binary = build / 'cmake/tests/fixtures/plain_data/plain_data_probe'
+    binary = plain_data_host(sdk, build)
     result = {'binary': binary, 'root': root}
     for mode, later, scenario in CASES:
         work = root / (mode + '-' + later + '-' + scenario)
@@ -103,6 +87,19 @@ def test_template_correlation_ids_survive_unchanged_app_reload_and_save(
         )
     if scenario == 'partial':
         assert record['fitted'] == 2, 'The partial scan stops before the third dataset finishes'
+    if scenario == 'reset-undo':
+        # ADR-0149 point 7: replacing a scan's results cannot be undone.
+        assert not record['resetUndoAvailable'], 'Reset fits must offer no Undo'
+        for step in ['reset', 'resetUndo', 'otherAfterSave', 'firstReopened', 'laterReopened']:
+            assert record[step]['available'] == 0 and record[step]['pairs'] == [], (
+                'Reset fits clears every matrix, and neither Undo nor a save brings one back: '
+                + step
+            )
+        for step in ['saved', 'core-copy', 'saved-again', 'saved-third']:
+            assert correlations(texts[step]) == [], (
+                'A project saved after Reset fits holds no correlation row: ' + step
+            )
+        return
     assert record['otherAfterSave']['available'] == 3, (
         'Saving the template subset keeps every selected live matrix in memory'
     )

@@ -101,9 +101,9 @@
       "page": "structure",
       "expected": "The four atom sites are in the table and the structure view shows them.",
       "title": "Atom sites",
-      "text": "Choose **La** as the element of site 1.",
+      "text": "Click the **Type** cell of site 1: the **Atom type** window opens. Type `La` in its search field and press Enter. The window closes and site 1 is **La**.",
       "target": "atomSite.typeSymbol.0",
-      "check": "pick:atomSite.typeSymbol.0=La"
+      "check": "atom-type:0=La"
     },
     {
       "page": "structure",
@@ -133,9 +133,9 @@
       "page": "structure",
       "expected": "The four atom sites are in the table and the structure view shows them.",
       "title": "Atom sites",
-      "text": "Choose **Ba** as the element of site 2.",
+      "text": "Click the **Type** cell of site 2: the **Atom type** window opens. Type `Ba` in its search field and press Enter. The window closes and site 2 is **Ba**.",
       "target": "atomSite.typeSymbol.1",
-      "check": "pick:atomSite.typeSymbol.1=Ba"
+      "check": "atom-type:1=Ba"
     },
     {
       "page": "structure",
@@ -173,9 +173,9 @@
       "page": "structure",
       "expected": "The four atom sites are in the table and the structure view shows them.",
       "title": "Atom sites",
-      "text": "Choose **Co** as the element of site 3.",
+      "text": "Click the **Type** cell of site 3: the **Atom type** window opens. Type `Co` in its search field and press Enter. The window closes and site 3 is **Co**.",
       "target": "atomSite.typeSymbol.2",
-      "check": "pick:atomSite.typeSymbol.2=Co"
+      "check": "atom-type:2=Co"
     },
     {
       "page": "structure",
@@ -205,9 +205,9 @@
       "page": "structure",
       "expected": "The four atom sites are in the table and the structure view shows them.",
       "title": "Atom sites",
-      "text": "Choose **O** as the element of site 4.",
+      "text": "Click the **Type** cell of site 4: the **Atom type** window opens. Type `O` in its search field and press Enter. The window closes and site 4 is **O**.",
       "target": "atomSite.typeSymbol.3",
-      "check": "pick:atomSite.typeSymbol.3=O"
+      "check": "atom-type:3=O"
     },
     {
       "page": "structure",

@@ -1,5 +1,6 @@
 """Weighted profile identities and the complete result-file lifecycle."""
 
+import csv
 import math
 import re
 from itertools import starmap
@@ -7,7 +8,7 @@ from itertools import starmap
 import numpy as np
 import pytest
 
-from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.project_save.reference import declared_rule, six_digits
 from tests.fixtures.saved_spelling.profile_bounds import (
     assert_factor_rounding,
     factor_errors,
@@ -112,10 +113,48 @@ def assert_metrics(row, prefix, expected):
             + prefix
             + field
         )
-        assert float(row[prefix + field]) == pytest.approx(value, rel=1e-12, abs=1e-14), (
+        assert float(row[prefix + field]) == six_digits(value), (
             'Profile metrics including prof_cr_factor and prof_cwr_factor '
-            'must use the independent inclusion mask and weighted sums: ' + prefix + field
+            'must use the independent inclusion mask and weighted sums at six saved digits: '
+            + prefix
+            + field
         )
+
+
+def scan_dataset_row(saved, file='1.dat'):
+    """The results row of one dataset, after checking that the project's record holds no numbers.
+
+    ADR-0154: a scan's saved result gives how it ended and a dataset's name, "without numbers: it
+    lies beside the start values, which no scan fits". A dataset's factors are in its own row.
+    """
+    text = (saved / 'analysis/analysis.edi').read_text()
+    result = scalars(text, '_fit_result.')
+    assert result['_fit_result.scope'] == 'scan', 'The saved result says that a scan was fitted'
+    numbers = {'reduced_chi_square', 'objective_value', 'n_data_points', *PROFILE_FIELDS}
+    assert not numbers & {name.removeprefix('_fit_result.') for name in result}, (
+        "A scan's saved result gives no dataset's numbers as the project's own"
+    )
+    assert '_fit_result_bank.' not in text and '_fit_result_phase.' not in text, (
+        "A scan's saved result has no experiment or phase rows beside the start values"
+    )
+    with (saved / 'analysis/results.csv').open(newline='') as stream:
+        rows = {row['file_path'].rsplit('/', 1)[-1]: row for row in csv.DictReader(stream)}
+    assert set(rows) == {'0.dat', '1.dat', '2.dat'}, 'Every dataset of the scan has its own row'
+    return rows[file]
+
+
+def scan_profile_checks(row, expected, degrees):
+    for column, field in (
+        ('r_p', 'prof_r_factor'),
+        ('r_wp', 'prof_wr_factor'),
+        ('r_exp', 'prof_wr_expected'),
+    ):
+        assert float(row['fit_result.' + column]) == pytest.approx(
+            six_digits(expected[field]), rel=1e-12
+        ), 'A dataset row holds its independent profile factors to six digits: ' + column
+    assert float(row['fit_result.reduced_chi_square']) == float(
+        f'{expected["chi_square"] / degrees:.2g}'
+    ), 'A dataset row holds its independent reduced chi-square to two digits'
 
 
 def scan_template_background(project, inputs, *, constrained=True, net_pattern=0):
@@ -157,6 +196,7 @@ def saved_profile(saved, name):
 def assert_profile_rounding(project, saved, declared, *, constrained, used_by_bank=None):  # noqa: PLR0914
     loaded = ENGINE.Project.load(saved)
     loaded.analysis.calculate()
+    rule = declared_rule(saved)
     for experiment in loaded.experiments:
         bank_constraint = constrained and experiment.name == 'bank'
         inputs = declared[experiment.name]
@@ -166,7 +206,9 @@ def assert_profile_rounding(project, saved, declared, *, constrained, used_by_ba
         ]
         source = (saved / f'experiments/{experiment.name}.edi').read_text()
         coefficients = [row['_background.coef'] for row in loop_rows(source, '_background')]
-        radius = polynomial_error(coefficients, inputs[:, 0], constrained=bank_constraint)[used]
+        radius = polynomial_error(
+            coefficients, inputs[:, 0], constrained=bank_constraint, rule=rule
+        )[used]
         actual_yc = np.asarray(experiment.data.intensity_calc)[used]
         actual_bg = np.asarray(experiment.data.intensity_bkg)[used]
         np.testing.assert_allclose(
@@ -196,10 +238,23 @@ def assert_profile_rounding(project, saved, declared, *, constrained, used_by_ba
         assert_factor_rounding(actual, expected, errors)
 
 
-def profile_checks(  # noqa: PLR0914
-    project, text, declared, free_by_bank, backgrounds=None, net_pattern=None, *, saved=None
+def profile_checks(  # noqa: PLR0913, PLR0914
+    project,
+    text,
+    declared,
+    free_by_bank,
+    backgrounds=None,
+    net_pattern=None,
+    *,
+    saved=None,
+    scan=False,
 ):
-    rows = loop_rows(text, '_fit_result_bank')
+    if scan:
+        dataset = scan_dataset_row(saved)
+        assert len(declared) == 1, 'The scan witness has one experiment'
+        rows = [{'_fit_result_bank.experiment_id': name} for name in declared]
+    else:
+        rows = loop_rows(text, '_fit_result_bank')
     identities = [row['_fit_result_bank.experiment_id'] for row in rows]
     assert len(identities) == len(declared), (
         '_fit_result_bank must have exactly one row per _fit_result_bank.experiment_id'
@@ -258,27 +313,21 @@ def profile_checks(  # noqa: PLR0914
             assert not math.isclose(
                 expected['prof_cwr_factor'], unweighted['prof_cwr_factor'], rel_tol=1e-5
             ), 'Nonzero phase intensity and unequal sigma must distinguish weighted corrected Rwp'
+        if scan:
+            nfree = sum(free_by_bank.values())
+            scan_profile_checks(dataset, expected, int(used.sum()) - nfree)
+            return [expected], expected
         row = next(row for row in rows if row['_fit_result_bank.experiment_id'] == experiment.name)
         assert int(row['_fit_result_bank.n_data_points']) == int(used.sum()), (
             'Only independently included observations contribute degrees of freedom'
         )
-        written = (
-            expected
-            if backgrounds is None
-            else {field: six_digits(value) for field, value in expected.items()}
-        )
-        assert_metrics(row, '_fit_result_bank.', written)
+        assert_metrics(row, '_fit_result_bank.', expected)
         pooled.append(arrays)
         bank_factors.append(expected)
     arrays = [np.concatenate([bank[index] for bank in pooled]) for index in range(4)]
     expected = factors(*arrays, sum(free_by_bank.values()))
-    written = (
-        expected
-        if backgrounds is None
-        else {field: six_digits(value) for field, value in expected.items()}
-    )
     assert_metrics(
-        scalars(text), '_fit_result.', {field: written[field] for field in PROFILE_FIELDS}
+        scalars(text), '_fit_result.', {field: expected[field] for field in PROFILE_FIELDS}
     )
     return bank_factors, expected
 
@@ -292,7 +341,13 @@ def test_every_fit_records_per_experiment_profile_factors_from_used_points(tmp_p
     if mode in {'sequential', 'independent'}:
         backgrounds = {'bank': scan_template_background(project, declared['bank'])}
     banks, pooled = profile_checks(
-        project, text, declared, dict.fromkeys(declared, 2), backgrounds, saved=tmp_path / 'saved'
+        project,
+        text,
+        declared,
+        dict.fromkeys(declared, 2),
+        backgrounds,
+        saved=tmp_path / 'saved',
+        scan=backgrounds is not None,
     )
     if mode not in {'sequential', 'independent'}:
         assert_profile_rounding(project, tmp_path / 'saved', declared, constrained=True)
@@ -460,9 +515,11 @@ def test_powder_metrics_survive_two_saves_and_actual_legacy_files_load(tmp_path,
                     assert actual[field] == value, (
                         'A bank result must retain its owning experiment key'
                     )
+                elif field.endswith('n_data_points'):
+                    assert int(actual[field]) == int(value), 'The exact bank point count survives'
                 else:
-                    assert float(actual[field]) == pytest.approx(float(value), rel=1e-12), (
-                        'Every old and new bank value must survive two read/write boundaries'
+                    assert float(actual[field]) == six_digits(float(value)), (
+                        'Every saved bank metric must retain its six-digit value across both saves'
                     )
         if extended:
             actual = scalars(output)
@@ -470,8 +527,8 @@ def test_powder_metrics_survive_two_saves_and_actual_legacy_files_load(tmp_path,
                 'Every pooled extension field must survive loading'
             )
             for field, value in values.items():
-                assert float(actual['_fit_result.' + field]) == pytest.approx(value, rel=1e-12), (
-                    'Every extended scalar must survive repeated read/write boundaries'
+                assert float(actual['_fit_result.' + field]) == six_digits(value), (
+                    'Every extended scalar must retain its six-digit value across both saves'
                 )
             actual_phases = loop_rows(output, '_fit_result_phase')
             keys = [
@@ -493,9 +550,8 @@ def test_powder_metrics_survive_two_saves_and_actual_legacy_files_load(tmp_path,
                 )
                 for field in ('bragg_r_factor', 'f_r_factor'):
                     key = '_fit_result_phase.' + field
-                    assert float(row[key]) == pytest.approx(float(expected[key]), rel=1e-12), (
-                        'Each bank-specific phase value must survive repeated read/write '
-                        'boundaries'
+                    assert float(row[key]) == six_digits(float(expected[key])), (
+                        'Each bank-specific phase metric must retain its six-digit saved value'
                     )
         assert len(loaded.free_parameters) == 4, (
             'Legacy and extended records must preserve the joint model free set'

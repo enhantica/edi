@@ -56,6 +56,24 @@
     "tour-sidebar": "Sidebar in depth",
     "tour-preferences": "Preferences and the assistant"
   },
+  "fittedDatasets": {
+    "lesson-6.5": "experiments/bm01_scan/latp_312.dat",
+    "lesson-6.6": "45350",
+    "lesson-6.7": "experiments/d20_scan/01_001_497p3790.dat"
+  },
+  "fittedScanInputs": {
+    "lesson-6.5": {
+      "document": "experiments/bm01.edi",
+      "directory": "experiments/bm01_scan",
+      "members": ["latp_312.dat"]
+    },
+    "lesson-6.6": {
+      "document": "experiments/wish.edi",
+      "directory": "data",
+      "members": ["45350-2_9raw.xye", "45350-3_8raw.xye", "45350-4_7raw.xye", "45350-5_6raw.xye"],
+      "banks": ["wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"]
+    }
+  },
   "placementCases": {
     "lesson-1.1": "pd-neut-cwl_lbco-hrpt",
     "lesson-1.2": "pd-neut-cwl_lbco_simulation",
@@ -71,7 +89,7 @@
     "lesson-3.7": "pd-neut-cwl_hs-hrpt",
     "lesson-3.8": "pd-neut-tof_si-sepd",
     "lesson-3.9": "pd-neut-tof_ceo2-pearl",
-    "lesson-3.10": "pd-xray-cwl_pbso4-lab",
+    "lesson-3.10": "pd-neut-xray-cwl_pbso4-d1a-lab",
     "lesson-3.11": "pd-neut-cwl_lbco-hrpt",
     "lesson-3.12": "pd-neut-cwl_lbco-hrpt",
     "lesson-3.13": "pd-neut-cwl_lbco-hrpt",

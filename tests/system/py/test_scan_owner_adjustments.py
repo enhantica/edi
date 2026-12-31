@@ -8,6 +8,7 @@ from tests.integration.py.test_scan_app_contract import (
     block,
     evaluate,
     item,
+    lexical_mask,
     property_value,
     source,
     spans,
@@ -16,26 +17,37 @@ from tests.integration.py.test_scan_extended_contract import assert_evolution_ax
 
 
 def fit_button_states(text):
+    properties = set(
+        re.findall(r'\bfit\.([A-Za-z_]\w*)\b(?!\s*\()', lexical_mask(text, strings=True))
+    )
     result = evaluate(
-        '[null,{running:false,available:true,continuable:false},'
-        '{running:false,available:true,continuable:true},'
-        '{running:false,available:false,continuable:false},'
-        '{running:true,available:false,continuable:true,outOfDate:true},'
-        '{running:false,available:true,continuable:false,outOfDate:true},'
-        '{running:false,available:true,continuable:true,outOfDate:true},'
-        '{running:false,waitingForData:true},{running:true},{running:false,waitingForData:true}]'
-        '.map((fit,index)=>{const loading=index>=8;const running=('
+        '[null,{available:true},{available:true,continuable:true},{},'
+        '{running:true,continuable:true,outOfDate:true},{available:true,outOfDate:true},'
+        '{available:true,continuable:true,outOfDate:true},'
+        '{waitingForData:true},{running:true},{waitingForData:true}]'
+        '.map((state,index)=>{const fit=state===null?null:{...idleFit,...state};'
+        'const loading=index>=8;const running=('
         + property_value(text, 'running')
-        + ');return ['
+        + ');return [fit===null?null:Object.keys(fit),'
         + property_value(text, 'valueText')
         + ','
         + property_value(text, 'clickable')
         + ','
         + property_value(text, 'operation')
         + '];})',
-        'const qsTr=s=>s;',
+        'const qsTr=s=>s;'
+        'const idleFit={running:false,waitingForData:false,available:false,continuable:false,'
+        'outOfDate:false,nothingSelected:false,userFitLocked:false,autoFitOffered:false,'
+        'unavailableReason:""};',
     )
-    assert result == [
+    for keys, *_ in result:
+        if keys is not None:
+            supplied = set(keys)
+            assert supplied == properties, (
+                'The Fit stand-in must supply exactly the properties the button reads. '
+                f'Missing {sorted(properties - supplied)}, extra {sorted(supplied - properties)}'
+            )
+    assert [row[1:] for row in result] == [
         ['Fit', False, 'fit'],
         ['Fit', True, 'fit'],
         ['Continue', True, 'fit'],
@@ -100,13 +112,23 @@ def test_fit_and_reset_buttons_follow_effective_fit_state():
 def progress_edge(text):
     area = item(text, 'statusBar.fit')
     right = property_value(area, 'anchors.right')
-    observed = evaluate(
-        '[[false,false],[true,false],[false,true],[true,true]].map(([visible,assistant]) => { '
-        'const tutorialStrip = {visible, left: 70}; assistantGroup.visible=assistant; '
-        'return (' + right + '); })',
-        'const parent = {left: 0, right: 100};const assistantGroup={visible:false,left:40};',
+    neighbours = ''.join(
+        f'const {name}=({property_value(area, name)});'
+        for name in ('besideAssistant', 'besideTutorial')
     )
-    assert observed == [100, 70, 40, 40], (
+    observed = evaluate(
+        '[[false,false],[true,false],[false,true],[true,true],[true,true,false],'
+        '[true,false,true,false]].map(('
+        '[visible,assistant,assistantBeside=true,tutorialBeside=true]) => {'
+        'const tutorialStrip={visible,left:70,parent:tutorialBeside?parent:null};'
+        'const assistantGroup={visible:assistant,left:40,parent:assistantBeside?parent:null};'
+        + neighbours
+        + 'return ('
+        + right
+        + '); })',
+        'const parent={left:0,right:100};',
+    )
+    assert observed == [100, 70, 40, 40, 70, 100], (
         'Fit uses the bar right edge normally and sits just left of the active tutorial strip'
     )
     strip = item(text, 'statusBar.tutorial')

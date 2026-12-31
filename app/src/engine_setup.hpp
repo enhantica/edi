@@ -7,6 +7,7 @@
 #include <memory>
 #include "assistant_work_report.hpp"
 
+class QJSEngine;
 class QQmlEngine;
 
 namespace edi_app {
@@ -58,11 +59,22 @@ QString app_local_data_location();
 // only public settings; the UI test's glyph comparison is the proof that FreeType renders.
 void select_freetype_engine(int argc, char** argv);
 void require_freetype_engine();
-// For the test programs, which destroy and rebuild the app's window in one engine. Qt 6.11.2 collects QML garbage in
-// steps. If the window goes between two steps, the class of an ObjectModel (the contentModel of a TabBar or SwipeView)
-// can be freed while it is still referenced, and a later collection crashes. Here each collection runs to its end,
-// unless QV4_GC_TIMELIMIT is set. Call it before the first QML engine, which reads it. Fixed in Qt after 6.12.0.
+// Qt 6.11.2 collects QML garbage in steps, with other work in between. A program that calls this before its first QML
+// engine runs each collection to its end instead, unless QV4_GC_TIMELIMIT is set. For the test programs, which destroy
+// and rebuild the window in one engine: if the window goes between two steps, the class of an ObjectModel (the
+// contentModel of a TabBar or SwipeView) can be freed while it is still referenced, and a later collection crashes.
+// Fixed in Qt after 6.12.0. The app keeps the steps, since a whole collection stops the window for up to 0.3 s; while
+// a workflow page loads, configure_engine holds collections back.
 void finish_each_garbage_collection();
+// Tells the engine's controller of a workflow page's Loader: garbage collections are held back while it loads.
+void add_workflow_page(QObject* loader);
+
+// How many slices the pages were built in so far.
+int page_slices(const QQmlEngine* engine);
+// The pages have let go of the open project, and the next one is not announced yet: pages and tabs left unfinished are
+// deleted, and what is held back for them ends, unless a page that stays is still loading. Not for a handler of a
+// signal that a page listens to: Qt ends the program when an object is deleted while a handler of its own runs.
+void leave_unfinished_pages(QObject* engine);
 
 }  // namespace edi_app
 

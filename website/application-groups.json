@@ -31,6 +31,8 @@
       "experiment_set_member",
       "extracted_intensity",
       "fit_parameter_correlation",
+      "fit_result_parameter",
+      "fit_start_state",
       "geom_bond",
       "geom_bond_rule",
       "crystal_identity",
@@ -108,6 +110,14 @@
         "components": [
           "StandardUncertaintiesGroup"
         ]
+      },
+      {
+        "page": "application/project/project-experiments.md",
+        "title": "Project experiments",
+        "tab": "Extra",
+        "icon": "ed:experiment",
+        "category": "project_experiment",
+        "when": "Experiments in another order than their file names"
       }
     ],
     "structure": [
@@ -213,7 +223,7 @@
         "page": "application/structure/symmetry-modes.md",
         "title": "Symmetry modes",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:magnetic-modes",
         "category": "iso_magneticmode",
         "components": [
           "SymmetryModesGroup"
@@ -232,7 +242,7 @@
         "page": "application/structure/mode-types.md",
         "title": "Mode types",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:displacive-modes",
         "components": [
           "ModeTypesGroup",
           "DistortionModesGroup",
@@ -296,21 +306,21 @@
       {
         "page": "application/structure/symmetry-operators.md",
         "title": "Symmetry operators",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "ed:horizontal-resize",
         "category": "space_group_symop"
       },
       {
         "page": "application/structure/atoms-in-the-cell.md",
         "title": "Atoms in the cell",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "ed:atoms-in-the-cell",
         "category": "expanded_atom_site"
       },
       {
         "page": "application/structure/bonds.md",
         "title": "Bonds",
-        "tab": "Extra",
+        "tab": "Extra and Info",
         "icon": "ed:bonds",
         "category": "geom",
         "app_group": "geom_bond",
@@ -360,7 +370,7 @@
       {
         "page": "application/structure/magnetic-operators.md",
         "title": "Magnetic operators",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "ed:horizontal-resize",
         "category": "space_group_symop_magn_operation",
         "when": "Magnetic structure",
@@ -376,7 +386,7 @@
       {
         "page": "application/structure/moments-in-the-cell.md",
         "title": "Moments in the cell",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "ed:moments-in-the-cell",
         "category": "expanded_atom_site_moment",
         "when": "Magnetic structure",
@@ -470,8 +480,8 @@
       },
       {
         "page": "application/experiment/peak-profile.md",
-        "title": "Peak profile · Instrument",
-        "tab": "Main and Extra",
+        "title": "Peak profile",
+        "tab": "Main",
         "icon": "ed:peak-profile",
         "category": "peak_profile",
         "components": [
@@ -482,7 +492,14 @@
           "sampleForm": [
             "powder"
           ]
-        }
+        },
+        "parts": [
+          {
+            "title": "Peak cutoff",
+            "tab": "Extra",
+            "section": "peak-cutoff"
+          }
+        ]
       },
       {
         "page": "application/experiment/excluded-regions.md",
@@ -565,6 +582,27 @@
         }
       },
       {
+        "page": "application/experiment/surface-roughness.md",
+        "title": "Surface roughness",
+        "tab": "Extra",
+        "icon": "ed:surface-roughness",
+        "category": "surface_roughness",
+        "components": [
+          "SurfaceRoughnessGroup"
+        ],
+        "tags": {
+          "sampleForm": [
+            "powder"
+          ],
+          "beamMode": [
+            "constant wavelength"
+          ],
+          "probe": [
+            "xray"
+          ]
+        }
+      },
+      {
         "page": "application/experiment/preferred-orientations.md",
         "title": "Preferred orientations",
         "tab": "Extra",
@@ -640,7 +678,7 @@
       {
         "page": "application/experiment/data-source.md",
         "title": "Data source",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "ed:data-source",
         "category": "data_source",
         "when": "With measured data",
@@ -678,7 +716,7 @@
         "page": "application/experiment/magnetic-reflections.md",
         "title": "Magnetic reflections",
         "tab": "Extra",
-        "icon": "ed:parameters-in-this-fit",
+        "icon": "ed:magnetic",
         "category": "magnetic_reflections",
         "components": [
           "MagneticReflectionsGroup"
@@ -764,26 +802,6 @@
         }
       },
       {
-        "page": "application/analysis/aliases.md",
-        "title": "Aliases",
-        "tab": "Extra",
-        "icon": "ed:aliases",
-        "category": "alias",
-        "components": [
-          "AliasesGroup"
-        ]
-      },
-      {
-        "page": "application/analysis/constraints.md",
-        "title": "Constraints",
-        "tab": "Extra",
-        "icon": "ed:constraints",
-        "category": "constraint",
-        "components": [
-          "ConstraintsGroup"
-        ]
-      },
-      {
         "page": "application/analysis/joint-fit-weights.md",
         "title": "Joint-fit weights",
         "tab": "Extra",
@@ -841,6 +859,26 @@
             "independent"
           ]
         }
+      },
+      {
+        "page": "application/analysis/aliases.md",
+        "title": "Aliases",
+        "tab": "Extra",
+        "icon": "ed:aliases",
+        "category": "alias",
+        "components": [
+          "AliasesGroup"
+        ]
+      },
+      {
+        "page": "application/analysis/constraints.md",
+        "title": "Constraints",
+        "tab": "Extra",
+        "icon": "ed:constraints",
+        "category": "constraint",
+        "components": [
+          "ConstraintsGroup"
+        ]
       },
       {
         "page": "application/analysis/fit-start-values.md",
@@ -915,7 +953,7 @@
       },
       {
         "page": "application/analysis/pattern-updates.md",
-        "title": "Pattern updates",
+        "title": "Pattern updates during a scan",
         "tab": "Settings",
         "icon": "ed:pattern",
         "components": [
@@ -958,7 +996,7 @@
       {
         "page": "application/report/export.md",
         "title": "Export",
-        "tab": "Tools",
+        "tab": "Main",
         "icon": "ed:download",
         "components": [
           "ExportGroup"

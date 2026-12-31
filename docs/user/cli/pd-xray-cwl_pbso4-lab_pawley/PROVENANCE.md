@@ -53,6 +53,11 @@ V -0.02842(94), W 0.01607(27), mixing 0.7494(55), Asy1 0.1460(24), Asy2 0.03137(
 constant background term is 147 there against 113 here: with free intensities, part of the background goes into the
 peaks.
 
+Since 26 December 2026 an intensity whose peak lies beyond the measured range is held at the mean of the measured
+ones, no longer at its own last value, which had let it fall with every fit. The first fit of this project then ends
+at R<sub>wp</sub> 6.97 % instead of 7.05 %, with the cell 8.480720, 5.398951, 6.960501 Å: 0.6, 1.3 and 3.2 of
+FullProf's Rietveld s.u. from the reference. No reference value and no bound changed.
+
 The iterations and reduced χ² are not pinned yet: the first CI run of edi's fit gives them.
 
 ## Files (sha256)

@@ -141,6 +141,11 @@ void conform_peak_slots(PeakBase& peak, const std::string& token);
 // AbsorptionBase.type setter's vocabulary and messages (a TOF "cylinder-hewat" is its "cylinder"),
 // then apply the family contract (apply_absorption_family).
 void select_absorption(ExperimentBase& experiment, const std::string& token);
+// Refuses a cylinder's absorption beside a surface roughness, which is a flat specimen's.
+void require_absorption_choice(const ExperimentBase& experiment, const std::string& token);
+// Choose the surface roughness model: `none`, `suortti` or `pitschke`. Refused, with nothing changed, for another word
+// and where surface_roughness_refusal gives a reason. A model starts at 0, 0, which is no correction.
+void select_surface_roughness(ExperimentBase& experiment, const std::string& token);
 // A single crystal's extinction types and their labels: None and Isotropic Becker-Coppens type I, type II
 // and mixed (edi ADR-0049), and the mosaic distributions' (Gaussian, Lorentzian).
 std::vector<std::string> extinction_type_labels();

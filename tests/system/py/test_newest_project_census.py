@@ -1,12 +1,17 @@
 """Audit committed project headers without tokenizing observation arrays."""
 
 import re
-import shlex
 import shutil
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+HEADER_TOKEN = re.compile(
+    r'(?P<field>^;[^\n]*\n.*?^;(?=\s|$))|(?P<comment>\#[^\n]*)'
+    r"|(?P<quoted>\"\"\".*?\"\"\"|'''.*?'''|\"[^\"\n]*\"(?=\s|$)|'[^'\n]*'(?=\s|$))"
+    r'|(?P<word>\S+)',
+    re.MULTILINE | re.DOTALL,
+)
 
 
 def _header_tokens(text):
@@ -22,7 +27,17 @@ def _header_tokens(text):
                 data = False
         if not data:
             kept.append(line)
-    return shlex.split('\n'.join(kept), comments=True)
+    tokens = []
+    for match in HEADER_TOKEN.finditer('\n'.join(kept)):
+        if match.lastgroup == 'field':
+            tokens.append(match.group()[1:-1].strip())
+        elif match.lastgroup == 'quoted':
+            raw = match.group()
+            width = 3 if raw[:3] in {"'''", '"""'} else 1
+            tokens.append(raw[width:-width])
+        elif match.lastgroup == 'word':
+            tokens.append(match.group())
+    return tokens
 
 
 def _committed_edi_files():

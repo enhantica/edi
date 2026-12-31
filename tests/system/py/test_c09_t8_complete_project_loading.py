@@ -118,7 +118,7 @@ def test_c09_t8_joint_one_call_fit_reuses_the_full_value_set(
     from conftest import corpus_case_dir
     from tests.fixtures.engine_fit_records.records import record
 
-    golden = record('joint-tail-default')
+    golden = record('joint-fast-default')
     reference = reference_paths(corpus_case_dir('ncaf-wish-3bank-s5') / 'project')
     expected = {}
     for key, value in golden.items():
@@ -354,10 +354,10 @@ def test_c09_t8_existing_constructors_and_model_only_fit_signatures_remain_avail
     assert isinstance(result.values, Mapping), 'the model-only fit must retain mapped results'
     from tests.fixtures.engine_fit_records.records import record
 
-    expected = record('cosio-ladder')
+    expected = record('cosio-default')
     assert result.converged is (expected['converged'] == 'true'), (
-        'The model-only fit retains the pinned engine resume termination'
+        'The model-only fit ends as the engine program does'
     )
     assert result.iterations == int(expected['iterations']), (
-        'The model-only fit retains the original Co2SiO4 iteration count'
+        'The model-only fit takes as many iterations as the engine program'
     )

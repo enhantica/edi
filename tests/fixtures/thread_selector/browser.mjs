@@ -17,8 +17,9 @@ const server=createServer(async(req,res)=>{
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const browser=await chromium.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const results={};
+let machine=0;
 try {
- for(const count of (escape?[3]:[0,1,3,9,'restore'])) {
+ for(const count of (escape?['4']:['0','1','4','all','restore'])) {
   const context=await browser.newContext({viewport:{width:1280,height:768}}),page=await context.newPage();
   const origin=`http://127.0.0.1:${server.address().port}/edi_app.html`;
   const invoke=async(choice)=>{
@@ -28,7 +29,8 @@ try {
    return await page.evaluate(()=>window.__threadSelectorObservation);
   };
   results[count]={selected:await invoke(String(count)),reopened:await invoke('read')};
+  machine=await page.evaluate(()=>navigator.hardwareConcurrency);
   await context.close();
  }
- await writeFile(out,JSON.stringify({backend:'browser',isolated:true,preallocated:8,results},null,2));
+ await writeFile(out,JSON.stringify({backend:'browser',isolated:true,processors:machine,cores:machine,preallocated:8,results},null,2));
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

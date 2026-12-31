@@ -126,7 +126,7 @@ lbco {FULLPROF_SCALE}
 project = Project()
 project.structure = structure
 project.experiment = experiment
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 
 # %% [markdown]
 # ## Calculate the pattern
@@ -144,12 +144,13 @@ calc_ed_crysta = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_ed_crysta,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA,
+    candidate_label='EasyDiffraction',
 )
 
 # %%

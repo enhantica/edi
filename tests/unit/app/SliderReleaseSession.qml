@@ -97,8 +97,12 @@ ExperimentWorkflowSession {
             }
         } finally { mouseRelease(slider, slider.leftPadding + slider.availableWidth*0.65, slider.height/2); }
         verify(!project.adjusting, "Releasing the actual slider closes the shared adjustment boundary");
-        verify(parameter.value !== before, "The pointer drag changes the actual selected parameter");
+        const finalValue = parameter.value;
+        verify(finalValue !== before, "The pointer drag changes the actual selected parameter");
         project.undo();
         compare(parameter.value, before, "One actual pointer drag is exactly one undoable change");
+        verify(project.canRedo, "One pointer release leaves one redoable step");
+        project.redo();
+        compare(parameter.value, finalValue, "Redo restores the value at release, not an intermediate value");
     }
 }

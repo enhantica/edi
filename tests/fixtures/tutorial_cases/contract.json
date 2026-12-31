@@ -16,7 +16,6 @@
     "pd-neut-tof_lbco-si-mcstas",
     "pd-neut-tof_ncaf-wish",
     "pd-neut-tof_ferrite-austenite-beer",
-    "pd-xray-cwl_pbso4-lab",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
@@ -32,6 +31,7 @@
   ],
   "facets": [
     "structure",
+    "calculation",
     "sampleForm",
     "probe",
     "beamMode",

@@ -90,23 +90,23 @@ def assistant_pages(assistant_version_sites):  # noqa: F811 - shared public buil
     built_site = assistant_version_sites['preview']
     pages = {}
     for interface in ['application', 'python', 'cli']:
-        choices = []
-        for path in (built_site / interface).rglob('*.html'):
-            soup = BeautifulSoup(path.read_text(), 'html.parser')
-            title = soup.select_one('main h1')
-            main = soup.select_one('main')
-            if (
-                title
-                and main
-                and 'assistant' in title.get_text().casefold()
-                and (
-                    re.search(r'LBCO|lbco', main.get_text())
-                    or main.select_one('a[href*="pd-neut-cwl_lbco-hrpt"]')
-                )
-            ):
-                choices.append(path)
-        tutorial_pages = [path for path in choices if '/tutorials/' in path.as_posix()]
-        pages[interface] = tutorial_pages or choices
+        path = built_site / interface / 'tutorials/assistant/index.html'
+        pages[interface] = []
+        if not path.is_file():
+            continue
+        soup = BeautifulSoup(path.read_text(), 'html.parser')
+        title = soup.select_one('main h1')
+        main = soup.select_one('main')
+        if (
+            title
+            and main
+            and 'assistant' in title.get_text().casefold()
+            and (
+                re.search(r'LBCO|lbco', main.get_text())
+                or main.select_one('a[href*="pd-neut-cwl_lbco-hrpt"]')
+            )
+        ):
+            pages[interface].append(path)
     return built_site, pages
 
 

@@ -154,6 +154,7 @@ Column {
     }
     EaElements.Label {
         objectName: "background_estimate.note"
+        color: EaStyle.Colors.themeForegroundMinor
         width: EaStyle.Sizes.sideBarContentWidth
         wrapMode: Text.Wrap
         visible: text !== ""

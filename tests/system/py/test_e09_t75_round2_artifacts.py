@@ -6,12 +6,12 @@ can preserve every byte while removing its executable permissions.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
 
 import pytest
 
@@ -35,20 +35,13 @@ def run_sdk(env, repo, sdk, route):
     return result
 
 
-def repack_download(bad_home, repo, sdk):
-    state_path = bad_home / 'download.json'
-    state = json.loads(state_path.read_text())
-    asset = bad_home / 'published-sdk.tar.gz'
-    with tarfile.open(asset, 'w:gz') as archive:
+def repack_download(env, sdk):
+    assets = list(Path(env['CRYSTA_SDK_ARCHIVES']).glob('*.tar.gz'))
+    assert len(assets) == 1, 'The fixture must address exactly one producer archive'
+    with tarfile.open(assets[0], 'w:gz') as archive:
         for file in sorted(sdk.rglob('*')):
             if file.is_file():
                 archive.add(file, arcname=str(file.relative_to(sdk)))
-    old = state['metadata']['assets'][0]['digest'].removeprefix('sha256:')
-    digest = hashlib.sha256(asset.read_bytes()).hexdigest()
-    state['metadata']['assets'][0]['digest'] = 'sha256:' + digest
-    state_path.write_text(json.dumps(state))
-    pin = repo / 'pixi.toml'
-    pin.write_text(pin.read_text().replace(old, digest))
 
 
 @pytest.mark.parametrize('route', ['check', 'fetch', 'install-check', 'install-fetch'])
@@ -78,7 +71,7 @@ def test_required_sdk_bytes_and_recorded_digests_cannot_qualify_by_joint_absence
         digests[member] = None if record == 'null' else 'not-a-sha256'
     manifest_path.write_text(json.dumps(manifest))
     if download:
-        repack_download(bad_home, repo, sdk)
+        repack_download(env, sdk)
     bad = run_sdk(env, repo, sdk, route)
     assert bad.returncode != 0, (
         f' I23/I26 {route} must refuse missing tested {member} with {record} digest'

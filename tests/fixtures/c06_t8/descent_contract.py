@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 
 RETIRED = ('fast_descent_linear_snap', 'fast_descent_guarded_linear_snap')
-VALID = {'auto', 'ladder', 'fast_descent', 'fast_descent_and_ladder'}
+VALID = {'fast_descent', 'ladder', 'combined'}
+# An older project may name these: they are read as ``combined`` and never listed.
+FORMER = ('auto', 'fast_descent_and_ladder', 'multistart_prune')
 SNAP = re.compile(
     r'fast[_\s-]+descent(?:[_\s-]+with)?[_\s-]+(?:guarded[_\s-]+)?linear[_\s-]+snap', re.IGNORECASE
 )

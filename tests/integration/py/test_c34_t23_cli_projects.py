@@ -35,7 +35,11 @@ from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_jobs, ci_route, expression_value
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
-from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    example_constraints,
+    retired_source_fields,
+    schema_six_inputs,
+)
 from tests.fixtures.online_links.hdf5 import committed_project_source
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes, restore
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -285,7 +289,7 @@ def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, t
                     '_minimizer.type crysta' if line.startswith('_minimizer.type ') else line
                     for line in expected_lines
                 ]
-            contents = path.read_bytes()
+            contents = example_constraints.previous_content(path.read_bytes())
             _assert_historical_stop_rule(live_directory, name)
             if project_id == 'cosio-d20-scan-3f':
                 contents = legacy_seed('analysis/analysis.edi', contents)
@@ -337,7 +341,8 @@ def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, t
                 'only the declared Co Biso or NCAF follower flags may alter a seed structure'
             )
             continue
-        raw = retained_seed_bytes(name, original_tokens(path.read_bytes()), expected[name])
+        raw = example_constraints.previous_content(path.read_bytes())
+        raw = retained_seed_bytes(name, original_tokens(raw), expected[name])
         assert content_id(raw) == expected[name], (
             'Seed bytes retain source blob ids and regression-pin kinds after the validated '
             'excluded-cell convention reversal'
@@ -577,7 +582,7 @@ def cli_shard_count(job, step, event, platform, route, full):
     from tools.ci import ci_shard  # noqa: PLC0415 - inspect the actual shard selector
 
     cadence = expression_value(job['env']['CI_CADENCE'], event, **route)
-    assert cadence == ('night' if full else 'pr'), (
+    assert cadence == (('platform' if platform == 'macOS' else 'night') if full else 'pr'), (
         'The CLI shards use the actual full or fast matrix cadence'
     )
     route = {
@@ -604,7 +609,9 @@ def cli_job_runs(job, runners, jobs, event, route):
         return True
     if job['if'] == '${{ !inputs.core_only }}' and all(row[0] == 'self-hosted' for row in runners):
         return True
-    if job.get('environment') != 'crysta-sdk' or any(row[0] != 'github-hosted' for row in runners):
+    if job.get('environment') != 'crysta-source' or any(
+        row[0] != 'github-hosted' for row in runners
+    ):
         return False
     states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
     try:
@@ -648,7 +655,9 @@ def assert_registry_wiring(manifest, workflow, *, routes=None):
         scenarios = [((event, ci_route(raw, event, base), True), True) for event, base in routes]
     for (event, route, full), cli_selected in scenarios:
         platforms = registry_platforms(manifest, raw, event, route, full)
-        expected = ['Linux', 'Windows', 'macOS'] if full else ['Linux'] if cli_selected else []
+        fast = route['bindings'].get('needs.changes.outputs.mode') == 'fast'
+        full_hosts = ['Linux', 'Windows'] if routes is None else ['Linux', 'Windows', 'macOS']
+        expected = full_hosts if full else ['Linux'] if fast and cli_selected else []
         assert sorted(platforms) == expected, (
             'CI executes the full CLI registry exactly once per selected OS and skips '
             f'unselected Linux CLI work on {event}: observed {platforms}'
@@ -846,7 +855,7 @@ def test_hosted_registry_wiring_refuses_optional_and_wrong_platform_escapes(esca
     job = {
         'runs-on': '${{ matrix.runner }}',
         'if': 'github.event.pull_request.head.repo.fork == false',
-        'environment': 'crysta-sdk',
+        'environment': 'crysta-source',
         'strategy': {
             'matrix': {
                 'include': [

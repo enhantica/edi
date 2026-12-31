@@ -31,9 +31,9 @@ independent writer first proves each requested failure channel; the actual extra
 then reach the same channel. No reached channel means no fault qualification. Failure must
 be reported, publish nothing and remove private staging. No disk limits or system files change.
 
-Build explicitly under the shared build lock with `build.py DESTINATION`; its sole CMake build
-uses `-j 4`. Set `EDI_FILE_FAILURE_FIXTURE_DIR` for the scoped run. Its source receipt must
-match; tests do not auto-build. This proves Linux GNU stream faults only, not other C++ ABIs.
+The test run builds the fixture once and removes it at the end (`tests/fixtures/compiled_fixture.py`).
+To use a build of your own, run `build.py DESTINATION` and set `EDI_FILE_FAILURE_FIXTURE_DIR` to it.
+Its source receipt must match. This proves Linux GNU stream faults only, not other C++ ABIs.
 
 Before this extension, the boundary observer rejected all transient parent writes. It now
 permits a fresh parent staging directory only when its lifecycle ends in removal or a move;

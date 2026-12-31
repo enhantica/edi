@@ -62,7 +62,7 @@ def test_final_save_write_contains_the_adopted_complement_and_optional_dependent
     optional = project.experiment.instrument.setup_monochromator_twotheta
     assert (optional.value, optional.uncertainty, optional.free) == (
         adopted,
-        0.0,
+        None,
         False,
     ), 'Required: final save write contains the adopted complement and optional dependent.'
     require_saved_parameters(project.parameters, reference, model=project, phase='completed')
@@ -80,7 +80,7 @@ def test_final_save_write_contains_the_adopted_complement_and_optional_dependent
     optional = reopened.experiment.instrument.setup_monochromator_twotheta
     assert (optional.value, optional.uncertainty, optional.free) == (
         0.087654,
-        0.0,
+        None,
         False,
     ), 'Required: final save write contains the adopted complement and optional dependent.'
     require_saved_parameters(reopened.parameters, reference, model=reopened, phase='loaded')
@@ -91,7 +91,7 @@ def test_final_save_write_contains_the_adopted_complement_and_optional_dependent
     optional = reopened.experiment.instrument.setup_monochromator_twotheta
     assert (optional.value, optional.uncertainty, optional.free) == (
         adopted,
-        0.0,
+        None,
         False,
     ), 'Required: final save write contains the adopted complement and optional dependent.'
     require_saved_parameters(reopened.parameters, reference, model=reopened, phase='completed')

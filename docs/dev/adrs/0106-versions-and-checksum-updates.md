@@ -39,6 +39,8 @@ Once the tool was replaced, it still showed the old release's pages, which the f
    (through `plan.py`), the installer, Pages and site tools import the same file, and the app has the same key in
    `release_version_key` (`desktop_updates.hpp`). What's new on a 26.N app lists its releases, then the 2026.11
    releases as older history.
+   pip knows only plain numbers, so the package index marks the 2026.11 wheels as yanked (PEP 592): they stay
+   listed, and pip installs one only when its exact version is asked for.
 3. **How a version is shown** (the owner, 2026-11-26): no "v" where users read it, and the date with a three-letter
    month. About: `Version 26.17 · 26 Nov 2026`. What's new: `26.17 · 26 Nov 2026`. Downloads:
    `EasyDiffraction-26.17-macOS-arm64.dmg`, and the same with `Windows-x64` and `Linux-x64`, and

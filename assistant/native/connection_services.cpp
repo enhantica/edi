@@ -14,6 +14,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThread>
+#include <QTimer>
 #include <algorithm>
 #include <chrono>
 #include <stdexcept>
@@ -41,7 +42,19 @@ public:
         if (reply_) reply_->deleteLater();
     }
 };
-struct Services : QObject {
+struct Services : QObject, std::enable_shared_from_this<Services> {
+    // A callback may drop the last owner of these services. Qt uses the reply and its manager until the signal has
+    // returned, so they are then deleted from the event loop.
+    class Delivery {
+        std::shared_ptr<Services> services_;
+    public:
+        explicit Delivery(Services& services) : services_(services.shared_from_this()) {}
+        Delivery(const Delivery&) = delete;
+        Delivery& operator=(const Delivery&) = delete;
+        ~Delivery() {
+            if (services_.use_count() == 1) QTimer::singleShot(0, [last = std::move(services_)] {});
+        }
+    };
     QNetworkAccessManager network{this};
     QString root = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/assistant/connections";
     std::unique_ptr<QLockFile> record_lock;
@@ -165,9 +178,16 @@ struct Services : QObject {
                 if (callbacks.data) callbacks.data(std::move(bytes));
             }
         };
-        owned->bind(QObject::connect(reply, &QNetworkReply::metaDataChanged, this, headers));
-        owned->bind(QObject::connect(reply, &QNetworkReply::readyRead, this, read));
-        owned->bind(QObject::connect(reply, &QNetworkReply::finished, this, [reply, read, callbacks] {
+        owned->bind(QObject::connect(reply, &QNetworkReply::metaDataChanged, this, [this, headers] {
+            const Delivery delivery(*this);
+            headers();
+        }));
+        owned->bind(QObject::connect(reply, &QNetworkReply::readyRead, this, [this, read] {
+            const Delivery delivery(*this);
+            read();
+        }));
+        owned->bind(QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, read, callbacks] {
+            const Delivery delivery(*this);
             read();
             HttpFailure failure = HttpFailure::network;
             switch (reply->error()) {

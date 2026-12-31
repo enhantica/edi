@@ -1,8 +1,9 @@
 # 0109. Replacing the Maintenance Tool's own files during an update
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** 🟡 Partially implemented — macOS and Linux; Windows keeps the older way until its own design
+  (decision 9)
 - **Priority:** High
 
 ## Context

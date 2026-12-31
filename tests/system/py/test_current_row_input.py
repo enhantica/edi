@@ -12,9 +12,16 @@ import pytest
 
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_table_and_about_contract import table_census
+from tests.system.app.test_report_and_parameter_views import CASES as APP_CASES
 
 ROOT = Path(__file__).resolve().parents[3]
 CATALOGUE = json.loads((ROOT / 'tests/fixtures/current_row_input/catalogue.json').read_text())
+APP_INPUT_CASES = {
+    'Components/AtomTypeDialog.qml': (
+        'tst_atom_type_popup_filter.qml',
+        'AtomTypePopupFilter::test_atom_type_dialog_searches_isotopes',
+    ),
+}
 CASES = [
     row['table'] + '-' + mode + '-' + theme
     for row in CATALOGUE
@@ -36,9 +43,16 @@ CASES += [
 
 
 def test_every_production_table_has_a_real_input_case():
-    assert Counter(path for path, _ in table_census()) == Counter(
-        row['path'] for row in CATALOGUE
-    ), 'The real-input inventory covers every production table, including both background forms'
+    assert set(APP_INPUT_CASES.values()) <= set(APP_CASES), (
+        'Each separately driven dialog table has an exact collected native input case'
+    )
+    live = Counter(path for path, _ in table_census())
+    covered = Counter(row['path'] for row in CATALOGUE)
+    covered.update(APP_INPUT_CASES.keys())
+    assert live == covered, (
+        'The real-input inventory covers every production table, including both background forms. '
+        f'Missing input cases: {dict(live - covered)}. Stale input cases: {dict(covered - live)}.'
+    )
     assert len(CASES) == len(set(CASES)), (
         'Every production table, input path and theme has one distinct runtime witness'
     )
@@ -70,9 +84,9 @@ def input_output(request):
     for item in request.session.items:
         if item.module is request.module and hasattr(item, 'callspec'):
             case = item.callspec.params['case']
-            groups.setdefault(case.partition('-')[0], []).append(case)
+            groups.setdefault(input_batch(case), []).append(case)
     receipts = {}
-    for table, cases in groups.items():
+    for (table, theme), cases in groups.items():
         suite = 'CurrentRowWindow' if table.startswith('window.') else 'CurrentRowInput'
         qml = (
             'tst_current_row_window.qml'
@@ -95,7 +109,7 @@ def input_output(request):
             text=True,
             start_new_session=True,
         )
-        print(f'Real-input actor {process.pid}: {table}', flush=True)
+        print(f'Real-input actor {process.pid}: {table} {theme}'.rstrip(), flush=True)
         try:
             output, _ = process.communicate(timeout=60)
             code = process.returncode
@@ -116,6 +130,14 @@ def test_each_table_uses_one_current_row_for_real_input(input_output, case):
         'The real table input actor must finish without a crash or watchdog expiry: ' + case
     )
     assert receipt(output, case), (
-        'A real cell click or keyboard move must put the marker and bold accent number on '
-        'exactly its current row; passive tables must retain no current row: ' + case
+        'Real pointer and keyboard input must follow the current-row, marker and editing '
+        'policy of each table: ' + case
     )
+
+
+def input_batch(case):
+    table = case.partition('-')[0]
+    # The Scattering lengths fixture opens a saved project and waits for the real sidebar.
+    # Run each theme within the existing per-process timeout.
+    theme = case.rpartition('-')[2] if table == 'scatteringLengths.list' else ''
+    return table, theme

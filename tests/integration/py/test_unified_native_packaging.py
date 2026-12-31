@@ -23,7 +23,7 @@ def document(path):
 
 def test_all_installers_consume_their_platform_sdk_from_the_shared_producer():
     workflow = document('.github/workflows/installers.yml')['jobs']
-    assert workflow['crysta-sdk']['uses'] == './.github/workflows/crysta-sdk.yml', (
+    assert workflow['crysta-sdk']['uses'] == './.github/workflows/crysta-archives.yml', (
         'Native product packaging delegates SDK production to the same qualified platform producer'
     )
     candidates = [job for job in workflow.values() if isinstance(job, dict) and 'steps' in job]
@@ -168,7 +168,13 @@ def test_cli_and_wheel_use_the_supplied_sdk_without_engine_source_build(
 
     monkeypatch.setattr(packaging.cli, 'bundle_runtime', bundle)
     monkeypatch.setattr(packaging.cli, 'qualify_cli', lambda *args: qualified.append(args))
-    monkeypatch.setattr(packaging.cli, 'build_wheel', lambda *args: wheels.append(args))
+    choices = []
+
+    def build_wheel(*args, newest_numpy):
+        wheels.append(args)
+        choices.append(newest_numpy)
+
+    monkeypatch.setattr(packaging.cli, 'build_wheel', build_wheel)
     packaging.cli.build_cli(prefix, work, ['-G', 'Ninja'], '2026.1.1', 'a7' * 20, 'win-64')
     configurations = [row for row in commands if '-S' in row]
     assert len(configurations) == 1 and configurations[0][
@@ -183,6 +189,7 @@ def test_cli_and_wheel_use_the_supplied_sdk_without_engine_source_build(
     assert bundles[0][1] == wheels[0][-1] == prefix, (
         'Runtime bundling and Python-wheel compilation receive that identical qualified SDK'
     )
+    assert choices == [False], 'A release wheel is checked on the pinned NumPy, not on the newest'
     assert len(qualified) == 1, (
         'The shipped CLI archive still crosses its actual qualification boundary'
     )

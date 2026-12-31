@@ -168,9 +168,7 @@ def test_create_new_refuses_real_filesystem_alias_before_publication(tmp_path):
     root = tmp_path / 'input'
     loops._load(root, 'data', 'project')
     output = tmp_path / 'published'
-    output.mkdir()
-    (output / 'sentinel').write_bytes(b'literal destination before publication\x00')
-    before = snapshot(output)
+    before = snapshot(root)
     marker = tmp_path / 'alias.marker'
     code = (
         'import sys; '
@@ -198,9 +196,8 @@ def test_create_new_refuses_real_filesystem_alias_before_publication(tmp_path):
     assert completed.returncode != 0, (
         ' create-new must refuse an already-existing filesystem alias'
     )
-    assert snapshot(output) == before, (
-        ' alias refusal cannot replace any published destination byte'
-    )
+    assert not output.exists(), 'A refused entity alias cannot publish a project folder'
+    assert snapshot(root) == before, 'A refused entity alias preserves all source project bytes'
     assert not [p for p in tmp_path.iterdir() if 'stage' in p.name or 'backup' in p.name], (
         ' alias refusal must discard the staging directory'
     )

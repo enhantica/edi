@@ -149,6 +149,28 @@ runpy.run_module('edi', run_name='__main__')
 """
 
 
+def assert_new_pass(finished, rows):
+    """With every file finished the next fit is a new pass, each file from its own row."""
+    names = [row['file_path'] for row in finished]
+    assert [row['file_path'] for row in rows] == names, (
+        'A new pass writes one row for each file, in the same order'
+    )
+    # The background is worked out from each pattern before its first step, not from a row.
+    starts = [
+        column
+        for column in rows[0]
+        if column.startswith('start.') and '.background.' not in column
+    ]
+    assert starts, 'A row names the values its fit began from'
+    for before, after in zip(finished, rows, strict=True):
+        for column in starts:
+            fitted = before.get(column.removeprefix('start.'))
+            if fitted:
+                assert float(after[column]) == float(fitted), (
+                    f'{after["file_path"]} begins from the {column} of its own last fit'
+                )
+
+
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
 @pytest.mark.parametrize('report', ['human', 'machine'])
 @pytest.mark.parametrize(
@@ -249,6 +271,10 @@ def test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows(
     assert resumed.returncode == 0 and len(list(csv.DictReader(csv_path.open()))) == 3, (
         ' every CLI boundary cancellation must leave a valid, nonduplicating resume point'
     )
+    finished = list(csv.DictReader(witnessed['rows'].get('results.csv', '').splitlines()))
+    if len(finished) == 3:
+        assert_new_pass(finished, list(csv.DictReader(csv_path.open())))
+        return
     for name, content in witnessed['rows'].items():
         assert (target / 'analysis' / name).read_text().startswith(content), (
             ' a resumed CLI must preserve the exact already-finished ledger prefix'

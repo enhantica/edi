@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+#include "../../../../app/src/neutral_formats.hpp"
+#endif
 #include <QGuiApplication>
 #include <QBuffer>
 #include <QFile>
@@ -77,6 +80,9 @@ protected:
 }
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+    edi_app::use_neutral_formats();
+#endif
     if (argc != 4) return 2;
     edi_app::use_fresh_settings();
     qunsetenv("EDI_ONLINE_SOURCES");

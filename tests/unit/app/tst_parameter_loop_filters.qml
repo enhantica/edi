@@ -147,6 +147,7 @@ TestCase {
     }
     function hot(kind, example, automatic) {
         verify(Examples.bundled(this, Session, example), "The hot category control must load the actual published measured-data example: " + example);
+        Examples.waitForOpen(this, Session, example);
         tryVerify(() => !Session.project.calculating, 1000, "The actual example calculation must settle before replacing background rows");
         Session.project.currentExperiment.backgroundEstimateMode = "manual";
         group = parameters.createObject(appWindow.contentItem, {

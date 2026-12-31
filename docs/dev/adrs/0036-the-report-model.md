@@ -75,7 +75,10 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    header, and each figure an image by its name. The app lays it out with `QTextDocument` on A4 pages with 2.5 cm
    margins and the page number below, keeps a heading with what follows it and a short table whole, lets a long table
    run on over pages with its header repeated on each, and draws the figures as images of copies of the preview's
-   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. Its text
+   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. When a
+   figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no file and names
+   the figure: a report without one is easily taken for the whole one. An edit while the figures are taken refuses the
+   save; the texts made in the background after a dataset is shown only make the report again once it is over. Its text
    is printed in the light theme's ink too, and its tables' borders are finer and lighter than the HTML report's, as
    they print bolder. The PDF and the HTML report show the same groups: a group the Contents include, the reflections
    and the measured data among them, is shown in full in both, the HTML's tables every row (the owner, 2026-10-14). The
@@ -122,6 +125,29 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
 
 The line-segment background table uses the experiment's native axis label and units, as the App table does.
 
+**The preview shows its top at once and stays built (the owner, 2026-12-18).** Each record's figure, each category's
+tables and each evolution chart are made only once they come within a screen of the view, and are then kept; a save
+makes every one, as the PDF takes the figures. The preview keeps the model it last drew while its page is hidden, so
+a page shown again with the report unchanged rebuilds nothing; a new model updates its records in place.
+
+**The first report is shown as it is made.** The page has its title, summary and the names of every structure and
+experiment before anything is calculated, and each structure and experiment fills in when it is ready, without waiting
+for the others. Before each one the view is looked at again: of those not made yet, the one filling most of it is made
+next, so a reader who scrolls to a late one does not wait for all before it. With none of them in view, the next in the
+report's order is made. One not made yet says so. A page that already has a report keeps it until the next one is whole,
+but for the part in view, and a save always builds a whole one.
+
+**A changed report shows the part in view first.** The report on view stays while the next one is made. The page says
+which structure or experiment it shows, by its name, when each report is begun and after every scroll; that one is made
+first and takes its old place as soon as it is ready, and the rest follows at once. A place in the list is never used for
+this, as another structure or experiment can have it in the next report: with one before it removed, or the list in
+another order, the page stays at the same structure or experiment and the same category of it, at the
+same distance below its top, and each category keeps its own table, so one left out does not hand its place to the next.
+A category that is gone gives way to the top of its structure or experiment, and one of those that the report no
+longer shows, removed or its link disabled, to the start of the report, which is then made first. The page asks for a
+part with the category read in it, and an answer names what it is about, so one that comes late moves nothing. What
+the page asked of an earlier report does not count for the next.
+
 ## Consequences
 
 - The HTML report, the Report page, the PDF and a notebook show the same numbers, charts and order, and the CLI,
@@ -145,7 +171,7 @@ ApplicationInfo executes the original ExportGroup save/wait/Save-as continuation
 
 The existing saving/savePending/afterSaveAs fields and printFigures jobs/done/frame fields remain on their views. Native function values retain the original report/job/image/callback references; the shared remaining-image count is a marked mutable closure capture. Every callback uses the original capture/arity/lifetime relation. A write's original finally still resets saving while preserving a thrown value unless cleanup throws. Images publish only after the original grab callbacks, failed grabs, destruction order and completion call. Frame swapping, item creation, grabToImage, window updates and destruction use the same Qt owners and APIs.
 
-The current VM supplies original property/method/coercion, regex, intrinsic iteration, destructuring-close, template-string and array operations. Hidden views retain original lazy model reads; no new admission/currentness guard, timer, cache, validation or rendering policy is introduced. Scientific report generation, calculations, formats and native setters are unchanged. QML retains visual declarations, bindings and named direct forwarding functions. Full desktop/browser compilation, capture/export/reentry/error and report verification follows the complete source migration.
+The current VM supplies original property/method/coercion, regex, intrinsic iteration, destructuring-close, template-string and array operations. Hidden views retain original lazy model reads; no new cache, validation or rendering policy is introduced; one timer ends a capture that never answers (§6). Scientific report generation, calculations, formats and native setters are unchanged. QML retains visual declarations, bindings and named direct forwarding functions. Full desktop/browser compilation, capture/export/reentry/error and report verification follows the complete source migration.
 
 
 ## Native portable chart projections for standalone HTML

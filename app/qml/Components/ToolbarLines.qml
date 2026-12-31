@@ -56,6 +56,16 @@ Item {
     function layout() {
         ToolbarRow.place(lines, moreButton);
     }
+    // For a tutorial step on a control that has moved into the popup: opens it, and closes it with the step.
+    function revealTutorialControl(control: Item): bool {
+        if (morePopup.visible || !lines.overflow.includes(control))
+            return false;
+        morePopup.open();
+        return true;
+    }
+    function closeTutorialControl() {
+        morePopup.close();
+    }
     onMeasureChanged: Qt.callLater(lines.layout)
     Component.onCompleted: Qt.callLater(lines.collect)
 
@@ -146,7 +156,7 @@ Item {
                         fontIcon: entry.modelData.fontIcon ?? ""
                         toolTip: entry.modelData.toolTip ?? ""
                         checked: entry.modelData.checked ?? false
-                        alert: entry.modelData.alert ?? false
+                        highlighted: entry.modelData.highlighted ?? false
                         onClicked: entry.modelData.clicked()
 
                         // A button drawn with a letter (view along a, b, c) has no icon: its letter, in its colour.

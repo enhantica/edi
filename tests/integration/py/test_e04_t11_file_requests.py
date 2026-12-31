@@ -1,7 +1,7 @@
 """Browser requests retain their initiating action and project.
 
-These fast seam checks guard every receiver, not a browser runtime substitute.
-The browser harness exercises the real folder overlap and replacement transitions.
+These fast seam checks guard every receiver.
+The browser harness exercises real folder overlap, replacement and file imports.
 """
 
 import os
@@ -156,7 +156,7 @@ def violations(text, case):
 
 
 @lru_cache(maxsize=16)
-def app_state_handler(window, marker):
+def connection_handler(window, marker, target):
     position = lexical_mask(window, strings=True).find(marker)
     if position < 0:
         return ''
@@ -165,7 +165,7 @@ def app_state_handler(window, marker):
         key=lambda span: span[1] - span[0],
     )
     connection = window[start:end]
-    if not re.match(r'\{\s*target:\s*AppState\b', lexical_mask(connection)):
+    if not re.match(r'\{\s*target:\s*' + re.escape(target) + r'\b', lexical_mask(connection)):
         return ''
     return compact_block(connection, marker)
 
@@ -212,7 +212,7 @@ def native_project_checks(text, code, owners, needs, problems):
         'onDiscarded: ApplicationInfo.discardUnsavedProject()',
         'The actual window prompt runs the Discard continuation',
     )
-    open_handler = app_state_handler(window, 'function onOpenProjectRequested(zip)')
+    open_handler = connection_handler(window, 'function onOpenProjectRequested(zip)', 'AppState')
     for operation in (
         'tutorialPanel.ownsProjectChooser(zip)?tutorialPanel.run:-1',
         'tutorialPanel.browserChooserGuard(zip)',
@@ -229,12 +229,7 @@ def native_project_checks(text, code, owners, needs, problems):
         needs(
             open_handler, operation, 'The window guard preserves the native and Web Open choices'
         )
-    needs(
-        app_state_handler(window, 'function onImportProjectRequested(importer)'),
-        'AppState.afterChanges(() => { importDialog.importer = importer; '
-        'Qt.callLater(() => importDialog.open()); });',
-        'The window guard opens the Import chooser with its selected descriptor',
-    )
+    import_project_checks(window, text['session'], text['source'], needs)
     needs(code['session'], 'fresh_archive_directory("web")', 'fresh root per read')
     needs(
         code['session'],
@@ -285,6 +280,90 @@ def native_project_checks(text, code, owners, needs, problems):
         'was not opened: the open project was changed while it was read',
     ):
         needs(request, fragment, 'current refusal cleans only its copy and explains the loss')
+
+
+def import_project_checks(window, session, web_files, needs):
+    import_handler = connection_handler(
+        window, 'function onImportProjectRequested(importer)', 'AppState'
+    )
+    needs(
+        import_handler,
+        'AppState.afterChanges(() => { if (WebFiles.available) {',
+        'Import chooses its web or desktop picker inside the unsaved-changes guard',
+    )
+    needs(
+        import_handler,
+        'importDialog.importer = importer; Qt.callLater(() => importDialog.open()); });',
+        'Desktop Import opens its dialog with the selected descriptor',
+    )
+    needs(
+        import_handler,
+        'Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), '
+        'importer.program); return;',
+        'Web Import binds the selected program to its browser chooser request',
+    )
+    import_result = connection_handler(
+        window, 'function onFilesOpened(request, files)', 'WebFiles'
+    )
+    needs(
+        import_result,
+        'Session.importUploaded(request, files);',
+        'Import forwards the picked files',
+    )
+    expected_import = compact_block(session, 'void Session::expectImport(')
+    completed_import = compact_block(session, 'void Session::importUploaded(')
+    open_import = compact_block(session, 'bool Session::openImport(')
+    needs(
+        expected_import,
+        'request, program, ++open_request_, project_, project_ != nullptr ? project_->revision()',
+        'The import captures the picker, program, open generation, project and revision',
+    )
+    for operation, requirement in (
+        (
+            'if (request == 0 || request != awaited_import_.request) return;',
+            'Only the matching browser request can complete the import',
+        ),
+        (
+            'std::exchange(awaited_import_, {})',
+            'The selected upload can complete its import only once',
+        ),
+        (
+            (
+                'if (import.open == open_request_ && import.project == project_) '
+                '(void)openImport(import, files);'
+            ),
+            'The upload may replace only the same project in the same open generation',
+        ),
+    ):
+        needs(completed_import, operation, requirement)
+    needs(
+        open_import,
+        'project_->modified() && project_->revision() != import.revision',
+        'A changed project keeps its new edits when the selected upload arrives',
+    )
+    needs(
+        compact_block(web_files, 'int WebFiles::openFiles('),
+        'if (batch->written.size() == batch->expected && self->finish(request)) { '
+        'self->deliverFiles(request, std::move(batch->upload), batch->written);',
+        'The terminal chooser answer transfers the upload owner with the selected files',
+    )
+    needs(
+        compact_block(web_files, 'void WebFiles::deliverFiles('),
+        'const auto held = std::move(upload); emit filesOpened(request, files);',
+        'WebFiles holds the copied files through delivery and lets go when the answer returns',
+    )
+    released = compact_block(web_files, 'WebUpload::~WebUpload()')
+    needs(
+        released,
+        'if (!within(all.reported, folder_) || !QFileInfo(all.reported).isFile()) { '
+        'QDir(folder_).removeRecursively(); return; }',
+        'The final upload owner removes the directory when there is no reported file to retain',
+    )
+    needs(
+        released,
+        'if (clean_path(file) != all.reported) QFile::remove(file);',
+        'A report retains only its selected failure file from the released upload',
+    )
 
 
 def legacy_violations(text, case):
@@ -504,6 +583,33 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
                 ),
             ),
             ('window', 'importDialog.importer = importer', 'importDialog.importer = null'),
+            (
+                'window',
+                'WebFiles.openFiles(importer.webAccept, importer.webSeveral)',
+                'WebFiles.openFiles("", false)',
+            ),
+            (
+                'window',
+                'Session.importUploaded(request, files)',
+                'Session.importUploaded(request, [])',
+            ),
+            (
+                'session',
+                'request != awaited_import_.request',
+                'false',
+            ),
+            ('session', 'std::exchange(awaited_import_, {})', 'awaited_import_'),
+            ('session', 'import.open == open_request_', 'true'),
+            ('session', 'import.project == project_', 'true'),
+            ('session', 'project_->revision() != import.revision', 'false'),
+            ('source', 'std::move(batch->upload)', 'batch->upload'),
+            (
+                'source',
+                'const auto held = std::move(upload);\n    emit filesOpened(request, files);',
+                'upload.reset();\n    emit filesOpened(request, files);',
+            ),
+            ('source', 'QDir(folder_).removeRecursively();', ''),
+            ('source', 'if (clean_path(file) != all.reported) QFile::remove(file);', ''),
             ('storage', 'jobs_.take(job)', 'jobs_.value(job)'),
             (
                 'storage',

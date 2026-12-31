@@ -87,7 +87,8 @@ QtObject {
     property color textEditable: textRoles.primary
     property color textReadOnly: textRoles.readOnly
     property color textTitle: textRoles.title
-    property color textUnits: textRoles.title
+    // Units read as secondary text, with notes and status lines (the owner, 2026-12-21).
+    property color textUnits: textRoles.secondary
     property color textPlaceholder: textRoles.title
     property color textSecondary: textRoles.secondary
     property color textStatus: textRoles.status
@@ -116,6 +117,8 @@ QtObject {
     property color themeForegroundHovered: themeAccent
     property color themeForegroundHighlight: textRoles.highlight
 
+    property color themeRowWaiting: isDarkPalette ? "#46402f" : "#FFF7E5"  // typed, not applied yet
+    property color themeRowRefused: isDarkPalette ? "#4a3431" : "#FDECEB"  // could not be applied
     property color themeRowHovered: isDarkPalette ? "#394247" : "#E6F5FC"
     property color themeRowHighlight: isDarkPalette ? "#3A484F" : "#DCF0FA"
     property color themeRowHighlightHovered: isDarkPalette ? "#3E5059" : "#C9E6F5"

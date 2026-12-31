@@ -1,0 +1,454 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N
+            Rietveld, Profile Matching & Integrated Intensity
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 21/12/2026  Time: 10:34:24.325
+
+ => PCR file code: fit
+ => DAT file code: fit_1.dat            -> Relative contribution: 0.5000
+ => DAT file code: fit_2.dat            -> Relative contribution: 0.5000
+ => Title: pd-neut-xray-cwl_pbso4-d1a-lab
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data
+ => The    5th default profile function was selected
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  2
+
+ => Global Refinement of X-ray powder diffraction data
+ => Global Refinement of X-ray powder diffraction data
+    Bragg-Brentano(X-rays) or Debye-Scherrer geometry(Neutrons)
+ => The    5th default profile function was selected
+
+ => X-Y type of data: 2theta/TOF/E(Kev) Intens sigma for pattern:  1
+ => Analysis of refinement at the end
+ => Wavelengths:  1.91000 1.91000
+ => Cos(Monochromator angle)=   0.0000
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*   60.00
+
+ => X-Y type of data: 2theta/TOF/E(Kev) Intens sigma for pattern:  2
+ => Analysis of refinement at the end
+ => Wavelengths:  1.54056 1.54440
+ => Cos(Monochromator angle)=   0.8000
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*   96.00
+ ==> Angular range, step and number of points:
+     2Thmin:      10.000000  2Thmax:     155.449997  Step:       0.050020  No. of points:   2910
+ ==> Angular range, step and number of points:
+     2Thmin:      15.025000  2Thmax:     159.975006  Step:       0.025003  No. of points:   5799
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ =>-------> Pattern#  2
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    6.349 g/cm3
+ => Scor: 2.7998
+ => Scor: 3.1506
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:   49
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 pbso4                                                P n m a
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:   217
+
+ =>  No. of reflections for pattern#:   2:   789/2
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Pb      0.18768(   9)  0.25000(   0)  0.16735(  13)  1.563( 22)  0.500(  0)    4
+ S       0.06492(  36)  0.25000(   0)  0.68294(  49)  0.692( 57)  0.500(  0)    4
+ O1      0.90789(  28)  0.25000(   0)  0.59529(  30)  2.155( 50)  0.500(  0)    4
+ O2      0.19428(  27)  0.25000(   0)  0.54344(  35)  1.682( 49)  0.500(  0)    4
+ O3      0.08095(  16)  0.02721(  23)  0.80920(  21)  1.520( 32)  1.000(  0)    8
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              8.48004   0.00013
+                              5.39849   0.00009
+                              6.95973   0.00011
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+
+ => overall scale factor :   1.524214     0.8397512E-02
+ => Eta(p-v) or m(p-vii) :    0.32029   0.01103
+ => Overall tem. factor  :    0.00000   0.00000
+ => Halfwidth parameters :    0.26627   0.00656
+                             -0.60474   0.01386
+                              0.51467   0.00710
+ => Preferred orientation:    0.00000   0.00000
+                              0.00000   0.00000
+ => Asymmetry parameters :   -0.24257   0.01917
+                              0.01575   0.00589
+                              1.27742   0.03972
+                              0.05268   0.01484
+ => X and y parameters   :    0.00000   0.00000
+                              0.00000   0.00000
+ => Strain parameters    :    0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => Size parameters (G,L):    0.00000   0.00000
+                              0.00000   0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  2
+
+ => Cell parameters      :
+                              8.48004   0.00013
+                              5.39849   0.00009
+                              6.95973   0.00011
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+
+ => overall scale factor :  0.4861343E-03 0.1019773E-05
+ => Eta(p-v) or m(p-vii) :    0.69924   0.01041
+ => Overall tem. factor  :    0.00000   0.00000
+ => Halfwidth parameters :    0.02086   0.00149
+                             -0.00915   0.00172
+                              0.01158   0.00047
+ => Preferred orientation:    0.00000   0.00000
+                              0.00000   0.00000
+ => Asymmetry parameters :    0.07760   0.00811
+                              0.03240   0.00151
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => X and y parameters   :    0.00000   0.00000
+                              0.00000   0.00000
+ => Strain parameters    :    0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => Size parameters (G,L):    0.00000   0.00000
+                              0.00000   0.00000
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:    -0.0111    0.0023
+ => Background Parameters (linear interpolation)  ==>
+                                 209.766        5.57693
+                                 196.751        4.02754
+                                 194.751        2.58192
+                                 190.531        1.78655
+                                 198.710        1.86826
+                                 201.115       0.936525
+                                 251.615        1.52874
+                                 228.106        2.61802
+ => Cos(2theta)-shift parameter :   0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle: 91 => MaxCycle:200
+ => N-P+C:  2886
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  3.75     Rwp:  4.46     Rexp:    1.94 Chi2:  5.27      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  8.88     Rwp:  8.31     Rexp:    3.62 Chi2:  5.27
+ => Deviance:  0.268E+04     Dev*  :  0.9288
+ => DW-Stat.:    0.2907     DW-exp:     1.9014
+ => N-sigma of the GoF:      162.147
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:  2886
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  3.75     Rwp:  4.46     Rexp:    1.94 Chi2:  5.27      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  8.88     Rwp:  8.31     Rexp:    3.62 Chi2:  5.27
+ => Deviance:  0.268E+04     Dev*  :  0.9288
+ => DW-Stat.:    0.2907     DW-exp:     1.9014
+ => N-sigma of the GoF:      162.147
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  2
+
+
+ => Zero-point:    -0.0397    0.0013
+ => Chebychev Polynomials Background Parameters ==>
+                               143.45     0.93709
+                               75.657      1.3456
+                               0.0000      0.0000
+                               7.8332     0.96376
+                              -9.2097     0.88154
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+                               0.0000      0.0000
+
+ => Cos( theta)-shift parameter :   0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  2
+
+  => Cycle: 91 => MaxCycle:200
+ => N-P+C:  5775
+ =>  R-factors (not corrected for background) for Pattern:  2
+ => Rp:  7.07     Rwp:  9.34     Rexp:    4.87 Chi2:  3.67      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  2
+ => Rp:  10.8     Rwp:  12.9     Rexp:    6.72 Chi2:  3.67
+ => Deviance:  0.219E+05     Dev*  :   3.785
+ => DW-Stat.:    0.6740     DW-exp:     1.9268
+ => N-sigma of the GoF:      143.392
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  2
+
+ => N-P+C:  5775
+ =>  R-factors (not corrected for background) for Pattern:  2
+ => Rp:  7.07     Rwp:  9.34     Rexp:    4.87 Chi2:  3.67      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  2
+ => Rp:  10.8     Rwp:  12.9     Rexp:    6.72 Chi2:  3.67
+ => Deviance:  0.219E+05     Dev*  :   3.785
+ => DW-Stat.:    0.6740     DW-exp:     1.9268
+ => N-sigma of the GoF:      143.392
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   4.47
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     pbso4
+ => Bragg R-factor:   0.00       Vol:  318.612( 0.009)  Fract(%):  100.00( 0.78)
+ => Rf-factor=  2.57             ATZ:        1213.030   Brindley:  1.0000
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  2
+     -----------------------------------------------------
+
+ => Phase:  1     pbso4
+ => Bragg R-factor:   0.00       Vol:  318.612( 0.009)  Fract(%):  100.00( 0.30)
+ => Rf-factor=  4.77             ATZ:        1213.030   Brindley:  1.0000
+
+
+       ----------------------------------------------------
+       -    ANALYSIS OF THE REFINEMENT FOR PATTERN #  1   -
+       ----------------------------------------------------
+
+
+ => GLOBAL INDICATORS:
+
+    The first and last reflections appears at:
+    2theta(degrees)/T.O.F(microsecs)/Energy(KeV) =>         20.450       171.812
+    s (angstroms-1) =>     0.1859    1.0444
+    D (angstroms  ) =>     5.3798    0.9574
+    sin(theta/lamb) =>     0.0929    0.5222
+    Q (angstroms-1) =>     2.3358   13.1249
+
+    The average FWHM is:   0.7576  Fwhm(av)/step =  15.1511
+
+ => Sum(Yiobs-Yical):    -1338.08    1814.12     553.17     795.16 <- Four regions
+            Total ->      1824.37
+
+  Expected Rp (background uncorrected):     1.76 Observed->     3.75
+  Expected cRp(background   corrected):     4.16 Observed->     8.88
+  -> Ratio Rp/Exp=cRp/cExp:     2.13
+  Weighted Average Bragg R-factor:     0.00
+  Weighted Average      RF-factor:     2.57
+  Reduced Chi-square :     5.27
+
+ => Total number of "independent" reflections:    217
+    Effective number (account for resolution) of reflections:
+                      at level p=1.00  : 101.8
+                      at level p=0.50  : 137.9
+                      at level p=0.25  : 166.9
+
+    A reflection contributes as x/(x+nearest), where "x"
+    is the fraction of the total area of the current phase and
+   "nearest" is the number of adjacent reflections verifying the formula:
+
+    Postn-p*FWHM <= Postn(adjacent) <= Postn+p*FWHM
+
+   "nearest" is weighted by the corresponding "x(s)"
+
+ =>             Number of global  refined parameters:      9
+                Number of profile refined parameters:     12
+    Number of intensity-affecting refined parameters:     16
+      (Preferred orientation belongs to this class)
+
+ => (Effective Number of reflections)/(Number of intensity parameters)= refni
+      Ratio ( Optimistic view,p=0.25):   10.4
+      Ratio (Pessimistic view,p=1.00):    6.4
+      Ratio (   Eclectic view,p=0.50):    8.6
+
+ => PHASE DEPENDENT INDICATORS:
+
+ => Positions and FWHM of the sharpest reflection
+
+     Phase  2Theta/TOF  FWHM     Q       DQ      Delta   Dd/d(%)
+
+       1      97.26   0.4139   4.9374  0.01570  0.01017  0.318
+
+   Q ,DQ(FWHM in Q-space) and Delta are given in 1/angstroms
+ Delta is the expected step between consecutive reflections at Q
+
+ Phase    %Cont  Nintdp  Nprofp   Nref      Enref(Effective)
+                                         R:p=1  R:p=1/2  R:p=1/4
+     1  100.00      16      12     217  101.84  137.88  166.92
+                                          6.37    8.62   10.43
+  Where:
+  %Cont: percentage of the total integrated intensity (100x)
+ Nintdp: Number of intensity-affecting refined parameters
+ Nprofp: Number of profile refined parameters
+   Nref: Number "independent" contributing reflections
+  Enref: Effective Number of reflections for each p-value
+R:p=1/n: Ratio Enref(Effective)/Nintdp <- "Solvability Index"
+
+
+ => ANALYSIS OF STANDARD DEVIATIONS
+
+    Phase:  1 Degrees of freedom for p=1, 1/2, 1/4:            85.84          121.88          150.92
+              Chi2 based on integrated intensities:           127.91           90.09           72.76
+              Calculated with Scott'S FORMULA     :   144.46  102.04   82.60
+
+ => Standard deviations concern the PRECISION of parameters and
+    represent ACCURACY only if there is no systematic errors
+    A better estimate of the accuracy of structural parameters
+    is obtained multiplying sigmas by the parameter SCOR
+ -> SCOR =   2.7998 { Berar'S FORMULA}
+ -> SCOR =   3.8924 {Pawley'S FORMULA}
+ -> Application of modified Scott'S FORMULA
+    SCOR(p=1,1/2,1/4) =             4.93            4.14            3.72
+    SCOR(expected Si) =       5.2363      4.4009      3.9596
+   Warning! Do not take into account Scott'S SCOR
+            These indicators are under test....
+
+ => ANALYSIS OF CORRELATED PARAMETERS
+
+  -> The number of correlated parameters is :   0
+
+ => Your refinement seems to be rather good!
+
+
+       ----------------------------------------------------
+       -    ANALYSIS OF THE REFINEMENT FOR PATTERN #  2   -
+       ----------------------------------------------------
+
+
+ => GLOBAL INDICATORS:
+
+    The first and last reflections appears at:
+    2theta(degrees)/T.O.F(microsecs)/Energy(KeV) =>         16.464       171.822
+    s (angstroms-1) =>     0.1859    1.2949
+    D (angstroms  ) =>     5.3798    0.7722
+    sin(theta/lamb) =>     0.0929    0.6475
+    Q (angstroms-1) =>     2.3358   16.2725
+
+    The average FWHM is:   0.2498  Fwhm(av)/step =   9.9938
+
+ => Sum(Yiobs-Yical):    15579.77     423.96  -14089.45   19746.51 <- Four regions
+            Total ->     21660.79
+
+  Expected Rp (background uncorrected):     3.39 Observed->     7.07
+  Expected cRp(background   corrected):     5.16 Observed->    10.77
+  -> Ratio Rp/Exp=cRp/cExp:     2.09
+  Weighted Average Bragg R-factor:     0.00
+  Weighted Average      RF-factor:     4.77
+  Reduced Chi-square :     3.67
+
+ => Total number of "independent" reflections:    395
+    Effective number (account for resolution) of reflections:
+                      at level p=1.00  : 224.8
+                      at level p=0.50  : 287.4
+                      at level p=0.25  : 333.0
+
+    A reflection contributes as x/(x+nearest), where "x"
+    is the fraction of the total area of the current phase and
+   "nearest" is the number of adjacent reflections verifying the formula:
+
+    Postn-p*FWHM <= Postn(adjacent) <= Postn+p*FWHM
+
+   "nearest" is weighted by the corresponding "x(s)"
+
+ =>             Number of global  refined parameters:      5
+                Number of profile refined parameters:     10
+    Number of intensity-affecting refined parameters:     16
+      (Preferred orientation belongs to this class)
+
+ => (Effective Number of reflections)/(Number of intensity parameters)= refni
+      Ratio ( Optimistic view,p=0.25):   20.8
+      Ratio (Pessimistic view,p=1.00):   14.0
+      Ratio (   Eclectic view,p=0.50):   18.0
+
+ => PHASE DEPENDENT INDICATORS:
+
+ => Positions and FWHM of the sharpest reflection
+
+     Phase  2Theta/TOF  FWHM     Q       DQ      Delta   Dd/d(%)
+
+       1      24.56   0.1028   1.7352  0.00715  0.08230  0.412
+
+   Q ,DQ(FWHM in Q-space) and Delta are given in 1/angstroms
+ Delta is the expected step between consecutive reflections at Q
+
+ Phase    %Cont  Nintdp  Nprofp   Nref      Enref(Effective)
+                                         R:p=1  R:p=1/2  R:p=1/4
+     1  100.00      16      10     395  224.78  287.42  333.00
+                                         14.05   17.96   20.81
+  Where:
+  %Cont: percentage of the total integrated intensity (100x)
+ Nintdp: Number of intensity-affecting refined parameters
+ Nprofp: Number of profile refined parameters
+   Nref: Number "independent" contributing reflections
+  Enref: Effective Number of reflections for each p-value
+R:p=1/n: Ratio Enref(Effective)/Nintdp <- "Solvability Index"
+
+
+ => ANALYSIS OF STANDARD DEVIATIONS
+
+    Phase:  1 Degrees of freedom for p=1, 1/2, 1/4:           208.78          271.42          317.00
+              Chi2 based on integrated intensities:            99.76           76.74           65.71
+              Calculated with Scott'S FORMULA     :    74.77   57.74   49.58
+
+ => Standard deviations concern the PRECISION of parameters and
+    represent ACCURACY only if there is no systematic errors
+    A better estimate of the accuracy of structural parameters
+    is obtained multiplying sigmas by the parameter SCOR
+ -> SCOR =   3.1506 { Berar'S FORMULA}
+ -> SCOR =   3.1613 {Pawley'S FORMULA}
+ -> Application of modified Scott'S FORMULA
+    SCOR(p=1,1/2,1/4) =             5.21            4.57            4.23
+    SCOR(expected Si) =       4.5145      3.9674      3.6764
+   Warning! Do not take into account Scott'S SCOR
+            These indicators are under test....
+
+ => ANALYSIS OF CORRELATED PARAMETERS
+
+  -> The number of correlated parameters is :   0
+
+ => Your refinement seems to be rather good!
+
+
+              CPU Time:   361.391 seconds
+                            6.023 minutes
+
+ => Run finished at:     Date: 21/12/2026  Time: 10:40:25.722

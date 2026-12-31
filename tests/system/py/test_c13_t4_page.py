@@ -7,6 +7,9 @@ from pathlib import Path
 import edi
 import numpy as np
 import pytest
+from edi import verification
+
+from tests.system.manual import c13_t4_page
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -14,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.mark.parametrize('mode', ['normal', 'disabled'])
 def test_lbco_page_and_actual_kernel_disable(mode):
     result = subprocess.run(
-        [sys.executable, str(ROOT / 'tests/system/manual/c13_t4_page.py'), mode],
+        [sys.executable, '-m', 'tests.system.manual.c13_t4_page', mode],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -29,6 +32,41 @@ def test_lbco_page_and_actual_kernel_disable(mode):
     assert ' actual page agreement and escape checked' in result.stdout, (
         ' page must reach the comparison and kernel-disable control'
     )
+
+
+@pytest.mark.parametrize(
+    ('setup', 'reason'),
+    [
+        (
+            (
+                'other_grid = x.copy()\n'
+                'other_grid.background_only = x.background_only\n'
+                'other_grid[len(other_grid) // 2] += 0.001\n'
+                'verify.use_reference_grid(project_random.experiment, other_grid)'
+            ),
+            'random-powder FullProf grid',
+        ),
+        (
+            'unobserved_grid(project_random.experiment, x)',
+            'random-powder grid observer must run once',
+        ),
+    ],
+    ids=['same-length-random-grid', 'missing-random-grid-observer'],
+)
+def test_lbco_page_rejects_unwitnessed_random_grid(tmp_path, setup, reason):
+    original = c13_t4_page.PAGE.read_text()
+    random_setup = 'verify.use_reference_grid(project_random.experiment, x)'
+    assert original.count(random_setup) == 1, (
+        'The control changes only the live random-powder setup'
+    )
+    variant = tmp_path / c13_t4_page.PAGE.name
+    variant.write_text(original.replace(random_setup, setup), encoding='utf-8')
+    with pytest.raises(AssertionError, match=reason):
+        c13_t4_page._execute(
+            False,
+            variant,
+            initial={'unobserved_grid': verification.use_reference_grid},
+        )
 
 
 def test_cli_extension_consumes_free_march_ratio(tmp_path):

@@ -11,10 +11,12 @@ import hashlib
 import importlib.util
 import json
 import math
+import re
 import shutil
 import zipfile
 from pathlib import Path
 
+import gemmi
 import pytest
 
 from tests.fixtures import experiment_blocks
@@ -25,9 +27,11 @@ from tests.fixtures.excluded_display.historical_bytes import (
     retained_hashes,
 )
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
 from tests.fixtures.metadata_transition import (
     example_starts,
+    latp_scan,
     retired_source_fields,
     schema_six_inputs,
 )
@@ -64,6 +68,14 @@ SI_TIED_CASES = {
     'corpus:si-sepd-s5/project',
     'repo:docs/user/cli/pd-neut-tof_si-sepd_start-2/project',
     'repo:docs/user/cli/pd-neut-tof_si-sepd_start-5/project',
+}
+TOF_POSITION_CASES = SI_TIED_CASES | {
+    'corpus:ncaf-wish-2bank-s3/project',
+    'corpus:ncaf-wish-3bank-s5/project',
+    'repo:docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project',
+    'repo:docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project',
+    'repo:docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project',
+    'repo:docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project',
 }
 NEW_FIXED_POINTS = {
     **BASELINE.get('post_feature_fixed_points', {}),
@@ -188,6 +200,29 @@ def historical_si_cell_spelling(legacy):
     path.write_bytes(data)
 
 
+def historical_tof_positions(authored, saved):
+    tag = '_data.time_of_flight'
+    original = list(gemmi.cif.read_file(str(authored)).sole_block().find_values(tag))
+    written = list(gemmi.cif.read_string(saved.decode()).sole_block().find_values(tag))
+    assert original and written == original, (
+        'ADR-0017 preserves every authored TOF position spelling in its original row'
+    )
+    table = re.search(
+        rb'(?m)^_data\.time_of_flight\n(?:_data\.[^\n]+\n)*(?P<rows>(?:[+-]?\d[^\n]*\n)+)', saved
+    )
+    assert table is not None, 'The saved measured loop begins with its TOF position column'
+    rows = table['rows'].splitlines(keepends=True)
+    assert [row.split(maxsplit=1)[0].decode() for row in rows] == written, (
+        'The legacy byte projection must reach exactly the measured TOF tokens'
+    )
+    projected = []
+    for row in rows:
+        token = row.split(maxsplit=1)[0]
+        legacy = token.rstrip(b'0').rstrip(b'.') if b'.' in token else token
+        projected.append(legacy + row[len(token) :])
+    return saved[: table.start('rows')] + b''.join(projected) + saved[table.end('rows') :]
+
+
 def observe_legacy_pin(
     source,
     destination,
@@ -217,12 +252,18 @@ def observe_legacy_pin(
             if case.startswith('corpus:'):
                 original = historical_corpus_absorption(original)
             restored = retired_source_fields.saved_fixed_zero_absorption(restored, original)
+        if case in TOF_POSITION_CASES:
+            restored = historical_tof_positions(source / 'experiments' / path.name, restored)
         path.write_bytes(restored)
     analysis = legacy / 'analysis/analysis.edi'
     if analysis.is_file():
         analysis.write_bytes(
             historical_analysis(
-                source, historical_fit_ids(source, saved_analysis(analysis.read_bytes(), source))
+                source,
+                historical_fit_ids(
+                    source,
+                    saved_analysis(historical_fit_membership(analysis.read_bytes()), source),
+                ),
             )
         )
     if case in SI_TIED_CASES:
@@ -753,7 +794,16 @@ def require_current_input(case, source):
             'Each reviewed input edit binds its exact prior recorded file bytes'
         )
         expected = {**expected, row['file']: row['after']}
-    assert REFERENCE.hashes(source, historical_banks=True) == expected, (
+    actual = REFERENCE.hashes(source, historical_banks=True)
+    if case == f'repo:{latp_scan.CASE.as_posix()}/project':
+        assert not (source / latp_scan.SCAN_DIR).exists(), (
+            'The linked LATP source keeps its scan members outside the project'
+        )
+        actual.update(
+            ((latp_scan.SCAN_DIR / member.name).as_posix(), latp_scan.digest(member.read_bytes()))
+            for member in latp_scan.members()
+        )
+    assert actual == expected, (
         'the current fixed-point witness retains the complete independently recorded input bytes'
     )
 

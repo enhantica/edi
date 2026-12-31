@@ -23,7 +23,9 @@ AppDialog {
     // After a scan the table is the run's summary, with a button to the Evolution tab (edi ADR-0017 §19).
     readonly property bool scan: Session.project !== null && Session.project.fit.scanSummary
     // Results the template has changed since: an amber note above them says so (the owner, 2026-10-26).
-    readonly property bool outdated: Session.project !== null && Session.project.fit.outOfDate
+    // So does a result of fitted values that were changed since, naming them (edi ADR-0152).
+    readonly property var changedSince: Session.project?.fit.changedSinceFit ?? []
+    readonly property bool outdated: changedSince.length > 0 || Session.project !== null && Session.project.fit.outOfDate
 
     objectName: "fit.results"
     // During a tutorial a press outside, such as the status bar's Next on a card that reads the results, keeps the
@@ -57,7 +59,7 @@ AppDialog {
     // From the content alone. The base also takes the title's and the buttons' widths, which follow the dialog's own
     // width, so a content width that changes as results arrive was a binding loop. Both are narrower than the tables.
     implicitWidth: contentWidth + leftPadding + rightPadding
-    contentHeight: agreementArea.y + agreementArea.height
+    contentHeight: noteArea.visible ? noteArea.y + noteArea.height : agreementArea.y + agreementArea.height
 
     // The agreement factors (edi ADR-0045), below the summary: one column per factor, one row per dataset.
     readonly property FitAgreementModel agreement: dialog.results ? dialog.results.agreement : null
@@ -113,10 +115,6 @@ AppDialog {
             ApplicationInfo.fitResultsRevisionChanged();
         }
     }
-    // A read-only row takes no hover: the base row tints itself from its own hover handler, which a disabled row keeps.
-    function passive(row) {
-        ApplicationInfo.fitResultsPassive(row);
-    }
     // The summary's few rows are measured, so every metric name and value shows in full, a range included (the owner,
     // 2026-11-21); a results dialog is not a table of data, whose columns come from their types.
     function widestSummaryText(title, cell) {
@@ -136,6 +134,21 @@ AppDialog {
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: ApplicationInfo.fitResultsShowEvolution()
         }
+        // What Auto fit did, step by step (edi ADR-0045); another fit has no steps.
+        EaElements.Button {
+            objectName: "fit.results.steps"
+            visible: !dialog.scan && (dialog.results?.steps.length ?? 0) > 0
+            fontIcon: "list-ol"
+            text: qsTr("Show steps")
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: stepsDialog.open()
+        }
+    }
+
+    FitStepsDialog {
+        id: stepsDialog
+        parent: dialog.parent
+        steps: dialog.results?.steps ?? []
     }
 
     Rectangle {
@@ -170,7 +183,7 @@ AppDialog {
                 width: outdatedNote.width - outdatedIcon.width - EaStyle.Sizes.fontPixelSize * 1.5
                 wrapMode: Text.Wrap
                 color: EaStyle.Colors.orange
-                text: qsTr("These results are from before your parameter changes. Fit again to update them.")
+                text: dialog.changedSince.length > 0 ? qsTr("Changed since the fit: %1. These are the results before the change; fit again to update them.").arg(dialog.changedSince.join(", ")) : qsTr("These results are from before your parameter changes. Fit again to update them.")
             }
         }
     }
@@ -196,8 +209,6 @@ AppDialog {
             anchors.fill: parent
             interactive: false
             defaultInfoText: ""
-            // Read-only: no row is ever current (the owner, 2026-10-22).
-            selectable: false
             sourceModel: dialog.results
 
             columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth + listArea.width - listArea.naturalWidth, dialog.valueColumnWidth]
@@ -236,10 +247,8 @@ AppDialog {
                 required property string value
                 required property string outcome
 
-                // Read-only (the owner, 2026-10-21): no hover, no selection, no click; the colours are set, not the
-                // disabled ones.
-                enabled: false
-                Component.onCompleted: dialog.passive(row)
+                // Read-only (the owner, 2026-10-21): no hover; a click only marks the row.
+                highlightsHover: false
 
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
@@ -328,8 +337,6 @@ AppDialog {
                 height: agreementArea.tableHeight
                 interactive: contentHeight > height
                 defaultInfoText: ""
-                // Read-only: no row is ever current (the owner, 2026-10-22).
-                selectable: false
                 sourceModel: dialog.agreement
 
                 // The icon, the dataset, then one real column per factor.
@@ -417,9 +424,8 @@ AppDialog {
                     required property int place
                     required property var values
 
-                    // Read-only, as the summary (no hover, no selection, no click).
-                    enabled: false
-                    Component.onCompleted: dialog.passive(datasetRow)
+                    // Read-only, as the summary.
+                    highlightsHover: false
 
                     // The global row keeps an empty icon cell, so its cells stay in the dataset rows' columns.
                     IconCell {
@@ -463,5 +469,63 @@ AppDialog {
             color: EaStyle.Colors.themeForegroundMinor
             text: qsTr("All R values are in %.")
         }
+    }
+
+    // What the numbers alone do not say (edi::fit_notes): a value that cannot be true in red, one that Auto fit held or
+    // that the data do not tell in amber. No line when there is nothing to say.
+    Column {
+        id: noteArea
+
+        readonly property var notes: dialog.results?.notes ?? []
+
+        objectName: "fit.results.notes"
+        visible: notes.length > 0
+        y: (agreementArea.shown ? agreementArea.y + agreementArea.height : listArea.y + listArea.height) + EaStyle.Sizes.fontPixelSize
+        width: dialog.contentWidth
+        spacing: EaStyle.Sizes.fontPixelSize * 0.5
+
+        Repeater {
+            model: noteArea.notes
+            delegate: Row {
+                id: note
+
+                required property var modelData
+                required property int index
+                readonly property color tint: modelData.serious ? EaStyle.Colors.red : EaStyle.Colors.orange
+
+                spacing: EaStyle.Sizes.fontPixelSize * 0.5
+
+                EaElements.Label {
+                    id: noteIcon
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("exclamation-triangle")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                    height: noteMetrics.height
+                    verticalAlignment: Text.AlignVCenter
+                    color: note.tint
+                    text: resolvedIcon.text
+                }
+                EaElements.Label {
+                    objectName: `fit.results.note.${note.index}`
+                    width: noteArea.width - noteIcon.width - note.spacing
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    text: `<font color="${note.tint}">${note.modelData.styledTitle}:</font> ${note.modelData.styledText}`
+                }
+            }
+        }
+        EaElements.Label {
+            objectName: "fit.results.note.more"
+            visible: text !== ""
+            leftPadding: EaStyle.Sizes.smallIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5
+            color: EaStyle.Colors.themeForegroundMinor
+            text: dialog.results?.moreNotes ?? ""
+        }
+    }
+    FontMetrics {
+        id: noteMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 }

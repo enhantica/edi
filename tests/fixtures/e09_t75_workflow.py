@@ -6,7 +6,6 @@ import math
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -16,6 +15,10 @@ import yaml
 from tests.fixtures.native_process import environment_bash
 
 STORE_ACTION = './.github/actions/store'
+CRYSTA_SDK_CACHE_PREFIX = 'ccache3-crysta-sdk-'
+RETIRED_CRYSTA_CACHE_PREFIX = 'ccache2-crysta-'
+ARCHIVE_PRODUCERS = ('build-linux', 'build-macos')
+ARCHIVE_OUTPUTS = ('app_archive', 'moc_archive')
 
 MACOS_PLAN = {
     'nightly_run': 'nightly_run',
@@ -63,13 +66,15 @@ def event_ref(event):
     return 'refs/pull/75/merge' if event == 'pull_request' else 'refs/heads/main'
 
 
-def active(node, event, ref=None, outputs=None, states=None, **context):
+def condition_text(node):
     value = node.get('if', 'success()')
-    if isinstance(value, bool):
-        value = str(value).lower()
-    value = unwrap_expression(value)
+    value = str(value).lower() if isinstance(value, bool) else unwrap_expression(value)
     if not re.search(r'\b(?:success|failure|cancelled|always)\(\)', value):
         value = f'success() && ({value})'
+    return value
+
+
+def active(node, event, ref=None, outputs=None, states=None, **context):
     # A job probe assumes its declared prerequisites succeeded unless the
     # scenario explicitly supplies a different result. An undeclared needs
     # reference still fails the bounded expression evaluator.
@@ -77,7 +82,169 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     if isinstance(needs, str):
         needs = [needs]
     states = dict.fromkeys(needs, 'success') | (states or {})
-    return bool(expression_value(value, event, ref, outputs, states, **context))
+    return bool(expression_value(condition_text(node), event, ref, outputs, states, **context))
+
+
+def archive_step_context(producer, context, evaluate, outcomes=None):
+    """Replay the archive steps, assuming unlisted build work succeeded."""
+    needs = producer.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    mode = context.get('needs.changes.outputs.mode')
+    run_app = mode == 'full' or (
+        mode == 'fast' and context.get('needs.changes.outputs.fast_app') == 'true'
+    )
+    platform = producer['env']['APP_PLATFORM']
+    preceding = {
+        **{f'needs.{need}.result': 'success' for need in needs},
+        **{name: value for name, value in context.items() if not name.startswith('steps.')},
+        'runner.os': platform,
+        'env.APP_PLATFORM': platform,
+        'success()': not (context.get('failure()') or context.get('cancelled()')),
+        'steps.inputs.outputs.run': str(run_app).lower(),
+    }
+    if not evaluate(condition_text(producer), preceding):
+        return preceding
+    stages = {
+        'apphost',
+        'observer',
+        'app-artifact',
+        'app-archive',
+        'static-list',
+        'moc',
+        'moc-archive',
+    }
+    for step in producer['steps']:
+        ident = step.get('id')
+        if ident not in stages:
+            continue
+        if evaluate(condition_text(step), preceding):
+            outcome = (outcomes or {}).get(ident, 'success')
+        else:
+            # A route that omits an upload has no receipt to pass to the readers.
+            outcome = '' if ident in {'app-archive', 'moc-archive'} else 'skipped'
+        conclusion = (
+            'success' if outcome == 'failure' and step.get('continue-on-error') else outcome
+        )
+        preceding[f'steps.{ident}.outcome'] = outcome
+        preceding[f'steps.{ident}.conclusion'] = conclusion
+        if conclusion == 'failure':
+            preceding.update({'success()': False, 'failure()': True})
+    return preceding
+
+
+def archive_expression(source, context):
+    # Missing step status is meaningful inside this scoped archive replay.
+    bindings = dict.fromkeys(re.findall(r'steps\.[\w-]+\.(?:outcome|conclusion)\b', source), '')
+    return expression_value(
+        source,
+        context['github.event_name'],
+        context['github.ref'],
+        states={'earlier': 'failure' if context.get('failure()') else 'success'},
+        cancelled=context.get('cancelled()', False),
+        bindings=bindings | context,
+    )
+
+
+@lru_cache(maxsize=1)
+def source_ci_jobs():
+    return load_workflow(Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml')['jobs']
+
+
+def archive_receipts(expression, states, context, jobs):
+    receipts = {}
+    for name in ARCHIVE_PRODUCERS:
+        if name not in states:
+            continue
+        prefix = f'needs.{name}.outputs.'
+        queried = [
+            output
+            for output in ARCHIVE_OUTPUTS
+            if prefix + output in expression and prefix + output not in context
+        ]
+        if not queried:
+            continue
+        workflow_jobs = source_ci_jobs() if jobs is None else jobs
+        producer = workflow_jobs.get(name, {})
+        declared = producer.get('outputs', {})
+        receipts.update(dict.fromkeys((prefix + output for output in queried), ''))
+        if states[name] != 'success' or not any(output in declared for output in queried):
+            continue
+        if jobs is None:
+            plan = ci_route(
+                workflow_jobs,
+                context['github.event_name'],
+                context['github.base_ref'],
+                ref=context['github.ref'],
+                bindings={key: item for key, item in context.items() if key.startswith('inputs.')},
+            )
+            context = plan['bindings'] | context
+        steps = archive_step_context(producer, context, archive_expression)
+        for output in queried:
+            if output in declared:
+                receipts[prefix + output] = archive_expression(declared[output], steps)
+    return receipts
+
+
+def archive_downloads(jobs, producer):
+    """Find downloads bound to this producer, even when a reader loses its dependency."""
+    bindings = {'app_archive': 'app_attempt', 'moc_archive': 'moc_artifact'}
+    downloads = {receipt: {} for receipt in bindings}
+    for name, job in jobs.items():
+        for step in job.get('steps', []):
+            if not step.get('uses', '').startswith('actions/download-artifact@'):
+                continue
+            artifact = step.get('with', {}).get('name', '')
+            env = job.get('env', {}) | step.get('env', {})
+            artifact = re.sub(
+                r'\$\{\{\s*env\.([\w-]+)\s*\}\}', lambda m, env=env: env.get(m[1], ''), artifact
+            )
+            for receipt, binding in bindings.items():
+                if re.search(
+                    r'\$\{\{\s*' + re.escape(f'needs.{producer}.outputs.{binding}') + r'\s*\}\}',
+                    artifact,
+                ):
+                    needs = job.get('needs', [])
+                    assert producer in ([needs] if isinstance(needs, str) else needs), (
+                        f'{name} must depend on {producer} to download its {receipt}'
+                    )
+                    downloads[receipt].setdefault(name, []).append(step)
+    return downloads
+
+
+def archive_readers(jobs, producer):
+    downloads = archive_downloads(jobs, producer)
+    return {receipt: set(readers) for receipt, readers in downloads.items()}
+
+
+def selector_archive_guard(reader, downloads):
+    steps = reader['steps']
+    (guard,) = [step for step in steps if step.get('name') == 'The Linux app must be there']
+    assert all(steps.index(guard) < steps.index(download) for download in downloads), (
+        'The selector must diagnose a missing app archive before trying to fetch it'
+    )
+    assert guard.get('shell') == 'bash' and not guard.get('continue-on-error'), (
+        'The selector guard must run before checkout and stop the job if it fails'
+    )
+    return guard
+
+
+def archive_download_context(reader, route, *, app_selected):
+    needs = reader.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    platform = reader['env']['APP_PLATFORM']
+    # A red producer is a needs result. Earlier steps in the reader have succeeded.
+    return {
+        **{f'needs.{need}.result': 'success' for need in needs},
+        **{name: value for name, value in route.items() if not name.startswith('steps.')},
+        'runner.os': platform,
+        'env.APP_PLATFORM': platform,
+        'success()': True,
+        'failure()': False,
+        'steps.inputs.outputs.run': str(app_selected).lower(),
+        'steps.shard.outputs.app': str(app_selected).lower(),
+    }
 
 
 def download_attempts(steps):
@@ -114,43 +281,21 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
-# Cache hit, verification outcome, download outcome, downloaded archive validity.
-SDK_ARCHIVE_CASES = (
-    ('true', 'success', 'skipped', False),
-    ('true', 'failure', 'skipped', False),
-    ('true', 'failure', 'success', True),
-    ('false', 'skipped', 'success', True),
-    ('false', 'skipped', 'success', False),
-    ('false', 'skipped', 'failure', False),
-)
+def render_workflow_string(value, event, *, bindings):
+    """Expand workflow string expressions against an explicit replay context."""
 
+    def resolve(match):
+        atom = match[1].strip()
+        result = (
+            bindings[atom]
+            if atom in bindings
+            else expression_value(atom, event, bindings=bindings)
+        )
+        return str(result).lower() if isinstance(result, bool) else str(result)
 
-def sdk_archive_outputs(steps, case):
-    hit, cached, reuse, downloaded_valid = case
-    outputs = {
-        ('cache', 'cache-hit'): hit,
-        ('cached', 'outcome'): cached,
-        ('reuse', 'outcome'): reuse,
-    }
-    verify = next(step for step in steps if step.get('id') == 'cached')
-    have = next(step for step in steps if step.get('id') == 'have')
-    assert active(verify, 'pull_request', outputs=outputs) == (hit == 'true'), (
-        'A cache hit attempts archive verification before it can be reused'
-    )
-    assert verify.get('continue-on-error') is True, (
-        'An invalid cache archive permits fallback instead of ending the SDK job'
-    )
-    cached_ok, downloaded = (
-        expression_value(have['env'][name], 'pull_request', outputs=outputs)
-        for name in ('CACHED', 'DOWNLOADED')
-    )
-    assert (cached_ok, downloaded) == (cached == 'success', reuse == 'success'), (
-        'Availability consumes cache verification and the download outcome'
-    )
-    return {
-        **outputs,
-        ('have', 'sdk'): str(cached_ok or (downloaded and downloaded_valid)).lower(),
-    }
+    rendered = re.sub(r'\$\{\{(.*?)\}\}', resolve, value, flags=re.DOTALL)
+    assert '${{' not in rendered, 'A replayed workflow string must resolve every expression'
+    return rendered
 
 
 def macos_plan_outputs(replay_app_from=''):
@@ -163,6 +308,11 @@ def macos_plan_outputs(replay_app_from=''):
 CADENCE_PLAN = {
     'mode': ('cadence', 'mode'),
     'test_cadence': ('cadence', 'test_cadence'),
+    'macos_cadence': ('cadence', 'macos_cadence'),
+    'macos_only': ('cadence', 'macos_only'),
+    'cif': ('cadence', 'cif'),
+    'static_macos': ('shards', 'static_macOS'),
+    'static_windows': ('shards', 'static_Windows'),
     'fast_crysta': ('fast-crysta', 'run'),
     **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
 }
@@ -200,6 +350,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     bindings=None,
     base_ref='',
     head_ref='',
+    jobs=None,
 ):
     if event != 'workflow_dispatch':
         replay_app_from = ''
@@ -230,6 +381,8 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'inputs.qualify_app_cases': False,
         'inputs.pr_cadence': False,
         'inputs.release': False,
+        'inputs.macos_full': False,
+        'inputs.static_capture': False,
         'inputs.scheduled': False,
         'inputs.weekly': False,
         'inputs.component': component,
@@ -255,6 +408,13 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         preceding = changes_outputs(event, base_ref, states['changes'], outputs, replay_app_from)
         values.update({f'needs.changes.outputs.{key}': item for key, item in preceding.items()})
     values.update(bindings or {})
+    if 'changes' in (states or {}) and states['changes'] != 'success':
+        for name in values:
+            if name.startswith('needs.changes.outputs.'):
+                values[name] = ''
+    if '_archive' in value:
+        archive_context = values | {'cancelled()': cancelled}
+        values.update(archive_receipts(value, states or {}, archive_context, jobs))
     for name, item in values.items():
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
     for name, item in [
@@ -374,40 +534,10 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
-@lru_cache(maxsize=32)
-def sdk_platform_plan(script, environment):
-    """Reuse a planner replay only when its script and inputs match."""
-    with tempfile.TemporaryDirectory() as directory:
-        output = Path(directory) / 'outputs'
-        subprocess.run(
-            [sys.executable, '-c', script],
-            cwd=directory,
-            env={**dict(environment), 'GITHUB_OUTPUT': str(output)},
-            check=True,
-            capture_output=True,
-            timeout=5,
-        )
-        key, _, content = output.read_text().strip().partition('=')
-    assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
-    return content
-
-
 def crysta_plan(producer, root, *, event, ref, inputs=None):
     """Run the actual Crysta planner with the supplied caller and event context."""
     step = next(step for step in producer['steps'] if step.get('id') == 'plan')
-    defaults = {
-        '${{ inputs.crysta-sha }}': 'a' * 40,
-        '${{ inputs.set }}': '',
-        '${{ github.event_name }}': event,
-        '${{ github.event.pull_request.head.sha || github.sha }}': 'b' * 40,
-        '${{ github.event.pull_request.number }}': '',
-        '${{ steps.final.outputs.final }}': '',
-        '${{ github.base_ref }}': '',
-        '${{ steps.inputs.outputs.run }}': 'true',
-        '${{ github.event.schedule }}': '',
-        '${{ inputs.linux-only }}': 'false',
-        **(inputs or {}),
-    }
+    defaults = {'${{ inputs.crysta-sha }}': 'a' * 40, **(inputs or {})}
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / 'outputs'
         subprocess.run(
@@ -427,58 +557,6 @@ def crysta_plan(producer, root, *, event, ref, inputs=None):
         return dict(line.split('=', 1) for line in output.read_text().splitlines())
 
 
-def crysta_macos_host(runner):
-    """Prove the Mac mini route before projecting the hosted arm for the public audit."""
-    route = re.fullmatch(
-        r"""fromJSON\((.+)\s+&&\s+'(\[[^']+\])'\s+\|\|\s+'(\[[^']+\])'\)""",
-        ' '.join(unwrap_expression(runner).split()),
-    )
-    assert route and json.loads(route[2]) == ['self-hosted', 'macOS', 'mac-mini'], (
-        'Crysta macOS may select only the approved Mac mini'
-    )
-    hosted = json.loads(route[3])
-    assert hosted == ['macos-15'], 'Crysta macOS retains the exact hosted fallback'
-    trusted = {
-        'vars.EDI_MAC_MINI_ENABLED': 'true',
-        'matrix.check': 'cpp',
-        'inputs.diagnostic': False,
-        'needs.plan.outputs.probe': 'false',
-        'needs.plan.outputs.skip': 'false',
-    }
-    events = ('push', 'schedule', 'workflow_dispatch')
-    branch_refs = ('refs/heads/dev', 'refs/heads/main')
-    for event in events:
-        for ref in branch_refs:
-            assert expression_value(route[1], event, ref=ref, bindings=trusted), (
-                'The opted-in Mac mini runs the C++ check on the trusted branch refs'
-            )
-        for ref in ('refs/heads/task-branch', 'refs/tags/release'):
-            assert not expression_value(route[1], event, ref=ref, bindings=trusted), (
-                'An untrusted workflow ref must use the hosted fallback'
-            )
-    for key, refused in (
-        ('vars.EDI_MAC_MINI_ENABLED', ''),
-        ('matrix.check', 'lto'),
-        ('matrix.check', ''),
-        ('matrix.check', 'seeded'),
-        ('inputs.diagnostic', True),
-        ('needs.plan.outputs.probe', 'true'),
-        ('needs.plan.outputs.skip', 'true'),
-    ):
-        assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
-            'Every opt-in, check and execution guard retains the hosted fallback'
-        )
-    assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
-        'Only the edi repository may use the Mac mini'
-    )
-    for event in ('pull_request', 'pull_request_target'):
-        for fork in (True, False):
-            assert not expression_value(
-                route[1], event, ref='refs/heads/dev', fork=fork, bindings=trusted
-            ), 'Every pull request must use the hosted fallback'
-    return hosted[0]
-
-
 def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
     """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
@@ -486,7 +564,7 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
     if not isinstance(include, str):
         return job
     expression = re.fullmatch(
-        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.linux-only .+)\)',
+        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.(?:linux-only|macos) .+)\)',
         unwrap_expression(include),
     )
     if expression:
@@ -494,32 +572,14 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         assert isinstance(rows, list) and rows, 'A CI matrix must emit concrete runner rows'
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
-        assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
-            'SDK runner rows must come from the requested platform planner'
+        assert resolver, 'SDK runner rows must come from the requested platform planner'
+        rows = unwrap_expression(resolver['outputs']['build'])
+        assert re.fullmatch(r"inputs\.linux-only && '[^']+' \|\| '[^']+'", rows), (
+            'The pin owner controls the SDK build matrix'
         )
-        step = next(step for step in resolver['steps'] if step.get('id') == 'build')
-        script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
-        assert script, 'SDK matrix resolution runs the bounded local Python planner'
-        inputs = {
-            'LINUX_ONLY': '${{ inputs.linux-only }}',
-            'SKIP_MACOS': '${{ inputs.skip-macos }}',
-            'ONLY': '${{ inputs.only }}',
-        }
-        assert step['env'] == inputs, 'SDK resolver uses only the requested platform inputs'
-        values = {
-            'inputs.linux-only': False,
-            'inputs.skip-macos': False,
-            'inputs.only': '',
-            **(bindings or {}),
-        }
-        env = {
-            key: str(item).lower() if isinstance(item, bool) else str(item)
-            for key, expression in inputs.items()
-            if (item := values.get(unwrap_expression(expression))) is not None
-        }
-        if os.name == 'nt':
-            env['SYSTEMROOT'] = os.environ['SYSTEMROOT']
-        rows = json.loads(sdk_platform_plan(script[1], tuple(env.items())))
+        only_linux = (bindings or {}).get('inputs.linux-only', False)
+        bound = {**(bindings or {}), 'inputs.linux-only': only_linux}
+        rows = json.loads(expression_value(rows, event, bindings=bound))
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
         r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',
@@ -541,11 +601,9 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
                 )[output]
             )
             job = {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
-        elif output == 'macos_full' and isinstance(runner, str) and '${{' in runner:
-            job = {**job, 'runs-on': crysta_macos_host(runner)}
         else:
             assert isinstance(runner, str) and '${{' not in runner, (
-                'A full test matrix without the approved Mac mini route uses one fixed runner'
+                'A full test matrix uses one fixed runner'
             )
         return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
@@ -574,6 +632,21 @@ CI_ROUTES = (
     ('schedule', ''),
     ('workflow_dispatch', ''),
 )
+
+
+@lru_cache(maxsize=32)
+def cadence_receipt(script, ref, inputs):
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'outputs'
+        subprocess.run(
+            [environment_bash(), '-e', '-c', script],
+            env={**os.environ, **dict(inputs), 'GITHUB_REF': ref, 'GITHUB_OUTPUT': str(output)},
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return dict(line.split('=', 1) for line in output.read_text().splitlines())
 
 
 def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
@@ -607,18 +680,33 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     if 'mode' in declared:
         steps = jobs['changes']['steps']
         cadence = next(step for step in steps if step.get('id') == 'cadence')
-        mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
-        values['needs.changes.outputs.mode'] = mode
-        if 'test_cadence' in declared:
-            test_cadence = (
+        if 'macos_cadence' in declared:
+            inputs = []
+            for name, expression in cadence['env'].items():
+                result = expression_value(expression, event, **context, bindings=bindings)
+                inputs.append((name, str(result).lower() if isinstance(result, bool) else result))
+            receipt = cadence_receipt(
+                cadence['run'], context.get('ref', event_ref(event)), tuple(inputs)
+            )
+            outputs.update({('cadence', key): value for key, value in receipt.items()})
+            outputs['shards', 'static_macOS'] = '0'
+            outputs['shards', 'static_Windows'] = '0'
+        else:
+            mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
+            outputs['cadence', 'mode'] = mode
+            outputs['cadence', 'test_cadence'] = (
                 'night'
                 if mode == 'full' and not (bindings or {}).get('inputs.pr_cadence', False)
                 else 'pr'
             )
-            values['needs.changes.outputs.test_cadence'] = test_cadence
+        for name, key in CADENCE_PLAN.items():
+            if name in declared and key in outputs:
+                values[f'needs.changes.outputs.{name}'] = expression_value(
+                    declared[name], event, outputs=outputs, **context
+                )
         for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
             values[f'needs.changes.outputs.fast_{group}'] = 'true'
-    return {**context, 'bindings': values | (bindings or {})}
+    return {**context, 'bindings': values | (bindings or {}), 'jobs': jobs}
 
 
 def ci_jobs(jobs, event='push', base_ref=''):

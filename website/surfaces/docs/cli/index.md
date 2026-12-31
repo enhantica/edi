@@ -13,15 +13,15 @@ Run saved projects from a terminal or a shell script.
 
 === ":fa5-terminal: Standalone executable"
 
-    Download the executable for your operating system and run `edi …`. No Python is needed. It fits projects with
-    `edi fit`.
+    Download the executable for your operating system and run `edi …`. No Python is needed. It fits projects,
+    downloads data and exports to other programs.
 
     [Download the standalone executable](standalone.md#download){ .md-button .md-button--primary }
 
 === ":simple-python: Python package"
 
-    Install `edi` in a Python environment and run `python -m edi …`. Besides fitting, it calculates patterns,
-    exports, undoes, manages collections, writes reports and shows live fit progress.
+    Install `edi` in a Python environment and run `python -m edi …`. It does the same and also calculates patterns,
+    writes reports and project archives, undoes fits and shows live fit progress.
 
     [Set up the Python package's command line](python.md){ .md-button .md-button--primary }
 

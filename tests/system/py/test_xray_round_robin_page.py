@@ -135,10 +135,11 @@ def notebook_contract():
         patch.object(verify, 'load_fullprof_calc_profile', side_effect=load),
         patch.object(verify, 'set_reference_as_measured', side_effect=measure),
         patch.object(verify, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verify, 'plot_pattern_comparison'),
+        patch.object(verify, 'show_pattern_comparison') as display,
         patch.object(edi.Analysis, 'fit', fitting),
     ):
         yield state
+    assert display.call_count == 1, 'The round-robin page must reach the fitted-pattern display'
     assert state.get('compared'), 'The round-robin page must reach its actual regression assertion'
 
 

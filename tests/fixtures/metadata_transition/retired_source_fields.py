@@ -9,7 +9,11 @@ import zipfile
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import schema_six_inputs, shared_taurine
+from tests.fixtures.metadata_transition import (
+    example_comments,
+    schema_six_inputs,
+    shared_taurine,
+)
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
@@ -25,6 +29,7 @@ def rows():
 
 
 def previous_bytes(name, data):
+    data = example_comments.previous_content(data)
     data = shared_taurine.previous_bytes(name, data)
     data = example_inputs.composed_bytes(name, data)
     row = rows().get(repository_key(name))

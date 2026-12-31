@@ -22,7 +22,8 @@ int main() {
         pattern.x_item=input.value("axis_kind").toString("data.twotheta").toStdString();
         pattern.current=input.value("current").toBool(true);
         pattern.x=values(input.value("x"));pattern.meas=values(input.value("measured"));
-        pattern.calc=values(input.value("calculated"));pattern.su=values(input.value("sigma"));
+        pattern.calc={values(input.value("calculated")),input.value("calculated_not_physical").toBool()};
+        pattern.su=values(input.value("sigma"));
         pattern.bkg=values(input.value("background"));
         for (const auto& entry:input.value("excluded").toArray()) {
             const auto band=entry.toArray();

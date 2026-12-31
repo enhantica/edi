@@ -75,7 +75,8 @@ def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp
     def actor_for(output):
         actor = NativeActor.__new__(NativeActor)
         actor.selections = [selected]
-        actor.index = actor.failures = 0
+        actor.index = actor.first = actor.failures = 0
+        actor.lost = False
         actor.permit = tmp_path / 'permit'
         actor._until = lambda *_: output
         return actor
@@ -96,6 +97,7 @@ def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp
 def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path):
     actor = NativeActor.__new__(NativeActor)
     actor.timeout = 20
+    actor.limits = {}
     actor.reader = io.StringIO('QDEBUG : NATIVE_OWNER_READY foreign\n')
     actor.process = SimpleNamespace(poll=lambda: None)
     with pytest.raises(AssertionError, match='ADR-0076'):
@@ -109,6 +111,8 @@ def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path)
         native = NativeActor.__new__(NativeActor)
         native.selections = ['requested']
         native.index = 1
+        native.first = 0
+        native.lost = False
         native.failures = failures
         native.reader = io.StringIO('')
         native.console = io.StringIO('')
@@ -161,12 +165,12 @@ ACTOR_STARTUP = {
     'tst_rendered_captions.qml': (
         'default',
         'gateTurnSelector',
-        'f7fbfd2ec26dfe9316185387f0325213d231f87cc5ba9d89ae0836c98f610198',
+        '6103a70b500e0a53a2430759dfde49d8e0c86f2ec07edc37638ed63afcd20518',
     ),
     'tst_tooltip_contract.qml': (
         'default',
         'gateTurnSelector',
-        'cedea5e30f863a39407b23a392b18fa8f8124e7902476c2e3ca050e0034a012c',
+        'e0ae07d5392e17b47137843d133b9f6eee35a1473d7ce4c7f1b5030c6e375e0c',
     ),
     'tst_shared_tooltips.qml': (
         'default',
@@ -211,7 +215,7 @@ ACTOR_STARTUP = {
     'tst_magnetic_operator_workflow.qml': (
         'direct',
         'selector',
-        'b3b713a5361bbe52131a0959fd880fff8f85569e95d64a65f1a1f232ee658925',
+        'c53269531bacbf7b273375b4387de91bb266936d46df31a12c07928d056ee0c7',
     ),
     'tst_magnetic_parent_output.qml': (
         'direct',
@@ -226,7 +230,7 @@ ACTOR_STARTUP = {
     'tst_parametric_sharing.qml': (
         'default',
         'gateTurnSelector',
-        '4fc0b33b4df0d01d5c8e78e0a06d62e289a1b5176c9ec35547e92259ccece366',
+        '9170a10f7e8add37b8a527b8b5026a79bd67db8a43f05044955fd4c0583d20e4',
     ),
     'tst_post_release_stability.qml': (
         'direct',
@@ -241,12 +245,12 @@ ACTOR_STARTUP = {
     'tst_stability_feedback.qml': (
         'direct',
         'gateTurnSelector',
-        '9d1ae2840d2f5c429ffb7f2f41e2a41a74013a8afc2847bb02be462347bb8ca1',
+        '4941b15a6a5098bad58172a53fdf4f5d37ede8a2ab8a8c87d3d508fb4ae70fd3',
     ),
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        'f485a2e5f7883bf0a0a07961a5d2ffd6e0bd6581809f0d5faa75b8c42da6aeb7',
+        '99cc8d3652c84c4650292a657db72430e01bf6f98a72f0168a2ef74308b9f609',
     ),
     'tst_untitled_work.qml': (
         'direct',
@@ -346,14 +350,14 @@ def escape_diagnostics(escape, shared_startup):
     return expected
 
 
-# Windows permit paths and the portable runner/log reader extend the same protocol.
-# The controls above still reject foreign acknowledgements, missing rows and crashes.
+# The portable permit and log reader keep the same protocol when a late row
+# needs a fresh host for the remaining rows or has a measured time limit of its own.
 NATIVE_PROTOCOL_REGRESSION = {
     'tests/unit/app/NativeTurn.js': (
-        'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
+        '59cb4cdb2caafb7e155924a34df819c843abccaddba02e0f0243f8fd43b425ce'
     ),
     'tests/integration/app/native_actor.py': (
-        '1e620078319eaa40da86905be9c08c2d423e025b3f75f0535c694eae9ef78645'
+        'b80738413e38d736c6072d36088dd32260d1b3a06fe39a0d5ec9206a85a3f7d3'
     ),
 }
 

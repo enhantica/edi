@@ -45,17 +45,18 @@ extern "C" long publication_syscall(long number, ...) {
     va_end(arguments);
     const int before = errno;
     QString destination;
+    bool wholeFolder = false;
     try {
         destination = nativeAt(to, target);
         ownerCoreAttempt();
-        sealBeforeRename(nativeAt(from, source), destination);
+        wholeFolder = sealBeforeRename(nativeAt(from, source), destination);
     } catch (const std::exception& error) {
         nativeObservationFailure = QString::fromUtf8(error.what());
     }
     errno = before;
     const long result = ::syscall(number, from, source, to, target, flags);
     const int after = errno;
-    if (result == 0) sealCommitted(destination);
+    if (result == 0) sealAfterRename(destination, wholeFolder);
     errno = after;
     return result;
 }
@@ -64,17 +65,18 @@ extern "C" int publication_renameatx(int from, const char* source, int to, const
                                      unsigned flags) {
     const int before = errno;
     QString destination;
+    bool wholeFolder = false;
     try {
         destination = nativeAt(to, target);
         ownerCoreAttempt();
-        sealBeforeRename(nativeAt(from, source), destination);
+        wholeFolder = sealBeforeRename(nativeAt(from, source), destination);
     } catch (const std::exception& error) {
         nativeObservationFailure = QString::fromUtf8(error.what());
     }
     errno = before;
     const int result = ::renameatx_np(from, source, to, target, flags);
     const int after = errno;
-    if (result == 0) sealCommitted(destination);
+    if (result == 0) sealAfterRename(destination, wholeFolder);
     errno = after;
     return result;
 }

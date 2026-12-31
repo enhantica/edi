@@ -52,6 +52,7 @@ fi
 args=(-S . -B build/app -G Ninja -DCMAKE_BUILD_TYPE=Release
       -DEDI_BUILD_APP=ON -DEDI_BUILD_BINDINGS=OFF -DEDI_WERROR="${EDI_WERROR:-OFF}"
       -DEDI_RELEASE_VERSION= -DEDI_RELEASE_HISTORY="$ROOT/data/releases.json"
+      -DEDI_QML_CACHEGEN="${EDI_QML_CACHEGEN:-ON}"
       -DCMAKE_PREFIX_PATH="$CRYSTA_PREFIX;${CONDA_PREFIX:?run this in the app pixi environment}"
       -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-}")
 if [ -n "${EDI_GUI_COMPONENTS_SRC:-}" ]; then
@@ -122,4 +123,5 @@ rm -f "$PENDING"
 # The host, the test runner, the image comparator and the command line the app tests run, by default; `app` builds
 # the host alone.
 read -r -a targets <<< "${EDI_APP_TARGETS:-edi_app edi_app_tests edi_app_ui_compare easydiffraction}"
+python tools/ci/compile_large.py build/app "${targets[@]}"  # the largest first, for the memory
 cmake --build build/app --target "${targets[@]}"

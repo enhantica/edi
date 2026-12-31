@@ -65,9 +65,7 @@ both notations and through each Python import entrance.
 per-category numeric witnesses; `reference.py` normalizes signed zero and
 exponents as I4 specifies. `generate_metadata.py DICTIONARY_YAML` reads names,
 units, categories and options directly from YAML, independently of the
-production generated tables. The edi `adapt_display.py DICTIONARY_YAML`
-keeps the existing frozen input oracle and derives only its new displayed
-spellings, reading measured scan intervals from the original input parser.
+production generated tables.
 `generate_experiment_names.py CRYSTA_SOURCE` reads the official dictionaries
 and the frozen upstream inventory for the existing experiment CIF importer
 (instrument and peak); other experiment categories are exercised through

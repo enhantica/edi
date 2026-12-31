@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace edi::cif_lexer {
@@ -27,7 +28,7 @@ struct Token {
 std::vector<Token> tokenize(const std::string& text, const std::string& where, bool strict = false);
 
 // Number of bytes in the optional initial UTF-8 byte-order mark.
-std::size_t utf8_bom_size(const std::string& text) noexcept;
+std::size_t utf8_bom_size(std::string_view text) noexcept;
 
 // Where a CIF 2.0 file's heading line ends (after its line end, a byte-order mark before it allowed), or npos when the
 // text is not CIF 2.0: every reader and rewriter asks this one question.

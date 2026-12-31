@@ -182,6 +182,19 @@ void useOperationCollection(Session& session, const QString& folder) {
              session.collection_examples_->knows("tutorial-hrpt"),
          "Both tutorial inputs come through the actual checked index");
 }
+// The files of the temporary folder. The app writes the project's text for its Text tab into a folder of its own
+// there and removes it, at any moment: that one is not read.
+Image temporaryFiles(const QString& root) {
+    Image files;
+    const QDir folder(root);
+    for (const auto& entry : folder.entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
+        if (entry.fileName().startsWith("edi-block-text-")) continue;
+        const auto found = image(entry.filePath(), true);
+        for (auto file = found.cbegin(); file != found.cend(); ++file)
+            files.insert(entry.fileName() + "/" + file.key(), file.value());
+    }
+    return files;
+}
 QJsonObject operationFiles(const QString& source, const QStringList& spec) {
     need(spec.size() == 4,
          "A file operation declares its kind, completion order and terminal outcome");
@@ -194,7 +207,10 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
     settle(session);
     const auto first = operationCollection(temp.filePath("first-source"), "A");
     const auto second = operationCollection(temp.filePath("second-source"), "B");
+    // By name, as the signal is newer than some of the apps this observer is linked to.
+    QSignalSpy outdated(&session, SIGNAL(tutorialFilesOutdated()));
     useOperationCollection(session, first);
+    const auto outdatedWithoutRequest = outdated.count();
     struct Reply {
         int id;
         QUrl folder;
@@ -230,16 +246,23 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
         }
     };
     bool oldFilesUnchanged = false;
+    QJsonArray oldFilesChanged;
     int oldWriteCalls = 0;
     auto deliverOld = [&] {
         const auto root = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-        const auto before = image(root, true);
+        const auto before = temporaryFiles(root);
         const int beforeWrites = operationWriteCalls.load();
         observingCanceledWrite = true;
         const auto stopObserving = qScopeGuard([] { observingCanceledWrite = false; });
         deliverChain(0, oldSuccess);
         oldWriteCalls = operationWriteCalls.load() - beforeWrites;
-        oldFilesUnchanged = image(root, true) == before;
+        const auto after = temporaryFiles(root);
+        oldFilesUnchanged = after == before;
+        for (auto file = before.cbegin(); file != before.cend(); ++file)
+            if (!after.contains(file.key())) oldFilesChanged.append("gone: " + file.key());
+            else if (after.value(file.key()) != file.value()) oldFilesChanged.append("changed: " + file.key());
+        for (auto file = after.cbegin(); file != after.cend(); ++file)
+            if (!before.contains(file.key())) oldFilesChanged.append("new: " + file.key());
     };
     auto deliverCurrent = [&] { deliverChain(1, true); };
     if (canceledAlone) {
@@ -266,6 +289,9 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
     if (canceledAlone)
         return {{"oldReports", oldReports},
                 {"oldWriteCalls", oldWriteCalls},
+                {"outdated", outdated.count()},
+                {"outdatedWithoutRequest", outdatedWithoutRequest},
+                {"oldFilesChanged", oldFilesChanged},
                 {"oldFilesUnchanged", oldFilesUnchanged}};
     need(folder.isLocalFile(),
          "The current successful operation publishes its actual staging folder");
@@ -294,6 +320,9 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
         session.project()->loadStructure(QUrl::fromLocalFile(folder.toLocalFile() + "/lbco.cif"));
     settle(session);
     return {{"oldWriteCalls", oldWriteCalls},
+            {"outdated", outdated.count()},
+            {"outdatedWithoutRequest", outdatedWithoutRequest},
+            {"oldFilesChanged", oldFilesChanged},
             {"oldFilesUnchanged", oldFilesUnchanged},
             {"oldReports", oldReports},
             {"currentReports", currentReports},
@@ -310,19 +339,16 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
     auto* original = session.project();
     original->setIncludeDataOnSave("ask");
     PolicyQuestions questions(session);
-    const QString outer = input.temp.filePath("outer"),
-                  inner = input.temp.filePath(route.contains("zip") ? "inner.zip" : "inner");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), inner.toStdString());
-        else
-            need(QDir().mkpath(inner),
-                 "The nested existing-place request owns an actual destination");
-    }
+    const QString outer = input.temp.filePath("outer");
+    const auto choice = policyDestination(
+        route, input.temp.filePath(route.contains("zip") ? "inner.zip" : "inner"), input.input);
+    const auto& inner = choice.path;
     const auto innerBefore = image(inner, true);
     bool armed = false, entered = false, replacementAdmitted = true;
     bool prepared = false, innerRefused = false;
     QSignalSpy webReplies(&session, &Session::webSaveFinished);
+    // A browser save that is refused before anything is written says so with this one.
+    QSignalSpy webRefusals(&session, &Session::webSaveFailed);
     // Listen at every public model notification, independent of which save site emits it.
     QSignalMapper mapper;
     const auto slot = mapper.metaObject()->method(mapper.metaObject()->indexOfSlot("map()"));
@@ -350,7 +376,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
                 settle(session);
             }
             session.project()->setIncludeDataOnSave("ask");
-            if (route == "unsaved-folder") session.project()->project_->path.clear();
+            if (route == "unsaved-folder") clearProjectPlace(session);
             const auto attempts = nativeSaveAttempts.load();
             const auto livePath = session.project()->path();
             const auto liveBefore = livePath.isEmpty() ? Image{} : image(livePath, true);
@@ -359,10 +385,14 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
                 return job.action == "write" && !job.recovery;
             });
             const auto filesBefore =
-                image(QStandardPaths::writableLocation(QStandardPaths::TempLocation), true);
-            const auto repliesBefore = webReplies.size();
+                temporaryFiles(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
+            const auto repliesBefore = webReplies.size(), refusalsBefore = webRefusals.size();
             const bool accepted = requestPolicySave(session, route, inner);
-            innerRefused = !accepted && !session.lastError().isEmpty();
+            // A browser folder is picked before the save decides anything: the picker is answered first.
+            for (std::size_t index = 0; index < jobs.size(); ++index)
+                if (jobs[index].answer && jobs[index].action == "pickSave" && jobs[index].kind == "folder")
+                    finish(index, true, {}, false);
+            innerRefused = (!accepted && !session.lastError().isEmpty()) || webRefusals.size() > refusalsBefore;
             for (auto index = repliesBefore; index < webReplies.size(); ++index)
                 innerRefused = innerRefused || !webReplies[index][0].toBool();
             for (std::size_t index = 0; questions.count() == 1 && index < jobs.size(); ++index)
@@ -375,8 +405,8 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
                        writesAfter > writesBefore;
             if (questions.count() == 1)
                 prepared = prepared || nativeSaveAttempts.load() != attempts ||
-                           image(QStandardPaths::writableLocation(QStandardPaths::TempLocation),
-                                 true) != filesBefore;
+                           temporaryFiles(QStandardPaths::writableLocation(
+                               QStandardPaths::TempLocation)) != filesBefore;
             if (questions.count() > 1) questions.answer(questions.request(), "cancel");
         },
         Qt::DirectConnection);
@@ -401,6 +431,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
         linked = resolved == QFileInfo(input.data).canonicalFilePath() &&
                  dataHashes(resolved) == input.hashes;
     }
+    choice.verifyOccupied();
     return {{"entered", entered},
             {"replacementAdmitted", replacementAdmitted},
             {"questions", questions.count() - 1},

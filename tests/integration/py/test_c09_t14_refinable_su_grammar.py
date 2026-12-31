@@ -111,7 +111,7 @@ def test_c09_t14_reference_mantissas_are_accepted_on_edi(tmp_path: Path) -> None
         _assert_parameter(
             _load_cell(tmp_path, f'reference-mantissa-{index}', case['token']),
             value_hex=case['value_hex'],
-            esd_hex=case['esd_hex'] if case['token'] != '.5' else '0x0.0p+0',  # noqa: S105
+            esd_hex=case['esd_hex'],
             free=case['free'],
         )
 
@@ -125,20 +125,20 @@ def test_c09_t14_four_parser_and_public_parameter_states_are_distinct(
         _assert_parameter(
             parameter,
             value_hex=case['value_hex'],
-            esd_hex=case['esd_hex'] if case['token'] != '3.89' else '0x0.0p+0',  # noqa: S105
+            esd_hex=case['esd_hex'],
             free=case['free'],
         )
         observed.append((parameter.uncertainty is not None, bool(parameter.free)))
 
-    assert observed == [(True, False), (True, True), (True, True), (False, True)]
-    assert edi.Parameter(3.5).uncertainty == 0.0, (
-        'default public parameter uncertainty must be zero'
+    assert observed == [(False, False), (True, True), (True, True), (False, True)]
+    assert edi.Parameter(3.5).uncertainty_state == ('none', None), (
+        'a new public parameter has no uncertainty'
     )
     assert edi.Parameter(3.5, None, True).uncertainty is None, (
         'explicit missing public uncertainty must remain absent'
     )
-    assert edi.AtomSite().fract_x.uncertainty == 0.0, (
-        'default site-coordinate uncertainty must be zero'
+    assert edi.AtomSite().fract_x.uncertainty_state == ('none', None), (
+        'a new site coordinate has no uncertainty'
     )
     from_factory = edi.ExperimentFactory.from_dict({
         'linked_structure': {'scale': {'value': 3.5, 'uncertainty': None, 'free': True}}
@@ -155,7 +155,7 @@ def test_c09_t14_legacy_integer_and_bare_semantics_are_bit_identical(
     _assert_parameter(
         _load_cell(tmp_path, 'legacy-bare', '3.89'),
         value_hex='0x1.f1eb851eb851fp+1',
-        esd_hex='0x0.0p+0',
+        esd_hex=None,
         free=False,
     )
     for index, case in enumerate(_reference()['legacy_integer_reference']):
@@ -180,11 +180,10 @@ def test_c09_t14_edi_matches_the_shared_engine_level_bit_corpus(
     for index, case in enumerate(cases):
         parameter = _load_cell(tmp_path, f'parity-{index}', case['token'])
         assert float(parameter.value).hex() == case['value_hex']
-        engine_esd = 0.0 if parameter.uncertainty is None else float(parameter.uncertainty)
-        expected_engine_esd = (
-            0.0 if case.get('esd_hex') is None else float.fromhex(case['esd_hex'])
+        su = parameter.uncertainty
+        assert (None if su is None else su.hex()) == case['esd_hex'], (
+            'An absent uncertainty and a zero one stay apart, as in the reference'
         )
-        assert engine_esd.hex() == expected_engine_esd.hex()
         assert bool(parameter.free) is case.get('free', True)
 
 
@@ -214,7 +213,9 @@ def test_c09_t14_empty_and_fixed_save_load_fixed_points_are_distinct(
     fixed_reloaded = edi.Project.load(
         fixed_destination
     ).experiment.instrument_profile.broad_gauss_sigma_0
-    assert fixed_reloaded.uncertainty == 0.0, 'fixed uncertainty must round-trip as zero'
+    assert fixed_reloaded.uncertainty_state == ('none', None), (
+        'a bare fixed value must round-trip without an uncertainty'
+    )
     assert fixed_reloaded.free is False
 
 

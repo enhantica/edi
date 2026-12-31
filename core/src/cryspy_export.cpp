@@ -3,19 +3,26 @@
 // programs share. Anything else is refused by name rather than written approximately or left out.
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <locale>
 #include <set>
 #include <sstream>
+#include <utility>
 
 #include "cryspy_project.hpp"
+#include "edi/data_load.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
-#include "edi/project_archive.hpp"
+#include "joined_text.hpp"
+#include "number_token.hpp"
+#include "program_export.hpp"
 
 namespace edi {
 namespace {
@@ -24,9 +31,7 @@ namespace fs = std::filesystem;
 [[noreturn]] void unsupported(const std::string& message) { throw IoError("cryspy export: " + message); }
 
 std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // A number that is not a parameter (a measured point, a range limit): its shortest spelling that reads back as the
@@ -75,8 +80,8 @@ public:
         if (!std::isfinite(value)) unsupported(what + " is not a finite number");
         const auto text = file_text(parameter, rule_, written_exactly(spelling_, project_, parameter));
         if (!parameter.free.get()) return text.value;
-        const auto su = parameter.uncertainty.get();
-        if (!su || *su == 0.) return text.value + "()";
+        const crysta::Uncertainty su = parameter.uncertainty.get();
+        if (!su.is_known() || *su == 0.) return text.value + "()";
         if (!std::isfinite(*su) || *su < 0.) unsupported(what + " has an s.u. that is not a finite positive number");
         if (text.value.find_first_of("eE") != std::string::npos) {
             unsupported(what + " (" + text.value + ") needs an exponent, which cryspy's s.u. bracket cannot follow");
@@ -152,16 +157,10 @@ const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const Option
     return terms.front();
 }
 
-void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
-    const auto where = "experiment " + experiment.name.value() + ": ";
-    const auto refuse = [&](const std::string& what) { unsupported(where + what); };
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
-        experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
-        experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
-        experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
-        refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
-    }
-    const auto& instrument = experiment.instrument;
+// Refuses the experiment being checked for the reason given.
+using Refuse = std::function<void(const std::string& reason)>;
+
+void admit_instrument(const InstrumentBase& instrument, const Refuse& refuse) {
     if (!instrument.setup_wavelength || !(instrument.setup_wavelength->value.get() > 0.)) {
         refuse("it needs a positive wavelength");
     }
@@ -169,6 +168,10 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     if (!zero(instrument.calib_sample_transparency)) refuse("cryspy has no sample transparency");
     if (!zero(instrument.setup_wavelength_2_to_1_ratio)) refuse("cryspy has no second wavelength");
     if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
+}
+
+void admit_sample(const BraggPdExperiment& experiment, const Refuse& refuse) {
+    if (experiment.surface_roughness.declared()) refuse("cryspy has no surface roughness correction");
     if (experiment.absorption.type.value_or("none") != "none" || !zero(experiment.absorption.mu_r) ||
         !zero(experiment.absorption.abscor1)) {
         refuse("cryspy has no absorption correction");
@@ -184,10 +187,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         }
     }
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
-    if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
-        refuse("cryspy weighs every experiment of a joint fit equally");
-    }
-    const auto& peak = experiment.peak;
+}
+
+void admit_peak(const PeakBase& peak, const Refuse& refuse) {
     const std::string type = peak.type.value_or("cwl_tch_pseudo_voigt");
     if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
         if (!zero(peak.mixing_eta_0) || !zero(peak.mixing_eta_1)) {
@@ -201,9 +203,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "
                "pseudo-Voigt and its Gaussian with Bérar–Baldinozzi asymmetry");
     }
-    if (experiment.background_type != "line-segment" || experiment.background.empty()) {
-        refuse("cryspy's background is a set of line-segment points");
-    }
+}
+
+void admit_links(const BraggPdExperiment& experiment, const Project& project, const Refuse& refuse) {
     std::size_t linked = 0;
     for (const auto& link : experiment.linked_structures) {
         if (!link->enabled.get()) continue;
@@ -215,11 +217,12 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         ++linked;
     }
     if (linked == 0) refuse("no structure is linked");
-    if (!experiment.data) unsupported(where + "cryspy needs measured intensities with their sigmas");
-    const auto& data = *experiment.data;
+}
+
+void admit_points(const PdDataBase& data, const BraggPdExperiment& experiment, const Refuse& refuse) {
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         refuse("cryspy needs measured intensities with their sigmas");
     }
@@ -230,6 +233,29 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
                    " is not a finite point of an ascending grid below 180 degrees with a positive sigma");
         }
     }
+}
+
+void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
+    const auto where = "experiment " + experiment.name.value() + ": ";
+    const auto refuse = [&](const std::string& what) { unsupported(where + what); };
+    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
+        experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
+        experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
+        refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
+    }
+    admit_instrument(experiment.instrument, refuse);
+    admit_sample(experiment, refuse);
+    if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
+        refuse("cryspy weighs every experiment of a joint fit equally");
+    }
+    admit_peak(experiment.peak, refuse);
+    if (experiment.background_type != "line-segment" || experiment.background.empty()) {
+        refuse("cryspy's background is a set of line-segment points");
+    }
+    admit_links(experiment, project, refuse);
+    if (!experiment.data) unsupported(where + "cryspy needs measured intensities with their sigmas");
+    admit_points(*experiment.data, experiment, refuse);
 }
 
 void admit_project(const Project& project) {
@@ -255,6 +281,38 @@ void admit_project(const Project& project) {
     }
 }
 
+// The fraction nearest to `x` with a denominator up to 100000, by its continued fraction. std::fmod is exact, so the
+// quotients are those of the double itself.
+double nearest_fraction(double x) {
+    constexpr double most = 1e5;
+    double p0 = 0., q0 = 1., p1 = 1., q1 = 0.;
+    double n = std::abs(x), d = 1.;
+    while (d > 0.) {
+        const double rest = std::fmod(n, d);
+        const double a = std::round((n - rest) / d);
+        if (q0 + a * q1 > most) {
+            // The last convergent, or the fraction as far as the denominator allows, whichever is nearer.
+            const double k = std::floor((most - q0) / q1);
+            const double q = q0 + k * q1;
+            return std::copysign(2. * d * q <= 1. ? p1 / q1 : (p0 + k * p1) / q, x);
+        }
+        p0 = std::exchange(p1, p0 + a * p1);
+        q0 = std::exchange(q1, q0 + a * q1);
+        n = std::exchange(d, rest);
+    }
+    return std::copysign(p1 / q1, x);
+}
+
+// A coordinate as cryspy counts atoms with it once it has read `token`: the nearest fraction with a denominator up to
+// 100000, so 0.166667 is a sixth, then in steps of 1/3000000 (ADR 0146).
+double coordinate_as_read(const std::string& token, const std::string& what) {
+    double x = 0.;
+    if (detail::read_number(token.substr(0, token.find('(')), x) != detail::NumberToken::ok) {
+        unsupported(what + " (" + token + ") is not a number cryspy reads");
+    }
+    return std::round(nearest_fraction(x) * 3e6) / 3e6;
+}
+
 void write_crystal(std::ostream& out, const Structure& structure, const Numbers& number) {
     const auto name = structure.name.value();
     out << "data_" << block_name(name) << "\n\n";
@@ -270,6 +328,18 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
     for (std::size_t i = 0; i < cell.size(); ++i) {
         out << cell_tags[i] << " " << number(*cell[i], std::string(cell_tags[i]) + " of " + name) << "\n";
     }
+    const auto coordinates = [&](const AtomSite& site) {
+        const auto of = " of atom " + site.id.value() + " of " + name;
+        return std::array<std::string, 3>{number(site.fract_x, "x" + of), number(site.fract_y, "y" + of),
+                                          number(site.fract_z, "z" + of)};
+    };
+    // The rounding of a written coordinate can move an atom onto a special position, so the written one is counted.
+    program_export::require_counted_sites(structure, "cryspy", {1e-7}, [&](const AtomSite& site) {
+        const auto tokens = coordinates(site);
+        std::array<double, 3> fract{};
+        for (std::size_t i = 0; i < 3; ++i) fract[i] = coordinate_as_read(tokens[i], "a coordinate of " + site.id.value());
+        return fract;
+    });
     out << "\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
            "_atom_site_fract_z\n_atom_site_occupancy\n_atom_site_adp_type\n_atom_site_B_iso_or_equiv\n"
            "_atom_site_U_iso_or_equiv\n";
@@ -282,10 +352,10 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
         }
         const bool b = type == "Biso";
         const auto what = std::format("atom {} of {}", id, name);
+        const auto xyz = coordinates(*site);
         out << value_token(id, "the label of " + what) << " "
             << value_token(site->type_symbol.value(), "the type of " + what) << " "
-            << number(site->fract_x, "x of " + what) << " " << number(site->fract_y, "y of " + what) << " "
-            << number(site->fract_z, "z of " + what) << " " << number(site->occupancy, "occupancy of " + what)
+            << xyz[0] << " " << xyz[1] << " " << xyz[2] << " " << number(site->occupancy, "occupancy of " + what)
             << " " << (b ? "Biso" : "Uiso") << " "
             << (b ? number(site->adp_iso, "B of " + what) : std::string("0")) << " "
             << (b ? std::string("0") : number(site->adp_iso, "U of " + what)) << "\n";
@@ -293,7 +363,51 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
     out << "\n";
 }
 
-void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const Numbers& number) {
+// The background points in ascending angle. cryspy continues the first and last segment with their slope, where
+// EasyDiffraction holds the end heights, so a pattern that reaches beyond the points gets a point at its own first or
+// last angle with the height of the end. It is fixed: a height of its own would be another value to refine.
+void write_background(std::ostream& out, const BraggPdExperiment& experiment, const PdDataBase& data,
+                      const Numbers& number, program_export::Notes& notes) {
+    const auto of = " of " + experiment.name.value();
+    std::vector<const LineSegment*> points;
+    for (const auto& point : experiment.background) points.push_back(point.get());
+    std::stable_sort(points.begin(), points.end(), [](const LineSegment* a, const LineSegment* b) {
+        return a->position.get() < b->position.get();
+    });
+    const auto height = [&](const LineSegment& point) {
+        return number(point.intensity, "background point " + point.id.value() + of);
+    };
+    std::vector<std::string> added;
+    bool free = false;
+    const auto end = [&](double at, const LineSegment& point) {
+        const std::string angle = plain(at, "an end" + of), text = height(point);
+        const std::string value = text.substr(0, text.find('('));
+        out << angle << " " << value << "\n";
+        added.push_back(detail::joined({angle, " with ", value}));
+        free = free || point.intensity.free.get();
+    };
+    out << "\nloop_\n_pd_background_2theta\n_pd_background_intensity\n";
+    const auto& x = data.axis();
+    if (x.front() < points.front()->position.get()) end(x.front(), *points.front());
+    for (const LineSegment* point : points) {
+        out << plain(point->position.get(), "a background point" + of) << " " << height(*point) << "\n";
+    }
+    if (x.back() > points.back()->position.get()) end(x.back(), *points.back());
+    if (added.empty()) return;
+    std::string note = experiment.name.value() +
+                       ": cryspy continues the background beyond its end points with their slope, where "
+                       "EasyDiffraction holds the end heights. For the same curve the background has an added "
+                       "point at " +
+                       added.front() + (added.size() > 1 ? " and at " + added.back() : "") + ".";
+    if (free) {
+        note += " An added point is fixed: when cryspy refines the free height beside it, the background beyond that "
+                "point no longer follows as in EasyDiffraction.";
+    }
+    notes.converted.push_back(std::move(note));
+}
+
+void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const Numbers& number,
+                  program_export::Notes& notes) {
     const auto name = experiment.name.value();
     const auto of = [&](const std::string& what) { return what + " of " + name; };
     if (!experiment.data) unsupported("experiment " + name + " has no measured data");
@@ -336,9 +450,9 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
             << " 0\n";
     }
 
-    if (!experiment.excluded_regions.empty()) {
+    if (const auto& regions = experiment.excluded_regions; !regions.empty()) {
         out << "\nloop_\n_exclude_id\n_exclude_2theta_min\n_exclude_2theta_max\n";
-        for (const auto& region : experiment.excluded_regions) {
+        for (const auto& region : regions) {
             const auto id = region->id.value();
             out << value_token(id, of("the excluded region id")) << " "
                 << plain(region->first.get(), of("excluded region " + id)) << " "
@@ -346,15 +460,11 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         }
     }
 
-    out << "\nloop_\n_pd_background_2theta\n_pd_background_intensity\n";
-    for (const auto& point : experiment.background) {
-        out << plain(point->position.get(), of("a background point")) << " "
-            << number(point->intensity, of("background point " + point->id.value())) << "\n";
-    }
+    write_background(out, experiment, data, number, notes);
 
     out << "\nloop_\n_pd_meas_2theta\n_pd_meas_intensity\n_pd_meas_intensity_sigma\n";
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     for (std::size_t i = 0; i < x.size(); ++i) {
         const auto what = of("measured point " + std::to_string(i + 1));
         out << plain(x[i], what) << " " << plain(y[i], what) << " " << plain(sigma[i], what) << "\n";
@@ -364,7 +474,9 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
 
 }  // namespace
 
-std::string export_cryspy_project(const Project& project, const std::string& directory) {
+std::string export_cryspy_project(const Project& source, const std::string& directory) {
+    Project project = source;
+    program_export::drop_unmeasured_points(project);
     // Everything is checked and written to text before the directory is created.
     admit_project(project);
     const Numbers number(project);
@@ -372,27 +484,21 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
     text.imbue(std::locale::classic());
     text << "# Exported by EasyDiffraction\n\n";
     for (const auto& structure : project.structures) write_crystal(text, *structure, number);
-    for (const auto& experiment : project.experiments) write_powder(text, *experiment, number);
+    program_export::Notes notes;
+    for (const auto& experiment : project.experiments) write_powder(text, *experiment, number, notes);
+    notes.differences.push_back("cryspy calculates every peak over the whole pattern, as EasyDiffraction does only "
+                                "with a profile cut-off of 0.");
+    notes.differences.push_back("cryspy takes the peak widths, the asymmetry and the Lorentz factor at each measured "
+                                "point, EasyDiffraction at the reflection.");
+    notes.differences.push_back("cryspy uses its own neutron scattering lengths.");
 
-    const auto destination = fs::absolute(directory).lexically_normal();
-    if (destination.filename().empty() || fs::exists(destination)) {
-        unsupported("choose a new output directory");
-    }
-    const auto stage = detail::fresh_archive_directory_at("cryspy", destination.parent_path().string());
-    try {
-        const auto output = fs::path(stage) / "export";
-        fs::create_directory(output);
-        std::ofstream out(output / "project.rcif", std::ios::binary);  // LF line ends on every platform
+    return program_export::publish(project, "cryspy", directory, "project.rcif", [&](const fs::path& folder) {
+        std::ofstream out(folder / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();
         if (!out) unsupported("cannot write project.rcif");
-        detail::publish_fresh_project_path(output.string(), destination.string());
-        remove_archive_directory(stage);
-    } catch (...) {
-        remove_archive_directory(stage);
-        throw;
-    }
-    return (destination / "project.rcif").string();
+        notes.write(folder, "cryspy", project);
+    });
 }
 
 }  // namespace edi

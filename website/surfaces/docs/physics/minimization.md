@@ -22,9 +22,8 @@ $D$ supplies the diagonal scaling/damping convention; $\lambda$ controls damping
 | Descent selector | Meaning |
 | --- | --- |
 | `fast_descent` | The default: gain-ratio damping within each step |
-| `auto` | `fast_descent_and_ladder` for a single or joint fit, `fast_descent` for each point of a sequential fit |
 | `ladder` | Damping-ladder LM search |
-| `fast_descent_and_ladder` | Fast descent and the ladder run briefly from the start; the lower continues |
+| `combined` | Fast descent and the ladder run briefly from the start and the lower continues; each point of a sequential fit runs `fast_descent` |
 
 The project records its descent, positive relative objective tolerance and positive iteration budget. A budget stop is not the same as convergence. Some strategies have restrictions when bounds are declared; inspect the reported diagnostic rather than assuming every combination is supported.
 

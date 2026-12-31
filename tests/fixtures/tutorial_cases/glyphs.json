@@ -428,6 +428,15 @@
         1024,
         1024
       ]
+    },
+    "ed:unit-cell-hidden": {
+      "path_sha256": "5849a4094f33ac3e3991362ee85956234c85ce22cb9ebc3a8dfb9f4d3466bc54",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
     }
   }
 }

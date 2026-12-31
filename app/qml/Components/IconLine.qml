@@ -29,6 +29,8 @@ Item {
     property real pixelSize: EaStyle.Sizes.fontPixelSize
     readonly property int iconPixelSize: EaStyle.Sizes.mediumIconPixelSize
     property color textColor: EaStyle.Colors.themeForeground
+    // False for a line whose pieces take another item's colours in place: they change at once.
+    property bool colourFades: true
     property real spacing: pixelSize * 0.5
     // A width the line must not exceed (0: none): the piece marked `elides`, else the last, is then elided, by
     // `elide`.
@@ -125,6 +127,7 @@ Item {
                 font.styleName: isIcon ? resolvedIcon.style : modelData.bold ? "Bold" : ""
                 font.pixelSize: isIcon ? line.iconPixelSize : line.pixelSize
                 color: modelData.color ?? line.textColor
+                colourFades: line.colourFades
                 // A piece with `factors` writes its agreement factors with their subscripts (FactorText).
                 readonly property bool factors: !isIcon && modelData.factors === true && FactorText.has(modelData.text)
                 textFormat: factors ? Text.RichText : modelData.rich === true ? Text.StyledText : Text.AutoText

@@ -6693,19 +6693,19 @@
             "name": "descent",
             "options": [
                 {
+                    "description": "The default: a damped descent that adjusts the damping within each step.",
+                    "label": "Fast descent",
+                    "token": "fast_descent"
+                },
+                {
                     "description": "A damped descent that retries each step with growing damping.",
                     "label": "Ladder",
                     "token": "ladder"
                 },
                 {
-                    "description": "A damped descent that adjusts the damping within each step.",
-                    "label": "Fast descent",
-                    "token": "fast_descent"
-                },
-                {
-                    "description": "The default: fast descent and the ladder run from the start, and the one at the lower \u03c7\u00b2 continues.",
-                    "label": "Fast descent and ladder",
-                    "token": "fast_descent_and_ladder"
+                    "description": "A single or joint fit runs fast descent and the ladder and continues with the lower \u03c7\u00b2; each point of a sequential fit, which starts from the previous result, runs fast descent.",
+                    "label": "Combined",
+                    "token": "combined"
                 }
             ],
             "parameter": false,

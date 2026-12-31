@@ -66,6 +66,21 @@ class TestFiles : public QObject {
         return file.write(bytes) == bytes.size();
     }
 
+    // A link at a new path in a scratch folder, leading to `target`; its path, or empty when it could not be made.
+    Q_INVOKABLE QString linkTo(const QString& target) {
+        auto scratch = std::make_unique<QTemporaryDir>();
+        QString link = scratch->filePath(QStringLiteral("link"));
+        if (!scratch->isValid() || !QFile::link(target.isEmpty() ? link : target, link)) return {};
+        scratch_.push_back(std::move(scratch));
+        return link;
+    }
+
+    // Whether the user may write into the folder at `path` from now on; whether that was set.
+    Q_INVOKABLE bool setWritable(const QString& path, bool writable) const {
+        const auto own = QFile::ReadOwner | QFile::ExeOwner;
+        return QFile::setPermissions(path, writable ? own | QFile::WriteOwner : own);
+    }
+
    private:
     static QString local(const QString& path) {
         const QUrl url(path);

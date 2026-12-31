@@ -3,6 +3,7 @@
 
     python website/run_notebooks.py [CASE ...]        # pixi run notebooks-run
     python website/run_notebooks.py --lessons [ID ...]  # pixi run lessons-run
+    python website/run_notebooks.py --verification [CASE ...]  # pixi run verification-run
 
 Each tutorial source becomes its notebook (``prepare_notebooks``) and is run in a fresh folder,
 cell by cell; a cell that fails fails the run, naming the notebook. With ``EDI_SOURCE_BUILD`` set
@@ -11,6 +12,9 @@ stays in the written notebook. ``EDI_COLLECTION`` points the downloads at anothe
 
 ``--lessons`` runs the learning path's lesson notebooks instead (edi ADR-0119), each written from
 its record by ``tools/docs/lesson_pages.py`` into ``build/lessons`` and run there the same way.
+``--verification`` runs the Physics > Verification pages of docs/user/verification, each written
+into ``build/verification`` by ``render_verification.py`` and run beside the repository's
+reference files.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from render_notebook_pages import coalesce_streams
 with warnings.catch_warnings():
     warnings.simplefilter('ignore', DeprecationWarning)
     from nbclient import NotebookClient
+    from nbclient.exceptions import CellExecutionError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,8 +57,14 @@ def run(
     seed: Callable[[Path], Path | None] | None = None,
     *,
     wheel: dict | None = None,
+    keep_failed: bool = False,
 ) -> Path:
-    """Run one tutorial and write its notebook, with the outputs, beside its source."""
+    """Run one tutorial and write its notebook, with the outputs, beside its source.
+
+    A cell that fails raises. With ``keep_failed`` the notebook is written first, with the
+    outputs up to the failure, so that its page can show the error.
+    """
+    failure = None
     document = notebook_from_source(source, wheel=wheel)
     for cell in document['cells']:
         cell['source'] = ''.join(cell['source'])
@@ -72,7 +83,13 @@ def run(
         resources = {'metadata': {'path': folder}}
         manager = AsyncKernelManager(kernel_name='python3')
         manager.kernel_spec.argv[0] = sys.executable
-        NotebookClient(runnable, km=manager, timeout=TIMEOUT, resources=resources).execute()
+        client = NotebookClient(runnable, km=manager, timeout=TIMEOUT, resources=resources)
+        try:
+            client.execute()
+        except CellExecutionError as error:
+            if not keep_failed:
+                raise
+            failure = error
     # Each print is its own stream output; joined, a fit's progress table is one block.
     for cell in runnable.cells:
         if cell.cell_type == 'code':
@@ -89,6 +106,8 @@ def run(
         notebook.metadata['edi_execution'] = wheel or {'mode': 'source'}
     target = source.with_suffix('.ipynb')
     target.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    if failure is not None:
+        raise failure
     return target
 
 
@@ -174,6 +193,9 @@ def main() -> int:
     parser.add_argument('cases', nargs='*', help='case or lesson ids; all of them without any')
     parser.add_argument('--lessons', action='store_true', help="the lessons' notebooks")
     parser.add_argument(
+        '--verification', action='store_true', help='the Verification cases of the Physics pages'
+    )
+    parser.add_argument(
         '--wheel-receipt', type=Path, help='validated wheel selected by notebook_wheel'
     )
     args = parser.parse_args()
@@ -185,13 +207,18 @@ def main() -> int:
         verify_wheel(wheel)
     if args.lessons:
         sources = lesson_sources(args.cases)
+    elif args.verification:
+        from render_verification import seed, write_sources  # noqa: PLC0415 - only this mode
+
+        sources = [(path, seed) for path in write_sources(args.cases)]
     else:
         paths = [TUTORIALS / f'{case}.py' for case in args.cases]
         sources = case_sources(paths or sorted(TUTORIALS.glob('*.py')))
     failed = []
     for source, seed in sources:
         try:
-            print(f'ran {run(source, seed, wheel=wheel)}', flush=True)
+            target = run(source, seed, wheel=wheel, keep_failed=args.verification)
+            print(f'ran {target}', flush=True)
         except Exception as error:  # noqa: BLE001 - every notebook is run and every failure named
             failed.append(source.stem)
             print(f'FAILED {source.stem}: {error}', file=sys.stderr, flush=True)

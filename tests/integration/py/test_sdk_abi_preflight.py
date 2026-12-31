@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import SDK_ARCHIVE_CASES, active, sdk_archive_outputs
+from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -255,8 +255,8 @@ def workflow_contract(steps):
     assert not preflight.get('continue-on-error'), (
         'An ABI mismatch must stop cold bootstrap and warm publication'
     )
-    for case in SDK_ARCHIVE_CASES:
-        outputs = sdk_archive_outputs(steps, case)
+    for sdk_available in ('true', 'false'):
+        outputs = {('have', 'sdk'): sdk_available}
         assert all(
             active(step, 'pull_request', outputs=outputs) for step in (python, source, preflight)
         ), 'Both warm and cold jobs check the pinned source and the actual consumer ABI locks'

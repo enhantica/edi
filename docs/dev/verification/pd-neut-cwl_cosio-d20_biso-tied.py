@@ -178,7 +178,7 @@ _background.intensity
 project = Project()
 project.structure = build_structure(TWIN_CELL, TWIN_ATOM_SITES)
 project.experiment = build_experiment(TWIN_ZERO, TWIN_SCALE, TWIN_UVWXY)
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 project.analysis.calculate()
 
 calc_ed_crysta = verify.restrict_to_included(
@@ -186,12 +186,13 @@ calc_ed_crysta = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_ed_crysta,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA,
+    candidate_label='EasyDiffraction',
 )
 
 # %%

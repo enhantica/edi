@@ -1,5 +1,0 @@
-{
-  "program": "FullProf",
-  "model_compatible": false,
-  "reason": "The FullProf exporter refuses the sample's X-ray scattering tables."
-}

@@ -32,8 +32,10 @@ def test_shared_assistant_page_has_the_four_environment_availability_table(assis
 
 
 def test_user_guide_assistant_group_is_bold_like_tutorials(assistant_hub, tmp_path):
-    root, _page, _soup, group, tutorials = assistant_hub
-    weights = observe_bold_group(root, group, tutorials, tmp_path / 'browser')
+    root, page, _soup, _group, _tutorials = assistant_hub
+    # The home page hides this menu; a reader sees it on the pages of the User guide.
+    _hub, group, tutorials = hub_navigation(root, page)
+    weights = observe_bold_group(page, group, tutorials, tmp_path / 'browser')
     assert (
         all(weight is not None for weight in weights)
         and float(weights[0]) >= 600
@@ -166,7 +168,7 @@ def test_bold_group_witness_reads_actual_css_on_the_inactive_homepage(tmp_path, 
     </ul></nav></li></ul></nav></body></html>""".replace('AI_CLASS', 'bold' if bold else '')
     (tmp_path / 'index.html').write_text(source)
     _page, group, tutorials = hub_navigation(tmp_path)
-    weights = observe_bold_group(tmp_path, group, tutorials, tmp_path / 'browser')
+    weights = observe_bold_group(tmp_path / 'index.html', group, tutorials, tmp_path / 'browser')
     assert weights == (['700', '700'] if bold else ['400', '700']), (
         'Gate 3/4: the passive browser witness distinguishes actual group weight from its title'
     )

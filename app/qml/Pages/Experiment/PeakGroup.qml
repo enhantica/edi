@@ -24,6 +24,8 @@ Column {
     readonly property bool table: experiment !== null && experiment.resolutionTable
 
     spacing: AppSizes.groupContentSpacing
+    // Six columns for the whole group. A row whose units leave its numbers no room in six, as the strain coefficients',
+    // takes every second or third edge of them (ParameterGrid).
     readonly property int gridColumns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
     readonly property bool powder: experiment !== null && experiment.sampleForm === ExperimentViewModel.Powder
     // One set of widths for the instrument and the sample, without Microstructure (edi ADR-0143).
@@ -47,10 +49,8 @@ Column {
             options: group.experiment ? group.experiment.peakTypeOptions : null
             token: group.experiment ? group.experiment.peakType : ""
             reselect: true
+            // Usable with an instrument file too: nothing is locked by one (the owner, 2026-12-10; ADR-0129).
             onSelected: token => group.experiment.peakType = token
-            writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
-            // The reason names the file; the Experiments table shows it too (ADR-0129).
-            disabledReason: group.experiment && group.experiment.instrumentFile !== "" ? qsTr("The instrument file %1 fixes the peak profile").arg(group.experiment.instrumentFile) : qsTr("The calibrated instrument fixes the peak profile")
         }
         SelectorField {
             objectName: "peak_profile.width_model"
@@ -66,7 +66,7 @@ Column {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.peakOther : null
         prefix: "peak_profile"
-        sharedColumns: group.gridColumns
+        sharedColumns: 6
     }
 
     // Each section title stands one group spacing above its content's first visible line (owner, 2026-12-06): the
@@ -97,7 +97,7 @@ Column {
             visible: fieldCount > 0 && !(group.table && index < 3)
             fields: group.experiment ? [group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakBackToBack, group.experiment.peakAsymmetry][index] : null
             prefix: "instrument_profile"
-            sharedColumns: index === 2 && fieldCount > 6 ? 4 : group.gridColumns
+            sharedColumns: index === 2 && fieldCount > 6 ? 4 : 6
         }
     }
 
@@ -243,8 +243,8 @@ Column {
             "size_axial_form": group.experiment.axialFormOptions
         } : ({})
     }
-    // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, six to a
-    // row, a little apart from the size fields so the two read as two sets; the table's selected row says whose they are.
+    // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, a
+    // little apart from the size fields so the two read as two sets; the table's selected row says whose they are.
     Repeater {
         model: group.powder && !group.combined && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
         delegate: ParameterGrid {
@@ -254,7 +254,7 @@ Column {
             topPadding: modelData.kind === "strain" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
             fields: modelData.fields
             prefix: `microstructure.${modelData.phase}.${modelData.kind}`
-            sharedColumns: group.gridColumns
+            sharedColumns: 6
         }
     }
 }

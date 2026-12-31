@@ -78,10 +78,10 @@ def test_every_status_column_is_in_the_convention_census():
     actual = {}
     for path in PAGES.rglob('*.qml'):
         contents = path.read_text()
-        declaration = re.search(r'\bheader\s*:', mask(contents))
+        declaration = re.search(r'(?m)^[ \t]*header:', mask(contents))
         if declaration is None:
             continue
-        start = declaration.start()
+        start = declaration.end() - len('header:')
         header = contents[start : start + len(block(mask(contents[start:]), 'header:'))]
         headings = re.findall(STATUS_TITLES, header)
         if re.search(r'HeaderLabel\s*\{[^}]*uid:\s*"data.calc_status"', header):
@@ -111,7 +111,7 @@ def rendered_cells(path):
     return [
         (kind, body)
         for kind, body in table_cells((PAGES / path).read_text())
-        if kind in {'IconCell', 'TextCell', 'NumberLabel', 'ParameterCell', 'Item'}
+        if kind in {'IconCell', 'TextCell', 'NumberLabel', 'MeasuredCell', 'ParameterCell', 'Item'}
         or kind.startswith('EaComponents.ListView')
     ]
 

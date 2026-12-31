@@ -160,7 +160,7 @@ double apparent_size(const edi::ExperimentBase& experiment, const edi::SampleBro
         lorentz_breadth = lorentz * pi / 2;
         geometry = experiment.instrument.calib_d_to_tof_linear.value.get();
     } else {
-        gaussian_breadth = gaussian * pi / 180 * std::sqrt(pi / std::log(2.0)) / 2;
+        gaussian_breadth = gaussian * pi / 180 * std::sqrt(pi / std::numbers::ln2) / 2;
         lorentz_breadth = lorentz * pi * pi / 360;
         geometry = measurement.wavelength;
     }
@@ -266,7 +266,7 @@ void check_transfer(Measurement measurement, const std::string& calibration_desc
     std::map<std::string, double> save_tolerance;
     for (const auto& [tag, parameter] : standard_slots) {
         const double value = fitted_instrument.at(tag);
-        const double su = parameter->free.get() ? parameter->uncertainty.get().value_or(0) : 0;
+        const double su = parameter->free.get() ? parameter->uncertainty.get().number().value_or(0) : 0;
         const double six_digits =
             value == 0 ? 0 : 0.5 * std::pow(10., std::floor(std::log10(std::abs(value))) - 5);
         // ADR-0092 allows half a last digit, at most 5% of the default two-digit s.u.
@@ -431,10 +431,11 @@ _instrument_file_item.value
 '_instrument.setup_wavelength' 1.31
 '_instrument_profile.broad_lorentz_y' 0.01
 )", "legacy instrument lock");
-    CHECK_THROWS_WITH_AS_MESSAGE(
-        edi::select_peak_profile(experiment, "cwl-gaussian"),
-        doctest::Contains("choose a new experiment to change the calibrated peak profile"),
-        std::invalid_argument, "A file calibration must protect its peak profile");
+    // The app lets the profile change, with Undo; Python, which has none, refuses with this text (ADR-0129).
+    CHECK_MESSAGE(edi::profile_change_refusal(experiment) ==
+                      "experiment '" + experiment.name +
+                          "': choose a new experiment to change the calibrated peak profile",
+                  "A file calibration must protect its peak profile in Python");
     CHECK_MESSAGE(experiment.instrument_file_name == "source.irf",
                   "Reading the legacy tag must preserve the instrument file provenance");
     CHECK_MESSAGE(!experiment.instrument.setup_wavelength->free.get(),

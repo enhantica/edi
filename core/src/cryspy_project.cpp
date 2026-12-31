@@ -17,11 +17,13 @@
 #include <set>
 #include <sstream>
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/project_import.hpp"
 #include "edi/selectors.hpp"
 #include "import_symmetry.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 namespace {
@@ -31,9 +33,7 @@ constexpr std::uintmax_t max_rcif_bytes = std::uintmax_t{64} * 1024U * 1024U;
 [[noreturn]] void refuse(const std::string& message) { throw IoError(message); }
 
 std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 struct Loop {
@@ -209,20 +209,13 @@ std::vector<Block> parse(std::istream& input) {
 Parameter number(const std::string& text, const std::string& what) {
     const auto bracket = text.find('(');
     const auto digits = text.substr(0, bracket);
-    std::size_t used = 0;
     double value = 0;
-    try {
-        value = std::stod(digits, &used);
-    } catch (const std::exception&) {
-        used = 0;
-    }
-    if (used == 0 || used != digits.size() || !std::isfinite(value)) {
+    if (detail::read_number(digits, value) != detail::NumberToken::ok) {
         refuse("cryspy " + what + " is not a number: '" + text + "'");
     }
-    // A plain value has s.u. 0; `()` is refined with no s.u. yet, as edi's own reader has it.
-    std::optional<double> su = 0.0;
+    // A plain value has no s.u., and `()` is refined with none yet.
+    Uncertainty su = Uncertainty::none();
     if (bracket != std::string::npos) {
-        su = std::nullopt;
         const auto close = text.find(')', bracket);
         if (close == std::string::npos) refuse("cryspy " + what + " has an unclosed bracket: '" + text + "'");
         if (close + 1 != text.size()) {
@@ -231,7 +224,9 @@ Parameter number(const std::string& text, const std::string& what) {
         // The bracket's digits are the s.u. in units of the value's last decimal, as in CIF.
         const auto digits_su = text.substr(bracket + 1, close - bracket - 1);
         if (!digits_su.empty()) {
-            if (!std::all_of(digits_su.begin(), digits_su.end(), [](unsigned char c) { return std::isdigit(c); })) {
+            double units = 0;
+            if (!std::all_of(digits_su.begin(), digits_su.end(), [](unsigned char c) { return std::isdigit(c); }) ||
+                detail::read_number(digits_su, units) != detail::NumberToken::ok) {
                 refuse("cryspy " + what + " has an unreadable uncertainty: '" + text + "'");
             }
             const auto point = digits.find('.');
@@ -239,7 +234,7 @@ Parameter number(const std::string& text, const std::string& what) {
             const auto mantissa_end = exponent == std::string::npos ? digits.size() : exponent;
             const int decimals = point == std::string::npos ? 0 : static_cast<int>(mantissa_end - point - 1);
             const int shift = exponent == std::string::npos ? 0 : std::stoi(digits.substr(exponent + 1));
-            su = std::stod(digits_su) * std::pow(10.0, shift - decimals);
+            su = Uncertainty::known(units * std::pow(10.0, shift - decimals));
         }
     }
     return Parameter(value, su, bracket != std::string::npos);
@@ -360,6 +355,7 @@ Structure crystal(const Block& block) {
         site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
         structure.atom_sites.push_back(site);
     }
+    detail::place_sites(structure);
     return structure;
 }
 
@@ -385,6 +381,10 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
     }
     if (fixed_number(block, "_setup_field", 0.) != 0.) {
         refuse("cryspy experiment '" + block.name + "' has a magnetic field: the import converts zero-field data only");
+    }
+    if (fixed_number(block, "_setup_k", 0.) != 0.) {
+        refuse("cryspy experiment '" + block.name +
+               "' has a polarization correction (_setup_K not 0): the import converts data without one only");
     }
     BraggPdExperiment experiment;
     experiment.name = detail::imported_name(block.name, "pd_");
@@ -472,6 +472,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         refuse("cryspy experiment '" + block.name + "' needs measured intensities with their sigmas");
     }
     std::vector<double> grid, counts, sigmas;
+    std::vector<std::string> spelled;
     double previous = -1.;
     for (std::size_t row = 0; row < measured->rows(); ++row) {
         const double angle = number(measured->at(row, angle_column), "measured 2theta").value.get();
@@ -481,6 +482,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         }
         previous = angle;
         grid.push_back(angle);
+        spelled.emplace_back(measured->at(row, angle_column));
         counts.push_back(number(measured->at(row, *intensity), "measured intensity").value.get());
         sigmas.push_back(s);
     }
@@ -515,6 +517,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
     }
     PdDataBase observations;
     observations.two_theta = std::move(grid);
+    observations.axis_text = std::make_shared<const std::vector<std::string>>(std::move(spelled));
     observations.intensity_meas = std::move(counts);
     observations.intensity_meas_su = std::move(sigmas);
     experiment.data = std::move(observations);

@@ -125,6 +125,12 @@ def copies(publication, output):
     feeds.mkdir()
     for name in ('stable-v2.json', 'stable.json'):
         (feeds / name).write_text('{}')
+    # Promotion leaves the list of the qualified files beside them; the copies are made of these.
+    listed = [
+        f'{hashlib.sha256(item.read_bytes()).hexdigest()}  {item.name}\n'
+        for item in sorted((publication / 'assets').iterdir())
+    ]
+    (publication / 'assets/SHA256SUMS').write_text(''.join(listed))
     DISTRIBUTION.build(publication, output)
     return output / 'release'
 
@@ -213,6 +219,26 @@ def test_release_attaches_flat_assets_and_serves_framework_index(tmp_path):
     }, 'A fresh release must attach exactly one flat asset for each current-version archive'
     for platform, names in PLATFORM_COMPONENTS.items():
         check_index(release, platform, dict.fromkeys(names, CURRENT))
+
+
+@pytest.mark.parametrize('damage', ['changed', 'missing'])
+def test_only_the_listed_files_are_published(tmp_path, damage):
+    publication = tmp_path / 'publication'
+    for platform, names in PLATFORM_COMPONENTS.items():
+        repository(
+            publication / 'incoming/repository/stable' / platform, dict.fromkeys(names, CURRENT)
+        )
+    asset = publication / 'assets/easydiffraction.whl'
+    asset.parent.mkdir()
+    asset.write_bytes(b'qualified')
+    copies(publication, tmp_path / 'copies')
+    if damage == 'changed':
+        asset.write_bytes(b'different')
+    else:
+        asset.unlink()
+    with pytest.raises(ValueError, match=r'Not the qualified files: easydiffraction\.whl'):
+        DISTRIBUTION.build(publication, tmp_path / 'again')
+    assert not (tmp_path / 'again').exists(), 'A refused publication leaves no copies behind'
 
 
 def damage_installer_identities(metadata, damage):

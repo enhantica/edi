@@ -71,6 +71,8 @@ ListView {
         return selectionActive && row >= 0 && row < count ? row : -1;
     }
     property Item markerItem: null
+    // Where the marker stands across the content.
+    property real markerX: EaStyle.Sizes.borderThickness
     property bool markerMoves: false
     property int markerModelRevision: 0
     function refreshMarker() {
@@ -275,7 +277,8 @@ ListView {
     // headerItem is non-null when a header delegate is set (e.g. ListViewHeader).
     // Uses actual headerItem.height so custom headers with different heights work.
     property real _headerHeight: headerItem ? headerItem.height : 0
-    height: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : tableRowHeight * visibleRowCount + _headerHeight
+    // To a thousandth of a pixel: a hair more than a whole number of pixels loses the bottom border.
+    height: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : Math.round(1000 * (tableRowHeight * visibleRowCount + _headerHeight)) / 1000
 
     // Drawn through a layer: in the web build on Windows a clipped item crossing the edge of an enclosing
     // clip loses its own clip, and inside a layer it does not. The clip stays for input and visibility.
@@ -299,7 +302,7 @@ ListView {
         objectName: "currentRowBar"
         parent: listView.contentItem
         z: 2
-        x: EaStyle.Sizes.borderThickness
+        x: listView.markerX
         y: listView.markerItem ? listView.markerItem.y : 0
         width: 2
         height: listView.markerItem ? listView.markerItem.height : 0
@@ -329,18 +332,24 @@ ListView {
             EaAnimations.ThemeChange {}
         }
 
-        EaElements.Label {
+        // The table's empty line: the app's one empty-state component (edi ADR-0017, the empty states).
+        EmptyStateLabel {
             id: defaultInfoLabel
 
+            compact: true
+            compactSize: EaStyle.Sizes.textMinorPixelSize
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: EaStyle.Sizes.fontPixelSize
-            color: EaStyle.Colors.textSecondary
-            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+            horizontalAlignment: Text.AlignLeft
         }
     }
 
+    // The box a tutorial step frames: the border below.
+    readonly property Item tutorialFrame: tableBorder
+
     // Table border, z above all content.
     Rectangle {
+        id: tableBorder
         parent: listView
         z: 4
         anchors.fill: parent

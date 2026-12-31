@@ -1,7 +1,6 @@
 """Exercise the app's real QML arithmetic against the owner's declared display rules."""
 
 import json
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,10 +9,10 @@ import pytest
 import yaml
 
 from tests.integration.py.test_scan_app_contract import (
-    block,
     javascript,
     object_id,
     property_value,
+    qml_functions,
     status_item_results,
 )
 
@@ -23,14 +22,9 @@ RUNNER = ROOT / 'tests/fixtures/table_display/run_functions.cjs'
 
 def run_functions(source, names, calls, *, fit=None, consumer=None, bridge=None):
     if consumer is None:
-        text = source.read_text()
-        functions = {
-            match[1]: block(text, 'function ' + match[1] + '(')
-            for match in re.finditer(r'function (\w+)\(', text)
-        }
-        assert set(names) <= functions.keys(), (
-            'The scientific display observer must reach every requested actual QML function'
-        )
+        functions = qml_functions(source.read_text())
+        missing = sorted((set(names) | {call['name'] for call in calls}) - functions.keys())
+        assert not missing, f'{source.name} is missing QML functions: {", ".join(missing)}'
         program = 'const Session={project:null};' + '\n'.join(functions.values())
         program += 'const NumberText={' + ','.join(functions) + '};'
         program += 'const calls=' + json.dumps(calls) + ';'
@@ -135,6 +129,7 @@ def observe_sequential_count_states(states):
             'goodnessOfFit': '1.4',
             'iterations': '8',
             'outcome': 'success',
+            'recordNote': '',
         }
         for summary, ok, failed in states
     ]

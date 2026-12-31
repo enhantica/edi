@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Generated from data/gsas-ii/tables.json.gz. Do not edit the generated copy; regenerate the table with
+// tools/gsas_ii/gpx_tables.py.
+#include <cstddef>
+
+namespace edi::detail {
+@edi_gsas_ii_tables_declaration@
+extern const char* const kGsasIiTables;
+extern const std::size_t kGsasIiTablesSize;
+const char* const kGsasIiTables = edi_gsas_ii_tables;
+const std::size_t kGsasIiTablesSize = @edi_gsas_ii_tables_size@;
+}  // namespace edi::detail

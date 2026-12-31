@@ -1,0 +1,50 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 22/12/2026  Time: 20:50:27.162                              
+
+ => PCR file code: yap
+ => DAT file code: yap                  -> Relative contribution: 1.0000                                                            
+ => Title: YAlO3 and Al2O3, two phases in one calculated pattern
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => The    5th default profile function was selected
+
+ => Data supplied in free format for pattern:  1
+ => Analysis of refinement at the end
+ => Wavelengths:  1.54816 1.54816
+ => Cos(Monochromator angle)=   0.0000
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*   48.00
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    5.368 g/cm3
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 2
+ => The density (volumic mass) of phase 2 is:    3.996 g/cm3
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     YAlO3
+ => Bragg R-factor:   0.00       Vol:  202.800( 0.000)  Fract(%):   79.90( 0.00)
+ => Rf-factor=  0.00             ATZ:         655.543   Brindley:  1.0000
+
+ => Phase:  2     Al2O3
+ => Bragg R-factor:   0.00       Vol:  254.201( 0.000)  Fract(%):   20.10( 0.00)
+ => Rf-factor=  0.00             ATZ:         611.758   Brindley:  1.0000
+
+ 
+              CPU Time:     0.180 seconds
+                            0.003 minutes
+
+ => Run finished at:     Date: 22/12/2026  Time: 20:50:27.342                              

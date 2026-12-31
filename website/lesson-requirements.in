@@ -1,0 +1,9 @@
+# What runs the lesson notebooks on a release's wheel (website/notebook_wheel.py): the kernel, and the wheel's NumPy.
+# lesson-requirements.txt holds the versions and checksums; the command in its first lines writes it anew. Give
+# --exclude-newer a date some days back.
+ipykernel
+jupytext
+nbclient
+nbformat
+numpy
+pyyaml

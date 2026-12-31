@@ -124,9 +124,11 @@ Column {
                         const token = tokens[index];
                         const formFactors = group.formFactors;
                         currentIndex = Qt.binding(() => tokens.indexOf(row.approximation));
-                        Qt.callLater(() => formFactors.setApproximation(at, token));
+                        Qt.callLater(() => Session.reportRefusal(formFactors.setApproximation(at, token)));
                     }
-                    ToolTip.text: Session.optionTooltip("magnetic_form_factor.approximation", row.approximation)
+                    // The table shows the first word alone; the list has the sum after it.
+                    displayText: currentText.split(":")[0]
+                    ToolTip.text: row.approximation === "j0" ? qsTr("The spin alone, without an orbital moment") : row.approximation === "dipole" ? qsTr("Spin and orbital moment: C₂ = 2/g − 1") : qsTr("The usual sum with weights of its own for each term; it does not depend on the direction")
                 }
             }
             ParameterCell {

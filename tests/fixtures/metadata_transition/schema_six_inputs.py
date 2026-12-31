@@ -12,9 +12,12 @@ from pathlib import Path
 from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import (
     descent_sources,
+    example_comments,
     example_starts,
     latp_scan,
     microstructure_inputs,
+    scan_links,
+    yap_padding,
 )
 from tests.fixtures.path_keys import repository_key
 
@@ -22,6 +25,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 RECEIPT = HERE / 'schema-six-inputs.json'
 PEAK_WIDTH_RECEIPT = HERE / 'peak-width-inputs.json'
+ROUGHNESS_RECEIPT = HERE / 'surface-roughness-inputs.json'
 
 _PHASE_TERMS = {
     b'broad_gauss_size': b'size_gauss',
@@ -295,11 +299,59 @@ def previous_peak_width_bytes(relative, data):
     return data
 
 
+def roughness_edit(name, data):
+    """The one edit of the CeO2 sample example: two coefficients and both B iso become free."""
+    if '/experiments/' in name:
+        # A surface roughness is saved in format 7.
+        data = replace_once(data, b'\n_edi.schema_version 6\n', b'\n_edi.schema_version 7\n')
+        anchor = b'\n_absorption.type none\n'
+        return replace_once(
+            data,
+            anchor,
+            anchor
+            + b'\n_surface_roughness.type pitschke\n'
+            + b'_surface_roughness.pitschke_a 0()\n_surface_roughness.pitschke_b 0()\n',
+        )
+    for site in (b'\nCe Ce 0 0 0 a 4 1 0.3', b'\nO O 0.25 0.25 0.25 c 8 1 0.6'):
+        data = replace_once(data, site + b' Biso\n', site + b'() Biso\n')
+    return data
+
+
+@functools.cache
+def roughness_rows():
+    return json.loads(ROUGHNESS_RECEIPT.read_text())['files']
+
+
+def previous_roughness_bytes(name, data):
+    """Rewind the CeO2 sample's exact roughness edit before any older receipt."""
+    row = roughness_rows().get(repository_key(name))
+    if row is None or digest(data) != row['after_sha256']:
+        return data
+    before = microstructure_inputs.restore(data, row)
+    assert roughness_edit(name, before) == data, (
+        f'{name}: only the declared roughness, free B iso and format may differ from before'
+    )
+    return before
+
+
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    data = example_comments.previous_content(data)
+    if key == yap_padding.EXPERIMENT:
+        data = yap_padding.previous_bytes(data)
+    data = previous_roughness_bytes(key, data)
     data = previous_peak_width_bytes(key, example_starts.previous_bytes(key, data))
-    data = latp_scan.previous_bytes(key, data)
+    previous = latp_scan.previous_bytes(key, data)
+    if previous != data:
+        assert previous == scan_links.previous_bytes(key, data), (
+            'The archived observations and the held LATP template restore the same source bytes'
+        )
+    data = previous
     row = rows().get(key)
+    joined = joined_ceria().get(key)
+    if joined and digest(data) == joined['after_sha256']:
+        # The two CeO2 examples became one with its own start; the archive holds the earlier one.
+        data = microstructure_inputs.restore(data, joined)
     if key in _CERIA_INPUTS:
         retake = receipt()['ceria_calibration_retake']['files'][key]
         if digest(data) == retake['after_sha256']:
@@ -321,6 +373,12 @@ def previous_bytes(relative, data, *, require_current=False):
         f'{key}: the catalogue migration preserves every byte outside the declared schema edits'
     )
     return before
+
+
+@functools.cache
+def joined_ceria():
+    receipt = Path(__file__).with_name('joined-ceria-inputs.json')
+    return json.loads(receipt.read_text(encoding='utf-8'))['files']
 
 
 def previous_profile_bytes(name, data):
@@ -347,11 +405,14 @@ def peak_width_content():
 
 
 def previous_content(data):
+    data = yap_padding.previous_bytes(data)
     data = example_starts.previous_content(data)
     changed = peak_width_content().get(digest(data))
     if changed is not None:
         data = microstructure_inputs.restore(data, changed)
     data = descent_sources.previous_content(data)
+    if scan_links.previous_content(data) != data:
+        return previous_bytes(latp_scan.EXPERIMENT, data)
     name = by_content().get(digest(data))
     return previous_bytes(name, data) if name is not None else data
 

@@ -35,6 +35,7 @@ POST_BASE_REMOVED_PATHS = {
     },
     'edi': {
         'AtomSite.free_parameters',
+        'CylinderHewatAbsorption.abscor2',
         'BackgroundPoint.free_parameters',
         'Cell.free_parameters',
         'Experiment.free_parameters',
@@ -101,17 +102,17 @@ _SIMPLE_RECEIVER = re.compile(r'(?P<receiver>[A-Za-z_]\w*)\s*$')
 
 
 @cache
-def _committed(repo: str, path: str) -> str:
-    """Read immutable product content from local committed HEAD, never the working tree."""
+def _committed(repo: str, path: str, *, ref: str = 'HEAD') -> str:
+    """Read the product file at a committed revision."""
     assert repo == PRODUCT, ' I6: a product gate may inspect only its owning checkout'
     completed = subprocess.run(
-        [GIT, '-C', str(ROOT), 'show', f'HEAD:{path}'],
+        [GIT, '-C', str(ROOT), 'show', f'{ref}:{path}'],
         capture_output=True,
         text=True,
         check=False,
     )
     assert completed.returncode == 0, (
-        f' I6: cannot read committed {PRODUCT}:{path}: {completed.stderr}'
+        f' I6: cannot read committed {PRODUCT}:{ref}:{path}: {completed.stderr}'
     )
     return completed.stdout
 
@@ -171,6 +172,17 @@ def _classification_paths(manifest: dict[str, Any]) -> set[str]:
     return {current_surface_path(path) for path in paths}
 
 
+@cache
+def _release_removals(repo: str) -> set[str]:
+    if repo != 'edi':
+        return set()
+    # The 26.19 pre-release records removals after the frozen comparison.
+    release = '126ad0a4914f6ed3a18fd0bd28cca574bc448633'
+    previous = json.loads(_committed(repo, MANIFEST, ref=release + '^'))
+    published = json.loads(_committed(repo, MANIFEST, ref=release))
+    return set(published['removed']) - set(previous['removed'])
+
+
 def _removed_inventory_findings(repo: str, manifest: dict[str, Any]) -> list[str]:
     removed = manifest.get('removed')
     if not isinstance(removed, dict):
@@ -185,9 +197,10 @@ def _removed_inventory_findings(repo: str, manifest: dict[str, Any]) -> list[str
         f'{path}: expected removed path has no removal record'
         for path in sorted(path for path in baseline - classified if path not in baseline_removed)
     ]
+    historical = baseline | POST_BASE_REMOVED_PATHS[repo] | _release_removals(repo)
     findings.extend(
         f'{path}: removal record is absent from the independently derived inventory'
-        for path in sorted(removed_paths - baseline - POST_BASE_REMOVED_PATHS[repo])
+        for path in sorted(removed_paths - historical)
     )
     findings.extend(
         f'{path}: path is both classified and removed'

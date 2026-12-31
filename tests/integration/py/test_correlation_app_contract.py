@@ -268,45 +268,72 @@ def test_experiment_data_header_and_link_are_declared():
     )
     experiments = text('Pages/Experiment/ExperimentsGroup.qml')
     assert_instrument_file_column(experiments)
-    menu_action = item(experiments, 'experiments.load.dataFile')
+    menu = object_id(experiments, 'dataMenu')
+    component = text('Components/LoadFileMenu.qml')
     menu_check = """
-const observed={file:[],web:[],address:[],series:[]};
-for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
+const observed={file:[],folder:[],web:[],address:[]};
+for (const [accepted,adding,scan,takes] of [[false,false,false,true],[true,false,false,true],
+                                            [true,true,false,true],[true,true,true,true],
+                                            [true,false,false,false],[true,true,false,false],
+                                            [true,true,true,false]]) {
     for (const route of Object.keys(observed)) {
         const calls=[];
-        const dataMenu={target:{id:'original'},adding};
-        const group={project:{setDataJoin:target=>calls.push(['join',target?.id ?? null])},
-            confirmScanReplacement:proceed=>{
-                calls.push(['confirm']);
-                dataMenu.target={id:'replacement'};
-                if (accepted) proceed();
+        const original={id:'original'};
+        const dataMenu={target:original,adding,drafting:false};
+        let pending;
+        const project={id:'owner',
+            takesChanges:()=>takes,
+            askReplacing:(target,proceed)=>{
+                if (!takes) return;
+                calls.push(['confirm',target.id]);
+                pending=proceed;
             },
-            chooseData:chosen=>calls.push(['choose',chosen.id]),
-            set seriesWanted(value){calls.push(['series',value])}};
+            forgetReplacing:()=>calls.push(['forget'])};
+        const group={project,scan,
+            confirmDataReplacement:function(experiment,adding,proceed) CONFIRM_REPLACEMENT};
         const onlineLoad={
             openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
         const webAddress={
             openFor:(kind,target,joins)=>calls.push(['address',kind,target.id,joins])};
-        dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
-        const handlers={file:()=>FILE,web:()=>WEB,address:()=>ADDRESS,series:()=>SERIES};
-        handlers[route]();
+        const dataFolderDialog={id:'picker'};
+        const families=[{key:'text'},{key:'nexus'}];
+        const ApplicationInfo={
+            chooseExperimentData:(chosen,types,joins)=>
+                calls.push(['choose',chosen.id,types.map(type=>type.key),joins]),
+            chooseDatasetFolder:(dialog,owner,chosen,joins)=>
+                calls.push(['folder',dialog.id,owner.id,chosen.id,joins])
+        };
+        with (dataMenu) {
+            const handlers={file:FILE,folder:()=>FOLDER,web:()=>WEB,address:()=>ADDRESS};
+            handlers[route](families);
+        }
+        if (pending) {
+            dataMenu.target={id:'replacement'};
+            dataMenu.adding=!adding;
+            if (accepted) pending();
+        }
         observed[route].push(calls);
     }
 }
 return observed;
-""".replace('JOIN', function_body(object_id(experiments, 'dataMenu'), 'join'))
-    for route in ('file', 'web', 'address', 'series'):
-        control = item(experiments, 'experiments.load.data' + route.capitalize())
-        menu_check = menu_check.replace(route.upper(), property_value(control, 'onTriggered'))
-    assert 'several' in property_value(menu_action, 'toolTip').lower(), (
-        'The file action explains that several files invoke the grouping choice'
+"""
+    menu_check = menu_check.replace(
+        'CONFIRM_REPLACEMENT', function_body(experiments, 'confirmDataReplacement')
     )
-    assert [
-        property_value(item(experiments, 'experiments.load.data' + route), 'text')
-        for route in ('Web', 'Address')
-    ] == ['qsTr("From online database…")', 'qsTr("From web address…")'], (
-        'The measured-data menu labels the database search and direct address separately'
+    for route, signal in (
+        ('FILE', 'onFilesChosen'),
+        ('FOLDER', 'onFolderChosen'),
+        ('WEB', 'onOnlineChosen'),
+        ('ADDRESS', 'onAddressChosen'),
+    ):
+        menu_check = menu_check.replace(route, property_value(menu, signal))
+    assert re.search(r'toolTip:.*several', component, re.IGNORECASE), (
+        'The shared file action explains that several files invoke the grouping choice'
     )
+    assert all(
+        f'qsTr("{label}")' in component
+        for label in ('From EasyDiffraction database…', 'From web address…')
+    ), 'The shared menu labels database search and direct address separately'
 
     empty_check = (
         'const qsTr=text=>text;const anchor={};const results=[];'
@@ -373,29 +400,26 @@ return observed;
     )
     observations = json.loads(result.stdout)
     assert observations[0] == {
-        'file': [
-            [['confirm']],
-            [['confirm'], ['join', None], ['choose', 'original']],
-            [['confirm'], ['join', 'original'], ['choose', 'original']],
-        ],
-        'web': [
-            [['confirm']],
-            [['confirm'], ['database', 'data', 'original', False]],
-            [['confirm'], ['database', 'data', 'original', True]],
-        ],
-        'address': [
-            [['confirm']],
-            [['confirm'], ['address', 'data', 'original', False]],
-            [['confirm'], ['address', 'data', 'original', True]],
-        ],
-        'series': [
-            [['confirm']],
-            [['confirm'], ['series', True], ['choose', 'original']],
-            [['confirm'], ['series', True], ['choose', 'original']],
-        ],
+        route: [
+            [['confirm', 'original']],
+            [['confirm', 'original'], [*destination, False]],
+            [['forget'], [*destination, True]],
+            [['confirm', 'original'], [*destination, True]],
+            [],
+            [['forget']],
+            [],
+        ]
+        for route, destination in {
+            'file': ['choose', 'original', ['text', 'nexus']],
+            'web': ['database', 'data', 'original'],
+            'address': ['address', 'data', 'original'],
+            'folder': ['folder', 'picker', 'owner', 'original'],
+        }.items()
     }, (
-        'Each measured-data action waits for confirmation, retains the initiating row and '
-        'publishes only its own file, database, address or series intent'
+        'Every file, folder, database and address action asks the initiating row before '
+        'replacement or a scan load, and retains that row and intent after acceptance. '
+        'Declining opens nothing and a non-scan add clears old consent and proceeds. '
+        'A project that takes no changes asks and opens nothing.'
     )
     assert observations[1] == [
         [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
@@ -482,13 +506,15 @@ def test_save_asks_once_then_uses_the_existing_location():
     source = text('Main.qml')
     accepted = body(item(source, 'saveAs.choice'), 'onAccepted:')
     script = (
-        """let asks=0,saves=0,assistantSaveIntent="";
+        """let asks=0,saves=0,assistantSaveIntent="";const typed=[];
     const calls=[];
     const saveAsChoice={
       zip:false,h5:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy",
       open(){asks++}};
     const WebFiles={available:false};
-    const window={saveProjectAs,assistantSaveIntent:''};
+    const window={saveProjectAs,assistantSaveIntent:'',
+      finishTyping(){typed.push(asks+saves)}};
+    const AppState={textEdit:null};
     const saveError={open(){throw Error('save failed')}};
     let tutorial=false;
     const guard=()=>true;
@@ -514,7 +540,7 @@ def test_save_asks_once_then_uses_the_existing_location():
     tutorial=true;accept();saveAsChoice.diskWritable=true;accept();
     tutorial=false;saveAsChoice.h5=true;
     for(const copy of [false,true]){saveAsChoice.copy=copy;accept();}
-    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],calls}));"""
+    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],typed,calls}));"""
         .replace('SAVE_ACTION', body(source, 'function saveProject('))
         .replace('SAVE_AS_ACTION', body(source, 'function saveProjectAs('))
         .replace('ACCEPT_CHOICE', accepted)
@@ -528,6 +554,9 @@ def test_save_asks_once_then_uses_the_existing_location():
     assert observed['lifecycle'] == [1, 1], (
         'Save must open the format dialog once and save later changes in '
         'place without another dialog'
+    )
+    assert observed['typed'] == [0, 1], (
+        'Each Save first takes the text still being typed, before it asks or writes'
     )
     assert observed['calls'] == [
         ['folder', '/chosen/name'],
@@ -584,18 +613,25 @@ def test_background_switch_requires_confirmation_before_discarding_rows():
     )
     assert match, 'Background replacement must distinguish empty models from models holding rows'
     script = (
+        'const outcomes=[true,false].map(takes=>{'
+        'const Session={project:{takesChanges:()=>takes}};'
         'const experiment={backgroundType:"polynomial"};'
         'const points={count:0}; const terms={count:3};'
         'const typeQuestion={opened:false,open(){this.opened=true}};'
         'function chooseType(token){' + match[1] + '}'
         'chooseType("chebyshev");'
-        'process.stdout.write(JSON.stringify([experiment.backgroundType,'
-        'typeQuestion.opened,typeQuestion.token,typeQuestion.rows]));'
+        'return [experiment.backgroundType,'
+        'typeQuestion.opened,typeQuestion.token ?? null,typeQuestion.rows ?? null];});'
+        'process.stdout.write(JSON.stringify(outcomes));'
     )
     outcome = run_javascript(script, timeout=3)
     assert outcome.returncode == 0, 'The production switch must evaluate before any mutation'
-    assert json.loads(outcome.stdout) == ['polynomial', True, 'chebyshev', 3], (
-        'Choosing another type with rows must leave the old model intact pending confirmation'
+    assert json.loads(outcome.stdout) == [
+        ['polynomial', True, 'chebyshev', 3],
+        ['polynomial', False, None, None],
+    ], (
+        'Choosing another type with rows must leave the old model intact pending confirmation, '
+        'and a project that takes no changes asks nothing'
     )
     assert 'Dialog.Cancel' in source and 'onAccepted:' in source, (
         'Replacing background rows must permit cancellation and require explicit acceptance'

@@ -1,6 +1,6 @@
 # ADR-0127: Shared icon fonts for the app and website
 
-**Status:** Proposed
+**Status:** Accepted; implemented
 
 The app and the website used Font Awesome 5.15.4 for interface icons
 ([ADR-0015](0015-edi-app-stack.md) and

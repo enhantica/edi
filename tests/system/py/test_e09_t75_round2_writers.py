@@ -27,7 +27,10 @@ def test_all_prefix_writers_respect_an_existing_producer(tmp_path, caller):
         base.mkdir()
         env, repo, sdk = consumer(base, platform='linux-64', prepare_only=True)
         env.update(
-            EDI_USE_CONSUMER_BUILD='1', EDI_CORE_BUILD_LOCK_WAIT_S='0', CONDA_PREFIX=str(base)
+            EDI_USE_CONSUMER_BUILD='1',
+            EDI_CORE_BUILD_LOCK_WAIT_S='0',
+            CONDA_PREFIX=str(base),
+            CI='true',
         )
         (repo / 'CMakeLists.txt').write_text('project(independent)\n')
         # Reachability stops at the native compiler boundary, whose effects are outside this gate.

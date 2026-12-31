@@ -1,14 +1,12 @@
 data_spodi
 
-_experiment_type.sample_form "powder"
+_experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
-_experiment_type.radiation_probe "neutron"
-_experiment_type.scattering_type "bragg"
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
 
 _instrument.setup_wavelength 1.54822
 _instrument.calib_twotheta_offset -0.04426(79)
-_instrument.calib_sample_displacement 0
-_instrument.calib_sample_transparency 0
 
 loop_
 _excluded_region.id

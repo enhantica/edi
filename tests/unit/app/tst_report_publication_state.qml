@@ -86,7 +86,7 @@ Rectangle {
             report.writesPdf = true;
             project.undo();
             compare(report.writesPdf, false, "Undo really reverses the later report setting without undoing saved output");
-            const destination = data.saveAs ? SettingsProof.emptyDirectory() : location;
+            const destination = data.saveAs ? SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project") : location;
             verify(data.saveAs ? Session.saveAs(destination) : Session.save(), "The later actual project Save or Save as succeeds");
             const persisted = SettingsProof.text(destination, "reports/report.edi");
             function rows(text) {
@@ -138,8 +138,12 @@ Rectangle {
             project.title = "Changed report before a real late failure";
             project.name = "failure-replacement";
             report.hidden = [];
-            if (data.kind === "pdf")
+            if (data.kind === "pdf") {
+                // Exercise the post-open write without making figure capture a prerequisite.
                 report.writesPdf = true;
+                report.setIncluded("charts", false);
+                report.setIncluded("evolution", false);
+            }
             const before = SettingsProof.text(location, "reports/report.edi");
             const oldRows = report.savedReports.map(row => row.name + ":" + row.format + ":" + row.saved).join(";");
             tryCompare(project, "calculating", false, 15000, "The changed project settles before report publication");

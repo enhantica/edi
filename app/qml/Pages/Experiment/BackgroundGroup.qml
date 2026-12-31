@@ -68,7 +68,8 @@ Column {
 
     // The type a choice names, applied now when nothing would be removed, else after the question.
     function chooseType(token: string) {
-        ApplicationInfo.chooseBackgroundType(token);
+        if (Session.project === null || Session.project.takesChanges())
+            ApplicationInfo.chooseBackgroundType(token);
     }
 
     spacing: AppSizes.groupContentSpacing
@@ -132,7 +133,7 @@ Column {
         parent: Overlay.overlay
         title: qsTr("Change the background type?")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([typeQuestionText])
         contentHeight: typeQuestionText.implicitHeight
 
         EaElements.Label {
@@ -222,6 +223,7 @@ Column {
                         horizontalAlignment: Text.AlignRight
                         objectName: `background.position.${row.index}`
                         uid: "background.position"
+                        whole: true
                         value: row.position
                         accepts: "number"
                         onCommitted: text => group.points.setPosition(row.index, Number(text))
@@ -242,12 +244,12 @@ Column {
                         fontIcon: "ed:fit-skipped-or-superseded"
                         background: Item {}
                         ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Remove this background point")
-                        onClicked: group.points.remove(row.index)
+                        onClicked: Session.reportRefusal(group.points.remove(row.index))
                     }
                 }
             }
 
-            // Append; name every point by its position, rounded as strongly as keeps the names apart (the owner,
+            // Add; name every point by its position, rounded as strongly as keeps the names apart (the owner,
             // 2026-10-11); and Estimate, the points from the measured pattern (edi ADR-0040). Three at equal widths.
             Row {
                 id: pointButtons
@@ -261,9 +263,9 @@ Column {
                     width: pointButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add point")
-                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Append new point")
+                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Add a background point")
                     enabled: !group.automatic
-                    onClicked: group.points.append()
+                    onClicked: Session.reportRefusal(group.points.append())
                 }
                 EaElements.SideBarButton {
                     objectName: "background.namePoints"
@@ -374,12 +376,12 @@ Column {
                         fontIcon: "ed:fit-skipped-or-superseded"
                         background: Item {}
                         ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Remove this background term")
-                        onClicked: group.terms.remove(termRow.index)
+                        onClicked: Session.reportRefusal(group.terms.remove(termRow.index))
                     }
                 }
             }
 
-            // Append; name every term by its order, as the points by their position; and Estimate the terms from the
+            // Add; name every term by its order, as the points by their position; and Estimate the terms from the
             // measured pattern (edi ADR-0040). Three at equal widths, together as wide as the table, as the
             // line-segment points' buttons are (owner, 2026-10-11).
             Row {
@@ -394,9 +396,9 @@ Column {
                     width: termButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
-                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Append new term")
+                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Add a background term")
                     enabled: !group.automatic
-                    onClicked: group.terms.append()
+                    onClicked: Session.reportRefusal(group.terms.append())
                 }
                 EaElements.SideBarButton {
                     objectName: "background.nameTerms"

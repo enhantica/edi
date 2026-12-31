@@ -1,8 +1,8 @@
 # 0114. Le Bail and Pawley fits
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-28
-- **Implementation:** ✅ Implemented
+- **Implementation:** 🟡 Partially implemented — all but Le Bail in a joint fit of a scan (decision 6)
 - **Priority:** High
 - **Forward constraint (binding on new features):** which calculation methods a structure may take, the switch and
   what a fit can free under each come from crysta (`calc_method_options`, `set_calc_method`, the fit marks of
@@ -34,7 +34,8 @@ Python, command line and importers.
    not `rietveld`, and the `_extracted_intensity` loop in the experiment file, only when it has rows, by crysta's
    names and rules (ADR-0051). The adapter converts both ways. After a fit the extracted rows are copied back from
    crysta's project before the parameter states, because `copy_parameter_states` needs both walks to name the same
-   parameters.
+   parameters; each row's fit start comes with it, and rows the fit replaced are kept beside the new ones until
+   the next fit or an undo (`extracted_intensities_before_fit`, never saved).
 2. **The switch.** `edi::calc_method_choice(project, structure)` (`selectors.hpp`) returns crysta's offered tokens and
    its reason when only Rietveld applies. `edi::select_calc_method(project, structure, token)` runs crysta's
    `set_calc_method`. Switching to Rietveld then gives every enabled link of the structure, in an experiment with
@@ -64,7 +65,9 @@ Python, command line and importers.
    intensities after it ("27 in this fit (25 free, 2 fixed) + 247 intensities", "(extracted)" after a Le Bail count; the
    owner, 2026-11-29); the fit results window has an Extracted intensities row with the count and the method, and the
    reduced χ² keeps fitted Pawley intensities in its degrees of freedom, as its tooltip says. Pawley rows belonging to
-   the same structure and experiment stay held when every row is held, as with FullProf `Jbt=3`. The link's Scale
+   the same structure and experiment stay held when every row is held, as with FullProf `Jbt=3`. A row a
+   single or joint fit adds to such rows, for a reflection that wider peaks or a moved cell bring into the range, is
+   held too; a scan still adds it free. The link's Scale
    can then be fitted. If any row is free, the fit frees the remaining rows. The fit table has no action to fix all
    intensities at once. While a structure is Le Bail
    or Pawley, the table and its datablock, category and parameter selectors leave out what crysta's method rule marks
@@ -72,11 +75,14 @@ Python, command line and importers.
    owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
    Rietveld. The correlation chart has no intensity rows, since crysta writes none. `Project::free_parameters` leaves
    out what crysta's method rule leaves idle, and only when some structure is Le Bail or Pawley, so a Rietveld project
-   lists what it listed before; the Fit button, its disabled reason and an independent fit's choice of experiments
-   also count intensities with nothing else free through crysta's `fits_intensities` on the same fit inputs.
+   lists what it listed before. **A fit needs at least one free parameter, whatever the method** (the owner,
+   2026-12-24): Le Bail and Pawley intensities follow a fit and do not count as one (`Project::anything_to_fit`). With
+   nothing free the Fit button shows the wand and offers Auto fit, as for Rietveld.
 6. **Fits.** `fit_policy.cpp` refuses a structure without atom sites only when it is Rietveld; exports that need atoms
-   keep refusing it. Single, joint, independent and sequential fits run through crysta as before, also with only
-   intensities to fit. A sequential scan's per-point intensities are crysta's `analysis/results_intensities.csv`
+   keep refusing it. Single, joint, independent and sequential fits run through crysta as before. With no free
+   parameter each is refused with Rietveld's message, in the app, in Python and on the command line. An independent
+   fit still takes the intensities of an experiment with nothing of its own free when another experiment has a free
+   parameter (crysta's `fits_intensities`). A sequential scan's per-point intensities are crysta's `analysis/results_intensities.csv`
    and `analysis/results_intensity_counts.csv` (the row count of each experiment and structure a point records),
    which Reset and Undo set aside and put back with the other results files. Every way a dataset is shown (opening
    the project, choosing a dataset, following a running scan, a save, the report's template dataset) puts that
@@ -133,13 +139,19 @@ Python, command line and importers.
     The numerical references are crysta's. Two example projects, runnable with `edi fit`:
     `pd-neut-cwl_lbco-hrpt_le-bail` (Le Bail on LBCO HRPT, the owner's workflow from a structure with atoms) and
     `pd-xray-cwl_pbso4-lab_pawley` (Pawley on the PbSO4 lab X-ray pattern).
+    Since 2026-12-16 the app's Le Bail example is the CeO₂ standard (`pd-xray-cwl_ceo2-round-robin`), which has its
+    own data, and its Pawley example is sucrose (`pd-xray-cwl_sucrose-11bm`) (owner). The LBCO and PbSO4 projects left
+    the list and stay test projects with their pinned results.
+    Since 2026-12-24 that example also holds the round robin's sample, fitted by Rietveld on its own, and the standard's
+    extracted intensities, so that its pattern opens close to the data.
 
 ## Consequences
 
 - A user can settle the cell and profile with Le Bail and return to Rietveld without losing the structure.
 - Magnetic form factors and scattering lengths stay visible under Le Bail, unused by it.
-- Fit starts and correlations in the analysis file hold no intensities, so undoing the fit of a reopened project
-  restores the parameters but not the intensities.
+- Undo of a fit restores the extracted intensities with the parameters: a fitted row from its start, and rows the fit
+  replaced from the rows held before it, kept in memory. Fit starts and correlations in the analysis file hold no
+  intensities, so undoing the fit of a reopened project restores the parameters but not the intensities.
 - This needs a crysta SDK with the Le Bail and Pawley fits.
 
 ## Alternatives considered

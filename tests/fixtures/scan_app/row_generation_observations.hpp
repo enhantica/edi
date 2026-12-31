@@ -3,10 +3,12 @@ QJsonObject row_generation(const std::string& path, const std::string& route,
                            const std::string& change, const std::string& access) {
     edi_app::Session session(nullptr);
     auto* view = loadOwned(session, path);
-    if (route == "reset-undo") {
-        view->fit()->reset();
-        if (!settled(*view) || !view->canUndo())
-            throw std::runtime_error("row observer requires a settled, undoable Reset fits");
+    if (route == "rule-undo") {
+        // An extraction rule belongs to what a scan lists, so its Undo lists the files again.
+        auto* rules = view->analysis()->sequentialExtract();
+        if (!rules->setRequired(0, !rules->get(0, "required").toBool()) || !settled(*view) ||
+            !view->canUndo())
+            throw std::runtime_error("row observer requires a settled, undoable extraction rule");
     }
     auto* model = view->experiments();
     const QJsonArray before = table(model);
@@ -86,7 +88,7 @@ QJsonObject row_generation(const std::string& path, const std::string& route,
         edi::BraggPdExperiment replacement(project.experiment());
         error = view->apply(
             edi::Edit::load_data(project, project.experiment(), std::move(replacement)), true);
-    } else if (route == "reset-undo") {
+    } else if (route == "rule-undo") {
         view->undo();
         error = view->lastError();
     } else {

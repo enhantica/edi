@@ -8,6 +8,9 @@ from pathlib import Path
 import edi
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from tests.fixtures.native_observer import set_native_observer
+
 
 def measured(path: Path) -> edi.PdTofData:
     lines = path.read_text(encoding='utf-8').splitlines()
@@ -31,7 +34,7 @@ def main() -> None:
     patterns = [
         measured(path) for path in sorted((project_directory / 'experiments').glob('*.edi'))
     ]
-    os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '1'
+    set_native_observer(active=True)
     try:
         if sys.argv[2] == 'counterfactual':
             libc = ctypes.CDLL(None, use_errno=True)
@@ -45,7 +48,7 @@ def main() -> None:
             return
         result = project.fit_joint(patterns)
     finally:
-        os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '0'
+        set_native_observer(active=False)
 
     assert np.isfinite(result.rwp)
     assert np.isfinite(result.reduced_chi_square)

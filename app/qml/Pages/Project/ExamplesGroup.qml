@@ -20,10 +20,11 @@ SideBarGroup {
     Column {
         // Hidden while collapsed, so each row's accessible box is placed when it shows: the web platform does
         // not move an accessible box when only an ancestor moves.
-        visible: !group.collapsed || group.implicitHeight > group.topPadding
+        visible: !group.collapsed || group.height > group.titleArea.height
         spacing: AppSizes.groupContentSpacing
         ExampleFilters {
             catalogue: Session.examples
+            facets: ["purpose", "calculation", "fittingMode", "sampleForm", "probe", "beamMode"]
         }
         TagRowsWidth {
             id: tagWidths
@@ -32,6 +33,7 @@ SideBarGroup {
         // Why no example can be opened: every online source holding the projects failed (ADR-0068).
         EaElements.Label {
             objectName: "examples.notice"
+            color: EaStyle.Colors.themeForegroundMinor
             visible: Session.examplesNotice !== ""
             width: parent.width
             wrapMode: Text.WordWrap
@@ -85,8 +87,14 @@ SideBarGroup {
                 // As tall as its own lines, at least the table's row: a row whose tags wrap to a second line overlapped
                 // the next one when every row took the first row's height (the owner, 2026-11-22).
                 height: Math.max(table.tableRowHeight, Math.ceil(exampleCell.implicitHeight + EaStyle.Sizes.fontPixelSize))
-                onHeightChanged: table.noteRowHeight(index, height)
-                onIndexChanged: table.noteRowHeight(index, height)
+                onHeightChanged: noteHeight()
+                onIndexChanged: noteHeight()
+                // Only a row of the list: the table also makes rows outside the window to measure its columns, and
+                // their lines are never laid out, so the height they have is not the row's.
+                function noteHeight(): void {
+                    if (ListView.view === table)
+                        table.noteRowHeight(index, height);
+                }
                 // Screen readers and browser checks find a row by its id and title, which the three lines show
                 // only in part. The row itself carries them, as the list moves the row.
                 Accessible.role: Accessible.Button

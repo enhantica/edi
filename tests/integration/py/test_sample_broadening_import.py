@@ -331,7 +331,20 @@ def _compare_fullprof_tof_pattern(pattern, reference, observations, name):
         err_msg='Each calculated point matches its measured time to print precision.',
     )
     included = (x > 3000.0) & (x < 18700.0)
-    actual = np.asarray(pattern.intensity_calc)[included]
+    calculated = np.asarray(pattern.intensity_calc)
+    if name == 'lamn_pol_positive':
+        # With the fixed PCR and DAT inputs, fp2k's residual responds to the
+        # observation at 18687.498 us but ignores the one at 18698.699 us.
+        # The latter belongs to the exclusion starting at 18700 us.
+        boundary_channel = native_x == 18698.699
+        assert np.count_nonzero(boundary_channel) == 1, (
+            'The last excluded-side Polaris channel remains in the imported observations.'
+        )
+        assert np.isnan(calculated[boundary_channel]).all(), (
+            'The last excluded-side Polaris channel has no calculated observation value.'
+        )
+        included &= ~boundary_channel
+    actual = calculated[included]
     assert np.isfinite(actual).all() and np.count_nonzero(included) > 2000, (
         'The FullProf TOF comparison covers the included measured profile.'
     )

@@ -166,7 +166,7 @@ TestCase {
             occupancy.free = true;
             const powder = Probe.rows(Session.project.experiments).findIndex(row => row.name === "powder");
             verify(powder >= 0, "The bulk-clear witness starts with powder linked to the shared cell");
-            Session.project.removeExperiment(powder);
+            Ui.agreeToRemoval(test, Session.project, powder);
             const filter = table.sourceModel;
             filter.datablockFilter = "structure:phase";
             filter.categoryFilter = mixed ? "" : "cell";
@@ -254,10 +254,11 @@ TestCase {
             },
             {
                 tag: "constraint",
-                project: "sc-neut-tof_taurine-senju",
-                block: "experiment:senju_2",
-                category: "extinction",
-                field: "coefficient_11",
+                project: "tests/fixtures/fittability/projects/constrained",
+                block: "structure:phase",
+                category: "atom_site",
+                field: "adp_iso",
+                label: "Ni",
                 reason: "set by a constraint"
             },
             {
@@ -277,7 +278,7 @@ TestCase {
             group.destroy();
             group = null;
         }
-        const table = open("docs/user/cli/" + data.project + "/project");
+        const table = open(data.project.startsWith("tests/") ? data.project : "docs/user/cli/" + data.project + "/project");
         const selected = selectRow(table, data.block, data.category, data.field, data.label);
         compare(selected.row.fittable, false, "A blocked input remains listed with fitting disabled");
         verify(String(selected.row.fitReason).startsWith(data.reason), "Every actual Analysis row carries the shared reason text");
@@ -329,8 +330,8 @@ TestCase {
             {
                 tag: "cutoff",
                 project: "tests/fixtures/fittability/projects/powder",
-                category: "peak",
-                field: "cutoff_fwhm",
+                category: "peak_profile",
+                field: "cutoff_widths",
                 value: 5
             },
             {
@@ -368,7 +369,7 @@ TestCase {
         const experiments = Probe.rows(Session.project.experiments);
         const powder = experiments.findIndex(row => row.name === "powder");
         verify(powder >= 0, "The changing context includes the authored powder experiment");
-        Session.project.removeExperiment(powder);
+        Ui.agreeToRemoval(test, Session.project, powder);
         const changed = selectRow(table, "structure:phase", "cell", "length_a");
         compare(changed.row.free, true, "Removing powder preserves the existing free flag");
         compare(changed.row.fittable, false, "Removing powder re-derives the data limitation");

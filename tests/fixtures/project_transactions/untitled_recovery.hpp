@@ -1,4 +1,4 @@
-// Untitled recovery uses the real Project page, edit timer and storage callbacks.
+// Untitled recovery uses the real Structure entrance, edit timer and storage callbacks.
 QJsonObject untitledWorkState(const edi::Project& project) {
     QJsonArray cells;
     for (const auto& structure : project.structures) {
@@ -26,21 +26,16 @@ QJsonObject untitledRecovery() {
     window->setProperty("visible", true);
     auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
     QQmlExpression open(qmlContext(window.get()), window.get(),
-                        "AppState.open(AppState.Page.Project)");
+                        "AppState.open(AppState.Page.Structure)");
     open.evaluate();
-    need(!open.hasError(), "The ordinary Project page entrance executes");
-    const auto pageReady = [&] {
-        const int wanted = window->property("pagesWanted").toInt();
-        return wanted > 0 && window->property("pagesBuilt").toInt() == wanted;
-    };
+    need(!open.hasError() && session, "The ordinary Structure entrance executes on the Session");
     QElapsedTimer ready;
     ready.start();
-    while (!pageReady() && ready.elapsed() < 10000) {
+    while (!session->hasProject() && ready.elapsed() < 5000) {
         turn();
         QThread::msleep(1);
     }
-    need(pageReady(), "The real Project page finishes loading before observing untitled state");
-    QJsonObject result{{"untitled", session->hasProject()},
+    QJsonObject result{{"untitled", session->untitled()},
                        {"needsSaveAs", session->needsSaveAs()}};
     if (!session->hasProject()) return result;
     need(session->project()->createStructure(), "The real untitled project accepts a structure");
@@ -69,12 +64,14 @@ QJsonObject untitledRecovery() {
         if (jobs[i].action == "load" && jobs[i].recovery) read = int(i);
     result["readsRecovery"] = read >= 0;
     if (read < 0) return result;
+    // The browser load replies with the kind recorded by the earlier write.
+    jobs[size_t(read)].kind = job.kind;
     finish(size_t(read), true, kept);
     settle(*session);
     result["after"] = untitledWorkState(session->project()->project());
     result["title"] = session->project()->title();
     result["modified"] = session->project()->modified();
-    result["stillUntitled"] = session->needsSaveAs();
+    result["stillUntitled"] = session->untitled() && session->needsSaveAs();
     window->setProperty("quitting", true);
     window->setProperty("visible", false);
     return result;

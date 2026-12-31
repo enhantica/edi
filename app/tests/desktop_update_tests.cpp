@@ -18,12 +18,15 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QTimer>
 #include <QtQml/qqmlextensionplugin.h>
 #include <cstdlib>
 
 #include "desktop_updates.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "session.hpp"
 #include "project_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -110,7 +113,127 @@ private slots:
         QCOMPARE(values[1].toMap()["version"].toString(), "2026.11.9");
         QVERIFY(values[0].toMap()["text"].toString().startsWith(QStringLiteral("## 🐞 Fixed\n\n")));
         QVERIFY(!values[0].toMap()["text"].toString().contains("<image>"));
-        QVERIFY(values[0].toMap()["text"].toString().contains("\\[link\\]"));
+        QVERIFY(values[0].toMap()["text"].toString().contains("- &lt;image&gt; [link](url)"));
+    }
+    void changesListedBySection() {
+        // The sections come as Added, Changed, Fixed; one without changes has no heading. 512 characters fit a title.
+        const auto change = [](const QString& title) { return QJsonObject{{"title", title}, {"pull_request", 1}}; };
+        const QString longest(512, 'a');
+        auto entry = release("26.17");
+        entry["notes"] = QJsonObject{{"Fixed", QJsonArray{change(longest)}}, {"Changed", QJsonArray{}},
+                                     {"Added", QJsonArray{change("First"), change("Second")}}};
+        bool valid = false;
+        const auto values = edi_app::release_changes(history({entry}), {}, &valid);
+        QVERIFY(valid);
+        QCOMPARE(values.size(), 1);
+        const auto shown = values[0].toMap();
+        QCOMPARE(shown["version"].toString(), "26.17");
+        QCOMPARE(shown["date"].toString(), "2026-11-05");
+        QVERIFY(!shown.contains("preview"));
+        QCOMPARE(shown["text"].toString(),
+                 QStringLiteral("## ➕ Added\n\n- First\n- Second\n\n## 🐞 Fixed\n\n- ") + longest);
+    }
+    void notesOfThisAppWithCodeAndIndices() {
+        // Drawn: code between backticks, indices below and above. Everything else is text, and what is not for the
+        // desktop app is left out, with its heading when nothing else stands there.
+        const auto change = [](const QString& title, const QJsonArray& interfaces) {
+            return QJsonObject{{"title", title}, {"pull_request", 1}, {"interfaces", interfaces}};
+        };
+        const QJsonArray all{"desktop", "web", "python"};
+        auto entry = release("27.1");
+        entry["notes"] = QJsonObject{
+            {"Added", QJsonArray{change("Opens MAUD (`.par`) and `a_b<c>` files", all),
+                                 change("Shows b<sub>c</sub> and 10<sup>-3</sup>", {"desktop"}),
+                                 change("One ` alone, <sub>open and <script>alert(1)</script>", all),
+                                 change("`project.export` in Python", {"python", "cli-python", "cli-standalone"}),
+                                 change("See https://edi.example/a_b and www.edi.example, or write to help@edi.example", all),
+                                 change("~~Never~~ *more* __than__ [this](https://edi.example)", all),
+                                 change("- 1. Two  spaces &amp; an entity", all),
+                                 change("1. # First", all),
+                                 change("A browser tab", {"web"})}},
+            {"Changed", QJsonArray{change("Only for scripts", {"python"})}},
+            {"Fixed", QJsonArray{QJsonObject{{"title", "An older note"}, {"pull_request", 1}}}}};
+        auto scripts = release("26.21");
+        scripts["notes"] = QJsonObject{{"Added", QJsonArray{change("Only for scripts", {"python"})}},
+                                       {"Changed", QJsonArray{}}, {"Fixed", QJsonArray{}}};
+        bool valid = false;
+        const auto values = edi_app::release_changes(history({scripts, entry}), {}, &valid);
+        QVERIFY(valid);
+        QCOMPARE(values.size(), 2);
+        QCOMPARE(values[0].toMap()["text"].toString(),
+                 QStringLiteral("## ➕ Added\n\n"
+                                "- Opens MAUD (<code>.par</code>) and <code>a_b&lt;c&gt;</code> files\n"
+                                "- Shows b<sub>c</sub> and 10<sup>-3</sup>\n"
+                                "- One ` alone, &lt;sub&gt;open and &lt;script&gt;alert(1)&lt;/script&gt;\n"
+                                "- See https://edi.example/a_b and www.edi.example, or write to help@edi.example\n"
+                                "- ~~Never~~ *more* __than__ [this](https://edi.example)\n"
+                                "- - 1. Two  spaces &amp;amp; an entity\n"
+                                "- 1. # First\n\n"
+                                "## 🐞 Fixed\n\n- An older note"));
+        QCOMPARE(values[1].toMap()["text"].toString(), QString());
+
+        // As drawn: every letter of the rest, no link, code in the app's code font and the indices really lowered and raised.
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            ApplicationWindow {
+                property var given
+                readonly property string codeFont: EaStyle.Fonts.monoFontFamily
+                width: 1000; height: 700; visible: true
+                WhatsNewDialog { onOpened: { days = withNotes(given); showAll = true } }
+            }
+        )", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(window->setProperty("given", values));
+        auto* dialog = window->findChild<QObject*>("whatsNew");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("days").value<QJSValue>().toVariant().toList().size(), 1);
+        auto* notes = dialog->findChild<QQuickItem*>("whatsNew.notes");
+        QVERIFY(notes);
+        QStringList drawn;
+        QString code, lowered, raised;
+        QList<QQuickItem*> items{notes};
+        while (!items.isEmpty()) {
+            QQuickItem* const item = items.takeFirst();
+            items << item->childItems();
+            if (!item->inherits("QQuickText") || !item->property("text").toString().startsWith("<ul>")) continue;
+            QCOMPARE(item->property("textFormat").toInt(), int(Qt::RichText));
+            for (int row = 0; 1 + 4 * row < item->height(); ++row)
+                for (int column = 0; 1 + 4 * column < item->width(); ++column) {
+                    const qreal x = 1 + 4 * column, y = 1 + 4 * row;
+                    QString link;
+                    QVERIFY(QMetaObject::invokeMethod(item, "linkAt", Q_RETURN_ARG(QString, link), Q_ARG(qreal, x), Q_ARG(qreal, y)));
+                    QCOMPARE(link, QString());
+                }
+            QTextDocument document;
+            document.setHtml(item->property("text").toString());
+            drawn << document.toPlainText().split('\n');
+            for (auto block = document.begin(); block.isValid(); block = block.next())
+                for (auto part = block.begin(); !part.atEnd(); ++part) {
+                    const auto format = part.fragment().charFormat();
+                    QVERIFY(!format.isAnchor());
+                    if (format.fontFamilies().toStringList().contains(window->property("codeFont").toString()))
+                        code += part.fragment().text() + ' ';
+                    if (format.verticalAlignment() == QTextCharFormat::AlignSubScript) lowered += part.fragment().text() + ' ';
+                    if (format.verticalAlignment() == QTextCharFormat::AlignSuperScript) raised += part.fragment().text() + ' ';
+                }
+        }
+        QCOMPARE(drawn, (QStringList{"Opens MAUD (.par) and a_b<c> files", "Shows bc and 10-3",
+                                     "One ` alone, <sub>open and <script>alert(1)</script>",
+                                     "See https://edi.example/a_b and www.edi.example, or write to help@edi.example",
+                                     "~~Never~~ *more* __than__ [this](https://edi.example)",
+                                     "- 1. Two  spaces &amp; an entity", "1. # First", "An older note"}));
+        QCOMPARE(code, QStringLiteral(".par a_b<c> "));
+        QCOMPARE(lowered, QStringLiteral("c "));
+        QCOMPARE(raised, QStringLiteral("-3 "));
     }
     void malformedHistory_data() {
         QTest::addColumn<QByteArray>("content");
@@ -127,6 +250,29 @@ private slots:
         invalid["notes"] = notes;
         QTest::newRow("known-issues") << history({invalid});
         QTest::newRow("oversize") << QByteArray(1024 * 1024 + 1, 'x');
+        QTest::newRow("version") << history({release("2026.13.0")});
+        QTest::newRow("schema") << history({release("2026.11.0")}).replace("edi.releases/1", "edi.releases/2");
+        QTest::newRow("preview-schema")
+            << history({release("2026.11.0")}).replace("edi.releases/1", "edi.preview-releases/1");
+        QTest::newRow("releases-not-a-list") << QByteArray(R"({"schema":"edi.releases/1","releases":{}})");
+        const auto with_notes = [](const QJsonValue& added, const QJsonValue& fixed) {
+            auto entry = release("2026.11.0");
+            entry["notes"] = QJsonObject{{"Added", added}, {"Changed", QJsonArray{}}, {"Fixed", fixed}};
+            return history({entry});
+        };
+        const QJsonObject good{{"title", "Faster start"}, {"pull_request", 1}};
+        QTest::newRow("no-changes") << with_notes(QJsonArray{}, QJsonArray{});
+        QTest::newRow("section-not-a-list") << with_notes(QJsonArray{good}, "Faster start");
+        // Each of these changes follows a good one, which must not be kept without it.
+        const auto after_good = [&](const QString& title, int number) {
+            const QJsonObject change{{"title", title}, {"pull_request", number}};
+            return with_notes(QJsonArray{good}, QJsonArray{good, change});
+        };
+        QTest::newRow("blank-title") << after_good("  ", 2);
+        QTest::newRow("long-title") << after_good(QString(513, 'a'), 2);
+        QTest::newRow("line-feed-in-title") << after_good("Faster\nstart", 2);
+        QTest::newRow("carriage-return-in-title") << after_good("Faster\rstart", 2);
+        QTest::newRow("no-pull-request") << after_good("Smaller download", 0);
     }
     void malformedHistory() {
         QFETCH(QByteArray, content);
@@ -143,6 +289,20 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
         QVERIFY(updates.available());
         QCOMPARE(updates.availableVersion(), "2026.11.1");
+    }
+    void updateWithoutANoteForThisAppIsOffered() {
+        auto scripts = release("27.1");
+        scripts["notes"] = QJsonObject{
+            {"Added", QJsonArray{QJsonObject{{"title", "Only for scripts"}, {"pull_request", 1}, {"interfaces", QJsonArray{"python"}}}}},
+            {"Changed", QJsonArray{}}, {"Fixed", QJsonArray{}}};
+        FeedServer feed(history({release("26.20"), scripts}));
+        edi_app::DesktopUpdates updates("26.20", QCoreApplication::applicationFilePath(), {feed.url()}, false);
+        updates.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
+        QVERIFY(updates.available());
+        QCOMPARE(updates.availableVersion(), "27.1");
+        QCOMPARE(updates.availableChanges().size(), 1);
+        QCOMPARE(updates.availableChanges().constFirst().text, QString());
     }
     void upToDateStatusIncludesInstalledVersion() {
         FeedServer feed(history({release("2026.11.0")}));
@@ -251,6 +411,7 @@ private slots:
     }
     void updaterLaunchFailureKeepsTheApplicationOpen() {
         QTemporaryDir temp;
+        QVERIFY(temp.isValid());
         const auto executable = temp.filePath("updater.exe");
         QFile script(executable);
         QVERIFY(script.open(QIODevice::WriteOnly));
@@ -263,8 +424,16 @@ private slots:
         QVERIFY(updates.available());
         QVERIFY(!updates.startUpdate());
         QVERIFY(updates.status().contains("still open"));
-        QVERIFY(!updates.startMaintenance());
-        QCOMPARE(updates.status(), "The Maintenance Tool could not be opened.");
+        // Give the maintenance entry its own failed launch. A failed updater
+        // child can still own the first installation's lease while it exits.
+        const auto maintenance = temp.filePath("maintenance.exe");
+        QVERIFY(QFile::copy(executable, maintenance));
+        QVERIFY(QFile::setPermissions(maintenance, script.permissions()));
+        edi_app::DesktopUpdates maintenanceUpdates("2026.11.0", maintenance, {feed.url()}, false);
+        QVERIFY(maintenanceUpdates.managed());
+        QVERIFY(!maintenanceUpdates.toolOpen());
+        QVERIFY(!maintenanceUpdates.startMaintenance());
+        QCOMPARE(maintenanceUpdates.status(), "The Maintenance Tool could not be opened.");
     }
 #ifndef Q_OS_WIN
     void secondStartWaitsForTheRunningTool() {
@@ -578,6 +747,7 @@ int main(int argc, char** argv) {
     edi_app::finish_each_garbage_collection();
     if (argc == 4 && qstrcmp(argv[1], "--launch-tool-fixture") == 0) {
         QCoreApplication app(argc, argv);
+        edi_app::use_neutral_formats();
         edi_app::DesktopUpdates updates("26.18", app.arguments().at(2), {}, false);
         if (app.arguments().at(3) == "interrupt") {
             // This signal used to run after detach and before the PID receipt was written.
@@ -588,6 +758,7 @@ int main(int argc, char** argv) {
 #ifdef Q_OS_WIN
     if (QFileInfo(QString::fromLocal8Bit(argv[0])).baseName() == "MaintenanceToolFixture") {
         QCoreApplication app(argc, argv);
+        edi_app::use_neutral_formats();
         QFile started("started.txt");
         if (!started.open(QIODevice::Append) || started.write("started\n") != 8) return 1;
         started.close();
@@ -601,6 +772,7 @@ int main(int argc, char** argv) {
     }
 #endif
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_fresh_settings();
     DesktopUpdateTests test;
     return QTest::qExec(&test, argc, argv);

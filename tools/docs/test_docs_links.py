@@ -175,6 +175,24 @@ def test_a_docs_url_path_and_a_catalogue_page_are_checked(root: Path) -> None:
     assert f'{SITE}/physics/profiles/' in docs_links.urls(root)
 
 
+def test_the_lessons_download_address_stands_for_its_index(root: Path) -> None:
+    write(root, 'core/src/online_fetch.cpp', f'source = "{SITE}/tutorials/lessons";\n')
+    assert docs_links.check(root)[0] == []
+    assert f'{SITE}/tutorials/lessons/index.json' in docs_links.urls(root)
+    assert f'{SITE}/tutorials/lessons' not in docs_links.urls(root)
+    write(root, 'core/src/online_fetch.cpp', f'source = "{SITE}/tutorials/courses";\n')
+    assert docs_links.check(root)[0] == [
+        f'core/src/online_fetch.cpp:1: {SITE}/tutorials/courses: no page tutorials/courses'
+    ]
+
+
+def test_the_lessons_folder_is_no_page_outside_the_fetch_code(root: Path) -> None:
+    write(root, 'app/qml/Lessons.qml', f'"{SITE}/tutorials/lessons"\n')
+    assert docs_links.check(root)[0] == [
+        f'app/qml/Lessons.qml:1: {SITE}/tutorials/lessons: no page tutorials/lessons'
+    ]
+
+
 def test_the_tests_folder_and_other_hosts_are_not_read(root: Path) -> None:
     write(root, 'app/tests/ui.cpp', f'"{SITE}/nowhere/"\n')
     write(root, 'app/src/web.cpp', '"https://app.easydiffraction.org/nowhere/"\n')

@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include <string>
+
 #include "block_text.hpp"
 #include "option_list_model.hpp"
 
@@ -38,7 +40,7 @@ class GeneratedRows : public QAbstractListModel {
 // A category no designed group shows, as a block's text holds it, for the group the app makes from the dictionary
 // (edi ADR-0017 §3): its items' labels and units from the dictionary, its values as written, and an edit of one
 // value as the block's text with it, which the Text tab's apply reads (ProjectViewModel::applyText).
-// One item of a loop as a cell: its `name`, its `column` in `names` and its `kind`.
+// One item of a loop as a cell: its `name`, its `column` in `names`, its `kind` and whether it is a `parameter`.
 struct GeneratedCell {
     Q_GADGET
     QML_VALUE_TYPE(generatedCell)
@@ -46,10 +48,12 @@ struct GeneratedCell {
     Q_PROPERTY(int column MEMBER column CONSTANT)
     Q_PROPERTY(QString kind MEMBER kind CONSTANT)
     Q_PROPERTY(QString uid MEMBER uid CONSTANT)
+    Q_PROPERTY(bool parameter MEMBER parameter CONSTANT)
 
    public:
     QString name;
     int column = 0;
+    bool parameter = false;  // whether it is a parameter a fit can vary, written with its uncertainty
     QString kind;
     QString uid;  // the dictionary item it is, for its label and number format
     bool operator==(const GeneratedCell&) const = default;
@@ -77,7 +81,7 @@ class GeneratedCategory : public QObject {
     // Each item's options, in the order of `names`: a selector's, null for any other item. An item keeps its options
     // across reads, so a selector showing them keeps them while the text changes.
     Q_PROPERTY(QQmlListProperty<edi_app::OptionListModel> options READ options NOTIFY optionsChanged)
-    // A loop's cells, one per item in the order of `names`: its `name`, `column` and `kind`.
+    // A loop's cells, one per item in the order of `names`: its `name`, `column` and `kind`, and whether it is a `parameter`.
     Q_PROPERTY(QList<edi_app::GeneratedCell> cells READ cells NOTIFY cellsChanged)
 
    public:
@@ -99,8 +103,16 @@ class GeneratedCategory : public QObject {
     // The value at `column` of `names` in row `row`, as written; empty past the rows.
     Q_INVOKABLE QString value(int row, int column) const { return rows_->value(row, column); }
     QStringList kinds() const { return kinds_; }
+    // Whether the dictionary makes the item of `column` a count, shown as written; a ratio written 1 is 100 %.
+    Q_INVOKABLE bool isCount(int column) const;
     QQmlListProperty<OptionListModel> options() { return {this, &options_}; }
     QList<GeneratedCell> cells() const;
+
+    // Whether a parameter's value as the file writes it is free; the value without the `()` that says only that; and a
+    // value typed over a free one, which stays free.
+    Q_INVOKABLE bool isFree(const QString& token) const;
+    Q_INVOKABLE QString withoutFreeMark(const QString& token) const;
+    Q_INVOKABLE QString withFreeMark(const QString& typed) const;
 
     // The block's text with one value replaced.
     Q_INVOKABLE QString editedText(int row, const QString& name, const QString& value) const;
@@ -124,6 +136,12 @@ class GeneratedCategory : public QObject {
     QVariantMap property_notifications_;
     quint64 notification_publication_ = 0;
     void read();
+    // Holds the values shown now as the last signalled ones, where none was signalled yet.
+    void rememberNotified();
+    // Signals what changed, in a fixed order, while `receiver` lives and `publication` is its latest read.
+    static void notifyChanges(const QPointer<GeneratedCategory>& receiver, quint64 publication);
+    // The options of a selector, made at its first read and kept.
+    OptionListModel* selectorOptions(const std::string& uid);
 
     QPointer<BlockText> source_;
     QString id_;

@@ -76,7 +76,7 @@ CURLcode curl_easy_perform(CURL *handle) {
         if (relative) location = "mirror";
     }
     if (!relative) {
-        const char *part = suffix(transfer->url, "https://enhantica.github.io/edi/tutorials/");
+        const char *part = suffix(transfer->url, "https://easydiffraction.org/tutorials/");
         if (part) {
             if (snprintf(tutorial, sizeof(tutorial), "tutorials/%s", part) >= (int)sizeof(tutorial))
                 return CURLE_URL_MALFORMAT;

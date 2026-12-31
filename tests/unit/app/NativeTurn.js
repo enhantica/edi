@@ -3,7 +3,8 @@
 function permitPath(args) {
     const index = args.indexOf("-o");
     const output = index >= 0 ? args[index + 1] : null;
-    if (typeof output !== "string" || !output.replace(/\\/g, "/").endsWith("/native-owner-stream.txt,txt"))
+    // A host opened after a lost row numbers its stream: native-owner-stream-2.txt.
+    if (typeof output !== "string" || !/\/native-owner-stream(-\d+)?\.txt,txt$/.test(output.replace(/\\/g, "/")))
         return "";
     return output.slice(0, -4) + ".permit";
 }

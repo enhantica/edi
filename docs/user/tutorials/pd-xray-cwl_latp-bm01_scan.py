@@ -15,7 +15,6 @@
 # %%
 import csv
 import zipfile
-from pathlib import Path
 
 import easydiffraction as edi
 
@@ -151,7 +150,7 @@ project.display.constraints()
 # %%
 scan_path = edi.download_data('pd-xray-cwl_latp-bm01_scan-scan', destination='data')
 with zipfile.ZipFile(scan_path) as archive:
-    archive.extractall('pd-xray-cwl_latp-bm01_scan/experiments/bm01_scan')
+    archive.extractall(project.location / 'experiments/bm01_scan')
 project.analysis.sequential_fit.data_dir = 'experiments/bm01_scan'
 project.analysis.sequential_fit.file_pattern = '*.dat'
 project.analysis.sequential_fit.reverse = True
@@ -329,7 +328,7 @@ print(result.status.name.lower(), 'after', len(fitted), 'patterns')
 # One row per pattern, in the order they were fitted.
 
 # %%
-results = Path('pd-xray-cwl_latp-bm01_scan/analysis/results.csv')
+results = project.location / 'analysis/results.csv'
 with results.open(newline='', encoding='utf-8') as file:
     rows = list(csv.DictReader(file))
 print(len(rows), 'rows; columns:', ', '.join(list(rows[0])[:6]), '...')

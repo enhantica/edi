@@ -19,18 +19,19 @@ Preferences > Interface as "Text tab shows". It is saved with your preferences, 
 
 ## Editing and applying
 
-Under Editable, type in the text as in any editor. The **✓** button at the top right is enabled once the text
-differs from the project's. Clicking it applies the edit: edi reads the edited text exactly as it would read a
+Under Editable, type in the text as in any editor. The button with the save icon, right of Show, is enabled once
+the text differs from the project's. Clicking it applies the edit to the open project; the files on disk change only
+when you save the project. edi reads the edited text exactly as it would read a
 project file holding it, with every check an open runs, and only then changes the project. The measured data and
 the results that Editable does not show are kept.
 
 - An edit edi cannot read changes nothing. The text stays as you typed it, and the reason shows under the
   buttons, so you can correct it and apply again.
 - An applied edit is one Undo step: Undo in the app bar puts the project back as it was before it.
-- Under Everything, ✓ is disabled. Switch Show to Editable to edit the text.
+- Under Everything, the button is disabled. Switch Show to Editable to edit the text.
 
 If you leave an edit you have not applied (another structure or experiment, another page, or another Show choice),
-edi asks "Discard changes?". Apply applies it as ✓ does, and if edi cannot read it you stay on the text with the
+edi asks "Discard changes?". Apply applies it as the button does, and if edi cannot read it you stay on the text with the
 reason. Don't apply drops the edit. Cancel keeps it and takes you back to it.
 
 A scan project's datasets come from the scan's files, so a scan is edited on its pages, not as text.

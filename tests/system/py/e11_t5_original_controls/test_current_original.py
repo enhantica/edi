@@ -389,6 +389,7 @@ FROZEN = _load_bound_module('e11_original_frozen245', FROZEN_PATH)
 ACTIVE_PATH = Path(__file__).with_name('native_cases.py').resolve(strict=True)
 ACTIVE_CASES = _load_bound_module('e11_native256_cases', ACTIVE_PATH)
 # Register the actual unchanged fixture object, preserving its strict teardown.
+frozen_actor_probe = ACTUAL.frozen_actor_probe
 main_actor = ACTUAL.main_actor
 REGISTRY = json.loads(Path(__file__).with_name('case_registry.json').read_text())
 ACTIVE_REGISTRY = json.loads(Path(__file__).with_name('native_case_registry.json').read_text())

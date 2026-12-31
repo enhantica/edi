@@ -1,4 +1,4 @@
-_fitting_mode.type single
+_fitting_mode.type independent
 
 loop_
 _alias.id

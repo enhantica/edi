@@ -34,7 +34,11 @@ SideBarGroup {
         // The order is `rules`, each by its dictionary name.
         model: ApplicationInfo.nativeListProjection(3)
         currentIndex: group.project ? group.rules.indexOf(group.project.suRule) : 0
-        onActivated: index => group.project.suRule = group.rules[index]
+        onActivated: index => {
+            group.project.suRule = group.rules[index];
+            currentIndex = Qt.binding(() => group.project ? group.rules.indexOf(group.project.suRule) : 0);
+            Session.reportRefusal(group.project.lastError);
+        }
     }
 
     // The open list goes as another project's replacement starts, before it shows (AppState.retirePopup): a choice from

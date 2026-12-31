@@ -1,5 +1,8 @@
 #include "edi/research.hpp"
 
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+#include "../../../../app/src/neutral_formats.hpp"
+#endif
 #include <doctest/doctest.h>
 
 #include <QCoreApplication>
@@ -239,6 +242,9 @@ TEST_CASE("Desktop research refuses a locally resolved destination before HTTPS 
     char name[] = "assistant_research_probe";
     char* argv[] = {name, nullptr};
     QCoreApplication app(argc, argv);
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+    edi_app::use_neutral_formats();
+#endif
     const auto answer = edi_app::research_get("https://localhost/research-policy", {});
     CHECK_MESSAGE((answer.status == 0 && answer.body.empty() && !answer.timed_out),
                   "A locally resolved name must be refused before HTTP or a socket timeout");

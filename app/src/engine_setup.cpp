@@ -2,6 +2,7 @@
 #include "engine_setup.hpp"
 #include "app_info.hpp"
 #include "session.hpp"
+#include "ui_probe.hpp"
 #include <QThread>
 #include <QJSEngine>
 #include <stdexcept>
@@ -22,11 +23,18 @@
 #include <QVariant>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QElapsedTimer>
+#include <QList>
 #include <QPointer>
 #include <QTimer>
 #include <QWheelEvent>
 #include <QWindow>
 #include <QUrl>
+#include <private/qv4engine_p.h>
+#include <private/qv4mm_p.h>
+#include <algorithm>
+#include <cstring>
+#include <limits>
 #include <utility>
 #if defined(Q_OS_MACOS)
 #include <pwd.h>
@@ -157,24 +165,156 @@ namespace {
 // around frames it draws, which left an idle window building its pages for seconds; 12 ms slices took about half as
 // long again as 50 ms ones. The timer waits 1 ms between slices: at 0 ms a slice was always due, so a caller processing
 // events until a condition held (a test waiting for layout to settle) never got back control while pages were built.
+// While the pages slide to a finished one nothing is built, so the slide stays even; one that is not there yet goes on in
+// slices of 4 ms, which fit between two frames. Pages built ahead, before anyone opens them, take short slices with as
+// long a pause between them.
+//
+// No QML garbage is collected while a workflow page is loading. Qt 6.11.2 collects in steps, which fall between the
+// slices. With such steps forced on Linux, a Connections of a page had lost a handler's function when the page was
+// completed, and the app crashed in the same call as at Start on macOS (as in QTBUG-148459; Qt 6.11.3 checks for it).
+// Whatever else is built in slices, as a figure of the Report, holds nothing back. A hold ends with the last page,
+// however that ends, or at a limit: 30 s, over three times the longest opening measured, or 512 MB, four times the
+// most memory one took. It writes fields private to Qt, so it is there only for the version it was checked against.
+#if QT_VERSION == QT_VERSION_CHECK(6, 11, 2)
+constexpr bool kHoldsCollections = true;
+#else
+constexpr bool kHoldsCollections = false;
+#endif
+constexpr qint64 kLongestHoldMs = 30'000;
+constexpr int kSliceMs = 50, kSlideSliceMs = 4, kAheadSliceMs = 8, kAheadPauseMs = 8;
+constexpr qint64 kLongestSlideMs = 2'000;  // a slide takes 0.3 s; one that never ends does not stop the building
+constexpr std::size_t kLargestHeldHeap = std::size_t{512} << 20U;
+
 class PageIncubation : public QObject, public QQmlIncubationController {
    public:
     explicit PageIncubation(QObject* parent) : QObject(parent) {
         timer_.setInterval(1);
-        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] { incubateFor(50); });
+        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] { tick(); });
     }
+    void add_page(QObject* loader) {
+        if (loader != nullptr && !pages_.contains(loader)) pages_.append(loader);
+    }
+    // What a page's Loader, or a Loader inside a page that stays, let go of before it was finished is deleted now, not
+    // when the event loop is next idle: its bindings still run, and once its Loader builds something else they reach an
+    // incubator that is freed. A finished page may have a click under way: it is no child any more and goes later.
+    void delete_unfinished() const {
+        QList<QPointer<QQuickItem>> left;  // all are found first: one can take another with it
+        for (const auto& page : pages_) find_unfinished(qobject_cast<QQuickItem*>(page.data()), left);
+        for (const auto& item : left)
+            if (item) QCoreApplication::sendPostedEvents(item, QEvent::DeferredDelete);
+    }
+    // The next project's pages get a hold and limits of their own, also when no tick comes between. For a page that
+    // stays and is still loading, as the Project page may be, collections are held back without a gap.
+    void start_next_project() {
+        given_up_ = false;
+        since_.restart();
+        if (pages_with(kLoading) == 0 || !hold_collections()) release_collections();
+    }
+
+    [[nodiscard]] int slices() const { return slices_; }
 
    protected:
     void incubatingObjectCountChanged(int count) override {
-        if (count > 0) {
-            timer_.start();
-        } else {
-            timer_.stop();
-        }
+        if (count > 0 && !timer_.isActive()) timer_.start();
     }
 
    private:
+    // The state is read anew each time. The tick after the last slice lets go: the calls that follow a page are done.
+    void tick() {
+        if (incubatingObjectCount() > 0 && pages_with(kLoading) > 0) {
+            if (!hold_collections()) return;
+        } else {
+            release_collections();
+            given_up_ = false;
+        }
+        if (incubatingObjectCount() == 0) {
+            timer_.stop();
+            return;
+        }
+        const bool slides = sliding();
+        if (slides && !any_page("opened")) return;
+        const bool ahead = any_page("ahead");
+        if (const int pause = ahead ? kAheadPauseMs : 1; timer_.interval() != pause) timer_.setInterval(pause);
+        ++slices_;
+        incubateFor(slides ? kSlideSliceMs : ahead ? kAheadSliceMs : kSliceMs);
+    }
+    [[nodiscard]] bool any_page(const char* property) const {
+        return std::ranges::any_of(pages_, [property](const auto& page) { return page && page->property(property).toBool(); });
+    }
+    [[nodiscard]] bool sliding() {
+        if (!any_page("sliding")) {
+            slide_.invalidate();
+            return false;
+        }
+        if (!slide_.isValid()) slide_.start();
+        return !slide_.hasExpired(kLongestSlideMs);
+    }
+    // Children of a Loader that are not its item; one that is not let go has no deletion waiting.
+    static void find_unfinished(const QQuickItem* item, QList<QPointer<QQuickItem>>& left) {
+        if (item == nullptr) return;
+        const bool loads = item->inherits("QQuickLoader");
+        const auto* loaded = loads ? item->property("item").value<QObject*>() : nullptr;
+        for (QQuickItem* const child : item->childItems()) {
+            if (loads && child != loaded) left.append(child);
+            find_unfinished(child, left);
+        }
+    }
+    // Loader.Ready and Loader.Loading.
+    static constexpr int kReady = 1, kLoading = 2;
+    [[nodiscard]] qsizetype pages_with(int status) const {
+        return std::ranges::count_if(
+            pages_, [status](const auto& page) { return page && page->property("status").toInt() == status; });
+    }
+
+    // A collection that is running is finished first: it does not know what is built from here on. Then none is due, by
+    // the two marks the engine starts one at; its flag gcBlocked does not serve, since it also says that one runs. The
+    // marks are set at each tick, as a collection asked for directly writes both. False: nothing is built at this tick,
+    // since the engine refused to finish a collection, inside a critical section of its own. The next asks again.
+    [[nodiscard]] bool hold_collections() {
+        if (given_up_ || !kHoldsCollections || std::strcmp(qVersion(), QT_VERSION_STR) != 0) return true;
+        auto* memory = engine()->handle()->memoryManager;
+        if ((held_ && since_.hasExpired(kLongestHoldMs)) ||
+            memory->getAllocatedMem() + memory->unmanagedHeapSize > kLargestHeldHeap) {
+            given_up_ = true;
+            release_collections();
+            return true;
+        }
+        if (!held_) {
+            if (memory->gcStateMachine->inProgress() && !memory->tryForceGCCompletion()) return false;
+            held_ = true;
+            used_slots_ = memory->usedSlotsAfterLastFullSweep;
+            unmanaged_limit_ = memory->unmanagedHeapSizeGCLimit;
+            since_.start();
+            trace_hold();
+        }
+        memory->usedSlotsAfterLastFullSweep = kSlotsNeverDue;
+        memory->unmanagedHeapSizeGCLimit = kLimitNeverDue;
+        return true;
+    }
+    void release_collections() {
+        if (!held_) return;
+        held_ = false;
+        auto* memory = engine()->handle()->memoryManager;
+        memory->usedSlotsAfterLastFullSweep = used_slots_;
+        memory->unmanagedHeapSizeGCLimit = unmanaged_limit_;
+        trace_hold();
+    }
+    void trace_hold() const {
+        EDI_UI_TRACE("collections", {{"held", held_},
+                                     {"given_up", given_up_},
+                                     {"loading", pages_with(kLoading)},
+                                     {"ready", pages_with(kReady)}});
+    }
+
+    // As large as the engine's own arithmetic allows: it multiplies the first by 200 and the second by 3.
+    static constexpr std::size_t kSlotsNeverDue = std::numeric_limits<std::size_t>::max() / 200;
+    static constexpr std::size_t kLimitNeverDue = std::numeric_limits<std::size_t>::max() / 4;
     QTimer timer_;
+    QList<QPointer<QObject>> pages_;
+    QElapsedTimer since_, slide_;
+    bool held_ = false, given_up_ = false;
+    int slices_ = 0;
+    std::size_t used_slots_ = 0, unmanaged_limit_ = 0;
 };
 
 // A bundled font file's family, registered from the base's font resources; empty when the file is missing.
@@ -244,6 +384,29 @@ QByteArray& platform_spec() {
     return spec;
 }
 }  // namespace
+
+// The engine's own, also while another controller builds its pages.
+static PageIncubation* page_incubation(const QQmlEngine* engine) {
+    if (engine == nullptr) return nullptr;
+    for (QObject* const child : engine->children())
+        if (auto* pages = dynamic_cast<PageIncubation*>(child)) return pages;
+    return nullptr;
+}
+void add_workflow_page(QObject* loader) {
+    if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_page(loader);
+}
+int page_slices(const QQmlEngine* engine) {
+    const auto* pages = page_incubation(engine);
+    return pages != nullptr ? pages->slices() : 0;
+}
+void leave_unfinished_pages(QObject* engine) {
+    const auto* qml = qobject_cast<QQmlEngine*>(engine);
+    auto* pages = page_incubation(qml);
+    if (pages == nullptr) return;
+    pages->delete_unfinished();
+    // Nothing is held back where another controller builds the pages.
+    if (qml->incubationController() == pages) pages->start_next_project();
+}
 
 static void configure_engine_settings(QQmlEngine& engine) {
     // A controller drives one engine; QObject parenting owns it until this engine retires.

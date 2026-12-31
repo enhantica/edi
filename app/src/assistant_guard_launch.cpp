@@ -42,10 +42,11 @@ void assistant_guard_prepare(QProcess& process, const QString& guard, const QStr
 
 AssistantGuardEnd assistant_guard_end(int exitCode) {
     // The guard exits 127 when the runtime could not start, 128 + n when a signal stopped it (macOS stops a
-    // program it refuses to run with signal 9), and the runtime's own code otherwise.
+    // program it refuses to run with signal 9), 126 when it crashed on Windows, and the runtime's own code otherwise.
     if (exitCode == 127) return {AssistantGuardExit::NotStarted, 0};
     if (exitCode > 128 && exitCode < 160) return {AssistantGuardExit::Signal, exitCode - 128};
     if (exitCode == 125) return {AssistantGuardExit::Refused, 0};
+    if (exitCode == 126) return {AssistantGuardExit::Ended, 0};
     if (exitCode > 0) return {AssistantGuardExit::ExitCode, exitCode};
     return {AssistantGuardExit::Ended, 0};
 }

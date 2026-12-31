@@ -78,3 +78,9 @@ runs fast descent and the ladder for three iterations each from the start and co
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 7 → 4; asymmetry-off iterations 24 → 18; asymmetry-off reduced_chi_square 152451074.4 →
 152450774.8. No `reference` value moved.
+
+**Re-pinned 2026-12-25.** The scan reads its patterns from the collection, the profile terms have their new names, and the
+engine moved on. The template file fitted alone, linked against crysta `4722d56e`, `OMP_NUM_THREADS=1`, ends at the same
+numbers in the command line, the Python library and the app: iterations 4 → 3; reduced_chi_square 142228766.8 →
+142233552.7, 3.4·10⁻⁵ higher, within what the stop rules tell apart. The `asymmetry-off` pins were not measured again.
+No `reference` value moved.

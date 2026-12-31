@@ -64,7 +64,7 @@ group-nightly-full = { cmd = ['python', 'tools/ci/run-selection.py', '--group', 
                     },
                     {
                         'name': expected['steps'][2],
-                        'uses': 'actions/upload-artifact@v5',
+                        'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
                         'with': {
                             'name': 'ci-selection-osx-arm64',
                             'path': '/tmp/ci-selection-probe/result',

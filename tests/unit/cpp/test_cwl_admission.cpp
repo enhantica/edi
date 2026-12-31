@@ -217,7 +217,9 @@ TEST_CASE("CW native fixed BeBa setting stays outside Edi free walks") {
     CHECK_MESSAGE(!loaded_limit.free, "A descriptor marked free on file must load fixed");
     CHECK_MESSAGE(loaded_limit.value == 160,
                   "Loading a free descriptor preserves its nondefault value");
-    CHECK_MESSAGE(loaded_limit.uncertainty == doctest::Approx(.4),
+    const auto& limit_su = loaded_limit.uncertainty.get();
+    REQUIRE_MESSAGE(limit_su.is_known(), "The fixed descriptor retains its numeric uncertainty");
+    CHECK_MESSAGE(limit_su.value() == doctest::Approx(.4),
                   "Loading a free descriptor preserves its uncertainty");
     CHECK_MESSAGE(
         std::count_if(

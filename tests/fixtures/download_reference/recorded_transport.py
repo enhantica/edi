@@ -38,8 +38,8 @@ class Transport:
             location = 'primary'
         elif url.hostname == 'data.easydiffraction.org':
             relative, location = url.path.lstrip('/'), 'mirror'
-        elif url.hostname == 'enhantica.github.io' and url.path.startswith('/edi/tutorials/'):
-            relative = 'tutorials/' + url.path.removeprefix('/edi/tutorials/')
+        elif url.hostname == 'easydiffraction.org' and url.path.startswith('/tutorials/'):
+            relative = url.path.lstrip('/')
             location = 'tutorials'
         else:
             raise AssertionError('A recorded download must never request an unrecorded location')

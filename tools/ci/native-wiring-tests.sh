@@ -24,6 +24,7 @@ files=(
   tests/integration/py/test_report_axis_controls.py
   tests/integration/py/test_pattern_background_report.py
   tests/integration/py/test_report_renderer_seams.py
+  tests/system/app/test_assistant_message_input.py
 )
 for file in "${files[@]}"; do
   if [ ! -f "$file" ]; then
@@ -38,5 +39,7 @@ if ! QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$runner" -input tests/
   echo "native-wiring-tests: $runner cannot load tests/fixtures/native_ui_script/tst_native_script.qml" >&2
   exit 1
 fi
+# The sidebar's lines of folded groups, a visible case that needs the app but no scripted input.
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$runner" -input tests/fixtures/app_cases/tst_sidebar_lines.qml
 python tests/fixtures/scan_fit_scaling/run.py "$runner"
 exec python -m pytest "${files[@]}" -q "$@"

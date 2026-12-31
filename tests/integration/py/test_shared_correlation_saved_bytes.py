@@ -8,8 +8,10 @@ import shutil
 import edi
 import pytest
 
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
 from tests.fixtures.project_categories.historical_bytes import prior_bytes
+from tests.fixtures.project_save import fit_scope
 from tests.fixtures.report_units.iucr_reference import rounded_record, saved_record
 from tests.fixtures.shared_correlations.freeze_saved import HERE, hashes, loop_bytes
 
@@ -95,9 +97,13 @@ def test_pre_change_correlation_bytes_survive_unchanged_reload(tmp_path, case):
         destination = tmp_path / name
         loaded.save_as(destination)
         expected = current_analysis_bytes(saved_record(analysis.read_bytes()), source, case)
+        # These archived records predate fitted membership. Their Starts serve Undo only.
+        saved = historical_fit_membership((destination / 'analysis/analysis.edi').read_bytes())
+        # They predate the scope too, which the first save writes and the second keeps.
+        saved = fit_scope.without_scope(saved, fit_scope.recorded(source))
         assert (
             prior_bytes(
-                (destination / 'analysis/analysis.edi').read_bytes(),
+                saved,
                 expected,
                 name='analysis/analysis.edi',
             )

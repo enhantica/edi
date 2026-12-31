@@ -10,6 +10,11 @@ struct EndingFitObservation {
     std::condition_variable changed;
     bool stopDelivered = false;
     bool finished = false;
+    bool holdRecord = false;
+    bool recordQueued = false;
+    bool recordWritten = false;
+    bool releaseRecord = false;
+    std::atomic<bool> recordGateExpired = false;
     edi::FitStatus status = edi::FitStatus::ERROR;
     QString refusal;
 };
@@ -57,6 +62,25 @@ void operation_fit_job_ctor(edi::FitJob* self, edi::Project& live, edi::work::Wo
             if (originalFinished) originalFinished(report);
             context->finished = true;
         };
+        if (context->holdRecord) {
+            const auto originalWriting = std::move(hooks.record_writing);
+            hooks.record_writing = [context, &worker, originalWriting] {
+                if (originalWriting) originalWriting();
+                // FitJob calls this hook before it queues the record writer on the same worker.
+                worker.submit("fixture-fit-record-gate", [context](const auto&, const auto&) {
+                    std::unique_lock lock(context->mutex);
+                    context->recordGateExpired = !context->changed.wait_for(
+                        lock, std::chrono::seconds(10), [&] { return context->releaseRecord; });
+                    return edi::work::Delivery{};
+                });
+                context->recordQueued = true;
+            };
+            const auto originalWritten = std::move(hooks.record_written);
+            hooks.record_written = [context, originalWritten] {
+                if (originalWritten) originalWritten();
+                context->recordWritten = true;
+            };
+        }
     }
     new (static_cast<void*>(self))
         edi::FitJob(live, worker, std::move(hooks), std::move(seams), std::move(checkpoint));
@@ -70,7 +94,7 @@ QJsonArray fitEndingParameters(const edi::Project& source) {
         values.append(
             QJsonObject{{"path", QString::fromStdString(entry.path)},
                         {"value", double(p.value)},
-                        {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                        {"uncertainty", knownNumber(p.uncertainty)},
                         {"free", bool(p.free)}});
     }
     return values;
@@ -81,10 +105,17 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
     const auto entry = spec[1], moment = spec[2], ending = spec[3], route = spec[4];
     const auto context = std::make_shared<EndingFitObservation>();
     context->ending = ending;
+    context->holdRecord = moment == "record-write";
     endingFitObservation = context;
     const auto disarm = qScopeGuard([] { endingFitObservation.reset(); });
     QTemporaryDir temp;
     Session session(nullptr);
+    const auto releaseRecord = [context] {
+        std::lock_guard lock(context->mutex);
+        context->releaseRecord = true;
+        context->changed.notify_all();
+    };
+    const auto releaseOnExit = qScopeGuard(releaseRecord);
     auto input = preciseInput(source, temp.filePath("original"));
     if (route == "save-archive") {
         const auto zip = temp.filePath("original.zip");
@@ -163,7 +194,7 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
         // A real asynchronous write remains held until the entire terminal callback returns.
         held = nextWrite(0) < jobs.size();
     };
-    if (moment == "running-false")
+    if (moment == "running-false" || context->holdRecord)
         QObject::connect(
             fit, &FitViewModel::runningChanged, &session,
             [&] {
@@ -203,6 +234,30 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
     const auto jobsAtTerminal = jobs.size();
     const auto stagesAtTerminal = stageKinds.size();
     const bool explicitRefusal = !error.isEmpty() || !refused.isEmpty() || !saveFailed.isEmpty();
+    bool duringWrite = false;
+    QString duringWriteError;
+    bool duringWriteStarted = false;
+    const auto observeDuringWrite = [&] {
+        duringWrite = true;
+        session.setLastError({});
+        const auto jobsBefore = jobs.size();
+        const auto stagesBefore = stageKinds.size();
+        const auto before = context->holdRecord ? image(originalPath, true) : Image{};
+        const bool accepted = request();
+        duringWriteError = session.lastError();
+        duringWriteStarted = jobs.size() != jobsBefore || stageKinds.size() != stagesBefore ||
+                             (context->holdRecord && (accepted || image(originalPath, true) != before));
+    };
+    if (context->holdRecord) {
+        need(context->recordQueued && !context->recordWritten && !context->recordGateExpired &&
+                 !fit->running(),
+             "The real terminal notification leaves the result writer behind the controlled worker gate");
+        observeDuringWrite();
+        releaseRecord();
+        pumpUntil([&] { return context->recordWritten; },
+                  "The fit record completion callback arrives after release");
+        need(!context->recordGateExpired, "The Save attempt returns before the worker gate's deadline");
+    }
     finishPolicyIo();
     settle(session);
     const auto afterWrite = fitEndingParameters(owner->project());
@@ -247,8 +302,12 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
         firstDurable = fitEndingParameters(first);
         firstDescription = QString::fromStdString(first.metadata.description);
     }
+    if (!context->holdRecord && fit->finishing()) observeDuringWrite();
+    pumpUntil([&] { return !fit->finishing(); }, "A finished fit ends writing its result files");
     // This control is additional evidence, never a substitute for the first save's result.
+    session.setLastError({});
     const bool retry = request();
+    const auto retryError = session.lastError();
     finishPolicyIo();
     settle(session);
     auto readback = readPublished();
@@ -271,7 +330,11 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
             {"dirtyAfterTerminal", dirtyAfterTerminal},
             {"jobsAtTerminal", static_cast<qint64>(jobsAtTerminal)},
             {"stagesAtTerminal", stagesAtTerminal},
+            {"duringWrite", duringWrite},
+            {"duringWriteError", duringWriteError},
+            {"duringWriteStarted", duringWriteStarted},
             {"retry", retry},
+            {"retryError", retryError},
             {"final", fitEndingParameters(owner->project())},
             {"durable", fitEndingParameters(readback)},
             {"modified", owner->modified()},

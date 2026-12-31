@@ -24,7 +24,7 @@ from tests.fixtures.c34_t28_baseline.closure import require_baseline_closure
 from tests.fixtures.cwl_family.historical import current_tokens, original_tokens
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
-from tests.fixtures.metadata_transition import retired_source_fields
+from tests.fixtures.metadata_transition import descent_sources, retired_source_fields
 from tests.fixtures.metadata_transition.shared_taurine import previous_bytes as previous_shared
 from tests.fixtures.metadata_transition.source_bytes import (
     previous_content,
@@ -82,6 +82,7 @@ def hashes(directory, *, excluded=False, order_reference=None, historical_banks=
         else:
             data = path.read_bytes()
         if packed is not None:
+            data = descent_sources.previous_content(data)
             data = previous_shared(path.relative_to(ROOT).as_posix(), data)
         data = previous_content(data)
         data = original_tokens(historical_excluded_bytes(name, data) if excluded else data)

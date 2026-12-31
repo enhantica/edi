@@ -53,6 +53,8 @@ void retain(auto& cell, std::vector<std::function<void()>>& checks) {
                 next = *actual + "-kept";
             else if constexpr (std::is_same_v<Value, std::optional<double>>)
                 next = 0.375;
+            else if constexpr (std::is_same_v<Value, crysta::Uncertainty>)
+                next = crysta::Uncertainty::known(0.375);
             else if constexpr (std::is_same_v<Value, bool>)
                 next = !*actual;
             else

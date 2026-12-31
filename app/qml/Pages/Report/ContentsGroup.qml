@@ -43,7 +43,11 @@ SideBarGroup {
                 width: EaStyle.Sizes.sideBarContentWidth
                 text: modelData.title
                 checked: group.hidden.indexOf(modelData.key) < 0
-                onToggled: group.report.setIncluded(modelData.key, checked)
+                onToggled: {
+                    group.report.setIncluded(modelData.key, checked);
+                    checked = Qt.binding(() => group.hidden.indexOf(modelData.key) < 0);
+                    Session.reportRefusal(Session.project.lastError);
+                }
             }
         }
     }

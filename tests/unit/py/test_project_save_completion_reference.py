@@ -113,7 +113,7 @@ def test_tensor_zero_is_typed_and_keeps_nonzero_free_and_present_su(kind):
     assert values[indices[5]] == (0.0, 0.001, False), (
         'Required: tensor zero is typed and keeps nonzero free and present su.'
     )
-    assert saved_triplet(0, None, False) == (0.0, 0.0, False), (
+    assert saved_triplet(0, None, False) == (0.0, None, False), (
         'Required: tensor zero is typed and keeps nonzero free and present su.'
     )
 
@@ -250,25 +250,25 @@ def constrained_model():
 def test_declared_complement_has_distinct_loaded_and_completed_boundaries():
     subject = constrained_model()
     reference = saved_parameters(subject, 'iucr_99')
-    assert reference[0]['first_written'][9] == (0.0876543, 0.0, False), (
+    assert reference[0]['first_written'][9] == (0.0876543, None, False), (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
-    assert reference[0]['first_loaded'][9] == (0.0876543, 0.0, False), (
+    assert reference[0]['first_loaded'][9] == (0.0876543, None, False), (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
-    assert reference[0]['adopted'][9] == (1 - 0.912346, 0.0, False), (
+    assert reference[0]['adopted'][9] == (1 - 0.912346, None, False), (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
-    assert reference[0]['final_written'][9] == (0.087654, 0.0, False), (
+    assert reference[0]['final_written'][9] == (0.087654, None, False), (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
-    assert reference[0]['loaded'][9] == (0.087654, 0.0, False), (
+    assert reference[0]['loaded'][9] == (0.087654, None, False), (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
     assert reference[0]['parameter_rewrite_required'] is True, (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
-    assert reference[0]['completed'][9] == (1 - 0.912346, 0.0, False), (
+    assert reference[0]['completed'][9] == (1 - 0.912346, None, False), (
         'Required: declared complement has distinct loaded and completed boundaries.'
     )
     assert reference[0]['loaded'][9] != reference[0]['completed'][9], (
@@ -287,7 +287,7 @@ def test_declared_complement_has_distinct_loaded_and_completed_boundaries():
 def test_unchanged_parameter_adoption_has_one_file_projection_for_either_calculation_path():
     subject = model()
     for item in subject.parameters:
-        item.uncertainty = 0.0
+        item.uncertainty = None
     reference = saved_parameters(subject, 'iucr_99')
     stages = reference[0]
     assert stages['parameter_rewrite_required'] is False, (

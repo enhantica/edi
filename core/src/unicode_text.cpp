@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "unicode_text.hpp"
 
 #include <algorithm>
@@ -127,11 +128,7 @@ bool is_space(char32_t c) { return find(spaces, space_count, c) != space_count; 
 std::string caseless(std::string_view text) {
     const auto decoded = decode_utf8(text);
     if (!decoded) {
-        std::string out(text);
-        for (char& c : out) {
-            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        }
-        return out;
+        return ascii_lower(std::string(text));
     }
     return encode_utf8(nfd(casefold(nfd(*decoded))));
 }

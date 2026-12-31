@@ -21,7 +21,7 @@ Qt Quick 3D. One more recorded web gap: Qt Quick 3D on WebGL — the view, its i
 neither built nor tested for the browser here; E07 proves it or records the exception. **Amended 2026-10-03 ([ADR-0023](0023-web-build.md)):** the WebAssembly build exists: both Qt wasm
 kits, a start page that picks the multithreaded build in a cross-origin-isolated page and the single-thread build elsewhere,
 and one site archive built by CI. The recorded web gaps are closed there: settings persist in the browser's local storage, a
-project opens from a folder the browser uploads and saves as a `.zip` download (and the Text tab's scratch files live in the
+project is kept in the browser's storage or in a folder or `.zip` on the disk (ADR-0052 decision 9) (and the Text tab's scratch files live in the
 page's memory), and the calculation worker runs its jobs on the owner thread in the single-thread build. The Quick 3D structure
 view builds into both kits. crysta compiles for the browser from the pinned SDK's source (amends decision 3's "crysta C28").
 - **Priority:** High

@@ -2,8 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-04
-- **Implementation:** ⬜ Not implemented (bound in E02 when the product core — the engine-facing
-  layer since ADR-0009; `edi/lib` binds the core — wraps the engine)
+- **Implementation:** 🟡 Partially implemented — calculation, fitting and files reach crysta through the adapter
+  (`core/src/adapter.cpp`); the undo of point 4 is not built on crysta's primitive, it is the core's own
+  ([ADR-0149](0149-undo-and-redo.md))
 - **Priority:** High
 - **Forward constraint (binding on new features):** edi calls crysta's **public API only** — no
   reaching into engine internals. Progress/cancel callbacks, the residual-only refinement API, and

@@ -250,6 +250,57 @@ def test_damaged_join_refuses_before_changing_either_results_file(tmp_path, dama
     )
 
 
+def write_other_columns(root, *, with_row):
+    """Leave the two results files of a joint scan with columns this scan does not have."""
+    points, banks = 'point,phase.gone\n', 'point,experiment,linked_structure.gone.scale\n'
+    if with_row:
+        points, banks = points + 'T050K,1.5\n', banks + 'T050K,zeta,2.5\nT050K,alpha,2.5\n'
+    (root / 'analysis/results.csv').write_text(points)
+    (root / 'analysis/results_experiments.csv').write_text(banks)
+
+
+def test_results_files_without_rows_count_as_no_results(tmp_path):
+    root = cases.generated_series(tmp_path / 'series', engine)
+    write_other_columns(root, with_row=False)
+    engine.Project.load(root).analysis.fit()
+    (header, points), (bank_header, banks) = result_tables(root)
+    assert [row['point'] for row in points] == list(cases.POINTS), (
+        'Headers alone hold no result, so every point is fitted'
+    )
+    assert [(row['point'], row['experiment']) for row in banks] == [
+        (point, bank) for point in cases.POINTS for bank in cases.BANKS
+    ], 'Every point has one row for each experiment'
+    assert 'phase.gone' not in header and 'linked_structure.gone.scale' not in bank_header, (
+        'Both files have the columns of this fit'
+    )
+
+
+def test_results_files_with_a_row_of_other_columns_are_refused(tmp_path):
+    root = cases.generated_series(tmp_path / 'series', engine)
+    write_other_columns(root, with_row=True)
+    before = {p.name: p.read_bytes() for p in (root / 'analysis').iterdir() if p.is_file()}
+    with pytest.raises((ValueError, RuntimeError), match=r'results\.csv'):
+        engine.Project.load(root).analysis.fit()
+    after = {p.name: p.read_bytes() for p in (root / 'analysis').iterdir() if p.is_file()}
+    assert after == before, 'A stored point is a result to keep, so nothing is written'
+
+
+@pytest.mark.parametrize('empty', ['results.csv', 'results_experiments.csv'])
+def test_one_results_file_without_rows_beside_stored_rows_is_refused(tmp_path, empty):
+    root = cases.generated_series(tmp_path / 'series', engine)
+    engine.Project.load(root).analysis.fit()
+    target = root / 'analysis' / empty
+    if empty == 'results.csv':
+        target.write_text('point,phase.gone\n')
+    else:
+        target.write_text(target.read_text().splitlines()[0] + '\n')
+    before = {p.name: p.read_bytes() for p in (root / 'analysis').iterdir() if p.is_file()}
+    with pytest.raises((ValueError, RuntimeError), match=r'results\.csv'):
+        engine.Project.load(root).analysis.fit()
+    after = {p.name: p.read_bytes() for p in (root / 'analysis').iterdir() if p.is_file()}
+    assert after == before, 'The other file still holds rows, so nothing is written'
+
+
 @pytest.mark.parametrize('damage', ['malformed', 'missing', 'zero-signal'])
 def test_bad_point_is_listed_and_later_points_are_fitted(tmp_path, damage):
     root = cases.generated_series(
@@ -340,7 +391,7 @@ def test_single_structure_cross_bank_equality_has_joint_free_count_and_covarianc
         project.experiments[bank].data = engine.PdCwlData(
             two_theta=cases.GRID,
             intensity_meas=y + 0.05 * np.sin(np.arange(len(y)) * 1.7 + bank_index),
-            intensity_meas_su=np.ones(len(y)),
+            intensity_meas_su=cases.measured_su(len(y)),
         )
     project.structure.cell.length_a.value = 4.102
     result = project.analysis.fit()
@@ -383,7 +434,7 @@ def test_two_phase_ratio_fit_retains_three_independents_and_joint_covariance(tmp
         project.experiments[bank].data = engine.PdCwlData(
             two_theta=cases.GRID,
             intensity_meas=y + 0.05 * np.sin(np.arange(len(y)) * 1.7 + index),
-            intensity_meas_su=np.ones(len(y)),
+            intensity_meas_su=cases.measured_su(len(y)),
         )
     result = project.analysis.fit()
     assert result.converged, 'A phase-ratio relation must participate in a successful joint fit'
@@ -497,6 +548,7 @@ def check_saved_fitted_fraction(project, parameters, covariance, destination):
             '_linked_structure.weight_fraction',
             adopted['fraction'],
             adopted['sigma'],
+            rule='reported',
         )
 
 

@@ -1,20 +1,20 @@
 # 0130. Copy or link online data
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
 - **Implementation:** 🟡 Partially implemented — the link record, the file-list digest, the block table, the shared
   cache and its Preferences row, From web address…, scans published as one entry of files, the new
   `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
   `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
   load popup are in place, and the app reads a linked collection scan from the cache at open or downloads it with
-  Download or a fit, and links a whole collection entry of several files as a scan when it is loaded (a single file
-  of such an entry is never linked alone), and the core reads one powder pattern from a NeXus file (the generic
+  Download or a fit, and links a whole collection entry of several files as a scan when it is loaded, or its files
+  one by one as separate experiments, and the core reads one powder pattern from a NeXus file (the generic
   part: entry, `NXdata`, `signal`, `axes`, errors, units, bin edges) with every libhdf5 call on one worker thread,
   and a local NeXus series (`path` + `member`, a 2-D signal) loads as one experiment whose scan reads the rows in place
   through crysta's `ScanPoints` on the project, keyed by zero-padded index; a series linked from the collection or a web address is read from its whole file,
   fetched once into the data cache and checked against `digest` (`Project::linked_series_file`, never saved), as every link
-  without `blocks_digest` is read; web-address scans, the facility layouts, piecewise
-  block reads and `.h5` saving follow
+  without `blocks_digest` is read; web-address scans, piecewise block reads and `.h5` saving are in place; the table of
+  facility layouts (point 8) is not built
 - **Priority:** High
 - **Forward constraint (binding on new features):** data a project reads from the web is linked by one source and one
   content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check
@@ -38,9 +38,23 @@ they are needed.
 
 1. **One storage choice.** Linking stays ADR-0069's "Copy data into the project" check box, with its wording, its
    preset (on for at most 20 files and 50 MiB, off above) and its tool tips. A load of one measured data file shows it
-   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
-   computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
+   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From a folder on this
+   computer…** asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
    Structures, experiments and projects from the web are always copied.
+   The route decides where it is asked: for a web address, in the From web address… window, for every kind of data
+   there, a NeXus series included, where the box starts ticked because the number of files and their size are not known
+   before the download; for files of the computer or of a collection, in the load popup for one file, in Load N datasets
+   as for several and in Load N patterns as for a NeXus series. One GSAS file, a GSAS
+   folder and a file that gives several datasets are always copied, and the box is not shown for them; for several GSAS
+   files, Load N datasets as shows it ticked and disabled, with the reason.
+   A scan links a collection entry whole. Loaded as separate experiments, a file of such an entry is linked by the
+   entry's id, the file's name and its own digest, whether one entry or several were chosen. Several chosen rows of a
+   collection load every file of each; an entry of several files chosen together with single files is refused before
+   the download. A downloaded file whose size or digest is not the one of the listing is read again with a
+   new listing, whose digest is the one saved; the files of one load must all agree with that listing, else the load is
+   refused. A download that fails, as for a file now larger than the listing says, is refused without reading again.
+   It is asked once: what From web address… or Load N datasets as was answered is not asked again by a later window of
+   the same load. Files picked in a browser are gone with its tab, so they are always copied and the box is not shown.
 
    A NeXus file whose x is Q or d is linked only when it has its own wavelength or d-to-TOF calibration
    (2026-12-10). Otherwise x would come from the experiment's, which a fit changes, and the data would move when the
@@ -50,7 +64,7 @@ they are needed.
    why, and keeps the link; its other links are read, from this computer or online (`edi::linked_data_refusal`).
 
    A scan of separate files reads text files. One made of NeXus or HDF5 files is refused before the project takes it
-   (`edi::check_scan_files`, which every load passes with every file of the scan, 2026-12-10): the files are loaded as
+   (`edi::check_new_scan_files`, which every load passes with every file of the scan, 2026-12-10): the files are loaded as
    separate experiments, or their patterns put in one file as a series.
 
 2. **A link names one source and one content identity** (`edi::online::DataLink`, `core/include/edi/online_link.hpp`):
@@ -162,7 +176,8 @@ they are needed.
    - each such registration has an id the project keeps beside the file's path, and every read of the series for
      that project (open, missing block, fetch and retry, on any thread) keeps to it: another project serving the
      same cache path never answers it, and a read whose registration has gone refuses;
-   - Download completes the series through `complete_served_series`, the same blocks and checks.
+   - Download completes the series through `complete_served_series`, the same blocks and checks, and the project then
+     reads the whole file: its scan datasets are listed again from it, since the sparse copy is no longer served.
 
    The app runs it off the GUI thread on a copy of the project and applies the result. The single-thread web build
    runs it on the page's thread, where a read that has not arrived ends the run, which starts again once it has.

@@ -1,6 +1,8 @@
 """Fixture transport controls; these observations are never app or numerical evidence."""
 
+import hashlib
 import importlib
+import json
 import subprocess
 from types import SimpleNamespace
 
@@ -8,6 +10,50 @@ import pytest
 
 from tests.fixtures import locked_configure
 from tests.fixtures.thread_selector.build import ESCAPES
+
+
+def transport_receipt(directory, backend):
+    executable = directory / 'fixture host'
+    executable.write_bytes(b'host isolation control')
+    receipt = {
+        'backend': backend,
+        'production': 'fixture source',
+        'compiled_inputs': {'production': 'fixture source'},
+        'executable': str(executable),
+        'binary': hashlib.sha256(b'host isolation control').hexdigest(),
+    }
+    path = directory / 'actual host receipt.json'
+    path.write_text(json.dumps(receipt), encoding='utf-8')
+    return receipt, path
+
+
+def stub_receipt_hosts(module, kind, expected_receipt, request, monkeypatch):
+    def compiled_receipt(backend, _scratch):
+        request(backend)
+        return expected_receipt
+
+    def unexpected_receipt(backend, _scratch):
+        pytest.fail(f'Receipt setup reached the unrequested harness for {backend}')
+
+    for name, harness in module.HOSTS.items():
+        monkeypatch.setattr(
+            harness,
+            'compiled_receipt',
+            compiled_receipt if name == kind else unexpected_receipt,
+        )
+    for prefix in ('EDI_THREAD_SELECTOR_', 'EDI_SCAN_SCREEN_'):
+        for backend in ('DESKTOP', 'BROWSER'):
+            monkeypatch.delenv(prefix + backend + '_RECEIPT', raising=False)
+
+
+def check_selector_escapes(observations, backend, calls, expected):
+    assert calls == expected, 'Preparing the normal selector must leave escape controls lazy'
+    for control in ESCAPES:
+        first = observations[backend, control]
+        assert observations[backend, control] is first, (
+            'Each escape control reuses its own completed observation'
+        )
+    expected.extend((backend, control) for control in ESCAPES)
 
 
 @pytest.mark.parametrize('owner', ['selector', 'screen', 'receipt-selector', 'receipt-screen'])
@@ -27,30 +73,32 @@ def test_app_fixture_prepares_only_the_requested_host(owner, selection, tmp_path
     calls = []
     failed = selection == 'failed-browser-then-desktop'
     selected = 'desktop' if failed else selection
-    receipt_document = {'transport-only': True}
-    receipt_path = tmp_path / 'actual host receipt.json'
 
     class UnavailableBrowserError(RuntimeError):
         pass
 
-    def observe(backend, _scratch, control=None):
+    def request(backend, control=None):
         calls.append((backend, control))
         if failed and backend == 'browser':
             raise UnavailableBrowserError('Transport control: browser prerequisite unavailable')
         if backend != selected:
             raise RuntimeError('Transport control: unrequested host was provisioned')
-        return {
-            'receipt': receipt_document,
-            'receipt_path': str(receipt_path),
-            'transport-only': True,
-        }
+
+    def observe(backend, _scratch, control=None):
+        request(backend, control)
+        return {'transport-only': True}
+
+    def host_key(backend):
+        if receipt:
+            return (kind, backend)
+        if kind == 'selector':
+            return (backend, None)
+        return backend
 
     if receipt:
-        for harness in module.HOSTS.values():
-            monkeypatch.setattr(harness, 'observation', observe)
-        for prefix in ('EDI_THREAD_SELECTOR_', 'EDI_SCAN_SCREEN_'):
-            for backend in ('DESKTOP', 'BROWSER'):
-                monkeypatch.delenv(prefix + backend + '_RECEIPT', raising=False)
+        expected_receipt = transport_receipt(tmp_path, selected)
+
+        stub_receipt_hosts(module, kind, expected_receipt, request, monkeypatch)
         fixture = module.compiled_hosts
     else:
         monkeypatch.setattr(module, 'observation', observe)
@@ -59,14 +107,14 @@ def test_app_fixture_prepares_only_the_requested_host(owner, selection, tmp_path
     observations = fixture.__wrapped__(SimpleNamespace(mktemp=lambda _name: tmp_path))
     assert not calls, 'creating a shared app fixture must not provision any host'
     if failed:
-        key = (kind, 'browser') if receipt else 'browser'
+        key = host_key('browser')
         for _attempt in range(2):
             with pytest.raises(UnavailableBrowserError):
                 observations[key]
         assert key not in observations, (
             'an unavailable host must not leave a cached successful observation'
         )
-    key = (kind, selected) if receipt else selected
+    key = host_key(selected)
     if owner == 'screen':
         assert (
             all(
@@ -98,15 +146,16 @@ def test_app_fixture_prepares_only_the_requested_host(owner, selection, tmp_path
         )
     first = observations[key]
     if receipt:
-        assert first == (receipt_document, receipt_path), (
+        assert first == expected_receipt, (
             'compiled receipt fixtures preserve the observed document and its actual path'
         )
     assert observations[key] is first, (
         'repeated gates reuse the actual completed observation for their selected host'
     )
-    controls = [None, *ESCAPES] if owner == 'selector' else [None]
     expected = [('browser', None)] * 2 if failed else []
-    expected += [(selected, control) for control in controls]
+    expected.append((selected, None))
+    if owner == 'selector':
+        check_selector_escapes(observations, selected, calls, expected)
     assert calls == expected, (
         'desktop, browser and failed-browser recovery reach only requested host controls'
     )

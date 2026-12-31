@@ -116,6 +116,13 @@ def function_body(text, name):
     return function[function.index('{') :]
 
 
+def qml_functions(text):
+    declarations = re.finditer(
+        r'(?m)^[ \t]*function\s+(\w+)\s*\(', lexical_mask(text, strings=True)
+    )
+    return {match[1]: block(text[match.start() :], match[0].lstrip()) for match in declarations}
+
+
 def item(text, object_name):
     match = re.search(r'objectName:\s*["\'`]' + re.escape(object_name) + r'["\'`]', text)
     assert match, 'Scan wiring: the claimed control must exist in the shipped component'
@@ -144,6 +151,8 @@ def require(text, pattern, message):
 def continued_expression(text, start):
     end = text.index('\n', start)
     line = text[start:end].strip()
+    if line.startswith('if (') and line.endswith(')'):  # its statement is on the next line
+        return line + ' ' + text[end + 1 :].splitlines()[0].strip()
     for continuation in text[end + 1 :].splitlines():
         if not continuation.lstrip().startswith(('?', ':')):
             break
@@ -335,6 +344,10 @@ def search_filter_script(shared, delegate=None):
 ""};
 const selector = control; const EaStyle = {Sizes: {comboBoxHeight:
 24}};
+control.indexed = true;
+control.nameOf = option => option;
+control.blocksTextRole = "label";
+const FactorText = {rich: value => value.replace("Rwp", "R<sub>wp</sub>")};
 Object.defineProperty(control, 'searchThreshold', {get: () => THRESHOLD}
 
 );
@@ -348,13 +361,16 @@ FUNCTIONS
 let output=[];
 for (const size of [10,11]) {
  control.count=size;
- for (const term of ["SiO", "absent"]) {
+ for (const term of ["SiO", "absent", "Rwp", "sub"]) {
   const text=term; searchField.text=term; ASSIGN;
-  const shown=[0, 16].map(titleHeight=>evaluateRow("CoSiO cooling.dat", titleHeight));
+  const shown=[0, 16].map(titleHeight=>evaluateRow("CoSiO Rwp cooling.dat", titleHeight));
   output.push([control.searchable, ...shown]);
  }
 }
-function evaluateRow(text, titleHeight) {
+function evaluateRow(value, titleHeight) {
+ const entry = {model: {modelData: value, label: value}};
+ const plainText = PLAIN_TEXT;
+ const text = ROW_TEXT;
  const matching = MATCHING;
  return !!(VISIBLE) && (HEIGHT)>0 && (OPACITY)>0;
 }
@@ -365,6 +381,8 @@ return output;})()"""
         'FILTER': property_value(shared, 'filter'),
         'FUNCTIONS': search_functions(shared),
         'ASSIGN': property_value(field, 'onTextChanged'),
+        'PLAIN_TEXT': property_value(delegate, 'plainText', default='value'),
+        'ROW_TEXT': property_value(delegate, 'text'),
         'MATCHING': property_value(delegate, 'matching') if 'matching:' in delegate else 'true',
         'VISIBLE': property_value(delegate, 'visible', default='true'),
         'HEIGHT': property_value(delegate, 'height', default='24'),
@@ -378,6 +396,10 @@ return output;})()"""
 SEARCH_FILTER_ROWS = [
     [False, True, True],
     [False, True, True],
+    [False, True, True],
+    [False, True, True],
+    [True, True, True],
+    [True, False, False],
     [True, True, True],
     [True, False, False],
 ]
@@ -595,8 +617,11 @@ def fitted_number_label():
     assert property_value(label, 'elide') == 'Text.ElideNone', (
         'The fitted numeric label must leave ellipsis disabled'
     )
-    assert property_value(label, 'text') == 'number', (
-        'Numeric labels display the entire chosen token at every column width'
+    assert property_value(label, 'text') == 'shownNumber', (
+        'Numeric labels display the digits their column width allows'
+    )
+    assert property_value(label, 'shownNumber') == 'number', (
+        'Numeric labels start from the entire chosen token until a table sizes them'
     )
     assert property_value(label, 'onNumberChanged') == 'refit()', (
         'Numeric labels refresh their displayed text whenever their input changes'
@@ -607,25 +632,50 @@ def fitted_number_label():
 def number_label_text(cell):
     label = fitted_number_label()
     return (
-        '(number=>(' + property_value(label, 'text') + '))(' + property_value(cell, 'number') + ')'
+        '(number=>{const shownNumber='
+        + property_value(label, 'shownNumber')
+        + ';return ('
+        + property_value(label, 'text')
+        + ');})('
+        + property_value(cell, 'number')
+        + ')'
+    )
+
+
+def number_text_context():
+    text = source('qml/Globals/NumberText.qml')
+    functions = qml_functions(text)
+    # These wiring probes supply the native formatting inputs; NumberText still owns the display.
+    return (
+        'const NumberText=(()=>{const qsTr=text=>text;'
+        'const numberPresentationBridge={NumberExponent:"exponent",NumberPlainFull:"plainFull",'
+        'numberPresentation(kind,value,digits){'
+        'if(kind==="exponent") return value.toExponential(digits-1);'
+        'if(kind==="plainFull") return String(value);'
+        'throw Error("Unstubbed NumberText presentation: "+kind);}};\n'
+        + '\n'.join(functions.values()).replace('ApplicationInfo.', 'numberPresentationBridge.')
+        + '\nreturn {'
+        + ','.join(functions)
+        + ',noDerivedUncertainty:('
+        + property_value(text, 'noDerivedUncertainty')
+        + ')};})();'
     )
 
 
 def number_label_display(number, full='number'):
     label = fitted_number_label()
-    functions = source('qml/Globals/NumberText.qml')
     return (
         '(()=>{const EaStyle={Sizes:{fontPixelSize:14}};'
-        'const number=(' + number + '),full=(' + full + '),truncated=false;'
+        'const number=(' + number + '),full=(' + full + '),truncated=false,position=false;'
         'const metrics={font:{pixelSize:14},advanceWidth:value=>8*value.length,'
         'tightBoundingRect:value=>({width:8*value.length})};'
-        'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length;'
-        + block(functions, 'function renderedWidth(')
-        + block(functions, 'function fittedPixelSize(')
-        + 'const NumberText={fittedPixelSize};'
-        'const observe=width=>{let sized=false,displayedPixelSize=14;'
+        'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length,basePixelSize=14;'
+        + number_text_context()
+        + 'const observe=width=>{let sized=false,shownNumber=number;'
         + block(label, 'function refit(')
-        + ';refit();return ['
+        + ';refit();const rounded=(()=>'
+        + property_value(label, 'rounded')
+        + ')();return ['
         + ','.join(
             property_value(label, name)
             for name in ('text', 'font.pixelSize', 'fullText', 'shortened')
@@ -691,11 +741,14 @@ def observe_outcome_consumers(bar, label, *dialogs):
         for key in ('keyIcon', 'valueText', 'iconColor', 'valueColor')
     )
     observed = evaluate(
-        '[false,true].map(stale=>keys.map(key=>{const bar={fit:{outcome:key,outOfDate:stale}};'
+        '[false,true].map(stale=>keys.map(key=>{'
+        'const bar={fit:{outcome:key,outOfDate:stale,recordNote:""}};'
         'const outcome=('
         + property_value(summary, 'outcome')
         + ');const outdated=('
         + property_value(summary, 'outdated')
+        + ');const note=('
+        + property_value(summary, 'note')
         + ');const row={outcome,icon:"fallback",value:"17"}; '
         'const control={'
         + assignments
@@ -782,6 +835,7 @@ def status_item_declarations(text):
         prefix = (
             'const outcome=(' + property_value(body, 'outcome') + ');'
             'const outdated=(' + property_value(body, 'outdated') + ');'
+            'const note=(' + property_value(body, 'note') + ');'
             if identifier == 'statusItem'
             else ''
         )
@@ -931,7 +985,8 @@ ok:7,fail:2,scanOk:7,scanFailed:2,elapsed:'TIME',
 
 eta:'ETA',chi:'CHI',goodnessOfFit:'CHI',completed:12,total:24,fraction:0.5,waitingForData:false,
 
-percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success'}};
+percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success',
+recordNote:''}};
 const fitArea={};const outcome='success';const outdated=false;
 const EaStyle={Colors:{red:'red',green:'green',themeForeground:'neutral',
 statusBarIconForeground:'neutral'}};"""
@@ -1057,7 +1112,7 @@ def test_status_fit_area_binds_live_progress_and_terminal_summary():
     assert_scan_status(source('qml/Components/StatusBar.qml'))
 
 
-def create_dialog_checks(text):
+def create_dialog_check(text):
     create = item(text, 'experiments.create')
     require(
         create,
@@ -1069,30 +1124,27 @@ def create_dialog_checks(text):
         'Create wiring: the dialog owns the project that opened it'
     )
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
-    open_create = block(dialog, 'function openCreate(')
-    open_check = (
-        'let called=0,creating=false,experiment={},experimentIndex=4;'
-        'const open=()=>called++;'
-        + open_create
+    return (
+        'return [[true,null],[true,"existing draft"],[false,null]].map(([takes,target])=>{'
+        'const calls=[];'
+        'const project={takesChanges:()=>takes,newExperimentTarget:target,'
+        'newExperimentValues:["wavelength"],openNewExperiment(){'
+        'calls.push(["draft"]);this.newExperimentTarget="new draft";}};'
+        'const group={project};'
+        'const valueFields={fill:(...args)=>calls.push(["fill",...args])};'
+        'let creating=false,experiment={},experimentIndex=4,finished=true;'
+        'const open=()=>calls.push(["open"]);'
+        + block(dialog, 'function begin(')
+        + block(dialog, 'function openCreate(')
         + ';const typeDialog={openCreate};'
         + property_value(create, 'onClicked')
-        + ';return [called,creating,experiment,experimentIndex];'
+        + ';return [calls,creating,experiment,experimentIndex,finished];});'
     )
-    accepted = re.search(r'(?m)^    onAccepted:\s*(if[^\n]*\n[^\n]+)', dialog)
-    assert accepted, 'Create wiring: confirmation has a guarded project edit'
-    accept_check = (
-        'const cases=[[false,true],[true,false],[true,true]];'
-        'return cases.map(([creating,hasProject])=>{let calls=0;'
-        'const project=hasProject?{createExperiment:()=>calls++}:null;'
-        + accepted[1]
-        + ';return calls});'
-    )
-    return open_check, accept_check
 
 
 def test_create_experiment_is_enabled_and_routes_to_view_model():
     text = source('qml/Pages/Experiment/ExperimentsGroup.qml')
-    open_check, accept_check = create_dialog_checks(text)
+    open_check = create_dialog_check(text)
     body = block(source('src/project_view_model.cpp'), 'bool ProjectViewModel::createExperiment(')
     require(
         body,
@@ -1127,9 +1179,9 @@ def test_create_experiment_is_enabled_and_routes_to_view_model():
     program = """
 const files=['a.edi','b.edi'];
 const DialogFolders={remember:()=>{}};
-function exercise(available, target) {
+function exercise(available, target, takes=true) {
     const calls=[];
-    const original={loadExperiments:paths=>calls.push(['original',paths])};
+    const original={takesChanges:()=>takes,loadExperiments:paths=>calls.push(['original',paths])};
     const successor={loadExperiments:paths=>calls.push(['successor',paths])};
     const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null};
     const WebFiles={available,openFiles:(filter,multiple)=>{
@@ -1143,6 +1195,7 @@ function exercise(available, target) {
     RECEIVED
     openMenu();
     chooseFile();
+    if (!takes) return [calls,group.webRequest];
     if (available) {
         if (target === 'foreign') group.project=successor;
         if (target === 'closed') group.project=null;
@@ -1155,37 +1208,42 @@ function exercise(available, target) {
     return calls;
 }
 const openState=()=>{CREATE_OPEN};
-const acceptState=()=>{CREATE_ACCEPT};
-console.log(JSON.stringify([openState(),acceptState(),[
+console.log(JSON.stringify([openState(),[
     exercise(false, 'original'), exercise(true, 'original'),
-    exercise(true, 'foreign'), exercise(true, 'closed')
+    exercise(true, 'foreign'), exercise(true, 'closed'),
+    exercise(false, 'original', false), exercise(true, 'original', false)
 ]]));
 """
     for marker, handler in (
         ('CREATE_OPEN', open_check),
-        ('CREATE_ACCEPT', accept_check),
         ('OPEN', action),
         ('CHOSEN', chosen),
         ('ACCEPTED', accepted),
         ('RECEIVED', received),
     ):
         program = program.replace(marker, handler)
-    opened, confirmed, loaded = javascript(program)
-    assert opened == [1, True, None, -1], (
-        'Create wiring: the enabled button opens a clean Create dialog for a new experiment'
+    opened, loaded = javascript(program)
+    assert opened == [
+        [[['draft'], ['fill', ['wavelength'], False], ['open']], True, None, -1, False],
+        [[['open']], True, None, -1, False],
+        [[], False, {}, 4, True],
+    ], (
+        'Create wiring: the real begin fills a fresh draft, preserves an existing draft, '
+        'and a project that takes no changes opens and resets nothing'
     )
-    assert confirmed == [0, 0, 1], (
-        'Only confirming Create for an open project creates a simulation experiment'
-    )
+    # test_create_collects_until_create presses Create and OK of Type in the real dialogs.
     web = ['web', '.cif,.edi', True]
     assert loaded == [
         [['menu'], ['desktop'], ['original', ['a.edi', 'b.edi']]],
         [['menu'], web, ['original', ['a.edi', 'b.edi']]],
         [['menu'], web],
         [['menu'], web],
+        [[['menu']], 0],
+        [[['menu']], 0],
     ], (
         'Load wiring: the real menu dispatches a multi-file chooser on either platform '
-        'and the browser only delivers the matching result to its original open project'
+        'and the browser only delivers the matching result to its original open project; '
+        'a project that takes no changes opens no chooser and keeps no request'
     )
 
 
@@ -1195,30 +1253,47 @@ def test_type_selectors_live_in_explorer_and_follow_selected_row():
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
     program = (
         """
-function exercise(remembered) {
+function exercise(remembered, visible=false, cancellable=true) {
     const calls=[];
+    const draft={id:'draft'};
+    const pending=[];
     const row={index:2,experiment:{id:'clicked row'}};
     const project={currentExperiment:{id:'previous group'},currentExperimentIndex:0,
+        newExperimentTarget:draft,
+        cancelNewExperiment() {
+            calls.push(['cancel draft']);
+            if(cancellable) this.newExperimentTarget=null;
+            return cancellable;
+        },
         selectExperimentGroup(index) {
             calls.push(['select group',index]);
             this.currentExperiment=remembered ? {id:'remembered bank'} : null;
             this.currentExperimentIndex=7;
         }};
-    let creating=true,experimentIndex=-1;
-    const dialog={project,get experimentIndex(){return experimentIndex}};
-    const Qt={binding:expression=>expression};
+    let creating=true,experimentIndex=-1,finished=false;
+    const dialog={project,experiment:()=>draft,get experimentIndex(){return experimentIndex},
+        reopen:function(asked) DIALOG_REOPEN};
+    const Qt={binding:expression=>expression,
+        callLater:(callback,target)=>pending.push([callback,target])};
     const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment().id]);
+    function settle() DIALOG_SETTLE
     const typeDialog={openType:function(experiment,index) DIALOG_OPEN};
     const group={openType:function(row,experiment) EXPLORER_OPEN};
     CLICK;
+    if(pending.length) {
+        const [callback,target]=pending[0];
+        return [calls,creating,finished,pending.length,callback===dialog.reopen,target.id];
+    }
     project.currentExperiment={id:'replacement bank'};
     const replacement=dialog.experiment().id;
     project.currentExperimentIndex=8;
     project.currentExperiment={id:'other bank'};
     return [calls,replacement,dialog.experiment().id];
 }
-console.log(JSON.stringify([exercise(true),exercise(false)]));
+console.log(JSON.stringify([exercise(true),exercise(false),exercise(true,true),exercise(true,true,false)]));
 """
+        .replace('DIALOG_REOPEN', function_body(dialog, 'reopen'))
+        .replace('DIALOG_SETTLE', function_body(dialog, 'settle'))
         .replace('DIALOG_OPEN', function_body(dialog, 'openType'))
         .replace('EXPLORER_OPEN', function_body(explorer, 'openType'))
         .replace('CLICK', property_value(cell, 'onClicked'))
@@ -1234,18 +1309,32 @@ console.log(JSON.stringify([exercise(true),exercise(false)]));
             'replacement bank',
             'clicked row',
         ],
+        [
+            [['select group', 2], ['cancel draft'], ['open', False, 7, 'remembered bank']],
+            'replacement bank',
+            'remembered bank',
+        ],
+        [[['select group', 2], ['cancel draft']], True, False, 1, True, 'draft'],
     ], (
         'The clicked Type cell selects its group before opening on its remembered bank or row '
-        'fallback. The popup follows a replacement in that slot without following another bank.'
+        'fallback and follows replacements in that slot. A visible draft must cancel before Type '
+        'opens, or keep Create active and schedule its own reopen while the draft is committed.'
     )
     component = block(dialog, 'ExperimentTypeGroup {')
     assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (
         'The shared selectors are addressable inside the Type popup'
     )
-    assert (
-        property_value(component, 'experiment') == 'dialog.experiment'
-        and property_value(component, 'experimentIndex') == 'dialog.experimentIndex'
-    ), 'The popup shares the clicked row and selected index with its fields'
+    fields = evaluate(
+        '(()=>{const dialog={draft:null,creating:false,experiment:"clicked",experimentIndex:7,'
+        'project:{currentExperiment:"other",currentExperimentIndex:3}};return ['
+        + property_value(component, 'experiment')
+        + ','
+        + property_value(component, 'experimentIndex')
+        + '];})()'
+    )
+    assert fields == ['clicked', 7], (
+        'The popup shares the clicked row and selected index with its fields'
+    )
     assert 'ExperimentTypeGroup' not in explorer, (
         'The experiment sidebar leaves editable type controls to the popup'
     )
@@ -1284,8 +1373,10 @@ const states=[
     [null, [true, true], 2],
     [empty, null, 0],
     [empty, [true, true], 0],
+    [null, [true, true], 2, true, true],
+    [null, [true, true], 2, false, true],
 ];
-const availability=states.map(([experiment, choices, revision])=>{
+const availability=states.map(([experiment, choices, revision, drafting=false, creating=false])=>{
     const calibrated=(CALIBRATED);
     row.editable=(EDITABLE);
     const token='old';
@@ -1294,11 +1385,12 @@ const availability=states.map(([experiment, choices, revision])=>{
         tokenAt:index=>tokens[index],isEnabled:value=>choices[tokens.indexOf(value)]};
     return (ENABLED);
 });
-const options={revision:0,isEnabled:()=>true,tokenAt:index=>['old','chosen','other'][index],
-               indexOf:value=>['old','chosen','other'].indexOf(value)};
+const options={revision:0,isEnabled:value=>value!=='ruled out',
+               tokenAt:index=>['old','chosen','ruled out'][index],
+               indexOf:value=>['old','chosen','ruled out'].indexOf(value)};
 const editorLife={alive:true}; let activation=null;
 const selector={token:'old',options,get activation(){return activation}};
-const token=selector.token; let currentIndex=1; let refusal='';
+const token=selector.token; let currentIndex=1; let refusal=''; let ruledOutToken='';
 const Session={project:{lastError:''}};
 const ApplicationInfo={
     chooseExperimentType:(axis,token)=>calls.push([row.experimentIndex,axis,token]),
@@ -1306,8 +1398,12 @@ const ApplicationInfo={
 };
 CHOOSER
 const selected=token=>choose(AXIS,token);
-(ACTIVATION)(1);
-console.log(JSON.stringify([availability,calls,currentIndex]));"""
+const activate=ACTIVATION;
+const attempts=[2,1].map(index=>{
+    calls=[]; currentIndex=index; activate(index);
+    return [calls,currentIndex,ruledOutToken];
+});
+console.log(JSON.stringify([availability,attempts]));"""
         .replace('AVAILABILITY', availability[availability.index('{') :])
         .replace('CALIBRATED', calibrated)
         .replace('EDITABLE', editable)
@@ -1316,15 +1412,19 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('AXIS', json.dumps(axis))
         .replace('ACTIVATION', activation)
     )
-    observed, calls, current_index = javascript(program)
-    assert observed == [False, False, True, False, False, False, False, False, False], (
+    observed, (refused, accepted) = javascript(program)
+    assert observed == [False, False, True, *[False] * 7, True], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
-        'option model. Measured data, an instrument source, and a resolution table each fix '
-        'the experiment type.'
+        'option model. Measured data, an instrument source, a resolution table and the files '
+        'chosen in Create experiment each fix the experiment type; without a file it is free.'
     )
-    assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
-        'Type wiring: activation forwards the selected experiment, axis '
-        'and option token and restores its stored index'
+    assert refused == [[], 0, 'ruled out'], (
+        'Type wiring: a ruled-out option writes nothing to the project, restores the stored '
+        'index and is kept, so that the selector can say why it was refused'
+    )
+    assert accepted == [[[3, axis, 'chosen']], 0, ''], (
+        'Type wiring: activation forwards the selected experiment, axis and option token, '
+        'restores its stored index and forgets the option ruled out before'
     )
     require(
         block(source('src/project_view_model.cpp'), 'bool ProjectViewModel::setExperimentType('),
@@ -1551,9 +1651,15 @@ def test_long_parameter_pickers_use_shared_search_component(component):
         )
     else:
         expression = item(text, 'constraint.expression.${row.index}')
-        assert property_value(expression, 'onCommitted') == (
-            'text => group.constraints.setText(row.index, "expression", text)'
-        ), 'Constraints keep their editable expression field'
+        assert property_value(expression, 'entryRow') == 'row', (
+            'The expression is typed into the row, which is applied when it is left'
+        )
+        assert property_value(expression, 'entryRole') == '"expression"', (
+            'The field of the expression writes the expression of its row'
+        )
+        assert property_value(expression, 'value') == 'row.model.expression', (
+            'Constraints keep their editable expression field'
+        )
     assert_search(
         source('qml/Components/SearchableComboBox.qml'),
         block(source('qml/Components/BlockSelector.qml'), 'delegate:'),
@@ -1563,26 +1669,31 @@ def test_long_parameter_pickers_use_shared_search_component(component):
 def status_mapping(text, tmp_path):
     declarations = """#include <iostream>
 #include <string>
-using QString=std::string;
+#include <edi/fit_status.hpp>
+using QString = std::string;
 #define QStringLiteral(value) std::string(value)
-namespace edi { enum class FitStatus {DONE,MAX_ITER,NO_STEP,CANCELLED,
-
-SUPERSEDED,UNAVAILABLE,ERROR}; }
-struct FitViewModel {static std::string tr(const char* value) {return value;
-
-}};"""
+struct FitViewModel {
+    static std::string tr(const char* value) { return value; }
+};
+"""
     declarations += (
         block(text, 'QString outcome_key(') + '\n' + block(text, 'QString status_text(')
     )
     declarations += """
-int main() {for(int i=0;i<7;++i) {auto status=static_cast<edi::FitStatus>(i);
-
- std::cout<<outcome_key(status)<<"|"<<status_text(status)<<"\\n";}}"""
+int main() {
+    using edi::FitStatus;
+    for (auto status : {FitStatus::DONE, FitStatus::MAX_ITER, FitStatus::NO_STEP,
+                        FitStatus::CANCELLED, FitStatus::SUPERSEDED, FitStatus::UNAVAILABLE,
+                        FitStatus::ERROR, FitStatus::NOT_PHYSICAL}) {
+        std::cout << outcome_key(status) << "|" << status_text(status) << "\\n";
+    }
+}
+"""
     file = tmp_path / 'mapping.cpp'
     file.write_text(declarations)
     executable = tmp_path / 'mapping'
     result = subprocess.run(
-        ['c++', '-std=c++20', str(file), '-o', str(executable)],
+        ['c++', '-std=c++20', '-I', str(ROOT / 'core/include'), str(file), '-o', str(executable)],
         capture_output=True,
         text=True,
         check=False,
@@ -1602,6 +1713,7 @@ def status_receipts(tmp_path_factory, status_control):
     expected = [key + '|' + word for key, word, _icon, _color in OUTCOMES[:5]] + [
         'failed|Failed',
         'failed|Failed',
+        'notPhysical|Not physical',
     ]
     text = source('src/fit_view_model.cpp')
     good = status_mapping(text, tmp_path)
@@ -1733,13 +1845,31 @@ def test_search_accepts_direct_field_and_state_compositions():
         )
         .replace('opacity: matching ? 1 : 0', 'opacity: 1')
         .replace(
-            'readonly property bool matching: control.matches(text)',
-            'readonly property bool matching: control.matches(text)\n        visible: matching',
+            'readonly property bool matching:',
+            'visible: matching\n        readonly property bool matching:',
         )
     )
-    assert visible_delegate != delegate, 'Search wiring: the control supplies visibility filtering'
+    assert property_value(visible_delegate, 'visible') == 'matching', (
+        'Search wiring: the alternative hides rows with the same predicate as the shipped control'
+    )
     assert_search(shared)
     assert_search(direct, visible_delegate)
+    label = property_value(delegate, 'text')
+    assert evaluate(
+        '[true,false].map(indexed=>{'
+        'const control={indexed,nameOf:option=>"Named "+option};'
+        'return (' + label + ');})',
+        'const plainText="Rwp";'
+        'const FactorText={rich:value=>value.replace("Rwp","R<sub>wp</sub>")};',
+    ) == ['Named R<sub>wp</sub>', 'Rwp'], (
+        'An indexed row displays the supplied name as rich text and a plain row keeps its option'
+    )
+    rich_search = delegate.replace('control.matches(plainText)', 'control.matches(text)', 1)
+    assert rich_search != delegate, 'Search wiring: the test changes the live search predicate'
+    with pytest.raises(
+        AssertionError, match='the shared field and delegate filter above ten items'
+    ):
+        assert_search(shared, rich_search)
     order = block(shared, 'function searchOrder(')
     shown = block(shared, 'function shownRows(')
     program = (
@@ -1818,13 +1948,13 @@ def test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unuse
                 assert_scan_status(processed)
 
         if channel == 'producer':
-            for lost_branch in (
-                'progress.buffering || ',
-                ' || (bar.fit !== null && bar.fit.waitingForData)',
+            for lost_branch, state in (
+                ('progress.buffering || ', 'download before Analysis is available'),
+                ('bar.fit.waitingForData || ', 'fit waiting for data'),
             ):
                 disconnected = good.replace(lost_branch, '', 1)
                 assert disconnected != good, (
-                    'Status bar wiring: each lost download or waiting branch reaches the bar'
+                    f'Status bar wiring: the mutation must remove the branch for {state}'
                 )
-                with pytest.raises(AssertionError):
+                with pytest.raises(AssertionError, match=rf'actual state: {state}(?:\n|\Z)'):
                     assert_scan_status(disconnected)

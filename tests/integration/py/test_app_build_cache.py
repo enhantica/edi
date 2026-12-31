@@ -10,6 +10,7 @@ import pytest
 
 from tests.fixtures.app_environment import builds
 from tests.fixtures.app_environment.closure import dependencies, seal_bundle
+from tests.fixtures.scan_app.build_probe import engine_files
 
 
 @pytest.fixture
@@ -208,6 +209,7 @@ def test_real_app_fixtures_build_once_per_owner_and_backend(namespace, monkeypat
         monkeypatch.setattr(harness, 'crysta_reference_source', lambda: source)
         monkeypatch.setattr(harness, 'prepare_browser_toolchain', lambda _env: None)
         monkeypatch.setattr(harness, 'pinned_browser', lambda _toolchain: toolchain / 'chrome')
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     for name in ('EDI_THREAD_SELECTOR_', 'EDI_SCAN_SCREEN_'):
         for backend in ('DESKTOP', 'BROWSER'):
             monkeypatch.delenv(name + backend + '_RECEIPT', raising=False)
@@ -293,7 +295,7 @@ def test_real_app_fixtures_build_once_per_owner_and_backend(namespace, monkeypat
     hosts = receipts.compiled_hosts.__wrapped__(factory)
     for backend in ('desktop', 'browser'):
         for control in (None, *ESCAPES):
-            selected[backend][control]
+            selected[backend, control]
         drawn[backend]
         for owner in ('selector', 'screen'):
             hosts[owner, backend]
@@ -339,6 +341,6 @@ def test_real_receipt_inputs_keep_portable_source_keys_on_both_path_styles(
     assert actual == expected, (
         'Every compiled source/header/recipe key is independent of host separators'
     )
-    assert 'src/value.cpp' in actual['sdk']['sources'], (
+    assert 'src/value.cpp' in engine_files(source), (
         'Real receipt inputs keep portable source keys on both path styles.'
     )

@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 
 import edi.app
+import EasyApplication.Gui.Elements as Elements
 
 // The Account dialog's table (edi ADR-0108 §9): each account's tags, the usage the connected runtime reports
 // included, where it comes from, and on every row an enabled Sign out, or Remove from edi for a shared login.
@@ -41,6 +42,11 @@ TestCase {
             "existingLogin": true,
             "listed": true
         })
+
+    Elements.RadioButton {
+        id: sample
+        checked: true
+    }
 
     Component {
         id: listComponent
@@ -104,7 +110,20 @@ TestCase {
         verify(list.connectRequested === undefined, "the table has no connect signal");
         tryVerify(() => found(list, "assistant.switchAccount").length === 2);
         const radios = found(list, "assistant.switchAccount");
-        verify(radios[0].checked && !radios[1].checked, "the active account is the selected row");
+        verify(radios[0].checked && !radios[1].checked, "The active account is the selected row");
+        // The account row previously painted its own accent ring and dot.
+        // It now has the same indicator geometry as the ordinary radio.
+        const radio = radios[0];
+        verify(radio.indicator !== undefined && radio.indicator !== null,
+               "The active account has the shared radio indicator");
+        function geometry(control) {
+            const ring = control.indicator;
+            const dot = Array.from(ring.children).find(item =>
+                item.radius > 0 && item.width > 0 && item.width < ring.width);
+            verify(dot !== undefined, "Each selected radio has a visible inner dot");
+            return [ring.width, ring.height, ring.border.width, dot.x, dot.y, dot.width, dot.height];
+        }
+        compare(geometry(radio), geometry(sample), "The active account uses the base ring and dot geometry");
     }
     function test_f_an_unlisted_account_stays_out_of_the_table() {
         const hidden = Object.assign({}, test.chatgpt, {

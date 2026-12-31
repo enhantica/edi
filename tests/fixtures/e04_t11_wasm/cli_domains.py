@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from tests.fixtures.e04_t11_wasm.compare import compare
-from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
+from tests.fixtures.metadata_transition import example_constraints, schema_six_inputs, task_inputs
 from tests.fixtures.stop_defaults import example_inputs
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -125,6 +125,14 @@ def historical_bytes(actual, selected):
     return before
 
 
+def measured_input(actual):
+    """The example as the reference was measured on it: La and Ba each with a B of their own.
+
+    The example has tied the two since; the reference keeps all sixteen of its values.
+    """
+    return {name: example_constraints.previous_content(data) for name, data in actual.items()}
+
+
 def solver_suffix(original):
     return SUFFIX + (
         b'' if b'_minimizer.max_iterations ' in original else b'_minimizer.max_iterations 1000\n'
@@ -137,7 +145,7 @@ def vehicle(destination):
     historical_bytes(actual, selected)
     destination = Path(destination)
     destination.mkdir()
-    for name, data in actual.items():
+    for name, data in measured_input(actual).items():
         path = destination / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data + solver_suffix(data) if name == ANALYSIS else data)
@@ -151,8 +159,8 @@ def verify_vehicle(destination, original):
         for path in Path(destination).rglob('*')
         if path.is_file()
     }
-    expected = dict(original)
-    expected[ANALYSIS] += solver_suffix(original[ANALYSIS])
+    expected = measured_input(original)
+    expected[ANALYSIS] += solver_suffix(expected[ANALYSIS])
     if actual != expected:
         raise ValueError('Only declared ladder and chi-square conditions enter the vehicle')
 

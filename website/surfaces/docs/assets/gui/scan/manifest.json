@@ -585,7 +585,7 @@
             "scene": "scan-correlations"
         }
     ],
-    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
+    "binary_sha256": "8e1e82d0e80ac099d77b68fd343d0774b8fc7186bc3929aa3dc961db885f9738",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -1447,7 +1447,7 @@
     "error": "",
     "example": "pd-neut-cwl_cosio-d20_scan-213f",
     "fixture": {
-        "detail": "Olivine · 213 cooling patterns · Magnetic fit in sequence",
+        "detail": "Olivine on cooling · 213 patterns fitted one after another",
         "id": "pd-neut-cwl_cosio-d20_scan-213f",
         "origin": "D20 @ ILL",
         "samples": [
@@ -1456,7 +1456,7 @@
         "searchAliases": [
             "pd-neut-cwl_cosio-d20_scan-213f",
             "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-            "Olivine · 213 cooling patterns · Magnetic fit in sequence"
+            "Olivine on cooling · 213 patterns fitted one after another"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/project.edi",
@@ -1467,6 +1467,9 @@
         "values": {
             "beamMode": [
                 "constant wavelength"
+            ],
+            "calculation": [
+                "rietveld"
             ],
             "dimensionality": [
                 "1d"
@@ -1509,7 +1512,7 @@
         },
         "structure": {
             "file": "inputs/structures/cosio.edi",
-            "sha256": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269"
+            "sha256": "f2c3febef30bb8311539e673a8ffeb1192a167cadf5bbfc53caed9cb78335892"
         }
     },
     "logical_size": [
@@ -1907,7 +1910,7 @@
     ],
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
     "status": "complete",
     "workflow": "reference"
 }

@@ -95,8 +95,10 @@ TestCase {
             const experiment = Session.project.currentExperiment;
             verify(experiment.sampleForm === ExperimentViewModel.SingleCrystal && experiment.beamMode === ExperimentViewModel.ConstantWavelength, "The admission witness opens a single-crystal experiment with both choices enabled");
         } else {
-            verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "Real caller models come from the bundled calculation-only project");
-            Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco_simulation");
+            // The surface roughness group is offered for X-ray data only, so it names its own example.
+            const example = record.example ?? "pd-neut-cwl_lbco_simulation";
+            verify(Session.openExample(example), "Real caller models come from the bundled project " + example);
+            Examples.waitForOpen(test, Session, example);
         }
         if (data.name === "structure.appearance.momentView") {
             appearanceWindow = production.createObject(null, {width: 1280, height: 900, visible: true});
@@ -105,6 +107,7 @@ TestCase {
             appearanceWindow.requestActivate();
             tryCompare(appearanceWindow, "active", true, 2000, "The production window receives sidebar input");
             Ui.click(test, Probe, appearanceWindow, "appBar.tab.structure");
+            Ui.waitForWorkflowPage(test, appearanceWindow);
             Ui.selectSidebarTab(test, Ui.page(appearanceWindow), "settings");
             Ui.expandGroup(test, Probe, appearanceWindow, "group.appearance");
             group = Ui.control(Probe, appearanceWindow, "group.appearance");
@@ -161,7 +164,7 @@ TestCase {
         const control = selectors().find(item => item.objectName === "minimizer.descent");
         verify(control !== undefined, "The gate must inspect the real Minimizer descent selector");
         const rows = Probe.rows(control.options);
-        compare(JSON.stringify(rows.map(row => row.token).sort()), JSON.stringify(["auto", "fast_descent", "fast_descent_and_ladder", "ladder"]), "The real GUI offers each of the four retained descents exactly once");
+        compare(JSON.stringify(rows.map(row => row.token).sort()), JSON.stringify(["combined", "fast_descent", "ladder"]), "The real GUI offers each of the three descents exactly once");
         compare(JSON.stringify(rows.filter(row => row.isDefault).map(row => row.token)), JSON.stringify(["fast_descent"]), "Only Fast descent carries the GUI default role");
         compare(control.token, "fast_descent", "The omitted project declaration selects Fast descent in the GUI");
         compare(rows[0].token, "fast_descent", "The owner decision lists Fast descent first");

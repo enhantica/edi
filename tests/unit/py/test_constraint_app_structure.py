@@ -17,6 +17,32 @@ def source(path):
     return re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
 
 
+def test_each_pointer_click_is_emitted_after_a_checked_press():
+    producers = {
+        path.name: source(path.relative_to(APP)) for path in (APP / 'src').glob('assistant*.cpp')
+    }
+    cue = r'\bemit\s+(?:\w+[.>])?pointerPressed\s*\('
+    owners = {name for name, body in producers.items() if re.search(cue, body)}
+    assert owners == {'assistant_widget_input.cpp'}, (
+        'All shown click cues must come from the component that observes target delivery'
+    )
+    phases = re.split(r'\bcase\s+Step::\w+\s*:', producers['assistant_widget_input.cpp'])
+    checked_press = re.compile(
+        r'if\s*\(\s*!mouse\(QEvent::MouseButtonPress,[^;{}]*?\)\s*\{[^{}]*\breturn\s*;\s*\}'
+        r'\s*(?:if\s*\([^{};]*\)\s*return\s*;\s*)?\Z'
+    )
+    unchecked = [
+        phase_number
+        for phase_number, phase in enumerate(phases)
+        for prefix in re.split(cue, phase)[:-1]
+        if not checked_press.search(prefix)
+    ]
+    assert not unchecked, (
+        'Each click cue requires a successful checked mouse press. '
+        f'Cue phases without one: {unchecked}'
+    )
+
+
 def test_excluded_regions_are_in_the_basic_category_tier():
     text = source('src/category_list_model.cpp')
     assert re.search(r'QStringLiteral\("excluded_region"\)\s*,\s*\{\s*T::Basic\b', text), (
@@ -46,15 +72,18 @@ def test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate():
     )
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
     assert re.search(
-        r'fields:[^\n]*peakOther[^\n]*\n\s*prefix: "peak_profile"\n'
-        r'\s*sharedColumns: group\.gridColumns',
+        r'\bParameterGrid\s*\{[^{}]*'
+        r'fields:\s*group\.experiment\s*\?\s*group\.experiment\.peakOther\s*:\s*null\s*'
+        r'prefix:\s*"peak_profile"\s*[^{}]*\}',
         peak,
     ), 'Mixing must appear in its own profile grid'
     assert re.search(
-        r'fields:[^\n]*peakGaussian[^\n]*\n\s*prefix: "instrument_profile"\n'
-        r'\s*sharedColumns:[^\n]*group\.gridColumns',
+        r'\bdelegate:\s*ParameterGrid\s*\{[^{}]*'
+        r'fields:[^\n]*\[group\.experiment\.peakGaussian,[^\n]*\]\[index\][^\n]*\n'
+        r'\s*prefix:\s*"instrument_profile"\s*'
+        r'sharedColumns:\s*index\s*===\s*2\s*&&\s*fieldCount\s*>\s*6\s*\?\s*4\s*:\s*6\s*\}',
         peak,
-    ), 'The instrument width row must consume the shared six-column grid'
+    ), 'The width row must request six columns, with the wider TOF pulse row sized separately'
 
 
 def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
@@ -71,12 +100,13 @@ def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
         f'starts("{prefix}")' in exponentials.group(1) for prefix in ('rise_', 'decay_')
     ), 'The TOF rising and falling exponentials remain in a separate family'
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
-    assert re.search(r'gridColumns: AppSizes.fieldColumns\(6,\s*6,', peak), (
-        'The instrument width grid admits the six TOF sigma and gamma fields on one line'
-    )
     assert re.search(
-        r'\[group\.experiment\.peakGaussian,.*peakBackToBack,.*peakAsymmetry\]', peak
-    ), 'The Instrument shows the width families before the asymmetry families'
+        r'\bRepeater\s*\{\s*model:\s*group\.experiment\s*\?\s*4\s*:\s*0\s*'
+        r'delegate:\s*ParameterGrid\s*\{[^{}]*fields:[^\n]*'
+        r'\[group\.experiment\.peakGaussian,\s*group\.experiment\.peakLorentzian,\s*'
+        r'group\.experiment\.peakBackToBack,\s*group\.experiment\.peakAsymmetry\]\[index\]',
+        peak,
+    ), 'The Instrument gives the width, TOF pulse and asymmetry families separate grids in order'
 
 
 @pytest.mark.parametrize(
@@ -146,20 +176,40 @@ def test_preview_projects_cannot_be_bundled_as_application_resources():
 @pytest.mark.parametrize('component', ['AliasesGroup', 'ConstraintsGroup'])
 def test_relation_tables_expose_live_append_duplicate_and_remove_actions(component):
     group = source(f'qml/Pages/Analysis/{component}.qml')
-    for action in ('append', 'duplicate', 'remove'):
+    # A new constraint waits in the table, and a duplicate asks before it changes a value.
+    actions = (
+        ('append', 'duplicate', 'remove')
+        if component == 'AliasesGroup'
+        else ('add', 'duplicateRow', 'remove')
+    )
+    for action in actions:
         assert re.search(r'onClicked\s*:[^\n]*\.' + action + r'\(', group), (
             'each relation table action must call its live model operation'
         )
-    assert 'Append new' in group and 'Duplicate selected' in group, (
+    add = 'Add alias' if component == 'AliasesGroup' else 'Add constraint'
+    assert f'qsTr("{add}")' in group and 'Duplicate selected' in group, (
         'relation editing must expose both requested footer actions'
     )
     if component == 'AliasesGroup':
         assert 'ComboBox' in group, 'alias rows must provide a suitable-parameter combobox'
     else:
-        assert re.search(r'onClicked[^\n]*(?:enable|toggle|Enabled)', group), (
-            'constraint rows must expose a live enable action before removal'
+        enable = re.search(
+            r'objectName: `constraint\.enabled\.[^`]*`(?:(?!objectName:).)*?onClicked:\s*'
+            r'group\.constraints\.switchRow\(row\.index, !row\.model\.enabled\)',
+            group,
+            re.DOTALL,
         )
-        assert re.search(r'(?:enable|toggle|Enabled)[^}]*}.*\.remove\(', group, re.DOTALL), (
+        assert enable, 'constraint rows must expose a live enable action'
+        assert re.search(
+            r'target: group\.constraints\s*function onRefused\(reason\)\s*\{'
+            r'\s*Session\.reportRefusal\(reason\);',
+            group,
+        ), 'a refused enable action must say why it was refused'
+        notes = source('qml/Components/EntryNotes.qml')
+        assert re.search(r'function add\(\)\s*\{[^}]*entries\.addRow\(\)', notes), (
+            'Add must make its waiting row in the live model'
+        )
+        assert '.remove(' not in group[: enable.end()] and '.remove(' in group[enable.end() :], (
             'the enable action must appear before the remove action in each constraint row'
         )
 
@@ -184,6 +234,80 @@ def test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
     ), 'Crystal groups sort first and retain the dictionary order and declaration tie-breaker'
     assert '"linked_structure"' not in order + body, (
         'Linked structures have no separate ordering rule outside the dictionary'
+    )
+
+
+def assert_shared_preview_route(apply_edit, write_edit):
+    before_write, recorded_write, after_write = apply_edit.partition(
+        'EditOutcome result = writeEdit(change, structural, false);'
+    )
+    assert (
+        recorded_write
+        and before_write.count('{') == before_write.count('}')
+        and before_write.rstrip().endswith(';')
+    ), 'The ordinary recorded edit must unconditionally capture its shared writer result'
+    assert re.findall(r'\breturn\b\s*([^;]*);', before_write) == [
+        'writeEdit(change, structural, restoring)',
+        'writeEdit(change, structural, false)',
+        'writeEdit(change, false, false)',
+    ] and not re.search(r'\b(?:goto|throw)\b', before_write), (
+        'Restores, view and empty edits, nested edits, and continuing drags must forward the '
+        'same typed change to the shared writer before leaving applyEdit'
+    )
+    assert re.findall(r'\breturn\b\s*([^;]*);', after_write) == [
+        'result',
+        'result',
+    ] and after_write.rstrip().endswith('return result;'), (
+        'The recorded path must return the outcome of the shared writer on every exit'
+    )
+
+    publication = re.search(
+        r'\btry\s*\{\s*'
+        r'if\s*\(!applying_view_ && !applying_setting_\)\s*noteShownBeforeEdit\(\);\s*'
+        r'(?:const\s+[^;{}]+;\s*)*'
+        # A project not calculated yet is copied first, for an edit whose calculation is refused.
+        r'if\s*\(!calculated_once_ && !uncalculated_ && !applying_view_\)\s*'
+        r'uncalculated_ = std::make_unique<edi::Project>\(\*project_\);\s*'
+        r'if\s*\(restores\)\s*preview_->restore\(change, applied, applied_result\);\s*'
+        r'else\s*preview_->apply\(change, applied, applied_result\);',
+        write_edit,
+    )
+    assert publication, (
+        'The shared writer must pass the same typed change and both receipts to preview '
+        'for ordinary edits and restores'
+    )
+    before_preview = write_edit[: publication.start()]
+    refusals = re.sub(r'refuse\(runningFitRefusal\(\)\)', 'refuse(fit)', before_preview)
+    guards = ' '.join(refusals.split())
+    assert (
+        before_preview.count('{') == before_preview.count('}')
+        and before_preview.rstrip().endswith(';')
+        and re.findall(r'\breturn\b\s*([^;]*);', refusals)
+        == [
+            'result',  # Inside the refusal callback.
+            'refuse(held)',
+            'refuse(fit)',
+            'refuse(critical)',
+            'refuse(pending)',
+            'refuse(full)',
+        ]
+        and all(
+            guard in guards
+            for guard in (
+                'if (fit_ != nullptr && fit_->running() && !scan_projection) return refuse(fit);',
+                '!critical.isEmpty()) return refuse(critical);',
+                '!locating_missing_ && !pending.isEmpty()) return refuse(pending);',
+                '!full.isEmpty()) return refuse(full);',
+                (
+                    'if (!restoring) if (const QString held = holdForShownFit(change); '
+                    '!held.isEmpty()) return refuse(held);'
+                ),
+            )
+        )
+        and not re.search(r'\b(?:goto|throw)\b', before_preview)
+    ), (
+        'The writer checks shown-fit admission before the running stage can mask its refusal, '
+        'then checks the ordinary guards before forwarding the same edit to preview'
     )
 
 
@@ -243,9 +367,7 @@ def test_alias_picker_uses_core_candidates_and_the_closed_edit_door():
     assert 'applyEdit(change, structural)' in body('apply'), (
         'Ordinary edits and recorded relations converge on the same edit execution path'
     )
-    assert 'preview_->apply(change, applied, applied_result)' in body('applyEdit'), (
-        'The common edit door submits the same typed change and application receipts to preview'
-    )
+    assert_shared_preview_route(body('applyEdit'), body('writeEdit'))
     constraints = source('qml/Pages/Analysis/ConstraintsGroup.qml')
     assert re.search(
         r'columnKinds:\s*\["index",\s*"name",\s*"name",\s*"control",\s*"control"\]',

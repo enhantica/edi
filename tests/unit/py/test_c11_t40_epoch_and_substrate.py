@@ -319,7 +319,7 @@ def test_c11_t40_cif_adp_spellings_preserve_type_and_prefer_b(
         'undeclared U-only CIF values convert to Biso against cctbx; an explicit B column wins',
         name,
     )
-    assert parameter.uncertainty == pytest.approx(0.0, abs=1.0e-12), (
+    assert parameter.uncertainty is None, (
         'ADR-0054 imports published CIF values without retaining their standard uncertainty',
         name,
     )

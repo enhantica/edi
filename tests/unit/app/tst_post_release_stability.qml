@@ -118,6 +118,18 @@ TestCase {
         const form = named("feedback.form");
         tryCompare(form, "opened", true, 2000, "Send opens the existing feedback form without sending it");
         verify(/alias|constraint/i.test(named("feedback.text").text), "The report text carries the actual invalid-relation diagnostic");
+        form.close();
+        tryCompare(form, "visible", false, 2000, "The feedback form finishes releasing modal input");
+        tryCompare(Session.project, "calculating", false, 5000, "The invalid-relation project finishes handling its rejected change");
+        const refusal = named("refusal.dialog");
+        if (refusal.visible) {
+            verify(/alias|constraint/i.test(refusal.message), "Only the earlier invalid-relation message is dismissed");
+            const ok = refusal.standardButton(Dialog.Ok);
+            let hit = null;
+            tryVerify(() => (hit = Ui.clickPoint(ok)) !== null, 2000, "OK is reachable after closing the feedback form");
+            mouseClick(ok, hit.x, hit.y);
+            tryCompare(refusal, "visible", false, 2000, "The invalid-relation popup releases modal input before the next case");
+        }
     }
     function prepareTypingInput() {
         const folder = SettingsProof.emptyDirectory();
@@ -205,7 +217,7 @@ TestCase {
             verify(Array.from(dialog.nameFilters).some(filter => filter.includes("*.mcif")), "The real structure chooser admits magnetic CIF files by extension");
             verify(SettingsProof.chooseProjectLocation(dialog, file, false), "The native chooser accepts the magnetic CIF and dispatches its original accepted handler");
         } else {
-            verify(Session.save(), "The drop begins from a saved private project without an unrelated unsaved-work prompt");
+            Ui.saveProject(this, Session, "The drop begins from a saved private project without an unrelated unsaved-work prompt");
             compare(project.modified, false, "The native drop fixture is clean before its actual event");
             verify(SettingsProof.dropProject(app, file), "The actual application drop entrance accepts a native magnetic CIF event");
         }

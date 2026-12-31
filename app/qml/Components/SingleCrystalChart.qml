@@ -245,11 +245,13 @@ Item {
         color: chart.colors.chartBackground
     }
 
-    EaElements.Label {
+    EmptyStateLabel {
+        objectName: "singleCrystal.empty"
+        compact: true
         x: chart.toolbarLeft
         y: chart.topMargin + (toolbar.height - height) / 2
-        color: chart.colors.chartLabels
-        text: (chart.reportMode || chart.reflections) && !chart.calculated ? qsTr("Not calculated yet") : ""
+        visible: (chart.reportMode || chart.reflections) && !chart.calculated
+        text: qsTr("Not calculated yet")
     }
     // A report figure's reliability (edi::reliability_text) and its reflections' admission line, above its plot at
     // the left, as the pattern chart's.
@@ -388,6 +390,10 @@ Item {
         }
         function read(px, py) {
             ApplicationInfo.singleHoverRead(px, py);
+            // Below the point where it would lie over the toolbar, as the pattern chart's: it stands half an em above
+            // the point, and an em below it.
+            if (toolbar.visible && y < toolbar.y + toolbar.height)
+                y += height + chart.em * 1.5;
         }
 
         objectName: "singleCrystal.hover"
@@ -544,7 +550,12 @@ Item {
             id: layer
 
             objectName: "singleCrystal.points"
-            visible: !chart.stacked && !(chart.experiment && chart.hiddenRows.includes(chart.experiment.name))
+            // A tutorial step on it is about the whole view (TutorialPanel.standsForAll), Meas vs calc: the chart serves the
+            // Pattern and Stacked tabs too.
+            readonly property bool standsForView: !chart.onAxis && !chart.stacked
+            // Hidden by hand, however large the window (TutorialPanel.lacksRoom).
+            readonly property bool drawsNothing: !!chart.experiment && chart.hiddenRows.includes(chart.experiment.name)
+            visible: !chart.stacked && !drawsNothing
             anchors.fill: parent
             color: AppColors.experiment(0, chart.colors.isDarkPalette)
             // Filled light, as the pattern band is (the owner, 2026-11-16).

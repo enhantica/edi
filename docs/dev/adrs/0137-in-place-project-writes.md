@@ -72,23 +72,74 @@ file is written, and follows crysta's results publication, which already writes 
    record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
    reads an unfinished write.
 8. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
-   path (crysta `save_project`, the app's Save over an existing folder) builds it in a holder of its own beside the
+   path (crysta `save_project`, the app's Save into the project's own folder) builds it in a holder of its own beside the
    project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
    The swap moves the earlier folder into the holder and the new one to the path; until the new one is in place
    the earlier one stays in the holder. The next lock holder (a load, a save, a calc) settles holders first, the
    path empty included: when the journal says `swapping` and the path is empty, the earlier folder goes back; when
    the new folder is in place, or nothing was swapped, the holder goes. A holder is removed only when its journal
    names this project, never by its name alone, and one it cannot settle is kept and named. Every command looks
-   at a project folder, whether it exists included, only under its lock, after settling: every Save, Save As,
-   Create over a folder and command `--output` settles its destination before it decides the destination is free,
-   so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
+   at a project folder, whether it exists included, only under its lock, after settling: every Save and
+   Create over a folder settles its destination before it decides the destination is free. Save project as, Save a
+   copy, Create and command `--output` write to a new name and settle nothing there: a name beside which a holder keeps
+   a project is refused (`stopped_save_beside`), so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
    over a folder) moves the earlier one aside under the same journal in an `aside` state; a stop with nothing at
-   the path puts it back, and a stop with a folder there keeps both and names them.
+   the path puts it back, and a stop with a folder there keeps both and names them. Python follows the same rule:
+   `Project.save_as` (a folder, a .zip or an .h5) and `export_zip` write only to a name nothing holds, checked again under
+   the name's lock and published with the rename that refuses an existing name; any existing entry, an empty folder or
+   the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
+   project to its own place. There is no flag to replace.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
-   place; only the last rename differs between replacing an archive and making a new one.
+   place; only the last rename differs between replacing an archive and making a new one. The draft is flushed to the
+   disk before the rename, since a disk may keep the new name before the bytes and a power cut then leaves an empty
+   file. A disk that refuses the flush refuses the save, and the earlier archive stays. The folder is flushed after the
+   rename; a drive that cannot do that has a whole archive all the same.
+10. **Permissions.** A project folder a save makes at a new name takes the permissions and the group of the project it
+    was copied from, no more open than the user's umask allows, and its owner may write, so a private project stays
+    private. In a folder that hands its own group on, that group stands. A project that had no folder of its own, or
+    was opened from an archive, gets the usual permissions; one the app works on as a temporary copy, because its folder
+    may not be written, takes that folder's. A folder that replaces one keeps that one's; crysta's writer does this for
+    every save. A .zip or .h5 file at a new name takes the same from the project's folder, without the right to run it,
+    or from the archive the project was opened from; one that is written again keeps its own permissions and group.
+    The new folder of a command's `--output`, of an export for another program and of a scan's saved patterns takes the
+    permissions of the project's own folder too. A single file written to a place the user names (a report, a pattern, a
+    picture, an instrument file) gets the usual ones; an instrument file that replaces one keeps
+    that one's, and is on the disk before it takes its place.
+
+    A project with a `structures`, `experiments`, `analysis` or `reports` folder that this user may not write into is not
+    saved to its own place, from the app or a command: the save names the folder and asks for a new place.
+
+10. **A save never goes over another program's changes unasked** (owner, 2026-12-24). A load notes the SHA-256 of each
+    file a save writes new: `project.edi`, the structure and experiment files, `analysis/analysis.edi` and
+    `reports/report.edi`; of an archive, the one file. A save to that place compares them under the lock, and one that
+    changed or was added stops it, with the files named and nothing written. A file that is gone does not: nothing is
+    lost, and the save writes it again.
+    - *By content*: a file only touched, copied back as it was, or with its line ends turned by a checkout is no change,
+      and a drive that keeps whole seconds or gives coarse times hides none.
+    - *edi's own writes are not another program's*: each of its saves, and a report saved alone, takes the note anew. A fit's
+      and a scan's results, exported patterns and the user's other files are not compared, as a save carries what is on
+      the disk; the recovery copy and *Save a copy* are other places and change no note. An Undo brings back values, never
+      an older note.
+    - *An archive keeps its own note*: a project opened from a `.zip` or `.h5` works in a folder of edi's own. A save
+      into that folder, as a fit's before the file is written again, notes the folder and leaves the archive's note
+      as it was, so the archive is still compared when it is written.
+    - *The app asks*: Save as…, Overwrite or Cancel. Overwrite is for the files as they were when it asked: a later change
+      asks again. The assistant's save is refused with the same words, as only the user answers (ADR-0057). Saving over
+      them is no step of the history, so Undo does not bring the other program's files back.
+    - *Python and the commands refuse*: `edi.IoError` names the files; `project.save(overwrite=True)`, and `--overwrite` of
+      `fit` and `undo`, save all the same. The in-place `calc` keeps point 4. A `fit` refused at its save keeps the
+      fitted project in a new folder beside the project, `<name>-fitted`, and names it: a finished fit is never lost.
+    - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
+
+11. **What a save does not keep is said when the project opens.** The structure, experiment, analysis and report files are
+    written new, so their comments and the items of categories edi does not read go with the next save. Opening warns,
+    naming the file and the items. `project.edi` keeps both.
 
 ## Consequences
 
+- An editor or a synchronizing folder that writes a file while the project is open makes the next save ask, also when the
+  user made that change on purpose. Opening the project again takes it over.
+- A save reads the project's text files, or the archive, once more to compare them.
 - Two calcs on one project run one after the other instead of mixing. A command waits while another holds the lock.
 - A crash leaves a run folder that the next write of the project settles. Until then the project may hold the new
   files of a set that had committed, or the old ones of one that had not, never a mix.

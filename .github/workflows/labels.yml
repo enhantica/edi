@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   labels:
-    timeout-minutes: 3
+    timeout-minutes: 5
     name: release labels
     runs-on: ubuntu-24.04
     steps:

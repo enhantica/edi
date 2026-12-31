@@ -347,6 +347,7 @@ AppDialog {
             }
             EaElements.Label {
                 objectName: "assistant.managedClaudeNotice"
+                color: EaStyle.Colors.themeForegroundMinor
                 width: parent.width
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
@@ -359,6 +360,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 visible: dialog.disclosedContext.error === true
+                color: EaStyle.Colors.themeForegroundMinor
                 text: qsTr("Project information is unavailable. Nothing will be sent.")
             }
         }

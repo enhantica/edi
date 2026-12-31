@@ -88,8 +88,8 @@ available under `profiles`.
 
 ## Direct FullProf profiles
 
-`fullprof/` contains four CW controls and three TOF controls. CW uses the
-FullProf CeO₂ `ceo2mic.pcr` model with the Res=1–3 polynomial inputs and
+The original controls in `fullprof/` use the
+FullProf CeO₂ `ceo2mic.pcr` model with the CW Res=1–3 polynomial inputs and
 the bundled LaB₆ Res=4 table. TOF uses the PEARL ISIS polynomial IRF and
 a positive, ordered table on the same proton-pulse instrument family.
 Res=6 uses the S21 Si model and its Argonne crossover IRF with an explicit
@@ -101,6 +101,15 @@ closed form and the silicon lattice. The TOF PCRs supply a nonzero Gaussian
 sample contribution alongside their Sigma coefficients. The gate checks it
 survives import as a distinct sample parameter. The synthetic observations provide a grid and fixed
 uncertainties, and FullProf calculates with zero variable parameters.
+
+The additional CW inputs are authored variants of the CeO₂ control.
+`cw-res1-pv-header` supplies `Npr=5` in the job header and an external
+Res=1 width law. FullProf records that it selects profile 7 for the
+resolution law. `cw-phase-pv` keeps profile 7 in the job header and uses
+profile 5 and mixing 0.42 for the phase. The numbered controls use 225
+for fluorite and 62 for an authored orthorhombic cell with one atom on
+a general position. FullProf reports those group numbers in its calculation output.
+The comparisons use the existing 1% relative L2 limit after one global scale.
 
 The two Res=5 reference calculations extend through 18475 µs so fp2k
 generates the CeO₂ (220) reflection centred at 17897.652 µs. Its wing

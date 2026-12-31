@@ -6,8 +6,8 @@ _experiment_type.radiation_probe "xray"
 _experiment_type.scattering_type "bragg"
 
 _instrument.setup_wavelength 1.54056
-_instrument.calib_twotheta_offset -0.0169769()
-_instrument.calib_sample_displacement 0.0352548()
+_instrument.calib_twotheta_offset -0.03()
+_instrument.calib_sample_displacement 0.03()
 _instrument.setup_polarization_coefficient 0.5
 _instrument.setup_monochromator_twotheta 26.57
 _instrument.setup_wavelength_2 1.5444
@@ -21,12 +21,12 @@ loop_
 _background.id
 _background.order
 _background.coef
-1 0 92.1842()
-2 1 -5.09261()
-3 2 24.9318()
-4 3 -9.0838()
-5 4 0.637303()
-6 5 -5.69136()
+1 0 90()
+2 1 0()
+3 2 0()
+4 3 0()
+5 4 0()
+6 5 0()
 
 loop_
 _linked_structure.structure_id
@@ -37,13 +37,38 @@ annealed 1 1.0
 _peak_profile.cutoff_widths 30
 _peak_profile.function cwl_tch_pseudo_voigt_fcj
 
-_instrument_profile.broad_gauss_u 0.004()
-_instrument_profile.broad_gauss_v -0.002()
-_instrument_profile.broad_gauss_w 0.002()
+_instrument_profile.broad_gauss_u 0.001()
+_instrument_profile.broad_gauss_v -0.001()
+_instrument_profile.broad_gauss_w 0.001()
 _instrument_profile.broad_lorentz_x 0.01()
-_instrument_profile.broad_lorentz_y 0.02()
+_instrument_profile.broad_lorentz_y 0.01()
 _instrument_profile.asym_fcj_sl 0.02()
 _instrument_profile.asym_fcj_dl 0.02
+
+loop_
+_extracted_intensity.structure_id
+_extracted_intensity.index_h
+_extracted_intensity.index_k
+_extracted_intensity.index_l
+_extracted_intensity.f_squared
+annealed 1 1 1 169.502
+annealed 2 0 0 95.8144
+annealed 2 2 0 202.46
+annealed 2 2 2 78.8907
+annealed 3 1 1 123.815
+annealed 3 3 1 95.4083
+annealed 3 3 3 79.1879
+annealed 4 0 0 143.909
+annealed 4 2 0 67.408
+annealed 4 2 2 108.474
+annealed 4 4 0 90.8556
+annealed 4 4 2 51.2912
+annealed 5 1 1 79.1879
+annealed 5 3 1 68.0038
+annealed 5 3 3 59.144
+annealed 6 0 0 51.2912
+annealed 6 2 0 79.5978
+annealed 6 2 2 45.7805
 
 _absorption.type none
 

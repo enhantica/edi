@@ -24,6 +24,15 @@ Item {
         analysis: Session.project ? Session.project.analysis : null
     }
 
+    DatasetsGroup {
+        id: datasets
+        y: 300
+        width: root.width
+        project: Session.project
+        collapsed: false
+        pageShown: true
+    }
+
     SignalSpy {
         id: projectRefusals
         target: Session.project
@@ -158,14 +167,60 @@ Item {
             compare(rules.text(1, "target"), "diffrn.ambient_temperature_1");
             verify(rules.text(1, "id") !== rules.text(0, "id"));
         }
+        // The Datasets table's headings of the values the rules read stay in their columns, in the titles' size, and show
+        // their whole text on hover.
+        function test_i_headings_of_three_values_stay_apart() {
+            open(root.cosio);
+            for (const [row, name] of [[1, "pressure"], [2, "field"]]) {
+                counts(row + 1, () => findChild(group, "sequentialExtract.append").clicked());
+                edits(row, "id", name);
+            }
+            const table = findChild(datasets, "datasets.list");
+            const usual = table.width;
+            stayApart(table, ["Temperature", "Pressure", "Field"], [usual, 600, 410, 360, 330, 300]);
+            edits(2, "id", "applied_magnetic_field");
+            stayApart(table, ["Temperature", "Pressure", "Applied_magnetic_field"], [usual, 600, 410, 360, 330, 300]);
+        }
+        function stayApart(table, names, widths) {
+            tryVerify(() => JSON.stringify(Array.from(datasets.scanColumns)) === JSON.stringify(names), 10000);
+            const heading = index => findChild(table, `datasets.header.value.${index}`);
+            // The ends of the drawn text: it stands in the middle of its cell.
+            const ink = title => {
+                const middle = title.mapToItem(table, title.width / 2, 0).x;
+                return [middle - title.contentWidth / 2, middle + title.contentWidth / 2];
+            };
+            for (const width of widths) {
+                table.width = width;
+                tryVerify(() => heading(2) !== null && heading(0).width === table.valueWidth && table.valueWidth > 0, 10000);
+                wait(100);
+                let cut = 0;
+                for (let index = 0; index < 3; ++index) {
+                    const title = heading(index);
+                    verify(title.contentWidth <= title.width + 0.5, `${width}: ${title.text} takes ${title.contentWidth} of ${title.width}`);
+                    compare(title.font.pixelSize, findChild(table, "datasets.header.fitted").font.pixelSize);
+                    compare(title.fullText, datasets.scanColumns[index]);
+                    compare(title.shortened, title.truncated);
+                    cut += title.truncated ? 1 : 0;
+                    if (index > 0)
+                        verify(ink(heading(index - 1))[1] <= ink(title)[0], `${width}: ${heading(index - 1).text} runs into ${title.text}`);
+                }
+                if (width === 300)
+                    verify(cut >= 2, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+                else if (width === 600 && names[2] === "Field")
+                    compare(cut, 0, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+            }
+        }
         function test_e_saved_and_read_back() {
             open(root.cosio);
             edits(0, "pattern", "^TEMP\\s+([0-9]+)");
             tryVerify(() => rules.setRequired(0, false), 10000);
-            const row = "temperature diffrn.ambient_temperature ^TEMP\\s+([0-9]+) false";
+            // A word with a bracket stands in quotes: CIF 2.0 keeps the brackets for lists.
+            const row = "temperature diffrn.ambient_temperature \"^TEMP\\s+([0-9]+)\" false";
             verify(Session.project.analysis.text.text.indexOf(row) > 0, Session.project.analysis.text.text);
             const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + `/edi-extraction-rules-${Date.now()}`;
-            tryVerify(() => Session.saveAs(folder), 20000, Session.lastError);
+            // The save waits while the shown dataset is read again after the edit.
+            Session.saveAs(folder);
+            tryVerify(() => !Session.project.modified && folder.endsWith(Session.project.path), 20000);
             Session.closeProject();
             open(folder);
             compare(rules.count, 1);
@@ -191,6 +246,7 @@ Item {
         function test_h_switching_to_sequential_after_a_single_fit() {
             open(root.cosio);
             const project = Session.project;
+            compare(project.templateIndex, 0);
             project.currentExperimentIndex = 1;
             tryVerify(() => project.readyForEdit(), 10000);
             project.analysis.fittingMode = "single";
@@ -199,7 +255,8 @@ Item {
             tryCompare(project.fit, "running", true);
             tryCompare(project.fit, "running", false, 30000);
             tryVerify(() => project.readyForEdit(), 10000);
-            compare(project.templateIndex, 1);
+            compare(project.currentExperimentIndex, 1);
+            compare(project.templateIndex, 0, "fitting another dataset leaves the start in place");
 
             projectRefusals.clear();
             project.analysis.fittingMode = "sequential";

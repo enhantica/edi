@@ -15,6 +15,10 @@ shown experiment's instrument into the tutorial's folder, as Save instrument fil
 written. `instrument-file:<file>` loads the file a step exported; it holds when the shown experiment's
 instrument comes from that file. Both are file chooser cards with no App target.
 
+**Amended 2026-12-27:** `constraint:<id>:<expression>` is a constraint the cards fill in as a user does: it holds when
+the project has that row, enabled, and Next presses OK only in that row's own question. An empty new row stays while
+this card or a later one on the same page points at one of its fields.
+
 **Amended 2026-12-06:** a lesson save records its destination folder on desktop or the download's name and
 fingerprint in a browser. A card targeting "As project folder…" points at "As project zip…" when the browser
 can write only a download.
@@ -49,6 +53,8 @@ datablock, choose a fitting mode, fix a group, or set an ADP type, all of which 
      filter, the name filter for a part of one, then the Free column header's Free · all or Fixed · all; holds when
      every fittable parameter the filters show is free (or fixed).
    - `adp-type:<type>`: every atom site's ADP type on the Structure page; holds when each site has it.
+   - `atom-type:<row>=<type>`: one atom site's type, chosen in the Atom type window; holds when the site has it,
+     however it was chosen.
    - `zoomed:<low>,<high>`: the pattern's axis drawn from `low` to `high` as a dragged box draws it, or all of it with
      neither.
    - `adp-iso:<value>` and `background-points:<position>=<intensity>,…`: the starting displacements and the

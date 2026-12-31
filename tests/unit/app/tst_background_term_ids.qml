@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
+import "SaveOutcome.js" as SaveOutcome
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -74,7 +75,7 @@ TestCase {
         compare(Session.project.analysis.text.text, expected,
                 "Term id renaming must follow aliases, fit-start keys and both correlation endpoints, preserving constraint text and unrelated filename bytes");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "Required ids from order must save through the actual app");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Required ids from order must save through the actual app");
         compare(SettingsProof.text(destination, "analysis/analysis.edi"), expected,
                 "Saving renamed terms must retain every rewritten reference exactly");
         Session.project.undo();

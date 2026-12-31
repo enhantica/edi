@@ -126,14 +126,25 @@ Item {
                 tryCompare(chooser.popup, "visible", false, 3000, "The human control's popup closes before replay");
                 chooser.currentIndex = 0;
                 search().clear();
+                search().focus = false;
             }
             hits = coverHits = 0;
-            const result = SettingsProof.shownPress(popup ? chooser : button, data.route, count => {
-                if (count === (popup ? 2 : 1))
-                    layer = cover(maskTarget());
+            let placed = false;
+            const result = SettingsProof.shownPress(popup ? chooser : button, data.route, (x, y) => {
+                if (placed || (popup && !chooser.popup.visible))
+                    return;
+                const target = maskTarget();
+                if (!target || !target.visible)
+                    return;
+                const local = target.mapFromItem(null, x, y);
+                if (local.x < 0 || local.x >= target.width || local.y < 0 || local.y >= target.height)
+                    return;
+                layer = cover(target);
+                placed = true;
             });
-            verify(result.completed && result.cues >= (popup ? 2 : 1),
-                   "The production input driver reaches the requested press boundary");
+            verify(placed && result.completed, "The obstacle is in place before the shown input settles");
+            const expectedCues = data.covered ? (popup ? 1 : 0) : data.route === "search" ? 3 : popup ? 2 : 1;
+            compare(result.cues, expectedCues, "Only the presses delivered to the real targets have a click cue");
             compare(coverHits, 0, "The assistant never presses the unrelated covering surface");
             compare(result.delivered, !data.covered,
                     "The assistant accepts the target Qt can reach and refuses the genuinely covered target");

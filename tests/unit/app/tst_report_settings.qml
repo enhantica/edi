@@ -630,7 +630,7 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             keyClick(Qt.Key_Return);
             tryVerify(() => Session.project !== null && Session.project.name === "created_report", 2000, "Return in createProject.name reaches the Project creation handler; actual project " + Session.project + "; lastError " + Session.lastError);
             compare(Session.project.report.embedLibraries, true, "After Return in the actual Create project dialog, ReportViewModel.embedLibraries reads true with Preferences.newReportLibraries=embedded; actual " + Session.project.report.embedLibraries);
-            const url = SettingsProof.emptyDirectory();
+            const url = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
             verify(Session.saveAs(url), "The created project's seeded report option is saved for an independent reopen");
             verify(/_report\.html_offline\s+true/.test(SettingsProof.text(url, "reports/report.edi")), "After Session.saveAs, reports/report.edi contains _report.html_offline true; actual text " + JSON.stringify(SettingsProof.text(url, "reports/report.edi")));
             Session.closeProject();
@@ -752,15 +752,15 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             verify(dialog !== null, "The Preferences store controls belong to the actual dialog");
             Preferences.dialogShown = true;
             tryCompare(dialog, "opened", true, 2000, "Desktop Preferences opens before its store controls are inspected");
-            const develop = findChild(dialog, "preferences.tab.develop");
-            verify(develop !== null, "The store controls are reached through preferences.tab.develop; actual " + develop);
-            mouseClick(develop, develop.width / 2, develop.height / 2);
+            const advanced = findChild(dialog, "preferences.tab.advanced");
+            verify(advanced !== null, "The store controls are reached through preferences.tab.advanced; actual " + advanced);
+            mouseClick(advanced, advanced.width / 2, advanced.height / 2);
             const path = findChild(dialog, "preferences.settingsPath");
-            verify(path !== null, "Develop exposes the named preferences.settingsPath label; actual " + path);
+            verify(path !== null, "Advanced exposes the named preferences.settingsPath label; actual " + path);
             compare(path.text, SettingsProof.localPath(location), "preferences.settingsPath.text shows the decoded local app-store path; actual " + JSON.stringify(path.text) + "; wanted " + SettingsProof.localPath(location));
             const folder = findChild(dialog, "preferences.openSettingsFolder");
             const reset = findChild(dialog, "preferences.resetSettings");
-            verify(folder !== null && reset !== null, "Develop exposes preferences.openSettingsFolder and preferences.resetSettings; actual " + JSON.stringify({
+            verify(folder !== null && reset !== null, "Advanced exposes preferences.openSettingsFolder and preferences.resetSettings; actual " + JSON.stringify({
                 folder: folder !== null,
                 reset: reset !== null
             }));

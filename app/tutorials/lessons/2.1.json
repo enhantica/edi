@@ -95,11 +95,11 @@
         },
         {
           "title": "Set the element of site 1",
-          "text": "Choose **La** as the element of site 1.",
+          "text": "Click the **Type** cell of site 1: the **Atom type** window opens. Type `La` in its search field and press Enter. The window closes and site 1 is **La**.",
           "page": "structure",
           "target": "atomSite.typeSymbol.0",
           "tab": "basic",
-          "check": "pick:atomSite.typeSymbol.0=La"
+          "check": "atom-type:0=La"
         },
         {
           "title": "Set the La occupancy",
@@ -110,8 +110,8 @@
           "check": "field:atomSite.occupancy.0=0.5"
         },
         {
-          "title": "Append site 2",
-          "text": "Click **Append new atom site** to add site 2. A new site starts as a random element on the general position, **48n**, so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.",
+          "title": "Add site 2",
+          "text": "Click **Add atom site** to add site 2. A new site starts as a random element on the general position, **48n**, so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -127,11 +127,11 @@
         },
         {
           "title": "Set the element of site 2",
-          "text": "Choose **Ba** as the element of site 2.",
+          "text": "Click the **Type** cell of site 2: the **Atom type** window opens. Type `Ba` in its search field and press Enter. The window closes and site 2 is **Ba**.",
           "page": "structure",
           "target": "atomSite.typeSymbol.1",
           "tab": "basic",
-          "check": "pick:atomSite.typeSymbol.1=Ba"
+          "check": "atom-type:1=Ba"
         },
         {
           "title": "Put site 2 on position a",
@@ -150,8 +150,8 @@
           "check": "field:atomSite.occupancy.1=0.5"
         },
         {
-          "title": "Append site 3",
-          "text": "Click **Append new atom site** to add site 3. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it Co.",
+          "title": "Add site 3",
+          "text": "Click **Add atom site** to add site 3. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it Co.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -167,11 +167,11 @@
         },
         {
           "title": "Set the element of site 3",
-          "text": "Choose **Co** as the element of site 3.",
+          "text": "Click the **Type** cell of site 3: the **Atom type** window opens. Type `Co` in its search field and press Enter. The window closes and site 3 is **Co**.",
           "page": "structure",
           "target": "atomSite.typeSymbol.2",
           "tab": "basic",
-          "check": "pick:atomSite.typeSymbol.2=Co"
+          "check": "atom-type:2=Co"
         },
         {
           "title": "Put site 3 on position b",
@@ -182,8 +182,8 @@
           "check": "pick:atomSite.wyckoffLetter.2=b:"
         },
         {
-          "title": "Append site 4",
-          "text": "Click **Append new atom site** to add site 4. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it O.",
+          "title": "Add site 4",
+          "text": "Click **Add atom site** to add site 4. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it O.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -199,11 +199,11 @@
         },
         {
           "title": "Set the element of site 4",
-          "text": "Choose **O** as the element of site 4.",
+          "text": "Click the **Type** cell of site 4: the **Atom type** window opens. Type `O` in its search field and press Enter. The window closes and site 4 is **O**.",
           "page": "structure",
           "target": "atomSite.typeSymbol.3",
           "tab": "basic",
-          "check": "pick:atomSite.typeSymbol.3=O"
+          "check": "atom-type:3=O"
         },
         {
           "title": "Put site 4 on position c",

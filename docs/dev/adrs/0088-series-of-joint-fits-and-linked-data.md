@@ -1,8 +1,10 @@
 # 0088. A series of joint fits: loading its files and linking its data
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-15
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** 🟡 Partially implemented — loading, saving, copy or link, incomplete points, Locate folder and
+  the Measured data row are built; files changed since their point was fitted are counted in a note, not marked at
+  each row (point 4)
 - **Priority:** High
 - **Forward constraint (binding on new features):** a series is stored as its data folder and one file pattern per
   experiment; nothing stores, reads or hashes a file per point at selection, open or save.
@@ -27,8 +29,8 @@ project: GSAS-II powder data, Z-Rietveld, SasView, cryspy. NeXus containers read
 
 ## Decision
 
-1. **Loading.** Load measured data From file… and From folder… take many files. "Load N datasets as" (ADR-0069 point
-   1) gains a third choice, **a series of joint fits**, offered when the file names fall into two or more groups of
+1. **Loading.** Load measured data From files… and From a folder… take many files. "Load N datasets as" (ADR-0069 point
+   1) gains a third choice, **one experiment per file name pattern, each a scan**, a series of joint fits, offered when the file names fall into two or more groups of
    equal size: edi replaces, in each name, the first run of digits that differs between names with `*`, and names
    sharing the result form one group, one experiment per group. The dialog shows "B experiments × P points" and each
    group's pattern; the user may edit the patterns. Each experiment is a copy of the selected experiment's setup,

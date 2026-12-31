@@ -64,7 +64,7 @@ def clean_environment(work, prefix, wheels, collection):
     return env
 
 
-def run_one(source, folder, wheels, collection, *, worker=None):
+def run_one(source, folder, wheels, collection, *, candidate_version=None, worker=None):
     folder.mkdir(parents=True)
     prefix = folder / 'env'
     python = prefix / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
@@ -123,9 +123,12 @@ def run_one(source, folder, wheels, collection, *, worker=None):
             })
         )
         result['phase'] = 'notebook'
+        command = [str(python), '-I', str(worker), str(staged), str(folder)]
+        if candidate_version is not None:
+            command.extend(['--candidate-version', candidate_version])
         with (folder / 'notebook.log').open('w') as log:
             completed = subprocess.run(
-                [str(python), '-I', str(worker), str(staged), str(folder)],
+                command,
                 cwd=folder,
                 env=env,
                 stdout=log,

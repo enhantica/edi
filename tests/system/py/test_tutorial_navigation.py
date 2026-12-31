@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.tutorial_cases import step_windows
 from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
 from tests.integration.app.native_actor import NativeActor
 
@@ -50,8 +51,8 @@ CASES = [
         f'each_step_shows_its_short_heading_and_tutorial_identity:{lesson}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
-    'back_never_replays_an_already_satisfied_action:lesson-2.1',
-    'back_never_replays_an_already_satisfied_action:lesson-3.2',
+    # A whole lesson and back again takes minutes, so a row goes back over some of the steps.
+    *[f'back_never_replays_an_already_satisfied_action:{p}' for p in step_windows.WAYS_BACK],
     'tour_next_runs_fit_before_results_pattern_and_correlations',
     'navigation_chevron_ink_is_centred:callout',
     'navigation_chevron_ink_is_centred:status',
@@ -87,17 +88,16 @@ CASES = [
         for ending in ('stop', 'last')
     ],
     *[
-        f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{ending}'
+        f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{part}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
-        for ending in ('stop', 'last')
+        for part in step_windows.tens_of_steps(SCRIPTS, lesson)
     ],
     *[
         f'all_lesson_pointers_keep_one_size_and_touch_the_target:{lesson}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
     'tour_table_lifecycle_emits_no_qml_runtime_errors',
-    *[f'every_tour_step_restores_context:{mode}' for mode in ('forward', 'backward', 'direct')],
-    'each_step_scrolls_only_to_the_nearest_visible_edge',
+    *step_windows.tour_walks(SCRIPTS),
     'every_live_sidebar_group_has_a_tour_step',
     'analysis_order_and_every_filter_control_are_explained',
     'arrow_keys_navigate_and_escape_stops',
@@ -139,10 +139,10 @@ CASES = [
         )
         and (
             case != 'field_pointer_aims_at_the_input_center'
-            or not re.search(r'\.(create|append|estimate|clearFilters|apply)$', step['target'])
+            or step_windows.field_measured_alone(lesson, index)
         )
     ],
-    *[f'callout_uses_readable_opaque_accent_blue:{theme}' for theme in ('light', 'dark')],
+    *[f'callout_{c}:{t}' for c in ('uses_amber', 'text_is_readable') for t in ('light', 'dark')],
     *[
         f'callout_is_next_to_its_named_control:{index + 1}-{step["target"]}@{width}x{height}'
         for width, height in ((1200, 800), (1440, 1000))
@@ -169,14 +169,14 @@ CASES = [
         for page in ('project', 'structure', 'experiment', 'analysis', 'report')
         for kind in ('appbar', 'main', 'sidebar', 'groups')
     ],
-    *[f'tour_preserves_the_set_aside_project:{ending}' for ending in ('stop', 'finish')],
+    *[f'tour_preserves_the_set_aside_project:{e}' for e in ('stop', *range(1, 12))],
     'navigation_uses_icon_buttons_with_tooltips',
     'invisible_target_has_an_explained_panel_fallback',
-    'tour_visits_every_workflow_page',
+    *[f'tour_visits_every_workflow_page:part-{part}' for part in (1, 2, 3, 4)],
     'next_advances_after_each_stated_state:interface',
 ]
 
-
+CASES.extend(f'callout_text_is_readable:{theme}-footer' for theme in ('light', 'dark'))
 # Qt executes functions in name order and data rows in their declaration order.
 CASES.sort(key=lambda value: value.partition(':')[0])
 ALL_CASES = CASES
@@ -225,7 +225,7 @@ def actor_for_cases(request, tmp_path_factory, cases):
         collection = local_collection(folder / 'collection')
         env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
     with environment(env):
-        actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, timeout=45)
+        actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, **step_windows.TIME)
     try:
         yield actor
     finally:

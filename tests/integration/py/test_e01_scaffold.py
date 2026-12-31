@@ -223,7 +223,7 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
             states={'changes': 'success', 'core': 'success'},
             **ci_route(jobs, event, base),
         )
-        == (not public or (base != 'dev' and event != 'schedule'))
+        == (not public or event == 'workflow_dispatch')
         for event, base in CI_ROUTES
     ), 'WebAssembly runs on full events and stays outside ordinary PRs'
     if public:
@@ -254,6 +254,19 @@ def assert_docs_collection_uses_the_candidate_checkout(job):
         'Docs checks out the candidate repository and ref into the job workspace'
     )
     collection = next(step for step in steps if step.get('id') == 'notebook-collection')
+    site = next(step for step in steps if step.get('id') == 'site')
+    upload = next(
+        step
+        for step in steps
+        if step.get('with', {}).get('artifact') == 'docs-site-${{ github.run_attempt }}'
+    )
+    assert steps.index(collection) < steps.index(site) < steps.index(upload), (
+        'Docs builds and publishes the site after preparing the candidate collection'
+    )
+    for outcome in ('success', 'failure', 'skipped'):
+        assert active(upload, 'workflow_dispatch', outputs={('site', 'outcome'): outcome}) is (
+            outcome == 'success'
+        ), 'System parts receive the site only when its build succeeds'
     assert steps.index(checkout) < steps.index(collection), (
         'The candidate workspace exists before its collection is populated'
     )
@@ -264,15 +277,18 @@ def assert_docs_collection_uses_the_candidate_checkout(job):
 
 def test_crysta_python_preparation_and_shards_build_the_edi_pin() -> None:
     workflows = ROOT / '.github/workflows'
-    caller = load_workflow(workflows / 'ci.yml')['jobs']['crysta']
+    assert 'crysta' not in load_workflow(workflows / 'ci.yml')['jobs'], (
+        'Edi test runs do not run the Crysta suite'
+    )
+    caller = load_workflow(workflows / 'crysta-pin.yml')['jobs']['crysta']
     assert caller['uses'] == './.github/workflows/crysta.yml' and caller['with']['crysta-sha'] == (
-        '${{ needs.changes.outputs.crysta_sha }}'
-    ), 'edi delegates Crysta work at the exact pin resolved by Changes'
+        '${{ needs.pin.outputs.sha }}'
+    ), 'The pin workflow delegates Crysta tests at the exact resolved pin'
     jobs = load_workflow(workflows / 'crysta.yml')['jobs']
     for name in ('python-full-cache', 'python-full'):
         assert name in jobs, f'{name} is declared in the edi reusable Crysta workflow'
         job = jobs[name]
-        assert job['environment'] == 'crysta-sdk' and job['runs-on'] == 'ubuntu-22.04', (
+        assert job['environment'] == 'crysta-source' and job['runs-on'] == 'ubuntu-22.04', (
             f'{name} uses the reviewed credential boundary and the same Linux toolchain'
         )
         assert job['env']['CRYSTA_SHA'] == '${{ inputs.crysta-sha }}', (

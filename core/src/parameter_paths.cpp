@@ -318,6 +318,18 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         {"mu_r",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.absorption.mu_r; },
           "absorption.mu_r"}},
+        {"suortti_a",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.surface_roughness.suortti_a; },
+          "surface_roughness.suortti_a"}},
+        {"suortti_b",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.surface_roughness.suortti_b; },
+          "surface_roughness.suortti_b"}},
+        {"pitschke_a",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.surface_roughness.pitschke_a; },
+          "surface_roughness.pitschke_a"}},
+        {"pitschke_b",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.surface_roughness.pitschke_b; },
+          "surface_roughness.pitschke_b"}},
         {"domain_radius",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.extinction.domain_radius; },
           "extinction.domain_radius"}},
@@ -1013,6 +1025,7 @@ bool copy_parameter_states(Project& to, Project& from) {
     // The extracted rows are fit state too, not in the walks above: a fit makes and drops them (edi ADR-0114 §1).
     for (std::size_t i = 0; i < to.experiments.size(); ++i) {
         copy_extracted_intensities(*to.experiments[i], *from.experiments[i]);
+        to.experiments[i]->extracted_intensities_before_fit = from.experiments[i]->extracted_intensities_before_fit;
     }
     for (std::size_t i = 0; i < targets.size(); ++i) {
         Parameter& target = *targets[i].parameter;

@@ -88,7 +88,7 @@ def test_python_ci_staging_obeys_the_job_boundary(tmp_path, route, ending):
         + ')\n'
         'class Project:\n'
         ' def fit(self): raise ValueError("unrepresented native fit")\n'
-        ' fit_independent=fit_joint=fit_sequential=fit\n'
+        ' fit_independent=fit_joint=fit_joint_scan=fit_sequence=fit_sequential=fit\n'
         ' @staticmethod\n'
         ' def load(path):\n'
         '  if Path(path)!=project: raise ValueError("unexpected native load")\n'
@@ -99,7 +99,9 @@ def test_python_ci_staging_obeys_the_job_boundary(tmp_path, route, ending):
         'sys.modules["edi"]=SimpleNamespace(Project=Project,_descent_ids=lambda:[],_edi=SimpleNamespace(__file__=str(project/"native/module.so")))\n'
     )
     if route == 'corpus-policy':
+        # pytest runs from the repository, so the plugin finds the tools package there.
         body = (
+            'sys.path.insert(0,' + repr(str(ROOT)) + ')\n'
             'scope=runpy.run_path(' + repr(str(ROOT / 'tools/testing/fit_policy.py')) + ')\n'
             'scope["pytest_configure"](None)\n'
             'assert Path(os.environ["EDI_CRYSTA_CORPUS_ROOT"])!=project, " seq44 corpus must be staged before cancellation"\n'

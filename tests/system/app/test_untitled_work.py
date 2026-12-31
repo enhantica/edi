@@ -11,6 +11,7 @@ CASES = sorted([
     'd_quit_cancel_and_discard',
     'd2_quit_save_names_and_closes',
     'e_dialog_labels',
+    'start_structure_and_save_without_a_named_project',
     *[
         f'f_dialog_hints:{field}'
         for field in ('name', 'title', 'authors', 'description', 'location')

@@ -18,6 +18,8 @@ WHEEL = re.compile(
 )
 REPOSITORY = 'enhantica/edi'
 RELEASES = f'https://github.com/{REPOSITORY}/releases/download'
+# pip prints this when such a version is asked for by its number.
+YANKED = 'an older release, not a faulty one: releases after 2026.11.31 are numbered 26.17 and up'
 
 Fetch = Callable[[str, str, Path], None]
 
@@ -66,6 +68,11 @@ def version_key(name: str) -> tuple[int, ...]:
     return versions.version_key(WHEEL.fullmatch(name)['version'])
 
 
+def plain_numbers(name: str) -> tuple[int, ...]:
+    """A wheel's version as pip compares it: number by number, whichever form it has."""
+    return tuple(map(int, WHEEL.fullmatch(name)['version'].split('.')))
+
+
 def write_package_index(output: Path, pages: list[list[dict]], fetch: Fetch = gh_download) -> None:
     """Serve the current release's wheels beside the index; link older versions to their releases.
 
@@ -73,6 +80,10 @@ def write_package_index(output: Path, pages: list[list[dict]], fetch: Fetch = gh
     digest their release recorded and linked relatively, so installing it needs nothing but this
     site. Older versions link their GitHub release assets with the same digests. Any other wheel
     file is removed, so the site serves exactly the current release.
+
+    pip would take 2026.11.31 for newer than 26.20. A version it ranks above the current release
+    is therefore marked as yanked (PEP 592): pip installs it only when that exact version is
+    asked for.
     """
     root = output / 'pypi/simple'
     project = root / 'easydiffraction'
@@ -83,6 +94,7 @@ def write_package_index(output: Path, pages: list[list[dict]], fetch: Fetch = gh
     for stale in project.glob('*.whl'):
         if stale.name not in current:
             stale.unlink()
+    highest = max(map(plain_numbers, current), default=())
     links = []
     for name, (tag, digest) in sorted(wheels.items(), key=lambda item: version_key(item[0])):
         href = f'{RELEASES}/{tag}/{name}'
@@ -94,9 +106,10 @@ def write_package_index(output: Path, pages: list[list[dict]], fetch: Fetch = gh
             if not wheel.is_file() or sha256(wheel) != digest:
                 wheel.unlink(missing_ok=True)
                 raise SystemExit(f'{name} from {tag} does not match its recorded sha256 {digest}')
+        yanked = f' data-yanked="{YANKED}"' if plain_numbers(name) > highest else ''
         links.append(
             f'<a href="{html.escape(href)}#sha256={digest}" '
-            f'data-requires-python="&gt;=3.12">{name}</a>'
+            f'data-requires-python="&gt;=3.12"{yanked}>{name}</a>'
         )
     for path, body in (
         (root, '<a href="easydiffraction/">easydiffraction</a>'),

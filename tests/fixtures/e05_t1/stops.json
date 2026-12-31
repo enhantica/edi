@@ -1,5 +1,5 @@
 {
-  "edi_sha": "4c119b8529c5338859d38171b8d69ba74cb429c0",
+  "edi_sha": "c3ee6e742f627c1befc791824f0e8a4ee0a18b02",
   "source": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
   "cases": [
     {
@@ -7,7 +7,7 @@
       "path": "tests/fixtures/e05_t1/stop-maxiter/project",
       "mode": "single",
       "record": {
-        "schema": "9",
+        "schema": "10",
         "record": "fit",
         "status": "max_iter",
         "mode": "single",
@@ -18,11 +18,11 @@
         "iterations": "1",
         "reduced_chi_square": "31.47130657",
         "rwp": "0.3560063811",
-        "stopping_rule": "none",
-        "stopping_value": "nan",
-        "last_shift_su": "nan",
-        "descent": "ladder",
-        "fast_descent": "false",
+        "stopping_rule": "max_iterations",
+        "stopping_value": "1",
+        "last_shift_su": "16.8276441",
+        "descent": "fast_descent",
+        "fast_descent": "true",
         "linear_snap": "false",
         "guarded_linear_snap": "false",
         "linear_snap_attempts": "0",
@@ -39,11 +39,13 @@
         "terminal_nonfinite_trials": "0",
         "bound_active_columns": "none",
         "zero_jacobian_columns": "none",
-        "elapsed_ms": "17.589",
+        "rank_deficiency": "0",
+        "undetermined_columns": "none",
+        "elapsed_ms": "41.273",
         "iter.1.rwp": "0.3560063811",
         "iter.1.reduced_chi_square": "31.47130657",
         "iter.1.unevaluable_trials": "0",
-        "iter.1.elapsed_ms": "12.400",
+        "iter.1.elapsed_ms": "33.847",
         "param.Ba.adp_iso.value": "1.463635257",
         "param.Ba.adp_iso.uncertainty": "21.83521008",
         "param.Co.adp_iso.value": "0.8493007871",
@@ -77,319 +79,315 @@
         "param.march_r.value": "0.8347560575",
         "param.march_r.uncertainty": "0.04972963191",
         "param.scale.value": "4.305786675",
-        "param.scale.uncertainty": "0.3383844638"
+        "param.scale.uncertainty": "0.3383844638",
+        "x-edi.correlations": "136"
       },
       "inputs_sha256": {
         "analysis/analysis.edi": "28b2fe34ed5efdc143be44104d91e92bc91048b63d0f2a8a926e1d62409e0cb9",
-        "experiments/hrpt.edi": "4a7aa10f25ecc085a7b8b9f0f621b44feab8b1b3864bb185b2d349991fecd162",
+        "experiments/hrpt.edi": "5063e9ea674694f4ba201a2b7f77b985ae7a8c74111091912f6f9999e15ee2df",
         "project.edi": "5fb5f6cc1566fc7373e29b253680fda89560949129eb8a8a67f389d719d7ef02",
         "structures/lbco.edi": "1c8421e95c44cad8dce012f78e57ed2bcabd783c76443eddf0d5d16873cba5c3"
       },
-      "minimizer": "crysta (ladder)",
+      "minimizer": "crysta (fast_descent)",
       "parameters": [
         {
           "value": 3.880005680828405,
-          "uncertainty": 0.0004220856462322093,
+          "uncertainty": 0.00042208564623220923,
           "free": true
         },
         {
           "value": 3.880005680828405,
-          "uncertainty": 0.0,
+          "uncertainty": 0.00042208564623220923,
           "free": false
         },
         {
           "value": 3.880005680828405,
-          "uncertainty": 0.0,
+          "uncertainty": 0.00042208564623220923,
           "free": false
         },
         {
           "value": 90.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 90.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 90.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 1.0929163533338206,
-          "uncertainty": 11.818418410743115,
+          "value": 1.0929163533323742,
+          "uncertainty": 11.818418410611557,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 1.4636352566987534,
-          "uncertainty": 21.83521008030181,
+          "value": 1.4636352567010824,
+          "uncertainty": 21.83521008008719,
           "free": true
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 1.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 0.8493007871405136,
-          "uncertainty": 0.5203949934508932,
+          "value": 0.8493007871405244,
+          "uncertainty": 0.5203949934508004,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 1.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 1.301425488155954,
-          "uncertainty": 0.18062242613814802,
+          "value": 1.3014254881559508,
+          "uncertainty": 0.18062242613812574,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.07706906192737006,
-          "uncertainty": 0.033241324639280805,
+          "value": 0.07706906192736772,
+          "uncertainty": 0.03324132463928941,
           "free": true
         },
         {
-          "value": -0.06404066469736794,
-          "uncertainty": 0.06691620228618249,
+          "value": -0.06404066469736279,
+          "uncertainty": 0.0669162022862019,
           "free": true
         },
         {
-          "value": 0.0834297309312963,
-          "uncertainty": 0.03170692194823151,
+          "value": 0.0834297309312935,
+          "uncertainty": 0.03170692194823798,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 0.09165615100367998,
-          "uncertainty": 0.02410768327963203,
+          "value": 0.09165615100368084,
+          "uncertainty": 0.02410768327963241,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 152.827,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 1.494,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 0.5533640789099817,
-          "uncertainty": 0.011072010293997172,
-          "free": true
-        },
-        {
-          "value": 4.305786675063221,
-          "uncertainty": 0.3383844637731824,
+          "value": 0.553364078909982,
+          "uncertainty": 0.011072010293997347,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 0.8347560574596077,
-          "uncertainty": 0.049729631911993984,
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 4.3057866750631435,
+          "uncertainty": 0.33838446377309467,
           "free": true
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 166.09439934110802,
-          "uncertainty": 6.7569883748453545,
+          "value": 0.8347560574596068,
+          "uncertainty": 0.049729631911994344,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 166.09439934110813,
+          "uncertainty": 6.756988374845375,
           "free": true
         },
         {
           "value": 172.69750004101684,
-          "uncertainty": 4.92553295385249,
+          "uncertainty": 4.925532953852502,
           "free": true
         },
         {
-          "value": 177.59390453804315,
-          "uncertainty": 3.652741616911942,
+          "value": 177.5939045380431,
+          "uncertainty": 3.6527416169119533,
           "free": true
         },
         {
-          "value": 179.75023862707292,
-          "uncertainty": 3.2192010470555474,
+          "value": 179.7502386270729,
+          "uncertainty": 3.219201047055561,
           "free": true
         },
         {
-          "value": 183.78178085038573,
-          "uncertainty": 4.453839478693388,
+          "value": 183.78178085038508,
+          "uncertainty": 4.45383947869342,
           "free": true
         }
       ]
@@ -399,7 +397,7 @@
       "path": "tests/fixtures/e05_t1/stop-nostep/project",
       "mode": "single",
       "record": {
-        "schema": "9",
+        "schema": "10",
         "record": "fit",
         "status": "no_step",
         "mode": "single",
@@ -410,11 +408,11 @@
         "iterations": "1",
         "reduced_chi_square": "1.5",
         "rwp": "1",
-        "stopping_rule": "none",
+        "stopping_rule": "no_accepted_step",
         "stopping_value": "nan",
-        "last_shift_su": "nan",
-        "descent": "ladder",
-        "fast_descent": "false",
+        "last_shift_su": "0",
+        "descent": "fast_descent",
+        "fast_descent": "true",
         "linear_snap": "false",
         "guarded_linear_snap": "false",
         "linear_snap_attempts": "0",
@@ -431,71 +429,73 @@
         "terminal_nonfinite_trials": "0",
         "bound_active_columns": "none",
         "zero_jacobian_columns": "none",
-        "elapsed_ms": "0.682",
+        "rank_deficiency": "0",
+        "undetermined_columns": "none",
+        "elapsed_ms": "12.882",
         "iter.1.rwp": "1",
         "iter.1.reduced_chi_square": "1.5",
         "iter.1.unevaluable_trials": "12",
-        "iter.1.elapsed_ms": "0.525",
+        "iter.1.elapsed_ms": "11.021",
         "param.La.adp_iso.value": "0",
         "param.La.adp_iso.uncertainty": "0.7071067812",
         "x-edi.correlations": "0"
       },
       "inputs_sha256": {
         "analysis/analysis.edi": "28655b5849e2c28a2710e1726cb32ac636f3efaac0ba47defca85f14854d1eeb",
-        "experiments/hrpt.edi": "4c81d7e575625f9555015cd0f98a0722c2e95ed4558c1c9ad374d254e1bfa206",
-        "project.edi": "1468e609d5e98f9bc458fb5d52fd737f90994d7be06a72162738ce8d6dcb3bc9",
+        "experiments/hrpt.edi": "7d2e781c753b5e2d3ee71223890801ee028c837219cde9082f4c23e93cec5165",
+        "project.edi": "ed477ae40d722be120797316bf60814e73250a8f1e345d35d0ba343502253be6",
         "structures/lbco.edi": "078922d4a3b7368c97bd6412ed0897e94b2e643fc01a84b1cc72ff3e24e4f4cd"
       },
-      "minimizer": "crysta (ladder)",
+      "minimizer": "crysta (fast_descent)",
       "parameters": [
         {
           "value": 3.88,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 3.88,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 3.88,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 90.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 90.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 90.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
@@ -505,222 +505,217 @@
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.5,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.1,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": -0.1,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.1,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.001,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 152.827,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 1.494,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.6,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 10.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.0,
-          "uncertainty": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 10.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
           "value": 0.8,
-          "uncertainty": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
@@ -740,8 +735,8 @@
         }
       ],
       "producer": {
-        "edi_sha": "b8f9ab6f9c6c2e53c5ac877b359f6e23c291b623",
-        "crysta_sdk": "43188ae82e39fd6af75289fa72649e8e3c5883e2"
+        "edi_sha": "c42ed482534c36c8c3755582ccabaae831d8633e",
+        "crysta_sdk": "d104ff7ff3beb9b17df0c94403086a91dfddde56"
       },
       "closed_form": {
         "driver_start": 0.0,

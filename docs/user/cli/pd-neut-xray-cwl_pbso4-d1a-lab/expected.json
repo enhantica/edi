@@ -7,42 +7,80 @@
       "kind": "committed-document",
       "record_sha256": "42f721c268a8e493f006edf4fd983b052562f8c079f4b559e43d0aeae3bf0211"
     },
-    "engine": "FullProf 8.40 (references); edi (regression pins)",
+    "engine": "FullProf 8.40 (references, of the variants); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-xray-cwl_pbso4-d1a-lab/reference.json",
     "provenance": "PROVENANCE.md",
     "fast_descent": {
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 11 iterations instead of 12."
+    },
+    "neutron_wavelength": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now fits the neutron wavelength, which FullProf holds at 1.91 Å. The comparison with FullProf moved to the wavelength-held variant, with its values unchanged. Reduced chi-square was 3.915337712 with 51 free parameters."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 51.0,
-      "kind": "reference",
+      "value": 52.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.057573287660411,
-      "kind": "reference",
+      "value": 0.05229778162,
+      "kind": "regression-pin",
       "tol_abs": null,
-      "tol_rel": 0.05
+      "tol_rel": 1e-06
     },
     "iterations": {
-      "value": 12.0,
+      "value": 13.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 3.915337712,
+      "value": 3.18238724,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     }
   },
   "variants": {
+    "wavelength-held": {
+      "quantities": {
+        "n_free": {
+          "value": 51.0,
+          "kind": "reference",
+          "tol_abs": 0.0,
+          "tol_rel": null
+        },
+        "rwp": {
+          "value": 0.057573287660411,
+          "kind": "reference",
+          "tol_abs": null,
+          "tol_rel": 0.05
+        },
+        "iterations": {
+          "value": 11.0,
+          "kind": "regression-pin",
+          "tol_abs": 0.0,
+          "tol_rel": null
+        },
+        "reduced_chi_square": {
+          "value": 3.915337712,
+          "kind": "regression-pin",
+          "tol_abs": 1e-06,
+          "tol_rel": null
+        }
+      }
+    },
     "asymmetry-off": {
       "quantities": {
         "n_free": {

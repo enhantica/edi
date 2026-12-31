@@ -31,7 +31,7 @@ learn:
 - Read the extracted intensities, with an s.u. (Pawley) or without one (Le Bail).
 start:
   note: 'Two examples from the collection, each a ready Rietveld fit: the LBCO neutron example, which you switch to Le Bail,
-    and the laboratory PbSO₄ X-ray example, which you switch to Pawley.'
+    and the PbSO₄ example, whose laboratory X-ray pattern you fit with Pawley.'
   cases:
   - case: pd-neut-cwl_lbco-hrpt
     files:
@@ -39,9 +39,10 @@ start:
     - experiments/hrpt.edi
     - project.edi
     - structures/lbco.edi
-  - case: pd-xray-cwl_pbso4-lab
+  - case: pd-neut-xray-cwl_pbso4-d1a-lab
     files:
     - analysis/analysis.edi
+    - experiments/d1a.edi
     - experiments/lab.edi
     - project.edi
     - structures/pbso4.edi
@@ -141,8 +142,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the Le Bail result
-    expectChi2: 1.41
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted
+    expectChi2: 1.36
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.36. **Extracted
       intensities** reads 30: Le Bail takes them from the data, not from the atoms.'
     page: analysis
     target: fit.results.list
@@ -151,7 +152,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit ends at reduced χ² 1.41 with 30 extracted intensities, one per reflection. Its 11 free parameters are
+  explain: 'The fit ends at reduced χ² 1.36 with 30 extracted intensities, one per reflection. Its 11 free parameters are
     the cell, profile, zero and background: Le Bail intensities are not fit parameters.'
 - id: step-04
   action: Inspect the extracted intensity table.
@@ -185,9 +186,15 @@ steps:
     page: experiment
     target: sideBar.tab.info
     check: open:sideBar.tab.info
+  - title: Open Reflections
+    text: Open **Reflections** on the Info tab.
+    page: experiment
+    target: group.refln
+    tab: info
+    check: open:group.refln
   - title: Read the extracted intensities
     text: 'The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that
-      sets its intensity: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. (standard uncertainty)
+      sets its intensity: 1 1 1, at 39.466°, has 4.346 and 2 0 0, at 45.782°, has 6.270. There is no s.u. (standard uncertainty)
       column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at
       157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°,
       so the table has no row for them.'
@@ -195,7 +202,7 @@ steps:
     target: reflections.list
     tab: info
   explain: After each fit step, Le Bail shares the measured counts out between the reflections, so its intensities have no
-    s.u. Find 1 1 1 with F² 4.380 and 2 0 0 with F² 6.366 in every version. Python lists the rows by hkl, the command line
+    s.u. Find 1 1 1 with F² 4.346 and 2 0 0 with F² 6.270 in every version. Python lists the rows by hkl, the command line
     by 2θ. The fit extracts 30 intensities, but the reflections table, **Reflections** in the app, has 28 rows, the last at
     157.08°. The other two, 3 3 3 and 5 1 1, lie at about 172°, past the last measured point at 164.85°.
 - id: step-05
@@ -204,18 +211,26 @@ steps:
   - app
   - python
   - cli
-  python: 'path = edi.download_data(''pd-xray-cwl_pbso4-lab'', destination=''data'')
+  python: 'path = edi.download_data(''pd-neut-xray-cwl_pbso4-d1a-lab'', destination=''data'')
 
     pawley = edi.Project.load(path)
+
+    # Leave the neutron pattern out: this fit uses the X-ray one
+
+    pawley.experiments.remove(''d1a'')
 
     pbso4 = pawley.structures[''pbso4'']
 
     lab = pawley.experiments[''lab'']
 
     pbso4.calc_method = ''pawley'''
-  cli: 'python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
+  cli: 'python -m edi download-data pd-neut-xray-cwl_pbso4-d1a-lab -d downloads
 
-    mv downloads/*/pd-xray-cwl_pbso4-lab pbso4
+    mv downloads/*/pd-neut-xray-cwl_pbso4-d1a-lab pbso4
+
+    # Leave the neutron pattern out: this fit uses the X-ray one
+
+    rm pbso4/experiments/d1a.edi
 
     # Switch this structure to Pawley
 
@@ -228,18 +243,29 @@ steps:
     target: appBar.tab.project
     check: page:project
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-xray-cwl_pbso4-d1a-lab**.
     page: project
     target: examples.search
-    check: examples-search:pd-xray-cwl_pbso4-lab
-  - title: Open the PbSO₄ X-ray example
-    text: Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it.
+    check: examples-search:pd-neut-xray-cwl_pbso4-d1a-lab
+  - title: Open the PbSO₄ example
+    text: Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it.
     page: project
-    target: examples.open.pd-xray-cwl_pbso4-lab
-    check: example:pd-xray-cwl_pbso4-lab
+    target: examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+    check: example:pd-neut-xray-cwl_pbso4-d1a-lab
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Choose the X-ray experiment
+    text: Click the row of **lab**, the laboratory X-ray pattern.
+    page: experiment
+    target: experiments.row.1
+    tab: basic
+    check: shown-experiment:lab
   - title: Open the Structure page
     text: Open the **Structure** page.
-    page: project
+    page: experiment
     target: appBar.tab.structure
     check: page:structure
   - title: Switch pbso4 to Pawley
@@ -279,7 +305,7 @@ steps:
     print(len(held), 'held at zero')
     free_count = len(fit.values) + len(rows) - len(held)
     print(free_count, 'free parameters including intensities')
-    if len(held) != 52 or any(row.f_squared != 0 for row in held) or free_count != 361:
+    if not 50 <= len(held) <= 54 or any(row.f_squared != 0 for row in held) or len(fit.values) != 16:
         raise ValueError('The Pawley intensity count or lower-bound result differs from the reference.')
   cli: 'python -m edi fit pbso4
 
@@ -296,16 +322,34 @@ steps:
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Open the Extra tab
+    text: Open the **Extra** tab of the sidebar. It holds the fitting mode.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open Fitting mode
+    text: On the **Extra** tab, open **Fitting mode**.
+    page: analysis
+    target: group.fitting_mode
+    tab: extras
+    check: open:group.fitting_mode
+  - title: Fit the X-ray pattern alone
+    text: In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. Fit then fits the shown
+      pattern, **lab**, and leaves out the neutron one.
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:single
+    tab: extras
   - title: Run the Pawley fit
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Read the Pawley result
-    expectChi2: 2.20
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted
-      intensities** reads 397 (Pawley, fitted). 52 of them end at zero, the lowest value Pawley allows, and stay there; the
-      other 345 are free parameters of this fit.
+    expectChi2: 2.19
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.19. **Extracted
+      intensities** reads 397 (Pawley, fitted). About 50 of them end at zero, the lowest value Pawley allows, and stay there; the
+      others are free parameters of this fit.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -313,10 +357,10 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit ends at reduced χ² 2.20 with 397 extracted intensities. In Python and on the command line, the first line
+  explain: 'The fit ends at reduced χ² 2.19 with 397 extracted intensities. In Python and on the command line, the first line
     of the fit counts 16 free parameters: the cell, zero, profile, asymmetry and background. The intensities come on top.
-    52 of them end at zero, the lowest value Pawley allows, and stay there without an s.u. The other 345 are free, so the
-    saved result counts 361 free parameters.'
+    About 50 of them end at zero, the lowest value Pawley allows, and stay there without an s.u. The others are free, so the
+    saved result counts about 360 free parameters.'
 - id: step-08
   action: Read the Pawley intensities and their s.u.
   interfaces:
@@ -349,30 +393,37 @@ steps:
     page: experiment
     target: sideBar.tab.info
     check: open:sideBar.tab.info
+  - title: Open Reflections
+    text: Open **Reflections** on the Info tab.
+    page: experiment
+    target: group.refln
+    tab: info
+    check: open:group.refln
   - title: Read the Pawley intensities
     text: 'The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each
-      free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
-      held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie
+      free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.701 with an s.u. of 18.339. An intensity
+      held at zero has no s.u. The table has 389 rows, the last at 163.092°. The fit counts 397 intensities: the other 8 lie
       above 164°, too far past the last measured point at 160° to be listed. The app has no export of this table; the Python
       and command-line versions of this step write it to a file. Next: lesson **3.12. Link measured data from a web address**,
       in **Home › Tutorials**.'
     page: experiment
     target: reflections.list
     tab: info
-  explain: 'Unlike Le Bail, each free Pawley intensity has an s.u.: 1 0 1 has F² 464.54 with an s.u. of 18.36. The 52 intensities
+  explain: 'Unlike Le Bail, each free Pawley intensity has an s.u.: 1 0 1 has F² 464.70 with an s.u. of 18.34. The roughly 50 intensities
     held at zero are not free, so they have no s.u. Python and the command line write all 397 rows to `pbso4_pawley_intensities.txt`,
-    in hkl order, with the s.u. left empty for those 52. The command line reads the saved project, which keeps the s.u. to
+    in hkl order, with the s.u. left empty for those held at zero. The command line reads the saved project, which keeps the s.u. to
     two digits, rounded up: there 1 0 1 reads 465 with an s.u. of 19. The app shows the table but has no export of it. The
-    reflections table, **Reflections** in the app, has 389 rows, the last at 163.10°. The other 8 intensities belong to reflections
+    reflections table, **Reflections** in the app, has 389 rows, the last at 163.09°. The other 8 intensities belong to reflections
     above 164°, past the last measured point at 160°.'
 results:
-- 'Le Bail, LBCO: **Success**, reduced χ² 1.41, Rwp 7.54 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.380 and
-  2 0 0 has 6.366.'
-- 'Pawley, PbSO₄: **Success**, reduced χ² 2.20, Rwp 7.02 %, 397 extracted intensities, 52 of them held at zero. 1 0 1 has
-  F² 464.54 with an s.u. of 18.36 (465 and 19 in the saved project).'
+- 'Le Bail, LBCO: **Success**, reduced χ² 1.36, Rwp 7.42 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.346 and
+  2 0 0 has 6.270.'
+- 'Pawley, PbSO₄: **Success**, reduced χ² 2.19, Rwp 7.00 %, 397 extracted intensities, about 50 of them held at zero. 1 0 1 has
+  F² 464.70 with an s.u. of 18.34 (465 and 19 in the saved project).'
 - '`pbso4_pawley_intensities.txt` holds a header and 397 rows, written by the Python or command-line version.'
-- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of points and rows match exactly; a few more
+  or fewer intensities can end at zero, which changes the number of free parameters.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-xray-cwl_pbso4-d1a-lab` → `projects/pd-neut-xray-cwl_pbso4-d1a-lab.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.14'

@@ -2,12 +2,14 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
+#include "edi/fit_notes.hpp"
 #include "edi/presentation.hpp"
 #include "edi/structure_scene.hpp"
 
@@ -149,8 +151,12 @@ struct ReportParameter {
     /// Its value and s.u. apart as the app's Analysis table writes them (file_text), its start likewise, and its
     /// admissible range (`-inf` and `inf` when unbounded).
     std::string value_cell{}, su_cell{}, start_cell{}, min_cell{}, max_cell{};
+    /// Whether the shown fit fitted it: what a scan dataset's stored fit says, and otherwise the free flag.
+    bool fitted = false;
     /// The marks its s.u. carries after a fit (su_marks).
     bool su_poor = false;
+    /// Its s.u. is undetermined because the fit's rank names it (su_rank_undetermined), not only zero or missing.
+    bool su_rank = false;
     std::string su_partner{};
     double su_correlation = 0.0;
 };
@@ -206,7 +212,8 @@ struct ReportPattern {
     /// joined by '\n', each line's coloured pieces by '\x1e', each piece `<style key>\t<text>` (an empty key for the
     /// theme's text colour); empty for every other series.
     std::vector<std::vector<std::string>> hover;
-    /// The chart's title: the experiment's reliability text (reliability_text); empty with no fit.
+    /// The chart's title: the experiment's reliability text (reliability_text), none with no fit, and that its
+    /// calculated curve is not physical when it is not.
     std::string title;
     /// Whether the chart opens with its legend box; by default it does not, its y titles naming the series in their
     /// colours.
@@ -275,6 +282,11 @@ struct ReportModel {
     /// `relations`, written only when there are some; edi ADR-0079).
     std::vector<ReportCategory> relations;
     std::vector<ReportParameter> parameters;
+    /// How many of the parameters the fit's rank names must be fixed (FitResultRecord::rank_deficiency).
+    std::optional<std::size_t> rank_deficiency;
+    /// What to do about them, in sentences that name them (edi::rank_notes; the JSON's `rank_notes`, written only when
+    /// there are some).
+    std::vector<std::string> rank_notes;
     bool fitted = false;
     std::optional<ReportCorrelations> correlations;
     std::optional<std::vector<ReportEvolution>> evolution;
@@ -304,12 +316,76 @@ struct SuMarks {
     double correlation = 0.0;
 };
 std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project);
+/// The parameters of the fit's list that have another value now (changed_since_fit), named for a reader as the marks
+/// name a partner: "length a (lbco)", and a last entry where the model lost something the fit used (fit_lost_part). Not
+/// empty, the fit's result is from before a change (edi ADR-0152): Fit Results, the reports and the assistant ask here.
+std::vector<std::string> changed_since_fit_names(const Project& project);
+/// A parameter in a list of names: the short name a surface shows, and its row, label and datablock.
+struct ListedName {
+    std::string shown;
+    std::string row, label, block;
+};
+/// The names of a list, as many as it has entries: a short name that occurs once, and one that repeats as the marks
+/// name a partner, "2 coefficient (hrpt)".
+std::vector<std::string> told_apart(const std::vector<ListedName>& list);
+/// A size or strain coefficient by its basis label: "strain S400". Any other category gives `basis` as it is.
+std::string coefficient_name(const std::string& category, const std::string& basis);
+/// The undetermined parameters of the shown fit, told apart among all of them: those its rank names
+/// (su_rank_undetermined) and the others. Each is named with its row: "atom O B iso", "background point at 165°",
+/// "peak broadening U". `short_name` gives a parameter's short name.
+struct UndeterminedNames {
+    std::vector<std::string> ranked, others;
+    /// Of those the rank names, the background points near which the fit used no data and which stand where they stood
+    /// then; not in `ranked`.
+    std::vector<std::string> without_data;
+    bool kept_value = true;  ///< and each of these has the value it had before the fit
+    /// The name of each parameter of the project, as in the lists above.
+    std::unordered_map<const Parameter*, std::string> name_of;
+};
+UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name);
+/// One parameter of such a list, where it comes from a fit's result or a saved report.
+struct UndeterminedParameter {
+    FitTerm term;
+    const Parameter* parameter = nullptr;  ///< the project's, when there is one
+    std::string dataset{};                 ///< the dataset of a series whose own value it is
+    bool by_rank = false;                  ///< the fit's rank names it
+    bool without_data = false;             ///< its derivative was zero at every used data point
+    bool kept_value = false;
+};
+/// The same for these. A repeated name has its structure or experiment, and a value of one dataset its dataset.
+UndeterminedNames undetermined_names(const std::vector<UndeterminedParameter>& list);
+/// The parameters of `project` as terms, "B iso" by the type of its atom.
+std::unordered_map<const Parameter*, FitTerm> placed_terms(const Project& project, const ShortName& short_name = {});
+/// What a surface says of the parameters the rank names, a sentence or more for each kind: "background point at 165°. No
+/// data near it is used, so it kept its value. Untick Free or remove the point.", then rank_text of the others.
+std::vector<std::string> rank_notes(const UndeterminedNames& names, std::optional<std::size_t> directions);
+/// The same for one of them, at its own value: "peak broadening U. It is one of 3 parameters: …".
+std::string rank_note_of(const UndeterminedNames& names, const Parameter& parameter, std::optional<std::size_t> directions);
+/// "peak broadening U, phase lbco Size G. The data cannot separate them, so 1 of them must be fixed": the names, a long
+/// list cut, with rank_advice.
+std::string rank_text(const std::vector<std::string>& names, std::optional<std::size_t> directions);
 /// One plain line for each reason, as every form's tooltip or note says it.
 std::string su_poor_text();
 std::string su_correlated_text(const SuMarks& marks);
 
 /// The report of `project` as `options` ask: the only function that reads a project (ADR-0036 §2).
-ReportModel build_report(const Project& project, const ReportOptions& options);
+/// With `progress`, a page can show the report as it is made: it gets the report so far, first with its analysis and
+/// every structure and experiment by name (without categories until it is made), then after each one, and stops the
+/// build by answering false.
+/// `in_view` names the part a page shows now, asked before each one is made, so that one is made next: a structure's
+/// place in the report, or the number of structures and then an experiment's place. Any other number, and none, keep
+/// the report's order.
+using ReportProgress = std::function<bool(const ReportModel&)>;
+using ReportInView = std::function<std::size_t()>;
+ReportModel build_report(const Project& project, const ReportOptions& options, const ReportProgress& progress = {},
+                         const ReportInView& in_view = {});
+
+/// The report's title block and summary alone, from what `project` states: nothing is calculated, so a page shows them
+/// while the rest is built.
+ReportModel report_header(const Project& project, const ReportOptions& options);
+/// The title block with the report's sections, contents, structures and experiments by name: its layout, from what
+/// `project` states, before anything is calculated.
+ReportModel report_layout(const Project& project, const ReportOptions& options);
 
 /// The model as JSON (ADR-0036 §1): every field, doubles in their shortest round-trip form, a non-finite one as null.
 /// This public machine-model representation contains no renderer projections; HTML derives those internally.

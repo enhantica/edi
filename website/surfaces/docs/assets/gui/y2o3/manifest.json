@@ -29,7 +29,7 @@
             "scene": "03-project-details"
         },
         {
-            "action": "fill:createProject.description=Yttrium oxide · Neutron powder data · Directional atom motion fit",
+            "action": "fill:createProject.description=Yttrium oxide · Anisotropic atom displacements",
             "scene": "03-project-details"
         },
         {
@@ -1621,7 +1621,7 @@
             "scene": "guide-analysis-shown-parameters"
         }
     ],
-    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
+    "binary_sha256": "0674a72bed35005ce3c8b1af6de53b9a7a50f6220414a8f9ac56435a6de5f553",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -1635,7 +1635,7 @@
     "error": "",
     "example": "pd-neut-cwl_y2o3-spodi",
     "fixture": {
-        "detail": "Yttrium oxide · Neutron powder data · Directional atom motion fit",
+        "detail": "Yttrium oxide · Anisotropic atom displacements",
         "id": "pd-neut-cwl_y2o3-spodi",
         "origin": "SPODI @ FRM II",
         "samples": [
@@ -1644,7 +1644,7 @@
         "searchAliases": [
             "pd-neut-cwl_y2o3-spodi",
             "Y₂O₃ [Ia-3] · SPODI @ FRM II",
-            "Yttrium oxide · Neutron powder data · Directional atom motion fit"
+            "Yttrium oxide · Anisotropic atom displacements"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/project.edi",
@@ -1655,6 +1655,9 @@
         "values": {
             "beamMode": [
                 "constant wavelength"
+            ],
+            "calculation": [
+                "rietveld"
             ],
             "dimensionality": [
                 "1d"
@@ -1692,7 +1695,7 @@
     "inputs": {
         "data": {
             "file": "inputs/spodi.xye",
-            "sha256": "1abbb95e5a9073b7673f72546fb98376878fc9cbe6d20cbd5999b9bea83eeada"
+            "sha256": "8cfc3e4ceb7380210cee5b921d92632981beca372c0649005e3bdf71d5c57943"
         },
         "experiment": {
             "file": "inputs/experiments/spodi.edi",
@@ -2539,7 +2542,7 @@
     ],
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "status": "complete",
     "workflow": "creation"
 }

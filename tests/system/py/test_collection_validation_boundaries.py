@@ -11,6 +11,8 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures.online_links.http import serve_online_files
+
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'tests/fixtures/online_sources/easydiffraction'
 PAYLOAD = (SOURCE / 'structures/lbco.cif').read_bytes()
@@ -188,28 +190,19 @@ BAD_PATHS = [
 
 
 @pytest.mark.parametrize('path', BAD_PATHS)
-def test_portable_path_is_refused_before_actual_fetch(tmp_path, monkeypatch, path):
+def test_portable_path_is_refused_before_actual_fetch(tmp_path, path):
     value = document()
     file = value['entries'][0]['files'][0]
     file['path'] = path
     file.pop('sha256')
     file.pop('bytes')
-    requests = []
-
-    def read(path):
-        url = path.as_posix()
-        requests.append(url)
-        return json.dumps(value).encode() if url.endswith('/index.json') else PAYLOAD
-
-    monkeypatch.setattr(Path, 'read_bytes', read)
-    refused = False
-    try:
-        edi.load_collection('/injected-collection').fetch('witness', tmp_path / 'output')
-    except (ValueError, RuntimeError):
-        refused = True
-    assert refused and requests == ['/injected-collection/index.json'], (
-        'A portable-path violation must be refused before any file transport or output write'
-    )
+    with serve_online_files() as (base, payloads, requests, _, _):
+        payloads['/index.json'] = json.dumps(value).encode()
+        with pytest.raises((ValueError, RuntimeError), match=r'(?i)path|relative'):
+            edi.load_collection(base).fetch('witness', tmp_path / 'output')
+        assert requests == [('/index.json', None)], (
+            'A portable-path violation must be refused before any file transport or output write'
+        )
     assert not (tmp_path / 'output').exists(), 'An escaping collection path must publish no output'
 
 
@@ -226,6 +219,8 @@ def test_generator_check_refuses_existing_escaping_paths(tmp_path, path):
 @pytest.mark.parametrize('path', ['structures/nested/witness.cif', 'nested/witness.cif'])
 def test_valid_nested_relative_path_remains_usable(tmp_path, path):
     value = document()
+    # The checker asks for the formula its file defines, here that of the committed index.
+    value['entries'][0]['formula'] = 'Ba0.5 Co La0.5 O3'
     value['entries'][0]['files'][0]['path'] = path
     assert edi.load_collection(json.dumps(value)).find('witness')['files'][0]['path'] == path, (
         'Valid nested relative URL paths must retain their spelling'

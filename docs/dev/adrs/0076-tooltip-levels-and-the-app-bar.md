@@ -26,9 +26,13 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    function that decides. A tooltip sets `requested` (usually its control's hover) and, where it applies,
    `selfExplanatory`; its own `visible` is `requested`, non-empty text and the decision. edi's copy of the base tooltip
    does the same. The delay is Qt's tooltip delay, 1000 ms by default (the owner, 2026-11-08; 1500 ms before): before levels, a
-   tooltip started at once and faded in over 1000 ms, which stays as it was. A delay change applies to help and warning
-   tooltips at once and is saved with the level. Data tips, such as a slider's value or a correlation cell's value,
-   appear when requested at any level, with zero delay (owner, 2026-11-11).
+   tooltip started at once and faded in over 1000 ms, which stays as it was. A delay change applies to every tooltip at
+   once and is saved with the level. No hover text is exempt from either: None shows none, and every one waits the delay
+   (the owner, 2026-12-27; before, a cell's full text or a correlation's value showed at every level and at once). The
+   value beside a slider's handle while it is dragged is no hover text: it always shows, at once. So does the value
+   under the pointer in a chart, which is a reading of the chart (`reading` on its popup): a coefficient of the
+   correlation matrix, the reflections a propagation vector indexes. Where the chart has a button for it, the button
+   decides.
 3. **Settings.** Preferences keeps the level, the delay and the last level that was not Off under `Edi.Preferences`, and
    writes a choice at once. With no level stored, the earlier on/off flag decides it: off is Off, on or unset
    Important. That flag is left as stored. Preferences' Prompts tab has the level and the delay in place of the old
@@ -64,6 +68,11 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    what the user reads; a text field's help stays asked for on hover whether or not it has focus; focus alone never
    asks for help or the full text. A warning is asked for on focus too, as its owner's row says.
 
+   **A value in full** shows on hover only where no click shows it (the owner, 2026-12-27): for a cut text, and for a
+   shortened number that cannot be clicked into (`NumberLabel`, a read-only or derived cell without a popup). A
+   parameter's cell or field, a derived value with a popup and a number typed in place show every digit on a click, so
+   their hover text is the help alone.
+
    **Self-explanatory controls.** Every base owner has `toolTipSelfExplanatory` (false by default), which its one popup
    reads as its `selfExplanatory`. A caller whose control's label or icon already says what it does sets it on the
    control, never on a popup. The level then decides as in point 1: at Important such a control shows nothing while
@@ -72,14 +81,15 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
 
    A control may create its popup on demand (ADR-0102, rule 1). When it requests a help or warning tooltip, the popup
    uses the current level and delay. A combo box starts the delay again when a warning replaces help or clears while
-   the pointer stays over the control. The slider's value is a data tip. Its disabled reason is a help tip.
+   the pointer stays over the control. On hover the slider's value and its disabled reason follow
+   the level too.
 
    | Base owner | Help | Full text | Warning | Wrappers and callers give |
    |---|---|---|---|---|
    | `Button` | `ToolTip.text`, on hover | none | none | `GroupButton` and callers: `ToolTip.text`, `toolTipSelfExplanatory` |
    | `ListViewLabel` | `ToolTip.text`, on hover, fitting or not | `fullText` while `shortened` (elided) | none | `NumberLabel`: `fullText` the number in full, `shortened` while shown shorter or elided; `HeaderLabel` and table titles: the dictionary help; a file-name link: its action |
-   | `ListViewTextInput` | `ToolTip.text`, on hover without focus | `fullText` while `shortened` (overflowing) | `warned` steps aside | `TextCell`: `fullText` as the file writes it or in full, `shortened` while shown shorter, cut or overflowing, `warned` and its `WarningToolTip` for a refusal |
-   | `TextField` | `ToolTip.text`, on hover | `fullText` while `shortened` (no default) | `warned` steps aside | `ValueField`: help or its disabled reason, `warned` and the refusal or its rule; `ParameterField`: the item's help or its hint, `fullText` its value while shown shorter, `warned` and the warning |
+   | `ListViewTextInput` | `ToolTip.text`, on hover without focus | `fullText` while `shortened` (overflowing) | `warned` steps aside | `TextCell`: `fullText` a cut name whole, or a read-only number in full (`fullTextOnHover`), `warned` and its `WarningToolTip` for a refusal |
+   | `TextField` | `ToolTip.text`, on hover | `fullText` while `shortened` (no default) | `warned` steps aside | `ValueField`: help or its disabled reason, `warned` and the refusal or its rule; `ParameterField`: the item's help or its hint, `warned` and the warning |
    | `ComboBox` | `ToolTip.text`, on hover while closed | none | `toolTipWarning`, in the same popup | `SelectorField`: its help (the caller's `helpText`, else the dictionary's option help) or its disabled reason, and the refusal in `toolTipWarning`; `ToolbarComboBox` and callers: `ToolTip.text` |
    | `MenuItem` | `ToolTip.text`, on hover | `elidedToolTipText` | `warned` displays `ToolTip.text` as a refusal and hides full text | Load menus and selectors supply text to the base item |
    | `Slider` | `ToolTip.text` while disabled (the reason) | `toolTipText` while enabled, the value by default | none | callers: the reason and, if they want, `toolTipText` |
@@ -89,10 +99,10 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    | Warning owner | Built on | Warning text | Asked for | Otherwise |
    |---|---|---|---|---|
    | `ValueField` | `TextField` | the refusal, else the rule a typed text breaks | on hover (also disabled) or focus | the base's help or disabled reason |
-   | `ParameterField` | `TextField` | the refusal, else outside its range, else the item's domain warning | on hover or focus | the base's popup: value while shown shorter, then the hint or the item's help |
-   | `TextCell` | `ListViewTextInput` | the refusal | on hover or focus | the base's popup: the number in full while shown shorter |
+   | `ParameterField` | `TextField` | the refusal, else outside its range, else the item's domain warning | on hover or focus | the base's popup: the hint or the item's help |
+   | `TextCell` | `ListViewTextInput` | the refusal | on hover or focus | the base's popup: a cut name whole, or a read-only number in full |
    | `SelectorField` | `ComboBox` | the refusal | on hover while its list is closed; none while open, where the list is what the user reads | the base's help or disabled reason |
-   | `ParameterCell` | `ListViewParameter`, on edi's `TextInput` | the refusal, else outside its range, else the item's domain warning | on hover or focus | its own ordinary popup, kept: a caller's help where it sets `helpToolTip`, else the number in full while shown shorter, else the whole text while it overflows, else the item's help; on hover without focus |
+   | `ParameterCell` | `ListViewParameter`, on edi's `TextInput` | the refusal, else outside its range, else the item's domain warning | on hover or focus | its own ordinary popup, kept: a caller's help where it sets `helpToolTip`, else the item's help; on hover without focus |
    | Project name (`DescriptionTab`) | edi's `TextInput` | the refusal | on hover or focus | nothing: the name has no help |
 
    `ParameterCell` and the project name keep their own popups, since their base has none to give: each shows one at
@@ -106,7 +116,7 @@ text and help: a number keeps its full precision, a header its dictionary help w
 is never covered by ordinary text. A check of it hovers or focuses each base owner and each warning owner in each case of
 the tables (fitting and elided, help and none, enabled and disabled, warned and not, focused and not, a selector's list
 open and closed), through the inputs a caller sets, and counts the popups shown, which is one or none, and reads the
-one text. It checks the current delay for help and warning tips, immediate display for requested data tips, and the
+one text. It checks the current delay for every tip, that None shows none, and the
 return of the base's popup when a warning clears while hovered or focused.
 
 ## Alternatives considered

@@ -113,8 +113,8 @@ and the `KeyedBase` base.
 - **A row that several tables hold.** An unkeyed collection admits an item that another collection holds, and the
   same item twice, as before. The row is then in the columns of each of them, once for each time it is held: a
   write to one of its cells writes every one of those positions and raises the generation of every table that
-  holds it, for as long as that table holds it. A keyed collection still refuses an item another collection holds
-  (ADR-0016).
+  holds it, for as long as that table holds it. Every collection with ids, today all that a user edits, refuses an
+  item another collection holds (ADR-0016).
 - **Generation.** The table's generation is the newer of its structural identity (`ItemVec::generation()`, renewed
   by every mutator) and the newest write identity of any cell of a row it holds.
 
@@ -218,7 +218,8 @@ them.
 
 | Member | Type before | Type after |
 | --- | --- | --- |
-| `Parameter::uncertainty`, `start_value`, `start_uncertainty` | `std::optional<double>` | `detail::Written<std::optional<double>>` |
+| `Parameter::start_value` | `std::optional<double>` | `detail::Written<std::optional<double>>` |
+| `Parameter::uncertainty`, `start_uncertainty` | `std::optional<double>` | `detail::Written<crysta::Uncertainty>` (ADR-0152 point 4) |
 | `Parameter::free` | `bool` | `detail::Written<bool>` |
 | `AtomSite::wyckoff_letter` | `std::string` | `detail::WrittenText` |
 | `LineSegment::position` | `double` | `detail::Written<double>` |

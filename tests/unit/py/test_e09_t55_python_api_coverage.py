@@ -112,7 +112,7 @@ def test_cli_human_and_machine_channels_preserve_public_output_contract(
     monkeypatch.setattr(cli.edi._edi, '_metric_variant', metric_variant)
     preamble = SimpleNamespace(pre_fit=SimpleNamespace(reduced_chi_square=9.0))
     iteration = SimpleNamespace(reduced_chi_square=4.0)
-    outcome = object()
+    outcome = SimpleNamespace(_results_problem='')
 
     def fit(_project: object, **kwargs: Any) -> object:
         assert _project is project, 'the CLI must refine the project instance it was given'
@@ -148,15 +148,21 @@ def test_cli_human_and_machine_channels_preserve_public_output_contract(
         return 'BROADENING\n'
 
     monkeypatch.setattr(cli.edi, 'sample_broadening_summary', broadening_summary)
+
+    def fit_notes(_project):
+        assert _project is project, 'The notes of the fit are read from the fitted project'
+        return 'NOTES\n'
+
+    monkeypatch.setattr(cli.edi._edi, '_fit_notes_text', fit_notes)
     monkeypatch.setattr(cli.edi, 'progress_report', lambda _record: 'PROGRESS\n')
     monkeypatch.setattr(cli.edi, 'machine_report', lambda _p, _o, _v: 'MACHINE\n')
 
     assert cli._run_human(project, edi.VerbosityEnum.FULL, 'demo') == 0, (
         'the full human channel must report successful completion'
     )
-    assert capsys.readouterr().out == 'HEADER demo\nITER 9.0\nSUMMARY\nBROADENING\nPARAMETERS\n', (
-        'The full human channel orders header, iteration, summary, broadening and parameter table'
-    )
+    assert capsys.readouterr().out == (
+        'HEADER demo\nITER 9.0\nSUMMARY\nBROADENING\nPARAMETERS\nNOTES\n'
+    ), 'The full human channel ends with the notes of the fit, after the parameter table'
     assert cli._run_human(project, edi.VerbosityEnum.OFF, 'demo') == 0, (
         'the off human channel must still complete the refinement'
     )
@@ -185,6 +191,18 @@ def test_cli_human_and_machine_channels_preserve_public_output_contract(
     )
 
 
+def _record_scan_endings(monkeypatch, rows):
+    """Each ended scan whose closing line was asked for, with the rows shown before it."""
+    closed = []
+
+    def outcome_line(ended):
+        closed.append((ended, len(rows)))
+        return ''
+
+    monkeypatch.setattr(cli.edi._edi, '_scan_outcome_line', outcome_line)
+    return closed
+
+
 def test_cli_scan_branch_routes_events_and_each_emission_policy(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -198,6 +216,7 @@ def test_cli_scan_branch_routes_events_and_each_emission_policy(
 
         def __init__(self) -> None:
             self.iteration_subscribers: list[bool] = []
+            self.outcomes: list[object] = []
 
         def fit(self, **callbacks: Any) -> object:
             self.iteration_subscribers.append('on_iteration' in callbacks)
@@ -214,7 +233,8 @@ def test_cli_scan_branch_routes_events_and_each_emission_policy(
                         reduced_chi_square=float(index),
                     )
                 )
-            return object()
+            self.outcomes.append(SimpleNamespace(patterns_saved=0, patterns_problem=''))
+            return self.outcomes[-1]
 
     analysis = ScanAnalysis()
     project = SimpleNamespace(analysis=analysis, fitting_mode='sequential', _scan_declared=True)
@@ -235,9 +255,7 @@ def test_cli_scan_branch_routes_events_and_each_emission_policy(
         'PROGRESS 2/2',
         'FINAL 2/2',
     )
-    headings = []
-    rows = []
-    rewrites = []
+    headings, rows, rewrites = [], [], []
 
     def heading(*values):
         headings.append(values)
@@ -263,6 +281,7 @@ def test_cli_scan_branch_routes_events_and_each_emission_policy(
         lambda **values: f'SUMMARY {values["ok_count"]}/{values["fail_count"]}\n',
     )
     monkeypatch.setattr(cli.edi, 'iteration_line', iteration_line)
+    closed = _record_scan_endings(monkeypatch, rows)
 
     compact_clock = iter((0.0, 3.0, 8.0))
     assert (
@@ -329,6 +348,9 @@ def test_cli_scan_branch_routes_events_and_each_emission_policy(
     assert analysis.iteration_subscribers == [False, True, False, False], (
         'only FULL may subscribe to per-iteration scan output across every emission policy'
     )
+    assert [(id(ended), after) for ended, after in closed] == [
+        (id(ended), after) for ended, after in zip(analysis.outcomes, (2, 4, 7), strict=False)
+    ], 'Each emitting scan names how its own fit ended, after its last row; an OFF scan does not'
     assert metric_contexts == [project] * 3, (
         'Every emitting scan channel selects metric names from the original project'
     )
@@ -372,14 +394,16 @@ def test_cli_run_fit_routing_and_error_record_are_python_api_contracts(
             self.dry_reads += 1
             return False
 
-    project = object()
-    monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda path: (project, path)))
+    project = SimpleNamespace(_scan_unfitted_reason=lambda: '')
+    monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda _path: project))
 
-    def human_runner(_loaded: object, _verbosity: object, _name: str) -> int:
+    def human_runner(_loaded: object, _verbosity: object, _name: str, *, keep: Any) -> int:
+        assert callable(keep), 'the human runner must receive the save it owes the ended fit'
         return 12
 
-    def machine_runner(_loaded: object, _verbosity: object, *, stream: bool) -> int:
+    def machine_runner(_loaded: object, _verbosity: object, *, stream: bool, keep: Any) -> int:
         assert stream, 'the machine runner must receive the public stream selection'
+        assert callable(keep), 'the machine runner must receive the save it owes the ended fit'
         return 34
 
     monkeypatch.setattr(cli, '_run_human', human_runner)

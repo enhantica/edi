@@ -79,7 +79,8 @@ def _load_json(name: str) -> dict[str, Any]:
 
 
 def _parameter_triplet(parameter: object) -> list[object]:
-    return [float(parameter.value), float(parameter.uncertainty), bool(parameter.free)]
+    su = parameter.uncertainty
+    return [float(parameter.value), None if su is None else float(su), bool(parameter.free)]
 
 
 def _as_sequence(value: object) -> list[object]:
@@ -181,6 +182,10 @@ def _project_snapshot(project: object) -> dict[str, object]:
     }
 
 
+# The sites at 8a (x, x, x) of I 21 3 (International Tables A, 199): y and z follow x.
+DIAGONAL_SITES = ('Al1', 'Na1', 'F3')
+
+
 def _saved_snapshot(project):
     snapshot = _project_snapshot(project)
     rule = declared_rule(PROJECT)
@@ -189,6 +194,12 @@ def _saved_snapshot(project):
         for name, value, su, free in snapshot['parameters']
     ]
 
+    rows = {row[0]: row for row in snapshot['parameters']}
+    for site in DIAGONAL_SITES:
+        path = f'structure.atom_sites[{site}].fract_'
+        for axis in 'yz':
+            # What symmetry sets has the s.u. of its source (ADR-0152).
+            rows[path + axis][2] = rows[path + 'x'][2]
     return snapshot
 
 
@@ -297,19 +308,27 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
-def test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files(
+def test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy(
     tmp_path: Path,
 ) -> None:
-    destination = tmp_path / 'saved-project'
-    shutil.copytree(PROJECT, destination)
-    stale = destination / 'experiments/stale-bank.edi'
-    stale.write_text('data_stale\n')
+    occupied = tmp_path / 'occupied-project'
+    shutil.copytree(PROJECT, occupied)
+    (occupied / 'experiments/stale-bank.edi').write_text('data_stale\n')
+    retained = _tree_bytes(occupied)
 
     project = edi.Project.load(PROJECT)
+    for experiment in list(project.experiments)[2:]:
+        project.experiments.remove(experiment.name)
     expected = _saved_snapshot(project)
-    project.save_as(destination)
+    with pytest.raises(edi.IoError, match='choose a new name'):
+        project.save_as(occupied)
+    assert _tree_bytes(occupied) == retained, 'Save as preserves the complete occupied project'
 
-    assert not stale.exists()
+    destination = tmp_path / 'saved-project'
+    project.save_as(destination)
+    assert not (destination / 'experiments/stale-bank.edi').exists(), (
+        'Only the source project supplies files for the new copy'
+    )
     assert _project_snapshot(edi.Project.load(destination)) == expected, (
         'Save/reload retains every semantic field under the independent save rounding rule'
     )

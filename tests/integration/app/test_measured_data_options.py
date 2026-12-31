@@ -3,11 +3,14 @@
 import json
 import re
 import shutil
+from math import asin, degrees, exp, sqrt
 from pathlib import Path
 
 import pytest
 
 from tests.fixtures import wish_banks
+from tests.fixtures.project_exports import powder
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows, write_xye
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -23,7 +26,7 @@ def write_wish_pattern(mailbox):
             if line.strip():
                 tof, _, intensity, uncertainty = line.split()
                 stream.write(f'{tof} {intensity} {uncertainty}\n')
-    return measured.as_uri()
+    return measured
 
 
 def wavelength_refusal_inputs(mailbox):
@@ -114,6 +117,123 @@ def prepared_setups(project, before, links, grid):
     return prepared
 
 
+def region_patterns(mailbox, d20):
+    wish = write_wish_pattern(mailbox)
+    unmeasured = {}
+    for tag, beam_mode in zip(('cwl', 'tof'), BEAM_MODES, strict=True):
+        for padded in (True, False):
+            case = tag + ('-padded' if padded else '-measured')
+            rows, intervals = observations(beam_mode, padded)
+            path = mailbox / f'{case}.xye'
+            write_xye(path, rows)
+            unmeasured[case] = {
+                'beamMode': beam_mode,
+                'path': path.as_uri(),
+                'observations': plain_bragg_rows(rows),
+                'skippedNonpositive': int(padded),
+                'intervals': intervals,
+            }
+        rows, _ = observations(beam_mode, False)
+        x, y, _ = rows[40]
+        rows[40] = (x, y, 0)
+        path = mailbox / f'{tag}-singleton.xye'
+        write_xye(path, rows)
+        unmeasured[f'{tag}-singleton'] = {
+            'beamMode': beam_mode,
+            'path': path.as_uri(),
+            'observations': rows,
+            'intervals': [(x, x)],
+            'skippedNonpositive': 0,
+        }
+        # Runs of empty bins by row index: five places, six, and every second of the first 81 bins.
+        five = [(10, 10), (20, 21), (30, 30), (45, 45), (60, 62)]
+        for name, runs in (
+            ('five', five),
+            ('six', [*five, (80, 80)]),
+            ('many', [(i, i) for i in range(0, 81, 2)]),
+        ):
+            rows, _ = observations(beam_mode, False)
+            for first, last in runs:
+                for index in range(first, last + 1):
+                    rows[index] = (rows[index][0], 0, 0)
+            path = mailbox / f'{tag}-{name}.xye'
+            write_xye(path, rows)
+            unmeasured[f'{tag}-{name}'] = {
+                'beamMode': beam_mode,
+                'path': path.as_uri(),
+                'observations': rows,
+                'intervals': [(rows[first][0], rows[last][0]) for first, last in runs],
+                'count': None
+                if name == 'five'
+                else {
+                    'points': sum(last - first + 1 for first, last in runs),
+                    'places': len(runs),
+                },
+                'skippedNonpositive': 0,
+            }
+    for tag, beam_mode, source, interior in (
+        ('cwl', BEAM_MODES[0], d20, 40),
+        ('tof', BEAM_MODES[1], wish.read_text(encoding='utf-8'), 100000),
+    ):
+        rows = [tuple(map(float, row.split())) for row in source.splitlines() if row.strip()]
+        index = min(range(len(rows)), key=lambda index: abs(rows[index][0] - interior))
+        coordinate, counts, _ = rows[index]
+        rows[index] = (coordinate, counts, 0)
+        path = mailbox / f'{tag}-mixed.xye'
+        write_xye(path, rows)
+        unmeasured[f'{tag}-mixed'] = {
+            'beamMode': beam_mode,
+            'path': path.as_uri(),
+            'intervals': [(coordinate, coordinate)],
+            'legacyReason': 'direct beam' if tag == 'cwl' else 'noisy end',
+        }
+    for name, case in unmeasured.items():
+        rows = [tuple(map(float, row.split())) for row in (mailbox / f'{name}.xye').open()]
+        case['countedWithoutUncertainty'] = sum(y > 0 and su == 0 for _, y, su in rows)
+    return {'wish': wish.as_uri(), 'unmeasured': unmeasured}
+
+
+def prepared_unchecked_region_option(mailbox):
+    cases = {}
+    for mode in ('neutron', 'tof'):
+        setup = powder.experiment_text(
+            mode,
+            links='salt 0.4',
+            overrides={
+                '_background.type': 'line-segment',
+                '_background.x_min': None,
+                '_background.x_max': None,
+            },
+        ).split('loop_\n_background.', 1)[0]
+        source = powder.write_project(mailbox / f'{mode}-unchecked', mode, experiment=setup)
+        spacing = powder.CELL / sqrt(8)
+        center, width = (
+            (powder.DIFC * spacing - 1.54 * spacing**2, 45)
+            if mode == 'tof'
+            else (degrees(2 * asin(2.4 / (2 * spacing))), 0.2)
+        )
+        rows = [
+            (x, y + 5000 * exp(-(((x - center) / width) ** 2)), su)
+            for x, y, su in powder.observations(mode)
+        ]
+        index = len(rows) // 2
+        admitted = rows[:index] + rows[index + 1 :]
+        missing = [*rows[:index], (rows[index][0], 1, 0), *rows[index + 1 :]]
+        clean = mailbox / f'{mode}-omitted.xye'
+        padded = mailbox / f'{mode}-unknown.xye'
+        write_xye(clean, admitted)
+        write_xye(padded, missing)
+        weight = sum(1 / su**2 for _, _, su in admitted)
+        mean = sum(y / su**2 for _, y, su in admitted) / weight
+        cases[mode] = {
+            'project': source.as_uri(),
+            'clean': clean.as_uri(),
+            'padded': padded.as_uri(),
+            'mean': mean,
+        }
+    return cases
+
+
 @pytest.fixture(scope='module')
 def options_host(tmp_path_factory):
     mailbox = tmp_path_factory.mktemp('measured-data-options')
@@ -153,7 +273,8 @@ def options_host(tmp_path_factory):
             'directory': data_folder.as_uri(),
             'measured': measured.as_uri(),
             'second': second.as_uri(),
-            'wish': write_wish_pattern(mailbox),
+            **region_patterns(mailbox, data),
+            'unchecked': prepared_unchecked_region_option(mailbox),
             'refusal': wavelength_refusal_inputs(mailbox),
             'shared_xray': prepared_shared_xray(mailbox),
             'series': series,
@@ -284,3 +405,30 @@ def test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it(options_h
 @pytest.mark.parametrize('route', ['missing-target', 'nonlocal-scan'])
 def test_copied_series_publication_keeps_files_during_an_unrelated_refusal(options_host, route):
     options_host.check('copied_series_publication', route)
+
+
+@pytest.mark.parametrize(
+    'case', ['cwl-padded', 'tof-padded', 'cwl-measured', 'tof-measured', 'cwl-mixed', 'tof-mixed']
+)
+def test_load_dialog_reports_unmeasured_regions(options_host, case):
+    options_host.check('unmeasured_regions', case)
+
+
+@pytest.mark.parametrize('mode', ['cwl', 'tof'])
+def test_load_dialog_confirms_an_isolated_unmeasured_point(options_host, mode):
+    options_host.check('unmeasured_regions', f'{mode}-singleton')
+
+
+@pytest.mark.parametrize('mode', ['cwl', 'tof'])
+@pytest.mark.parametrize('places', ['five', 'six', 'many'])
+def test_load_names_five_unmeasured_places_and_counts_more_in_one_line(options_host, mode, places):
+    options_host.check('unmeasured_regions', f'{mode}-{places}')
+
+
+def test_load_message_separates_unmeasured_interval_from_a_region_replacement(options_host):
+    options_host.check('unmeasured_replacement_message')
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_disabled_region_step_keeps_unmeasured_points_out_of_estimates_and_fit(options_host, mode):
+    options_host.check('unmeasured_with_regions_off', mode)

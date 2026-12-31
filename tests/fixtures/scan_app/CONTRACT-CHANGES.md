@@ -101,3 +101,24 @@ The status bar formerly displayed a separate out of date label. Actual productio
 The final-action source observer formerly required Fit to be a direct child of the status area. It now admits the same ordered action inside the last action group, while real-window checks still measure Fit after every sibling indicator and at the right end. An ancestor group containing Fit is not treated as another competing action. Amber warning checks exclude result-table ancestors, so an amber original outcome cannot stand in for the warning banner's colour.
 
 Refit Undo compares the old result files, result rows, summary, template designation and stale state. The displayed parameter value can be re-projected from an old fitted row, so it is not required to equal the transient edited value that was visible before Refit. Follow's dataset selection is restored in the witness before comparing result state. The Reset source observer evaluates the actual scan-mode binding of the action group when Reset inherits that visibility.
+
+## Results of a scan have no Undo
+
+Reset fits and a new fit of a scan formerly made one Undo step that wrote the earlier result files back. Since ADR-0149
+nothing brings cleared or replaced results back: the app asks first, and Undo takes back the edit before. The
+observers now demand exactly that, by the bytes of the result files. The row observer, which needs an Undo that lists
+the scan's files again, takes back an extraction rule instead of a Reset.
+
+An example is downloaded and opens later than the request (ADR-0068), so the observer waits for the answer and serves
+the checkout's own project from a local collection. The Evolution points are read on a worker and its axes move with an
+animation, so the chart observer waits for the drawing and for the axes to stand still. A Joint series has no Rwp of
+its own; its engine reference and the app are compared on that (ADR-0154).
+
+A start typed at a fitted dataset of a stopped scan fits that dataset and all after it again (ADR-0145, point 6).
+
+A new fit writes no `results-provenance.csv`. An older project may still have one, and Reset clears it with the other
+results (ADR-0026), so the storage failure of that file under Reset is tested on results of the older form.
+
+The "Rp range" and "Rwp range" rows are compared with the factors in the result files, percent to two decimals: after a
+run, after a second run, after an Undo that leaves those results, and after saving and opening again. For a series of
+several banks the range is over the banks, also where the file holds no pooled factor.

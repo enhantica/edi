@@ -84,6 +84,17 @@ def manifest(folder: Path, skip: str = 'SHA256SUMS') -> str:
     return ''.join(f'{sha256(p)}  {p.relative_to(folder).as_posix()}\n' for p in files)
 
 
+def changed(folder: Path) -> list[str]:
+    """The files of `folder` that are not the ones its `SHA256SUMS` lists."""
+    listed = (folder / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()
+    names = {name: digest for digest, name in (line.split(maxsplit=1) for line in listed)}
+    return [
+        name
+        for name, digest in sorted(names.items())
+        if not (folder / name).is_file() or sha256(folder / name) != digest
+    ]
+
+
 def current_release(version: str, files: Path) -> dict:
     """The release as GitHub will list it once published, so the index can name its wheels."""
     return {
@@ -117,6 +128,9 @@ def build(publication: Path, output: Path, published: list[list[dict]] | None = 
     release = json.loads((publication / 'release.json').read_text(encoding='utf-8'))
     version = release['version']
     assets, incoming = publication / 'assets', publication / 'incoming'
+    # promote.py listed the qualified files; the web app and the crysta SDKs came later.
+    if differing := changed(assets):
+        raise ValueError(f'Not the qualified files: {", ".join(differing)}')
     shutil.rmtree(output, ignore_errors=True)
     tree = output / 'pages'
     files = tree / 'releases' / version
@@ -600,6 +614,7 @@ def fixture(folder: Path, version: str = '2026.11.0') -> None:
     (assets / 'release.json').write_text(json.dumps(release) + '\n')
     (assets / 'release-history.json').write_text(json.dumps(fixture_history(version), indent=2))
     write_feeds(assets / 'release-history.json', incoming / 'releases')
+    (assets / 'SHA256SUMS').write_text(manifest(assets), encoding='utf-8')
 
 
 def fixture_history(version: str) -> dict:

@@ -37,10 +37,9 @@ def state(project):
         phase.length_b.value,
         tuple(
             (
-                exp.peak.broad_gauss_w.value,
-                exp.peak.broad_gauss_w.free,
+                exp.instrument_profile.broad_gauss_w.value,
+                exp.instrument_profile.broad_gauss_w.free,
                 tuple((float(point.position), point.intensity.value) for point in exp.background),
-                tuple(map(str, exp.data.intensity_calc)),
             )
             for exp in project.experiments
         ),
@@ -58,7 +57,7 @@ def test_joint_shared_refusal_names_the_dotted_experiment(tmp_path, operation):
         'A project with the dotted name and no Shared row remains calculable'
     )
 
-    sharing.append_shared(root, ['bank.2.peak.broad_gauss_w'])
+    sharing.append_shared(root, ['bank.2.instrument_profile.broad_gauss_w'])
     analysis = root / 'analysis/analysis.edi'
     analysis.write_text(
         analysis.read_text()
@@ -93,6 +92,9 @@ def test_joint_shared_refusal_names_the_dotted_experiment(tmp_path, operation):
         (ValueError, RuntimeError), match=rf'(?is)(?=.*{re.escape("bank.2")})(?=.*rename)'
     ):
         attempt()
+    # Reading intensity_calc is itself a lazy calculation, so it must also refuse.
+    with pytest.raises(ValueError, match=r'(?is)(?=.*bank[.]2)(?=.*rename)'):
+        _ = project.experiments['bank.2'].data.intensity_calc
     assert not receipts, 'The direct joint fit never starts'
     assert state(project) == before, (
         'A refused operation leaves the pending relation, Shared values and calculation untouched'

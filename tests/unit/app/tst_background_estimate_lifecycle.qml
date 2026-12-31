@@ -4,6 +4,7 @@ import edi.app
 import edi.app.test
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -110,7 +111,7 @@ TestCase {
         compare(Session.project.currentExperiment.backgroundEstimateMode, "manual",
                 "An explicit Manual choice must permit a first app point edit with no included data");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "The first no-data point edit must save");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "The first no-data point edit must save");
         verify(/_background_estimate.mode\s+manual/.test(SettingsProof.text(destination, "experiments/hrpt.edi")),
                "The no-data app edit must persist manual mode");
         compare(points()[0][1], expected, "No delayed preview may discard the first manual point edit");

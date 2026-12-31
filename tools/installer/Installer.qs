@@ -56,6 +56,14 @@ function chooseWindowsTarget() {
         installer.setValue("TargetDir", base + "\\EasyDiffraction");
 }
 
+// A program of Windows by its full path, or "" when it is not there. Every program the scripts start is named by its
+// full path, on every system.
+function systemProgram(name) {
+    var windows = installer.environmentVariable("SystemRoot");
+    var path = windows + "\\System32\\" + name;
+    return windows !== "" && installer.fileExists(path) ? path : "";
+}
+
 // Whether the pages show dark, for the wordmark: Installer.qss takes its colours from the system's palette, which Qt
 // makes dark only on macOS and on Windows 11 (build 22000 on) in dark mode; Windows 10 and Linux stay light.
 // EDI_INSTALLER_THEME (light or dark) overrides it.
@@ -72,7 +80,8 @@ function darkTheme() {
         theme = appearance[1] === 0 && appearance[0].trim() === "Dark" ? "dark" : "light";
     } else if (systemInfo.kernelType === "winnt" && Number(String(systemInfo.kernelVersion).split(".")[2]) >= 22000) {
         var key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-        var answer = installer.execute("reg", ["query", key, "/v", "AppsUseLightTheme"]);
+        var reg = systemProgram("reg.exe");
+        var answer = reg === "" ? ["", 1] : installer.execute(reg, ["query", key, "/v", "AppsUseLightTheme"]);
         theme = answer[1] === 0 && /AppsUseLightTheme\s+REG_DWORD\s+0x0\b/.test(answer[0]) ? "dark" : "light";
     } else {
         theme = "light";
@@ -118,7 +127,7 @@ function notePage(name) {
         return;
     var line = pageId(name);
     if (systemInfo.kernelType === "winnt")
-        installer.execute("cmd.exe", ["/c", "echo " + line + ">>" + captureFolder.replace(/\//g, "\\")
+        installer.execute(systemProgram("cmd.exe"), ["/c", "echo " + line + ">>" + captureFolder.replace(/\//g, "\\")
             + "\\pages.log"]);
     else
         installer.execute("/bin/sh", ["-c", 'printf "%s\\n" "$1" >> "$2"', "sh", line,
@@ -171,8 +180,8 @@ function waitForPicture(name, button, delay, tries) {
         later(500, function () { waitForPicture(name, button, delay, tries + 1); });
         return;
     }
-    installer.execute("cmd.exe", ["/c", "echo loading>" + captureFolder.replace(/\//g, "\\") + "\\" + pageId(name)
-        + ".loading"]);
+    installer.execute(systemProgram("cmd.exe"), ["/c", "echo loading>" + captureFolder.replace(/\//g, "\\") + "\\"
+        + pageId(name) + ".loading"]);
     gui.clickButton(button, delay);
 }
 
@@ -1212,12 +1221,12 @@ function freeSpace(folder) {
         path = shorter;
     }
     if (systemInfo.kernelType === "winnt") {
-        // PowerShell by its system path (an installer's PATH may lack it); the first number it prints, as its output
-        // can carry a byte-order mark or a carriage return.
-        var shell = installer.value("RootDir", "C:").replace(/[\\/]$/, "")
-            + "\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-        if (!installer.fileExists(shell))
-            shell = "powershell.exe";
+        // The first number PowerShell prints, as its output can carry a byte-order mark or a carriage return.
+        var shell = systemProgram("WindowsPowerShell\\v1.0\\powershell.exe");
+        if (shell === "") {
+            console.log("edi free space unknown: no PowerShell in the Windows folder");
+            return NaN;
+        }
         var free = installer.execute(shell, ["-NoProfile", "-NonInteractive", "-Command",
             "[System.IO.DriveInfo]::new('" + path.substring(0, 1) + ":\\').AvailableFreeSpace"]);
         var digits = String(free[0]).match(/\d+/);
@@ -1453,10 +1462,16 @@ function settleSoon(page) {
 
 // Repeated until the page is laid out as last asked for and asks for nothing more (bounded), so the last word is always
 // a reading of the page as it stands. In captures every reading and what it sets is logged (edi-gap).
-function settleForm(page, round) {
-    // Only a page on screen has frames to measure.
-    if (!page || !page.visible)
+function settleForm(page, round, waited) {
+    // Only a page on screen has frames to measure. The current page may not show yet: the installer's first page on
+    // macOS showed after every early try, and stayed unsettled until the folder was edited. It is tried again (5 s).
+    if (!page)
         return;
+    if (!page.visible) {
+        if (gui.currentPageWidget() === page && (waited || 0) < 50)
+            later(100, function () { settleForm(page, round, (waited || 0) + 1); });
+        return;
+    }
     var previous = false;
     formRows.forEach(function (row) {
         var box = gui.findChild(page, row[0] + "Box");

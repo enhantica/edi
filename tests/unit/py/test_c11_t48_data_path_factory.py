@@ -39,8 +39,8 @@ def test_c11_t48_data_path_factory_preserves_columns_and_sigma_rules(
     assert constant_wavelength.data.intensity_meas == [9.0, 16.0], (
         ' I17: the data-path factory must preserve measured intensity values'
     )
-    assert constant_wavelength.data.intensity_meas_su == [1.0, 2.5], (
-        'the upstream ASCII contract replaces only sigma values below 1e-4'
+    assert constant_wavelength.data.intensity_meas_su == [0.00001, 2.5], (
+        'an uncertainty given in the file stays as written unless it is practically zero'
     )
 
     two_columns = _write_rows(

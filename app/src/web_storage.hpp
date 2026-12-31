@@ -9,6 +9,7 @@
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
+#include <deque>
 #include <functional>
 
 class QQmlEngine;
@@ -19,6 +20,8 @@ namespace emscripten { class val; }
 #endif
 
 namespace edi_app {
+
+class TrialLockTests;
 
 // Where the web app keeps a project (edi ADR-0052 §9). The page's own files live in memory; a project's place is one
 // of: the browser's private storage (its origin private file system, kept across reloads), or, in Chrome and Edge, a
@@ -32,7 +35,8 @@ namespace edi_app {
 struct WebStorageAnswer {
     bool ok = false;
     bool cancelled = false;
-    QString message;
+    QString message;  // one sentence
+    QString details;  // what else there is to say
     QString key;
     QString kind;
     QString name;
@@ -109,9 +113,20 @@ class WebStorage : public QObject {
     // under root/<its name>, an archive as root/<its name>. With disk access the answer's `key` names the new place on
     // the disk; without it the copy is the browser's (kind "browser", no key yet).
     void pickOpen(const QString& kind, const QString& root, Answer answer);
-    // Asks the user where on the disk to save, a "folder" or a "zip" named `suggested`, starting where the place
-    // `startKey` is. The answer's `key` names the new place, recorded once it is first written.
-    void pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer);
+    // Asks the user for the folder on the disk in which a project folder is to be made (ADR-0052), starting where the
+    // place `startKey` is; the answer's `key` and `name` are that folder's. The chooser opens on the user's click.
+    void pickFolder(const QString& startKey, Answer answer);
+    // Gives the new place `key` the project folder `name` inside the picked folder `parentKey`. Nothing is made yet: the
+    // first write or publishUntitled of `key` makes it, and refuses a name already taken there.
+    static void newFolderIn(const QString& parentKey, const QString& name, const QString& key);
+    // Asks the user for the archive file to save, named `suggested`, starting where the place `startKey` is. The
+    // answer's `key` names the new place, recorded once it is first written. The chooser opens on the user's click.
+    void pickFile(const QString& suggested, const QString& startKey, Answer answer);
+    // Saves `data` as `name` through the browser's save chooser, on the user's click: `handed` says once whether the
+    // file reached where the user chose (false when the chooser or the click was declined). `wanted` is asked before
+    // a chooser waiting for its click opens.
+    void saveFile(const QByteArray& data, const QString& name, std::function<void(bool handed)> handed,
+                  std::function<bool()> wanted = {});
     // Writes the project folder `folder` (in memory) into the place `key` of `kind`, named `name`: every file, then
     // the files the place had from it before and no longer has are removed. A "zip" place gets the folder's archive.
     // With `recovery` the folder is the project's unsaved state, kept beside the place until it is dropped.
@@ -127,9 +142,10 @@ class WebStorage : public QObject {
     };
     using PublishCheck = std::function<PublishVerdict()>;
     // An untitled project's first save (ADR-0100): writes `folder` into the stage `stage` and publishes it as the
-    // browser place `stage` named `name`, in place of the untitled place `untitledKey`, only while the claim is still
+    // place `stage` named `name` (in the browser, or the folder newFolderIn gave `stage`), in place of the untitled place `untitledKey`, only while the claim is still
     // operation `op`'s and `check`, asked inside the publishing transaction, says "go". The answer's `outcome` is
-    // "published", "lost" or "rejected" (with `message`), as that transaction committed; a failed write revokes the
+    // "published", "lost" or "rejected", as that transaction committed, with a `message` for "rejected" and for a
+    // folder left on the disk; a failed write revokes the
     // claim and answers a refusal.
     void publishUntitled(const QString& untitledKey, quint64 op, const QString& stage, const QString& name,
                          const QString& folder, PublishCheck check, Answer answer);
@@ -142,6 +158,15 @@ class WebStorage : public QObject {
     // Reads the places again.
     Q_INVOKABLE void refresh();
 
+    // The browser opens a file chooser only during the user's click. One asked for after the click has passed, as at
+    // the end of a save or a calculation, waits here for a click of its own: `clickNeeded` asks the window for it,
+    // whose button calls clicked(), and declineClick() drops it. Several waiting take a click each, in turn; one whose
+    // `wanted` says no by its turn is dropped unasked, as when an earlier chooser of the same export was declined.
+    void onClick(const QString& what, std::function<void()> act, std::function<void()> declined = {},
+                 std::function<bool()> wanted = {});
+    Q_INVOKABLE void clicked();
+    Q_INVOKABLE void declineClick();
+
     // A job's answer, from the page's script, as its JSON text.
     static void answered(int job, const QString& json);
 #if defined(Q_OS_WASM)
@@ -153,6 +178,8 @@ class WebStorage : public QObject {
    signals:
     void placesChanged();
     void usableChanged();
+    // `what` waits for a click: the window asks for one.
+    void clickNeeded(const QString& what);
 
    private:
     // A job's own handler reads the script's answer as it was sent.
@@ -167,7 +194,25 @@ class WebStorage : public QObject {
     void queueSerial(int job, const QString& key);
     QHash<QString, QList<int>> serial_jobs_;
     QHash<QString, QStringList> loaded_files_;
+#else
+    // Stand in for the browser's picker and disk in a desktop test.
+    friend class TrialLockTests;
+    std::function<void(Answer)> picker_;
+    std::function<void(const QByteArray&, const QString&, Answer)> saver_;  // tests: the save chooser
+    std::function<void(const QString&, Answer)> writer_;
+    std::function<void(const QString&, Answer)> opener_;
+    std::function<bool()> activation_;  // whether a click is still live; none: always
 #endif
+    // Whether the user's click is still live, so that a chooser may open now.
+    bool activated() const;
+    struct WaitingClick {
+        QString what;
+        std::function<void()> act, declined;
+        std::function<bool()> wanted;
+    };
+    // Drops the waiting choosers no longer wanted and asks for the next one's click.
+    void askNext();
+    std::deque<WaitingClick> waiting_clicks_;
     QHash<int, Reply> jobs_;
     QHash<int, PublishCheck> checks_;
     int last_ = 0;

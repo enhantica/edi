@@ -1,7 +1,9 @@
 """Owner 37570e232 to 9d8a4cae6: app readouts, shared drawing and complete view toolbars."""
 
+import csv
 import json
 import re
+from copy import deepcopy
 
 import pytest
 from bs4 import BeautifulSoup
@@ -14,12 +16,25 @@ from tests.integration.py.test_tutorial_empty_project import api
 from tests.system.py.test_tutorial_pattern_toolbar import app_buttons, assert_app_toolbar
 
 REFERENCE = json.loads((ROOT / 'tests/fixtures/tutorial_cases/app_chart.json').read_text())
+with (ROOT / 'data/palettes/main.tsv').open(newline='') as table:
+    MAIN = {
+        (row['role'], row['index']): row['light'] for row in csv.DictReader(table, delimiter='\t')
+    }
+# ADR-0084 gives the first experiment position 0 and the first structure position 2.
+HOVER_COLOURS = {
+    'meas.0': MAIN['figure', '0'],
+    'calc': MAIN['total_calculation', '0'],
+    'bkg': MAIN['background', '0'],
+    'resid': MAIN['difference', '0'],
+    'bragg.0': MAIN['figure', '2'],
+}
 
 
 @pytest.fixture(scope='module')
 def delivered_views(tmp_path_factory):
     folder = tmp_path_factory.mktemp('shared-delivered-views')
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    project = api().Project.load(fixture)
     project.analysis.calculate()
     project.report.html_offline = True
     report = project.report.as_html(offline=True, excluded=['data', 'reflections'])
@@ -61,6 +76,8 @@ def delivered_views(tmp_path_factory):
     assert len(frames) == 2, 'Gate 9: the native page retains both actual view documents'
     reference = {
         **REFERENCE,
+        # The browser codec projects this app coordinate to seven significant figures.
+        'tick': REFERENCE['tick'] | {'x': float(f'{REFERENCE["tick"]["x"]:.7g}')},
         'hover_button': next(
             button['tips'][0] for button in app_buttons() if button['id'].endswith('.hover')
         ),
@@ -74,9 +91,9 @@ def delivered_views(tmp_path_factory):
         results[kind] = observe_html(
             source, folder / ('notebook-' + str(index)), reference=reference
         )
-    results['legend'] = json.loads(project.report.model().to_json())['experiments'][0]['pattern'][
-        'legend'
-    ]
+    pattern = json.loads(project.report.model().to_json())['experiments'][0]['pattern']
+    results['legend'] = pattern['legend']
+    results['structure_count'] = len(list((fixture / 'structures').glob('*.edi')))
     return results
 
 
@@ -100,9 +117,7 @@ def test_hover_box_matches_the_app_readout_including_miller_indices(
 def test_bragg_ticks_use_the_actual_app_structure_colour(surface, delivered_views):
     ticks = [row for row in delivered_views[surface]['traces'] if row.get('yaxis') == 'y2']
     assert ticks, 'Gate 9: the real browser draws Bragg ticks from the measured case'
-    expected = next(
-        row['light'] for row in REFERENCE['styles'] if row['key'] == REFERENCE['tick']['style']
-    )
+    expected = HOVER_COLOURS[REFERENCE['tick']['style']]
 
     assert all(
         (row.get('marker') or {}).get('color', (row.get('line') or {}).get('color', '')).lower()
@@ -118,13 +133,12 @@ def test_hover_lines_and_segments_have_the_apps_semantic_colours(surface, target
     boxes = delivered_views[surface]['hovers'][target].get('boxes', [])
     boxes = [box for box in boxes if all(line['text'] in box['text'] for line in lines)]
     assert boxes, 'Gate 9: hover colour checks observe one complete app readout'
-    colours = {row['key']: row['light'] for row in REFERENCE['styles']}
     for line in lines:
         segments = line['segments'] or [{'text': line['text'], 'style': line['style']}]
         for segment in segments:
             if not segment['style']:
                 continue
-            colour = colours[segment['style']].lstrip('#')
+            colour = HOVER_COLOURS[segment['style']].lstrip('#')
             rgb = 'rgb(' + ', '.join(str(int(colour[i : i + 2], 16)) for i in (0, 2, 4)) + ')'
             assert any(
                 span['text'] == segment['text'] and rgb in {span['colour'], span['fill']}
@@ -142,9 +156,7 @@ def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, 
     ]
     reference = references['ed:structure']
     expected_icon = (reference['path_sha256'], reference['viewBox'])
-    colour = next(
-        row['light'] for row in REFERENCE['styles'] if row['key'] == REFERENCE['tick']['style']
-    )
+    colour = HOVER_COLOURS[REFERENCE['tick']['style']]
     rgb = 'rgb(' + ', '.join(str(int(colour[i : i + 2], 16)) for i in (1, 3, 5)) + ')'
     assert any(
         label['colour'] == rgb
@@ -157,36 +169,77 @@ def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, 
     ), 'Gate 9: Bragg labels use the same app per-structure colour and glyph'
 
 
-def drawing_without_document_typography(value):
-    if isinstance(value, list):
-        return [drawing_without_document_typography(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    result = {}
-    for key, item in value.items():
-        if key.endswith('font') and isinstance(item, dict):
-            result[key] = {
-                name: '<document typography>'
-                if name in {'family', 'size', 'color', 'weight'}
-                else drawing_without_document_typography(field)
-                for name, field in item.items()
-            }
-        else:
-            result[key] = drawing_without_document_typography(item)
-    return result
+def drawing_without_document_typography(request):
+    drawing = deepcopy(request)
+    layout = drawing['layout']
+    defaults = {
+        key: value for key, value in layout['font'].items() if key in {'family', 'size', 'color'}
+    }
+
+    def remove_document_font(owner, key='font'):
+        font = owner.get(key)
+        if isinstance(font, dict):
+            for property_name, default in defaults.items():
+                if font.get(property_name) == default:
+                    font.pop(property_name, None)
+            if not font:
+                del owner[key]
+
+    remove_document_font(layout)
+    for name in ('legend', 'hoverlabel'):
+        if name in layout:
+            remove_document_font(layout[name])
+    for annotation in layout.get('annotations', []):
+        remove_document_font(annotation)
+    for key, axis in layout.items():
+        if not re.fullmatch(r'[xy]axis\d*', key):
+            continue
+        remove_document_font(axis, 'tickfont')
+        title = axis.get('title')
+        if isinstance(title, str):
+            axis['title'] = {'text': title}
+        elif isinstance(title, dict):
+            remove_document_font(title)
+    return drawing
+
+
+def chart_spec_with_checked_pane_spacing(view, structure_count):
+    assert view['requests'], 'Gate 9: observe an actual Plotly request from the delivered view'
+    spec = drawing_without_document_typography(view['requests'][0])
+    layout = spec['layout']
+    height = layout['height'] - layout['margin']['t'] - layout['margin']['b']
+    gap = view['drawingFontSizes'][0]
+    assert height > 0 and gap > 0, 'Gate 9: compare the panes in the actual plot area'
+    assert structure_count > 0, 'Gate 9: the committed fixture has structures for the Bragg pane'
+    domains = [layout[axis].pop('domain') for axis in ('yaxis', 'yaxis2', 'yaxis3')]
+    assert domains[0][1] == pytest.approx(1) and domains[-1][0] == pytest.approx(0), (
+        'Gate 9: the first and last panes meet the top and bottom of the plot area'
+    )
+    gaps = [
+        (upper[0] - lower[1]) * height
+        for upper, lower in zip(domains[:-1], domains[1:], strict=True)
+    ]
+    assert gaps == pytest.approx([gap, gap]), 'Gate 9: both gaps are one em in this document'
+    # ADR-0021 fixes 18 px per structure and splits the remaining panes 70/30.
+    bragg_height = 18 * structure_count
+    stretching = height - 2 * gap - bragg_height
+    heights = [(high - low) * height for low, high in domains]
+    assert heights == pytest.approx([0.7 * stretching, bragg_height, 0.3 * stretching]), (
+        'Gate 9: the Bragg height and main/residual split follow ADR-0021 for the saved fixture'
+    )
+    return spec
 
 
 def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography(
     delivered_views,
 ):
-    report = delivered_views['report']['requests']
-    notebook = delivered_views['pattern']['requests']
-    assert report and notebook, 'Gate 9: compare actual Plotly calls from both delivered views'
-    # c8208962d explicitly keeps print typography in reports and page typography in docs.
-    # The built-page typography gates and app colour witnesses test those permitted differences.
-    assert drawing_without_document_typography(report[0]) == drawing_without_document_typography(
-        notebook[0]
-    ), 'Gate 9: both views share the complete chart spec apart from declared document typography'
+    # The figures use their own document font size for the space between panes.
+    structures = delivered_views['structure_count']
+    assert chart_spec_with_checked_pane_spacing(
+        delivered_views['report'], structures
+    ) == chart_spec_with_checked_pane_spacing(delivered_views['pattern'], structures), (
+        'Gate 9: both views share the complete chart spec apart from declared document typography'
+    )
 
 
 def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(delivered_views):
@@ -198,7 +251,11 @@ def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(d
             for row in delivered_views['report']['tables']
             if row['headers'] == table['headers']
         ]
-        assert matches, 'Gate 9: the HTML report contains the same parameter table vocabulary'
+        assert matches, (
+            'Gate 9: the HTML report contains the same parameter table vocabulary. '
+            f'Notebook headers: {table["headers"]}; '
+            f'report headers: {[row["headers"] for row in delivered_views["report"]["tables"]]}'
+        )
         assert any(
             row['cells'] == table['cells'] and row['stripes'] == table['stripes']
             for row in matches
@@ -289,11 +346,22 @@ def test_each_delivered_pattern_hides_the_default_plotting_toolbar(surface, deli
 @pytest.mark.parametrize('damage', ['panel-domain', 'measured-intensity', 'tick-colour'])
 def test_document_typography_exception_preserves_all_chart_geometry_and_data(damage):
     original = {
-        'traces': [{'y': [13.25, 18.5], 'marker': {'color': '#c58a03'}}],
-        'layout': {'yaxis': {'domain': [0.3, 1]}, 'font': {'family': 'Print', 'size': 12}},
+        'traces': [
+            {
+                'y': [13.25, 18.5],
+                'marker': {'color': '#c58a03'},
+                'textfont': {'color': '#c58a03'},
+            },
+        ],
+        'layout': {
+            'yaxis': {'domain': [0.3, 1], 'title': 'Intensity'},
+            'font': {'family': 'Print', 'size': 12},
+        },
     }
     changed = json.loads(json.dumps(original))
     changed['layout']['font'] = {'family': 'Site', 'size': 16}
+    changed['layout']['yaxis']['tickfont'] = {'size': 16}
+    changed['layout']['yaxis']['title'] = {'text': 'Intensity', 'font': {'size': 16}}
     assert drawing_without_document_typography(changed) == drawing_without_document_typography(
         original
     ), 'Gate 9: only the declared document typography varies between shared drawings'
@@ -302,6 +370,11 @@ def test_document_typography_exception_preserves_all_chart_geometry_and_data(dam
     elif damage == 'measured-intensity':
         changed['traces'][0]['y'][0] += 2.25
     else:
+        changed['traces'][0]['textfont']['color'] = '#8b9762'
+        assert drawing_without_document_typography(changed) != drawing_without_document_typography(
+            original
+        ), 'Gate 9: document typography cannot hide a change to the colour of trace labels'
+        changed['traces'][0]['textfont']['color'] = '#c58a03'
         changed['traces'][0]['marker']['color'] = '#8b9762'
     assert drawing_without_document_typography(changed) != drawing_without_document_typography(
         original

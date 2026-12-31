@@ -22,6 +22,7 @@ from tests.fixtures.e09_t75_workflow import (
     ci_jobs,
     ci_route,
     crysta_plan,
+    expression_value,
     load_workflow,
 )
 from tests.fixtures.native_process import environment_bash
@@ -257,6 +258,8 @@ def test_c11_t41_edi_uses_only_the_ruled_category_language_layout() -> None:
         'edi is a corpus consumer only; fitting-shaped examples must move to crysta or retire'
     )
 
+    groups = json.loads((TESTS / 'test-groups.json').read_text())['groups']
+    nightly = set(groups['nightly-only']['paths'])
     misplaced = [
         path
         for path in _tracked('tests/**/test*.py')
@@ -267,6 +270,7 @@ def test_c11_t41_edi_uses_only_the_ruled_category_language_layout() -> None:
             'tests/system/py/',
             'tests/system/app/',
         ))
+        and not (path.startswith('tests/system/slow/') and path in nightly)
     ]
     assert not misplaced, f'test modules outside repo/category/language layout: {misplaced}'
 
@@ -321,17 +325,23 @@ def test_c11_t41_two_pytest_workers_cannot_enter_the_shared_core_build(
         assert 'build' in output.lower() or 'artifact' in output.lower()
 
 
-def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
+def _partition_transport(groups, omitted, *, core=False, tier='system'):
     with tempfile.TemporaryDirectory(prefix='system-part-contract-') as scratch:
         replay = Path(scratch)
         (replay / 'tests').mkdir()
         (replay / 'tests/test-groups.json').write_text(json.dumps({'groups': groups}))
+        for path in (ROOT / 'tests').glob('test_*.py'):
+            (replay / 'tests' / path.name).touch()
+        selector = replay / 'tools/ci/selector_files.py'
+        selector.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / 'tools/ci/selector_files.py', selector)
+        shutil.copyfile(ROOT / 'tools/ci/ci-shards.json', selector.with_name('ci-shards.json'))
         bindir = replay / 'bin'
         bindir.mkdir()
         shim = bindir / 'python'
         shim.write_text(
             '#!' + sys.executable + '\nimport json, os, sys\n'
-            'if sys.argv[1] == "-c":\n'
+            'if sys.argv[1] in ("-c", "tools/ci/selector_files.py"):\n'
             '    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
             'print(json.dumps(sys.argv[1:]))\n',
             newline='\n',
@@ -341,7 +351,7 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
             **os.environ,
             'PATH': str(bindir) + os.pathsep + os.defpath,
             'EDI_RUN_NIGHTLY_ONLY': 'false' if omitted else 'true',
-            'EDI_RUN_WEEKLY_ONLY': 'false' if weekly_omitted else 'true',
+            'EDI_TEST_LIST': '',
             'EDI_TEST_DURATIONS': str(replay / 'no-prior-durations.json'),
             'EDI_TEST_SHARD': '',
             'RUNNER_OS': 'Linux',
@@ -350,7 +360,13 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
             (
                 [environment_bash(), str(ROOT / 'tools/ci/core-tests.sh'), '--collect-only']
                 if core
-                else [environment_bash(), str(ROOT / 'tools/ci/system-tests-part.sh'), '1', '3']
+                else [
+                    environment_bash(),
+                    str(ROOT / 'tools/ci/system-tests-part.sh'),
+                    '1',
+                    '24',
+                    tier,
+                ]
             ),
             cwd=replay,
             env=env,
@@ -381,7 +397,7 @@ def _assert_nightly_inclusion(switch, seeded, active):
             cadence == 'night'
         ), 'Only night cadence selects the nightly cohort, even with a full PR-cadence matrix'
         for part in (1, 2, 3):
-            part_bindings = {**bindings, 'matrix.part': part}
+            part_bindings = {**bindings, 'matrix.part': part, 'env.SYSTEM_TIER': 'system'}
             assert active(seeded, 'workflow_dispatch', bindings=part_bindings) is (
                 cadence == 'night' and part == 1
             ), 'The first system shard alone runs the seeded series at night cadence'
@@ -394,6 +410,14 @@ LICENCE_ROUTES = {
     'test-linux': ('python,cli', 'desktop or python or cli', 'apphost', 'build-linux'),
     'test-webassembly': ('web', 'web', 'site', 'build-webassembly'),
 }
+# What gives the licence checks to one part of the job: on Linux the condition of the staging, in
+# the browser job the first line of both steps, so that a check no part has is red.
+LICENCE_CONDITION = "steps.shard.outputs.surfaces == 'true'"
+LICENCE_GUARD = (
+    'case "${{ steps.shard.outputs.browser_app }}" in true) ;; '
+    "false) echo 'Another part runs this check.'; exit 0 ;; "
+    "*) echo 'No part runs browser_app.' >&2; exit 1 ;; esac"
+)
 
 
 def _assert_licence_delivery(jobs, active):
@@ -409,7 +433,10 @@ def _assert_licence_delivery(jobs, active):
         check = shlex.split('pixi run --skip-deps python -m pytest ' + LICENCE_MODULE)
         check += ['-k', selector]
         commands = [
-            shlex.split(line) for step in steps for line in step.get('run', '').splitlines()
+            shlex.split(line)
+            for step in steps
+            for line in step.get('run', '').replace('\\\n', ' ').splitlines()
+            if line.lstrip().startswith('pixi run ')
         ]
         assert all(commands.count(tokens) == 1 for tokens in (stage, check)), (
             'Delegated licence checks retain the actual staging and consumer command'
@@ -432,6 +459,14 @@ def _assert_licence_delivery(jobs, active):
         assert not any(
             step.get('continue-on-error') for step in (restore, stage_step, check_step)
         ), 'Delegated licence checks cannot forgive a failed producer or consumer'
+        if name == 'test-webassembly':
+            assert all(
+                step['run'].splitlines()[0] == LICENCE_GUARD for step in (stage_step, check_step)
+            ), 'Delegated licence checks run in the one browser part that has them'
+        else:
+            assert LICENCE_CONDITION in str(stage_step['if']), (
+                'Delegated licence staging runs in the one part that has the checks'
+            )
         marker = stage_step['id']
         for event in ('push', 'workflow_dispatch'):
             assert active(
@@ -466,6 +501,13 @@ def _assert_licence_delivery(jobs, active):
                     outputs={(provision, 'outcome'): 'failure'},
                     bindings=bindings,
                 ), 'Delegated licence staging requires qualified output'
+                if name == 'test-linux':
+                    assert not active(
+                        stage_step,
+                        event,
+                        outputs={(provision, 'outcome'): 'success'},
+                        bindings={**bindings, 'steps.shard.outputs.surfaces': 'false'},
+                    ), 'Delegated licence staging runs in the one part that has the checks'
                 for outcome in ('success', 'failure'):
                     assert active(
                         check_step,
@@ -494,6 +536,7 @@ def _assert_licence_delivery_controls(jobs, active):
             'surfaces',
             'selector',
             'platform',
+            'every-part',
         ):
             job = copy.deepcopy(jobs[name])
             changed = {**jobs, name: job}
@@ -517,9 +560,13 @@ def _assert_licence_delivery_controls(jobs, active):
             elif mutation == 'surfaces':
                 stage['run'] = stage['run'].replace('--surfaces ', '--surfaces invalid,')
             elif mutation == 'selector':
-                check['run'] += ' -k desktop'
+                check['run'] = check['run'].rstrip() + ' -k desktop'
             elif mutation == 'platform':
                 stage['if'] = "${{ !cancelled() && runner.os == 'macOS' }}"
+            elif mutation == 'every-part' and name == 'test-webassembly':
+                check['run'] = check['run'].replace(LICENCE_GUARD + '\n', '')
+            elif mutation == 'every-part':
+                stage['if'] = stage['if'].replace(LICENCE_CONDITION, 'true')
             else:
                 target = {'job': job, 'stage': stage, 'check': check}[mutation.split('-')[0]]
                 target[
@@ -544,7 +591,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         for step in jobs['test-linux']['steps']
         if step.get('run') == 'pixi run --skip-deps core-tests'
     )
-    for name in ('system', 'system-macos'):
+    for name in ('system', 'cif'):
         parts = [
             step
             for step in jobs[name]['steps']
@@ -558,69 +605,83 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         seeded = [
             step
             for step in jobs[name]['steps']
-            if step.get('run') == 'pixi run slow-seeded-series'
+            if step.get('run')
+            == 'if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi'
         ]
         assert len(seeded) == 1 and not seeded[0].get('continue-on-error'), (
             'Each system job retains exactly one required seeded-series step'
         )
-        _assert_nightly_inclusion(switch, seeded[0], active)
+        if name == 'system':
+            _assert_nightly_inclusion(switch, seeded[0], active)
+        else:
+            assert not active(
+                seeded[0],
+                'workflow_dispatch',
+                bindings={
+                    'needs.changes.outputs.test_cadence': 'night',
+                    'matrix.part': 1,
+                    'env.SYSTEM_TIER': 'cif',
+                },
+            ), 'The CIF check never repeats the slow seeded series'
     weekly_paths = groups['weekly-only']['paths']
+    shards = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
+    selector_ignores = [f'--ignore={path}' for path in shards['selector']]
+    builder_files = shards['builders']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)
         ignores = ['--ignore=' + path for path in nightly_paths] if omitted else []
-        for weekly_omitted in (False, True):
-            core_result = _partition_transport(
-                groups, omitted, core=True, weekly_omitted=weekly_omitted
-            )
-            weekly_ignores = (
-                ['--ignore=' + path for path in weekly_paths] if weekly_omitted else []
-            )
-            assert json.loads(core_result.stdout) == [
-                '-m',
-                'pytest',
-                'tests/unit',
-                'tests/integration',
-                'tests/system/py/test_runtime_publication_reuse.py',
-                'tests/system/py/test_phase_scan_parity.py',
-                'tests/system/py/test_public_content_workflows.py',
-                'tests/system/py/test_cylinder_size_fit.py',
-                'tests/system/py/test_crystallite_shape_freedom.py',
-                'tests/system/py/test_microstructure_switch.py',
-                '--ignore=tests/integration/app',
-                '-q',
-                'tests/test_calc_and_fit_records.py',
-                'tests/test_crysta_results_file.py',
-                *ignores,
-                *weekly_ignores,
-                '--collect-only',
-            ], (
-                'The Linux core runner includes the top-level tests and excludes the declared '
-                'nightly and weekly files unless explicitly enabled'
-            )
-        ignores.extend([
-            '--ignore=tests/system/app',
-            '--ignore=' + LICENCE_MODULE,
-            '--ignore=tests/system/py/test_survey_events.py',
-        ])
-        assert json.loads(result.stdout) == [
+        core_result = _partition_transport(groups, omitted, core=True)
+        weekly_ignores = ['--ignore=' + path for path in weekly_paths]
+        assert json.loads(core_result.stdout) == [
             '-m',
             'pytest',
-            'tests/system',
+            '-p',
+            'tools.ci.outcomes',
+            'tests/unit',
+            'tests/integration',
+            'tests/system/py/test_runtime_publication_reuse.py',
+            'tests/system/py/test_phase_scan_parity.py',
+            'tests/system/py/test_public_content_workflows.py',
+            'tests/system/py/test_cylinder_size_fit.py',
+            'tests/system/py/test_crystallite_shape_freedom.py',
+            'tests/system/py/test_microstructure_switch.py',
+            '--ignore=tests/integration/app',
             '-q',
+            # Named one by one, 51 of the 55 files directly in tests/ ran nowhere.
+            *sorted(f'tests/{path.name}' for path in (ROOT / 'tests').glob('test_*.py')),
             *ignores,
-            '--splits',
-            '3',
-            '--group',
-            '1',
-            '--splitting-algorithm',
-            'least_duration',
-            '--durations-path',
-            'build/test-durations-1.json',
-            '--store-durations',
-        ], (
-            'Production partitions retain the complete tier '
-            'with exactly the nightly omissions, staged licences and browser-job delegation'
-        )
+            *weekly_ignores,
+            *selector_ignores,
+            '--collect-only',
+        ], 'The core runner keeps its ordinary selections and delegates both CIF matrices'
+        # At night on Linux a job of its own runs the files that build an app.
+        own_job = not omitted and sys.platform.startswith('linux')
+        builder_ignores = [f'--ignore={path}' for path in builder_files] if own_job else []
+        for tier, selections, left_out in (
+            ('system', ['tests/system', *weekly_ignores], builder_ignores),
+            ('cif', weekly_paths, []),
+            ('builders', builder_files, []),
+        ):
+            result = _partition_transport(groups, omitted, tier=tier)
+            assert json.loads(result.stdout) == [
+                '-m',
+                'pytest',
+                '-p',
+                'tools.ci.outcomes',
+                '-p',
+                'tools.ci.system_split',
+                '-q',
+                *selections,
+                *ignores,
+                *left_out,
+                *selector_ignores,
+                '--ignore=tests/system/app',
+                '--ignore=' + LICENCE_MODULE,
+                '--ignore=tests/system/py/test_survey_events.py',
+                '--durations-path',
+                f'build/test-durations-{tier}-1.json',
+                '--store-durations',
+            ], 'Each partition keeps its own selected tests, delegated modules and timing output'
 
     assert tasks['nightly-only-tests']['cmd'] == [
         'python',
@@ -640,6 +701,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         TEST_JOBS,
         public_build_boundary,
         public_system_app_route,
+        require_macos_system_after_app,
         require_public_steps,
         selects_sdk,
     )
@@ -648,99 +710,72 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     for sdk, name in TEST_JOBS.items():
         core = jobs[name]
         assert_core_failure_reporting(core)
-        assert set(core['needs']) == {'changes', APP_JOBS[sdk]}, (
-            'Core waits for source selection and only its platform native build'
+        expected = {'changes', APP_JOBS[sdk]}
+        if sdk == 'linux-64':
+            expected.add('app-inputs-linux')
+        assert set(core['needs']) == expected, (
+            'Each core shard waits for its platform build and any Linux app inputs'
         )
     assert triggers['workflow_dispatch']['inputs']['release']['type'] == 'boolean' and (
         triggers['workflow_dispatch']['inputs']['release']['default'] is False
     ), 'The full release matrix requires an explicit Boolean dispatch input'
-    for name, app, platform, sdk in (
-        ('system', 'build-linux', 'Linux', 'linux-64'),
-        ('system-macos', 'build-macos', 'macOS', 'osx-arm64'),
-    ):
+    app, sdk = 'build-linux', 'linux-64'
+    full_macos = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.macos_full': True})
+    candidate = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
+    for name, count in (('system-macos', 24), ('cif-macos', 36)):
+        job = jobs[name]
+        assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
+            f'{name} runs every part on the full macOS route'
+        )
+        require_macos_system_after_app(job, full_macos, APP_JOBS['osx-arm64'])
+        assert not active(job, 'workflow_dispatch', **candidate), (
+            f'{name} belongs exclusively to the full macOS route'
+        )
+    for name, count in (('system', 24), ('cif', 20)):
         job = jobs[name]
         assert_core_failure_reporting(job)
-        assert set(job['needs']) == {'changes', app}, (
-            f'{platform} system shards wait only for changes and their own app'
+        expected = {'changes', app}
+        if name == 'system':
+            expected.update({'wheel-linux', 'wheelhouse-linux', 'docs'})
+        assert set(job['needs']) == expected, (
+            f'{name} waits for the Linux build and, for system tests, the wheel and built site'
         )
-        legs = job['strategy']['matrix']['include']
-        assert len(legs) == 3 and {(leg['platform'], leg['sdk'], leg['part']) for leg in legs} == {
-            (platform, sdk, part) for part in (1, 2, 3)
-        }, f'{platform} system job keeps all three shards on its SDK platform'
-        public_system_app_route(job, sdk, app)
-        require_public_steps(job, 'system', sdk)
-        assert not job.get('continue-on-error'), 'A red system shard must remain a red gate'
-        assert job['env']['CRYSTA_SOURCE_SHA'] == '${{ needs.changes.outputs.crysta_sha }}', (
-            'Each system shard keeps the resolved crysta source identity'
+        assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
+            f'{name} assigns every published part once'
         )
+        if name == 'system':
+            public_system_app_route(job, sdk, app)
+            require_public_steps(job, 'system', sdk)
         transfers = [
             step
             for step in job['steps']
             if step.get('uses') in {'./.github/actions/crysta-sdk', './.github/actions/edi-native'}
         ]
         assert len(transfers) == 2 and all(selects_sdk(step, sdk) for step in transfers), (
-            f'{platform} system shards restore both artifacts for their own platform'
+            f'{name} restores both Linux artifacts'
         )
         for event, base in CI_ROUTES:
             route = ci_route(jobs, event, base)
-            fast = base == 'dev' or event == 'schedule'
-            states = {
-                'changes': 'success',
-                app: 'skipped' if fast and sdk != 'linux-64' else 'success',
-            }
-            assert active(jobs[TEST_JOBS[sdk]], event, states=states, **route) is (
-                not fast or sdk == 'linux-64'
-            ), 'Core executes on full routes and selected Linux fast checks'
-            assert active(job, event, states=states, **route) is (not fast), (
-                f'{platform} system shards execute only in the full matrix'
+            assert active(job, event, **route) is (
+                name == 'system' and event == 'workflow_dispatch'
+            ), f'{name} obeys the ordinary full cadence'
+            assert not active(job, event, cancelled=True, **route), (
+                f'{name} stops when the run is cancelled'
             )
-            assert not active(job, event, states=states, **route, cancelled=True), (
-                f'{platform} system shards stop when the run is cancelled'
-            )
-        assert not active(
-            jobs[app],
-            'pull_request',
-            states={'changes': 'success'},
-            **ci_route(jobs, 'pull_request', 'main'),
-            fork=True,
-        ), 'The private SDK build is absent for fork pull requests'
-        for node in (job, jobs[TEST_JOBS[sdk]]):
-            assert not active(
-                node,
-                'pull_request',
-                states={'changes': 'success', app: 'skipped'},
-                **ci_route(jobs, 'pull_request', 'main'),
-                fork=True,
-            ), 'Private SDK consumers exclude forked pull requests'
-    durations = jobs['system-durations']
-    assert set(durations['needs']) == {'system', 'system-macos'}, (
-        'Nightly duration refresh follows all system parts on both platforms'
-    )
-    for scheduled in (False, True):
-        assert (
-            active(
-                durations,
-                'workflow_dispatch',
-                bindings={'inputs.scheduled': scheduled},
-            )
-            is scheduled
-        ), 'Timing refresh stays scoped to scheduled dispatches'
-    weekly = next(
-        step['env']['EDI_RUN_WEEKLY_ONLY']
-        for step in jobs['test-linux']['steps']
-        if 'EDI_RUN_WEEKLY_ONLY' in step.get('env', {})
-    )
-    for ref, requested, expected in (
-        ('refs/heads/dev', True, True),
-        ('refs/heads/dev', False, False),
-        ('refs/heads/main', True, False),
-    ):
-        assert (
-            active(
-                {'if': weekly}, 'workflow_dispatch', ref=ref, bindings={'inputs.weekly': requested}
-            )
-            is expected
-        ), 'Only an explicitly weekly dev dispatch includes the weekly CIF cases'
+        candidate = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
+        assert active(job, 'workflow_dispatch', **candidate), (
+            f'The full release candidate includes {name}'
+        )
+    assert set(jobs['system-durations']['needs']) == {
+        'changes',
+        'system',
+        'builders',
+        'cif',
+    }, 'Duration refresh observes the ordinary, app-building and CIF part sets'
+    for status in ('success', 'failure', 'skipped'):
+        assert active(
+            jobs['system-durations'], 'workflow_dispatch', states={'system': status}
+        ) is (status != 'skipped'), 'Duration refresh follows a finished system run, red or green'
 
 
 def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
@@ -766,16 +801,16 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     )
     scheduler = yaml.safe_load((ROOT / '.github/workflows/dev-nightly.yml').read_text())
     schedule = scheduler.get('on', scheduler.get(True))['schedule']
-    assert [row['cron'] for row in schedule] == ['0 5 * * *', '0 13 * * *'], (
-        'The scheduler dispatches from the default branch twice on a UTC day'
+    assert [row['cron'] for row in schedule] == ['0 5 * * *'], (
+        'The scheduler dispatches from the default branch once daily at 05:00 UTC'
     )
     dispatch = scheduler['jobs']['dispatch']['steps'][0]['run']
-    assert '--ref dev -f scheduled=true -f weekly=' in dispatch and 'date -u +%u' in dispatch, (
-        'The scheduler sends the full test request to dev, with a separate Sunday flag'
-    )
-    assert set(triggers['push']['branches']) == {'main', 'dev'}, (
-        'The protected push route covers main and dev'
-    )
+    assert (
+        '--ref dev -f scheduled=true' in dispatch
+        and 'if [ "$(date -u +%u)" = 7 ]' in dispatch
+        and '--ref dev -f macos_full=true' in dispatch
+    ), 'The scheduler sends the full test request to dev, with a separate full macOS run on Sunday'
+    assert triggers['push']['branches'] == ['dev'], 'A dev push runs the fast test route'
     for jobs_by_sdk in (APP_JOBS, TEST_JOBS):
         runners = [
             runner
@@ -854,17 +889,12 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
             'before real survey browsers'
         )
         partition = (ROOT / 'tools/ci/system-tests-part.sh').read_text()
-        assert re.search(r'exec python -m pytest tests/system -q "\$@"\s*\\', partition), (
-            'the actual partition runner must execute the complete system tier'
+        assert (
+            'exec python -m pytest -p tools.ci.outcomes -p tools.ci.system_split' in partition
+        ), 'The partition runner invokes pytest with outcome and file-shard plugins'
+        assert 'EDI_SYSTEM_PART="$part/$parts"' in partition, (
+            'The production partition runner supplies the requested part and count'
         )
-        for option in (
-            '--splits "$parts"',
-            '--group "$part"',
-            '--splitting-algorithm least_duration',
-        ):
-            assert option in partition, (
-                'system partitioning retains the complete duration-based split'
-            )
         _assert_platform_nightly_partition(groups, tasks, jobs, active)
         _assert_licence_delivery(jobs, active)
         _assert_licence_delivery_controls(jobs, active)
@@ -884,26 +914,24 @@ def test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards() -> None:
         == ('${{ fromJSON(needs.plan.outputs.python_full) }}')
         and shards['strategy']['fail-fast'] is False
     ), 'Every emitted Linux coverage shard runs independently'
-    # ADR-0121 fixes the nightly shard count. The other cohort keeps its banked partition.
+    # The pin workflow takes both partitions from the committed shard inventory.
     table = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
-    others = table['crysta_python_full']['Linux']['others']
+    counts = table['crysta_python_full']['Linux']
     expected = [
         {'group': group, 'select': select, 'shard': f'{index}/{count}'}
-        for group, select, count in (('nightly', 'nightly', 24), ('others', '!nightly', others))
+        for group, select in (('nightly', 'nightly'), ('others', '!nightly'))
+        for count in (counts[group],)
         for index in range(1, count + 1)
     ]
-    for scope in ('night', 'release'):
-        plan = crysta_plan(
-            jobs['plan'],
-            ROOT,
-            event='workflow_dispatch',
-            ref='refs/heads/dev',
-            inputs={'${{ inputs.set }}': scope},
-        )
-        assert 'python-full' in json.loads(plan['rows']), f'{scope} selects the full Python tier'
-        assert json.loads(plan['python_full']) == expected, (
-            f'{scope} emits every nightly and other-group shard and its exact selection'
-        )
+    plan = crysta_plan(
+        jobs['plan'],
+        ROOT,
+        event='workflow_dispatch',
+        ref='refs/heads/dev',
+    )
+    assert json.loads(plan['python_full']) == expected, (
+        'The pin owner emits every nightly and other-group shard and its exact selection'
+    )
     suites = [step for step in shards['steps'] if 'cpp-ci suite-coverage' in step.get('run', '')]
     assert len(suites) == 1 and not suites[0].get('continue-on-error'), (
         'Each Linux part executes the required coverage task exactly once'
@@ -916,14 +944,14 @@ def test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards() -> None:
     assert '--record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage' in suite['run'], (
         'Each shard retains its own pytest outcome receipt and coverage command'
     )
-    assert active(suite, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': 'false'}), (
-        'An executing shard reaches coverage after cached build setup'
+    assert active(suite, 'workflow_dispatch'), (
+        'An allocated shard always reaches coverage after cached build setup'
     )
-    assert not active(suite, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': 'true'}), (
-        'The unchanged-input marker cannot claim execution of the coverage suite'
+    assert active(shards, 'workflow_dispatch', bindings={'inputs.linux': True}), (
+        'The Linux pin qualification starts the planned Python shards'
     )
-    assert shards['timeout-minutes'] == 30 and suite['timeout-minutes'] == 24, (
-        'The Linux matrix and suite retain the separate ADR-0121 time bounds'
+    assert not active(shards, 'workflow_dispatch', bindings={'inputs.linux': False}), (
+        'A wheels-only qualification cannot start the Python suite'
     )
 
 
@@ -955,13 +983,82 @@ def test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_sui
         f'{task} || status=1' in fast['run'] for task in required
     ), 'The fast App verdict still requires format, display glyph and wiring checks'
     for platform in ('linux', 'macos'):
+        steps = jobs[f'test-{platform}']['steps']
         checked = next(
             step
-            for step in jobs[f'test-{platform}']['steps']
+            for step in steps
             if step.get('name') == 'Check assistant edits, controls and runtime lifetime'
         )
-        assert 'pixi run -e app --skip-deps app-test-assistant-ui || status=1' in checked[
-            'run'
-        ] and not checked.get('continue-on-error'), (
-            f'{platform} retains the required full assistant UI suite after artifact restore'
+        ui = next(step for step in steps if step.get('name') == "Check the assistant's interface")
+        assert ui['run'] == 'pixi run -e app --skip-deps app-test-assistant-ui' and not ui.get(
+            'continue-on-error'
+        ), f'{platform} retains the required full assistant UI suite in its own shard'
+        assert 'app-test-assistant-lifetime || status=1' in checked['run'] and not checked.get(
+            'continue-on-error'
+        ), f'{platform} retains the required assistant lifetime checks in the other shard'
+        assert 'steps.shard.outputs.assistant_ui' in ui['if'] and (
+            "steps.apphost.outcome == 'success'" in ui['if']
+        ), f'{platform} runs the UI suite after restoring its app executable'
+
+    assert_full_mac_assistant_part(jobs, ui)
+
+
+def assert_full_mac_assistant_part(jobs, ui):
+    from tools.ci import ci_shard  # noqa: PLC0415 - inspect the actual planner
+
+    full = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.macos_full': True})
+    bindings = full['bindings']
+    cadence = bindings['needs.changes.outputs.macos_cadence']
+    plan = ci_shard.plan(ci_shard.table(), 'macOS', cadence)
+    dedicated = [
+        part for part in plan if part['units'] == ['assistant_ui'] and part['core_shard'] == 'none'
+    ]
+    assert len(plan) == 5 and dedicated == [plan[-1]], (
+        'A full Mac run keeps four core parts and gives assistant UI the fifth part'
+    )
+    assert sum('assistant_ui' in part['units'] for part in plan) == 1, (
+        'Every assistant interface test is owed by one Mac part'
+    )
+    part = dedicated[0]
+    assert part['app'] and not part['app_python'], (
+        'The fifth Mac part uses the app artifact and leaves general app tests to the other parts'
+    )
+    job = jobs['test-macos']
+    assert job['timeout-minutes'] == int(job['env']['JOB_MINUTES']) == 240, (
+        'The Mac app parts give the job and outcome recorder the same 240-minute budget'
+    )
+    switches = {
+        **bindings,
+        'runner.os': 'macOS',
+        'env.APP_PLATFORM': 'macOS',
+        'env.CI_CADENCE': cadence,
+        'steps.shard.outputs.assistant_ui': 'true',
+        'steps.shard.outputs.app': 'true',
+        'steps.shard.outputs.app_tiers': 'false',
+    }
+    fetch = next(step for step in job['steps'] if step.get('id') == 'app-artifact')
+    restore = next(step for step in job['steps'] if step.get('id') == 'apphost')
+    assert not fetch.get('continue-on-error') and not restore.get('continue-on-error'), (
+        'A fifth part that cannot fetch or verify its app cannot report green'
+    )
+    assert active(
+        fetch, 'workflow_dispatch', bindings=switches, outputs={('inputs', 'run'): 'true'}
+    ), 'The fifth Mac part fetches its own platform artifact'
+    assert active(
+        restore,
+        'workflow_dispatch',
+        bindings=switches,
+        outputs={
+            ('app-artifact', 'outcome'): 'success',
+            ('app-group-configure', 'outcome'): 'skipped',
+        },
+    ), 'The Mac part restores the app even without a general app-group configuration'
+    assert active(
+        ui, 'workflow_dispatch', bindings=switches, outputs={('apphost', 'outcome'): 'success'}
+    ), 'The fifth Mac part runs the required assistant UI after restoring the app'
+    assert (
+        expression_value(
+            ui['env']['EDI_ASSISTANT_UI_CASES'], 'workflow_dispatch', bindings=switches
         )
+        == 'all'
+    ), 'The fifth Mac part runs both ordinary and shown assistant interface cases'

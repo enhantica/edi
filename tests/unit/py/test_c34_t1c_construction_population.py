@@ -196,12 +196,11 @@ def test_c34_t1c_experiment_factories_build_live_objects(
     assert project.experiments.add(experiment) is None, (
         f' ExperimentFactory.{method_name} result must be accepted by Experiments.add'
     )
-    if method_name == 'from_scratch':
-        assert len(experiment.linked_structures) == 0, (
-            'ADR-0079: a code-made experiment starts without an implicit structure link'
-        )
-        project.structure.name = 'phase'
-        experiment.linked_structures.create(structure_id='phase', scale=1.0)
+    assert len(experiment.linked_structures) == 0, (
+        'ADR-0079: neither code nor a CIF without a phase makes an implicit structure link'
+    )
+    project.structure.name = 'phase'
+    experiment.linked_structures.create(structure_id='phase', scale=1.0)
     experiment.linked_structure.scale.value = 0.625
     assert float(
         project.experiments[experiment.name].linked_structure.scale.value
@@ -269,9 +268,9 @@ def test_c34_t1c_add_from_loader_populates_a_live_collection(
         item.cell.length_a.value = 5.431
         observed = collection[key].cell.length_a.value
     else:
-        if method_name == 'add_from_data_path':
+        if method_name != 'add_from_edi_path':
             assert len(item.linked_structures) == 0, (
-                'ADR-0079: a measured-data experiment requires an explicit structure link'
+                'ADR-0079: measured data and a CIF without a phase require an explicit link'
             )
             project.structure.name = 'phase'
             item.linked_structures.create(structure_id='phase', scale=1.0)

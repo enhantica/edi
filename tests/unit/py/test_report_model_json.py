@@ -95,12 +95,14 @@ def test_report_builder_serializes_nonfinite_uncertainty_as_null():
     )
     project = edi.Project(name='nonfinite_report')
     project.structures.create(name='phase')
-    project.structure.cell.length_a = edi.Parameter(5.1, math.nan, True)
+    with pytest.raises(ValueError, match='finite'):
+        edi.Parameter(5.1, math.nan, True)
+    project.structure.cell.length_a = edi.Parameter(5.1, None, True)
     text = project.report.model().to_json()
     assert 'NaN' not in text and 'Infinity' not in text, (
         'A nonfinite model number must serialize as JSON null rather than invalid numeric text'
     )
     rows = parameters(json.loads(text))
     assert any(number(row)['value'] == 5.1 and number(row)['su'] is None for row in rows), (
-        'The builder must project a real nonfinite standard uncertainty to explicit null'
+        'The builder must project an absent standard uncertainty to explicit null'
     )

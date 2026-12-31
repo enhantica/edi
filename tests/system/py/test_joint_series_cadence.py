@@ -18,12 +18,8 @@ from tests.fixtures.joint_series import prepare_seeded
 
 ROOT = Path(__file__).resolve().parents[3]
 SLOW = 'tests/system/slow/seeded_series.py'
-SLOW_PATHS = (
-    SLOW,
-    'tests/system/slow/wish_mode_fullprof.py',
-    'tests/system/slow/ho2banio5_cli_variants.py',
-    'tests/system/slow/fullprof_held_pawley.py',
-)
+CADENCE = json.loads((ROOT / 'tests/fixtures/joint_series/cadence.json').read_text())
+SLOW_PATHS = tuple(CADENCE['slow_paths'])
 GROUP = 'nightly-only'
 
 
@@ -77,6 +73,7 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
     shutil.copyfile(
         ROOT / 'tools/ci/slow-seeded-series.sh', work / 'tools/ci/slow-seeded-series.sh'
     )
+    shutil.copyfile(ROOT / 'tools/ci/outcomes.py', work / 'tools/ci/outcomes.py')
     shutil.copyfile(ROOT / 'pyproject.toml', work / 'pyproject.toml')
     policy = json.loads((ROOT / 'tests/test-groups.json').read_text())
     group = policy['groups'][GROUP]
@@ -112,6 +109,7 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
             **os.environ,
             'PATH': str(executable) + os.pathsep + os.environ['PATH'],
             'BOUNDARY': str(recorder),
+            'EDI_JOB_DEADLINE': '',
         },
         capture_output=True,
         text=True,
@@ -122,6 +120,23 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
         assert run.returncode == 23, 'The real slow driver must propagate pytest failure'
         assert json.loads(recorder.read_text()) == ['-m', 'pytest', *SLOW_PATHS, '-q'], (
             'The slow driver executes exactly its declared scientific files'
+        )
+        recorder.unlink()
+        late = subprocess.run(
+            ['/bin/bash', str(work / 'tools/ci/slow-seeded-series.sh'), GROUP],
+            env={
+                **os.environ,
+                'PATH': str(executable) + os.pathsep + os.environ['PATH'],
+                'BOUNDARY': str(recorder),
+                'EDI_JOB_DEADLINE': '0',
+            },
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        assert late.returncode == 1 and 'not run:' in late.stdout and not recorder.exists(), (
+            'A late job reports the seeded tests as not run and stays red without invoking pytest'
         )
     else:
         assert run.returncode != 0, (
@@ -168,16 +183,40 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
             if 'slow-seeded-series' in step.get('run', ''):
                 actual[name] = (step['run'], step.get('if'))
     expected = dict.fromkeys(
-        ('system', 'system-macos'),
+        ('system', 'builders', 'cif', 'system-macos', 'cif-macos'),
         (
-            'pixi run slow-seeded-series',
+            'if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi',
             (
                 '${{ !cancelled() && matrix.part == 1 '
-                "&& needs.changes.outputs.test_cadence == 'night' }}"
+                "&& env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}"
             ),
         ),
     )
-    assert actual == expected, 'Slow fits execute on the first system shard at night cadence'
+    assert actual == expected, 'Slow fits execute on the first system shard at full cadence'
+    assert {name: jobs[name]['env']['SYSTEM_TIER'] for name in actual} == {
+        'system': 'system',
+        'builders': 'builders',
+        'cif': 'cif',
+        'system-macos': 'system',
+        'cif-macos': 'cif',
+    }, 'Only the system tier runs the slow fits; the other jobs share its steps and skip them'
+    for name in ('system', 'system-macos'):
+        steps = jobs[name]['steps']
+        order = [
+            next(i for i, step in enumerate(steps) if step.get('name') == title)
+            for title in (
+                'Tests (declared group, system part)',
+                "Keep the part's durations",
+                "Keep every test's outcome",
+                'Seeded series (slow cadence)',
+            )
+        ]
+        assert order == sorted(order), (
+            'System results are uploaded before the optional time budget for seeded fits begins'
+        )
+        assert not steps[order[-1]].get('continue-on-error'), (
+            'A failed or unstarted seeded series must keep the system job red'
+        )
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')
@@ -207,9 +246,10 @@ def test_ordinary_pytest_collection_cannot_find_slow_fits():
         timeout=4,
         check=False,
     )
-    assert run.returncode == 5, 'Actual default discovery must exclude every slow scientific fit'
-    assert 'no tests collected' in run.stdout, (
-        'Ordinary collection must prove the slow set is empty'
+    assert run.returncode == 0, 'Default collection must reach the ordinary nightly tests'
+    collected = {line.split('::', 1)[0] for line in run.stdout.splitlines() if '::' in line}
+    assert collected == set(CADENCE['nightly_additions']), (
+        'Default discovery in the slow directory finds only the declared ordinary nightly files'
     )
 
 

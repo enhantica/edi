@@ -141,9 +141,14 @@ def tsan_checkout(tmp_path):
     return edi, source, sdk, old, sha, env
 
 
-def run_tsan(edi, env, failure):
+def run_tsan(edi, env, failure, *, producer=False):
+    command = (
+        ['bash', 'tools/ci/crysta-compile.sh', 'linux-64-tsan']
+        if producer
+        else ['bash', 'tools/ci/tsan-worker.sh']
+    )
     return subprocess.run(
-        ['bash', 'tools/ci/tsan-worker.sh'],
+        command,
         cwd=edi,
         env={**env, 'TEST_FAILURE': failure},
         capture_output=True,
@@ -166,20 +171,18 @@ def run_tsan(edi, env, failure):
 def test_worker_compiles_the_sdk_export_and_retains_only_safe_diagnostics(
     tsan_checkout, route, failure
 ):
-    edi, source, sdk, old, sha, env = tsan_checkout
-    if route.startswith('candidate'):
-        env.update(CRYSTA_SDK_DIR=str(sdk), CRYSTA_CONSUMER_SRC=str(source))
-        if route == 'candidate-behind':
-            git(source, 'checkout', '-q', old)
-            (source / 'untracked.cpp').touch()
+    edi, source, _, old, sha, env = tsan_checkout
+    env.update(CRYSTA_SHA=sha, CONDA_PREFIX=str(edi))
+    if route == 'candidate-behind':
+        git(source, 'checkout', '-q', old)
+        (source / 'untracked.cpp').touch()
+    elif route == 'candidate-exact':
+        (source / 'CMakeLists.txt').write_text('# Edited checkout\n', encoding='utf-8')
     else:
-        export = edi / 'build/crysta-src'
-        export.mkdir(parents=True)
-        (export / 'CRYSTA_SOURCE_SHA').write_text(sha + '\n', encoding='utf-8')
-        (export / 'CMakeLists.txt').write_text('# Edited export\n', encoding='utf-8')
-        (export / 'foreign.cpp').touch()
+        (edi / 'build/crysta-src').mkdir(parents=True)
+        (edi / 'build/crysta-src/foreign.cpp').touch()
 
-    result = run_tsan(edi, env, failure)
+    result = run_tsan(edi, env, failure, producer=True)
     trace = Path(env['TEST_CONFIGURE'])
     assert trace.is_file(), 'The manifest source tree must reach the instrumented configure'
     observed = json.loads(trace.read_text(encoding='utf-8'))
@@ -211,21 +214,19 @@ def test_worker_compiles_the_sdk_export_and_retains_only_safe_diagnostics(
 @pytest.mark.skipif(sys.platform != 'linux', reason='ThreadSanitizer worker is Linux-only')
 @pytest.mark.parametrize('route', ['candidate', 'pinned'])
 def test_sdk_tree_mismatch_refuses_even_with_an_intact_export(tsan_checkout, route):
-    edi, source, sdk, old, sha, env = tsan_checkout
-    path = sdk / 'share/crysta-sdk/manifest.json'
-    path.write_text(
-        json.dumps({
-            'source_sha': sha,
-            'source_tree': git(source, 'rev-parse', f'{old}^{{tree}}'),
-        }),
-        encoding='utf-8',
-    )
+    edi, source, sdk, _, sha, env = tsan_checkout
     if route == 'candidate':
         env.update(CRYSTA_SDK_DIR=str(sdk), CRYSTA_CONSUMER_SRC=str(source))
+        refused = 'unset CRYSTA_SDK_DIR'
+    else:
+        (edi / 'tools/ci/crysta_sdk.py').write_text(
+            f'import sys\nif sys.argv[1] == "pins": print({sha!r})\n'
+            'else: sys.exit("Archive has a mismatched source tree")\n',
+            encoding='utf-8',
+        )
+        refused = 'mismatched source tree'
     result = run_tsan(edi, env, 'configure')
     assert result.returncode and not Path(env['TEST_CONFIGURE']).exists(), (
-        'A mismatched manifest tree must refuse before the first configure'
+        'An overridden or unqualified archive must refuse before the first configure'
     )
-    assert 'tree' in result.stderr.lower().replace(str(edi.parent).lower(), ''), (
-        'The refusal identifies a source tree mismatch'
-    )
+    assert refused in result.stderr, 'The refusal identifies the unavailable archive input'

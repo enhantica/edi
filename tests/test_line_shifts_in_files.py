@@ -55,7 +55,13 @@ def test_a_shift_the_user_changed_is_written(
     assert getattr(held, change[0]) == change[1]
 
 
-def test_a_zero_the_file_gave_stays(tmp_path: Path) -> None:
+@pytest.mark.parametrize('zero', ['0()', '0.0(10)'])
+def test_a_zero_that_is_free_or_has_an_uncertainty_stays(tmp_path: Path, zero: str) -> None:
+    lines = [f'_instrument.{name} {zero}' for name in SHIFTS]
+    project = _project(tmp_path / 'in', '\n'.join(lines))
+    assert _written(project, tmp_path / 'out') == lines, 'The file keeps what a fit uses or gave'
+
+
+def test_a_plain_zero_says_the_same_as_no_line(tmp_path: Path) -> None:
     project = _project(tmp_path / 'in', '\n'.join(f'_instrument.{name} 0' for name in SHIFTS))
-    written = _written(project, tmp_path / 'out')
-    assert [line.split()[0] for line in written] == [f'_instrument.{name}' for name in SHIFTS]
+    assert _written(project, tmp_path / 'out') == [], 'The default, fixed, needs no line'

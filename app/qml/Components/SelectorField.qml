@@ -25,6 +25,8 @@ EaElements.ParamComboBox {
     property bool writable: true
     // Why the last choice in this option model was refused.
     property string refusal: ""
+    // The ruled-out option last reached by key or wheel; its reason shows until the option can be picked.
+    property string ruledOutToken: ""
     // What `auto` resolves to, shown after it in grey ("auto · arpls"); empty shows the choice alone.
     property string resolved: ""
     // A hint shown the same way after any choice ("Cylinder · platelet"); empty shows the choice alone.
@@ -80,11 +82,13 @@ EaElements.ParamComboBox {
     currentIndex: options && options.revision >= 0 ? options.indexOf(token) : -1
     // Why the selector is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""
+    // Why its ruled-out options cannot be picked, shown on hover over each of them in the list.
+    property string optionDisabledReason: ""
     ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : helpText !== "" ? helpText : uid === "" ? "" : dictionaryOptions ? Session.optionTooltip(uid, token) : Session.tooltip(uid)
-    toolTipWarning: refusal
+    toolTipWarning: ruledOutToken !== "" && options && options.revision >= 0 && !options.isEnabled(ruledOutToken) ? (optionDisabledReason !== "" ? optionDisabledReason : qsTr("This option does not go with the other choices made here: change those first")) : refusal
 
-    onTokenChanged: refusal = ""
-    onOptionsChanged: refusal = ""
+    onTokenChanged: refusal = ruledOutToken = ""
+    onOptionsChanged: refusal = ruledOutToken = ""
     // Its title as every field's: left, inset as a combo box's, ending in "…" (edi ADR-0017 §5).
     Component.onCompleted: {
         FieldTitles.align(selector);
@@ -142,6 +146,7 @@ EaElements.ParamComboBox {
         required property var model
         required property int index
         readonly property bool allowed: model.enabled !== false
+        objectName: selector.objectName !== "" ? `${selector.objectName}.option.${index}` : ""
         // Its tag's chip in the column on its left (tagFamily), where the closed field draws its own.
         Component.onCompleted: {
             if (selector.tagColumn > 0)
@@ -167,11 +172,14 @@ EaElements.ParamComboBox {
         enabled: allowed
         highlighted: selector.highlightedIndex === index
         hoverEnabled: selector.hoverEnabled
+        warned: !allowed && selector.optionDisabledReason !== ""
+        ToolTip.text: allowed ? "" : selector.optionDisabledReason
     }
 
     onActivated: index => {
-        // A ruled-out option reached by key or wheel is not taken.
-        if (options && !options.isEnabled(options.tokenAt(index))) {
+        // A ruled-out option reached by key or wheel is not taken, and the field says why.
+        ruledOutToken = options && !options.isEnabled(options.tokenAt(index)) ? options.tokenAt(index) : "";
+        if (ruledOutToken !== "") {
             currentIndex = Qt.binding(() => options && options.revision >= 0 ? options.indexOf(selector.token) : -1);
             return;
         }

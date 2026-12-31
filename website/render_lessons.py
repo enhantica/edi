@@ -10,6 +10,8 @@ note, and the published site refuses one. Pages and downloads are build outputs 
 
 from __future__ import annotations
 
+import functools
+import html
 import json
 import os
 import re
@@ -20,7 +22,7 @@ from pathlib import Path
 
 # The case notebooks' own page writer and its report views, so a lesson reads as a case does.
 from edi_highlight import looks_like_cif
-from render_experiments import replace
+from render_experiments import badge, filter_bar, replace, tag_registry
 from render_notebook_pages import NOT_RUN, SKIPPED, colab_url, page
 from render_notebook_pages import _Views as Views  # noqa: PLC2701 - same site, same rules
 
@@ -34,8 +36,16 @@ from app_builtin_tutorials import BUILT_INS  # noqa: E402 - same roster as the A
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 HEREDOC = re.compile(r"^cat (>>|>) (\S+) <<'?(\w+)'?$")
 PYTHON_CLI = re.compile(r'^([ \t]*)python -m edi(?=[ \t]|$)')
-# The Tutorials pages that list the lessons, by site folder, with the interface each links to
-# (None: the user guide's page, which links every interface's page of a lesson).
+# What only the Python package does, beside its own commands: write an archive with `export -o`,
+# and run a script that imports edi.
+PACKAGE_ONLY = {
+    'export --output': r'^[ \t]*python -m edi export\b.*[ \t](?:-o|--output)\b',
+    'import edi': r'^[ \t]*(?:import|from) (?:edi|easydiffraction)\b',
+}
+# The part of a lesson's opening comment that is only for readers with the Python package.
+PYTHON_HINT = re.compile(r', with the python that has edi installed(?: \(lesson 1\.1\))?')
+# The Tutorials pages with the lesson table, by site folder, with the interface whose lessons each
+# lists (None: the user guide's page, which lists every lesson).
 LISTS = {'user-guide': None, 'application': 'app', 'python': 'python', 'cli': 'cli'}
 INTRO = (
     'The lessons in order, section by section. Each builds on the ones before it; the app runs '
@@ -62,6 +72,18 @@ def _bash(out: list[str], lines: list[str], indent: str, *, tabbed: bool = False
     ])
 
 
+@functools.cache
+def _standalone_commands() -> frozenset[str]:
+    """The commands in the standalone program's own usage lines, so a new one is known here too."""
+    source = ''.join(
+        (ROOT / 'cli' / name).read_text(encoding='utf-8') for name in ('main.cpp', 'downloads.cpp')
+    )
+    commands = frozenset(re.findall(r'"(?:Usage:| +) edi ([a-z][a-z-]*)', source))
+    if not {'fit', 'download-data'} <= commands:
+        raise SystemExit('cli/: the usage lines of the standalone program were not found')
+    return commands
+
+
 def _flush(out: list[str], block: list[str], indent: str) -> None:
     """Keep shell context together and offer the standalone command where the block can run."""
     shown = [line for line in block if line.strip()]
@@ -72,7 +94,7 @@ def _flush(out: list[str], block: list[str], indent: str) -> None:
         unsupported = {
             command.split()[0]
             for command in commands
-            if command and command.split()[0] not in {'--help', '-h', 'fit'}
+            if command and command.split()[0] not in {'--help', '-h', *_standalone_commands()}
         }
         if any(command.startswith('fit ') for command in commands) and any(
             re.search(r'(?<![\w-])--stream\b', line)
@@ -80,6 +102,10 @@ def _flush(out: list[str], block: list[str], indent: str) -> None:
             if not line.lstrip().startswith('#')
         ):
             unsupported.add('fit --stream')
+        script = '\n'.join(block).replace('\\\n', ' ')
+        unsupported.update(
+            name for name, use in PACKAGE_ONLY.items() if re.search(use, script, re.MULTILINE)
+        )
         out.extend([f'{indent}=== "Standalone executable"', ''])
         if unsupported:
             names = ', '.join(f'`{name}`' for name in sorted(unsupported))
@@ -87,7 +113,8 @@ def _flush(out: list[str], block: list[str], indent: str) -> None:
             message += 'Use the Python package.'
             out.extend([f'{indent}    {message}', ''])
         else:
-            _bash(out, [PYTHON_CLI.sub(r'\1edi', line) for line in block], indent, tabbed=True)
+            lines = [PYTHON_HINT.sub('', PYTHON_CLI.sub(r'\1edi', line)) for line in block]
+            _bash(out, lines, indent, tabbed=True)
         out.extend([f'{indent}=== "Python package"', ''])
         _bash(out, block, indent, tabbed=True)
     elif shown:
@@ -332,32 +359,79 @@ def render_lessons(
     return written
 
 
-def _listed(record: dict, interface: str | None) -> str:
-    """One lesson in a Tutorials page's list: its title, linked, and its level."""
+def _lesson_row(record: dict, topic: str, interface: str | None) -> str:
+    """One lesson: its title, its level, each interface's page and its section."""
+    pages = {
+        name: (
+            f'lessons/{record["id"]}.md'
+            if name == interface
+            else f'../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md'
+        )
+        for name in lp.INTERFACES
+        if name in record['interfaces']
+    }
+    title = lp.lesson_title(record)
+    own = pages[interface or next(iter(pages))]
     level = record['level']
-    if interface:
-        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {level}'
-    links = ' · '.join(
-        f'[{lp.INTERFACES[name]}](../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md)'
-        for name in record['interfaces']
+    values = {'level': [level], 'interface': list(pages), 'topic': [topic]}
+    words = [title, record['summary'], level, topic, *(lp.INTERFACES[name] for name in pages)]
+    attributes = ''.join(
+        f' data-{key}="{html.escape(json.dumps(value), quote=True)}"'
+        for key, value in values.items()
     )
-    return f'- {lp.lesson_title(record)} ({level}): {links}'
+    opens = ' '.join(badge('interface', name, link=page) for name, page in pages.items())
+    labels = [badge(*tag, prefix='../../') for tag in (('level', level), ('topic', topic))]
+    return (
+        f'<tr data-example-row data-search="{html.escape(" ".join(words).lower(), quote=True)}"'
+        f'{attributes}><td><a href="{own}">{html.escape(title)}</a></td><td>{labels[0]}</td>'
+        f'<td>{opens}</td><td>{labels[1]}</td></tr>'
+    )
+
+
+def _lesson_table(sections: list[dict], records: dict, interface: str | None) -> str:
+    """The lessons of `interface` (None: every lesson) in one table, under its filters."""
+    topics = {
+        section['title']: [
+            record
+            for record in (records[str(i)] for i in section['lessons'])
+            if interface is None or interface in record['interfaces']
+        ]
+        for section in sections
+    }
+    listed = [record for lessons in topics.values() for record in lessons]
+    tags = tag_registry()['tags']
+    unknown = (set(topics) - set(tags['topic'])) | (
+        {record['level'] for record in listed} - set(tags['level'])
+    )
+    if unknown:
+        raise SystemExit(f'app/examples/tags.json has no lesson tag for {sorted(unknown)}')
+    selects = [
+        ('level', 'Level', [(level, level) for level in tags['level']]),
+        ('interface', 'Interface', list(lp.INTERFACES.items())),
+        ('topic', 'Topic', [(topic, topic) for topic, lessons in topics.items() if lessons]),
+    ]
+    return '\n'.join([
+        '<div data-example-catalogue data-example-noun="lessons">',
+        *filter_bar(selects, 'example', 'Search lessons', 'Search lessons'),
+        '</div><p data-example-count aria-live="polite"></p>',
+        '<table><thead><tr><th>Lesson</th><th>Level</th><th>Open in</th><th>Topic</th></tr>',
+        '</thead><tbody>',
+        *(
+            _lesson_row(record, topic, interface)
+            for topic, lessons in topics.items()
+            for record in lessons
+        ),
+        '</tbody></table>',
+        '</div>',
+    ])
 
 
 def write_lesson_lists() -> None:
-    """List the App tours and the supported lessons on the Tutorials pages."""
+    """Write the lesson table and the App tours into the Tutorials pages."""
     sections, records = lp.load()
     for folder, interface in LISTS.items():
-        lines = []
-        if interface == 'app':
-            lines += _tour_list('lessons/tours/')
-        if interface is None:
-            lines += _tour_list('../../application/tutorials/lessons/tours/')
-        for section in sections:
-            lessons = [records[str(i)] for i in section['lessons']]
-            lessons = [r for r in lessons if interface is None or interface in r['interfaces']]
-            if lessons:
-                lines += [f'## {section["id"]}. {section["title"]}', '']
-                lines += [_listed(record, interface) for record in lessons]
-                lines.append('')
+        lines = ['## Lessons', '', _lesson_table(sections, records, interface)]
+        if interface in {'app', None}:
+            prefix = '' if interface else '../../application/tutorials/'
+            lines += ['', *_tour_list(f'{prefix}lessons/tours/')]
         replace(DOCS / folder / 'tutorials/index.md', 'lesson-list', '\n'.join(lines).rstrip())

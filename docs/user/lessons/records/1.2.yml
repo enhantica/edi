@@ -217,7 +217,7 @@ steps:
     check: menu-closed:project.saveAs.zip
   - title: Name the file lbco_simulation.zip
     text: In the file dialog that opens, save the file as `lbco_simulation.zip`. If a `lbco_simulation.zip` from an earlier
-      run is there, choose another folder or replace the old file.
+      run is there, choose another folder.
     page: project
     tab: basic
     check: saved-as:lbco_simulation.zip

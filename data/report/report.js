@@ -61,7 +61,8 @@ const ICONS = {
   "ed:structure": "M290 410 508 915Q509 918 512.0 918.0Q515 918 516 915L734 410ZM622 106H402L292 360H732ZM199 106 55 360H216L325 106ZM825 106H699L808 360H969ZM55 410 402 815Q405 818 408.5 815.5Q412 813 410 810L215 410ZM614 810Q612 813 615.5 815.5Q619 818 622 815L969 410H809Z",
   "ed:structure-bonds-hidden": "M529 438 616 351Q593 313 593 268Q593 224 615.0 187.0Q637 150 674.0 128.0Q711 106 756 106Q800 106 837.0 128.0Q874 150 896.0 187.0Q918 224 918 268Q918 313 896.0 350.0Q874 387 837.0 409.0Q800 431 756 431Q711 431 673 408L586 495ZM431 756Q431 800 409.0 837.0Q387 874 350.0 896.0Q313 918 268 918Q224 918 187.0 896.0Q150 874 128.0 837.0Q106 800 106 756Q106 711 128.0 674.0Q150 637 187.0 615.0Q224 593 268 593Q313 593 351 616L438 529L495 586L408 673Q431 711 431 756ZM116 166Q114 163 112.0 160.5Q110 158 108.5 154.5Q107 151 106.5 147.5Q106 144 106.0 141.0Q106 138 106.5 134.5Q107 131 108.5 127.5Q110 124 112.0 121.5Q114 119 116.5 116.5Q119 114 121.5 112.0Q124 110 127.5 108.5Q131 107 134.5 106.5Q138 106 141.0 106.0Q144 106 147.5 106.5Q151 107 154.5 108.5Q158 110 160.5 112.0Q163 114 166 116L908 858Q910 861 912.0 863.5Q914 866 915.5 869.5Q917 873 917.5 876.5Q918 880 918.0 883.0Q918 886 917.5 889.5Q917 893 915.5 896.5Q914 900 912.0 902.5Q910 905 907.5 907.5Q905 910 902.5 912.0Q900 914 896.5 915.5Q893 917 889.5 917.5Q886 918 883.0 918.0Q880 918 876.5 917.5Q873 917 869.5 915.5Q866 914 863.5 912.0Q861 910 858 908Z",
   "ed:structure-curves-hidden": "M622 106 732 360H450L340 249L402 106ZM290 410H320L609 700L516 915Q515 918 512.0 918.0Q509 918 508 915ZM825 106 969 360H808L699 106ZM55 410H215L410 810Q412 813 408.5 815.5Q405 818 402 815ZM708 617 809 410H969L753 662ZM501 410H734L664 573ZM232 322 216 360H55L133 223ZM199 106H325L286 196L198 107ZM614 810 649 739 669 760 622 815Q619 818 615.5 815.5Q612 813 614 810ZM116 166Q114 163 112.0 160.5Q110 158 108.5 154.5Q107 151 106.5 147.5Q106 144 106.0 141.0Q106 138 106.5 134.5Q107 131 108.5 127.5Q110 124 112.0 121.5Q114 119 116.5 116.5Q119 114 121.5 112.0Q124 110 127.5 108.5Q131 107 134.5 106.5Q138 106 141.0 106.0Q144 106 147.5 106.5Q151 107 154.5 108.5Q158 110 160.5 112.0Q163 114 166 116L908 858Q910 861 912.0 863.5Q914 866 915.5 869.5Q917 873 917.5 876.5Q918 880 918.0 883.0Q918 886 917.5 889.5Q917 893 915.5 896.5Q914 900 912.0 902.5Q910 905 907.5 907.5Q905 910 902.5 912.0Q900 914 896.5 915.5Q893 917 889.5 917.5Q886 918 883.0 918.0Q880 918 876.5 917.5Q873 917 869.5 915.5Q866 914 863.5 912.0Q861 910 858 908Z",
-  "ed:structure-labels-hidden": "M356 265 497 124Q515 106 539 106H888Q900 106 909.0 115.0Q918 124 918 136V485Q918 509 900 527L759 668ZM124 497 265 356 668 759 527 900Q509 918 484.5 918.0Q460 918 442 900L124 582Q106 564 106.0 539.5Q106 515 124 497ZM723 347Q741 347 754.5 333.5Q768 320 768 301Q768 283 754.5 269.5Q741 256 723 256Q704 256 690.5 269.5Q677 283 677 301Q677 320 690.5 333.5Q704 347 723 347ZM116 166Q114 163 112.0 160.5Q110 158 108.5 154.5Q107 151 106.5 147.5Q106 144 106.0 141.0Q106 138 106.5 134.5Q107 131 108.5 127.5Q110 124 112.0 121.5Q114 119 116.5 116.5Q119 114 121.5 112.0Q124 110 127.5 108.5Q131 107 134.5 106.5Q138 106 141.0 106.0Q144 106 147.5 106.5Q151 107 154.5 108.5Q158 110 160.5 112.0Q163 114 166 116L908 858Q910 861 912.0 863.5Q914 866 915.5 869.5Q917 873 917.5 876.5Q918 880 918.0 883.0Q918 886 917.5 889.5Q917 893 915.5 896.5Q914 900 912.0 902.5Q910 905 907.5 907.5Q905 910 902.5 912.0Q900 914 896.5 915.5Q893 917 889.5 917.5Q886 918 883.0 918.0Q880 918 876.5 917.5Q873 917 869.5 915.5Q866 914 863.5 912.0Q861 910 858 908Z"
+  "ed:structure-labels-hidden": "M356 265 497 124Q515 106 539 106H888Q900 106 909.0 115.0Q918 124 918 136V485Q918 509 900 527L759 668ZM124 497 265 356 668 759 527 900Q509 918 484.5 918.0Q460 918 442 900L124 582Q106 564 106.0 539.5Q106 515 124 497ZM723 347Q741 347 754.5 333.5Q768 320 768 301Q768 283 754.5 269.5Q741 256 723 256Q704 256 690.5 269.5Q677 283 677 301Q677 320 690.5 333.5Q704 347 723 347ZM116 166Q114 163 112.0 160.5Q110 158 108.5 154.5Q107 151 106.5 147.5Q106 144 106.0 141.0Q106 138 106.5 134.5Q107 131 108.5 127.5Q110 124 112.0 121.5Q114 119 116.5 116.5Q119 114 121.5 112.0Q124 110 127.5 108.5Q131 107 134.5 106.5Q138 106 141.0 106.0Q144 106 147.5 106.5Q151 107 154.5 108.5Q158 110 160.5 112.0Q163 114 166 116L908 858Q910 861 912.0 863.5Q914 866 915.5 869.5Q917 873 917.5 876.5Q918 880 918.0 883.0Q918 886 917.5 889.5Q917 893 915.5 896.5Q914 900 912.0 902.5Q910 905 907.5 907.5Q905 910 902.5 912.0Q900 914 896.5 915.5Q893 917 889.5 917.5Q886 918 883.0 918.0Q880 918 876.5 917.5Q873 917 869.5 915.5Q866 914 863.5 912.0Q861 910 858 908Z",
+  "ed:unit-cell-hidden": "M512 106 897 320 584 493 309 219ZM127 405 469 597V918L127 726ZM897 405V726L845 755L640 550ZM729 820 555 918V645ZM356 447 127 320 193 283ZM116 166Q114 163 112.0 160.5Q110 158 108.5 154.5Q107 151 106.5 147.5Q106 144 106.0 141.0Q106 138 106.5 134.5Q107 131 108.5 127.5Q110 124 112.0 121.5Q114 119 116.5 116.5Q119 114 121.5 112.0Q124 110 127.5 108.5Q131 107 134.5 106.5Q138 106 141.0 106.0Q144 106 147.5 106.5Q151 107 154.5 108.5Q158 110 160.5 112.0Q163 114 166 116L908 858Q910 861 912.0 863.5Q914 866 915.5 869.5Q917 873 917.5 876.5Q918 880 918.0 883.0Q918 886 917.5 889.5Q917 893 915.5 896.5Q914 900 912.0 902.5Q910 905 907.5 907.5Q905 910 902.5 912.0Q900 914 896.5 915.5Q893 917 889.5 917.5Q886 918 883.0 918.0Q880 918 876.5 917.5Q873 917 869.5 915.5Q866 914 863.5 912.0Q861 910 858 908Z"
 };
 // END GENERATED REPORT ICONS
 
@@ -232,6 +233,172 @@ function drawPattern(figure, pattern) {
   alignPattern(figure, toolbar);
 }
 
+// Two calculated patterns of one experiment and their difference (a notebook's comparison view, edi ADR-0079): the
+// reference as a thin solid line, the candidate dashed, both named in the legend, the difference below on the same x
+// axis and at the same counts per pixel. The colours are the experiment chart's measured, calculated and residual ones.
+function drawComparison(figure, pattern, data) {
+  if (!window.Plotly) {
+    notice(figure, 'The chart needs plotly.js, which could not be loaded.');
+    return;
+  }
+  const font = pageStyle('--head-font');
+  const grid = pageStyle('--chartgrid');
+  const frame = pageStyle('--chartframe');
+  const axis = { automargin: true, showline: true, mirror: true, linecolor: frame, gridcolor: grid, zeroline: false };
+  const colour = kind => pattern.browser?.traces?.[pattern.series.findIndex(series => series.kind === kind)]?.line?.color;
+  const margin = { l: 16, r: 16, t: 48, b: 16 };
+  const gap = parseFloat(getComputedStyle(figure).fontSize) || 16;
+  const plotHeight = figure.clientHeight - margin.t - margin.b;
+  const between = gap / plotHeight;
+  const xTitle = pattern.x?.title ?? '';
+  // Where an excluded region removed points, the lines break instead of joining across it: a step more than three
+  // times both neighbouring steps starts a new piece.
+  const x = [];
+  const pieces = [[], [], []];
+  const columns = [data.reference.y, data.candidate.y, data.difference.y];
+  // Loops, not Math.max(...values): a scan can have more points than a call takes arguments.
+  const extent = (values, use = () => true) => {
+    let [least, most] = [Infinity, -Infinity];
+    values.forEach((value, i) => {
+      if (!Number.isFinite(value) || !use(i)) return;
+      if (value < least) least = value;
+      if (value > most) most = value;
+    });
+    return [least, most];
+  };
+  const [low, high] = extent(data.x);
+  // The largest difference drawn between two x values, with the point on each side that the line runs to.
+  const largestDifference = (from, to) => {
+    const inView = i => (data.x[i + 1] ?? data.x[i]) >= from && (data.x[i - 1] ?? data.x[i]) <= to;
+    const [least, most] = extent(data.difference.y, inView);
+    return Math.max(0, -least, most);
+  };
+  const step = i => data.x[i] - data.x[i - 1];
+  for (let i = 0; i < data.x.length; ++i) {
+    if (i > 1 && step(i) > 3 * step(i - 1) && (i + 1 >= data.x.length || step(i) > 3 * step(i + 1))) {
+      x.push(null);
+      pieces.forEach(piece => piece.push(null));
+    }
+    x.push(data.x[i]);
+    pieces.forEach((piece, k) => piece.push(columns[k][i]));
+  }
+  // Both panes keep one scale, counts per pixel, and the difference in view is always whole. Its pane takes a fifth
+  // of the height, or as much more as the largest difference in view needs at that scale. It stops at three fifths:
+  // from there the intensity range grows instead, so the patterns keep a readable pane.
+  let below = 0.2;
+  let above = below + between;
+  const fitPanes = (main, from = low, to = high) => {
+    const needed = 2.2 * largestDifference(from, to);
+    const span = main[1] - main[0];
+    below = Math.min(0.6, Math.max(0.2, (needed * (1 - between)) / (span + needed)));
+    above = below + between;
+    return [main[0], main[0] + Math.max(span, (needed * (1 - above)) / below)];
+  };
+  // The difference axis at the main pane's scale; its ticks are minus and plus a round number that fits, and zero.
+  const differenceAxis = main => {
+    const half = ((main[1] - main[0]) * below) / (1 - above) / 2 || 1;
+    const power = 10 ** Math.floor(Math.log10(half * 0.9));
+    const limit = [5, 2, 1].map(f => f * power).find(m => m <= half * 0.9);
+    const label = value => value.toLocaleString('en-US');
+    return {
+      'yaxis3.range': [-half, half],
+      'yaxis3.tickvals': [-limit, 0, limit],
+      'yaxis3.ticktext': [label(-limit), '0', label(limit)],
+    };
+  };
+  const tof = /tof/i.test(xTitle);
+  const layout = {
+    height: figure.clientHeight,
+    margin,
+    font: { family: font, color: pageStyle('--chart-ink') || undefined },
+    showlegend: true,
+    legend: {
+      x: tof ? 0 : 1,
+      xanchor: tof ? 'left' : 'right',
+      y: 1,
+      yanchor: 'top',
+      bgcolor: 'rgba(255,255,255,0.8)',
+    },
+    hovermode: 'x unified',
+    dragmode: 'zoom',
+    yaxis: { ...axis, title: { text: 'Intensity' }, domain: [above, 1] },
+    yaxis3: {
+      ...axis,
+      title: { text: 'Difference' },
+      domain: [0, below],
+      fixedrange: true,  // it follows the main pane's scale; the x zoom still covers both
+    },
+    xaxis: { ...axis, anchor: 'y', showticklabels: false },
+    xaxis3: { ...axis, anchor: 'y3', matches: 'x', title: { text: xTitle } },
+  };
+  const line = (values, name, style, yaxis) => ({
+    type: 'scatter', mode: 'lines', x, y: values, name, xaxis: yaxis.replace('y', 'x'), yaxis, line: style,
+  });
+  const traces = [
+    line(pieces[0], data.reference.name, { color: colour('measured'), width: 1.2 }, 'y'),
+    line(pieces[1], data.candidate.name, { color: colour('calculated'), width: 1.8, dash: 'dash' }, 'y'),
+    { ...line(pieces[2], data.difference.name, { color: colour('residual'), width: 1.2 }, 'y3'), showlegend: false },
+  ];
+  // The legend goes in the top corner where it covers no pattern: of the two, the one that needs less headroom above
+  // the highest peak under it, top left for time of flight and top right otherwise when they need the same. Its size
+  // is known once drawn, so this runs after the plot and moves the legend and the intensity range.
+  const placeLegend = () => {
+    const legend = figure.querySelector('.legend');
+    const size = figure._fullLayout?._size;
+    if (!legend?.getBBox || !size) return;
+    const box = legend.getBBox();
+    const across = Math.min(1, (box.width + 6) / size.w) * (high - low);
+    const patterns = use => {
+      const [one, other] = [extent(data.reference.y, use), extent(data.candidate.y, use)];
+      return [Math.min(one[0], other[0]), Math.max(one[1], other[1])];
+    };
+    const [least, peakTop] = patterns();
+    const bottom = Math.min(0, least);
+    const pad = 0.05 * (peakTop - bottom || 1);
+    fitPanes([bottom - pad, peakTop + pad]);
+    const covered = Math.min(0.9, (box.height + 6) / (size.h * (1 - above)));
+    const under = (from, to) => Math.max(bottom, patterns(i => data.x[i] >= from && data.x[i] <= to)[1]);
+    const top = peak => Math.max(peakTop + pad, bottom - pad + (peak + pad - (bottom - pad)) / (1 - covered));
+    const leftTop = top(under(low, low + across));
+    const rightTop = top(under(high - across, high));
+    const leftSide = Math.abs(leftTop - rightTop) <= 0.01 * (peakTop - bottom) ? tof : leftTop < rightTop;
+    const main = fitPanes([bottom - pad, Math.min(leftTop, rightTop)]);
+    window.Plotly.relayout(figure, {
+      'legend.x': leftSide ? 0 : 1,
+      'legend.xanchor': leftSide ? 'left' : 'right',
+      'yaxis.range': main,
+      'yaxis.domain': [above, 1],
+      'yaxis3.domain': [0, below],
+      ...differenceAxis(main),
+    });
+  };
+  window.Plotly.newPlot(figure, traces, sizedChart(layout), { responsive: true, displaylogo: false, displayModeBar: false });
+  placeLegend();
+  // The experiment chart's toolbar, placed as it places it, without the buttons a comparison has no use for.
+  const shown = {
+    series: [{ kind: 'measured' }, { kind: 'calculated' }, { kind: 'residual' }],
+    legend: true,
+    x: { min: low, max: high },
+    browser: { shapes: [] },
+  };
+  const toolbar = patternToolbar(figure, shown, traces, layout, { ranges: false, background: false, reset: placeLegend });
+  // A zoom, a pan or a double click changes the ranges: the panes follow at one scale, the difference in view whole.
+  figure.on?.('plotly_relayout', () => {
+    const { xaxis, yaxis, yaxis3 } = figure._fullLayout ?? {};
+    if (!xaxis?.range || !yaxis?.range || !yaxis3?.range) return;
+    const main = fitPanes(yaxis.range, ...xaxis.range);
+    const follow = differenceAxis(main);
+    const half = follow['yaxis3.range'][1];
+    const near = (value, wanted, size) => Math.abs(value - wanted) <= 1e-6 * size;
+    if (near(yaxis3.range[1], half, half) && near(yaxis.range[1], main[1], half) && near(yaxis3.domain[1], below, 1)) return;
+    window.Plotly.relayout(figure, {
+      'yaxis.range': main, 'yaxis.domain': [above, 1], 'yaxis3.domain': [0, below], ...follow,
+    });
+  });
+  figure.on?.('plotly_afterplot', () => alignPattern(figure, toolbar));
+  alignPattern(figure, toolbar);
+}
+
 // The tick rows' labels as the app writes them: the structure's icon and name in its colour, right of each row's
 // label column, centred on the row.
 function patternLabels(figure, labels) {
@@ -292,7 +459,9 @@ function interpolate(xs, ys, x) {
 // The pattern chart's toolbar, as the app's (app/qml/Components/ChartToolbar.qml): the legend, the coordinates on
 // hover, each structure's curve, only the included range, the background subtracted, a gap, pan, box zoom and reset.
 // Every button works on the data in the page.
-function patternToolbar(figure, pattern, traces, layout) {
+// `options.ranges` and `options.background` false leave out the included-range and background buttons, for a chart
+// (the comparison view) whose patterns have no excluded points and no background.
+function patternToolbar(figure, pattern, traces, layout, options = {}) {
   const kinds = pattern.series.map(series => series.kind);
   const original = traces.map(trace => trace.y.slice());
   const background = kinds.indexOf('background');
@@ -334,7 +503,9 @@ function patternToolbar(figure, pattern, traces, layout) {
   };
   const reset = () => {
     const [low, high] = state.included ? includedRange() : fullRange;
-    window.Plotly.relayout(figure, { 'xaxis.range': [low, high], 'yaxis.autorange': true, 'yaxis3.autorange': true });
+    const update = { 'xaxis.range': [low, high], 'yaxis.autorange': true };
+    if (layout.yaxis3 && !layout.yaxis3.range) update['yaxis3.autorange'] = true;
+    window.Plotly.relayout(figure, update);
   };
 
   const toolbar = document.createElement('div');
@@ -361,28 +532,30 @@ function patternToolbar(figure, pattern, traces, layout) {
   }
   add(() => (state.hover ? 'ed:hover-details-shown' : 'ed:hover-details-hidden'), 'Show coordinates tooltip on hover', () => {
     state.hover = !state.hover;
-    window.Plotly.relayout(figure, { hovermode: state.hover ? 'closest' : false });
+    window.Plotly.relayout(figure, { hovermode: state.hover ? layout.hovermode ?? 'closest' : false });
   }, () => state.hover);
   if (curvesAvailable) {
     add(() => (state.curves ? 'ed:structure' : 'ed:structure-curves-hidden'), "Show each structure's curve", () => { state.curves = !state.curves; redraw(); }, () => state.curves);
   }
-  add(() => (state.included ? 'ed:included-range' : 'ed:full-range'), 'Show only the included range', () => {
-    state.included = !state.included;
-    redraw();
-    reset();
-  }, () => state.included);
-  const subtract = add(() => (state.subtract ? 'ed:background-subtracted' : 'ed:background'),
+  if (options.ranges !== false) {
+    add(() => (state.included ? 'ed:included-range' : 'ed:full-range'), 'Show only the included range', () => {
+      state.included = !state.included;
+      redraw();
+      reset();
+    }, () => state.included);
+  }
+  const subtract = options.background === false ? null : add(() => (state.subtract ? 'ed:background-subtracted' : 'ed:background'),
     () => (backgroundAvailable ? 'Subtract the background' : 'Subtract the background: this pattern has no background set'),
     () => { if (backgroundAvailable) { state.subtract = !state.subtract; redraw(); } },
     () => state.subtract && backgroundAvailable);
-  subtract.disabled = !backgroundAvailable;
+  if (subtract) subtract.disabled = !backgroundAvailable;
   const gap = document.createElement('span');
   gap.className = 'gap';
   toolbar.appendChild(gap);
   const mode = name => () => { state.mode = name; window.Plotly.relayout(figure, { dragmode: name }); };
   add('ed:pan-chart', 'Enable pan', mode('pan'), () => state.mode === 'pan');
   add('ed:expand-or-zoom', 'Enable box zoom', mode('zoom'), () => state.mode === 'zoom');
-  add('ed:home', 'Reset axes', reset);
+  add('ed:home', 'Reset axes', () => { reset(); options.reset?.(); });
   const last = document.createElement('span');
   last.className = 'gap';
   toolbar.appendChild(last);
@@ -593,10 +766,10 @@ async function drawStructure(figure, structure) {
 
   // What the toolbar shows, as the app's Structure view (StructureToolbar.qml): the colour scheme, the atoms (all, the
   // asymmetric unit, for a magnetic structure its magnetic atoms and their asymmetric unit, or none), the labels, the
-  // bonds, the magnetic moments and the axes.
+  // bonds, the edges of the unit cell, the magnetic moments and the axes.
   const shown = {
-    scheme: structure.browser.schemes[0].token, atoms: 'all', labels: false, bonds: true, moments: true,
-    axes: true,
+    scheme: structure.browser.schemes[0].token, atoms: 'all', labels: false, bonds: true, cell: true,
+    moments: true, axes: true,
   };
   const currentSubset = () => structure.browser.variants[shown.scheme][shown.atoms];
 
@@ -641,7 +814,7 @@ async function drawStructure(figure, structure) {
     meshes.add(sharedSites(subset.shared));
     const bonds = shown.bonds ? subset.bonds : [];
     meshes.add(instanced(cylinder, bonds));
-    meshes.add(instanced(cylinder, structure.browser.cell));
+    if (shown.cell) meshes.add(instanced(cylinder, structure.browser.cell));
     if (shown.moments) {
       for (const arrow of subset.moments) meshes.add(arrowMesh(arrow));
     }
@@ -781,7 +954,7 @@ async function drawStructure(figure, structure) {
   };
 
   // The toolbar, as the app's Structure view (StructureToolbar.qml): the colour scheme and the atoms, then labels,
-  // bonds, magnetic moments and axes; then the projection, the views along a, b and c and home; then Save image.
+  // bonds, cell, magnetic moments and axes; then the projection, the views along a, b and c and home; then Save image.
   const toolbar = document.createElement('div');
   toolbar.className = 'viewer-toolbar';
   const toggles = [];
@@ -825,6 +998,7 @@ async function drawStructure(figure, structure) {
     if (features.labels) toggle('ed:aliases', 'ed:structure-labels-hidden', 'Labels', 'labels');
     if (features.bonds) toggle('ed:bonds', 'ed:structure-bonds-hidden', 'Bonds', 'bonds');
   }
+  if (structure.browser.cell.length) toggle('ed:cell', 'ed:unit-cell-hidden', 'Cell', 'cell');
   if (features.moments) toggle('ed:magnetic-moments', 'ed:magnetic-moments-hidden', 'Magnetic moments', 'moments');
   toggle('ed:coordinate-axes-shown', 'ed:coordinate-axes-hidden', 'Axes', 'axes');
   group();
@@ -870,6 +1044,13 @@ for (const figure of document.querySelectorAll('.pattern-figure')) {
   } else if (experiment) {
     drawPattern(figure, experiment.pattern);
   }
+}
+for (const figure of document.querySelectorAll('.comparison-figure')) {
+  const experiment = model.experiments?.[Number(figure.dataset.index)];
+  // Drawn once the page's font has loaded, so the legend is measured in the font it shows.
+  const font = pageStyle('--head-font');
+  const loaded = document.fonts?.load ? document.fonts.load(`12px ${font}`).catch(() => null) : Promise.resolve();
+  if (experiment) loaded.then(() => drawComparison(figure, experiment.pattern, JSON.parse(figure.dataset.comparison)));
 }
 for (const figure of document.querySelectorAll('.structure-figure')) {
   const structure = model.structures?.[Number(figure.dataset.index)];

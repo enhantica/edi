@@ -19,9 +19,15 @@ import EdiAcceptance 1.0
 TestCase {
     name: "StructureCifRefusal"
     when: true
+    // A save asked during a calculation answers later (ADR-0149); here each save answers at once.
+    function settle() {
+        tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 10000,
+                  "The calculation ends before the model is saved");
+    }
     function test_refusal() {
         Session.openProject(Probe.referenceUrl("project"));
         verify(Session.hasProject, "The native control opens before the real Load CIF action");
+        settle();
         const beforeCount = Probe.rows(Session.project.structures).length;
         verify(Session.saveAs(Probe.referenceUrl("before")),
                "The complete native model reaches its before-import save boundary");
@@ -31,6 +37,7 @@ TestCase {
         const messages = Probe.rows(Session.loadWarnings).slice(beforeWarnings)
                              .map(row => row.message);
         const afterCount = Probe.rows(Session.project.structures).length;
+        settle();
         verify(Session.saveAs(Probe.referenceUrl("after")),
                "The complete model remains saveable after the attempted structure import");
         verify(Probe.appendNotes(Probe.referenceUrl("outcome.json"), JSON.stringify({

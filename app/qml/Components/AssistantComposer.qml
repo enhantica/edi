@@ -710,6 +710,7 @@ Rectangle {
                 KeyNavigation.tab: showActionsControl
                 onClicked: composer.chooseFiles()
             }
+            // On, it looks like the listening microphone below, on the accent colour (the owner, 2026-11-28).
             EaElements.ToolButton {
                 id: showActionsControl
                 objectName: "assistant.showActions"
@@ -731,19 +732,19 @@ Rectangle {
                         font.styleName: resolvedIcon.style
                         text: resolvedIcon.text
                         font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                        color: showActionsControl.checked ? EaStyle.Colors.themeAccent : showActionsControl.foregroundColor()
+                        color: showActionsControl.checked ? EaStyle.Colors.textOnFill : showActionsControl.foregroundColor()
                         Accessible.ignored: true
                     }
                     EaElements.Label {
                         text: showActionsControl.text
-                        color: showActionsControl.checked ? EaStyle.Colors.themeAccent : showActionsControl.foregroundColor()
+                        color: showActionsControl.checked ? EaStyle.Colors.textOnFill : showActionsControl.foregroundColor()
                     }
                 }
                 background: Rectangle {
                     border.width: 0
                     implicitHeight: composer.actionSize
                     radius: height * 0.5
-                    color: showActionsControl.pressed ? EaStyle.Colors.sideBarButtonBackgroundPressed : showActionsControl.visualFocus ? EaStyle.Colors.themeRowHovered : composer.actionBackground
+                    color: showActionsControl.checked ? EaStyle.Colors.themeAccent : showActionsControl.pressed ? EaStyle.Colors.sideBarButtonBackgroundPressed : showActionsControl.visualFocus ? EaStyle.Colors.themeRowHovered : composer.actionBackground
                 }
                 enabled: composer.assistant.connected
                 ToolTip.text: qsTr("Show actions")
@@ -931,13 +932,9 @@ Rectangle {
                         fillMode: Image.PreserveAspectFit
                         Accessible.ignored: true
                     }
-                    RotationAnimator {
+                    AssistantSpin {
                         target: voiceSpinner
                         running: voiceSpinner.visible && EaStyle.Times.translationChange > 0
-                        loops: Animation.Infinite
-                        from: 0
-                        to: 360
-                        duration: 1600
                     }
                 }
                 KeyNavigation.priority: KeyNavigation.BeforeItem

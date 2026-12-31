@@ -9,7 +9,7 @@ from tests.integration.app.online_load_host import run_online_host
 def experiment_host(tmp_path_factory):
     with run_online_host(
         tmp_path_factory.mktemp('experiment-workflow'),
-        load_groups_only=True,
+        # The production status bar owns the one-way replacement confirmation.
         failure_entries=False,
         offline_http=True,
         session_type='ExperimentWorkflowSession',
@@ -31,7 +31,7 @@ def test_retired_new_experiment_type_group_is_absent(experiment_host, state):
     experiment_host.check('no_new_type_group', state)
 
 
-def test_replace_preserves_parameters_matches_fresh_and_undoes(experiment_host):
+def test_replace_retains_parameters_and_earlier_undo(experiment_host):
     experiment_host.check('replace_model')
 
 

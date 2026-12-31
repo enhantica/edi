@@ -15,6 +15,7 @@ TestCase {
     property bool savedSetup
     property bool savedNotMeasured
     property var directory
+    SignalSpy { id: headerClicks; signalName: "clicked" }
     Component {
         id: application
         Main {}
@@ -107,9 +108,16 @@ TestCase {
         verify(waitForPolish(appWindow.contentItem), "The bulk header finishes layout before pointer input");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The real bulk header reaches a rendered frame");
-        const point = Ui.clickPoint(header);
-        verify(point !== null, "The bulk header remains an exposed pointer target");
-        mouseClick(header, point.x, point.y);
+        const area = header.pressArea;
+        const point = Ui.clickPoint(area);
+        verify(area.enabled && point !== null, "The bulk header's actual pointer area is enabled and exposed");
+        const onLabel = area.mapToItem(header, point.x, point.y);
+        verify(onLabel.x >= 0 && onLabel.x < header.width && onLabel.y >= 0 && onLabel.y < header.height,
+               "The visible Free header is the target of the real pointer input");
+        headerClicks.target = area;
+        headerClicks.clear();
+        mouseClick(area, point.x, point.y);
+        compare(headerClicks.count, 1, "The real Free header receives the pointer click");
         const menu = header.menu;
         verify(menu !== null, "The Free header owns its production bulk menu");
         tryCompare(menu, "opened", true, 1000, "The actual Free header pointer input opens its own bulk menu");
@@ -206,17 +214,25 @@ TestCase {
             compare(control("parameters.nameFilter").text, "", "Clearing all filters removes the actual name query");
         } else {
             const freeCount = project.parameters.freeCount;
+            const fittingMode = project.analysis.fittingMode;
             const west = SettingsProof.text(directory, "experiments/west.edi");
             const north = west.replace("data_west", "data_north").replace(/\([^)]*\)/g, "");
             verify(SettingsProof.write(directory, "north.edi", north), "The replacement bank is an authored fixed copy with a new independent identity");
             const index = Probe.rows(project.experiments).findIndex(row => row.name === "west");
             verify(index >= 0, "The structural replacement addresses the independently named west bank");
+            const before = project.experiments.count;
             project.removeExperiment(index);
+            const removal = Ui.experimentDialog(test, appWindow, "experiments.removeData");
+            removal.accept();
+            tryCompare(project.experiments, "count", before - 1, 5000, "ADR-0149: the bank with measured data goes once its question is answered");
+            tryVerify(() => !removal?.visible, 3000, "The removal dialog relinquishes pointer input before the next Free click");
             compare(project.parameters.freeCount, freeCount, "Removing a fixed bank leaves the project's free count unchanged");
             verify(project.loadExperiments([Qt.resolvedUrl(directory + "/north.edi")]), "The public loader installs the independently authored replacement bank");
-            compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
+            project.analysis.fittingMode = fittingMode;
+            tryCompare(project.analysis, "fittingMode", fittingMode, 3000, "Restoring the original fit mode exposes both banks again");
             tryVerify(() => !project.calculating && !Ui.moving(appWindow.contentItem), 3000,
                       "The new bank's calculation and visible Analysis layout settle before reopening the bulk menu");
+            compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
             expected = expected.map(row => row.block === "west" ? Object.assign({}, row, {
                     block: "north",
                     free: false

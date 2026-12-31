@@ -30,8 +30,8 @@ class RelationUndoObserver final : public QObject {
         if (includeParameters) {
             for (const auto* parameter : const_cast<edi::Project&>(project).parameters()) {
                 parameters.append(QJsonArray{parameter->value.get(), parameter->free.get(),
-                                             parameter->uncertainty.get().has_value()
-                                                 ? QJsonValue(*parameter->uncertainty.get())
+                                             parameter->uncertainty.get().is_known()
+                                                 ? QJsonValue(*parameter->uncertainty.get().number())
                                                  : QJsonValue(),
                                              static_cast<int>(parameter->dependence)});
             }

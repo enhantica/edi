@@ -1,10 +1,16 @@
 """Scoped leaf actors keep their subjects; aggregate checks retain the whole inventory."""
 
 from types import SimpleNamespace as Record
+from zipfile import ZipFile
 
 import pytest
 
 from tests.fixtures.e04_t1 import project_actor as actor
+from tests.fixtures.example_catalogue.current_selection import (
+    LE_BAIL_APP,
+    PAWLEY_APP,
+    SUCROSE_PAWLEY,
+)
 
 APP = 'test_every_example_opens_through_its_page_row:magnetic'
 RETAINED = 'test_retained_fixture_directories_keep_their_independent_project_population:legacy'
@@ -13,10 +19,36 @@ VERIFICATION = (
 )
 
 
+def test_live_population_inventory_matches_the_complete_declared_roster(tmp_path):
+    assert actor.LIVE['ids'] == list(actor.APP_IDS), (
+        'The QML and Python actors use the same independently declared live roster in order'
+    )
+    assert len(actor.BY_ID) == len(actor.PROJECTS) and set(actor.APP_IDS) <= actor.BY_ID.keys(), (
+        'Every live row has one project witness and no supplementation replaces a retained witness'
+    )
+    assert all(
+        actor.project_actor_case(identity) == actor.PREFIXES['retained'] + ':' + identity
+        for identity in (LE_BAIL_APP, PAWLEY_APP)
+    ), 'Both retired examples retain their full directory actor'
+    cases = [actor.project_actor_case(case) for case in (SUCROSE_PAWLEY, LE_BAIL_APP, PAWLEY_APP)]
+    collection = actor.project_collection(tmp_path, cases)
+    archives = sorted((collection / 'projects').glob('*.zip'))
+    assert [archive.stem for archive in archives] == [SUCROSE_PAWLEY], (
+        'The scoped collection supplies the sucrose row and omits the retained directory cases'
+    )
+    relative = 'experiments/bm11.edi'
+    source = actor.ROOT / actor.BY_ID[SUCROSE_PAWLEY]['path'] / relative
+    with ZipFile(archives[0]) as archive:
+        assert archive.read(f'{SUCROSE_PAWLEY}/{relative}') == source.read_bytes(), (
+            'The downloaded sucrose archive retains the committed measured experiment'
+        )
+
+
 @pytest.fixture
 def inventory(monkeypatch):
     monkeypatch.setattr(actor, 'PROJECT_CASES', [APP, RETAINED, VERIFICATION, 'control'])
-    monkeypatch.setattr(actor, 'ORACLE', {'app_ids': ['magnetic']})
+    monkeypatch.setattr(actor, 'COMMON_CASES', ['control'])
+    monkeypatch.setattr(actor, 'APP_IDS', ('magnetic',))
 
 
 def item(name, key=None, identity=None, *, uses=True):
@@ -75,16 +107,28 @@ def test_each_leaf_keeps_exactly_its_requested_native_case(name, key, identity, 
 
 
 @pytest.mark.usefixtures('inventory')
-@pytest.mark.parametrize(
-    'name', ['test_existing_projects_open_and_populate_pages', 'new_consumer']
-)
-def test_aggregate_and_unknown_consumers_keep_every_native_case(name):
-    assert actor.project_cases_for_session(Record(items=[item(name)])) == (
+def test_the_shared_check_runs_the_cases_without_a_leaf_check():
+    shared = Record(items=[item('test_existing_projects_open_and_populate_pages')])
+    assert actor.project_cases_for_session(shared) == ('control',), (
+        'The shared check runs only the common cases; every project has its own leaf check'
+    )
+
+
+def test_every_case_is_a_common_one_or_one_project_with_a_leaf_check():
+    projects = [actor.project_actor_case(project['id']) for project in actor.PROJECTS]
+    assert sorted(actor.PROJECT_CASES) == sorted(projects + actor.COMMON_CASES), (
+        'No case is left without a check that asks for it'
+    )
+
+
+@pytest.mark.usefixtures('inventory')
+def test_unknown_consumers_keep_every_native_case():
+    assert actor.project_cases_for_session(Record(items=[item('new_consumer')])) == (
         APP,
         RETAINED,
         VERIFICATION,
         'control',
-    ), 'An aggregate or unknown consumer must retain all actors and controls'
+    ), 'An unknown consumer must retain all actors and controls'
 
 
 @pytest.mark.usefixtures('inventory')

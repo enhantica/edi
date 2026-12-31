@@ -169,8 +169,12 @@ def observer_sources(source):
         if text.count(marker) != 1:
             raise RuntimeError('The screen diagnostics must bind each real handover/deadline once')
         text = text.replace(marker, replacement, 1)
-    changed['app/src/project_view_model.cpp'] = (
-        '#include <QJsonObject>\nvoid scan_screen_follow(const QJsonObject&);\n' + text
+    # Crysta's headers must precede Qt, which defines slots as a macro.
+    include = '#include <QJsonObject>\n'
+    if text.count(include) != 1:
+        raise RuntimeError('The screen observer requires the existing Qt JSON include')
+    changed['app/src/project_view_model.cpp'] = text.replace(
+        include, include + '\nvoid scan_screen_follow(const QJsonObject&);\n', 1
     )
     cmake = source / 'app/CMakeLists.txt'
     changed['app/CMakeLists.txt'] = (
@@ -212,6 +216,11 @@ def snapshot(root, output, fixture):
     return source, production
 
 
+def compile_jobs(backend):
+    """Two compilers for the browser app: four ran a 16 GB machine out of memory."""
+    return '2' if backend == 'browser' else '4'
+
+
 def browser_configuration(output, engine_source, native, args, env):
     toolchain = Path(env.get('EDI_WASM_TOOLCHAIN', str(Path.home() / '.cache/edi-wasm')))
     emsdk = toolchain / 'emsdk-4.0.7'
@@ -244,6 +253,7 @@ def browser_configuration(output, engine_source, native, args, env):
     ):
         env.pop(key, None)
     env['EM_COMPILER_WRAPPER'] = 'ccache'
+    env['BINARYEN_CORES'] = '2'
     prefix = output / 'crysta-prefix'
     run(
         [
@@ -268,7 +278,7 @@ def browser_configuration(output, engine_source, native, args, env):
         ],
         env=env,
     )
-    run(['cmake', '--build', output / 'crysta', '-j', '4'], env=env)
+    run(['cmake', '--build', output / 'crysta', '-j', compile_jobs('browser')], env=env)
     run(['cmake', '--install', output / 'crysta'], env=env)
     args.extend([
         '-Dcrysta_DIR=' + str(prefix / 'lib/cmake/crysta'),
@@ -322,7 +332,10 @@ def build(root, output, sdk, engine_source, backend):  # noqa: PLR0914 - qualifi
     else:
         command, env = browser_configuration(output, engine_source, native, args, env)
     run(command, env=env)
-    run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', '4'], env=env)
+    run(
+        ['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', compile_jobs(backend)],
+        env=env,
+    )
     executable = output / 'cmake/app' / ('edi_app' if backend == 'desktop' else 'edi_app.wasm')
     receipt = {
         'dependencies': shared_inputs,
@@ -331,11 +344,9 @@ def build(root, output, sdk, engine_source, backend):  # noqa: PLR0914 - qualifi
         'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
         'source_sha': (output / 'source-sha.txt').read_text().strip(),
         'source_policy': json.loads((output / 'source-policy.json').read_text()),
-        'engine_sha': subprocess.check_output(
-            ['git', '-C', engine_source, 'rev-parse', 'HEAD'], text=True
-        ).strip(),
+        'engine_sha': compiled_sdk['identity'],
         'sdk_headers': fingerprint_headers(sdk / 'include'),
-        'sdk_manifest': json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text()),
+        'sdk_manifest': compiled_sdk['manifest'],
         'binary': hashlib.sha256(executable.read_bytes()).hexdigest(),
         'executable': str(executable),
         'fixture': fixture_hashes,
@@ -380,7 +391,11 @@ def refresh(root, output, sdk, engine_source):
         ):
             raise RuntimeError('Screen refresh refuses a changed build or driver input')
     shutil.copyfile(fixture / 'observe.cpp', source / 'tests/fixtures/scan_screen/observe.cpp')
-    run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', '4'])
+    jobs = compile_jobs(receipt['backend'])
+    env = dict(os.environ)
+    if receipt['backend'] == 'browser':
+        env['BINARYEN_CORES'] = '2'
+    run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', jobs], env=env)
     receipt['binary'] = hashlib.sha256(Path(receipt['executable']).read_bytes()).hexdigest()
     receipt['fixture'] = {
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()

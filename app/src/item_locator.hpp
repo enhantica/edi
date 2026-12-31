@@ -24,6 +24,9 @@ QQuickItem* findNamedItemUnder(QQuickItem* root, const QString& objectName);
 // The part of `item` that can be seen, in its window's coordinates: its rectangle within the window and within every
 // ancestor that clips its children, provided it and its ancestors are visible and not transparent; empty if none is.
 QRectF visibleSceneRect(const QQuickItem* item);
+// The part of `area`, an ancestor of `item` that clips, where `item` can be seen: its clip. The content of a sidebar's
+// groups scrolls under the lines of folded groups and the open group's title (SideBarColumn), so it loses their height.
+QRectF shownArea(const QQuickItem* area, const QQuickItem* item);
 // Whether some part of `item` can be seen (visibleSceneRect is not empty).
 bool isItemShown(const QQuickItem* item);
 // The item's rectangle in its window's coordinates.
@@ -44,5 +47,12 @@ class ItemLocator : public QObject {
     Q_INVOKABLE QRectF sceneRect(QQuickItem* item) const;
     Q_INVOKABLE QRectF visibleRect(QQuickItem* item) const;
 };
+
+
+// Every object below `root`, or those named `name`, as findChildren gives them, but safe while a part of the tree is
+// being deleted. A page or dialog tells its last changes from its destructor, and Qt has by then set the entries of the
+// children it deletes to null: findChildren reads those entries, this passes over them, and what hangs below them with
+// them.
+QList<QObject*> objectsBelow(const QObject& root, const QString& name = {});
 
 }  // namespace edi_app

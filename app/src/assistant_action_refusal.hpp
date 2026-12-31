@@ -2,6 +2,8 @@
 #pragma once
 #include <array>
 #include <QString>
+#include <QObject>
+#include <QString>
 #include <stdexcept>
 #include <string_view>
 namespace edi_app {
@@ -56,11 +58,14 @@ private:
 };
 class ActionRefusal final : public std::invalid_argument {
 public:
-    ActionRefusal(const char* error,const char* field,const char* reason=nullptr)
-        :std::invalid_argument("The original app action was refused"),error(error),field(field),reason(reason){}
+    ActionRefusal(const char* error,const char* field,const char* reason=nullptr,QString details={})
+        :std::invalid_argument("The original app action was refused"),error(error),field(field),reason(reason),details(std::move(details)){}
+    // The reason in the user's words: the translated reason, then the details.
+    QString message() const { QString text=reason?QObject::tr(reason):QString(); if(!details.isEmpty())text+=(text.isEmpty()?"":" ")+details; return text; }
     const char* const error;
     const char* const field;
     const char* const reason;  // in plain words, marked for QObject's translation, or none
+    const QString details;  // what the reason names (the attached files a refused file_id can be chosen from), or none
 };
 inline bool structure_app_action(const QString& name) {
     return name=="create_structure" || name=="edit_structure" || name=="edit_atom";

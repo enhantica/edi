@@ -52,9 +52,8 @@ REL_EPSILON = 5e-9
 ABS_EPSILON = 5e-10
 NUMBER = re.compile(r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?')
 ELAPSED = re.compile(r'[+-]?\d+\.\d{3}')
-# Schema 8 is the declared  rename-only bump: `reduced_chi_square` and
-# `param.<label>.uncertainty` replace their schema-7 spellings without moving a value. The order
-# is transcribed from the pinned crysta CLI's own compact record at the committed pin.
+# Schema 10 adds two rank diagnostics after the zero-column row.
+# The shared compact order excludes crysta's cutoff policy and edi's extension.
 SHARED_COMPACT_KEYS = (
     'schema',
     'record',
@@ -88,6 +87,8 @@ SHARED_COMPACT_KEYS = (
     'terminal_nonfinite_trials',
     'bound_active_columns',
     'zero_jacobian_columns',
+    'rank_deficiency',
+    'undetermined_columns',
     'elapsed_ms',
 )
 EXACT_KEYS = {
@@ -121,6 +122,8 @@ EXACT_KEYS = {
     'terminal_nonfinite_trials',
     'bound_active_columns',
     'zero_jacobian_columns',
+    'rank_deficiency',
+    'undetermined_columns',
 }
 SEEDED_TOLERANCE_FIELDS = {'reduced_chi_square', 'rwp', 'value', 'uncertainty'}
 PROVISIONAL_TOLERANCE_FIELDS = {'chi_square'}
@@ -193,9 +196,9 @@ def _parse_record(text: str) -> tuple[list[str], dict[str, str]]:
         keys.append(key)
         values[key] = value
     assert keys[:2] == ['schema', 'record']
-    # ADR-0057 schema nine adds the three always-emitted stop-report fields.
-    assert values['schema'] == '9', (
-        "the _parse_record requirement must hold: values['schema'] == '9'"
+    # The shared records use schema 10.
+    assert values['schema'] == '10', (
+        "the _parse_record requirement must hold: values['schema'] == '10'"
     )
     return keys, values
 
@@ -207,7 +210,7 @@ def _assert_number(value: str) -> None:
 
 
 def _assert_stop_metadata(values):
-    assert values['stopping_rule'], 'ADR-0057 stop names cannot be empty'
+    assert values['stopping_rule'], 'The shared record requires a nonempty stop name'
     for field in ('stopping_value', 'last_shift_su'):
         if values[field] != 'nan':
             _assert_number(values[field])
@@ -243,6 +246,7 @@ def _assert_fit_record(
         'terminal_unevaluable_trials',
         'nonfinite_trials',
         'terminal_nonfinite_trials',
+        'rank_deficiency',
     ):
         assert values[key].isdigit(), (key, values[key])
     for key in ('fast_descent', 'linear_snap', 'guarded_linear_snap', 'multistart_prune'):
@@ -473,7 +477,7 @@ def conformance_outputs(
 
 def test_c09_t9_conformance_differ_discriminates_field_classes() -> None:
     base = """\
-schema=9
+schema=10
 record=fit
 status=done
 mode=joint
@@ -489,6 +493,9 @@ stopping_value=0.00125
 last_shift_su=0.375
 unevaluable_trials=0
 terminal_unevaluable_trials=0
+zero_jacobian_columns=none
+rank_deficiency=0
+undetermined_columns=none
 elapsed_ms=29.375
 """
     assert _conformance_differences(base, base) == []
@@ -522,14 +529,16 @@ elapsed_ms=29.375
         ('stopping_rule', 'shift_su', 'exact'),
         ('stopping_value', '0.0025', 'tolerance'),
         ('last_shift_su', '0.75', 'tolerance'),
+        ('rank_deficiency', '1', 'exact'),
+        ('undetermined_columns', 'scale', 'exact'),
     ):
         damage = _replace_line(base, key, value)
         findings = _conformance_differences(base, damage)
         assert len(findings) == 1 and findings[0].startswith(f'{key}: {expected} mismatch'), (
-            'Every stop-report field must retain a discriminating conformance comparison'
+            'Stop and rank fields must retain discriminating conformance comparisons'
         )
 
-    calc = 'schema=9\nrecord=calc\nn_points=18973\nchecksum=7.25\nelapsed_ms=1.000\n'
+    calc = 'schema=10\nrecord=calc\nn_points=18973\nchecksum=7.25\nelapsed_ms=1.000\n'
     calc_exact_bit_change = _replace_line(calc, 'n_points', '18972')
     assert _conformance_differences(calc, calc_exact_bit_change) == ['n_points: exact mismatch']
     checksum_change = _replace_line(calc, 'checksum', '999999.5')

@@ -22,10 +22,10 @@ from tests.integration.app.online_load_host import run_online_host
 from tests.system.py.test_dataset_load_contract import inputs
 
 
-@pytest.fixture(scope='module')
-def online_dataset_host(tmp_path_factory):
+@pytest.fixture
+def online_dataset_host(tmp_path):
     with run_online_host(
-        tmp_path_factory.mktemp('online-datasets'),
+        tmp_path / 'online-datasets',
         load_groups_only=True,
         failure_entries=False,
         offline_http=True,
@@ -85,18 +85,21 @@ def stage_series_seed(project, banks):
         'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project'
     )
     shutil.copytree(series, project, ignore=shutil.ignore_patterns('data', 'results*.csv'))
-    for bank in banks:
-        experiment = project / f'experiments/{bank}.edi'
-        text = experiment.read_text()
-        experiment.write_text(text.split('loop_\n_data.time_of_flight\n', 1)[0])
-    return (series / 'data' / 'p001_wish_1_10.xye').read_bytes()
+    experiment = project / 'experiments/wish.edi'
+    blocks = ('\n' + experiment.read_text()).split('\ndata_')[1:]
+    assert [block.partition('\n')[0] for block in blocks] == banks, (
+        'The one WISH experiment contains the five named bank blocks in their recorded order'
+    )
+    templates = [
+        'data_' + block.split('loop_\n_data.time_of_flight\n', 1)[0].rstrip() for block in blocks
+    ]
+    return experiment, templates, (series / 'data' / 'p001_wish_1_10.xye').read_bytes()
 
 
 def stage_read_ahead_project(tmp_path, count, bank_names, example):
     project = tmp_path / 'scan'
     if bank_names:
-        pattern = stage_series_seed(project, bank_names)
-        experiment = project / f'experiments/{bank_names[0]}.edi'
+        experiment, templates, pattern = stage_series_seed(project, bank_names)
     else:
         original = scan_project(project, template=None)
         pattern = original[NAMES[0]]
@@ -119,8 +122,11 @@ def stage_read_ahead_project(tmp_path, count, bank_names, example):
     if experiment is None:
         link_experiment(project, **tags)
     else:
-        with experiment.open('a') as stream:
-            stream.writelines(f'_data_source.{key} {value}\n' for key, value in tags.items())
+        tags['file_name'] = member_names[0]
+        templates[0] += '\n\n' + '\n'.join(
+            f'_data_source.{key} {value}' for key, value in tags.items()
+        )
+        experiment.write_text('\n\n'.join(templates) + '\n')
     entries = [
         {
             'id': ENTRY,
@@ -138,7 +144,8 @@ def stage_read_ahead_project(tmp_path, count, bank_names, example):
         }
     ]
     archive = tmp_path / 'scan.zip'
-    example_id = 'pd-xray-cwl_latp-bm01_scan' if example else None
+    # This catalogue entry is served by the collection, outside the compiled-in lesson starts.
+    example_id = 'pd-neut-cwl_cosio-d20_scan-213f' if example else None
     if example_id:
         with zipfile.ZipFile(archive, 'w') as bundle:
             for path in project.rglob('*.edi'):

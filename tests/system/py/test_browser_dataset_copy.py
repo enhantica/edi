@@ -29,18 +29,44 @@ TestCase {
         verify(project.currentExperiment.calculationOnly,
                "Folder admission is the target's first measurement");
         project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
-        if (SAVED)
-            verify(Session.saveAs(Probe.referenceUrl("initial")),
-                   "Save the ordinary project first");
+        if (SAVED) {
+            // A save asked for while the last edit is still calculated
+            // goes on once that is done (ADR-0149).
+            Session.saveAs(Probe.referenceUrl("initial"));
+            const saved = () => !project.modified
+                              && Session.projectLocation.endsWith("/initial");
+            for (let turn = 0; turn < 100 && !saved(); ++turn)
+                wait(50);
+            verify(saved(), "Save the ordinary project first: " + Session.lastError);
+        }
         const beforePath = project.path;
         const beforeMetadata = project.metadataText.text;
         const folder = Probe.referenceUrl("upload");
+        // The folder used to start a scan. Confirm its files and choose Scan with Copy.
+        let listed;
+        const target = project.currentExperiment;
+        const record = (experiment, files) => {
+            if (experiment === target)
+                listed = Array.from(files);
+        };
+        project.datasetFolderListed.connect(record);
+        try {
+            project.listDatasetFolder(target, folder);
+            tryVerify(() => listed !== undefined && !project.listingDatasetFolder, 5000,
+                      "The upload produces a listing for its initiating experiment");
+            compare(listed.map(file => String(file).split("/").pop()), ["a.xye", "b.xye"],
+                    "The folder lists the two authored upload members");
+            compare(project.scan, false, "Listing a folder cannot select a scan on its own");
+        } finally {
+            project.datasetFolderListed.disconnect(record);
+        }
         MeasuredLoad.run(test, null, project, () =>
-            project.loadDatasetFolder(project.currentExperiment, folder, true));
-        tryCompare(project, "listingDatasetFolder", false, 5000,
-                   "The folder listing settles before checking the saved scan");
+            verify(project.loadDatasets(target, listed, true, true),
+                   "The chosen scan copies the listed files"));
         tryCompare(project, "scan", true, 5000,
                    "Copied folder becomes a real scan: " + project.lastError);
+        compare(project.analysis.fittingMode, "single",
+                "Loading the copied scan leaves Analysis in Single");
         compare(project.path, beforePath, "Copying datasets does not assign a project location");
         compare(project.metadataText.text, beforeMetadata,
                "Dataset copying preserves project metadata");

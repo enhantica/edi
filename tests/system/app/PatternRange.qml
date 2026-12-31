@@ -96,7 +96,7 @@ Item {
             app.requestActivate();
             tryCompare(app, "active", true, 2000, "Parameter input reaches the active actual window");
             Ui.click(test, Probe, app, "appBar.tab.analysis");
-            Ui.click(test, Probe, app, "mainArea.analysis.tab.fitting");
+            Ui.click(test, Probe, app, "mainArea.tab.pattern");
             Ui.click(test, Probe, app, "sideBar.tab.basic");
             chart = Render.descendants(Ui.page(app)).find(item => item.objectName === "chart" && item.visible && item.shown && item.experiment === Session.project.currentExperiment);
             verify(chart !== undefined, "The actual selected dataset owns the shown Pattern chart");

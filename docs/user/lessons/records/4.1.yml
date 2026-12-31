@@ -172,7 +172,7 @@ steps:
     check: menu:experiments.load.dataWeb
     tab: basic
   - title: Choose the online database
-    text: Choose **From online database…**
+    text: Choose **From EasyDiffraction database…**
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data
@@ -368,7 +368,7 @@ steps:
     '
   callouts:
   - title: Add an excluded region
-    text: Under **Excluded regions**, click **Append new region**.
+    text: Under **Excluded regions**, click **Add region**.
     page: experiment
     target: excludedRegions.append
     check: rows:excludedRegions.append=1

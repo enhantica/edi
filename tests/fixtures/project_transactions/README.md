@@ -21,8 +21,10 @@ pixi run python -m pytest tests/system/py/test_project_transactions.py \
 
 The browser observations use the pinned Chromium and Node toolchains resolved by the browser fixture. The Session observer holds asynchronous browser I/O and dataset reads at the native link boundary. It can also obstruct a real readback or refuse a selected delegated write; the other production operations still execute. The browser-handle observations execute the production JavaScript in Chromium.
 
-The save-policy matrix observes each native Save, Save as, fresh/existing folder
-and archive, copy, and browser save/download entry at the real Session boundary.
+The save-policy matrix observes native Save, Save As, Save a copy and browser
+save/download at the Session boundary. Native destination tests write to a new
+name and compare any pre-existing neighbour byte for byte. The desktop collision
+gates separately exercise refusals for those occupied names.
 Ask must precede publication to a user destination; an operation may first
 freeze an owned private cache. Cancel preserves input bytes and scientific state. Explicit Include all and Keep linked are checked
 against independent input-file hashes and their physical source directory.

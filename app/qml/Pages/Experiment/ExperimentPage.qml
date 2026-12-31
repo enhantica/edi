@@ -37,13 +37,12 @@ WorkflowPage {
             "linked_structure": linkedStructureContent,
             "excluded_region": excludedRegionsContent,
             "absorption": absorptionContent,
+            "surface_roughness": surfaceRoughnessContent,
             "extinction": extinctionContent,
             "preferred_orientation": preferredOrientationContent,
             "scattering_source": scatteringSourceContent,
             "refln": page.experiment && page.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? singleCrystalReflectionsContent : reflectionsContent
         })
-    // The Extras column, so a single crystal's reflection table can take the room left under the groups above it.
-    property Flickable extrasColumn: null
     // Extras shows the same categories, and the Extras part of those that have one.
     readonly property var extrasContents: Object.assign({}, contents, {
         "peak_profile": peakExtrasContent,
@@ -106,12 +105,6 @@ WorkflowPage {
     }
     extrasItem: Component {
         EaComponents.SideBarColumn {
-            id: extrasColumn
-            Binding {
-                target: page
-                property: "extrasColumn"
-                value: extrasColumn
-            }
             Repeater {
                 // One list following the current experiment's categories, so a next experiment keeps the groups
                 // (ADR-0102 rule 2).
@@ -223,26 +216,7 @@ WorkflowPage {
                 experiment: page.experiment
             }
             SingleCrystalTable {
-                id: reflectionTable
-
-                // From the column's height and where the table starts in it, never from the table's own height, so a
-                // new row count cannot move the room it was taken from (a half-pixel rounding made it flicker).
-                // Set after the column has laid out: the table's place is read, not bound.
-                function place() {
-                    ApplicationInfo.placeReflectionTable();
-                }
-
                 experiment: page.experiment
-                Component.onCompleted: Qt.callLater(place)
-                Connections {
-                    target: page.extrasColumn
-                    function onHeightChanged() {
-                        Qt.callLater(reflectionTable.place);
-                    }
-                    function onContentHeightChanged() {
-                        Qt.callLater(reflectionTable.place);
-                    }
-                }
             }
         }
     }
@@ -300,6 +274,12 @@ WorkflowPage {
     Component {
         id: absorptionContent
         AbsorptionGroup {
+            experiment: page.experiment
+        }
+    }
+    Component {
+        id: surfaceRoughnessContent
+        SurfaceRoughnessGroup {
             experiment: page.experiment
         }
     }

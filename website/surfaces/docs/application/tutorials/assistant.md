@@ -4,7 +4,7 @@ template: gui.html
 
 # Fit with the AI assistant
 
-The app has an AI assistant built in. Give it a structure and a measured pattern and ask it to fit the structure: it asks for what the files do not say, then sets up the project and fits it in stages, as the tutorials do by hand. This page follows one run on La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson [3.3. Your first fit](lessons/3.3.md).
+The app has an AI assistant built in. Give it a structure and a measured pattern and ask it to fit the structure: it asks for what the files do not say, then sets up the project and fits it with **Auto fit**. This page follows one run on La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson [3.3. Your first fit](lessons/3.3.md).
 
 ## Get the two files
 
@@ -100,4 +100,4 @@ The pattern does not say what sample, radiation or wavelength was used, so the a
 
 ## What it did
 
-It asked for the sample form, the beam mode and radiation, and the wavelength, built the project from the two files, fitted in stages and shared one displacement between La and Ba. It ended at a = 3.890786(37) Å, with La/Ba B iso 0.395(35) Å², Rwp 6.90 % and reduced χ² 1.19, freeing 33 parameters where the tutorial frees 15, and saved the project. Tried with GPT-6-Luna on 2026-12-16; another run can take other steps, so check the result against lesson [3.3. Your first fit](lessons/3.3.md).
+It asked for the sample form, the beam mode and radiation, and the wavelength, built the project from the two files, fitted in stages and shared one displacement between La and Ba. It ended at a = 3.890786(37) Å, with La/Ba B<sub>iso</sub> 0.395(35) Å², R<sub>wp</sub> 6.90 % and reduced χ² 1.19, freeing 33 parameters where the tutorial frees 15, and saved the project. Tried with GPT-6-Luna on 2026-12-16; another run can take other steps, so check the result against lesson [3.3. Your first fit](lessons/3.3.md).

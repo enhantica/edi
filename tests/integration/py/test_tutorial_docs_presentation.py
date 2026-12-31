@@ -73,6 +73,7 @@ def test_native_page_has_docs_buttons_and_the_one_visible_notebook_tag_cell(
 
 LESSONS = ROOT / 'docs/user/lessons'
 INTERFACES = {'application': 'app', 'python': 'python', 'cli': 'cli'}
+INTERFACE_LABELS = {'app': 'App', 'python': 'Python', 'cli': 'Command line'}
 
 
 def authored_lessons():
@@ -108,49 +109,86 @@ def generated_tables(tmp_path, monkeypatch):
     return tmp_path, entries
 
 
+def lesson_overview(index):
+    [_, payload, _] = re.split(r'<!-- /?lesson-list -->', index.read_text())
+    tables = BeautifulSoup(payload, 'html.parser').find_all('table')
+    assert len(tables) == 1, 'The overview publishes all selected lessons in one table'
+    assert [header.get_text(strip=True) for header in tables[0].select('thead th')] == [
+        'Lesson',
+        'Level',
+        'Open in',
+        'Topic',
+    ], 'The lesson table has the four declared columns in order'
+    return payload, tables[0].select('tbody tr')
+
+
+def assert_lesson_row(row, record, topic, index):
+    cells = row.find_all('td', recursive=False)
+    assert len(cells) == 4, 'Each lesson row has one cell in every declared column'
+    title_cell, level_cell, open_cell, topic_cell = cells
+    title = f'{record["id"]}. {record["title"]}'
+    title_links = title_cell.find_all('a', href=True)
+    assert len(title_links) == 1 and title_links[0].get_text(strip=True) == title, (
+        'The lesson title link exposes the complete authored number and title'
+    )
+    for cell, facet, label in (
+        (level_cell, 'level', record['level']),
+        (topic_cell, 'topic', topic),
+    ):
+        tags = cell.select('.ed-tag')
+        assert len(tags) == 1, f'The lesson row has exactly one {facet} chip'
+        assert_overview_tag(tags[0], {'facet': facet, 'value': label, 'label': label})
+
+    tutorials = index.parent
+    root = tutorials.parents[1]
+    pages = {
+        key: root / name / 'tutorials/lessons' / f'{record["id"]}.md'
+        for name, key in INTERFACES.items()
+        if key in record['interfaces']
+    }
+    interface = INTERFACES.get(tutorials.parent.name)
+    title_destinations = [pages[interface]] if interface else list(pages.values())
+    assert (tutorials / title_links[0]['href']).resolve() in title_destinations, (
+        'The title links to a declared lesson page and stays in the current interface when present'
+    )
+    open_links = open_cell.find_all('a', href=True)
+    assert len(open_links) == len(pages), 'Open in has one link for each declared interface'
+    for link, (key, destination) in zip(open_links, pages.items(), strict=True):
+        assert 'ed-tag' in link.get('class', []), 'Each interface link is shown as a chip'
+        assert_overview_tag(
+            link, {'facet': 'interface', 'value': key, 'label': INTERFACE_LABELS[key]}
+        )
+        assert (tutorials / link['href']).resolve() == destination, (
+            'Each Open in chip links to the same numbered lesson in its declared interface'
+        )
+    return pages.values()
+
+
 @pytest.mark.parametrize('interface', ['user-guide', 'application', 'python', 'cli'])
 def test_overview_has_one_sectioned_table_with_record_tags_and_accessible_links(
     interface, generated_tables
 ):
     folder, _ = generated_tables
     index = folder / interface / 'tutorials/index.md'
-    [_, payload, _] = re.split(r'<!-- /?lesson-list -->', index.read_text())
+    payload, rows = lesson_overview(index)
     expected = projection(authored_lessons(), INTERFACES.get(interface))
-    sections = dict(re.findall(r'^## (.+)\n((?:(?!^## ).|\n)*)', payload, re.MULTILINE))
-    tours = sections.pop('App tours', None)
-    assert list(sections) == list(expected), (
-        'The numbered overview sections follow the independent learning-path order'
-    )
+    _, tours_heading, tours = payload.partition('\n## App tours\n')
     if interface in {'application', 'user-guide'}:
-        assert tours is not None, 'The all-interface and App overviews include the three tours'
+        assert tours_heading, 'The all-interface and App overviews include the three tours'
         assert re.findall(r'\[([^]]+)\]\(', tours) == list(TOURS.values()), (
             'The overview names each approved tour exactly once and in order'
         )
     else:
-        assert tours is None, 'App tours belong to the App and combined overviews'
-    for name, records in expected.items():
-        lines = [line for line in sections[name].splitlines() if line.startswith('- ')]
-        assert len(lines) == len(records), 'Each selected lesson gets exactly one numbered row'
-        for line, record in zip(lines, records, strict=True):
-            title = f'{record["id"]}. {record["title"]}'
-            assert title in line and record['level'] in line, (
-                'Each numbered row publishes its authored title and level'
-            )
-            selected = (
-                record['interfaces'] if interface == 'user-guide' else [INTERFACES[interface]]
-            )
-            expected_paths = {
-                folder / name / 'tutorials/lessons' / f'{record["id"]}.md'
-                for name, key in INTERFACES.items()
-                if key in selected
-            }
-            actual = [
-                (index.parent / href).resolve() for href in re.findall(r'\]\(([^)]+)\)', line)
-            ]
-            assert len(actual) == len(expected_paths) and set(actual) == expected_paths, (
-                'Each lesson offers one accessible link per declared interface'
-            )
-            assert all(path.is_file() for path in actual), 'Every listed lesson link resolves'
+        assert not tours_heading, 'App tours belong to the App and combined overviews'
+    lessons = [
+        (section.partition('. ')[2], record)
+        for section, records in expected.items()
+        for record in records
+    ]
+    assert len(rows) == len(lessons), 'Each selected lesson gets exactly one row in the table'
+    for row, (topic, record) in zip(rows, lessons, strict=True):
+        destinations = assert_lesson_row(row, record, topic, index)
+        assert all(path.is_file() for path in destinations), 'Every listed lesson link resolves'
 
 
 @pytest.mark.parametrize('interface', ['Application', 'Python', 'Command line'])

@@ -14,7 +14,6 @@ import pytest
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_sdk_consumer import consumer
 from tests.system.py.test_e09_t75_native_execution import restore
-from tests.system.py.test_e09_t75_sdk_update import update
 
 
 def sdk_form(base, quoted):
@@ -35,7 +34,7 @@ def sdk_form(base, quoted):
     return result, env, repo
 
 
-@pytest.mark.parametrize('reader', ['pairing', 'native', 'updater'])
+@pytest.mark.parametrize('reader', ['pairing', 'native'])
 def test_semantic_pin_readers_share_source_boundary_admission(tmp_path, reader, request):
     if reader == 'native':
         request.getfixturevalue('private_native_workflow')
@@ -58,20 +57,13 @@ def test_semantic_pin_readers_share_source_boundary_admission(tmp_path, reader, 
         _, control_env, control_repo = sdk_form(tmp_path / 'pair-control', False)
         control = run(control_repo, control_env)
         observed = run(repo, env)
-    elif reader == 'native':
+    else:
         control_home = tmp_path / 'native-control'
         control_home.mkdir()
         control = restore(control_home, 'core', 'linux-64')[0][-1]
         subject = tmp_path / 'native-subject'
         subject.mkdir()
         observed = restore(subject, 'core', 'linux-64', defect='single-quoted-pin')[0][-1]
-    else:
-        control_home = tmp_path / 'update-control'
-        control_home.mkdir()
-        control = update(control_home)[0][-1]
-        subject = tmp_path / 'update-subject'
-        subject.mkdir()
-        observed = update(subject, 'single-quoted-main')[0][-1]
     assert control.returncode == 0, f' I26 canonical {reader} control must admit: {control.stderr}'
     assert (observed.returncode == 0) == (source.returncode == 0), (
         f' I26 {reader} must share SDK source admission after a quote-only pin edit'

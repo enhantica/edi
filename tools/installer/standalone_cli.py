@@ -46,6 +46,8 @@ def build_cli(
     version: str,
     commit: str,
     platform: str,
+    *,
+    newest_numpy: bool = False,
 ) -> None:
     """Build and qualify the CLI and wheel from the same SDK used by the desktop app."""
     cli = work / 'cli-build'
@@ -82,6 +84,7 @@ def build_cli(
             f'-DCMAKE_MODULE_LINKER_FLAGS={link}',
         ])
     run(['cmake', '-S', ROOT, '-B', cli, *flags, *options])
+    run([sys.executable, ROOT / 'tools/ci/compile_large.py', cli, 'easydiffraction'])
     run(['cmake', '--build', cli, '--target', 'easydiffraction', '--parallel', '4'])
 
     source = cli / 'cli'
@@ -116,7 +119,7 @@ def build_cli(
         # A bare executable cannot be stapled; Gatekeeper looks the ticket up online.
         submit_for_notarisation(asset)
     qualify_cli(asset, executable, version)
-    build_wheel(cli, work, version, commit, platform, prefix)
+    build_wheel(cli, work, version, commit, platform, prefix, newest_numpy=newest_numpy)
     (work / 'cli-qualification.json').write_text(
         json.dumps({
             'version': version,

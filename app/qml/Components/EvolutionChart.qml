@@ -253,7 +253,10 @@ Item {
                 toolTip: qsTr("Show error bars")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionErrorBars
-                onClicked: chart.project.evolutionErrorBars = !chart.project.evolutionErrorBars
+                onClicked: {
+                    chart.project.evolutionErrorBars = !chart.project.evolutionErrorBars;
+                    Session.reportRefusal(chart.project.lastError);
+                }
             }
             ChartToolButton {
                 objectName: "evolution.toolbar.range"
@@ -261,7 +264,10 @@ Item {
                 toolTip: qsTr("Fit the range to the error bars too")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionRangeWithSu
-                onClicked: chart.project.evolutionRangeWithSu = !chart.project.evolutionRangeWithSu
+                onClicked: {
+                    chart.project.evolutionRangeWithSu = !chart.project.evolutionRangeWithSu;
+                    Session.reportRefusal(chart.project.lastError);
+                }
             }
         }
     }
@@ -288,6 +294,10 @@ Item {
         id: view
 
         objectName: "evolution.view"
+        // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+        readonly property bool standsForView: true
+        // No fit to show, however large the window (TutorialPanel.lacksRoom).
+        readonly property bool drawsNothing: !chart.fitted
         visible: chart.fitted
         y: chart.fromReport ? reportTitle.y + Math.ceil(reportTitle.height) + Math.round(chart.em * 0.5) : evolutionToolbar.y + evolutionToolbar.height + chart.sideMargin
         width: parent.width
@@ -626,10 +636,11 @@ Item {
         color: EaStyle.Colors.orange
         text: qsTr("Out of date: the template changed after this run")
     }
-    EaElements.Label {
+    EmptyStateLabel {
+        objectName: "evolution.waiting"
         anchors.centerIn: plot
         visible: chart.fitted && chart.evolution !== null && chart.evolution.count === 0
-        color: EaStyle.Colors.themeForegroundMinor
+        width: Math.min(implicitWidth, parent.width - 2 * chart.sideMargin)
         text: qsTr("No fitted values yet: the scan's results appear here as the datasets are fitted")
     }
     EmptyStateLabel {

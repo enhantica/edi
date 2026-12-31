@@ -1,6 +1,6 @@
 # 0120. Tutorial inspection before every release
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Implementation:** 🟡 In progress — the replay's covering check, the executed notebooks and the command-line runs;
   the inspector briefs and the release checklist entry follow
@@ -28,11 +28,31 @@ same class kept coming back in lessons not yet looked at.
    - every lesson's command-line steps are run with their real output (`tools/docs/lesson_cli.py`).
 2. **The replay checks the visible geometry.** On the first settled frame after Next, the card is fully opaque.
    The arrow is a small triangle of fixed height and width. The card moves and the arrow slides along its straight
-   edge so the tip touches the midpoint of the facing target edge. The walk checks the arrow size and a tip within
+   edge so the tip touches the midpoint of the outline's facing edge. The walk checks the arrow size and a tip within
    2 px of that midpoint from the SVG path given to the renderer. Every control named for reading in the current
-   card must resolve to a visible element. The outline follows the full target border 2 px in, including on dialog
-   buttons and text
-   viewports. It follows rows and dialogs as they move during layout and leaves content readable. The walk also checks that the
+   card must resolve to a visible element. The outline is a 2 px line completely outside its element (the owner,
+   2026-12-29, replacing 2 px in): 1 px clear of an element that draws a box, and 4 px clear of one that is only text
+   or icons, across no wider than its text and icons, unless it draws a tick or a circle beside its text or is a row
+   as wide as its menu, which is framed whole. A box is one the element always draws, a table's border included, not one that shows under the
+   pointer. Its corners are concentric with the element's. At the border of the window, or of the open menu a row is in,
+   a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
+   sides stay outside; its corners are square, but in a rounded window corner it takes that rounding. An element cut by
+   its scrolling area is
+   framed around its visible part. A step on a view of the main area as a whole (Structure, Pattern, Meas vs calc,
+   Correlations, Stacked, Map, Evolution) frames everything from the tabs down to the status bar, with the selector, the toolbar and the buttons
+   at the bottom left (the owner, 2026-12-29): the view fills that area, so all four sides of the line lie just inside its edges
+   and cover neither tabs, sidebar nor status bar. The item that stands for its whole view says so (`standsForView`) and
+   the main view gives the area (`MainView.pane`). The Text tab and the report fill their pane the same way and are framed
+   as their own area; a figure inside the report is a part. Such a step is shown once its area is, also in a window so low
+   that the plot in it has no room and is not drawn; a part (`partOfView`) less than half in sight gives its view the frame.
+   When the view has the frame but what the step names cannot be read there (less than half in sight, or a plot under
+   four lines of text), the card adds "Make the window larger to see this." until the window is large enough. In a
+   window narrower than the usual card a long text may take the window's width, so that it fits beside the view. A text
+   about one part (the difference, the ticks, a selector) points at that part. A step on one part of a view keeps the frame around that part,
+   held by the same area. Where its line would cross the buttons at the bottom left it ends above them, or starts at their right
+   where that would take more than a third of its height. One function gives the frame for every element (`TutorialPanel.frameAround`), and
+   the arrow and the card's distance start from the frame. It follows rows and dialogs as they move during layout and
+   leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty
    space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
@@ -48,8 +68,12 @@ same class kept coming back in lessons not yet looked at.
    geometry in both frames.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    When no arrow fits otherwise, the card may lie over the toolbar, filters, labels and bar buttons its step does not
-   use, and then over other rows of the target's table or the empty space of its dialog. When no fixed arrow fits even there, the card stays clear of the highlighted target and keeps its outline. In tight space,
-   the card can scroll. The walk records the missing arrow as a placement failure.
+   use, then over other rows of the target's table or the empty space of its dialog, and as a last resort over the
+   other controls its dialog holds or the next step uses, but not where the target's own list opens. A card never lies
+   over what its own step asks to read: there the arrow gives way, and the outline still marks the target. In tight
+   space, the card can scroll. The walk records a missing arrow as a placement failure.
+   A card that points at its unmoved control and covers no more than it did stays where it is. It moves only for a
+   place that is strictly better by these rules, never for another as good.
    The **Free** and **Fixed** options are clickable across the popup, with the text inset inside the row.
    Empty space inside a modeless tool can hold the card if the tool's title, controls, labels and populated results
    stay clear. Keep automatic parameter controls clear where they remain visible beside the assistant pane.
@@ -118,6 +142,10 @@ to the release run. The evidence commit lives in the edi repository and falls ou
 Store a sanitized summary for each source run. Keep credentials, project data and live exchanges in
 their approved storage. Give each report the full candidate SHA, its route and the evidence location a
 reviewer can use.
+
+Beside the receipt, `assistant.json` holds the live assistant runs: every example and every intake case, with Show
+actions on and off, each passed by an app built from the candidate. `lesson_release.py --assistant` writes it from the
+output folders of `assistant_matrix.py` and `assistant_intake.py`, with each run's own record and its log's SHA-256.
 
 At `release-evidence/<candidate>/receipt.json`, record `schema: 1`, the full `head` and `tree`, and the
 following keys under `replays`.

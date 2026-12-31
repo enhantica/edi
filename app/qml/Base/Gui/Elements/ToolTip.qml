@@ -32,14 +32,17 @@ T.ToolTip {
     property bool requested: false
     // A control whose label or icon already says what it does: its tooltip opens only at level All.
     property bool selfExplanatory: false
+    // The value under the pointer in a chart is a reading of the chart, no hover text of a control: it shows at every
+    // tooltip level and at once (edi ADR-0076).
+    property bool reading: false
     // A tooltip created already requested (in a Loader, say) shows only once it is complete, so that its delay is set
     // when it asks to be shown and the wait starts.
     property bool created: false
-    // A tooltip that shows data (a value being dragged, a correlation, a cut-short cell) rather than help: shown
-    // whatever the tooltip level, at once (owner record 2026-11-11, item 5).
-    property bool data: false
-    visible: created && requested && text !== "" && (data || EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled))
-    delay: data ? 0 : EaGlobals.Vars.toolTipDelay
+    // A value's mark (ValueBadge), drawn after the text in the text's colour with its words under it: a slider's value
+    // carries the mark of the parameter it moves, as the tables do (edi ADR-0116 §8).
+    property ValueBadge markBadge: null
+    visible: created && requested && text !== "" && (reading || EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled))
+    delay: reading ? 0 : EaGlobals.Vars.toolTipDelay
     Component.onCompleted: created = true
     // A tooltip asked to hold a long text (a log) names its control in the run log: the text is cut to 2000
     // characters and 12 lines, and the shadow is drawn only under the largest texture.
@@ -69,8 +72,34 @@ T.ToolTip {
 
     x: parent ? (parent.width - implicitWidth) / 2 : 0
     y: parent ? parent.height + gap : 0
-    // Below, unless the window has no room for it there; worked out as it opens, where the control is now.
-    onAboutToShow: ApplicationInfo.toolTipAboutToShow()
+    // Below, unless the window has no room for it there; worked out as it opens, where the control is now, and again
+    // when its height changes: its text wraps only after it has been placed, and can change while it is shown. One that
+    // is above stays there, its lower edge where it was. Written once the height has settled, not bound: a place given
+    // while the popup is being laid out is lost.
+    property bool above: false
+    readonly property real controlHeight: parent ? parent.height : 0
+    function place() {
+        if (!parent)
+            return;
+        const top = parent.mapToItem(null, 0, 0).y;
+        const fitsAbove = top - gap - implicitHeight >= margins;
+        const fitsBelow = top + parent.height + gap + implicitHeight <= parent.Window.height - margins;
+        above = fitsAbove && (above || !fitsBelow);
+        y = above ? -gap - implicitHeight : parent.height + gap;
+    }
+    onImplicitHeightChanged: Qt.callLater(place)
+    onControlHeightChanged: Qt.callLater(place)
+    onParentChanged: {
+        above = false;
+        Qt.callLater(place);
+    }
+    onAboutToShow: {
+        above = false;
+        place();
+        // Above the dialog its control is in.
+        z = AppState.popupLevel(parent, T.Overlay.overlay);
+        ApplicationInfo.toolTipAboutToShow();
+    }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, contentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, contentHeight + topPadding + bottomPadding)
@@ -114,26 +143,51 @@ T.ToolTip {
             }
         }
 
-        // Main text
-        EaElements.Label {
-            // Wider than the shared width, the text wraps into as few lines as it needs, of balanced length: the
-            // natural width shared out over them, with a little room for a word that does not split evenly.
-            readonly property bool wraps: implicitWidth > control.maxTextWidth
-            readonly property int lines: Math.ceil(implicitWidth / control.maxTextWidth)
+        // Main text, with a value's mark after it and the mark's words under it where a caller gives one.
+        Column {
+            id: mainText
 
-            width: wraps ? Math.min(control.maxTextWidth, Math.ceil(implicitWidth / lines) + EaStyle.Sizes.fontPixelSize * 2) : implicitWidth
-            wrapMode: Text.Wrap
-            // A few lines at most, never a whole log: a tooltip of hundreds of lines was taller than the window and its
-            // shadow larger than a texture may be, redrawn at every frame (the owner, 2026-11-23).
-            maximumLineCount: 12
-            elide: Text.ElideRight
-            text: control.text.length > 2000 ? control.text.slice(0, 2000) : control.text
-            textFormat: control.textFormat
-            horizontalAlignment: wraps ? Text.AlignLeft : Text.AlignHCenter
+            readonly property bool marked: control.markBadge !== null && control.markBadge.shown
 
-            font: control.font
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
 
-            color: control.textColor
+                EaElements.Label {
+                    // Wider than the shared width, the text wraps into as few lines as it needs, of balanced length: the
+                    // natural width shared out over them, with a little room for a word that does not split evenly.
+                    readonly property bool wraps: implicitWidth > control.maxTextWidth
+                    readonly property int lines: Math.ceil(implicitWidth / control.maxTextWidth)
+
+                    width: wraps ? Math.min(control.maxTextWidth, Math.ceil(implicitWidth / lines) + EaStyle.Sizes.fontPixelSize * 2) : implicitWidth
+                    wrapMode: Text.Wrap
+                    // A few lines at most, never a whole log: a tooltip of hundreds of lines was taller than the window and its
+                    // shadow larger than a texture may be, redrawn at every frame (the owner, 2026-11-23).
+                    maximumLineCount: 12
+                    elide: Text.ElideRight
+                    text: control.text.length > 2000 ? control.text.slice(0, 2000) : control.text
+                    textFormat: control.textFormat
+                    horizontalAlignment: wraps ? Text.AlignLeft : Text.AlignHCenter
+
+                    font: control.font
+
+                    color: control.textColor
+                }
+                ValueMark {
+                    badge: mainText.marked ? control.markBadge : null
+                    color: control.textColor
+                    pixelSize: control.font.pixelSize
+                }
+            }
+            EaElements.Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: mainText.marked
+                width: Math.min(implicitWidth, control.maxTextWidth)
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                text: mainText.marked ? control.markBadge.title : ""
+                font: control.font
+                color: EaStyle.Colors.themeForegroundMinor
+            }
         }
 
         // Bottom buttons

@@ -20,7 +20,12 @@ import edi
 import pytest
 
 from tests.fixtures.cli_performance.table_assertions import cells, table_rows
-from tests.fixtures.scan_csv import CONDITION_COLUMNS, COSIO_AGREEMENT_COLUMNS, legacy_scan
+from tests.fixtures.scan_csv import (
+    CONDITION_COLUMNS,
+    COSIO_AGREEMENT_COLUMNS,
+    legacy_scan,
+    scan_seed_columns,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CORPUS_ROOT = Path(
@@ -306,40 +311,33 @@ def test_completed_resume_partitions_terminal_outcome_on_cli(
         f' completed CLI partition must run: {completed.stderr[-500:]!r}'
     )
     record = dict(line.split('=', 1) for line in completed.stdout.splitlines() if '=' in line)
-    expected_converged = terminal['fit_result.success'] == 'True'
-    assert record['converged'] == ('true' if expected_converged else 'false'), (
-        ' edi machine record must recover convergence from the terminal row, not the '
-        f'carry-forward selector; state={completed_state}'
-    )
-    assert record['status'] == ('done' if expected_converged else 'unavailable'), (
-        ' edi machine record must map persisted success to done and an unpersisted '
-        f'failure cause to unavailable; state={completed_state}'
-    )
-    assert int(record['iterations']) == int(terminal['fit_result.iterations']), (
-        ' edi machine record must recover terminal iterations'
-    )
-    expected_chi_square = format(float(terminal['fit_result.reduced_chi_square']), '.10g')
-    assert record['reduced_chi_square'] == expected_chi_square, (
-        ' edi machine record must recover terminal reduced chi-square'
-    )
-
-    if completed_state == 'failed-tail':
-        assert carry_forward is not None, (
-            ' edi CLI mixed-state control requires a successful predecessor'
+    # What is printed for a scan is its deciding fit alone: the first unfinished one in scan order.
+    # The gap this call fills stops at the project's one iteration, so the scan never succeeds.
+    first, last = _read_results(project_dir)
+    if completed_state == 'all-failed':
+        # The first row failed already, and an older results file does not hold the cause.
+        expected = (first['file_path'], 'unavailable', int(first['fit_result.iterations']))
+        chi_square = format(float(first['fit_result.reduced_chi_square']), '.10g')
+        assert record['reduced_chi_square'] == chi_square, (
+            'the printed reduced chi-square must be the one recorded for the deciding fit'
         )
-        assert carry_forward is not terminal, (
-            ' edi CLI mixed-state control requires predecessor and terminal to differ'
-        )
-        substituted = carry_forward
-        assert int(record['iterations']) != int(substituted['fit_result.iterations']), (
-            ' edi CLI outcome-selector substitution exercise must reject carry-forward iterations'
-        )
-        assert record['reduced_chi_square'] != format(
-            float(substituted['fit_result.reduced_chi_square']), '.10g'
-        ), (
-            ' edi CLI outcome-selector substitution exercise must reject the '
-            'carry-forward reduced chi-square'
-        )
+    else:
+        (gap,) = [
+            row['file_path']
+            for row in _reference_header_and_ascending_rows()[1]
+            if row['file_path'] not in {first['file_path'], last['file_path']}
+        ]
+        expected = (gap, 'max_iter', 1)
+        for row in (terminal, carry_forward):
+            assert record['reduced_chi_square'] != format(
+                float(row['fit_result.reduced_chi_square']), '.10g'
+            ), 'a fit that does not decide the scan must not give its reduced chi-square'
+    printed = (record['x-crysta.where'], record['status'], int(record['iterations']))
+    assert printed == expected, (
+        'the file, the status and the iterations must all be those of the deciding fit; '
+        f'state={completed_state}'
+    )
+    assert record['converged'] == 'false', 'a scan with an unfinished point has not converged'
 
 
 def _prepare_cause_ledger(project_dir, terminal, live_cause, ledger, max_iterations):
@@ -414,9 +412,12 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
     fieldnames, _reference_rows = _reference_header_and_ascending_rows()
     with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == [*fieldnames, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS], (
-            'The live Python ledger retains diffraction-lib columns before conditions and factors'
-        )
+        assert reader.fieldnames == [
+            *fieldnames,
+            *CONDITION_COLUMNS,
+            *COSIO_AGREEMENT_COLUMNS,
+            *scan_seed_columns(fieldnames),
+        ], 'The Python ledger keeps reference columns before conditions, factors and seeds'
         assert len(fieldnames) == 83, (
             ' edi cause honesty must retain the frozen diffraction-lib 83-column header'
         )
@@ -495,9 +496,12 @@ def test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown(
     fieldnames, _reference_rows = _reference_header_and_ascending_rows()
     with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == [*fieldnames, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS], (
-            'The live CLI ledger retains diffraction-lib columns before conditions and factors'
-        )
+        assert reader.fieldnames == [
+            *fieldnames,
+            *CONDITION_COLUMNS,
+            *COSIO_AGREEMENT_COLUMNS,
+            *scan_seed_columns(fieldnames),
+        ], 'The CLI ledger keeps reference columns before conditions, factors and seeds'
         assert len(fieldnames) == 83, (
             ' CLI cause honesty must retain the frozen diffraction-lib 83-column header'
         )

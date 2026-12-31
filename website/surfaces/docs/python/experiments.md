@@ -52,7 +52,7 @@ experiment = edi.ExperimentFactory.from_data_path(
 )
 ```
 
-The powder reader accepts plain `x y` or `x y sigma` rows, separated by whitespace or commas. It skips nonnumeric lines, estimates uncertainty when omitted, drops nonpositive intensities, sorts the axis and keeps the first repeated-axis point. Review the resulting data when converting an unfamiliar file.
+The powder reader accepts plain `x y` or `x y sigma` rows, separated by whitespace or commas. Numbers with a decimal comma (`10,02`) are read too, with spaces, tabs or semicolons between the columns; a file whose commas could mean either is refused. It skips nonnumeric lines, estimates uncertainty when omitted, drops nonpositive intensities, sorts the axis and keeps the first repeated-axis point. Review the resulting data when converting an unfamiliar file.
 
 The factory creates the experiment and reads its data. You still need to choose its instrument/profile settings and link a structure before treating it as a complete model.
 

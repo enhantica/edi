@@ -8,13 +8,21 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import SDK_ARCHIVE_CASES, active, sdk_archive_outputs
+from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.native_process import environment_bash
 from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
 
 ROOT = Path(__file__).resolve().parents[3]
 STORE = './.github/actions/store'
 OBJECTS = '${{ runner.temp }}/crysta-ccache'
+
+
+SAVE_CONDITION_DAMAGE = {
+    'dev-only': ("github.event_name == 'pull_request' &&", 'false &&'),
+    'every-platform': (" && matrix.platform == 'linux-64'", ''),
+    'every-branch': (" && github.ref == 'refs/heads/dev'", ''),
+    'finished-only': ('always()', '!cancelled()'),
+}
 
 
 def sdk_object_save(step):
@@ -54,72 +62,60 @@ def object_cache_boundary(job):
         < steps.index(build)
         < steps.index(save)
     ), 'Cache restore precedes the sole bootstrap; save follows its build attempt'
-    for case, inputs_outcome, restore_outcome, cancelled in [
-        *((case, 'success', 'success', False) for case in SDK_ARCHIVE_CASES),
-        (SDK_ARCHIVE_CASES[-1], 'failure', 'success', False),
-        (SDK_ARCHIVE_CASES[-1], 'success', 'failure', False),
-        (SDK_ARCHIVE_CASES[-1], 'skipped', 'skipped', False),
-        (SDK_ARCHIVE_CASES[-1], 'success', 'success', True),
-    ]:
-        _, cached, _, downloaded_valid = case
-        expected = (
-            cached != 'success'
-            and not downloaded_valid
-            and inputs_outcome == restore_outcome == 'success'
-            and not cancelled
-        )
-        assert (
-            active(
+    scenarios = [
+        ('false', 'success', 'success', False),
+        ('true', 'success', 'success', False),
+        ('false', 'failure', 'success', False),
+        ('false', 'success', 'failure', False),
+        ('false', 'skipped', 'skipped', False),
+        ('false', 'success', 'success', True),
+    ]
+    for available, inputs_outcome, restore_outcome, cancelled in scenarios:
+        # A run that a new push stops keeps what it compiled too (ADR-0147).
+        expected = available == 'false' and inputs_outcome == restore_outcome == 'success'
+        outputs = {
+            ('have', 'sdk'): available,
+            ('compiler-inputs', 'outcome'): inputs_outcome,
+            ('compiler-cache', 'outcome'): restore_outcome,
+        }
+        for event, ref, platform, may_save in (
+            ('workflow_dispatch', 'refs/heads/dev', 'linux-64', True),
+            ('workflow_dispatch', 'refs/heads/dev', 'win-64', True),
+            ('workflow_dispatch', 'refs/heads/candidate', 'linux-64', False),
+            ('pull_request', 'refs/pull/42/merge', 'linux-64', True),
+            ('pull_request', 'refs/pull/42/merge', 'win-64', False),
+            ('pull_request', 'refs/pull/42/merge', 'osx-arm64', False),
+        ):
+            assert active(
                 save,
-                'workflow_dispatch',
-                outputs={
-                    **sdk_archive_outputs(steps, case),
-                    ('compiler-inputs', 'outcome'): inputs_outcome,
-                    ('compiler-cache', 'outcome'): restore_outcome,
-                },
+                event,
+                ref=ref,
+                outputs=outputs,
                 states={'qualification': 'failure'},
                 cancelled=cancelled,
-                bindings={'inputs.diagnostic': False},
+                bindings={'matrix.platform': platform},
+            ) is (expected and may_save), (
+                'A cold build on dev, or of a pull request on Linux, keeps its objects however '
+                'it ends'
             )
-            == expected
-        ), 'Only valid cold restores save objects after a noncancelled failure'
-    archive = next(step for step in steps if step.get('id') == 'cache')
-    archive_save = next(
-        step
-        for step in steps
-        if step.get('with', {}).get('key') == ('${{ steps.cache.outputs.cache-primary-key }}')
+    assert save['with'].get('drop-unused') == "${{ job.status == 'success' }}", (
+        'Only a complete build knows which objects it did not use'
     )
-    assert archive['uses'] == 'actions/cache/restore@v4' and archive_save.get('uses') == STORE, (
-        'Qualified SDK archives use a separate restore and checked save'
-    )
-    assert archive['with']['path'] == archive_save['with']['path'] == 'crysta-sdk-archives', (
-        'The checked SDK archive save retains the exact restored archive payload'
+    assert save.get('continue-on-error') == "${{ github.event_name == 'pull_request' }}", (
+        'Only a pull request goes on without its cache'
     )
     check = next(step for step in steps if 'SDK checksum does not bind' in step.get('run', ''))
-    assert steps.index(build) < steps.index(check) < steps.index(archive_save), (
-        'Cold archives are checked after the build and before they can be cached'
+    upload = next(
+        step for step in steps if step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
     )
-    for hit, qualification in [('true', 'success'), ('false', 'success'), ('false', 'failure')]:
-        assert active(
-            archive_save,
-            'workflow_dispatch',
-            outputs={('cache', 'cache-hit'): hit},
-            states={'qualification': qualification},
-            bindings={'inputs.diagnostic': False},
-        ) == (hit == 'false' and qualification == 'success'), (
-            'The archive save must not publish a warm restore or a failed qualification'
-        )
-    for save_step in (save, archive_save):
-        assert not active(
-            save_step,
-            'workflow_dispatch',
-            outputs={
-                **sdk_archive_outputs(steps, SDK_ARCHIVE_CASES[-1]),
-                ('compiler-inputs', 'outcome'): 'success',
-                ('compiler-cache', 'outcome'): 'success',
-            },
-            bindings={'inputs.diagnostic': True},
-        ), 'A diagnostic run cannot publish shared SDK or compiler caches'
+    assert steps.index(build) < steps.index(check) < steps.index(upload), (
+        'Cold archives are checked after the build and before artifacts are published'
+    )
+    assert all(
+        step.get('with', {}).get('path') != 'crysta-sdk-archives'
+        for step in steps
+        if 'actions/cache' in step.get('uses', '')
+    ), 'The qualified archive is delivered through artifacts'
     assert install['with'].get('cache') is False, (
         'SDK archives and compiler objects survive without redundant whole builder environments'
     )
@@ -136,6 +132,9 @@ def test_compiler_cache_survives_failed_qualification_and_refuses_missing_or_wro
         'wrong-key',
         'success-only',
         'unconditional',
+        *SAVE_CONDITION_DAMAGE,
+        'incomplete-drop',
+        'optional-on-dev',
         'other-environment',
         'redundant-builder-environment',
     ]:
@@ -149,6 +148,14 @@ def test_compiler_cache_survives_failed_qualification_and_refuses_missing_or_wro
             save['if'] = 'success()'
         elif damage == 'unconditional':
             save['if'] = '!cancelled()'
+        elif damage in SAVE_CONDITION_DAMAGE:
+            before, after = SAVE_CONDITION_DAMAGE[damage]
+            assert before in save['if'], 'The control changes a part of the shipped condition'
+            save['if'] = save['if'].replace(before, after)
+        elif damage == 'incomplete-drop':
+            save['with']['drop-unused'] = 'true'
+        elif damage == 'optional-on-dev':
+            save['continue-on-error'] = True
         elif damage == 'redundant-builder-environment':
             install = next(
                 step
@@ -240,6 +247,9 @@ def sdk_pixi_install_boundary(job):
         if step.get('uses', '').startswith('prefix-dev/setup-pixi@')
     ]
     assert len(upstream) == 1, 'One upstream Pixi action owns the wrapper installation'
+    assert upstream[0]['uses'] == (
+        'prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11'
+    ), 'The Pixi wrapper uses the reviewed fixed installer commit'
     forwarded = upstream[0]['with']
     assert forwarded['manifest-path'] == (
         "${{ inputs.install == 'true' && inputs.manifest-path "
@@ -280,14 +290,13 @@ def sdk_pixi_install_boundary(job):
         'The filtered install uses the pinned Pixi launcher and precedes SDK compilation'
     )
     assert not install.get('continue-on-error'), 'A failed frozen install prevents SDK compilation'
-    for case in SDK_ARCHIVE_CASES:
-        _, cached, _, downloaded_valid = case
-        outputs = sdk_archive_outputs(steps, case)
-        assert (
-            active(setup, 'workflow_dispatch', outputs=outputs)
-            == active(install, 'workflow_dispatch', outputs=outputs)
-            == (cached != 'success' and not downloaded_valid)
-        ), 'Only a cold SDK archive lookup sets up Pixi and installs cpp-ci'
+    for available in ('true', 'false'):
+        outputs = {('have', 'sdk'): available}
+        assert active(setup, 'workflow_dispatch', outputs=outputs) and active(
+            install, 'workflow_dispatch', outputs=outputs
+        ) == (available == 'false'), (
+            'The launcher is available on both paths and only a cold build installs cpp-ci'
+        )
 
 
 def test_failed_native_observations_are_retained_without_promoting_an_sdk():
@@ -296,10 +305,7 @@ def test_failed_native_observations_are_retained_without_promoting_an_sdk():
         step
         for step in steps
         if step.get('with', {}).get('artifact')
-        == (
-            'crysta-sdk-red-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}'
-            "${{ inputs.diagnostic && '-diagnostic' || '' }}"
-        )
+        == ('crysta-sdk-red-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}')
     )
     artifact = next(
         step for step in steps if step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
@@ -355,15 +361,21 @@ def installer_cache_boundary(job):
         ('skipped', False),
         ('success', True),
     ]:
-        assert active(
-            save,
-            'pull_request',
-            outputs={('compiler-cache', 'outcome'): outcome},
-            states={'qualification': 'failure'},
-            cancelled=cancelled,
-        ) == (outcome == 'success' and not cancelled), (
-            'Installer cache identity and failure diagnostics remain unconditional.'
-        )
+        for event, ref, may_save in (
+            ('workflow_dispatch', 'refs/heads/dev', True),
+            ('workflow_dispatch', 'refs/heads/candidate', False),
+            ('pull_request', 'refs/heads/dev', False),
+        ):
+            assert active(
+                save,
+                event,
+                ref=ref,
+                outputs={('compiler-cache', 'outcome'): outcome},
+                states={'qualification': 'failure'},
+                cancelled=cancelled,
+            ) is (may_save and outcome == 'success' and not cancelled), (
+                'Only a dev run retains installer compiler objects after failure'
+            )
 
 
 def test_installer_preserves_objects_after_failure_with_the_same_explicit_cache_boundary():

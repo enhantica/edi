@@ -49,6 +49,21 @@ Item {
             app.update();
             verify(waitForRendering(app.contentItem), "The backlog observation follows a real navigation frame");
         }
+        function startBacklog(fit, again) {
+            ChartBackendProof.setFrameDelay(400);
+            fit.start();
+            if (again) {
+                const question = findChild(app, "statusBar.fit.againDialog");
+                verify(question !== null, "A second fit of the scan asks before it replaces the results");
+                tryCompare(question, "opened", true, 2000, "The question about the earlier results is open");
+                question.accept();
+            }
+            tryCompare(fit, "running", true, 1000, "The catch-up gate starts the real scientific worker");
+            tryCompare(fit, "running", false, 120000, "The worker completes independently of the deliberately slower display");
+            compare(fit.scanFitted, 162, "All saved scientific files finish while presentation remains backlogged");
+            verify(fit.scanPatternUpdates > 0 && fit.scanPatternUpdates < 150, "A genuine backlog retains enough undrawn files for interrupted navigation");
+            ChartBackendProof.setFrameDelay(0);
+        }
         function test_backlog_identity_and_no_view() {
             Preferences.resetToDefaults();
             Preferences.patternMeasuredStyle = "linePoints";
@@ -66,8 +81,6 @@ Item {
             PatternProof.watchFollowFrames(app, Session.project, chart);
             const fit = Session.project.fit;
             // The stored identifier is read from the production enum, never menu position.
-            const settingsTab = Ui.control(Probe, app, "sideBar.tab.settings");
-            verify(settingsTab !== null, "The real Analysis sidebar offers Settings");
             Ui.click(test, Probe, app, "sideBar.tab.settings");
             Ui.expandGroup(test, Probe, app, "group.patternUpdates");
             const selector = Ui.control(Probe, app, "analysis.patternUpdates");
@@ -79,31 +92,11 @@ Item {
             tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 10000, "The initial real pattern is ready before the scientific scan");
             tryVerify(() => PatternProof.measured(chart).length > 0, 3000, "The backlog witness positively observes actual measured marker points before starting its synchronized scan");
             ChartBackendProof.watch(app.contentItem);
-            ChartBackendProof.setFrameDelay(400);
-            fit.start();
-            tryCompare(fit, "running", true, 1000, "The catch-up gate starts the real scientific worker");
-            tryCompare(fit, "running", false, 120000, "The worker completes independently of the deliberately slower display");
-            compare(fit.scanFitted, 162, "All saved scientific files finish while presentation remains backlogged");
-            verify(fit.scanPatternUpdates > 0 && fit.scanPatternUpdates < 150, "A genuine backlog retains enough undrawn files for interrupted navigation");
-            ChartBackendProof.setFrameDelay(0);
-            for (const target of ["home", "correlations", "evolution"]) {
-                if (target === "home") click("appBar.tab.home");
-                else {
-                    click("appBar.tab.analysis");
-                    click("mainArea.analysis.tab." + target);
-                }
-                settled();
-                const before = fit.scanPatternUpdates;
-                for (let frame = 0; frame < 8; ++frame) {
-                    app.update();
-                    verify(waitForRendering(app.contentItem), "The hidden-pattern backlog is exercised through actual completed frames");
-                }
-                compare(fit.scanPatternUpdates, before, "Home, Correlations and Evolution cannot count or drain queued pattern presentations");
-                verify(before < 162, "No-view navigation preserves a real nonempty queue");
-            }
-            click("mainArea.analysis.tab.fitting");
-            settled();
-            tryCompare(fit, "scanPatternUpdates", 162, 90000, "Returning to the Pattern chart presents every queued file, without dropping or replaying any");
+            startBacklog(fit, false);
+            tryCompare(fit, "scanPatternUpdates", 162, 90000, "While the Pattern chart stays shown, every waiting file is drawn");
+            const showing = findChild(app, "statusBar.fit.showing");
+            verify(showing !== null, "The backlog actor reaches the real display-progress label");
+            tryCompare(showing, "visible", false, 3000, "Showing N of M has gone before the synchronized frame receipt is taken");
             settled();
             verify(waitForPolish(app, 2000), "The application stops requesting polish once the queued pattern presentations are complete");
             const frames = PatternProof.followFrames();
@@ -111,6 +104,32 @@ Item {
             const name = "backlog-" + Date.now() + "-" + Math.floor(Math.random() * 1000000000) + ".json";
             verify(SettingsProof.write(Probe.repoUrl("build"), name, JSON.stringify(frames)), "The complete synchronized frame receipt is published to an owned file without console truncation");
             console.log("BACKLOG_FRAMES_FILE " + JSON.stringify({name, count: frames.length}));
+            PatternProof.stopFollowFrames();
+            // Hiding the pattern views drops the patterns that still wait (ADR-0026).
+            startBacklog(fit, true);
+            for (const target of ["home", "correlations", "evolution"]) {
+                if (target === "home") click("appBar.tab.home");
+                else {
+                    click("appBar.tab.analysis");
+                    click("mainArea.tab." + target);
+                }
+                settled();
+                const before = fit.scanPatternUpdates;
+                for (let frame = 0; frame < 8; ++frame) {
+                    app.update();
+                    verify(waitForRendering(app.contentItem), "The hidden-pattern backlog is exercised through actual completed frames");
+                }
+                compare(fit.scanPatternUpdates, before, "Home, Correlations and Evolution draw no waiting pattern");
+                verify(before < 162, "Leaving the pattern views happens while patterns still wait");
+            }
+            const drawn = fit.scanPatternUpdates;
+            click("mainArea.tab.pattern");
+            settled();
+            for (let frame = 0; frame < 8; ++frame) {
+                app.update();
+                verify(waitForRendering(app.contentItem), "The Pattern chart is drawn again after the return");
+            }
+            compare(fit.scanPatternUpdates, drawn, "The patterns dropped while no pattern view was shown are not drawn after the return");
         }
     }
 }

@@ -1,0 +1,49 @@
+# Sites tools/checks/cpp_portability.py accepts, each reviewed: `path:line: kind: reason`.
+
+core/src/number_token.hpp:42: process-locale: The one reader of numbers asks for the locale's sign to undo it.
+core/src/number_token.hpp:49: process-locale: The one reader of numbers gives strtod the locale's own sign.
+tests/fixtures/extraction_reference/control.cpp:6: platform-header: Linux extraction control verifies the native descriptor sync path.
+tests/fixtures/extraction_reference/control.cpp:8: platform-header: Linux extraction control verifies the native descriptor sync path.
+tests/fixtures/extraction_reference/control.cpp:27: platform-function: Linux extraction control verifies the native descriptor sync path.
+tests/fixtures/extraction_reference/control.cpp:28: platform-function: Linux extraction control verifies the native descriptor sync path.
+tests/fixtures/extraction_reference/failures.cpp:9: platform-header: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:10: platform-header: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:13: platform-header: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:14: platform-header: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:15: platform-header: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:118: platform-function: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:127: platform-function: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:143: compiler-extension: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:172: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:181: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:186: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:195: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:200: platform-function: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:212: platform-function: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:233: platform-function: Linux extraction fixture observes native file operations.
+tests/fixtures/extraction_reference/failures.cpp:238: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:244: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:250: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:256: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:266: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:276: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/extraction_reference/failures.cpp:286: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/linear_admission/count.cpp:26: compiler-extension: Coverage fixture built with GCC or Clang only.
+tests/fixtures/project_output/fault_interpose.h:4: platform-header: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:6: platform-header: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:9: platform-header: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:14: compiler-extension: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:29: platform-function: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:31: platform-function: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:78: platform-function: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_output/fault_interpose.h:78: platform-function: Unix test shims cache real native operations and record descriptor evidence.
+tests/fixtures/project_transactions/native_publication.hpp:2: platform-header: Unix transaction fixture observes native atomic publication.
+tests/fixtures/project_transactions/native_publication.hpp:4: platform-header: Unix transaction fixture observes native atomic publication.
+tests/fixtures/project_transactions/probe.cpp:37: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/project_transactions/probe.cpp:38: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/project_transactions/probe.cpp:39: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/scan_app/io_faults.cpp:1: platform-header: Unix scan fixture resolves native I/O symbols before use.
+tests/fixtures/scan_app/io_faults.cpp:3: platform-header: Unix scan fixture resolves native I/O symbols before use.
+tests/fixtures/scan_app/io_faults.cpp:5: platform-header: Unix scan fixture resolves native I/O symbols before use.
+tests/fixtures/scan_app/io_faults.cpp:32: compiler-extension: Unix scan fixture resolves native I/O symbols before use.
+tests/fixtures/scan_app/probe.cpp:1: platform-header: Unix scan probe observes native resource use.

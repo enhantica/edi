@@ -46,8 +46,9 @@ SPELLINGS = [
     ('global_', "'global_'"),
     ('?', "'?'"),
     ('.', "'.'"),
-    ("''", "''''"),
-    ("'X'", "''X''"),
+    # A quoted text never holds its own quote (CIF 2.0).
+    ("''", '"\'\'"'),
+    ("'X'", '"\'X\'"'),
     ('"X"', '\'"X"\''),
     ("X'Y", "X'Y"),
     ('X"Y', 'X"Y'),

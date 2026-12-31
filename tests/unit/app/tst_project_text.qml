@@ -9,6 +9,8 @@ import ProjectTextAcceptance 1.0
 import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
+import "ExampleProjects.js" as Examples
 
 Item {
     width: 900
@@ -46,7 +48,11 @@ Item {
             target: AppState
             signalName: "saveAsRequested"
         }
+        property string oldTextShow
+
         function init() {
+            oldTextShow = Preferences.textShow;
+            Preferences.textShow = "editable";
             oldTheme = Style.Colors.theme;
             oldToolTips = TooltipSettings.level(Preferences);
             TooltipSettings.setLevel(Preferences, "All");
@@ -59,6 +65,7 @@ Item {
             tab = null;
             reportSaved.target = null;
             Session.closeProject();
+            Preferences.textShow = oldTextShow;
             Style.Colors.theme = oldTheme;
             TooltipSettings.setLevel(Preferences, oldToolTips);
         }
@@ -72,7 +79,7 @@ Item {
             return editor;
         }
         function applyButton() {
-            const buttons = Render.descendants(tab).filter(item => typeof item.clicked === "function" && (item.objectName === "text.apply" || item.text === "✓" || /^check(?:-circle)?$/.test(item.fontIcon ?? "")));
+            const buttons = Render.descendants(tab).filter(item => typeof item.clicked === "function" && item.objectName === "text.apply");
             compare(buttons.length, 1, "The Text tab offers exactly one apply action");
             return buttons[0];
         }
@@ -109,8 +116,14 @@ Item {
             editor.text = edited;
             tryCompare(apply, "enabled", true, 1000, "Changing the text enables Apply");
             const applyPosition = apply.mapToItem(tab, 0, 0), showPosition = show.mapToItem(tab, 0, 0);
-            verify(showPosition.x + show.width <= applyPosition.x + 1, "Show sits to the left of the top-right apply action");
-            verify(applyPosition.y < tab.height / 5 && applyPosition.x > tab.width / 2, "Apply sits at the top right");
+            verify(showPosition.x + show.width <= applyPosition.x + 1, "Editable precedes Apply in the top row");
+            verify(applyPosition.y < tab.height / 5 && applyPosition.x + apply.width < tab.width / 2,
+                   "Both Text controls stay at the top left");
+            fuzzyCompare(apply.width, apply.height, 1, "The Text apply button is square");
+            fuzzyCompare(apply.height, show.height, 1, "The Text apply button matches the Editable selector's height");
+            compare(apply.fontIcon, "ed:save", "The Text action uses the application bar Save icon");
+            verify(apply.highlighted, "The enabled Text action uses the Save highlight");
+            compare(apply.toolTip, "Apply the text to the project. The project is not saved to disk", "The apply control explains its action");
             click(apply);
             tryCompare(block.cell.lengthA, "value", 5.4317, 1000, "A valid text edit reaches the real model");
             compare(apply.enabled, false, "Successful apply adopts the editor as the new project text");
@@ -204,14 +217,34 @@ Item {
             const reference = proof.dictionary();
             verify(reference.categories && reference.categories.length > 0, "The filter reference reads the captured dictionary YAML independently");
             const editableCategories = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
+            verify(/^data_\S+/m.test(editor.text) && !editor.text.includes("#\\#CIF_2.0"),
+                   "Editable shows CIF block text without the file header");
             verify(!/_data\.intensity_meas\b/.test(editor.text), "Editable omits measured output categories");
             choose(show, 1);
             tryCompare(editor, "readOnly", true, 1000, "Everything is view-only");
+            verify(/^data_\S+/m.test(editor.text) && !editor.text.includes("#\\#CIF_2.0"),
+                   "Everything shows CIF block text without the file header");
+            verify(/^_experiment_type\.sample_form[ \t]+powder[ \t]*$/m.test(editor.text),
+                   "The CIF Text tab writes a bare enumerated value when quoting is unnecessary");
+            verify(/^_experiment_type\.beam_mode[ \t]+(["'])constant wavelength\1[ \t]*$/m.test(editor.text),
+                   "The CIF Text tab quotes the beam mode containing a space");
             verify(/_data\.intensity_meas\b/.test(editor.text), "Everything includes the actual measured data");
-            for (const tag of ["_data.d_spacing", "_data.intensity_calc", "_data.intensity_bkg", "_data.calc_status", "_pd_calc.component_intensities_net"])
-                verify(editor.text.includes(tag), "Everything exposes every required calculated-data column and both structure curves: " + tag);
+            const dataTags = editor.text.match(/^_data\.\w+/gm) ?? [];
+            for (const tag of ["_data.d_spacing", "_data.intensity_calc", "_data.intensity_bkg", "_data.calc_status", "_data.intensity_calc_nuclear"])
+                verify(dataTags.includes(tag), "Everything exposes each required calculated-data column: " + tag);
+            verify(!dataTags.includes("_data.intensity_calc_magnetic"), "The two nuclear structures do not add a magnetic column");
+            verify(!editor.text.includes("_pd_calc.component_intensities_net"), "Everything uses the current calculated-data tags");
+            const nuclear = dataTags.indexOf("_data.intensity_calc_nuclear");
+            const dataStart = editor.text.indexOf(dataTags[dataTags.length - 1]) + dataTags[dataTags.length - 1].length;
+            const dataBody = editor.text.slice(dataStart).replace(/^\r?\n/, "").split(/\r?\n[ \t]*\r?\n/)[0];
+            const dataRows = dataBody.trim().split(/\r?\n/);
             const points = Probe.rows(Session.project.currentExperiment.pattern);
             verify(points.length > 0, "The measured-data table has real calculated rows");
+            compare(dataRows.length, points.length, "Everything gives every measured point a calculated-data row");
+            for (const row of dataRows) {
+                const cells = row.match(/\[[^\]]*\]|\S+/g);
+                verify(/^\[\s*[-+\d.eE]+\s+[-+\d.eE]+\s*\]$/.test(cells[nuclear]), "Each nuclear list contains one numeric contribution per linked structure: " + cells[nuclear]);
+            }
             for (const point of points)
                 verify(Math.abs(point.residual - (point.intensityMeas - point.intensityCalc)) <= 1e-12 * Math.max(1, Math.abs(point.intensityCalc)), "The measured-data residual is the observed intensity less the calculated intensity");
             const everythingCategories = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
@@ -228,13 +261,13 @@ Item {
             let root = tab.Window.window.contentItem;
             while (root.parent)
                 root = root.parent;
-            const editableHint = () => Render.texts(root).some(item => /switch.*Editable/i.test(item.text));
+            const applyHint = () => Render.texts(root).some(item => item.text === "Apply the text to the project. The project is not saved to disk");
             mouseMove(root, 1, 1);
-            tryVerify(() => !editableHint(), 1500, "The Editable explanation is not already displayed before hovering Apply");
+            tryVerify(() => !applyHint(), 1500, "The Apply tooltip is hidden before hovering Apply");
             mouseMove(apply, apply.width / 2, apply.height / 2);
-            tryVerify(editableHint, 2500, "The disabled action tells the user to switch to Editable");
+            tryVerify(applyHint, 2500, "The Apply tooltip names the action even in Everything view");
             mouseMove(root, 1, 1);
-            tryVerify(() => !editableHint(), 1500, "The Editable explanation disappears after leaving Apply");
+            tryVerify(() => !applyHint(), 1500, "The Apply tooltip disappears after leaving Apply");
             const before = editor.text;
             editor.forceActiveFocus();
             keyClick(Qt.Key_A);
@@ -243,7 +276,9 @@ Item {
             tryCompare(editor, "readOnly", false, 1000, "Returning to Editable restores editing");
             tab.destroy();
             tab = null;
-            verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "The experiment-type counterexample opens a real calculation-only project");
+            Session.closeProject();
+            const simulation = "pd-neut-cwl_lbco_simulation";
+            verify(Examples.fixture(Session, simulation), "The experiment-type counterexample opens the retained calculation-only project");
             verify(Session.project.currentExperiment.calculationOnly, "The counterexample holds no measured observations");
             const simulationEditor = openText(Session.project.currentExperiment);
             compare(simulationEditor.readOnly, false, "The calculation-only counterexample opens in Editable view");
@@ -322,12 +357,14 @@ Item {
             compare(JSON.stringify(appearance()), JSON.stringify(expected), message);
         }
         function expectGlobalViewOnDisk(project, scale) {
-            const record = SettingsProof.text(project, "project.edi");
-            const entry = record.match(/^_structure_view\.moment_scale\s+(["']?)([0-9.]+)\1\s*$/m);
-            verify(entry !== null, "The project record itself contains the saved scale");
-            compare(Number(entry[2]), scale, "The project record carries the scale actually chosen");
-            for (const filename of ["structure.edi", "zz_second.edi"])
-                verify(!/^_structure_view\./m.test(SettingsProof.text(project, "structures/" + filename)), "Appearance settings are absent from " + filename);
+            tryVerify(() => {
+                const record = SettingsProof.fileObservation(project, "project.edi");
+                const scaleEntry = record.exists && record.text.match(/^_structure_view\.moment_scale\s+(["']?)([0-9.]+)\1\s*$/m);
+                const structures = ["structure.edi", "zz_second.edi"].map(filename =>
+                    SettingsProof.fileObservation(project, "structures/" + filename));
+                return record.exists && scaleEntry && Number(scaleEntry[2]) === scale &&
+                    structures.every(file => file.exists && !/^_structure_view\./m.test(file.text));
+            }, 10000, "Save publishes the chosen scale in project.edi and clears appearance from both saved structures");
         }
         function isolatedAppearanceProject() {
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/project_text/project"));
@@ -425,7 +462,12 @@ Item {
             lengths.append();
             verify(lengths.setTypeSymbol(0, "Li"), "The override witness chooses an actual element");
             verify(lengths.setLengthFm(0, 12.3456), "The override witness supplies a nondefault value in femtometres");
-            verify(Session.save(), "The normal project save persists user scattering overrides");
+            Ui.saveProject(this, Session, "The normal project save persists user scattering overrides");
+            tryVerify(() => {
+                const file = SettingsProof.fileObservation(proof.project(), "structures/structure.edi");
+                return file.exists && /_scattering_length\./.test(file.text) &&
+                    /^Li\s+12\.3456\s*$/m.test(file.text);
+            }, 10000, "Save publishes the authored lithium override before closing");
             Session.closeProject();
             verify(Session.openProject(proof.project()), "The ordinary reader reopens the saved scattering override");
             const rows = Probe.rows(Session.project.currentStructure.scatteringLengths);
@@ -458,11 +500,14 @@ Item {
                 report: report
             });
             verify(tab !== null, "The production report Export group loads for the ZIP project");
+            tab.collapsed = false;
             reportSaved.target = report;
             reportSaved.clear();
             const save = findChild(tab, "report.save");
-            verify(save !== null, "The actual Save report action is available");
-            click(save);
+            tryVerify(() => save !== null && save.enabled && Ui.exposed(save), 2000,
+                "The default-folded Export group is expanded before pressing Save report");
+            const point = Ui.clickPoint(save);
+            mouseClick(save, point.x, point.y);
             tryCompare(reportSaved, "count", 1, 5000, "Save report publishes a finished report");
             const members = proof.archiveMembers(archive);
             verify(members.some(name => /^reports\/.+\.html$/.test(name)), "Save report rewrites the opened ZIP with its HTML under reports");
@@ -488,8 +533,11 @@ Item {
                 verify(proof.readOnlyArchive(archive), "The report witness removes write permission from its ZIP");
                 verify(Session.openProject(archive), "A read-only ZIP still opens for viewing");
             } else {
-                verify(Session.openExample("pd-neut-cwl_lbco-hrpt"), "The report witness opens a real bundled example");
+                const example = "pd-neut-cwl_lbco-hrpt";
+                verify(Examples.bundled(this, Session, example), "The report witness opens a real bundled example");
+                Examples.waitForOpen(this, Session, example);
             }
+            verify(Session.needsSaveAs, "The opened project has no writable destination under ADR-0052");
             const report = Session.project.report;
             report.writesHtml = true;
             report.writesPdf = false;
@@ -497,10 +545,15 @@ Item {
                 report: report
             });
             verify(tab !== null, "The real Export group opens for a project without a writable destination");
+            tab.collapsed = false;
+            const save = findChild(tab, "report.save");
+            tryVerify(() => save !== null && save.enabled && Ui.exposed(save), 2000,
+                "The default-folded Export group is expanded before pressing Save report");
             saveAsAsked.clear();
             reportSaved.target = report;
             reportSaved.clear();
-            click(findChild(tab, "report.save"));
+            const point = Ui.clickPoint(save);
+            mouseClick(save, point.x, point.y);
             tryCompare(saveAsAsked, "count", 1, 5000, "Save report asks for a location when the opened source cannot be rewritten");
             compare(reportSaved.count, 0, "Reports are not published at an unchosen substitute location");
         }
@@ -509,6 +562,7 @@ Item {
             const block = Session.project.currentStructure;
             const editor = openText(block), apply = applyButton();
             const before = snapshot();
+            const original = editor.text;
             const lines = editor.text.split("\n");
             const header = lines.indexOf("_atom_site.occupancy");
             verify(header >= 0, "The independent Text-tab witness has an occupancy column");
@@ -526,6 +580,11 @@ Item {
             const warning = findChild(tab, "text.refusal");
             verify(warning !== null && /occupancy/i.test(warning.text), "The current Text tab names its own occupancy limit refusal");
             verify(/1|range|limit/i.test(warning.text), "The current-file refusal explains the admissible occupancy range");
+            const posted = () => Probe.rows(Session.loadWarnings).filter(row => /occupancy/i.test(String(row.message))).length;
+            compare(posted(), 1, "The refused edit is posted once in Messages while it stands");
+            editor.text = original;
+            tryCompare(warning, "text", "", 1000, "Typing the file's own text back clears the refusal in the tab");
+            compare(posted(), 0, "The refusal leaves Messages with the edit it refused");
         }
         function test_other_file_limit_posts_once_without_blocking_apply() {
             Session.closeProject();

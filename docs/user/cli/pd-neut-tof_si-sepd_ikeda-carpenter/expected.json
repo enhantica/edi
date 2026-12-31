@@ -13,6 +13,11 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins after fast descent became the default. The iteration count comes from CI run 49013322069 and the fit quality from the local fast descent CLI replay."
+    },
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 7 iterations instead of 8. Reduced chi-square was 3.516925926 before."
     }
   },
   "quantities": {
@@ -29,13 +34,13 @@
       "tol_rel": 1e-06
     },
     "iterations": {
-      "value": 8.0,
+      "value": 7.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 3.516925926,
+      "value": 3.516927308,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

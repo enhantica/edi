@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if __has_include("../../../app/src/neutral_formats.hpp")
+#include "../../../app/src/neutral_formats.hpp"
+#endif
 #include <QtQml/qqml.h>
 
 #include <QCoreApplication>
@@ -52,6 +55,9 @@ class WebArchivePermissionProof : public QObject {
 #ifdef EDI_WEB_ARCHIVE_PROBE_MAIN
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
+#if __has_include("../../../app/src/neutral_formats.hpp")
+    edi_app::use_neutral_formats();
+#endif
     if (argc != 3) return 2;
     WebArchivePermissionProof proof;
     return proof.write(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])),

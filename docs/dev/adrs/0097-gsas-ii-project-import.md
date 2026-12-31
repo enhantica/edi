@@ -1,8 +1,10 @@
 # 0097. Import GSAS-II projects
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-19
-- **Implementation:** 🟡 CW neutron and X-ray, TOF neutron, and paired magnetic CW powder projects
+- **Implementation:** 🟡 Partially implemented — CW neutron and X-ray, TOF neutron, and paired magnetic CW powder
+  projects, and the export of [ADR-0146](0146-project-exports-to-other-programs.md); the forms listed under "Refused"
+  are not
 - **Priority:** High
 - **Forward constraint:** The core owns both GPX decoding and model translation. An additional
   GSAS-II model must declare its admission rules, source units and independent numerical reference.
@@ -30,8 +32,9 @@ It contains serialized Python records whose usual reader can invoke Python objec
   accepts this bundle with the `.gsas.json` suffix and uses the same model translation as for
   GPX. The development environment builds GSAS-II to generate independent reference profiles.
 - The reader accepts Python 2 and 3 GPX layouts used in the tutorial corpus, including
-  NumPy's C- and Fortran-ordered arrays and masked arrays. Recognized GSAS-II variable
-  references and expression records are inert data. Their content is consumed only by a
+  NumPy's C- and Fortran-ordered arrays and masked arrays, empty ones too, under the names older and
+  newer NumPy versions give them. Any other serialized object is refused by its module and name.
+  Recognized GSAS-II variable references and expression records are inert data. Their content is consumed only by a
   corresponding model mapping.
 - The multi-bank powder bundle uses `gsas-ii-powder-v2`. An active model may contain one or
   more nuclear phases, joint powder datasets, and isotropic or anisotropic displacement.
@@ -70,6 +73,20 @@ It contains serialized Python records whose usual reader can invoke Python objec
   cell volume and evaluates its CW
   kernel in centidegrees. The single free scale, instrument/profile and background flags
   are preserved. Edi uses its Sears neutron table.
+- `LastSavedUsing` in the GPX's Controls names the GSAS-II revision that saved the file, and two numbers mean
+  something else in older ones. Before revision 4919 (June 2021) the points of a CW peak added up to its intensity, so
+  the scale is multiplied by the pattern's step in centidegrees. Before 5777 (April 2024) the Debye–Scherrer shift had
+  half of today's factor, so the displacements are halved. The import converts both and says so. It also says when the
+  step varies, because no single scale then repeats the old pattern, and when the file names no revision, because the
+  numbers are then read by today's rules. Edi's own export names revision 5849. The TOF scale did not change.
+  The revision names who saved the file, not who fitted it, so the scale's rule is read from the stored calculated
+  pattern where it can be: the sum of its peaks' points over the sum of the stored reflection intensities is 1 by the
+  older rule and one over the step in centidegrees by the present one. When it is within a tenth of only one of them,
+  it decides, and the import says so when the revision says otherwise. Else the revision decides, as for a pattern
+  never calculated or a step near 0.01°. The displacement always follows the revision, and the import says that it may
+  need a new fit when the two disagree. The two changes are GSAS-II commits
+  [cab45d48](https://github.com/AdvancedPhotonSource/GSAS-II/commit/cab45d4854135535066dccd981c544c8780e9b4c) and
+  [3def8235](https://github.com/AdvancedPhotonSource/GSAS-II/commit/3def8235bb0d03a45f9f8d2f20245c1a74c86f8f).
 - The reverse developer workflow constructs a new GSAS-II project from the saved Edi file.
   It rebuilds datasets, phase links, single or joint structural models, atomic ADP
   equalities and supported paired magnetic models. It reparametrizes inseparable GSAS-II
@@ -93,10 +110,17 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 
 - **FCJ asymmetry.** crysta uses its own FCJ quadrature and profile window, and splits SH/L
   into two equal apertures. GSAS-II's `getFCJVoigt3` gives slightly different low-angle shapes.
+- **TOF Lorentzian.** The Lorentzian part of a TOF peak is convolved with a rising and a decaying exponential, as in
+  the [published definition](https://fpsuite-doc.readthedocs.io/en/latest/_downloads/9e18bc6050f851b6a6e0bfd4e8fd7b39/TOF_FullProf.pdf).
+  GSAS-II's `EPSVOIGT` takes the rising argument with the opposite sign, so both exponentials decay. The centroid of
+  Edi's peak therefore lies earlier by the Lorentzian fraction times `2β / (α(α + β))`, always less than
+  `2/α = 2d/alpha`, and its top is lower, at most by half for a peak much narrower than the exponentials. Areas agree.
+  In the [sample broadening fixtures](../../../tests/fixtures/sample_broadening/README.md) the tops are up to 8 %
+  lower and the relative L2 difference is 0.058 to 0.086.
 - **Zero shift.** The two engines apply the zero shift at different stages, so intensities
   and widths are evaluated at slightly different angles.
 - **Sample size and microstrain.** They become the phase's sample broadening, kept apart from
-  the instrument parameters (ADR-0128,
+  the instrument parameters ([ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md),
   [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), with their refine flags.
 - **Scale.** The histogram and phase scales become one linked scale divided by the cell volume
   (and by 100 for CW). A refined phase scale and histogram scale cannot both stay free.
@@ -134,11 +158,9 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 
 ### Export
 
-- **No export from the app.** Save project as > As GSAS-II... stays disabled: a GPX is a
-  pickled GSAS-II tree that only GSAS-II's own code writes safely, and the app has no
-  writer of its own. Instrument parameters and fit results reach GSAS-II only through the
-  developer workflow below. An in-app writer (for example GSAS-II's `.instprm` instrument
-  file and a results table) is future work.
+- **Amended by [ADR-0146](0146-project-exports-to-other-programs.md).** Save project as > As GSAS-II… writes a
+  `project.gpx` copy with edi's own writer, which emits the record subset this import reads. The developer workflow
+  below stays as a comparison tool.
 
 ## Run the PbSO₄ verification
 

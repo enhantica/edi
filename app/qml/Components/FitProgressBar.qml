@@ -17,6 +17,8 @@ Item {
     property real fraction: 0
     property bool indeterminate: false
     property string text: ""
+    // The beginning of the text that is always shown in full; what follows it gives way first.
+    property string leadingText: ""
     property string toolTipHelp: ""
     property bool fitting: true
     property int fittedCount: 0
@@ -39,25 +41,11 @@ Item {
         id: progressHover
     }
     Loader {
-        readonly property bool showsHelp: bar.toolTipHelp !== "" && EaGlobals.Vars.toolTipAllowed(false, !bar.enabled)
-        active: progressHover.hovered && (showsHelp || bar.displayText !== "")
-        sourceComponent: showsHelp ? progressHelp : progressData
-    }
-    component ProgressToolTip: EaElements.ToolTip {
-        parent: bar
-        requested: true
-    }
-    Component {
-        id: progressHelp
-        ProgressToolTip {
+        active: progressHover.hovered && (bar.toolTipHelp !== "" || bar.displayText !== "")
+        sourceComponent: EaElements.ToolTip {
+            parent: bar
+            requested: true
             text: EaGlobals.Vars.toolTipComposed(bar.toolTipHelp, bar.displayText, true)
-        }
-    }
-    Component {
-        id: progressData
-        ProgressToolTip {
-            text: bar.displayText
-            data: true
         }
     }
     property string fontFamily: EaStyle.Fonts.fontFamily
@@ -80,8 +68,11 @@ Item {
     Accessible.role: Accessible.ProgressBar
     Accessible.name: bar.displayText
 
+    readonly property Item tutorialFrame: track
+
     // The track.
     Rectangle {
+        id: track
         anchors.fill: parent
         radius: height / 2
         color: Qt.rgba(bar.accent.r, bar.accent.g, bar.accent.b, 0.17)
@@ -163,13 +154,33 @@ Item {
         font.family: bar.fontFamily
         font.pixelSize: bar.pixelSize
     }
-    component PlainCaption: CaptionText {
+    readonly property string lead: leadingText !== "" && text.startsWith(leadingText) ? leadingText : ""
+    // The width that shows the leading text and enough of the rest to read.
+    readonly property real leadingWidth: lead === "" ? 0 : metrics.advanceWidth(lead) + height + pixelSize * (text === lead ? 0 : 7)
+    component PlainCaption: Item {
+        id: plain
+
+        required property color color
         x: bar.height / 2
         width: Math.max(0, bar.width - bar.height)
-        elide: Text.ElideMiddle
-        horizontalAlignment: Text.AlignHCenter
+        height: bar.height
         visible: !bar.buffering
-        text: bar.text
+
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            CaptionText {
+                id: leading
+                visible: text !== ""
+                color: plain.color
+                text: bar.lead
+            }
+            CaptionText {
+                width: Math.min(implicitWidth, Math.max(0, plain.width - (leading.visible ? leading.width : 0)))
+                elide: Text.ElideMiddle
+                color: plain.color
+                text: bar.text.slice(bar.lead.length)
+            }
+        }
     }
     component CaptionIcon: Text {
         required property string iconName

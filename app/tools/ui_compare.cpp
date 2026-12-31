@@ -18,6 +18,8 @@
 #include <cstdio>
 #include <vector>
 
+#include "../src/neutral_formats.hpp"
+
 namespace {
 
 constexpr int kWindow = 8;
@@ -125,6 +127,7 @@ void write_map(const Score& score, const QSize& size, const QString& path) {
 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);  // PNG reading and writing need no display
+    edi_app::use_neutral_formats();
     QCommandLineParser parser;
     parser.addHelpOption();
     const QCommandLineOption actual_option("actual", "Images the demo produced.", "dir");

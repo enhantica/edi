@@ -14,6 +14,7 @@ import pytest
 from edi import verification
 
 from tests.fixtures import experiment_blocks
+from tests.fixtures.example_catalogue.fullprof_hold_references import retained_quantities
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
 from tests.fixtures.metadata_transition import descent_sources, schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -35,6 +36,8 @@ ASYMMETRY_OFF_CASES = {
     'pd-neut-xray-cwl_pbso4-d1a-lab',
     'pd-xray-cwl_latp-bm01_scan',
 }
+# This project frees the neutron wavelength, which FullProf's fits hold.
+FREE_WAVELENGTH_CASE = 'pd-neut-xray-cwl_pbso4-d1a-lab'
 # The October 24 correction applies only to this template variant.
 LATP_CASE = 'pd-xray-cwl_latp-bm01_scan'
 LATP_CELL_PINS = {
@@ -372,8 +375,39 @@ def _assert_cosio_hold_y(case):
     )
 
 
+def wavelength_held_record(expected):
+    """The record with the fit FullProf made as well in place of the project's own fit."""
+    own, variants = expected['quantities'], dict(expected['variants'])
+    held = variants.pop('wavelength-held', {})
+    assert held.keys() == {'quantities'}, (
+        'A project that frees a wavelength is compared with FullProf on a fit that holds it'
+    )
+    compared = held['quantities']
+    assert own.keys() == {'n_free', 'rwp', 'iterations', 'reduced_chi_square'} and all(
+        spec['kind'] == 'regression-pin' for spec in own.values()
+    ), 'A fit that FullProf did not make holds only its four results, marked as regression pins'
+    assert own['n_free']['value'] == compared['n_free']['value'] + 1, (
+        'The project frees the one wavelength beside the values that FullProf fitted'
+    )
+    for name in ('rwp', 'reduced_chi_square'):
+        assert own[name]['value'] < compared[name]['value'], (
+            f'One more free value cannot make the fit worse: {name}'
+        )
+    bounds = {name: (spec['tol_abs'], spec['tol_rel']) for name, spec in own.items()}
+    assert bounds == {
+        'n_free': (0.0, None),
+        'rwp': (None, 1e-6),
+        'iterations': (0.0, None),
+        'reduced_chi_square': (1e-6, None),
+    }, "The pins of the project's own fit keep their narrow bounds"
+    return {**expected, 'quantities': compared, 'variants': variants}
+
+
 def assert_cli_expectations(case, expected):
-    values = expected['quantities']
+    if case == FREE_WAVELENGTH_CASE:
+        expected = wavelength_held_record(expected)
+    values = retained_quantities(case, expected['quantities'])
+    expected = {**expected, 'quantities': values}
     source = reference(case)
     if case in SINGLE_CRYSTAL:
         assert_single_crystal_expectations(case, expected, source)
@@ -681,6 +715,31 @@ def test_cli_fit_expectations_retain_independent_factors_and_reference_kinds(cas
             altered['variants']['asymmetry-off']['quantities'][name]['tol_abs'] *= 1.01
             with pytest.raises(AssertionError, match='bound'):
                 assert_cli_expectations(case, altered)
+
+
+def test_a_freed_wavelength_keeps_the_fullprof_comparison():
+    path = ROOT / 'docs/user/cli' / FREE_WAVELENGTH_CASE / 'expected.json'
+    expected = json.loads(path.read_text())
+    changes = [
+        ('quantities', 'rwp', 'kind', 'reference'),
+        ('quantities', 'n_free', 'value', 51.0),
+        ('quantities', 'reduced_chi_square', 'value', 4.0),
+        ('quantities', 'rwp', 'tol_rel', 0.05),
+    ]
+    for block, name, field, value in changes:
+        bad = copy.deepcopy(expected)
+        bad[block][name][field] = value
+        with pytest.raises(AssertionError):
+            assert_cli_expectations(FREE_WAVELENGTH_CASE, bad)
+    held = expected['variants']['wavelength-held']['quantities']
+    for name, field, value in [('rwp', 'value', 1.0), ('n_free', 'kind', 'regression-pin')]:
+        original, held[name][field] = held[name][field], value
+        with pytest.raises(AssertionError):
+            assert_cli_expectations(FREE_WAVELENGTH_CASE, expected)
+        held[name][field] = original
+    del expected['variants']['wavelength-held']
+    with pytest.raises(AssertionError, match='a fit that holds it'):
+        assert_cli_expectations(FREE_WAVELENGTH_CASE, expected)
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@
 
 **Amended 2026-11-13:** The multithread-only browser decision (2026-11-13, ADR-0023 §3) retires the shipped owner-thread browser executor. The owner-thread option remains for independent test hosts; production browser work uses the worker thread. Earlier serial-browser preference descriptions are historical.
 
-- **Status:** Proposed (plan accepted 2026-10-02)
+- **Status:** Accepted
 - **Date:** 2026-10-02
 - **Implementation:** 🟡 Partially implemented — the worker, the transaction, the preview and the app's use of them
   are built; the fit on the worker (§9) and the app's Start fitting are built
@@ -141,8 +141,9 @@ attachment the model has or will have. No caller in the product needs it: each a
 `edi::FitJob` (`edi/fit_job.hpp`) runs a fit as one job on the same worker:
 
 - **The fit is the CLI's.** The job fits a snapshot of the project by its fitting mode, through the entry the CLI's fit
-  takes (`edi.Analysis.fit`): `Project::fit` for `single`, `Project::fit_joint` for `joint`. The scan modes are not run
-  here. So the app's fit of a project and the CLI's fit of the same project are the same computation.
+  takes (`edi.Analysis.fit`): `Project::fit` for `single`, `Project::fit_joint` for `joint`, `Project::fit_sequential`
+  and `Project::fit_independent` for the scan modes. So the app's fit of a project and the CLI's fit of the same
+  project are the same computation.
 - **The stream is ordered and never dropped.** The preamble, each accepted iteration and the end are deliveries in the
   job's own stream (`work::Emit`), the end last. Nothing of the fit is delivered after its end, and a closed
   `FitJob` delivers nothing.
@@ -155,13 +156,16 @@ attachment the model has or will have. No caller in the product needs it: each a
   frame. A slow owner sees fewer frames; the fit's own copy is touched by the fit alone, so its numbers do not move.
 - **Cancel** sets the job's token, which the fit reads through crysta's `should_cancel` between iterations. A cancelled
   fit ends with its partial result, as crysta returns it.
+- **A fit waits for a background on its way.** A calculation that can estimate a background, such as the one linked
+  data asks for once it has arrived, is published before the fit takes its snapshot: its new rows would otherwise
+  count as a write during the fit.
 - **The end writes once.** On the owner thread, a fit that returned a result other than `ERROR` is taken only if
   nothing it depends on was written since the snapshot: the calculation stamps (`unchanged_since`, the comparison
   `publish` makes) and the fit's own inputs, which those stamps do not carry — every parameter's value, uncertainty,
   free flag and fit start write identities (an equal-value write included), the fitting mode, the minimizer settings
   and the banks' joint weights. Then
-  `copy_parameter_states` writes every parameter's value, uncertainty and fit start from the fitted copy, and
-  `publish` writes the pattern the fit's own last calculation left, staged under the stamps the live project now has
+  `adopt_fit_sequence` writes every parameter's value, uncertainty and fit start from the fitted copy, with the rows,
+  domain and record of a background the fit estimated, and `publish` writes the pattern the fit's own last calculation left, staged under the stamps the live project now has
   (`stage_computed`). The live project is then in the state a direct fit would have left. Otherwise nothing is
   written: a refusal or a failed fit reports `ERROR` with its reason, a write during the fit `SUPERSEDED`.
 - **The result is recorded** (the owner, 2026-10-02): `Project::fit` and `Project::fit_joint` record the fit's
@@ -169,13 +173,16 @@ attachment the model has or will have. No caller in the product needs it: each a
   a reopened result names its own minimizer, with each bank's share of a joint fit on its experiment), the CLI's
   fit and the app's alike. Its `profile_function` and
   `background_function` name the peak profile and the background model (`_background.type`) the banks declared,
-  each left out when the banks differ; a scan clears it, an undo clears it, and the job copies it onto the live
+  each left out when the banks differ; a scan clears it, an undo clears it and Redo puts the fit's back
+  ([ADR-0149](0149-undo-and-redo.md) point 8), and the job copies it onto the live
   project with the parameters (`copy_fit_result`). A save hands it to crysta's writer, which writes `_fit_result`
   and `_fit_result_bank` in `analysis.edi` only while one is held; a load reads it back, so a reopened project
   shows its last fit. A file without it loads as before, and a project without one saves its old bytes, so
   `analysis.edi` takes no schema step.
 - **Undo** is an `Edit` (`Edit::undo_fit`): `restore_fit_start`, which is `undo_fit` without its calculation, runs on
   a copy, and the restored parameters are written onto the project; the door's calculation follows on the worker.
+  A background the fit estimated anew has other rows: the one before it goes back whole, unless it was edited since, and
+  Undo starts no estimate.
 
 The app does not edit the project while a fit runs: the door refuses an edit then.
 
@@ -199,7 +206,12 @@ at once, each on one thread, and a Parametric fit that many patterns.
   join, and each then takes its own share of the chunks, so the calling thread cannot finish the work before the
   others start. A browser that cannot start a worker in time gets a fill on the threads that did start, never a stalled
   one.
-- **No result depends on it**: a fit or a calculation gives the same numbers for every choice.
+- **No result depends on it**: a fit or a calculation gives the same numbers for every choice, a Sequential scan too.
+  The Parallel fits saved in a scan's project decide where each file starts, so they are never cut to the cores
+  (amended 2026-12-24; from 2026-11-30 a count above the cores ran at the cores, which changed the last digits). With
+  fewer cores than parallel fits, the files of a batch run in parts, at most one file for each core at once, all from
+  the batch's start. This can take longer than batches as wide as the cores, and gives the same results file
+  for any number of them.
 - The single-thread web build has one thread and shows the preference disabled. The diagnostics show the preference
   and the engine's resulting worker count.
 
@@ -211,7 +223,7 @@ at once, each on one thread, and a Parametric fit that many patterns.
 - A fit and a preview share the one worker thread. While a fit runs the app refuses edits, so no preview waits
   behind it (§9).
 - Each frame of a running fit costs one calculation on the worker, at most one per frame shown.
-- The web build has no thread yet: its executor is a recorded gap for E07 (ADR-0006), behind the same contract.
+- The web build runs the same worker on a thread of its own (ADR-0023 §3).
 
 ## Alternatives considered
 

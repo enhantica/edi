@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.side_by_side import run_all
+
 ROOT = Path(__file__).resolve().parents[3]
 CASES = {
     'observer_control': ['test_actual_chart_observers_and_input'],
@@ -33,7 +35,7 @@ CASES = {
 
 
 @pytest.fixture(scope='module')
-def shared_chart_receipts(request):
+def shared_chart_receipts(request, tmp_path_factory):
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), 'Shared-chart acceptance requires the current native Qt test host'
     selected = {
@@ -41,50 +43,38 @@ def shared_chart_receipts(request):
         for item in request.session.items
         if item.module is request.module and hasattr(item, 'callspec')
     }
-    receipts = {}
-    for group, cases in CASES.items():
-        if group not in selected:
-            continue
-        parts = []
-        for case in cases:
-            command = [
-                str(binary),
-                '-input',
-                str(ROOT / 'tests/unit/app/tst_shared_pattern_chart.qml'),
-                '-o',
-                '-,txt',
-                'SharedPatternChart::' + case,
-            ]
-            try:
-                result = subprocess.run(
-                    command,
-                    env={
-                        **os.environ,
-                        'QT_QPA_PLATFORM': 'offscreen',
-                        'QT_QUICK_BACKEND': 'software',
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    # Each toolbar actor visits every page for one toggle.
-                    timeout=120,
-                )
-                parts.append((result.returncode, result.stdout + result.stderr))
-            except subprocess.TimeoutExpired as error:
-                parts.append((
-                    124,
-                    (error.stdout or b'').decode(errors='replace')
-                    + (error.stderr or b'').decode(errors='replace')
-                    + '\nThe shared-chart actor exceeded its watchdog',
-                ))
-            except OSError as error:
-                parts.append((
-                    127,
-                    'The required native test host became unavailable: ' + str(error),
-                ))
-            print(f'Shared-chart phase {case}: status={parts[-1][0]}', flush=True)
-            print(parts[-1][1], flush=True)
-        receipts[group] = parts
+    folder = tmp_path_factory.mktemp('shared-pattern-chart')
+    # Each case is a program of its own; side by side they fit the set-up's time.
+    wanted = [
+        (group, case) for group, cases in CASES.items() if group in selected for case in cases
+    ]
+    script = str(ROOT / 'tests/unit/app/tst_shared_pattern_chart.qml')
+    commands = [
+        [str(binary), '-input', script, '-o', '-,txt', 'SharedPatternChart::' + case]
+        for _, case in wanted
+    ]
+    environments = [
+        {
+            **os.environ,
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+            'XDG_CACHE_HOME': str(folder / f'cache-{number}'),
+            'XDG_CONFIG_HOME': str(folder / f'config-{number}'),
+        }
+        for number in range(len(wanted))
+    ]
+    receipts = {group: [] for group, _ in wanted}
+    # Each toolbar actor visits every page for one toggle.
+    for (group, case), run in zip(wanted, run_all(commands, environments, 120), strict=True):
+        if isinstance(run, subprocess.TimeoutExpired):
+            said = b''.join(part or b'' for part in (run.stdout, run.stderr))
+            text = said.decode(errors='replace') + '\nThe shared-chart actor exceeded its watchdog'
+            part = (124, text)
+        else:
+            part = (run.returncode, run.stdout + run.stderr)
+        receipts[group].append(part)
+        print(f'Shared-chart phase {case}: status={part[0]}', flush=True)
+        print(part[1], flush=True)
     return receipts
 
 

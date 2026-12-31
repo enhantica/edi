@@ -77,6 +77,10 @@ def test_paired_fullprof_cw_keeps_all_pcr_line_shifts(tmp_path):
     shutil.copyfile(source / 'lab6.irf', tmp_path / 'lab6.irf')
     raw = (source / 'case.pcr').read_text()
     raw = raw.replace('0.02028 0 0.00000 0 0.00000 0', '0.125 0 0.19 11 -0.065 21', 1)
+    # Ilo 3, a synchrotron: there FullProf's SyCos moves a line by cos 2θ, as edi's displacement.
+    job = '0 7 1 0 0 0 1 0 0 {} 0 1 0 0 0 0 0 0 0\n'
+    assert raw.count(job.format(0)) == 1, 'The case has one job line, with Ilo 0'
+    raw = raw.replace(job.format(0), job.format(3))
     (tmp_path / 'case.pcr').write_text(raw.replace('0    !Number of ', '2    !Number of ', 1))
     (tmp_path / 'case.dat').write_text(
         ''.join(f'{index / 50:g} 100 10\n' for index in range(1200, 6001))

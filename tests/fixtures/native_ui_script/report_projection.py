@@ -1,4 +1,4 @@
-"""Read the browser model actually embedded by the public report HTML writer."""
+"""Read the embedded model and figure elements emitted by the report HTML writer."""
 
 import copy
 import json
@@ -8,15 +8,19 @@ from pathlib import Path
 from tests.fixtures.native_ui_script.runner import run_javascript
 
 
-class EmbeddedModel(HTMLParser):
+class ReportPage(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=False)
         self.active = False
         self.parts = []
         self.matches = 0
+        self.figures = []
 
     def handle_starttag(self, tag, attrs):
-        self.active = tag == 'script' and dict(attrs).get('id') == 'edi-report-model'
+        attributes = dict(attrs)
+        if 'figure' in attributes.get('class', '').split():
+            self.figures.append(attributes)
+        self.active = tag == 'script' and attributes.get('id') == 'edi-report-model'
         self.matches += int(self.active)
 
     def handle_endtag(self, tag):
@@ -29,8 +33,7 @@ class EmbeddedModel(HTMLParser):
 
 
 def browser_model(document):
-    # Inputs remain independently authored. Browser layout/camera projection is
-    # implementation data consumed by the actual renderer, never an oracle.
+    """Provide the emitted inputs to the renderer stand-in."""
     result = run_javascript(
         '__nativeOutput.push(__nativeFixture.reportDocument('
         + json.dumps(json.dumps(document, ensure_ascii=False, allow_nan=False))
@@ -39,11 +42,11 @@ def browser_model(document):
     )
     if result.returncode:
         raise AssertionError('The actual public report HTML writer must execute: ' + result.stderr)
-    parser = EmbeddedModel()
+    parser = ReportPage()
     parser.feed(result.stdout)
     if parser.matches != 1:
         raise AssertionError('The delivered HTML must contain exactly one browser model')
-    return json.loads(''.join(parser.parts))
+    return {'model': json.loads(''.join(parser.parts)), 'figures': parser.figures}
 
 
 def complete_schema(authored):

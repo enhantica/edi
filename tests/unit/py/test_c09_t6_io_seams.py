@@ -33,8 +33,8 @@ LORENTZ_TAGS = (
 )
 
 
-def _triplet(parameter: object) -> tuple[float, float, bool]:
-    return (float(parameter.value), float(parameter.uncertainty), bool(parameter.free))
+def _triplet(parameter: object) -> tuple[float, float | None, bool]:
+    return (float(parameter.value), parameter.uncertainty, bool(parameter.free))
 
 
 def _tree_bytes(root: Path) -> dict[str, bytes]:
@@ -98,8 +98,8 @@ def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states(tmp_pat
         pytest.approx(0.001),
         True,
     )
-    assert _triplet(wish_4.instrument_profile.broad_lorentz_gamma_1) == (0.0, 0.0, False)
-    assert _triplet(wish_5.instrument_profile.broad_lorentz_gamma_1) == (0.0019, 0.0, False)
+    assert _triplet(wish_4.instrument_profile.broad_lorentz_gamma_1) == (0.0, None, False)
+    assert _triplet(wish_5.instrument_profile.broad_lorentz_gamma_1) == (0.0019, None, False)
     assert all(
         _triplet(experiment.absorption.abscor1) == (0.0, 1.0, True)
         for experiment in project.experiments

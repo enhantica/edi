@@ -106,6 +106,10 @@ def test_declared_iteration_budget_is_authoritative(tmp_path: Path) -> None:  # 
         project.analysis.fit(max_iterations=50)
 
     fitted = LIB.Project.load(_case_project('ncaf-wish-3bank-s5'))
+    save_rule = 'iucr_99'
+    assert fitted.su_rule == save_rule, (
+        'Crysta ADR-0092: the NCAF project without an explicit s.u. rule uses two digits'
+    )
     names = tuple(str(experiment.name) for experiment in fitted.experiments)
     before = _calculate(fitted)
     outcome = fitted.analysis.fit()
@@ -117,16 +121,18 @@ def test_declared_iteration_budget_is_authoritative(tmp_path: Path) -> None:  # 
         for experiment in fitted.experiments
     ]
 
-    state = parameter_state(fitted)
+    state = parameter_state(fitted, include_symmetry=True)
     expected_written = predicted_patterns(
         LIB.Project.load(_case_project('ncaf-wish-3bank-s5')),
         state,
         dict(zip(names, stored, strict=True)),
+        rule=save_rule,
+        round_plain=True,
     )
     saved = tmp_path / 'fitted-reference'
     fitted.save_as(saved)
     reference = LIB.Project.load(saved)
-    assert_written_parameters(reference, state)
+    assert_written_parameters(reference, state, rule=save_rule, round_plain=True)
     fresh = _calculate(reference)
     unchanged = [
         name

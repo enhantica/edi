@@ -63,7 +63,10 @@ def test_stale_operation_cannot_write_or_report_after_source_replacement(
             0,
             0,
             True,
-        ), 'Cancellation alone forbids a late write or reply even without a successor request'
+        ), (
+            'Cancellation alone forbids a late write or reply even without a successor request: '
+            + str(row['oldFilesChanged'])
+        )
         return
     assert row['distinctRequests'], (
         'Separately admitted operations own distinct request identities'
@@ -74,7 +77,8 @@ def test_stale_operation_cannot_write_or_report_after_source_replacement(
         row['oldFilesUnchanged'],
         row['currentBytes'],
     ) == (0, 0, True, True), (
-        'A canceled operation reports nothing, writes no file and preserves current input bytes'
+        'A canceled operation reports nothing, writes no file and preserves current input bytes: '
+        + str(row['oldFilesChanged'])
     )
     assert row['currentReports'] == 1, (
         'The current operation publishes exactly its own successful outcome'
@@ -84,6 +88,9 @@ def test_stale_operation_cannot_write_or_report_after_source_replacement(
     )
     assert row['laterLoad'], (
         'The current operation keeps its actual staged files alive for a later real loader'
+    )
+    assert (row['outdatedWithoutRequest'], row['outdated']) == (0, 1), (
+        'A change of the online sources says once that open requests ended, and only if any was'
     )
 
 
@@ -128,10 +135,15 @@ def test_held_value_has_no_change_listeners_until_one_release(
     row = operation(tutorial_observer, tmp_path, 'operation-held/' + completion, dataset)
     for index, step in enumerate(row['steps']):
         assert step['project'] == 0, (
-            'Only calculation lifecycle signals may invoke project listeners during a held step'
+            'Beside its calculation and its Undo step, a drag announces nothing of the project'
         )
-        assert step['fields'] == 0, (
-            'No parameter change signal invokes any listener while its value is held'
+        assert step['undo'] == [1, 1], (
+            'The first step records the one Undo step of the drag and no later step announces it '
+            '(ADR-0070, decision 3)'
+        )
+        assert step['fields'] == 0, 'Beside its value, no parameter announces a change while held'
+        assert step['values'] == index + 1, (
+            'The held value is announced once for each step (ADR-0070)'
         )
         assert step['general'] == 0, (
             'A chart-only held calculation never emits the general recalculated signal'
@@ -148,8 +160,8 @@ def test_held_value_has_no_change_listeners_until_one_release(
         assert row['steps'][-1]['busy'], (
             'The busy-release witness releases before its actual calculation completes'
         )
-    assert row['releaseChanges'] == 1, (
-        'The selected value publishes one change after the complete held operation'
+    assert row['releaseChanges'] == len(row['steps']), (
+        'The release does not announce the value of the last step again'
     )
     assert row['releaseGeneral'] == 1, (
         'The settled or busy release has one deferred general publication'

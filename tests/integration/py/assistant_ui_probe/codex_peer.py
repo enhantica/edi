@@ -13,6 +13,7 @@ import os
 import stat
 import sys
 import threading
+import time
 from pathlib import Path
 
 config = json.loads(Path(os.environ['EDI_TEST_CODEX_PEER_INPUT']).read_text(encoding='utf-8'))
@@ -47,7 +48,6 @@ subscribed_threads = set()
 held_usage = []
 fixture_usage_response_index = 0
 pending_metadata = []
-pending_archive = None
 start_receipts = {'archived': None, 'unacked': None}
 client_originator = None
 if config.get('session_fixture'):
@@ -330,6 +330,13 @@ def finish_native_archive(request):
             notify('thread/archived', {'threadId': identity})
 
 
+def finish_held_archive(request, gate):
+    # Released by the test alone: edi asks for the usage only once this answer is there.
+    while not gate.exists():
+        time.sleep(0.02)
+    finish_native_archive(request)
+
+
 def settle_fixture_unacked_start():
     # Exact actual received turn/start, server-side ACK scheduling only. Never
     # insert an app row/receipt, change its IDs, or execute scientific work.
@@ -381,10 +388,7 @@ def agent_message(identity, text):
 
 
 def remember_actual_item(method, params):
-    if not config.get('observe_context_continuity') or method not in {
-        'item/started',
-        'item/completed',
-    }:
+    if method not in {'item/started', 'item/completed'}:
         return
     identity = params.get('threadId')
     assert (
@@ -705,6 +709,24 @@ def emit_released_question_native_probes():
         })
 
 
+def notify_unasked(events, gate):
+    # The runtime speaks here without having been asked, once the test opens the gate.
+    while not gate.exists():
+        time.sleep(0.02)
+    for event in events:
+        notify(event['method'], event['params'])
+
+
+if config.get('unasked_notifications'):
+    threading.Thread(
+        target=notify_unasked,
+        args=(
+            config['unasked_notifications']['events'],
+            Path(config['unasked_notifications']['gate']),
+        ),
+        daemon=True,
+    ).start()
+
 for line in sys.stdin:
     request = json.loads(line)
     with trace.open('a', encoding='utf-8') as output:
@@ -733,6 +755,11 @@ for line in sys.stdin:
             original = human_pending.pop(request['id'])
             state.setdefault('human_answers', []).append(json.loads(json.dumps(request)))
             persist()
+            # The runtime confirms each answer; until then the app takes the question as open.
+            notify(
+                'serverRequest/resolved',
+                {'threadId': original['threadId'], 'requestId': request['id']},
+            )
             if 'item' in original:
                 success = 'result' in request and 'error' not in request
                 item = {
@@ -892,10 +919,6 @@ for line in sys.stdin:
                         archived.append(event_params['threadId'])
                         persist()
                 notify(event['method'], event_params)
-        if pending_archive and Path(config['session_fixture']['archive_hold']).exists():
-            original = pending_archive
-            pending_archive = None
-            finish_native_archive(original)
         held_stream = cursor['message_stream']
         if held_stream and Path(held_stream['gate']).exists():
             cursor['message_stream'] = None
@@ -998,7 +1021,8 @@ for line in sys.stdin:
             'model': 'gpt-6.1-sol',
             'reasoningEffort': 'medium',
             'path': None,
-            'originator': None,
+            # The runtime records the client that made the conversation; edi reopens only its own.
+            'originator': client_originator,
             'threadSource': None,
             'agentNickname': None,
             'agentRole': None,
@@ -1015,7 +1039,6 @@ for line in sys.stdin:
                 else 'vscode'
             )
             state['threads'][thread_id]['source'] = source
-            state['threads'][thread_id]['originator'] = client_originator
         persist()
         effective_configs[thread_id] = {
             'cwd': cwd,
@@ -1112,7 +1135,11 @@ for line in sys.stdin:
                 'error': {'code': -32000, 'message': 'independent archive refusal'},
             })
         elif fixture.get('archive_hold') and not Path(fixture['archive_hold']).exists():
-            pending_archive = request
+            threading.Thread(
+                target=finish_held_archive,
+                args=(request, Path(fixture['archive_hold'])),
+                daemon=True,
+            ).start()
         else:
             finish_native_archive(request)
     elif method == 'thread/resume':
@@ -1169,7 +1196,7 @@ for line in sys.stdin:
         reply(request, {'status': status})
     elif method == 'thread/items/list':
         identity = params['threadId']
-        assert identity in state['threads'] and config.get('observe_context_continuity')
+        assert identity in state['threads']
         assert not params.get('history') and not params.get('path')
         entries = list(state.get('item_history', {}).get(identity, []))
         if params.get('turnId'):
@@ -1304,20 +1331,19 @@ for line in sys.stdin:
             )
             record['actual_request_model'] = params.get('model')
             record['effective_model'] = effective_configs.get(thread_id, {}).get('model')
-        if config.get('observe_context_continuity'):
-            # Pinned ThreadItem.userMessage retains the actual acknowledged
-            # turn/start UserInput array. This is not app history injection.
-            actual_user_entry = {
-                'turnId': turn_id,
-                'item': {
-                    'type': 'userMessage',
-                    'id': turn_id + '-actual-user',
-                    'clientId': params.get('clientId'),
-                    'content': json.loads(json.dumps(params.get('input', []))),
-                },
-                'startedAtMs': None,
-                'completedAtMs': None,
-            }
+        # Pinned ThreadItem.userMessage retains the actual acknowledged
+        # turn/start UserInput array. This is not app history injection.
+        actual_user_entry = {
+            'turnId': turn_id,
+            'item': {
+                'type': 'userMessage',
+                'id': turn_id + '-actual-user',
+                'clientId': params.get('clientId'),
+                'content': json.loads(json.dumps(params.get('input', []))),
+            },
+            'startedAtMs': None,
+            'completedAtMs': None,
+        }
         state['inputs'].append(record)
         persist()
         calls = current['turns'][turn_number - 1]
@@ -1370,11 +1396,8 @@ for line in sys.stdin:
             notify('thread/archived', {'threadId': thread_id})
             continue
         reply(request, {'turn': turn('inProgress')})
-        if config.get('observe_context_continuity'):
-            state.setdefault('item_history', {}).setdefault(thread_id, []).append(
-                actual_user_entry
-            )
-            persist()
+        state.setdefault('item_history', {}).setdefault(thread_id, []).append(actual_user_entry)
+        persist()
         notify('turn/started', {'threadId': thread_id, 'turn': turn('inProgress')})
         advance()
     elif method == 'turn/steer' and config.get('acknowledge_queue_steers'):

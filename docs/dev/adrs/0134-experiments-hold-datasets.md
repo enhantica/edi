@@ -53,6 +53,7 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 7. **Python**: `project.experiments` lists the experiments. A standalone block keeps its existing API. An
    `ExperimentGroup` has `name`, `datasets` in file order and the attributes of its first dataset.
    A banked dataset exposes its ordered `banks`; a block name still finds the original block.
+   Assigning an attribute to a group or a banked dataset is refused, naming the banks or datasets to set it on.
 
 ## Consequences
 

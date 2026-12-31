@@ -43,6 +43,15 @@ var callers = [
         ]
     },
     {
+        "component": "SurfaceRoughnessGroup",
+        "path": "app/qml/Pages/Experiment/SurfaceRoughnessGroup.qml",
+        "owner": "experiment",
+        "example": "pd-xray-cwl_ceo2-round-robin",
+        "names": [
+            "surface_roughness.type"
+        ]
+    },
+    {
         "component": "BackgroundExtrasGroup",
         "path": "app/qml/Pages/Experiment/BackgroundExtrasGroup.qml",
         "owner": "experiment",

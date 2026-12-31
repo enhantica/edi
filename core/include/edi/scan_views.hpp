@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <list>
 #include <optional>
 #include <span>
@@ -55,6 +56,20 @@ class ScanSummaryCache {
     std::size_t bytes_ = 0;
 };
 
+/// One pattern's line, which every scan view draws, reduces, measures and reads (edi ADR-0041 §7): its points in their
+/// order, neighbours joined, a point with no finite x or intensity parting it. `scan_line` makes it; nothing else
+/// decides which points are joined.
+struct ScanLine {
+    std::vector<double> x, intensity;
+};
+/// `out` marks the points no fit takes and `breaks` those an excluded range parts from the fitted point before
+/// (line_breaks). With `included_only` the first are left out and a NaN goes before each of the second; otherwise every
+/// point is on the line, each at its own place.
+ScanLine scan_line(std::span<const double> x, std::span<const double> intensity, std::span<const char> out,
+                   std::span<const char> breaks, bool included_only);
+/// The line's intensity at `at`: at a point or between two joined ones. NaN in a gap and beyond the line's ends.
+double scan_line_value(const ScanLine& line, double at);
+
 /// What the Stacked view draws of one pattern over [x_min, x_max] at `columns` pixel columns, always from the measured
 /// points (never from a reduction made for another range): while the range holds no more points than columns, the
 /// points themselves, with the nearest one beyond each end so the line reaches the plot's edges; with more, each
@@ -62,8 +77,10 @@ class ScanSummaryCache {
 /// and joined to the next one; the two are equal for a point. Points are taken in the order given (x rising or
 /// falling); a point with no finite x or intensity breaks the line.
 struct ScanTrace {
+    static constexpr std::size_t kNoPoint = std::numeric_limits<std::size_t>::max();
     std::vector<double> x;
     std::vector<float> low, high;
+    std::vector<std::size_t> point;  // the place of the point a vertex is; kNoPoint at a break and for a column
 };
 ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensity, double x_min, double x_max,
                      std::size_t columns);
@@ -78,7 +95,8 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
 
 /// What the Map colours one pattern's pixel columns by over [x_min, x_max]: with more points than columns, each
 /// column's highest intensity; with no more, the line joining the measured points read at each column's centre, so a
-/// zoomed map follows the points and not a reduction. NaN where the pattern has no value.
+/// zoomed map follows the points and not a reduction. A column with a point beside a break, or with points and no line
+/// at its centre, takes its highest point. NaN where the pattern has no value.
 std::vector<float> scan_pixel_values(std::span<const double> x, std::span<const double> intensity, double x_min,
                                      double x_max, std::size_t columns);
 
@@ -120,14 +138,17 @@ StackedSpacing stacked_spacing_or_default(std::string_view name);
 double stacked_spacing_share(StackedSpacing spacing);
 
 /// `count` stacked patterns on a plot `plot_height` tall at spacing `s` in [0, 1] (the linear rule, the owner,
-/// 2026-10-26): each pattern `height` = H (1 - s) + (H / N) s tall, and the i-th from the bottom with its baseline at
-/// i × `step`, step = s H / N, so the top pattern ends at H. s = 0 puts every baseline on one line; s = 1 makes the
-/// patterns H / N tall, each starting where the one below ends. No patterns: the plot's height and no step.
+/// 2026-10-26), inside a `margin` kept clear at the plot's bottom and top (the owner, 2026-12-18: the lowest trace
+/// was cut at the bottom and the tallest peak at the top): over the height H left, each pattern `height` = H (1 - s)
+/// + (H / N) s tall, and the i-th from the bottom with its baseline at `bottom` + i × `step`, step = s H / N, so the
+/// top pattern ends a margin under the plot's top. s = 0 puts every baseline on one line; s = 1 makes the patterns
+/// H / N tall, each starting where the one below ends. No patterns: the height left and no step.
 struct StackedPlacement {
     double height = 0.0;
     double step = 0.0;
+    double bottom = 0.0;
 };
-StackedPlacement stacked_placement(std::size_t count, double plot_height, double s);
+StackedPlacement stacked_placement(std::size_t count, double plot_height, double s, double margin = 0.0);
 
 /// The scan views' colour maps (data/colormaps/PROVENANCE.md; ADR-0041), in the order the app lists them; Blue-Red is
 /// the default.

@@ -1,8 +1,8 @@
 # 0107. Voice input with a local Whisper model
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** ✅ Implemented
 - **Priority:** Medium
 
 ## Context
@@ -24,7 +24,8 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    only, with `GGML_NATIVE` off so an installer runs on other machines than the build machine. On x86-64 it uses AVX2,
    FMA and F16C, present in Intel CPUs since 2013 and AMD since 2015; on Apple silicon ggml uses NEON and the Accelerate
    framework. ggml is built without run-time dispatch, so the app checks the processor itself (CPUID and the operating
-   system's AVX state) and shows no microphone button where those instructions are missing. No GPU backend: Metal or
+   system's AVX state); where those instructions are missing, the microphone button opens the note of §8. No GPU
+   backend: Metal or
    CUDA would add shader or driver packaging for a speed the CPU already gives (§Speed). It is built with the assistant
    (`EDI_APP_ASSISTANT`), so it is in the desktop app and not in WebAssembly.
 2. **Model.** The multilingual Whisper "small" model in whisper.cpp's format, quantized to q5_1:
@@ -181,8 +182,8 @@ ships its audio input only, not its FFmpeg media plugin. The Silero voice activi
   (`tests/fixtures/assistant_voice/README.md`); pull request CI runs that journey and the recogniser test on the tiny
   model and the detector, staged together, and the installed app's smoke receipt recognises a second of silence with
   the shipped model.
-- x86-64 CPUs older than AVX2 cannot use voice input and see no microphone button; the rest of the app is unaffected
-  because whisper code runs only after that check.
+- x86-64 CPUs older than AVX2 cannot use voice input: the microphone button opens a note; the rest of the app is
+  unaffected because whisper code runs only after that check.
 - Recognition starts after the user stops speaking. Showing words while the user speaks is left for later.
 
 ## Alternatives considered

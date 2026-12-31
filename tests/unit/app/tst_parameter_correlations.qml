@@ -4,6 +4,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "MeasuredLoad.js" as MeasuredLoad
 import "UiInteraction.js" as Ui
 
 TestCase {
@@ -43,17 +44,14 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl(path));
         verify(Session.openProject(input), "The independently authored project opens from a disposable copy without changing later cases' input: " + path);
     }
-    function findBy(root, property, value) {
-        if (root && (property === "model" ? JSON.stringify(root[property]) === JSON.stringify(value) : root[property] === value))
-            return root;
-        for (const child of root && root.children ? root.children : []) {
-            const found = findBy(child, property, value);
-            if (found)
-                return found;
-        }
-        return null;
+    function saveAs(name, message) {
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), name);
+        const location = SettingsProof.localPath(destination);
+        verify(Session.saveAs(destination) || Session.lastError === "", message + ": " + Session.lastError);
+        tryVerify(() => !Session.needsSaveAs && Session.projectLocation === location &&
+            Session.projectDirectoryExists(location), 15000, message);
+        return destination;
     }
-
     function test_creation_uses_a_normalized_chosen_directory() {
         AppState.reached = AppState.Page.Project;
         click("appBar.tab.project");
@@ -62,14 +60,15 @@ TestCase {
         compare(dialogs.length, 1, "Create project must expose exactly one project description dialog");
         const dialog = dialogs[0];
         verify(dialog !== null, "Create project must show its production dialog");
-        dialog.projectParentDirectory = Probe.repoUrl("build/test-tmp/correlation-create/");
+        dialog.projectParentDirectory = SettingsProof.emptyDirectory().toString() + "/";
         dialog.projectName = "created";
-        const location = findBy(dialog.contentItem, "placeholderText", "Enter project location here");
-        verify(location !== null, "Create project must expose its location field");
+        const location = findChild(dialog.contentItem, "createProject.location");
+        verify(location !== null && location.visible, "Create project must expose its Location field");
+        verify(location.text.length > 0, "The Location field shows the chosen parent directory");
         verify(!location.text.includes("//"), "The chosen native directory must not acquire doubled separators");
         dialog.projectName = "renamed";
-        verify(!location.text.includes("//"), "Changing the project name must retain normalized separators");
-        const chosen = location.text;
+        const chosen = location.text.replace(/\/$/, "") + "/renamed";
+        compare(dialog.chosenLocation(), chosen, "Changing the name joins the normalized parent and short name once");
         dialog.accept();
         tryVerify(() => Session.hasProject, 2000, "Accepting the create dialog must create the project");
         compare(Session.projectLocation, chosen, "The created project must be saved in the chosen location");
@@ -79,7 +78,7 @@ TestCase {
     function test_save_as_is_needed_once_then_save_stays_in_place() {
         verify(Session.createProject("unsaved", "Save lifecycle witness"), "A new unsaved project must be created");
         verify(Session.needsSaveAs, "The first save of an unsaved project must ask for its directory");
-        verify(Session.saveAs(Probe.repoUrl("build/test-tmp/correlation-save")), "Save As must save at the chosen directory");
+        saveAs("correlation-save", "Save As must save at the chosen directory");
         verify(!Session.needsSaveAs, "A successful Save As must remove the need for another directory dialog");
         const location = Session.projectLocation;
         Session.project.name = "changed";
@@ -150,8 +149,8 @@ TestCase {
             verify(/^\d+[a-z]$/.test(position.displayText), "Changing the space group must retain a WP-only closed display");
         }
         const glyphs = /[½⅓⅔¼¾⅙⅚⅛⅜⅝⅞−]/;
-        verify(Session.saveAs(Probe.repoUrl("build/test-tmp/wyckoff-display")), "The displayed Wyckoff choices must permit saving the project");
-        const saved = Probe.readFile("build/test-tmp/wyckoff-display/structures/lbco.edi");
+        const destination = saveAs("wyckoff-display", "The displayed Wyckoff choices must permit saving the project");
+        const saved = SettingsProof.text(destination, "structures/lbco.edi");
         verify(saved.includes("_atom_site.wyckoff_letter"), "The saved structure must retain its ASCII Wyckoff field");
         verify(!glyphs.test(saved), "Unicode Wyckoff display must not change saved .edi text");
         click("sideBar.tab.text");
@@ -160,8 +159,10 @@ TestCase {
 
     function test_removing_last_structure_disables_dependent_pages() {
         open("tests/fixtures/e04_t1/editable-project");
-        while (Session.project.structures.count)
+        for (let left = Session.project.structures.count; left > 0; --left) {
             Session.project.removeStructure(0);
+            tryCompare(Session.project.structures, "count", left - 1, 5000, "Each removal takes exactly one structure out of the project");
+        }
         verify(!AppState.experimentPageEnabled, "Experiment must disable after the final structure is removed");
         verify(!AppState.analysisPageEnabled, "Analysis must disable after the final structure is removed");
         verify(!AppState.reportPageEnabled, "Summary must disable after the final structure is removed");
@@ -169,8 +170,7 @@ TestCase {
 
     function test_removing_last_experiment_disables_analysis_and_summary() {
         open("tests/fixtures/e04_t1/editable-project");
-        while (Session.project.experiments.count)
-            Session.project.removeExperiment(0);
+        MeasuredLoad.removeExperiments(test, appWindow, Session.project);
         verify(AppState.experimentPageEnabled, "Experiment must remain available while a structure exists");
         verify(!AppState.analysisPageEnabled, "Analysis must disable after the final experiment is removed");
         verify(!AppState.reportPageEnabled, "Summary must disable after the final experiment is removed");
@@ -206,6 +206,9 @@ TestCase {
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "Selecting an experiment must finish its own dataset projection");
         Session.project.correlations.level = 0;
         Session.project.correlations.maxParameters = 3;
+        tryVerify(() => control("mainArea.tab.correlations")?.enabled, 2000, "The selected dataset exposes its Correlations tab");
+        if (!control("mainArea.tab.correlations").checked)
+            click("mainArea.tab.correlations");
         const chart = control("correlations");
         verify(chart !== null, "The selected experiment must have the production Correlations chart");
         compare(chart.count, 3, "Each completed experiment retains three independently correlated parameters at " + readPoint + "; dataset=" + index + "; actual count=" + chart.count);
@@ -228,19 +231,23 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-" + data.mode));
         verify(Session.openProject(input), "The scan fits a disposable copy without changing its committed independent fixture");
         click("appBar.tab.analysis");
-        click("mainArea.analysis.tab.correlations");
+        Ui.waitForWorkflowPage(test, appWindow);
+        tryVerify(() => control("mainArea.tab.correlations") !== null, 2000, "The Analysis page shows the Correlations tab");
+        verify(!control("mainArea.tab.correlations").enabled, "The Correlations tab is disabled until a scan fit has a matrix");
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The scan witness must finish its initial experiment projection before fitting");
         Session.project.fit.start();
         tryCompare(Session.project.fit, "running", false, 5000, "The two independent polynomial experiment fits must complete");
         compare(Session.project.fit.scanFitted, 2, "The switching witness must really fit both experiments");
+        const results = findChild(appWindow, "statusBar.fitResults");
+        if (results && results.visible)
+            results.close();
         for (const index of [0, 1, 0, 1])
             checkExperiment(reference, index, "live before save");
-        const saved = Probe.repoUrl("build/test-tmp/correlation-scan-" + data.mode);
-        verify(Session.saveAs(saved), "The app saves only the effective first dataset matrix while retaining all live matrices");
+        const saved = saveAs("correlation-scan-" + data.mode,
+                             "The app saves only the effective first dataset matrix while retaining all live matrices");
         Session.closeProject();
         verify(Session.openProject(saved), "The app must reopen persisted per-experiment correlations");
         click("appBar.tab.analysis");
-        click("mainArea.analysis.tab.correlations");
         // Before: all reloaded datasets had matrices. After: only the effective first template does.
         for (const index of [1, 0, 1, 0]) {
             if (index === 0) {
@@ -248,7 +255,9 @@ TestCase {
             } else {
                 Session.project.currentExperimentIndex = index;
                 tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The non-template dataset completes its actual reopened projection");
-                compare(control("correlations").count, 0, "Only the effective first template matrix persists; other live dataset matrices remain memory-only");
+                compare(Session.project.correlations.labels.length, 0, "Only the effective first template matrix persists; other live dataset matrices remain memory-only");
+                tryVerify(() => control("mainArea.tab.correlations")?.enabled === false && control("mainArea.tab.pattern")?.checked,
+                    2000, "Without a persisted matrix the Correlations tab is disabled and the Pattern page is visible");
                 verify(Session.project.correlations.emptyText.toLowerCase().includes("template"), "The reopened non-template dataset explains the template-only persistence rule");
             }
         }
@@ -258,29 +267,43 @@ TestCase {
         verify(Session.createProject("empty-experiment", "Data file layout witness"), "The data-file witness must create a project");
         verify(Session.project.createStructure(), "The data-file witness must create a structure");
         verify(Session.project.createExperiment(), "The data-file witness must create an experiment");
+        tryVerify(() => Session.project.readyForEdit(), 10000, "The newly created experiment is ready to load measurements");
         click("appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        const empty = control("experiments.loadData.0");
-        verify(empty !== null && empty.enabled && /^Load(?:…|\.\.\.)$/.test(empty.text),
-               "An empty experiment offers its in-cell Load data action");
+        const loadName = "experiments.loadData.0";
+        tryVerify(() => {
+            const item = Ui.find(Ui.page(appWindow), loadName, true);
+            if (item)
+                Ui.scrollIntoView(item);
+            return control(loadName) !== null;
+        }, 2000, "The empty experiment's Load action is visible in the Datasets cell");
+        const empty = control(loadName);
+        verify(empty.enabled && empty.text === "Load" && empty.caretVisible,
+               "An empty experiment offers its enabled Load caption and caret");
         verify(empty.width > 0, "The empty experiment's Load action has usable width in its column");
-        open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project");
+        open("tests/fixtures/correlations/scan-sequential");
         click("appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.expandGroup(test, Probe, appWindow, "group.datasets");
         const list = control("datasets.list");
         verify(list !== null, "The Datasets group shows its own production ListView");
         verify(Ui.text(list).includes("Data file"), "The Datasets table labels the data column");
-        compare(list.columns[5], -1, "Data file declares the free-width column in the Datasets table");
-        compare(list.fillerIndex, 5, "Data file owns the Datasets table's free width");
-        verify(list.columnWidths[5] > 0, "The file column has positive rendered width");
+        verify(Session.project.scan, "The fixture supplies multiple rows of the actual Datasets group");
+        compare(list.columns[4], list.fileColumnWidth, "A scan shares available width with its Data file column");
+        compare(list.columnWidths[4], list.fileColumnWidth, "The Data file column uses its allocated rendered width");
+        verify(list.columnWidths[4] >= list.fileLeast && list.fileLeast > 0,
+               "The rendered file column preserves its measured minimum width");
         const loaded = control("datasets.file.0");
         verify(loaded !== null && loaded.text.length > 0, "A loaded dataset shows its actual data filename");
         const filename = loaded.text;
         compare(loaded.horizontalAlignment, Text.AlignLeft, "The data filename stays left aligned");
-        compare(filename, Probe.rows(Session.project.datasets)[0].file, "The rendered name matches the loaded dataset");
+        compare(filename, Session.project.datasets.text(0, "fileLabel"), "The rendered filename matches the first loaded dataset");
         compare(String(loaded.color), String(Style.Colors.themeForeground), "The filename uses the normal text color");
         const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
-        verify(Session.saveAs(saved), "The measured experiment must save for reload");
+        verify(Session.saveAs(saved) || Session.lastError === "", "The measured experiment must save for reload");
+        tryVerify(() => !Session.needsSaveAs && Session.projectLocation === SettingsProof.localPath(saved) &&
+                  Session.projectDirectoryExists(Session.projectLocation), 10000, "Save As publishes the measured project at the requested destination");
         verify(Session.openProject(saved), "The saved measured experiment must reopen");
         click("appBar.tab.experiment");
         Ui.expandGroup(test, Probe, appWindow, "group.datasets");
@@ -290,19 +313,19 @@ TestCase {
     function test_diagnostics_button_matches_the_preferences_control_column() {
         click("appBar.button.preferences");
         const dialogs = Probe.visibleDialogs(appWindow);
-        const dialog = dialogs.find(item => findChild(item, "preferences.tab.develop") !== null);
-        verify(dialog !== undefined, "The actual Preferences dialog exposes its Develop tab; actual dialogs=" + dialogs.length);
+        const dialog = dialogs.find(item => findChild(item, "preferences.tab.advanced") !== null);
+        verify(dialog !== undefined, "The actual Preferences dialog exposes its Advanced tab; actual dialogs=" + dialogs.length);
         const appearance = findChild(dialog, "preferences.tab.appearance");
         mouseClick(appearance, appearance.width / 2, appearance.height / 2);
         tryCompare(appearance, "checked", true, 1000, "Appearance opens before taking the actual combo control width");
-        const names = ["colours", "stackedColours", "mapColours"];
+        const names = ["colours", "mapColours"];
         tryVerify(() => names.every(name => findChild(dialog, "preferences." + name) !== null && findChild(dialog, "preferences." + name).width > 0), 2000, "All actual Appearance colour controls are laid out before measuring their shared column");
         const columns = names.map(name => findChild(dialog, "preferences." + name).width);
-        const tab = findChild(dialog, "preferences.tab.develop");
+        const tab = findChild(dialog, "preferences.tab.advanced");
         mouseClick(tab, tab.width / 2, tab.height / 2);
-        tryCompare(tab, "checked", true, 1000, "The actual Develop tab opens before Diagnostics geometry is read");
+        tryCompare(tab, "checked", true, 1000, "The actual Advanced tab opens before Diagnostics geometry is read");
         const button = findChild(dialog, "preferences.diagnostics");
-        verify(button !== null && button.text === "Show", "The visible Develop tab exposes its actual Diagnostics Show button");
+        verify(button !== null && button.text === "Show diagnostics", "The visible Advanced tab exposes its actual Diagnostics button");
         tryVerify(() => button.visible && button.width > 0, 2000, "The actual Diagnostics control finishes its Preferences slide before measuring");
         columns.forEach(column => fuzzyCompare(button.width, column, 1, "Diagnostics Show shares the actual Appearance combo control column, independent of a private layout property; actual button=" + button.width + "; actual colour control width=" + column));
         dialog.reject();
@@ -311,19 +334,26 @@ TestCase {
     function test_correlation_scale_empty_state_and_fit_values() {
         open("tests/fixtures/correlations/polynomial-3");
         click("appBar.tab.analysis");
-        click("mainArea.analysis.tab.correlations");
-        const chart = findChild(appWindow.contentItem, "correlations");
-        verify(chart !== null, "The selected mainArea.analysis.tab.correlations exposes its actual correlations chart; actual tab=" + control("mainArea.analysis.tab.correlations").checked);
-        compare(chart.count, 0, "A project before fitting must show an empty correlation view");
-        compare(String(chart.cellColor(-1)), "#d73027", "Negative unit correlation must use the external red endpoint");
-        compare(String(chart.cellColor(0)), "#ffffff", "Zero correlation on the light chart must be white");
-        compare(String(chart.cellColor(1)), "#4575b4", "Positive unit correlation must use the external blue endpoint");
+        // The tab opens once a fit has correlations to show.
+        tryVerify(() => control("mainArea.tab.correlations") !== null, 2000, "The Analysis page shows its Correlations tab before a fit");
+        verify(!control("mainArea.tab.correlations").enabled, "The Correlations tab stays disabled before a fit");
+        compare(Session.project.correlations.labels.length, 0, "A project before fitting has no correlations");
         const reference = JSON.parse(Probe.readFile("tests/fixtures/correlations/reference.json")).cases["3"];
         Session.project.fit.start();
         tryCompare(Session.project.fit, "running", false, 5000, "The small polynomial fit must complete");
+        tryCompare(control("mainArea.tab.correlations"), "enabled", true, 2000, "The Correlations tab opens after a fit with correlations");
+        const results = findChild(appWindow, "statusBar.fitResults");
+        if (results && results.visible)
+            results.close();
+        click("mainArea.tab.correlations");
+        const chart = control("correlations");
+        verify(chart !== null, "The selected Correlations tab shows its actual chart");
+        compare(String(chart.cellColor(-1)), "#d73027", "Negative unit correlation must use the external red endpoint");
+        compare(String(chart.cellColor(0)), "#ffffff", "Zero correlation on the light chart must be white");
+        compare(String(chart.cellColor(1)), "#4575b4", "Positive unit correlation must use the external blue endpoint");
         Session.project.correlations.level = 0;
         Session.project.correlations.maxParameters = 3;
-        compare(chart.count, 3, "The actual completed fit shows all three independently free parameter identities at explicit level zero; actual count=" + chart.count + "; labels=" + JSON.stringify(chart.labels));
+        tryCompare(chart, "count", 3, 2000, "The actual completed fit shows all three independently free parameter identities at explicit level zero");
         const labels = chart.labels;
         for (let row = 0; row < 3; ++row) {
             for (let col = 0; col < row; ++col) {
@@ -362,6 +392,13 @@ TestCase {
         id: appendClicked
         signalName: "clicked"
     }
+    // The titles of the closed groups lie over the sidebar's lower rows (ADR-0017), so a row is scrolled clear first.
+    function reach(name) {
+        let row = null;
+        tryVerify(() => (row = Ui.find(Ui.page(appWindow), name, true)) !== null, 2000, "The open group holds the row: " + name);
+        Ui.scrollIntoView(row);
+        return row;
+    }
     function test_background_coefficients_have_editing_parity() {
         open("tests/fixtures/correlations/polynomial-3");
         click("appBar.tab.experiment");
@@ -371,14 +408,14 @@ TestCase {
         const terms = experiment.backgroundTerms;
         verify(control("background.terms") !== null, "Polynomial must show its term table");
         const count = terms.count;
+        reach("background.appendTerm");
         click("background.appendTerm");
         compare(terms.count, count + 1, "Append must add exactly one coefficient");
         compare(Probe.rows(terms)[count].order, 3, "Append must choose the lowest unused order");
         verify(!terms.setOrder(count, 0), "A duplicate coefficient order must be refused");
         verify(!terms.setOrder(count, 6), "Polynomial orders above five must be refused");
         verify(terms.setOrder(count, 5), "A unique supported order must be editable");
-        const coefficient = control("background.coef.0");
-        verify(coefficient !== null, "The coefficient value must have a visible editing control");
+        const coefficient = reach("background.coef.0");
         const popup = Ui.parameterPopup(test, coefficient);
         const editor = Ui.parameterValue(test, coefficient, popup);
         Ui.focusParameter(test, editor);
@@ -387,6 +424,10 @@ TestCase {
         popup.close();
         tryCompare(popup, "opened", false, 2000, "Closing the value popup releases input for coefficient removal");
         compare(Probe.rows(terms)[0].coef.value, 6.25, "Actual keyboard input plus Return commits the independently entered background coefficient; actual first term=" + JSON.stringify(Probe.rows(terms)[0]));
+        const list = control("background.terms");
+        Ui.scrollIntoView(list);
+        list.positionViewAtIndex(count, ListView.Contain);
+        reach("background.removeTerm." + count);
         click("background.removeTerm." + count);
         compare(terms.count, count, "Remove must erase exactly the selected coefficient");
         console.log("BACKGROUND_POLYNOMIAL_PARITY editing=typed append=clicked remove=clicked");

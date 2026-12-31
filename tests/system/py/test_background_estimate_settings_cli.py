@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import edi as engine
+import numpy as np
 import pytest
 
 from tests.fixtures.background_estimate.settings import (
@@ -40,6 +41,19 @@ def run_cli(project, operation):
         'The existing CLI command must consume automatic settings without new flags: '
         + result.stderr
     )
+    return result.stdout + result.stderr
+
+
+def calculated_with(record, project):
+    """The command calculated `project`'s pattern, its new background included, and says so."""
+    assert (
+        'calculated with a newly estimated background; the file keeps its earlier one' in record
+    ), 'The command says that its background is new and not in the file'
+    told = float(re.search(r'(?m)^checksum=(\S+)$', record)[1])
+    pattern = float(np.sum(np.asarray(project.experiment.data.intensity_calc)))
+    assert told == pytest.approx(pattern, rel=1e-9), (
+        'The command calculates with the same automatic points as Python'
+    )
 
 
 def test_auto_cli_and_python_calculate_the_same_reference_points(tmp_path):
@@ -49,10 +63,11 @@ def test_auto_cli_and_python_calculate_the_same_reference_points(tmp_path):
     expected = [row[:2] for row in points(project)]
     cli = tmp_path / 'cli'
     shutil.copytree(source, cli)
-    run_cli(cli, 'calc')
+    record = run_cli(cli, 'calc')
     require_reference(expected, 'snip')
-    assert saved_points(cli) == [(x, six_digits(y)) for x, y in expected], (
-        'CLI saves the independent six-digit projection of Python automatic points'
+    calculated_with(record, project)
+    assert saved_points(cli) == saved_points(source), (
+        'A calculation changes no input: the file keeps the background it had'
     )
     assert read_settings(cli) == DEFAULTS, (
         'CLI calculation must preserve saved settings and derived blanks'
@@ -118,9 +133,9 @@ def test_new_default_policy_and_exact_count_agree_in_cli_and_python(tmp_path, me
     assert len(expected) == 17, 'Automatic saved n_points must place exactly seventeen anchors'
     cli = tmp_path / 'cli'
     shutil.copytree(source, cli)
-    run_cli(cli, 'calc')
-    assert saved_points(cli) == [(x, six_digits(y)) for x, y in expected], (
-        'CLI saves the six-digit projection of Python points with the same move policy'
+    calculated_with(run_cli(cli, 'calc'), project)
+    assert saved_points(cli) == saved_points(source), (
+        'A calculation changes no input: the file keeps the background it had'
     )
     assert read_settings(cli) == settings, (
         'CLI saving must preserve the blank tolerance, exact count and data-only move settings'

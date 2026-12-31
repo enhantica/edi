@@ -33,7 +33,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # clang-tidy reads the compile commands (tools/ci/cpp-tidy.sh).
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -55,6 +55,13 @@ endif()
 # Off by default: the default pixi environment is Qt-free; the `app` environment builds it
 # (`pixi run -e app app-build`, tools/ci/app-build.sh). A C++ host only.
 option(EDI_BUILD_APP "Build the Qt/QML app host; needs Qt6" OFF)
+# A pull request's build leaves QML to be compiled when it loads, which saves the ahead-of-time compile; the nightly
+# and release builds keep it (ADR-0147).
+option(EDI_QML_CACHEGEN "Compile the app's QML ahead of time" ON)
+set(EDI_QML_NO_CACHEGEN "")
+if(NOT EDI_QML_CACHEGEN)
+    set(EDI_QML_NO_CACHEGEN NO_CACHEGEN)
+endif()
 if(EMSCRIPTEN)
     set(EDI_ASSISTANT_NATIVE_DEFAULT OFF)
 else()

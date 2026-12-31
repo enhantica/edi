@@ -149,6 +149,38 @@ Inside points_inside(std::span<const double> x, std::span<const double> intensit
 
 }  // namespace
 
+ScanLine scan_line(std::span<const double> x, std::span<const double> intensity, std::span<const char> out,
+                   std::span<const char> breaks, bool included_only) {
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+    const std::size_t points = std::min(x.size(), intensity.size());
+    ScanLine line;
+    line.x.reserve(points);
+    line.intensity.reserve(points);
+    for (std::size_t i = 0; i < points; ++i) {
+        if (included_only && i < out.size() && out[i] != 0) continue;
+        if (included_only && i < breaks.size() && breaks[i] != 0) {
+            line.x.push_back(kNaN);
+            line.intensity.push_back(kNaN);
+        }
+        line.x.push_back(x[i]);
+        line.intensity.push_back(intensity[i]);
+    }
+    return line;
+}
+
+double scan_line_value(const ScanLine& line, double at) {
+    for (std::size_t i = 0; i < line.x.size(); ++i) {
+        const double xa = line.x[i], ya = line.intensity[i];
+        if (!std::isfinite(xa) || !std::isfinite(ya)) continue;
+        if (xa == at) return ya;
+        if (i + 1 == line.x.size()) break;
+        const double xb = line.x[i + 1], yb = line.intensity[i + 1];
+        if (std::isfinite(xb) && std::isfinite(yb) && at > std::min(xa, xb) && at < std::max(xa, xb))
+            return ya + (yb - ya) * (at - xa) / (xb - xa);
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
 ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensity, double x_min, double x_max,
                      std::size_t columns) {
     constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
@@ -164,6 +196,7 @@ ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensit
         for (std::size_t c = 0; c < columns; ++c) {
             trace.x.push_back(x_min + (static_cast<double>(c) + 0.5) * width);
         }
+        trace.point.assign(columns, ScanTrace::kNoPoint);
         trace.low = reduced.low;
         trace.high = reduced.high;
         return trace;
@@ -182,11 +215,13 @@ ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensit
                 trace.x.push_back(std::numeric_limits<double>::quiet_NaN());
                 trace.low.push_back(kNaN);
                 trace.high.push_back(kNaN);
+                trace.point.push_back(ScanTrace::kNoPoint);
             }
             for (const std::size_t k : {i, i + 1}) {
                 trace.x.push_back(x[k]);
                 trace.low.push_back(static_cast<float>(intensity[k]));
                 trace.high.push_back(static_cast<float>(intensity[k]));
+                trace.point.push_back(k);
             }
         }
         return trace;
@@ -200,6 +235,7 @@ ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensit
         const float value = finite ? static_cast<float>(intensity[i]) : kNaN;
         trace.low.push_back(value);
         trace.high.push_back(value);
+        trace.point.push_back(finite ? i : ScanTrace::kNoPoint);
     }
     return trace;
 }
@@ -219,6 +255,7 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
         trace.x.push_back(x[i]);
         trace.low.push_back(static_cast<float>(intensity[i]));
         trace.high.push_back(static_cast<float>(intensity[i]));
+        trace.point.push_back(i);
     };
     // The column being gathered: its first, lowest, highest and last point.
     constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
@@ -248,6 +285,7 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
                 trace.x.push_back(std::numeric_limits<double>::quiet_NaN());
                 trace.low.push_back(kNaN);
                 trace.high.push_back(kNaN);
+                trace.point.push_back(ScanTrace::kNoPoint);
             }
             continue;
         }
@@ -304,15 +342,27 @@ std::vector<float> scan_pixel_values(std::span<const double> x, std::span<const 
             out[static_cast<std::size_t>(c)] = static_cast<float>(ya + (yb - ya) * (centre - xa) / (xb - xa));
         }
     }
-    // A lone point inside, with no neighbour to join, colours its own column.
-    for (std::size_t i = 0; i < points; ++i) {
-        if (std::isfinite(x[i]) && std::isfinite(intensity[i]) && x[i] >= x_min && x[i] <= x_max) {
-            const auto c = std::min(columns - 1, static_cast<std::size_t>((x[i] - x_min) / width));
-            if (std::isnan(out[c])) {
-                out[c] = static_cast<float>(intensity[i]);
+    // A column that no segment coloured, or with a point beside a break, takes the highest of its points, as a column of
+    // many does.
+    const auto drawn = [&](std::size_t i) { return std::isfinite(x[i]) && std::isfinite(intensity[i]); };
+    const auto each_point = [&](const auto& take) {
+        for (std::size_t i = 0; i < points; ++i) {
+            if (drawn(i) && x[i] >= x_min && x[i] <= x_max) {
+                take(i, std::min(columns - 1, static_cast<std::size_t>((x[i] - x_min) / width)));
             }
         }
+    };
+    std::vector<char> by_points(columns, 0);
+    each_point([&](std::size_t i, std::size_t c) {
+        if (std::isnan(out[c]) || (i > 0 && !drawn(i - 1)) || (i + 1 < points && !drawn(i + 1))) by_points[c] = 1;
+    });
+    for (std::size_t c = 0; c < columns; ++c) {
+        if (by_points[c] != 0) out[c] = kNaN;
     }
+    each_point([&](std::size_t i, std::size_t c) {
+        const auto value = static_cast<float>(intensity[i]);
+        if (by_points[c] != 0 && !(out[c] >= value)) out[c] = value;
+    });
     return out;
 }
 
@@ -392,13 +442,15 @@ StackedSpacing stacked_spacing_or_default(std::string_view name) {
 
 double stacked_spacing_share(StackedSpacing spacing) { return 0.25 * static_cast<double>(spacing); }
 
-StackedPlacement stacked_placement(std::size_t count, double plot_height, double s) {
+StackedPlacement stacked_placement(std::size_t count, double plot_height, double s, double margin) {
+    const double clear = std::clamp(margin, 0.0, plot_height / 2.0);
+    const double left = plot_height - 2.0 * clear;
     if (count == 0) {
-        return {plot_height, 0.0};
+        return {left, 0.0, clear};
     }
     const double share = std::clamp(s, 0.0, 1.0);
-    const double each = plot_height / static_cast<double>(count);
-    return {plot_height * (1.0 - share) + each * share, share * each};
+    const double each = left / static_cast<double>(count);
+    return {left * (1.0 - share) + each * share, share * each, clear};
 }
 
 const std::vector<std::string>& scan_colour_map_names() {

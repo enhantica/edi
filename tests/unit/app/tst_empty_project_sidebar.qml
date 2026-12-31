@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
 
@@ -11,15 +12,22 @@ TestCase {
     name: "EmptyProjectSidebar"
     when: windowShown
     property var app: null
+    property bool oldAssistantShown
     Component {
         id: application
         Main {}
+    }
+    Component {
+        id: accounts
+        AssistantAccountList { width: 800 }
     }
 
     function init() {
         // Same exact offscreen prerequisite/diagnostics as the existing production actors.
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
         Session.closeProject();
+        oldAssistantShown = Preferences.assistantShown;
+        Preferences.assistantShown = false;
         app = application.createObject(null, {
             width: 1280,
             height: 800,
@@ -38,6 +46,7 @@ TestCase {
             app.destroy();
         }
         app = null;
+        Preferences.assistantShown = oldAssistantShown;
     }
 
     function unique(root, name) {
@@ -118,5 +127,94 @@ TestCase {
         app.update();
         verify(waitForRendering(sidebar), "The usable no-project sidebar reaches an actual rendered frame");
         compare(Session.hasProject, false, "The complete original empty-project workflow stays empty");
+    }
+
+    function openEmptyProjectAssistant() {
+        Ui.click(test, Probe, app, "appBar.tab.home");
+        Ui.click(test, Probe, app, "home.start");
+        Ui.click(test, Probe, app, "appBar.tab.project");
+        const toggle = findChild(app.contentItem, "assistant.toggle");
+        tryVerify(() => toggle && toggle.enabled && Ui.exposed(toggle), 5000,
+                  "The real assistant toolbar control is available on the empty Project page");
+        compare(toggle.fontIcon, "ed:assistant", "The app-bar button establishes the assistant's robot glyph");
+        mouseClick(toggle, toggle.width / 2, toggle.height / 2);
+        tryVerify(() => app.assistantPanel && app.assistantPanel.opened, 5000,
+                  "The production assistant panel opens in the empty project");
+        return app.assistantPanel;
+    }
+
+    function test_project_and_assistant_share_empty_colour_and_use_the_robot_title() {
+        const panel = openEmptyProjectAssistant();
+        const project = Ui.page(app).item;
+        const robot = Style.Fonts.icon("ed:assistant");
+        let projectEmpty;
+        let assistantEmpty;
+        tryVerify(() => {
+            projectEmpty = Render.texts(project).find(item => item.text === "No project yet");
+            assistantEmpty = Render.texts(panel.contentItem).find(item => item.text === "No assistant connected");
+            return projectEmpty && assistantEmpty;
+        }, 5000, "Both real empty-state labels are displayed at once");
+        compare(String(assistantEmpty).split("(")[0], String(projectEmpty).split("(")[0],
+                "The empty Project page and disconnected assistant render the same label component");
+        const previousTheme = Style.Colors.theme;
+        try {
+            for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
+                Style.Colors.theme = theme;
+                verify(waitForRendering(app.contentItem), "The empty-state labels are rendered in the selected palette");
+                tryVerify(() => String(assistantEmpty.color) === String(projectEmpty.color), 2000,
+                          "The empty Project page and disconnected assistant use the same rendered text colour");
+            }
+        } finally {
+            Style.Colors.theme = previousTheme;
+        }
+        const header = findChild(panel, "assistant.header");
+        const labels = Render.texts(header);
+        const title = labels.find(item => item.text === "AI assistant");
+        const icon = labels.find(item => item.text === robot.text && item.font.family === robot.family);
+        verify(title && icon && icon.mapToItem(header, 0, 0).x < title.mapToItem(header, 0, 0).x,
+               "The assistant title displays the app-bar robot at its left");
+    }
+
+    function test_assistant_account_connect_is_rightmost() {
+        const panel = openEmptyProjectAssistant();
+        const connection = findChild(panel, "assistant.connection");
+        tryVerify(() => connection && connection.enabled && Ui.exposed(connection), 2000,
+                  "The disconnected assistant exposes the Connect control");
+        mouseClick(connection, connection.width / 2, connection.height / 2);
+        const dialog = findChild(panel, "assistant.accountDialog");
+        verify(dialog, "The panel's Connect action opens the Account dialog");
+        tryCompare(dialog, "opened", true, 2000, "Account actions are measured after the dialog opens");
+        const connect = findChild(dialog, "assistant.connectAccount");
+        const close = findChild(dialog, "assistant.closeAccounts");
+        tryVerify(() => close && close.visible && connect && connect.visible
+                  && close.mapToItem(dialog.contentItem, close.width, 0).x
+                     <= connect.mapToItem(dialog.contentItem, 0, 0).x,
+                  2000, "The Account dialog puts Close to the left of the primary Connect action");
+    }
+
+    function test_account_removal_actions_use_the_motif_font() {
+        const accountList = createTemporaryObject(accounts, app.contentItem, {
+            accounts: [
+                {provider: "chatgpt", providerName: "ChatGPT", email: "local@example.invalid",
+                    id: "local", installed: true, active: false, existingLogin: false},
+                {provider: "chatgpt", providerName: "ChatGPT", email: "shared@example.invalid",
+                    id: "shared", installed: true, active: false, existingLogin: true}
+            ]
+        });
+        verify(accountList, "The real Account list renders a local and an existing-login account");
+        let actions;
+        tryVerify(() => {
+            actions = Render.descendants(accountList).filter(item => item.objectName === "assistant.signOut");
+            return actions.length === 2;
+        }, 2000, "Both account rows expose their corresponding removal action");
+        compare(actions.map(item => item.text).sort(), ["Remove from edi", "Sign out"],
+                "The action distinguishes an existing login from one added in edi");
+        const motif = Style.Fonts.icon("ed:assistant").family;
+        const prior = Style.Fonts.icon("ed:sign-out").text;
+        for (const action of actions) {
+            const icons = Render.texts(action.contentItem).filter(item => item.font.family === motif);
+            verify(icons.length === 1 && icons[0].text !== prior,
+                   action.text + " uses the revised motif glyph");
+        }
     }
 }

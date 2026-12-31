@@ -265,3 +265,8 @@ after two consecutive iterations), and the project no longer declares the Shift/
 magnetic moment is retried at the length a quadratic model of the residual predicts. Measured with `python -m edi fit
 --report machine --verbosity full` linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 6 → 8. No
 `reference` value moved.
+
+**Re-pinned 2026-12-25.** The starting files have the new names of the profile terms, and the engine moved on. Measured
+with `python -m edi fit --report machine --verbosity full` linked against crysta `4722d56e`, `OMP_NUM_THREADS=1`; the
+Python library and the app end at the same numbers: iterations 8 → 9; reduced_chi_square 4.322075055 → 4.32250325,
+9.9·10⁻⁵ higher, within what the stop rules tell apart. No `reference` value moved.

@@ -4,8 +4,10 @@
 #include <type_traits>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
+#include <format>
+#include <limits>
 #include <memory>
+#include <numeric>
 #include <stdexcept>
 
 #include "edi/background_estimate.hpp"
@@ -102,7 +104,7 @@ void check_essential(ExperimentBase& experiment, const std::string& item, double
 void check_regions(const DataLoadOptions& options) {
     if (!options.excluded_regions) return;
     for (const auto& [start, end] : options.regions)
-        if (!(std::isfinite(start) && std::isfinite(end) && start < end))
+        if (!is_excluded_range(start, end))
             throw std::invalid_argument("an excluded region ends before it starts");
 }
 
@@ -141,9 +143,7 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
 
 std::string doublet_refusal(double wavelength_2, double ratio) {
     if (ratio == 0.0 || wavelength_2 > 0.0) return {};
-    char shown[32];
-    std::snprintf(shown, sizeof shown, "%g", ratio);
-    return std::string("An intensity ratio of ") + shown +
+    return "An intensity ratio of " + std::format("{:g}", ratio) +
            " needs the second wavelength. Enter the second wavelength, or set the ratio to 0 for a single line.";
 }
 
@@ -279,45 +279,157 @@ bool item_known(const ExperimentBase& experiment, const std::string& item) {
 }
 }  // namespace
 
+namespace {
+// The pattern crysta's detector reads: that of a powder with measured data; null when it reads none.
+const PdDataBase* detectable_data(const ExperimentBase& experiment) {
+    if (experiment.reflections || !experiment.data || experiment.calculation_only ||
+        experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER)
+        return nullptr;
+    return &*experiment.data;
+}
+}  // namespace
+
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment) {
-    if (experiment.reflections || !experiment.data || experiment.calculation_only) return std::nullopt;
     if (!carries_wavelength(experiment)) return std::nullopt;
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return std::nullopt;
-    const std::vector<std::pair<double, double>> found =
-        direct_beam_regions(true, experiment.data->axis(), experiment.data->intensity_meas.get());
-    if (found.empty()) return std::nullopt;
-    DetectedRegion region;
-    region.start = found.front().first;
-    region.end = found.front().second;
-    region.reason = "the pattern begins in the direct beam and falls to its own level";
-    return region;
+    for (const DetectedRegion& found : detect_excluded_regions(experiment))
+        if (!found.unmeasured) return found;
+    return std::nullopt;
 }
 
 std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment) {
     std::vector<DetectedRegion> regions;
-    if (!experiment.pending_axis.empty()) return regions;  // not yet on the experiment's axis
-    if (carries_wavelength(experiment)) {
-        if (const std::optional<DetectedRegion> found = detect_direct_beam(experiment)) regions.push_back(*found);
-        return regions;
-    }
-    if (experiment.reflections || !experiment.data || experiment.calculation_only) return regions;
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return regions;
-    const std::vector<double> x = experiment.data->axis();
-    for (const auto& [start, end] : direct_beam_regions(false, x, experiment.data->intensity_meas.get())) {
+    const PdDataBase* const data = detectable_data(experiment);
+    if (!experiment.pending_axis.empty() || data == nullptr) return regions;  // or not yet on its axis
+    const bool cw = carries_wavelength(experiment);
+    const std::vector<double> x = data->axis();
+    const std::vector<double>& su = data->intensity_meas_su.get();
+    const std::vector<std::pair<double, double>> unmeasured = unmeasured_regions(x, su);
+    // The first measured point, which a region at the pattern's start reaches.
+    const auto weighted = std::find_if(su.begin(), su.end(), [](double value) { return value != 0.0; });
+    const std::size_t first = weighted == su.end() ? 0 : static_cast<std::size_t>(weighted - su.begin());
+    for (const auto& found : direct_beam_regions(cw, x, data->intensity_meas.get(), su)) {
         DetectedRegion region;
-        region.start = start;
-        region.end = end;
-        region.reason = start <= x.front() ? "the pattern's first points scatter by more than a third of their level"
-                                           : "the pattern's last points scatter by more than a third of their level";
+        region.start = found.first;
+        region.end = found.second;
+        region.unmeasured = std::find(unmeasured.begin(), unmeasured.end(), found) != unmeasured.end();
+        region.reason = region.unmeasured  ? "not measured"
+                        : cw               ? "the pattern begins in the direct beam and falls to its own level"
+                        : found.first <= x[first] ? "the pattern's first points scatter by more than a third of their level"
+                                               : "the pattern's last points scatter by more than a third of their level";
         regions.push_back(region);
     }
     return regions;
 }
 
+std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
+                                                       const std::vector<std::pair<double, double>>& excluded) {
+    const PdDataBase* const data = detectable_data(experiment);
+    if (data == nullptr) return {};
+    return unmeasured_regions(data->axis(), data->intensity_meas_su.get(), excluded);
+}
+
+std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
+    if (!experiment.data) return {};
+    static const std::vector<double> kNone;
+    const PdDataBase* const measured = detectable_data(experiment);
+    return point_exclusions(experiment.data->axis(), measured != nullptr ? measured->intensity_meas_su.get() : kNone,
+                            excluded_region_ranges(experiment.excluded_regions));
+}
+
+std::size_t unmeasured_points(const ExperimentBase& experiment) {
+    const auto rows = point_exclusions(experiment);
+    return static_cast<std::size_t>(std::ranges::count_if(rows, [](const auto& row) { return row.unmeasured; }));
+}
+
+std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges) {
+    std::erase_if(ranges, [](const auto& range) { return !std::isfinite(range.first) || !std::isfinite(range.second); });
+    for (auto& [low, high] : ranges)
+        if (low > high) std::swap(low, high);
+    std::sort(ranges.begin(), ranges.end());
+    std::vector<std::pair<double, double>> joined;
+    for (const auto& range : ranges) {
+        if (!joined.empty() && range.first <= joined.back().second) {
+            joined.back().second = std::max(joined.back().second, range.second);
+        } else {
+            joined.push_back(range);
+        }
+    }
+    return joined;
+}
+
+std::vector<char> line_breaks(const std::vector<double>& x, const std::vector<char>& out,
+                              const std::vector<std::pair<double, double>>& ranges) {
+    std::vector<char> breaks(x.size(), 0);
+    const std::vector<std::pair<double, double>> joined = joined_ranges(ranges);
+    if (joined.empty()) return breaks;
+    double before = std::numeric_limits<double>::quiet_NaN();
+    for (std::size_t row = 0; row < x.size(); ++row) {
+        if (!std::isfinite(x[row]) || (row < out.size() && out[row] != 0)) continue;
+        if (std::isfinite(before)) {
+            const double low = std::min(before, x[row]), high = std::max(before, x[row]);
+            const auto range = std::upper_bound(joined.begin(), joined.end(), low,
+                                                [](double value, const auto& one) { return value < one.second; });
+            breaks[row] = range != joined.end() && range->first < high ? 1 : 0;
+        }
+        before = x[row];
+    }
+    return breaks;
+}
+
+namespace {
+// How many of `x` lie in each of `runs`, which come in order and apart.
+std::vector<std::size_t> rows_in(const std::vector<double>& x, const std::vector<std::pair<double, double>>& runs) {
+    std::vector<std::size_t> count(runs.size(), 0);
+    for (const double value : x) {
+        const auto run = std::lower_bound(runs.begin(), runs.end(), value,
+                                          [](const auto& one, double at) { return one.second < at; });
+        if (run != runs.end() && run->first <= value) ++count[static_cast<std::size_t>(run - runs.begin())];
+    }
+    return count;
+}
+}  // namespace
+
+std::vector<std::pair<double, double>> line_gaps(const std::vector<double>& x,
+                                                 std::vector<std::pair<double, double>> regions,
+                                                 const std::vector<std::pair<double, double>>& runs) {
+    const std::vector<std::pair<double, double>> apart = joined_ranges(runs);
+    const std::vector<std::size_t> count = rows_in(x, apart);
+    for (std::size_t run = 0; run < apart.size(); ++run)
+        if (count[run] > kBridgedRows) regions.push_back(apart[run]);
+    return regions;
+}
+
+std::string UnmeasuredLine::count_text() const {
+    return places == 1 ? std::string() : std::to_string(points) + " points in " + std::to_string(places) + " places";
+}
+
+std::vector<UnmeasuredLine> unmeasured_lines(const ExperimentBase& experiment,
+                                             const std::vector<std::pair<double, double>>& excluded) {
+    const std::vector<std::pair<double, double>> runs = joined_ranges(unmeasured_runs(experiment, excluded));
+    if (runs.empty() || !experiment.data) return {};
+    const std::vector<std::size_t> count = rows_in(experiment.data->axis(), runs);
+    if (runs.size() > kNamedPlaces)
+        return {{runs.front().first, runs.back().second, std::accumulate(count.begin(), count.end(), std::size_t{0}),
+                 runs.size()}};
+    std::vector<UnmeasuredLine> lines;
+    lines.reserve(runs.size());
+    for (std::size_t run = 0; run < runs.size(); ++run)
+        lines.push_back({runs[run].first, runs[run].second, count[run], 1});
+    return lines;
+}
+
+std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment) {
+    std::vector<std::pair<double, double>> ranges = excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment, ranges);
+    ranges.insert(ranges.end(), runs.begin(), runs.end());
+    return ranges;
+}
+
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
     // Every step on, whatever the experiment holds (the owner, 2026-11-30): the steps belong to the loaded data.
     DataLoadOptions options;
-    for (const DetectedRegion& found : detect_excluded_regions(loaded)) options.regions.emplace_back(found.start, found.end);
+    for (const DetectedRegion& found : detect_excluded_regions(loaded))
+        if (!found.unmeasured) options.regions.emplace_back(found.start, found.end);
     return options;
 }
 
@@ -380,12 +492,11 @@ std::vector<std::pair<std::string, std::string>> LoadOptionCheck::refusals(const
     return refusals;
 }
 
-DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
-    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
-    ExperimentBase& experiment = *project.experiments[index];
-    DataLoadOutcome outcome;
-    check_regions(options);
-    // The essential values, each checked before any is written, only where the experiment does not know its own.
+namespace {
+
+// The essential values, each checked before any is written, only where the experiment does not know its own.
+std::vector<std::pair<std::string, double>> checked_essentials(const Project& project, ExperimentBase& experiment,
+                                                               const DataLoadOptions& options) {
     std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;
@@ -399,9 +510,12 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
             throw std::invalid_argument(refusals.front().second);
     }
-    // The loaded grid under the calibration the answers complete, before any is written.
-    if (const BraggPdExperiment& powder = *project.experiments[index];
-        powder.data.has_value() && !powder.calculation_only) {
+    return writes;
+}
+
+// The loaded grid under the calibration the answers complete, before any is written.
+void check_loaded_grid(const BraggPdExperiment& powder, const std::vector<std::pair<std::string, double>>& writes) {
+    if (powder.data.has_value() && !powder.calculation_only) {
         BraggPdExperiment checked(powder);
         for (const auto& [item, value] : writes)
             assign_value(*essential_parameter(checked, item), value);
@@ -413,15 +527,114 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
                 checked, *checked.data,
                 checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
+}
+
+// Writes the checked answers and returns them as the experiment then holds them.
+std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
+                                             const std::vector<std::pair<std::string, double>>& writes) {
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
+    std::vector<EssentialValue> written_values;
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)
-            if (value.item == item) outcome.essentials.push_back(value);
-    // What the data needs must be known once the load is in, whoever answered: an experiment still holding a
-    // placeholder refuses the load, explicit and silent publication alike.
+            if (value.item == item) written_values.push_back(value);
+    return written_values;
+}
+
+}  // namespace
+
+void forget_essential_values(ExperimentBase& experiment) {
+    if (carries_doublet(experiment)) {
+        experiment.instrument.setup_wavelength_2.reset();
+        experiment.instrument.setup_wavelength_2_to_1_ratio.reset();
+    }
+    for (const EssentialValue& value : essential_values(experiment))
+        if (!value.optional) essential_parameter(experiment, value.item)->placeholder = true;
+}
+
+void set_essential_values(BraggPdExperiment& experiment, const Project& project,
+                          const std::vector<std::pair<std::string, double>>& values) {
+    DataLoadOptions options;
+    options.essentials = values;
+    LoadOptionCheck check(project);
+    if (const auto refusals = check.refusals(experiment, options); !refusals.empty())
+        throw std::invalid_argument(refusals.front().second);
+    write_essentials(experiment, values);
+}
+
+namespace {
+
+// What the data needs must be known once the load is in, whoever answered: an experiment still holding a
+// placeholder refuses the load, explicit and silent publication alike.
+void refuse_missing_essentials(const ExperimentBase& experiment) {
     for (const EssentialValue& value : missing_essential_values(experiment))
         throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
                                     "' is not known: enter it before loading measured data");
+}
+
+// The regions of the load in place of the experiment's.
+void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions& options, DataLoadOutcome& outcome) {
+    outcome.regions_replaced = experiment.excluded_regions.size();
+    experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
+    for (const auto& [start, end] : options.regions) {
+        experiment.excluded_regions.push_back(ExcludedRegion(start, end));
+        outcome.regions.emplace_back(start, end);
+    }
+}
+
+// One background estimate for the data now held, made on a copy of the project.
+void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
+                                DataLoadOutcome& outcome) {
+    // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
+    // the mode and the record included, so the live project is not left with a stale record that the next edit's
+    // refresh would retry on the GUI thread.
+    const BackgroundState kept = capture_background(experiment);
+    set_background_estimate_mode(experiment, "auto");
+    invalidate_background_estimate(experiment);
+    try {
+        Project probe(project);
+        for (std::size_t i = 0; i < probe.experiments.size(); ++i)
+            if (i != index) retain_background_estimate(*probe.experiments[i]);
+        std::vector<std::pair<std::string, std::string>> reasons;
+        std::string reason;
+        if (refresh_background_estimates(probe, &reasons)) {
+            BackgroundState estimated = capture_background(*probe.experiments[index]);
+            if (kept.mode != std::optional<std::string>("auto")) {
+                estimated.mode = kept.mode;
+                estimated.inputs = kept.inputs;
+                estimated.written = kept.written;
+            }
+            restore_background(experiment, estimated);
+            outcome.background_estimated = true;
+        } else {
+            // Nothing to estimate from (every point excluded): the background stays as it was, retained against
+            // the data now held (the unchecked step's rule), and the line says why.
+            restore_background(experiment, kept);
+            retain_background_estimate(experiment);
+            reason = "the background was not estimated: the excluded regions leave no measured point";
+        }
+        for (const auto& [name, said] : reasons)
+            if (name == experiment.name.value()) reason = said;
+        outcome.background_note = reason;
+    } catch (const std::exception& refusal) {
+        // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
+        // the data now held: the next live edit does not retry what was refused on the same input.
+        restore_background(experiment, kept);
+        retain_background_estimate(experiment);
+        outcome.background_note = refusal.what();
+    }
+}
+
+}  // namespace
+
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
+    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    ExperimentBase& experiment = *project.experiments[index];
+    DataLoadOutcome outcome;
+    check_regions(options);
+    const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
+    check_loaded_grid(*project.experiments[index], writes);
+    outcome.essentials = write_essentials(experiment, writes);
+    refuse_missing_essentials(experiment);
     // A NeXus Q or d axis kept for the answers above becomes the experiment's x now.
     convert_pending_axis(*project.experiments[index]);
     if (!measured(experiment)) return outcome;
@@ -431,58 +644,19 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     const bool pattern = experiment.data.has_value() && !experiment.calculation_only && !experiment.reflections;
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
-    if (options.excluded_regions && powder) {
-        outcome.regions_replaced = experiment.excluded_regions.size();
+    if (powder) {
         outcome.noisy_ends = !carries_wavelength(experiment);
-        experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
-        for (const auto& [start, end] : options.regions) {
-            experiment.excluded_regions.push_back(ExcludedRegion(start, end));
-            outcome.regions.emplace_back(start, end);
-        }
+        if (options.excluded_regions) replace_excluded_regions(experiment, options, outcome);
+        // The points that were never measured are not a choice and no row of the experiment: no fit takes them, whatever
+        // the step did. They are only reported, those inside a stored region too.
+        outcome.unmeasured = unmeasured_lines(experiment);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's
     // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
     // owner, 2026-12-10).
     if (options.background && pattern) {
-        // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
-        // the mode and the record included, so the live project is not left with a stale record that the next edit's
-        // refresh would retry on the GUI thread.
-        const BackgroundState kept = capture_background(experiment);
-        set_background_estimate_mode(experiment, "auto");
-        invalidate_background_estimate(experiment);
-        try {
-            Project probe(project);
-            for (std::size_t i = 0; i < probe.experiments.size(); ++i)
-                if (i != index) retain_background_estimate(*probe.experiments[i]);
-            std::vector<std::pair<std::string, std::string>> reasons;
-            std::string reason;
-            if (refresh_background_estimates(probe, &reasons)) {
-                BackgroundState estimated = capture_background(*probe.experiments[index]);
-                if (kept.mode != std::optional<std::string>("auto")) {
-                    estimated.mode = kept.mode;
-                    estimated.inputs = kept.inputs;
-                    estimated.written = kept.written;
-                }
-                restore_background(experiment, estimated);
-                outcome.background_estimated = true;
-            } else {
-                // Nothing to estimate from (every point excluded): the background stays as it was, retained against
-                // the data now held (the unchecked step's rule), and the line says why.
-                restore_background(experiment, kept);
-                retain_background_estimate(experiment);
-                reason = "the background was not estimated: the excluded regions leave no measured point";
-            }
-            for (const auto& [name, said] : reasons)
-                if (name == experiment.name.value()) reason = said;
-            outcome.background_note = reason;
-        } catch (const std::exception& refusal) {
-            // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
-            // the data now held: the next live edit does not retry what was refused on the same input.
-            restore_background(experiment, kept);
-            retain_background_estimate(experiment);
-            outcome.background_note = refusal.what();
-        }
+        estimate_loaded_background(project, index, experiment, outcome);
     } else if (options.background && powder) {
         outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {

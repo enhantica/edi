@@ -45,7 +45,8 @@ the app's emulated actions; the step scripts written now are what that player wi
   done once it is open. Every step also sets up its whole context itself, the same on Next, Back or a jump, never
   relying on an earlier step: its page; the copy of its control on that page that has content (pages and tabs share
   names: a category has a group on Main and one on Extra) on the step's sidebar tab, which is the step's `tab` or else
-  the tab the last sidebar-tab step on its page opened; that copy's sidebar or main-view tab made current; every folded
+  the tab the last step on its page left open, Main at first; that sidebar tab and the main view's tab (the one the last
+  main-tab step since the page opened chose, else the page's own) made current; every folded
   group around it unfolded, and the group itself when the step is on a group; and its list scrolled only as far as
   needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's sideways list
   while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
@@ -58,14 +59,13 @@ the app's emulated actions; the step scripts written now are what that player wi
   gap on the first side with room: right, left, below, above, sliding along that side to stay in the window, never
   covering the control or the status bar's strip. The pointer is always the same size and reaches across the gap, aiming
   at the field or box itself rather than its labelled row, and the control is outlined. On every Next or Back the
-  callout fades out (about 150 ms), the step's page, tab, groups and list change, and once nothing moves any more (its
-  control twice in the same place) it fades in at its final place with the new step, so it never moves with its control;
-  the status bar's Step n of N changes with the fade-in. It follows the control when the window is resized or the
-  control appears. A control that cannot be shown is pointed at through the nearest group holding it (its header), else
-  the step's `via` control; a step whose control is not found shows no callout.
-- The callout is the dialog background with a faint tint of the accent colour, fully opaque, with a 1 px border in a
-  pale blue only a little darker than it; Step n of N, in the callout and the strip, is in the app's accent colour, the
-  one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
+  outline goes at once, the step's page, tab, groups and list change, and the callout keeps the old step until nothing
+  moves any more (its control twice in the same place). Then it takes the new step at its final place, without a fade,
+  so it never moves with its control; the status bar's Step n of N changes with it. It follows the control when the
+  window is resized or the control appears. A control that cannot be shown is pointed at through the nearest group
+  holding it (its header), else the step's `via` control; a step whose control is not found shows no callout.
+- The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
+  is in the app's accent colour, the one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
   shows (the top of the heading's letters, the bottom of the icons' glyphs), so the icon buttons' taller hit area adds
   no space below; the text keeps the theme's colours.
 - The callout's actions sit at its bottom right as one row (`TutorialControls`), the status bar's strip using the same:
@@ -106,9 +106,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   never on arriving with it already true, so Back onto a done step stays there. Next on such a step does the action
   through the step's own control, as the user would (Create a new project and the dialog's OK, with what the form holds;
   the free column's Free, acting on the rows the filters show), and goes on: at once, or once it is done for one that
-  takes time (a fit, asked again while the project still recalculates). The files step saves the tutorial's files to a
-  temporary folder, and the steps loading them load from there, with no file dialog; in the browser they are downloaded,
-  and Next loads them from a copy in the browser's memory, where its file chooser puts the files it opens. A step's
+  takes time (a fit, asked again while the project still recalculates). A fit that is refused is not asked for again: the
+  callout says why, with no popup, and waits for the user. The files step saves the tutorial's files to a temporary
+  folder, and the steps loading them load from there, with no file dialog; in the browser they are downloaded, and Next
+  loads them from a copy in the browser's memory, where its file chooser puts the files it opens. A step's
   `check` tests the scientific state it teaches, not only that something was done: the sites' occupancies, which
   parameter each alias names, a fit that succeeded. A step whose value is already set when it starts says it is
   preselected and what it means, and waits for Next, as every step that only explains does. The Interface tour explains,

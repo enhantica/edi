@@ -85,14 +85,15 @@ def test_nothing_shared_matches_independent_with_global_uncertainty_scale(tmp_pa
 
 def test_repeated_fit_never_turns_results_into_start_rows(tmp_path):
     root = cases.scan(tmp_path / 'series')
-    for _ in range(2):
+    for run in range(2):
+        saved = tmp_path / f'saved-{run}'
         project = engine.Project.load(root)
         project.analysis.fit()
         assert (root / 'analysis/results.csv').is_file(), (
             'Each Joint scan invocation publishes a complete result'
         )
-        project.save_as(tmp_path / 'saved')
-        cases.assert_no_persisted_starts(tmp_path / 'saved')
+        project.save_as(saved)
+        cases.assert_no_persisted_starts(saved)
         cases.assert_no_persisted_starts(root)
 
 
@@ -150,6 +151,12 @@ def test_iteration_delivery_has_one_series_record_per_round(tmp_path):
     root = tmp_path / 'series'
     shutil.copytree(source, root)
     expected_files = ['p0.xy', 'p1.xy', 'p2.xy', 'p3.xy', 'p4.xy']
+    unheard = []
+    engine.Project.load(root).analysis.fit(on_iteration=unheard.append)
+    assert not unheard, (
+        'A scan tells its rounds only to a caller that also asks for the start of the scan'
+    )
+    (root / 'analysis/results.csv').unlink()
     project = engine.Project.load(root)
     iterations = []
 
@@ -179,7 +186,10 @@ def test_iteration_delivery_has_one_series_record_per_round(tmp_path):
         ), 'The completion retains its published agreement'
         published.append(Path(record.file_name).name)
 
-    project.analysis.fit(on_iteration=observe, on_file_complete=read_back)
+    # Both: the rounds of a scan are told only after its start, which names the whole scan.
+    project.analysis.fit(
+        on_iteration=observe, on_scan_start=lambda _start: None, on_file_complete=read_back
+    )
     assert published == expected_files, 'A subscriber receives every published row in scan order'
     assert iterations, 'The real Joint scan driver delivers iteration progress'
     assert iterations == sorted(set(iterations)), (

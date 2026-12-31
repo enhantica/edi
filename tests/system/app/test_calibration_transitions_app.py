@@ -24,7 +24,7 @@ TestCase {
         verify(Session.openProject(Probe.referenceUrl("before")), Session.lastError);
         const experiment = Session.project.currentExperiment;
         const exports = {};
-        for (const suffix of ["cif", "irf"]) {
+        for (const suffix of ["edi", "irf"]) {
             const accepted = experiment.exportInstrument(DIRECTORY + "/exchange." + suffix);
             exports[suffix] = {accepted, diagnostic: experiment.lastError};
         }
@@ -67,15 +67,14 @@ Item {
                 const menu = findChild(group, "experiments.instrumentMenu");
                 verify(menu !== null, "Inspect the production instrument menu");
                 const actions = Array.from({length: menu.count}, (_, i) => menu.itemAt(i));
-                const named = actions.filter(item => item && item.objectName.startsWith(
-                    "experiments.instrument.")).map(item => item.objectName).sort();
-                compare(named,
-                        ["experiments.instrument.export", "experiments.instrument.fromFile"],
-                        "Both rows offer the same instrument load and save actions");
-                const load = actions.find(
-                    item => item && item.objectName === "experiments.instrument.fromFile");
-                verify(load !== undefined, "Find the instrument-file action");
-                verify(load.visible && load.enabled,
+                // Before: the menu listed individual instrument formats.
+                // After: both rows expose one local-file source and the save action.
+                const rows = actions.filter(item => item && item.visible &&
+                    typeof item.triggered === "function");
+                compare(rows.map(item => item.text),
+                        ["From a file on this computer…", "Save instrument file as…"],
+                        "Both rows offer the same instrument source and save action");
+                verify(rows[0].enabled,
                        "Instrument loading stays enabled on a measured row with a loaded file");
                 const data = findChild(group, "experiments.loadData.0");
                 compare(data !== null && data.visible && data.enabled, fresh,
@@ -152,7 +151,7 @@ def test_app_export_names_or_preserves_the_thermal_offset(tmp_path):
     (folder / 'actual.json').touch()
     run_app(folder, EXPORT.replace('DIRECTORY', json.dumps(str(folder))), 'instrument_export')
     result = json.loads((folder / 'actual.json').read_text())
-    for suffix in ('cif', 'irf'):
+    for suffix in ('edi', 'irf'):
         status = result['exports'][suffix]
         exchange = folder / f'exchange.{suffix}'
         if not status['accepted'] and suffix == 'irf':

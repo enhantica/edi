@@ -176,6 +176,7 @@ pbso4 {2.0 * FULLPROF_SCALE}
 project = Project()
 project.structure = structure
 project.experiment = experiment
+# The pseudo-Voigt is fitted to FullProf's calculated pattern, so it is the target here.
 verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
 
 # %% [markdown]
@@ -216,12 +217,13 @@ calc_ed_crysta_fitted = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA_FITTED = verify.engine_label('crysta', note='pseudo-Voigt, fitted')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_ed_crysta_fitted,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA_FITTED,
+    candidate_label='EasyDiffraction, fitted pseudo-Voigt',
 )
 
 # %%

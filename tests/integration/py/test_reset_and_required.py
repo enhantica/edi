@@ -32,13 +32,14 @@ def reset_handler_vector(handler, guard, *, pending_text=False, settle_text=True
     return (
         '(()=>{const observations=[];'
         'for(const project of [null,{modified:false},{modified:true}]){'
-        'let resets=0;const queued=[],questions=[];'
+        'let resets=0,typed=0;const queued=[],questions=[];'
         'const Session={project,projectGeneration:()=>0};'
         'const Qt={callLater:action=>queued.push(action)};const settlements=[];'
         'let textEdit='
         + ('{settleEdit:action=>settlements.push(action)};' if pending_text else 'null;')
         + 'const AppState={reset:()=>resets++};'
         'const changesQuestion=action=>questions.push(action);'
+        + 'const beforeChanges=()=>{typed+=1+10*(resets+queued.length+questions.length);};'
         + guard
         + ';AppState.afterChanges=afterChanges;(function(){'
         + handler
@@ -46,7 +47,7 @@ def reset_handler_vector(handler, guard, *, pending_text=False, settle_text=True
         + ('for(const action of settlements){textEdit=null;action();}' if settle_text else '')
         + 'for(const action of questions)Qt.callLater(action);'
         'for(const action of queued)action();'
-        'observations.push([...before,resets'
+        'observations.push([...before,resets,typed'
         + (',settlements.length' if pending_text else '')
         + ']);}'
         'return observations;})()'
@@ -70,18 +71,20 @@ def test_reset_closes_the_project_and_returns_home():
         reset_vector(body),
         *(reset_handler_vector(control, guard) for control in damaged),
     )
-    expected = [[0, 1, 0, 1], [0, 1, 0, 1], [0, 0, 1, 1]]
+    expected = [[0, 1, 0, 1, 1], [0, 1, 0, 1, 1], [0, 0, 1, 1, 1]]
     assert actual == expected, (
-        'Toolbar reset must wait for the shared unsaved-changes guard, '
+        'Toolbar reset must first end the typing, wait for the shared unsaved-changes guard, '
         'then invoke the shared reset once after authorization or the queued turn'
     )
     assert all(control != expected for control in controls), (
         'The reset observer must reject guard bypass, a lost reset and duplicate resets'
     )
-    assert pending == [[0, 0, 0, 1, 1]] * 3, (
-        'Reset waits for each pending Text edit to settle before the project-change guard runs'
+    assert pending == [[0, 0, 0, 1, 2, 1]] * 3, (
+        'Reset waits for each pending Text edit to settle before the project-change guard runs; '
+        'the guard starts again once the edit is settled, so the typing is ended a second time, '
+        'both times before anything is asked, queued or reset'
     )
-    assert unsettled == [[0, 0, 0, 0, 1]] * 3, (
+    assert unsettled == [[0, 0, 0, 0, 1, 1]] * 3, (
         'An unsettled Text edit prevents every queued or immediate Reset'
     )
     assert reset == [False, 0, 0, 1], (

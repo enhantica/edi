@@ -25,9 +25,9 @@ def workflow():
     ('event', 'base', 'ref', 'scheduled', 'expected'),
     [
         ('pull_request', 'dev', None, False, False),
-        ('pull_request', 'main', None, False, True),
+        ('pull_request', 'main', None, False, False),
         ('push', '', 'refs/heads/dev', False, False),
-        ('push', '', 'refs/heads/main', False, True),
+        ('push', '', 'refs/heads/main', False, False),
         ('workflow_dispatch', '', 'refs/heads/dev', True, True),
         ('workflow_dispatch', '', 'refs/heads/dev', False, True),
     ],
@@ -105,8 +105,6 @@ def require_parallel_browser_phases(browser_steps):
         '--ci-timing-only': True,
         '--ci-functional-only': True,
         '--ci-one-worker-only': True,
-        '--thread-observers': True,
-        '--simd-observers': True,
         '--project-open-click-only': False,
     }
     for phase, nightly in phases.items():
@@ -138,13 +136,21 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     assert job['runs-on'] == browser['runs-on'] == 'ubuntu-24.04', (
         'The WebAssembly compiler and browser run on the declared Linux host'
     )
-    assert set(job['needs']) == {'changes'} and set(browser['needs']) == {
+    assert set(job['needs']) == {'changes', 'crysta-sdk'} and set(browser['needs']) == {
         'changes',
         'build-webassembly',
     }, 'The browser build starts from the pin and its test shard waits for the build'
     steps = job['steps']
     browser_steps = browser['steps']
     require_parallel_browser_phases(browser_steps)
+    observers = yaml.safe_load((ROOT / '.github/workflows/crysta.yml').read_text())['jobs'][
+        'browser-observers'
+    ]['steps']
+    assert [
+        step['run'].split('crysta-browser-observers ')[1].split()[0]
+        for step in observers
+        if 'crysta-browser-observers ' in step.get('run', '')
+    ] == ['threads', 'simd'], 'The crysta pin workflow owns both browser observer checks'
     source = next(s for s in steps if s.get('uses') == './.github/actions/crysta-source')
     toolchain = next(s for s in steps if s.get('id') == 'toolchain')
     browser_toolchain = next(s for s in browser_steps if s.get('id') == 'toolchain')
@@ -201,14 +207,14 @@ def save_for(steps, path):
     saves = [
         step
         for step in steps
-        if step.get('uses') in {'actions/cache/save@v4', STORE_ACTION}
+        if step.get('uses', '').partition('@')[0] in {'actions/cache/save', STORE_ACTION}
         and step.get('with', {}).get('path') == path
     ]
     assert len(saves) == 1, f'Exactly one explicit publisher owns the {path} cache'
     return saves[0]
 
 
-def verify_wasm_cache_route(job):
+def verify_wasm_cache_route(job, *, release):
     steps = job['steps']
     calls = [step for step in steps if step.get('uses') == './.github/actions/wasm-cache']
     assert len(calls) == 1 and not calls[0].get('with'), (
@@ -224,7 +230,7 @@ def verify_wasm_cache_route(job):
     tool_save = save_for(steps, '~/.cache/edi-wasm')
     object_save = save_for(steps, '~/.cache/edi-ccache')
     assert (
-        tool_save['uses'] == 'actions/cache/save@v4'
+        tool_save['uses'].partition('@') == ('actions/cache/save', '@', 'v4')
         and tool_save['with']['key'] == '${{ steps.wasm-cache.outputs.toolchain }}'
         and object_save['uses'] == STORE_ACTION
         and object_save['with']['key'] == '${{ steps.wasm-cache.outputs.objects }}'
@@ -239,26 +245,50 @@ def verify_wasm_cache_route(job):
         < steps.index(build)
         < steps.index(object_save)
     ), 'Public tooling is cached before source admission and compiled objects after the build'
-    for hit in ('true', 'false'):
-        for install in ('success', 'failure'):
+    job_limit = job['timeout-minutes']
+    assert 0 < build.get('timeout-minutes', job_limit) < job_limit, (
+        'The WebAssembly build step can time out before the job ends and reach the cache save'
+    )
+    for event, ref, tool_writer, object_writer in (
+        ('push', 'refs/heads/dev', True, True),
+        ('workflow_dispatch', 'refs/heads/dev', True, True),
+        ('push', 'refs/heads/main', False, release),
+        ('workflow_dispatch', 'refs/heads/main', False, release),
+        ('push', 'refs/heads/next-cache-check', not release, not release),
+        ('workflow_dispatch', 'refs/heads/next-cache-check', not release, not release),
+        ('workflow_dispatch', 'refs/heads/probe', False, False),
+        ('push', 'refs/tags/next-cache-check', False, False),
+        ('pull_request', 'refs/pull/42/merge', False, False),
+        ('pull_request', 'refs/heads/dev', False, False),
+        ('pull_request', 'refs/heads/main', False, False),
+        ('pull_request', 'refs/heads/next-cache-check', False, False),
+    ):
+        for hit, install in product(('true', 'false'), ('success', 'failure')):
             assert active(
                 tool_save,
-                'push',
+                event,
+                ref=ref,
                 outputs={('wasm-cache', 'toolchain-hit'): hit},
                 states={'toolchain': install},
-            ) == (hit == 'false' and install == 'success'), (
-                'A toolchain save requires a cold restore and a successful install'
+            ) == (tool_writer and hit == 'false' and install == 'success'), (
+                'Only a permitted branch with a cold cache and successful install saves tooling'
             )
-    for outcome in ('success', 'failure', 'skipped'):
-        for cancelled in (False, True):
+        for outcome, compiled, cancelled in product(
+            ('success', 'failure', 'skipped', 'cancelled'),
+            ('success', 'failure', 'cancelled'),
+            (False, True),
+        ):
             assert active(
                 object_save,
-                'push',
-                outputs={('wasm-cache', 'outcome'): outcome},
-                states={'build': 'failure'},
+                event,
+                ref=ref,
+                outputs={('wasm-cache', 'outcome'): outcome, ('site', 'outcome'): compiled},
+                states={'build': compiled},
                 cancelled=cancelled,
-            ) == (outcome == 'success' and not cancelled), (
-                'Only successful restores save checked objects after a noncancelled build failure'
+            ) == (object_writer and outcome == 'success' and not cancelled), (
+                f'{event} on {ref} (release={release}, restore={outcome}, '
+                f'build={compiled}, cancelled={cancelled}): checked object saves require a '
+                'permitted branch and successful restore, even after a build failure or timeout'
             )
 
 
@@ -269,8 +299,8 @@ def shared_cache_routes(ci, pages):
         if name.startswith(('build-', 'test-', 'static-')) and not name.endswith('-webassembly')
         for step in job['steps']
     ), 'Desktop jobs cannot duplicate the dedicated browser build/cache route'
-    verify_wasm_cache_route(ci['build-webassembly'])
-    verify_wasm_cache_route(pages['wasm'])
+    verify_wasm_cache_route(ci['build-webassembly'], release=False)
+    verify_wasm_cache_route(pages['wasm'], release=True)
 
 
 def cache_action_boundary(action):
@@ -325,6 +355,15 @@ def cache_action_boundary(action):
 def test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_partial_restore():
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
+    store = yaml.safe_load((ROOT / STORE_ACTION / 'action.yml').read_text())
+    checked = [
+        step['uses']
+        for step in store['runs']['steps']
+        if step.get('uses', '').partition('@')[0] == 'actions/cache/save'
+    ]
+    assert checked == ['actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'], (
+        'The source-bearing compiler cache uses the reviewed fixed save commit'
+    )
     cache_action_boundary(
         yaml.safe_load((ROOT / '.github/actions/wasm-cache/action.yml').read_text())
     )
@@ -344,18 +383,18 @@ def test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_
 def test_shared_cache_route_cannot_select_any_retired_operation(operation):
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
-    for job in (ci['build-webassembly'], pages['wasm']):
+    for release, job in ((False, ci['build-webassembly']), (True, pages['wasm'])):
         damaged = copy.deepcopy(job)
         action = next(step for step in damaged['steps'] if step.get('id') == 'wasm-cache')
         action['with'] = {'operation': operation}
         with pytest.raises(AssertionError, match='without any operation'):
-            verify_wasm_cache_route(damaged)
+            verify_wasm_cache_route(damaged, release=release)
 
 
 def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validation():
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
-    for job in (ci['build-webassembly'], pages['wasm']):
+    for release, job in ((False, ci['build-webassembly']), (True, pages['wasm'])):
         for damage in ('missing-save', 'wrong-key', 'wrong-phase', 'optional-restore', 'no-check'):
             damaged = copy.deepcopy(job)
             steps = damaged['steps']
@@ -373,7 +412,7 @@ def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validatio
             else:
                 save['with'].pop('ccache')
             with pytest.raises(AssertionError):
-                verify_wasm_cache_route(damaged)
+                verify_wasm_cache_route(damaged, release=release)
     action = yaml.safe_load((ROOT / '.github/actions/wasm-cache/action.yml').read_text())
     cache_action_boundary(action)
     key = next(step for step in action['runs']['steps'] if step.get('id') == 'keys')

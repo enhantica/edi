@@ -96,22 +96,42 @@ QJsonObject finalLinkedObservation(const QString& folder) {
             {"physicalScan", scan},
             {"scanHashes", scan.isEmpty() ? QJsonObject{} : dataHashes(scan)}};
 }
+QString recognizedBrowserLinkedFolder(const QString& root) {
+    QString error;
+    const auto folder = edi_app::WebFiles::projectIn(root, error);
+    need(!folder.isEmpty(), "The browser recognizes the emitted project folder");
+    need(QFileInfo(QDir(folder).filePath("analysis/analysis.edi")).isFile(),
+         "The emitted project carries its analysis settings");
+    return folder;
+}
 QString publishedLinkedFolder(Session& session, const QString& route, const QString& destination,
                               QTemporaryDir& temp) {
+    if (route == "web-download") {
+        need(!downloadedArchive.isEmpty(), "Download hands a ZIP to the browser");
+        QString error;
+        const auto root = edi_app::WebFiles::unpack(
+            downloadedArchive, temp.filePath("published-download"), error);
+        need(!root.isEmpty(), "The browser can unpack the downloaded ZIP");
+        return recognizedBrowserLinkedFolder(root);
+    }
     if (route.startsWith("web-")) {
         for (auto entry = jobs.crbegin(); entry != jobs.crend(); ++entry) {
-            if (entry->action != "write" || entry->recovery) continue;
+            if (entry->action != "write" || entry->recovery || entry->answer) continue;
+            const auto expectedKind = route == "web-zip" ? "zip" : "folder";
+            need(entry->kind == expectedKind, "The browser write uses the requested payload kind");
+            need(entry->payload.contains("project.edi") &&
+                     entry->payload.contains("analysis/analysis.edi"),
+                 "The captured browser payload carries its project and analysis records");
             const auto root = temp.filePath("published-browser");
             for (auto file = entry->payload.cbegin(); file != entry->payload.cend(); ++file) {
                 const auto target = QDir(root).filePath(file.key());
                 need(QDir().mkpath(QFileInfo(target).absolutePath()),
                      "The actual browser payload keeps its member directories");
                 QFile out(target);
-                need(out.open(QIODevice::WriteOnly),
+                need(out.open(QIODevice::WriteOnly) && out.write(file.value()) == file.value().size(),
                      "The actual browser payload is independently materialized");
-                out.write(file.value());
             }
-            return root;
+            return recognizedBrowserLinkedFolder(root);
         }
         return {};
     }
@@ -123,6 +143,51 @@ QString publishedLinkedFolder(Session& session, const QString& route, const QStr
             archive.readAll().toStdString(), temp.filePath("published-archive").toStdString()));
     }
     return QFileInfo::exists(target + "/project.edi") ? target : QString();
+}
+QString browserFolderWithSource(const QString& project, const QString& picked, const QString& measured) {
+    // All the bytes supplied by a real folder selection are inside the selected root.
+    copy(project, picked);
+    need(QDir(picked).mkdir("measurements"), "The selected folder has a measured-data directory");
+    const auto member = QStringLiteral("measurements/patternA.dat");
+    need(QFile::copy(measured, QDir(picked).filePath(member)),
+         "The selected folder physically supplies the authored linked measurements");
+    QFile declaration(QDir(picked).filePath("experiments/patternA.edi"));
+    need(declaration.open(QIODevice::ReadOnly), "The selected experiment declaration is readable");
+    auto text = QString::fromUtf8(declaration.readAll());
+    declaration.close();
+    const QRegularExpression link(QStringLiteral("(?m)^_data_source\\.path[ \t]+[^\\r\\n]*"));
+    auto matches = link.globalMatch(text);
+    need(matches.hasNext(), "The authored browser fixture starts with a linked experiment");
+    matches.next();
+    need(!matches.hasNext(), "The authored browser fixture has one measured link");
+    text.replace(link, QStringLiteral("_data_source.path ") + member);
+    const auto bytes = text.toUtf8();
+    need(declaration.open(QIODevice::WriteOnly) && declaration.write(bytes) == bytes.size(),
+         "The authored browser declaration points inside the selected folder");
+    return picked;
+}
+QString openLinkedBrowserFolder(Session& session, const QString& picked) {
+    const QPointer<ProjectViewModel> native(session.project());
+    browser = true;
+    WebStorage::instance()->usable_ = true;
+    jobs.clear();
+    drops.clear();
+    const auto key = QStringLiteral("linked-browser-input");
+    session.openStoredProject(key, false);
+    need(jobs.size() == 1 && jobs.front().action == "load" && jobs.front().key == key &&
+             jobs.front().kind == "folder",
+         "The stored folder request reaches the selected browser place");
+    const auto name = QFileInfo(picked).fileName();
+    const QFileInfo delivered(QDir(jobs.front().root).filePath(name));
+    finish(0, true, picked);
+    const auto folder = delivered.canonicalFilePath();
+    need(!folder.isEmpty() && session.project() && session.project() != native.data() &&
+             QFileInfo(session.project()->path()).canonicalFilePath() == folder &&
+             session.web_place_.key == key &&
+             session.web_place_.kind == "folder" && session.web_place_.name == name,
+         "The browser reply installs its own project at the delivered folder place");
+    linkedReady(session);
+    return folder;
 }
 QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     need(spec.size() == 5,
@@ -168,6 +233,7 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     project->setCurrentExperimentIndex(0);
     linkedReady(session);
     project->setIncludeDataOnSave("linked");
+    const bool web = route.startsWith("web-");
     const auto seed = temp.filePath("linked-seed");
     const bool seedSaved = session.saveProjectAs(QUrl::fromLocalFile(seed), false, false);
     linkedReady(session);
@@ -255,17 +321,26 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         linkedReady(session);
         project->setCurrentExperimentIndex(0);
         linkedReady(session);
-        if (replaced && replacing)
+        if (replaced && replacing) {
+            need(project->project().sequential_fit.declared(),
+                 "The replacement witness really starts from an admitted scan");
             replaced = edi_app::wait_for_load_answered(
-            *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
+                *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
+        }
         linkedReady(session);
     } else if (transition != "unchanged" && transition != "relocate")
         need(false, "The experiment replacement is a declared public boundary");
     linkedReady(session);
-    if (route.startsWith("web-")) {
+    const auto picked = temp.filePath("picked-browser-folder");
+    QJsonObject openedBrowserInput;
+    if (web) {
         session.project()->setIncludeDataOnSave("linked");
         session.save();
-        openBrowserInput(session, session.project()->path(), "folder");
+        const auto opened = openLinkedBrowserFolder(
+            session, browserFolderWithSource(session.project()->path(), picked, a));
+        openedBrowserInput = finalLinkedObservation(opened);
+        openedBrowserInput["suppliedSource"] =
+            QFileInfo(QDir(opened).filePath("measurements/patternA.dat")).canonicalFilePath();
     }
     project = session.project();
     project->setIncludeDataOnSave(mode);
@@ -275,15 +350,18 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
             preserveLinkWhenClearingLocation(*experiment, root);
         project->project_->path.clear();
     }
-    const auto destination = temp.filePath(route.contains("zip") ? "output.zip" : "output");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(project->path().toStdString(), destination.toStdString());
-        else
-            need(QDir().mkpath(destination),
-                 "The linked save reaches an existing actual destination");
-    }
+    const auto choice = policyDestination(
+        route, temp.filePath(route.contains("zip") ? "output.zip" : "output"),
+        project->path());
+    const auto& destination = choice.path;
     jobs.clear();
+    downloadedArchive.clear();
+    const bool previousDownload = boundaryDownload;
+    boundaryDownload = route == "web-download";
+    const auto restoreDownload = qScopeGuard([&] { boundaryDownload = previousDownload; });
+    const bool previousSerialization = forceSerializedBrowser;
+    forceSerializedBrowser = web;
+    const auto restoreSerialization = qScopeGuard([&] { forceSerializedBrowser = previousSerialization; });
     PolicyQuestions questions(session);
     requestPolicySave(session, route, destination);
     turn();
@@ -301,7 +379,15 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
                                                 image(temp.filePath("sourceB"), true) == beforeB},
                        {"published", !published.isEmpty()},
                        {"error", session.lastError()}};
+    if (web) result["openedBrowserInput"] = openedBrowserInput;
     if (!published.isEmpty()) {
+        if (web) {
+            session.closeProject();
+            need(QDir(picked).removeRecursively(),
+                 "Reopening an emitted payload cannot borrow from the original picked folder");
+            result["browserSource"] =
+                QFileInfo(QDir(published).filePath("measurements/patternA.dat")).canonicalFilePath();
+        }
         result["saved"] = finalLinkedObservation(published);
         if (transition == "relocate") {
             need(QDir().rename(temp.filePath("sourceA"), temp.filePath("movedA")),
@@ -340,6 +426,7 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         }
     }
     browser = false;
+    choice.verifyOccupied();
     return result;
 }
 }  // namespace

@@ -16,8 +16,8 @@ import edi.app
 // goes through the core (ParameterItem.value -> assign_value); a refused one (typed text that is not a
 // number, or a value the core refuses) shows why and the cell returns to the model's value, as
 // ParameterField does; and, as there, a parameter the space group fixes or ties (edi ADR-0019) is shown
-// disabled, with the value symmetry implies. A value outside its admissible range — a fit writes its
-// values unchecked — is red, its tooltip naming the range.
+// read-only, with the value symmetry implies and its mark, and still opens its popup (the owner, 2026-12-16). A
+// value outside its admissible range — a fit writes its values unchecked — is red, its tooltip naming the range.
 EaComponents.ListViewParameter {
     id: cell
 
@@ -28,6 +28,11 @@ EaComponents.ListViewParameter {
     // The value shown as usual, free in green bold, with its context menu (free or fixed), but not typed into: an
     // auto-estimated background's points or terms (the owner, 2026-10-20). readOnly would grey it and hide the toggle.
     property bool locked: false
+    // Whether the page lets the value be edited here (a page whose positions come from modes does not): a cell that is
+    // not, or whose parameter symmetry fixes, is read-only text, never disabled, so its popup and tooltip still open on
+    // every parameter (the owner, 2026-12-16).
+    property bool active: true
+    readonly property bool usable: active && refinable
     // While a fit runs every parameter cell reads only: its popup opens and shows the value, and nothing in it or in
     // the cell edits, until the fit ends or is stopped (the owner, 2026-12-11).
     readonly property bool fitRunning: Session.project !== null && Session.project.fit !== null && Session.project.fit.running
@@ -37,7 +42,7 @@ EaComponents.ListViewParameter {
     // No inline editing from a mouse press: a click opens the popup (ADR-0103 decision 6).
     activeFocusOnPress: false
     // A cell locked while it has the focus keeps it until the focus moves: Qt refuses to take it from the focused item.
-    activeFocusOnTab: !(locked || fitRunning) || activeFocus
+    activeFocusOnTab: usable && !(locked || fitRunning) || activeFocus
     // Why the last typed text was refused before reaching the core; the core's own refusal is the item's.
     property string typedRefusal: ""
     readonly property string refusal: typedRefusal !== "" ? typedRefusal : item !== null ? item.lastError : ""
@@ -52,7 +57,7 @@ EaComponents.ListViewParameter {
     // The fit toggle where a fit can vary the value, or while it is free so the flag can be cleared (edi ADR-0053).
     readonly property bool canFit: item === null || !fitBlocked && (item.fittable || item.free)
     // The font used to fit the displayed text cannot depend on the map holding that text.
-    fit: item !== null && item.free && canFit
+    fit: usable && item !== null && item.free && canFit
     // Without measured data in any experiment nothing is fitted, so the free toggle is disabled (edi ADR-0046).
     readonly property bool measured: Session.project === null || Session.project.fit.measured
     Binding {
@@ -67,9 +72,18 @@ EaComponents.ListViewParameter {
     property int columnAlignment: Text.AlignHCenter
     // The most significant digits of a value without an uncertainty (NumberText.shown).
     property int significantDigits: 6
-    // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
-    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
-    readonly property real room: width - leftPadding - rightPadding - badgeSpace
+    // The room for the digits: the mark after them takes its own width, kept in the right padding (the columns hold
+    // it besides), so the text is laid out in the room the mark leaves and the two sit together where the text alone did.
+    // In a narrow column the number gives way by its digits first; where even its shortest form has no room beside the
+    // mark, the mark is not drawn and the number stays whole (the owner, 2026-12-29). Its colour and the hover text remain.
+    readonly property real markWidth: Math.ceil(mark.implicitWidth)
+    readonly property real badgeSpace: markWidth
+    property bool markGivesWay: false
+    // With the mark's room: the one a table reads and sets, for its margin. The number keeps that margin without the mark.
+    property real fullRightPadding: padding + badgeSpace
+    readonly property real markRoom: Math.min(badgeSpace, Math.max(0, fullRightPadding - Math.max(padding, AppSizes.tableCellMargin)))
+    rightPadding: fullRightPadding - (markGivesWay ? markRoom : 0)
+    readonly property real room: width - leftPadding - fullRightPadding
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -81,6 +95,7 @@ EaComponents.ListViewParameter {
         ApplicationInfo.parameterCellRefit();
     }
     onRoomChanged: refit()
+    onMarkRoomChanged: refit()
     onValueTextChanged: refit()
     Connections {
         target: cell.fullMetrics
@@ -96,21 +111,16 @@ EaComponents.ListViewParameter {
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
-        font.bold: cell.fit && cell.enabled
+        font.bold: cell.fit
     }
-    // A value wider than its cell is drawn smaller, its text unchanged (ADR-0017 §21).
-    // Width scales about linearly with the size; the size found is checked once more, as hinting can differ a pixel.
-    readonly property int scaledPixelSize: NumberText.fittedPixelSize(fullText, room, fullMetrics)
-    readonly property FontMetrics scaledMetrics: FontMetrics {
-        font.family: EaStyle.Fonts.fontFamily
-        font.pixelSize: cell.scaledPixelSize
-        font.bold: cell.fit && cell.enabled
-    }
+    // A value wider than its cell shows fewer digits, then two digits times a power of ten, never a smaller font
+    // (NumberText.rowValue; the owner, 2026-11-22 and 2026-12-16; ADR-0017 §21). The popup keeps every digit.
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
-    // shortened for. The badge's room is its fixed space, not the reserve, which follows the cell's own width.
-    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + 2 * padding + badgeSpace
-    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
+    // shortened for. The mark's room is its fixed space, not the reserve, which follows the cell's own width.
+    // A table keeps at least its cell margin at the right.
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + Math.max(padding + markWidth, AppSizes.tableCellMargin)
+    font.pixelSize: EaStyle.Sizes.fontPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
     clip: true
@@ -129,49 +139,70 @@ EaComponents.ListViewParameter {
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
     // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
-    // ADR-0116; the owner, 2026-12-08).
-    color: !enabled && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
+    // A value a constraint or another value gives is grey, a shared one indigo, read-only or not, each after its
+    // mark (edi ADR-0116; the owner, 2026-12-08).
+    readonly property color inkColor: !usable && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !usable ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
+    color: inkColor
+    readOnly: !usable
 
-    // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
+    // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text, in
+    // the value's colour (ValueMark); the tooltip says what it means.
     readonly property ValueBadge valueBadge: ValueBadge {
         item: cell.item
+    }
+    ValueMark {
+        id: mark
+        badge: cell.valueBadge
+        color: cell.inkColor
+        pixelSize: cell.font.pixelSize
+        // After the idle text only, never beside the text being edited.
+        visible: !cell.activeFocus && cell.valueBadge.shown && !cell.markGivesWay
+        x: mark.textEnd(cell)
+        y: mark.lineTop(cell)
+    }
+    // The help the hover text shows: a caller's where it sets `helpToolTip`, else the item's label and `.edi` name
+    // (edi ADR-0051), then the mark's words on a line of their own.
+    readonly property string helpText: {
+        const help = cell.helpToolTip && cell.ToolTip.text !== "" ? cell.ToolTip.text : cell.item !== null ? cell.item.toolTip : "";
+        return valueBadge.title === "" ? help : help === "" ? valueBadge.title : help + "\n" + valueBadge.title;
     }
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
+    // The cell takes no focus from a press, so its popup makes the row current, as a click on any other cell does.
+    onPopupOpenChanged: {
+        if (!popupOpen)
+            return;
+        for (let above = cell.parent; above !== null; above = above.parent) {
+            if (above instanceof TableRow) {
+                (above as TableRow).activated();
+                return;
+            }
+        }
+    }
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
-    // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
-    // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
-    // allows help. With room but fewer digits than the number has, they show above the name or the help, and alone where the
-    // level hides those.
+    // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051), then the mark's words. The
+    // value in full only where the cell has no parameter: a click on a parameter shows every digit in its popup.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
-    readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width || font.pixelSize < EaStyle.Sizes.fontPixelSize)
-    readonly property bool rounded: hovered && !activeFocus && NumberText.hidesDigits(item, valueText)
-    readonly property string fullValue: item !== null ? NumberText.plainFull(item.value) : valueText
+    readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
     Loader {
         anchors.fill: parent
-        active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
+        active: cell.hovered && cell.opacity > 0 && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
-                readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
-                readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled)
-                readonly property bool valueAlone: cell.reduced && !(ownHelp && helpAllowed) || cell.rounded && !helpAllowed
-                text: valueAlone ? cell.fullValue : EaGlobals.Vars.toolTipComposed(ownHelp ? cell.ToolTip.text : cell.item !== null ? cell.item.toolTip : "", cell.fullValue, cell.reduced || cell.rounded)
+                text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.valueText, cell.item === null && cell.reduced)
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
-                // The value in full is data, shown at every tooltip level; help follows the level.
-                data: valueAlone
             }
         }
     }
 
-    enabled: refinable
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
-        "value": cell.shownValue + valueBadge.glyph,
-        "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
-        "enabled": cell.refinable,
+        "value": cell.shownValue,
+        "error": item.suUndefined ? "" : cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
+        "errorReason": item.suUndefined ? item.suReason : "",
+        "enabled": cell.usable,
         "fittable": cell.canFit || cell.fitBlocked,
         "fit": cell.fit,
         "category": item.category,
@@ -190,7 +221,7 @@ EaComponents.ListViewParameter {
     ToolTip.text: warningText
     Loader {
         anchors.fill: parent
-        active: cell.warned && !cell.popupOpen && (cell.hovered || cell.activeFocus)
+        active: cell.warned && cell.opacity > 0 && !cell.popupOpen && (cell.hovered || cell.activeFocus)
         sourceComponent: Component {
             WarningToolTip {
                 text: cell.warningText
@@ -297,8 +328,8 @@ EaComponents.ListViewParameter {
                 value: EaStyle.Colors.sideBarButtonForeground
                 when: cell.modeAmplitude
             }
-            // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
-            readOnly: cell.locked || cell.fitRunning
+            // A value the cell only shows (one symmetry sets, an auto background's) is not typed into here either.
+            readOnly: !cell.usable || cell.locked || cell.fitRunning
             Connections {
                 target: cell
                 function onEditCancelled() {

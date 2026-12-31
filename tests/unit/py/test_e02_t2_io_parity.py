@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -83,7 +84,11 @@ def _load_json(name: str) -> dict[str, Any]:
 
 
 def _parameter_triplet(parameter: object) -> list[object]:
-    return [float(parameter.value), float(parameter.uncertainty), bool(parameter.free)]
+    number = parameter.uncertainty
+    assert parameter.uncertainty_state == ('none' if number is None else 'known', number), (
+        'No parameter of the reference project has an unknown uncertainty'
+    )
+    return [float(parameter.value), number, bool(parameter.free)]
 
 
 def _as_sequence(value: object) -> list[object]:
@@ -205,6 +210,14 @@ class _StructureProjectView:
         self.experiments: tuple[()] = ()
 
 
+def _without_absent_uncertainties(rows: list[list[object]]) -> None:
+    """The reference program had only 0 for a value whose file states no uncertainty."""
+    for row in rows:
+        if row[2] == 0:
+            assert row[3] is False, 'Only a fixed value of the reference lacks an uncertainty'
+            row[2] = None
+
+
 def _canonical_project_reference() -> dict[str, object]:
     reference = _load_json('crysta_reference.json')
     names = {
@@ -221,11 +234,13 @@ def _canonical_project_reference() -> dict[str, object]:
             assert row[3] is True, (
                 'the follower mapping must retain the historical free-flag witness'
             )
-            row[2], row[3] = 0.0, False
+            # The coordinate follows x, so it has the uncertainty of x and no flag of its own.
+            row[3] = False
             found.add(row[0])
     assert found == names, (
         'the canonical follower mapping applies to exactly six historical coordinates'
     )
+    _without_absent_uncertainties(reference['parameters'])
     return reference
 
 
@@ -244,7 +259,7 @@ def _reference_structure(*, canonical_followers=False, published=False) -> dict[
         key: value for key, value in reference['metadata'].items() if key.startswith('structure.')
     }
     if published:
-        parameters = [[path, six_digits(value), 0.0] for path, value, _esd in parameters]
+        parameters = [[path, six_digits(value), None] for path, value, _esd in parameters]
     return {'parameters': parameters, 'metadata': metadata}
 
 
@@ -299,6 +314,10 @@ def test_e02_t2_frozen_fixture_and_independent_references_are_locked() -> None:
     assert canonicalize(text) == text, (
         'the canonical NCAF fixture must keep only its independent x flags'
     )
+    for path in PROJECT.rglob('*.edi'):
+        assert not re.search(r'\d\((0*\.?0*)\)', path.read_text()), (
+            'No value of the fixture states a zero or an empty uncertainty'
+        )
     for site in ('Al1', 'Na1', 'F3'):
         row = next(line.split() for line in text.splitlines() if line.startswith(site + ' '))
         assert '(' in row[2], 'cleanup must keep each independent x coordinate free'
@@ -452,7 +471,7 @@ def test_e02_t2_published_cod_structure_matches_hand_pinned_values(
             'cell values must come from COD 1000236 revision 130149',
             name,
         )
-        assert float(parameter.uncertainty) == pytest.approx(0.0, abs=1e-12), (
+        assert parameter.uncertainty_state == ('none', None), (
             'Published COD CIF values import fixed without a standard uncertainty (ADR-0054)',
             name,
         )

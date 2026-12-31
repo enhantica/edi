@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/safe_names.hpp"
 
 #include <array>
@@ -17,8 +18,6 @@ bool word(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
 }
 
-char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
-
 // A Windows device name addresses a device in every folder, with or without an extension; the digit of COM and LPT
 // may also be a superscript one, two or three (UTF-8 C2 B9, C2 B2, C2 B3). Trailing spaces before the extension do
 // not make it an ordinary name.
@@ -26,7 +25,7 @@ bool device(std::string_view segment) {
     std::string_view stem = segment.substr(0, segment.find('.'));
     while (!stem.empty() && stem.back() == ' ') stem.remove_suffix(1);
     std::string base;
-    for (const char c : stem) base += lower(c);
+    for (const char c : stem) base += ascii_lower(c);
     static constexpr std::array<std::string_view, 4> plain{"con", "prn", "aux", "nul"};
     for (const auto name : plain)
         if (base == name) return true;
@@ -96,6 +95,11 @@ bool admitted_name(std::string_view name, bool nested, NameRule rule) {
         if (end == std::string_view::npos) return true;
         start = end + 1;
     }
+}
+
+bool hidden_name(std::string_view name) {
+    const bool number = name.size() > 1 && name[1] >= '0' && name[1] <= '9';
+    return name.starts_with('.') && !number;
 }
 
 std::string shown_name(std::string_view name) {

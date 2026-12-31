@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for
 
 CASES = cases_for('python')
@@ -25,16 +27,22 @@ def stage(destination, root=ROOT):
             'node_modules',
         ),
     )
-    shutil.copytree(
-        root / 'tools/checks',
-        destination / 'tools/checks',
-        ignore=shutil.ignore_patterns('__pycache__'),
-    )
+    for relative in ('app', 'cli', 'data', 'docs/user/lessons', 'docs/user/verification', 'tools'):
+        shutil.copytree(
+            root / relative,
+            destination / relative,
+            ignore=shutil.ignore_patterns('.pixi', '__pycache__'),
+        )
+    # The renderer stages the notebook's committed reference inputs and archives.
+    (destination / 'knowledge').symlink_to(root / 'knowledge', target_is_directory=True)
+    metadata = subprocess.check_output(
+        ['git', '-C', str(root), 'rev-parse', '--absolute-git-dir'], text=True
+    ).strip()
+    (destination / '.git').write_text(f'gitdir: {metadata}\n')
     (destination / 'docs/user/tutorials').mkdir(parents=True)
     Path(destination / 'docs/user/cli').symlink_to(
         root / 'docs/user/cli', target_is_directory=True
     )
-    shutil.copytree(root / 'app/examples', destination / 'app/examples')
     return destination
 
 
@@ -79,62 +87,97 @@ def run_notebooks(root, cases=()):
     )
 
 
-def executed_inputs(root, *, unrun=None, error=None):
-    """Supply authored outputs to test conversion only; no scientific execution claim."""
-    for case in CASES:
-        cells = [
-            {'cell_type': 'markdown', 'metadata': {}, 'source': '# Authored conversion control'},
-            {
-                'cell_type': 'code',
-                'metadata': {'tags': ['hide-in-docs']},
-                'source': "print('HIDDEN_INPUT_SENTINEL')",
-                'execution_count': 1,
-                'outputs': [
-                    {'output_type': 'stream', 'name': 'stdout', 'text': 'HIDDEN_OUTPUT_SENTINEL'}
-                ],
-            },
-            {
-                'cell_type': 'code',
-                'metadata': {},
-                'source': "raise RuntimeError('CONVERSION_MUST_NOT_EXECUTE')",
-                'execution_count': 2,
-                'outputs': [
-                    {
-                        'output_type': 'display_data',
-                        'metadata': {},
-                        'data': {
-                            'text/html': (
-                                '<div id="opaque-report-output"><table><tr><td>'
-                                'CONVERTED_OUTPUT_SENTINEL</td></tr></table></div>'
-                            ),
-                        },
-                    }
-                ],
-            },
-        ]
-        if case == unrun:
-            for cell in cells:
-                if cell['cell_type'] == 'code':
-                    cell.update(execution_count=None, outputs=[])
-        if case == error:
-            cells[-1]['outputs'] = [
+def control_notebook(*, run=True):
+    """A notebook with authored outputs, to test conversion only; no scientific execution claim."""
+    cells = [
+        {'cell_type': 'markdown', 'metadata': {}, 'source': '# Authored conversion control'},
+        {
+            'cell_type': 'code',
+            'metadata': {'tags': ['hide-in-docs']},
+            'source': "print('HIDDEN_INPUT_SENTINEL')",
+            'execution_count': 1,
+            'outputs': [
+                {'output_type': 'stream', 'name': 'stdout', 'text': 'HIDDEN_OUTPUT_SENTINEL'}
+            ],
+        },
+        {
+            'cell_type': 'code',
+            'metadata': {},
+            'source': "raise RuntimeError('CONVERSION_MUST_NOT_EXECUTE')",
+            'execution_count': 2,
+            'outputs': [
                 {
-                    'output_type': 'error',
-                    'ename': 'RuntimeError',
-                    'evalue': 'FAILED_OUTPUT_SENTINEL',
-                    'traceback': ['FAILED_OUTPUT_SENTINEL'],
+                    'output_type': 'display_data',
+                    'metadata': {},
+                    'data': {
+                        'text/html': (
+                            '<div id="opaque-report-output"><table><tr><td>'
+                            'CONVERTED_OUTPUT_SENTINEL</td></tr></table></div>'
+                        ),
+                    },
                 }
-            ]
-        document = {'nbformat': 4, 'nbformat_minor': 5, 'metadata': {}, 'cells': cells}
-        (root / 'docs/user/tutorials' / (case + '.ipynb')).write_text(json.dumps(document))
+            ],
+        },
+    ]
+    if not run:
+        for cell in cells:
+            if cell['cell_type'] == 'code':
+                cell.update(execution_count=None, outputs=[])
+    return json.dumps({'nbformat': 4, 'nbformat_minor': 5, 'metadata': {}, 'cells': cells})
 
 
-CONVERT = """import json, pathlib, sys
-sys.path.insert(0, str(pathlib.Path(sys.argv[1]) / 'website'))
-from render_notebook_pages import render_notebook_pages
-options = {'require_outputs': True} if '--require-outputs' in sys.argv[2:] else {}
-notebooks = pathlib.Path(sys.argv[1]) / 'docs/user/tutorials'
-print(json.dumps(render_notebook_pages(notebooks, **options)))
+def executed_inputs(root, *, unrun=None):
+    for case in CASES:
+        path = root / 'docs/user/tutorials' / (case + '.ipynb')
+        path.write_text(control_notebook(run=case != unrun))
+
+
+def python_lessons():
+    """The steps of each lesson that has a Python page, from the lessons' own records."""
+    folder = ROOT / 'docs/user/lessons/records'
+    records = (yaml.safe_load(path.read_text()) for path in sorted(folder.glob('*.yml')))
+    return {
+        record['id']: record['steps'] for record in records if 'python' in record['interfaces']
+    }
+
+
+def lesson_inputs(root, *, unrun=None):
+    """The control notebook for each Python lesson, where `lessons-run` leaves the real ones."""
+    folder = root / 'build/lessons'
+    folder.mkdir(parents=True)
+    for lesson in python_lessons():
+        (folder / f'lesson-{lesson}.ipynb').write_text(control_notebook(run=lesson != unrun))
+
+
+def run_failing_lesson(root, lesson):
+    """Run one lesson notebook whose second cell fails, with the runner `lessons-run` uses."""
+    source = root / 'build/lessons' / f'lesson-{lesson}.py'
+    source.with_suffix('.ipynb').unlink()
+    source.write_text(
+        '# %% [markdown]\n# # Authored failure control\n'
+        "# %%\nprint('OUTPUT_BEFORE_THE_FAILURE')\n"
+        "# %%\nraise RuntimeError('DELIBERATE_NOTEBOOK_CELL_FAILURE')\n"
+    )
+    script = (
+        "import sys; from pathlib import Path; sys.path.insert(0, 'website'); "
+        'import run_notebooks; run_notebooks.run(Path(sys.argv[1]))'
+    )
+    return subprocess.run(
+        [sys.executable, '-c', script, str(source)],
+        cwd=root,
+        env={**os.environ, 'EDI_SOURCE_BUILD': '1', 'JUPYTER_PLATFORM_DIRS': '1'},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+CONVERT = """import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root / 'website'))
+from render_lessons import render_lessons
+render_lessons(root / 'build/lessons', require_outputs='--require-outputs' in sys.argv[2:])
 """
 
 
@@ -148,6 +191,7 @@ def convert(root, *, require_outputs=False):
             *(['--require-outputs'] if require_outputs else []),
         ],
         cwd=root,
+        env={**os.environ, 'EDI_REQUIRE_RELEASED_LESSONS': '0'},
         capture_output=True,
         text=True,
         timeout=30,
@@ -156,10 +200,6 @@ def convert(root, *, require_outputs=False):
 
 
 def render_lesson_pages(root):
-    for relative in ('docs/user/lessons', 'tools/docs'):
-        shutil.copytree(
-            ROOT / relative, root / relative, ignore=shutil.ignore_patterns('__pycache__')
-        )
     return subprocess.run(
         [
             sys.executable,

@@ -63,8 +63,18 @@ def _planner_outputs(producer, step_id, directory, counts):
     tools = directory / 'tools'
     tools.mkdir(exist_ok=True)
     shutil.copytree(ROOT / 'tools/ci', tools / 'ci', dirs_exist_ok=True)
+    groups = Path('tests/test-groups.json')
+    (directory / groups.parent).mkdir(exist_ok=True)
+    shutil.copy2(ROOT / groups, directory / groups)
     table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
-    (directory / TABLE).write_text(json.dumps({**table, 'shards': counts}), encoding='utf-8')
+    (directory / TABLE).write_text(
+        json.dumps({
+            **table,
+            'shards': counts.get('shards', counts),
+            **{key: value for key, value in counts.items() if key != 'shards' and key in table},
+        }),
+        encoding='utf-8',
+    )
     output_path = directory / 'outputs'
     output_path.unlink(missing_ok=True)
     inputs = {
@@ -82,6 +92,8 @@ def _planner_outputs(producer, step_id, directory, counts):
             key: inputs.get(value, value if '${{' not in value else '')
             for key, value in step.get('env', {}).items()
         },
+        'CADENCE': 'pr',
+        'MACOS_CADENCE': 'pr',
         'GITHUB_EVENT_NAME': 'push',
         'GITHUB_WORKSPACE': str(directory),
         'GITHUB_OUTPUT': str(output_path),
@@ -178,14 +190,44 @@ def _app_builds_again(step):
     return False
 
 
+def _require_moc_handoff(name, job, producer, build, uploads):
+    output = build.get('outputs', {}).get('moc_artifact')
+    assert output and output in uploads, (
+        f'{producer} must expose its generated moc upload to static checks'
+    )
+    assert job.get('env', {}).get('MOC_ARTIFACT') == (
+        '${{ needs.' + producer + '.outputs.moc_artifact }}'
+    ), f'{name} must use the generated moc files from its own platform build'
+    download = _first_step(
+        job,
+        lambda step: (
+            step.get('uses', '').startswith('actions/download-artifact@')
+            and step.get('with', {}).get('name') == '${{ env.MOC_ARTIFACT }}'
+        ),
+    )
+    restore = _first_step(
+        job, lambda step: 'tools/ci/moc_artifact.py restore' in step.get('run', '')
+    )
+    path = download.get('with', {}).get('path') if download else None
+    assert (
+        path
+        and restore
+        and path in restore['run'].split()
+        and job['steps'].index(download) < job['steps'].index(restore)
+    ), f'{name} must download the platform moc files before restoring them for analysis'
+
+
 @pytest.mark.parametrize('platform', PLATFORMS)
 def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tmp_path):
     jobs = _workflow('ci.yml')
     stages = _platform_stages(jobs, tmp_path, _counts())
     assert set(stages) == set(PLATFORMS), 'The shard table must cover every supported edi platform'
     roles = stages[platform]
-    assert roles.keys() == {'build', 'tests', 'static', 'report'}, (
-        f'{platform} needs a build, parallel tests and static checks, and a report'
+    expected_roles = {'build', 'tests', 'report'}
+    if platform != 'macOS':
+        expected_roles.add('static')
+    assert roles.keys() == expected_roles, (
+        f'{platform} needs a build, its selected tests and static checks, and a report'
     )
     assert len(roles['build']) == 1, f'{platform} must build and upload once'
     producer, _, build, row = roles['build'][0]
@@ -195,20 +237,22 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
         if (options := artifact_options(step)).get('name')
     }
     assert uploads, f'{platform} build must upload an artifact for its consumers'
-    checks = [*roles['tests'], *roles['static']]
+    checks = [*roles['tests'], *roles.get('static', [])]
     check_keys = {key for key, _, _, _ in checks}
-    static_keys = {key for key, _, _, _ in roles['static']}
+    static_keys = {key for key, _, _, _ in roles.get('static', [])}
     for key, name, job, row in checks:
         is_static = key in static_keys
         needs = _needs(job)
-        expected = set() if is_static else {producer}
+        expected = set() if is_static and platform == 'WebAssembly' else {producer}
         assert needs & ({producer} | check_keys) == expected, (
-            f'{name} must run independently of peers, with only tests waiting on the build job'
+            f'{name} must run independently of peers and wait for its platform build when needed'
         )
         if is_static and platform == 'WebAssembly':
             assert _first_step(
                 job, lambda step: 'tools/ci/wasm_static.py' in step.get('run', '')
             ), 'The WebAssembly static sibling must check browser sources'
+        elif is_static:
+            _require_moc_handoff(name, job, producer, build, uploads)
         else:
             restores = _restored_artifacts(job, row, producer, build)
             assert restores & uploads or any(
@@ -227,7 +271,7 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
 def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_path):
     jobs = _workflow('ci.yml')
     counts = _counts()
-    route = ci_route(jobs, 'push')
+    route = ci_route(jobs, 'workflow_dispatch')
     for total in (counts[platform], counts[platform] + 1):
         roles = _platform_stages(jobs, tmp_path, {**counts, platform: total})[platform]
         shards = roles.get('tests', [])
@@ -237,28 +281,37 @@ def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_
         )
         producer, _, _, _ = roles['build'][0]
         for key in {key for key, _, _, _ in shards}:
-            assert active(jobs[key], 'push', **route), (
+            assert active(jobs[key], 'workflow_dispatch', **route), (
                 f'{platform} must run its table-backed shards after a successful build'
             )
-            assert not active(jobs[key], 'push', states={producer: 'skipped'}, **route), (
-                f'{platform} must keep its shards out of a run without a build'
-            )
+            assert not active(
+                jobs[key], 'workflow_dispatch', states={producer: 'skipped'}, **route
+            ), f'{platform} must keep its shards out of a run without a build'
 
 
 def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):
     jobs = _workflow('crysta.yml')
-    python = jobs['python']
+    python = jobs['python-full']
     assert python['strategy']['fail-fast'] is False, (
         'Crysta Python failures must leave every sibling shard running'
     )
-    counts = _counts()
-    for total in (counts['Linux'], counts['Linux'] + 1):
-        rows = _rows(jobs, python, tmp_path, {**counts, 'Linux': total}, {})
-        assert rows == [{'shard': f'{part}/{total}'} for part in range(1, total + 1)], (
-            'The actual crysta Linux Python matrix must react to the same committed table'
-        )
-    test = _first_step(python, lambda step: ' pixi run -e cpp-ci suite-pr' in step.get('run', ''))
-    assert test and test['env'].get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}', (
+    table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
+    counts = table['crysta_python_full']['Linux']
+    for others in (counts['others'], counts['others'] + 1):
+        totals = {'nightly': counts['nightly'], 'others': others}
+        table_override = {'crysta_python_full': {**table['crysta_python_full'], 'Linux': totals}}
+        rows = _rows(jobs, python, tmp_path, {'shards': _counts(), **table_override}, {})
+        expected = [
+            {'group': group, 'select': select, 'shard': f'{part}/{total}'}
+            for (group, total), select in zip(totals.items(), ('nightly', '!nightly'), strict=True)
+            for part in range(1, total + 1)
+        ]
+        assert rows == expected, 'The actual crysta Linux matrix follows both table-backed groups'
+    test = _first_step(
+        python,
+        lambda step: step.get('env', {}).get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}',
+    )
+    assert test and 'cpp-ci suite-coverage' in test.get('run', ''), (
         'Every crysta shard must pass its own assigned slice to the numerical suite'
     )
 
@@ -293,6 +346,8 @@ def test_crysta_shard_collection_balances_measured_nodes(tmp_path, timings, expe
                 **os.environ,
                 'PYTHONPATH': str(ROOT / 'tools/ci'),
                 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
+                'GITHUB_REPOSITORY_OWNER': 'enhantica',
+                'CRYSTA_SOURCE': 'crysta-private',
                 'CRYSTA_PYTEST_SHARD': f'{part}/2',
             },
             text=True,
@@ -319,12 +374,15 @@ def test_edi_every_platform_has_its_own_report(tmp_path):
         )
 
 
-def _run_report(step, row, environment, jobs, summary, monkeypatch):
+def _run_report(step, row, environment, jobs, summary, monkeypatch, *, test_parts):
     # Bash assembles the actual arguments, including the cadence-specific checks.
     command = 'python3() { printf "%s\\0" "$@"; }\n' + _render(step['run'], row)
     bindings = {
         '${{ needs.changes.outputs.mode }}': 'full',
         '${{ needs.changes.outputs.test_cadence }}': 'night',
+        '${{ needs.changes.outputs.shards_linux }}': json.dumps(test_parts),
+        '${{ needs.changes.outputs.macos_cadence }}': 'platform',
+        '${{ needs.changes.outputs.shards_macos }}': json.dumps(test_parts),
         '${{ github.token }}': 'offline-report-fixture',
     }
     env = {key: bindings.get(value, value) for key, value in environment.items()}
@@ -341,8 +399,8 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch):
     assert arguments[:1] == [REPORT], 'The workflow must run the real reporter'
 
     def api(request, timeout):
-        assert '/attempts/2/jobs?' in request.full_url, (
-            'The active attempt is the source of report results'
+        assert '/runs/81/jobs?filter=all&' in request.full_url, (
+            'The report requests every attempt so successful earlier shards remain visible'
         )
         assert timeout > 0, 'The report API request must be bounded'
         return io.BytesIO(json.dumps({'total_count': len(jobs), 'jobs': jobs}).encode())
@@ -374,12 +432,13 @@ def _require_report_route(jobs, platform, report, checks):
         assert not active(report, 'push', states=states, **fast), (
             'An unselected WebAssembly platform does not publish an empty report'
         )
-    route = ci_route(jobs, 'push')
+    event = 'workflow_dispatch'
+    route = ci_route(jobs, event)
     for key in deps - {'changes'}:
         for conclusion in ('success', 'failure', 'skipped', 'cancelled'):
             states = dict.fromkeys(deps, 'success')
             states[key] = conclusion
-            assert active(report, 'push', states=states, **route), (
+            assert active(report, event, states=states, **route), (
                 f'{platform} report must run when a check concludes {conclusion}'
             )
     step = _first_step(
@@ -411,17 +470,35 @@ def test_edi_reports_receive_every_shard_and_static_failure(platform, tmp_path, 
         {
             'name': name,
             'conclusion': 'failure',
+            'run_attempt': 2 if index % 2 else 1,
             'steps': [{'name': f'diagnostic {index}', 'conclusion': 'failure'}],
         }
         for index, name in enumerate(names)
     ]
     foreign = 'test · other-platform · 1/1'
     api_jobs.append({'name': foreign, 'conclusion': 'failure', 'steps': []})
-    summary = tmp_path / f'{platform}.md'
-    environment = report.get('env', {}) | step.get('env', {})
-    assert _run_report(step, row, environment, api_jobs, summary, monkeypatch) == 1, (
-        f'{platform} report must fail when its test or static checks fail'
+    api_jobs.extend(
+        {'name': name, 'run_attempt': 3, 'conclusion': 'success', 'steps': []} for name in names
     )
+    summary = tmp_path / f'{platform}.md'
+    test_parts = [part['shard'] for _, _, _, part in roles['tests'] if 'shard' in part]
+    if platform == 'macOS':
+        assert step['env']['MACOS_CADENCE'] == '${{ needs.changes.outputs.macos_cadence }}', (
+            'The Mac report uses the Mac test cadence selected by the changes job'
+        )
+        assert step['env']['MACOS_TEST_SHARDS'] == '${{ needs.changes.outputs.shards_macos }}', (
+            'The Mac report receives the Mac matrix output from the changes job'
+        )
+    report_status = _run_report(
+        step,
+        row,
+        report.get('env', {}) | step.get('env', {}),
+        api_jobs,
+        summary,
+        monkeypatch,
+        test_parts=test_parts,
+    )
+    assert report_status == 1, f'{platform} report must fail when its test or static checks fail'
     contents = summary.read_text(encoding='utf-8')
     assert foreign not in contents, f'{platform} report must stay within its own platform'
     for index, name in enumerate(names):

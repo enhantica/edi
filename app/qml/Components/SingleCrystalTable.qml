@@ -22,9 +22,6 @@ DataTable {
     readonly property bool timeOfFlight: experiment !== null && experiment.beamMode === ExperimentViewModel.TimeOfFlight
     // Measured reflections can be left out by their indices; calculated ones cannot.
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
-    // The height the table may take: its own and the room the sidebar leaves under it. Its rows fill it, with half
-    // a row as a scroll cue; without it the table keeps the default number of rows.
-    property real spareHeight: 0
 
     // A column title that sorts the rows by its column on a click, again in reverse on a second, and marks the
     // sorted column with its direction. A column of a `.edi` item is titled by the item's dictionary label and units
@@ -45,14 +42,20 @@ DataTable {
         text: label + (table.sourceModel && table.sourceModel.sortRole === role ? (table.sourceModel.sortAscending ? " ˄" : " ˅") : "")
 
         TapHandler {
+            // Not while the table does not show the title (DataTable.pinColumns).
+            enabled: title.opacity > 0
             onTapped: ApplicationInfo.finishUiEvent(5, undefined)
         }
         ToolTip.text: uid !== "" ? Session.tooltip(uid) : ""
     }
 
-    // A reflection's values, each in its item's display format (edi ADR-0051); the normalised residual, no item's
-    // value, to two decimals.
+    // A reflection's values, each in its item's display format (edi ADR-0051): a measured one keeps its digits, the
+    // calculated intensity has a table's three (edi ADR-0017 §21); the normalised residual, no item's value, to two
+    // decimals.
     function shown(uid, value) {
+        return NumberText.measured(calculatedValue(uid, value), value);
+    }
+    function calculatedValue(uid, value) {
         return ApplicationInfo.reflectionShown(uid, value, false);
     }
     function residual(value) {
@@ -192,8 +195,9 @@ DataTable {
             full: NumberText.plainFull(row.model.intensityMeasSu)
         }
         NumberLabel {
+            objectName: `singleCrystal.reflections.intensityCalc.${row.index}`
             horizontalAlignment: Text.AlignHCenter
-            number: table.shown("refln.intensity_calc", row.model.intensityCalc)
+            number: table.calculatedValue("refln.intensity_calc", row.model.intensityCalc)
             full: NumberText.plainFull(row.model.intensityCalc)
         }
         NumberLabel {
@@ -226,7 +230,7 @@ DataTable {
             onClicked: {
                 row.activated();
 
-                table.experiment.toggleExcludedReflection(row.model.h, row.model.k, row.model.l);
+                Session.reportRefusal(table.experiment.toggleExcludedReflection(row.model.h, row.model.k, row.model.l));
             }
         }
     }

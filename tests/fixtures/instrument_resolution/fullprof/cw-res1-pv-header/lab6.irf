@@ -1,0 +1,4 @@
+! To be used with IRESO=1 in FullProf
+WAVE 1.54056 1.54056 0
+PROF 7 0 0 0
+0.002 0.0007 0.014 0.002 0.010 0.004

@@ -92,9 +92,13 @@ Item {
         // Marks are placed and drawn on the pattern's own axis: marking shows it, and the axis box waits until
         // marking stops.
         if (on && controller.xAxis !== "native") {
-            if (chart.axisProject)
+            if (chart.axisProject) {
+                chart.axisProject.forgetLastError();
                 chart.axisProject.patternXAxis = "native";
-            else
+                Session.reportRefusal(chart.axisProject.lastError);
+                if (chart.axisProject.patternXAxis !== "native")
+                    return;
+            } else
                 controller.xAxis = "native";
         }
         if (chart.axisProject)
@@ -121,7 +125,7 @@ Item {
         popup.open();
     }
     function openAnalysis(k, rank, snapshot, members) {
-        if (!chart.axisProject.kSnapshotCurrent(snapshot.id))
+        if (!chart.axisProject.kSnapshotCurrent(snapshot.id) || !chart.axisProject.takesChanges())
             return;
         const analysis = chart.analysis.createObject(Overlay.overlay, {
             project: chart.axisProject,
@@ -692,6 +696,8 @@ Item {
 
         objectName: "chart.view.main"
         readonly property Item tutorialFrame: patternFrame
+        // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+        readonly property bool standsForView: true
         readonly property PatternChart tutorialChart: chart
         y: chart.topHeight
         width: parent.width
@@ -929,6 +935,8 @@ Item {
         id: braggView
 
         objectName: "chart.view.bragg"
+        // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
+        readonly property bool partOfView: controller.braggRows > 0
         y: mainView.y + chart.mainHeight + chart.paneGap
         width: parent.width
         height: chart.braggPaneHeight + (chart.bottomView === braggView ? chart.xLabelsHeight : 0)
@@ -1002,6 +1010,10 @@ Item {
         id: residualView
 
         objectName: "chart.view.residual"
+        // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
+        readonly property bool partOfView: controller.hasResidual
+        // The same where its plot is too low to read, however much of that is in sight.
+        readonly property bool standsForView: controller.hasResidual && chart.residualHeight < AppSizes.readablePlot
         y: mainView.y + chart.mainHeight + chart.between
         width: parent.width
         height: chart.residualHeight + chart.xLabelsHeight
@@ -1412,6 +1424,9 @@ Item {
         // Right of and above the point, or on the other side where the chart ends.
         function show(text, atX, atY) {
             ApplicationInfo.patternHoverShow(text, atX, atY);
+            // Below the point where it would lie over the toolbar, whose controls show through it.
+            if (toolbarLines.visible && y < toolbarLines.y + toolbarLines.height)
+                y = atY + chart.em;
         }
 
         objectName: "chart.hover"

@@ -7,8 +7,7 @@ The shared [Report](../user-guide/analysis-workflow/report.md) chapter explains 
 ## Save interactive HTML
 
 ```python
-html_path = project.report.save_html('fit-report.html', offline=True)
-print(html_path)
+project.report.save_html('fit-report.html', offline=True)
 ```
 
 `offline=True` embeds the chart libraries, so the report does not need to fetch them when opened. With online libraries, a smaller report loads those libraries from the web. Charts remain interactive in HTML.
@@ -56,7 +55,7 @@ Saving a project is separate from saving a report. A later model or report-setti
 HTML is available from Python, including self-contained offline HTML. PDF is written by the application.
 
 ```python
-cif_path = project.report.save_cif()
+project.report.save_cif()
 ```
 
 `save_cif()` writes the CIF report, by default to `reports/<name>.cif` in the project folder. It holds the fit result, then one data block for each structure and each experiment. Every item is written under its official CIF name, or an `_edi_` name where CIF has none, with its standard uncertainty.

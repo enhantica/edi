@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import crysta_reference_prefix, crysta_reference_source
-from tests.fixtures.scan_app.build_probe import validate_current_inputs
+from tests.fixtures.scan_app.build_probe import engine_files, validate_current_inputs
 
 
 def copy_inputs(source, destination, names):
@@ -41,13 +41,10 @@ def stale_reuse(harness, receipt, backend, seam, scratch, monkeypatch, *, receip
         replace_valid_source(private / 'app/main.cpp')
         monkeypatch.setattr(harness, 'ROOT', private)
     elif seam == 'sdk-source':
-        private = copy_inputs(
-            engine, scratch / 'engine', receipt['compiled_inputs']['sdk']['sources']
-        )
+        sources = engine_files(engine)
+        private = copy_inputs(engine, scratch / 'engine', sources)
         (private / 'CRYSTA_SOURCE_SHA').write_text(receipt['engine_sha'] + '\n', encoding='ascii')
-        changed = next(
-            name for name in receipt['compiled_inputs']['sdk']['sources'] if name.endswith('.cpp')
-        )
+        changed = next(name for name in sources if name.endswith('.cpp'))
         replace_valid_source(private / changed)
         monkeypatch.setattr(harness, 'crysta_reference_source', lambda: private)
     else:

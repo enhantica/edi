@@ -128,6 +128,7 @@ QJsonObject linkedInventoryContract(const QString& source, const QStringList& sp
         }
     }
     if (preference != "unset") project->setIncludeDataOnSave(preference);
+    else project->include_data_on_save_.reset();  // Exercise an unset preference after staging the linked inputs.
     const auto plan = project->saveDataPlan();
     qint64 actualBytes = 0;
     for (const auto& file : files) actualBytes += QFileInfo(file.toLocalFile()).size();

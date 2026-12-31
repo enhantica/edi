@@ -22,7 +22,7 @@ void assistant_guard_prepare(QProcess& process, const QString& guard, const QStr
 
 /// How the guard said the runtime ended.
 enum class AssistantGuardExit : unsigned char {
-    Ended,       ///< exit code 0, or no code (a crash of the guard itself)
+    Ended,       ///< exit code 0, or no code: a crash on Windows, or of the guard itself
     NotStarted,  ///< 127: the runtime could not be started
     Refused,     ///< 125: the guard refused to start the runtime
     Signal,      ///< 128 + n: signal n stopped the runtime

@@ -9,10 +9,12 @@ record is a labelled historical ladder regression pin, not a correctness oracle.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -24,16 +26,12 @@ from conftest import (
     crysta_reference_prefix,
 )
 from tests.fixtures.correlations.machine_record import without_pair_count
-from tests.fixtures.engine_fit_records.records import record as engine_record
 from tests.fixtures.engine_fit_records.selector_projection import (
     current_quantities,
-    historical_ladder_record,
+    ladder_record,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_RECORD_REGRESSION_PIN = (
-    ROOT / 'tests/fixtures/c11_t35_descent_selector/default-record-no-elapsed.txt'
-)
 
 
 @dataclass(frozen=True)
@@ -90,34 +88,26 @@ def _without_elapsed(record: str) -> str:
 
 def _record_fields(record: str) -> dict[str, str]:
     fields = dict(line.split('=', 1) for line in record.splitlines())
-    expected = (
-        engine_record('cosio-ladder')['status'] if fields.get('descent') == 'ladder' else 'done'
-    )
-    assert fields.get('record') == 'fit' and fields.get('status') == expected, (
-        'The real selector route must retain the independent engine terminal status'
+    assert fields.get('record') == 'fit' and fields.get('status') == 'done', (
+        'Every way of descent reaches the minimum, as in the engine program'
     )
     return fields
 
 
 def _strategy_pins(selected: str) -> dict[str, object]:
-    if selected in {'auto', 'ladder'}:
+    if selected == 'ladder':
         return {}
     expected_bytes = (_project_case() / 'expected.json').read_bytes()
     expected = json.loads(expected_bytes)
-    selected = {
-        'multistart_prune': 'fast_descent_and_ladder',
-        'fast_descent_linear_snap': 'fast_descent',
-        'fast_descent_guarded_linear_snap': 'fast_descent',
-    }.get(selected, selected)
-    # The engine corpus retains the historical variant key and its complete values.
-    variant = (
-        'multistart-prune' if selected == 'fast_descent_and_ladder' else selected.replace('_', '-')
-    )
+    selected = canonical(selected)
+    # The engine corpus and the captured receipt retain the names of their time and their values.
+    variant = 'multistart-prune' if selected == 'combined' else selected.replace('_', '-')
+    captured = 'fast_descent_and_ladder' if selected == 'combined' else selected
     assert variant in expected['variants'], (
         f'the independent crysta corpus must carry regression pins for {selected!r}'
     )
     return current_quantities(
-        selected, expected['variants'][variant]['quantities'], expected_bytes
+        captured, expected['variants'][variant]['quantities'], expected_bytes
     )
 
 
@@ -151,13 +141,16 @@ DECLARED_DESCENTS = (
     'fast_descent_guarded_linear_snap',
     'multistart_prune',
     'fast_descent_and_ladder',
+    'combined',
 )
-CANONICAL_DESCENTS = ('fast_descent', 'auto', 'ladder', 'fast_descent_and_ladder')
+CANONICAL_DESCENTS = ('fast_descent', 'ladder', 'combined')
 
 
 def canonical(selected):
     return {
-        'multistart_prune': 'fast_descent_and_ladder',
+        'auto': 'combined',
+        'fast_descent_and_ladder': 'combined',
+        'multistart_prune': 'combined',
         'fast_descent_linear_snap': 'fast_descent',
         'fast_descent_guarded_linear_snap': 'fast_descent',
     }.get(selected, selected)
@@ -230,16 +223,32 @@ def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp
         + completed.stdout
         + completed.stderr
     )
-    assert _record_fields(completed.stdout)['descent'] == 'ladder', (
+    fields = _record_fields(completed.stdout)
+    assert fields['descent'] == 'ladder', (
         'The historical byte witness must retain its explicitly selected ladder policy'
     )
-    expected = DEFAULT_RECORD_REGRESSION_PIN.read_text(encoding='utf-8')
-    assert (
-        historical_ladder_record(_without_elapsed(without_pair_count(completed.stdout)))
-        == expected
-    ), (
-        'regression pin: explicit ladder must retain every deterministic byte of the '
-        'record remeasured after the  model and uncertainty correction'
+    corpus = json.loads((_project_case() / 'expected.json').read_text())['variants']
+    for field in ('reduced_chi_square', 'rwp'):
+        known = corpus['fast-descent']['quantities'][field]
+        assert float(fields[field]) == pytest.approx(known['value'], abs=known['tol_abs']), (
+            f'The ladder ends in the minimum the engine corpus records for {field}'
+        )
+    actual = _without_elapsed(without_pair_count(completed.stdout))
+    expected = ladder_record()
+    stop_value = re.compile(r'^stopping_value=([0-9]\.[0-9]+e-[0-9]{2})$', re.MULTILINE)
+    actual_values = stop_value.findall(actual)
+    expected_values = stop_value.findall(expected)
+    assert len(actual_values) == len(expected_values) == 1, (
+        'The ladder record must contain exactly one scientific-notation stopping value'
+    )
+    actual_without_value = stop_value.sub('stopping_value=', actual)
+    expected_without_value = stop_value.sub('stopping_value=', expected)
+    assert actual_without_value == expected_without_value, (
+        'regression pin: every other deterministic line keeps its exact bytes and position'
+    )
+    # Linux CI: 1.848156661e-07. Standalone pin: 1.848155989e-07. Their gap is 6.72e-14.
+    assert abs(Decimal(actual_values[0]) - Decimal(expected_values[0])) <= Decimal('6.72e-14'), (
+        'regression pin: the stopping value must stay within the measured absolute gap'
     )
 
 

@@ -11,10 +11,12 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <cstdint>
+#include <array>
 #include <functional>
 #include <memory>
 
 #include "collection_origin.hpp"
+#include "data_file_types.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/online_location.hpp"
@@ -129,8 +131,10 @@ class OnlineSearch : public QObject {
     Q_PROPERTY(QString alternativeName READ alternativeName NOTIFY alternativeNameChanged)
     Q_PROPERTY(bool searched READ searched NOTIFY searchedChanged)
     /// How many entries the search matched (-1 before an answer); the table may hold fewer while a long COD answer
-    /// loads 100 at a time (moreAvailable, loadingMore, chunkError).
+    /// loads 100 at a time (moreAvailable, loadingMore, chunkError). Of these, `checked` were compared with the fields the
+    /// service does not search itself, so the table can hold fewer.
     Q_PROPERTY(int total READ total NOTIFY totalChanged)
+    Q_PROPERTY(int checked READ checked NOTIFY checkedChanged)
     Q_PROPERTY(bool moreAvailable READ moreAvailable NOTIFY moreAvailableChanged)
     Q_PROPERTY(bool loadingMore READ loadingMore NOTIFY loadingMoreChanged)
     Q_PROPERTY(QString chunkError READ chunkError NOTIFY chunkErrorChanged)
@@ -159,6 +163,7 @@ public:
     QString alternativeName() const;
     bool searched() const { return searched_; }
     int total() const { return total_; }
+    int checked() const { return searched_ ? total_ - static_cast<int>(pending_ids_.size()) : 0; }
     bool moreAvailable() const { return !pending_ids_.empty(); }
     bool loadingMore() const { return loading_more_; }
     QString chunkError() const { return chunk_error_; }
@@ -215,6 +220,7 @@ signals:
     void alternativeNameChanged();
     void searchedChanged();
     void totalChanged();
+    void checkedChanged();
     void moreAvailableChanged();
     void loadingMoreChanged();
     void chunkErrorChanged();
@@ -236,29 +242,58 @@ private:
                    std::uint64_t limit = edi::online::kMetadataBytes, const std::function<void(qint64, qint64)>& progress = {});
     /// The progress line for `received` of `total` bytes of `name`, for the request `generation` started.
     void showProgress(int generation, const QString& name, qint64 received, qint64 total);
+    void clearProgress();
     /// File `index` (from 1) of the `count` one download takes starts: named at once, before any byte has come.
     void startFile(int generation, const QString& name, int index, int count);
-    void fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name, const Bytes& done);
+    // The file as the index records it now, when it was read again for it; none when the first record held.
+    using Relisted = std::optional<edi::online::File>;
+    // `entry`: the entry whose file it is, which a newly read index must still list it under; empty for any.
+    void fetchChecked(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest, const QString& name,
+                      const std::function<void(const QByteArray& bytes, const QString& error, bool unreachable, const Relisted& now)>& done);
+    // Where a downloaded file came from, as the index that its bytes were checked against records it.
+    static void relist(CollectionOrigin& origin, const Relisted& now);
+    // Files of several downloads that one index lists as they were accepted: whole entries with every digest. Else the
+    // load is refused, the collection having changed between two of them.
+    void checkOneListing(const QStringList& bases, const QList<QUrl>& files, const QList<CollectionOrigin>& origins, const std::function<void()>& done);
     // A measured file into its own folder under `folder`, for both Load and Load N: on the desktop a web address's file
     // is streamed to disk and checked there; otherwise read within its size, checked and written. `done` gets the
     // written path, or why not and whether that was an outage.
-    using Written = std::function<void(const QString& written, const QString& error, bool unreachable)>;
-    void fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
+    using Written = std::function<void(const QString& written, const QString& error, bool unreachable, const Relisted& now)>;
+    void fetchToFile(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest,
                      const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
-    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read.
+    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read. The
+    /// signs that it was loading go with it; busy is the caller's.
     int nextGeneration();
     void refreshSources();
     void refreshFields();
     /// The fields of the kind and source, with the selectors' values from `index` when it is a collection's.
     void buildFields(const edi::online::Index* index);
-    /// The next up-to-100 ids of a long COD answer; `first` when the table is still empty.
+    /// The next up-to-100 ids of a long COD answer; `first` when none of them has been read yet.
     void loadChunk(int generation, bool first);
     std::vector<edi::online::Entry> codAnswer(const QByteArray& bytes) const;
+    /// Leaves the long answer of the search before: its ids not loaded yet, its count and its error.
+    void forgetPaging();
     /// The paging properties, told together after any of them moved.
     void pagingChanged();
     /// `named` keeps the message as it is: it begins with a file name, never capitalised.
-    void fail(const QString& message, bool unreachable, bool named = false);
+    void fail(const QString& message, bool unreachable, bool named = false, const QString& detail = {});
+    // A folder without a file edi can read; its files are named in `detail`.
+    void failFolder(const FolderLeftOut& left);
+    /// Refuses the entry `fields` for the download of its file `name` that ended with `problem`. `structure` is the linked
+    /// structure the file holds, else empty; `listed` when the file is the only data file of a web folder.
+    void refuseEntry(const OnlineEntry& fields, const QString& name, const QString& structure, const QString& problem,
+                     bool unreachable, bool listed);
+    /// Whether the only data file of a web folder, downloaded as `files`, holds what `target` measures, read on a worker:
+    /// `ready` when it does, else the folder is refused.
+    void checkOnlyFile(int generation, const std::shared_ptr<QList<QUrl>>& files, const QPointer<QObject>& target,
+                       const std::function<void()>& ready);
+    /// Keeps, of the downloaded `files` of a web folder or an entry and their `origins`, those that hold what the target
+    /// measures, read on a worker. `gone_names` are the listed files that were not there. None left refuses the folder, one
+    /// is delivered as a single file, and several are `ready`; the project is told which were left out.
+    void sortFolderFiles(int generation, const std::shared_ptr<QList<QUrl>>& files, const std::shared_ptr<QList<CollectionOrigin>>& origins,
+                         const QStringList& gone_names, const QPointer<QObject>& requestProject, const QPointer<QObject>& requestTarget,
+                         const std::shared_ptr<QTemporaryDir>& folder, bool indexed, const std::function<void()>& ready);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
@@ -273,13 +308,17 @@ private:
     void searchAddress(const QString& address, int generation);
     /// Download what the address was found to name, for the request loadAddress made.
     void loadFound(bool collection);
+    /// The file `name` of a resolved address (`folder`: one of a folder's) as this kind loads it: its format, else empty.
+    std::string webFormat(const std::string& name, bool folder) const;
+    /// The files of a resolved folder that this kind would load, left out because edi does not save their names.
+    QStringList unsavedNames(const edi::online::Location& location) const;
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order. `folder` is the web
-    /// folder whose row they all are, else empty. With `from_listing` their names alone chose them, and what they hold
-    /// decides after the download; an index's entry keeps all its files.
+    /// folder whose row they all are, else empty. A `whole` folder or entry was chosen by its names alone, and what its
+    /// files hold decides after the download; `indexed` when an index lists them.
     void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, const QString& folder, QObject* project, QObject* target,
-                       bool from_listing = false);
+                       bool whole = false, bool indexed = false);
 
     QPointer<OnlineSourcesModel> sources_;
     OnlineResultsModel* results_;
@@ -290,10 +329,18 @@ private:
     QString kind_ = QStringLiteral("structure");
     QString source_id_, message_, detail_, alternative_id_;
     QPointer<QObject> address_project_, address_target_;  // loadAddress
+    QStringList unsaved_names_;  // unsavedNames of the address being loaded, told once its files are delivered
     QString progress_;
     double progress_share_ = -1;
     int progress_file_ = 0, progress_files_ = 0;
     bool busy_ = false, unreachable_ = false, searched_ = false;
+    // What the load in flight is for; its end ends the load.
+    QPointer<QObject> load_project_, load_target_;
+    bool load_for_project_ = false, load_for_target_ = false;
+    void ownLoad(QObject* project, QObject* target);
+    bool gone() const;
+    bool ended(int generation);
+    std::array<QMetaObject::Connection, 3> load_watch_;
     int generation_ = 0;
     // The requests of the current generation; a new one stops them (nextGeneration).
     std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();
@@ -320,8 +367,8 @@ private:
     std::vector<std::shared_ptr<QTemporaryDir>> delivered_folders_;
 };
 
-// Leaves out the files of a downloaded folder that hold no measured data: a .raw file without a BANK record is an
-// instrument's own (ADR-0136). Each file's origin goes with it.
-void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
+// Leaves out the files of a folder that the load's reader refuses as every one of `kinds`, on a worker. Each file's
+// origin goes with it.
+FolderLeftOut keep_folder_measurements(const std::vector<edi::DataKind>& kinds, QList<QUrl>& files, QList<CollectionOrigin>& origins);
 
 }  // namespace edi_app

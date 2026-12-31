@@ -32,10 +32,10 @@ executable) and `python -m edi`.
     python -m edi download-all-tutorials -d tutorials
     ```
 
-A name is an entry's id or its number in the listing; use the id in scripts. A project archive is
-unpacked into its own folder, and the command prints where. Sizes and SHA-256 digests are checked,
-and `-o`/`--overwrite` replaces what is already there. `--source` reads another collection.
-Set `EDI_COLLECTION` to choose another data source.
+A name is an entry's id or its number in the listing, which is the same with `--kind`; use the id in
+scripts. A project archive is unpacked into its own folder, and the command prints where. Sizes and
+SHA-256 digests are checked, and `-o`/`--overwrite` replaces what is already there. `--source` reads
+another collection. Set `EDI_COLLECTION` to choose another data source.
 
 `list-tutorials` lists the Python notebooks in [learning-path order](tutorials/lessons/index.md).
 Tutorial IDs start with `lesson-`. Add `--py` to download a Python script.

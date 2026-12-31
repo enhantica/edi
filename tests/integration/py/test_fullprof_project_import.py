@@ -1,5 +1,6 @@
 """The ordinary project loader imports measured FullProf projects into the native model."""
 
+import math
 from pathlib import Path
 from shutil import copyfile
 
@@ -145,6 +146,12 @@ def test_fullprof_refinement_codeword_keeps_the_signed_shift(tmp_path):
         'FullProf codewords retain their signed parameter relation without rewriting source files.'
     )
     zero_start, point_start = zero.value, point.value
+    for actual, authored in ((zero_start, -0.14357), (point_start, 210.0598)):
+        assert actual in {
+            math.nextafter(authored, -math.inf),
+            authored,
+            math.nextafter(authored, math.inf),
+        }, 'The imported relation reproduces each written start within one floating-point step'
     if zero.free:
         zero.value += 0.01
     else:
@@ -257,11 +264,14 @@ def test_fullprof_combines_nuclear_and_magnetic_overlays():
     )
     native = project.experiments[0].data
     calculated = np.interp(reference_x, native.axis(), native.intensity_calc)
+    # cosio.sum reports N-P+C = 1417 with no free parameters or constraints.
     included = np.isfinite(calculated) & (reference_x >= 8.0953) & (reference_x <= 149.9953)
-    assert included.sum() == 1418, (
-        'A nuclear and magnetic FullProf overlay becomes one linked structure with '
-        'the reference profile.'
+    assert included.sum() == 1417, (
+        'Calculated membership agrees with the 1417 channels in the archived FullProf summary'
     )
+    assert (
+        included[reference_x == 149.8953].item() and not included[reference_x == 149.9953].item()
+    ), 'Fit coverage stops before the channel at the leading edge of the final excluded interval'
     assert (
         np.linalg.norm(calculated[included] - reference_y[included])
         / np.linalg.norm(reference_y[included])
@@ -303,7 +313,8 @@ def test_fullprof_moves_an_equivalent_site_to_its_wyckoff_representative():
     assert boron.type_symbol == '11B', (
         'The imported isotope and equivalent position retain the source Wyckoff geometry.'
     )
-    x = boron.fract_x.value
+    # x and -x are images of one site, and a whole cell may lie between them.
+    x = boron.fract_x.value % 1
     assert [min(x, 1 - x), boron.fract_y.value, boron.fract_z.value] == pytest.approx([
         0.19978,
         0.5,

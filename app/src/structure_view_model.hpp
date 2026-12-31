@@ -75,6 +75,28 @@ struct ParentGroupView {
     bool standard = false;
 };
 
+// One type of an element in the scattering table shown. A number is NaN where that table has none.
+struct IsotopeView {
+    Q_GADGET
+    QML_VALUE_TYPE(isotopeView)
+    Q_PROPERTY(QString key MEMBER key CONSTANT)
+    Q_PROPERTY(int massNumber MEMBER massNumber CONSTANT)  // 0: the natural mixture
+    Q_PROPERTY(double bReal MEMBER bReal CONSTANT)         // fm
+    Q_PROPERTY(double bImag MEMBER bImag CONSTANT)
+    Q_PROPERTY(double incoherent MEMBER incoherent CONSTANT)  // barn
+    Q_PROPERTY(double absorption MEMBER absorption CONSTANT)
+    // Whose numbers they are: a neutron source's name, "structure" for the structure's own lengths, empty for none.
+    Q_PROPERTY(QString source MEMBER source CONSTANT)
+    Q_PROPERTY(QStringList papers MEMBER papers CONSTANT)
+
+   public:
+    QString key;
+    int massNumber = 0;
+    double bReal = 0.0, bImag = 0.0, incoherent = 0.0, absorption = 0.0;
+    QString source;
+    QStringList papers;
+};
+
 // One element pair's row of the bond rules table: its rule, whether the structure declares it, and the automatic
 // range a reset returns to.
 struct BondPairView {
@@ -206,11 +228,11 @@ class AtomSiteListModel : public RowTableModel {
     QStringList wyckoffLabels() const { return wyckoff_labels_; }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     // A random atom (edi::new_atom_site), from this model's random source.
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
     // The demo driver's and the tests' seam: every model made after it draws from this seed; the app never sets it.
     static void fixRandomSeed(std::uint64_t seed);
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString remove(int row);
 
    signals:
     void wyckoffLettersChanged();
@@ -250,7 +272,7 @@ class AtomSiteAdpListModel : public RowTableModel {
     bool anisotropic() const { return anisotropic_; }
     void sync();
     // A new type converts the site's values (edi::change_adp_type).
-    Q_INVOKABLE void setType(int row, const QString& type);
+    Q_INVOKABLE QString setType(int row, const QString& type);
 
    signals:
     void anisotropicChanged();
@@ -332,7 +354,7 @@ class MagneticFormFactorListModel : public RowTableModel {
     // Whether the row's ion's table carries the term of coefficient `n` (0: <j2>, 1: <j4>, 2: <j6>).
     Q_INVOKABLE bool hasTerm(int row, int n) const;
     // Sets the row's approximation; the type gets a form-factor row when it has none.
-    Q_INVOKABLE void setApproximation(int row, const QString& approximation);
+    Q_INVOKABLE QString setApproximation(int row, const QString& approximation);
 
    private:
     edi::Structure& structure_;
@@ -449,8 +471,8 @@ class ScatteringLengthListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setTypeSymbol(int row, const QString& symbol);
     Q_INVOKABLE bool setLengthFm(int row, double length);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -584,6 +606,9 @@ class StructureViewModel : public QObject {
     QString derivedPropagationVector() const;
     QString propagationNotDerived() const;
     QStringList atomTypes() const { return atom_types_; }
+    // The types of `element` in the linked neutron experiments' table (edi ADR-0151), the natural
+    // mixture first.
+    Q_INVOKABLE QList<edi_app::IsotopeView> isotopes(const QString& element) const;
     // The text typed in a site's Type list, trimmed, when `offered` (the list) does not hold it and the structure
     // computes with it (edi::atom_type_computes): an isotope such as 13C with X-rays, which Enter then takes, as
     // the Text tab takes it (the owner, 2026-11-25). Empty for any other text.
@@ -593,10 +618,10 @@ class StructureViewModel : public QObject {
     double bondDistanceIncrement() const;
     QList<BondPairView> bondPairs() const;
     // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
-    Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
+    Q_INVOKABLE QString setBondRule(const QString& element1, const QString& element2, double minDistance,
                                  double maxDistance, bool enabled);
     // Removes the pair's rule, so the pair follows the automatic rule again (one Undo step).
-    Q_INVOKABLE void resetBondRule(const QString& element1, const QString& element2);
+    Q_INVOKABLE QString resetBondRule(const QString& element1, const QString& element2);
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
@@ -649,6 +674,7 @@ class StructureViewModel : public QObject {
     void calcMethodRefusalChanged();
 
    private:
+    void announceReplacedParent(const edi::MagneticDescription& before);
     void syncAtomTypes();
     void syncCalcMethod();
 

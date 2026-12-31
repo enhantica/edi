@@ -10,6 +10,7 @@ import pytest
 import test_e11_t5_dev_native_integration as base
 import test_e11_t5_usage_account_original_controls as canonical
 
+frozen_actor_probe = base.frozen_actor_probe
 main_actor = base.main_actor
 HERE = Path(__file__).resolve().parent
 INTERVAL_MS = 60_000
@@ -48,9 +49,10 @@ def _command(actor, action):
 
 @pytest.fixture
 def clock_actor(main_actor):
-    phase = canonical._phase()  # Mandatory source/119/SDK116 guard BEFORE a host is created.
+    phase = canonical.usage_observation_inputs()
     started_ms = time.time_ns() // 1_000_000
     actor = main_actor([[]])
+    canonical.bind_usage_observation(actor, phase)
     state = {'installed': False}
     yield actor, started_ms, state, phase
     # Pytest teardown is separate: it cannot replace a semantic body failure.
@@ -194,7 +196,7 @@ def test_original_usage_clock_open_and_actual_sixty_second_trigger(clock_actor):
         'Required: original usage clock open and actual sixty second trigger.'
     )
     _no_model_work(actor, usage_requests)
-    assert canonical._phase() == phase, (
+    assert canonical.usage_observation_inputs() == phase, (
         'Required: original usage clock open and actual sixty second trigger.'
     )
 
@@ -227,6 +229,6 @@ def test_original_usage_clock_closed_connected_is_cold_for_full_interval(clock_a
         },
     )
     _no_model_work(actor, usage_requests)
-    assert canonical._phase() == phase, (
+    assert canonical.usage_observation_inputs() == phase, (
         'Required: original usage clock closed connected is cold for full interval.'
     )

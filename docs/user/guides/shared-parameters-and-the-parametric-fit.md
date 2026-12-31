@@ -67,4 +67,5 @@ will not be kept.
 
 The Co₂SiO₄ D20 joint scan example, `pd-neut-cwl_cosio-d20_parametric`, fits 213 patterns with U, V and W
 shared. In Python, `parameter.shared = True` shares a parameter and `project.analysis.fit()` runs the fit of the
-project's mode.
+project's mode. In a joint fit of several experiments, a value or free flag you then set on one experiment's copy is set
+on all of them; set `parameter.shared = False` first to give one experiment its own.

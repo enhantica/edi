@@ -10,9 +10,9 @@
 #include <QQmlEngine>
 
 #include "edi/report.hpp"
+#include "edi/report_model.hpp"
 #include "fit_view_model.hpp"
 #include "project_view_model.hpp"
-#include "report_view_model.hpp"
 
 class CasePinProof final : public QObject {
     Q_OBJECT
@@ -40,7 +40,9 @@ class CasePinProof final : public QObject {
     Q_INVOKABLE bool start(QObject* object) {
         auto* view = qobject_cast<edi_app::ProjectViewModel*>(object);
         if (!view || completed_) return false;
-        initial_ = view->report()->model().value("parameters");
+        // The open project's own report, as Python makes it: the window's keeps its rows apart.
+        const auto report = edi::report_to_json(edi::build_report(view->project(), {}));
+        initial_ = QJsonDocument::fromJson(QByteArray::fromStdString(report)).object().value("parameters");
         if (operation() == "calc") {
             std::size_t count = 0;
             double checksum = 0;
@@ -74,7 +76,7 @@ class CasePinProof final : public QObject {
         if (!completed_ || machine_.isEmpty()) return false;
         const QJsonObject document{
             {"case", identity()},      {"operation", operation()},
-            {"completed", completed_}, {"initial_parameters", QJsonValue::fromVariant(initial_)},
+            {"completed", completed_}, {"initial_parameters", initial_},
             {"machine", machine_},
         };
         QFile file(qEnvironmentVariable("EDI_CASE_PIN_RECEIPT"));
@@ -87,7 +89,7 @@ class CasePinProof final : public QObject {
 
    private:
     bool completed_ = false;
-    QVariant initial_;
+    QJsonValue initial_;
     QString machine_;
 };
 

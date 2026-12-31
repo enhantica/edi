@@ -9,16 +9,20 @@ from tests.system.py.test_tutorial_pattern_toolbar import chromium
 
 CAPTURE = """<script>
 window.__drawingRequests = [];
+window.__drawingFontSizes = [];
 if (window.Plotly) {
   const original = window.Plotly.newPlot;
   window.Plotly.newPlot = function(figure, traces, layout, config) {
     window.__drawingRequests.push(JSON.parse(JSON.stringify({traces, layout, config})));
+    const element = typeof figure === 'string' ? document.getElementById(figure) : figure;
+    const fontSize = element ? parseFloat(getComputedStyle(element).fontSize) : null;
+    window.__drawingFontSizes.push(fontSize);
     return original.apply(this, arguments);
   };
 }
 </script>"""
 PROBE = """<script>
-window.addEventListener('load', () => setTimeout(() => {
+window.addEventListener('load', () => setTimeout(async () => {
   try {
   const rect = element => {
     const box = element.getBoundingClientRect();
@@ -57,15 +61,23 @@ window.addEventListener('load', () => setTimeout(() => {
   }));
   const plot = document.querySelector(
     '.pattern-figure.js-plotly-plot, .pattern-figure .js-plotly-plot');
-  const prose = document.querySelector('.md-typeset') || document.body;
+  const prose = document.querySelector('.md-content__inner.md-typeset')
+    || document.querySelector('.md-typeset') || document.body;
   const paragraph = [...prose.querySelectorAll('p')].find(p =>
     !p.querySelector('a, svg, span') && p.textContent.trim()) || prose;
+  // A chart's text is drawn with its fill, and the opacity of its colour beside it.
+  const inkOf = style => {
+    const alpha = style.fillOpacity * style.opacity;
+    return alpha === 1 ? style.fill
+      : style.fill.replace('rgb(', 'rgba(').replace(')', `, ${alpha})`);
+  };
   const typography = element => {
     const style = element.ownerDocument.defaultView.getComputedStyle(element);
     return {family: style.fontFamily, weight: style.fontWeight, size: style.fontSize,
-      colour: element.namespaceURI === 'http://www.w3.org/2000/svg' ? style.fill : style.color};
+      colour: element.namespaceURI === 'http://www.w3.org/2000/svg' ? inkOf(style) : style.color};
   };
-  const siteLink = prose.querySelector('a[href]');
+  const siteLink = prose.querySelector('p a[href]:not(.md-button):not(.headerlink)')
+    || prose.querySelector('a[href]');
   const docs = {font: getComputedStyle(prose).fontFamily,
     paragraph: typography(paragraph),
     link: siteLink && getComputedStyle(siteLink).color, frames: [], chartText: []};
@@ -116,6 +128,7 @@ window.addEventListener('load', () => setTimeout(() => {
     }
   }
   const result = {figures, tables, docs, requests: window.__drawingRequests,
+    drawingFontSizes: window.__drawingFontSizes,
     hovers: {}, traces: [], structureLabels: [], tabs: [], filters: [],
     modebar: plot && plot._context && plot._context.displayModeBar};
   result.filters = [...document.querySelectorAll('.ed-example-filters')].map(group => ({
@@ -160,11 +173,13 @@ window.addEventListener('load', () => setTimeout(() => {
       });
       if (!found) {result.hovers[key] = {missing: true}; continue;}
       const trace = plot.data[found.curveNumber];
+      const xName = trace.xaxis ?? 'x', yName = trace.yaxis ?? 'y';
       window.Plotly.Fx.hover(plot, [{curveNumber: found.curveNumber, pointNumber: found.i}],
-        key === 'tick' ? 'xy2' : 'xy');
+        xName + yName);
+      await new Promise(resolve => setTimeout(resolve, 120));
       // The real Plotly event shape, populated from the trace actually drawn above.
-      const xaxis = plot._fullLayout.xaxis;
-      const yaxis = key === 'tick' ? plot._fullLayout.yaxis2 : plot._fullLayout.yaxis;
+      const xaxis = plot._fullLayout[xName.replace('x', 'xaxis')];
+      const yaxis = plot._fullLayout[yName.replace('y', 'yaxis')];
       const box = plot.getBoundingClientRect();
       const clientX = box.left + xaxis._offset + xaxis.l2p(trace.x[found.i]);
       const clientY = box.top + yaxis._offset + yaxis.l2p(trace.y[found.i]);
@@ -175,8 +190,7 @@ window.addEventListener('load', () => setTimeout(() => {
           x: trace.x[found.i], y: trace.y[found.i],
           text: Array.isArray(trace.text) ? trace.text[found.i] : trace.text,
           customdata: trace.customdata && trace.customdata[found.i],
-          xaxis: plot._fullLayout.xaxis,
-          yaxis: key === 'tick' ? plot._fullLayout.yaxis2 : plot._fullLayout.yaxis}],
+          xaxis, yaxis}],
           event: new MouseEvent('mousemove', {clientX, clientY})});
         return [...document.querySelectorAll(
           '[role=tooltip], [class*=hover], [class*=readout]')].filter(element => {

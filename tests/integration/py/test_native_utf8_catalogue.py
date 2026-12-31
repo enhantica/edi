@@ -43,10 +43,10 @@ def test_declared_utf8_mode_reads_and_emits_the_real_catalogue_in_a_legacy_local
     registry = json.loads((ROOT / 'app/examples/metadata.json').read_text(encoding='utf-8'))
     app_only = set(APP_ONLY_IDS)
     assert app_only <= set(registry['examples']), (
-        'The desktop catalogue includes the measured WISH series'
+        'The desktop catalogue includes both declared app-only examples'
     )
     assert {row['id'] for row in rows} == set(registry['examples']) - app_only, (
-        'Legacy-locale CLI output retains every shared example and excludes the app-only series'
+        'Legacy-locale CLI output retains every shared example and excludes the app-only projects'
     )
     assert any('₂' in row['title'] for row in rows), (
         'Declared utf8 mode reads and emits the real catalogue in a legacy locale.'

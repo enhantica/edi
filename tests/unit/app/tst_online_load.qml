@@ -8,4 +8,6 @@ OnlineLoadCase {
     function test_actions_and_formats(data) { check_actions_and_formats(data); }
     function test_from_web_opens_source_selector_data() { return check_from_web_opens_source_selector_data(); }
     function test_from_web_opens_source_selector(data) { check_from_web_opens_source_selector(data); }
+    function test_first_load_while_later_pages_prepare_data() { return check_from_web_opens_source_selector_data(); }
+    function test_first_load_while_later_pages_prepare(data) { check_first_load_while_later_pages_prepare(data); }
 }

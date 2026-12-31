@@ -19,12 +19,16 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
     need(item, "The independent input has an editable nontrivial lattice parameter");
     auto* experiment = project->currentExperiment();
     need(experiment, "A held value reaches an actual calculated experiment");
+    // The moved values follow each step (ADR-0070): their value signals are counted apart from the rest.
+    const std::set<QByteArray> shown{"valueChanged",     "sliderStepChanged",    "outsideRangeChanged",
+                                     "fileValueChanged", "fileEditValueChanged", "fileSavedValueChanged"};
     std::vector<std::unique_ptr<QSignalSpy>> fields;
     for (auto* parameter : project->findChildren<ParameterItem*>()) {
         const auto* meta = parameter->metaObject();
         for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
             const auto method = meta->method(index);
-            if (method.methodType() == QMetaMethod::Signal && method.name() != "lastErrorChanged")
+            if (method.methodType() == QMetaMethod::Signal && method.name() != "lastErrorChanged" &&
+                !shown.contains(method.name()))
                 fields.push_back(std::make_unique<QSignalSpy>(parameter, method));
         }
     }
@@ -44,13 +48,17 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
     const double before = item->value();
     const double last = before * 1.003;
     project->setAdjusting(true);
+    // The first step records the Undo step of the whole drag (ADR-0070, 3), so Undo gets its state and its name there.
+    QSignalSpy undoState(project, &ProjectViewModel::canUndoChanged);
+    QSignalSpy undoName(project, &ProjectViewModel::undoLabelChanged);
     std::vector<std::unique_ptr<QSignalSpy>> projectSignals;
     const auto* meta = project->metaObject();
     for (int at = meta->methodOffset(); at < meta->methodCount(); ++at) {
         const auto method = meta->method(at);
         const auto name = method.name();
         if (method.methodType() == QMetaMethod::Signal && name != "calculatingChanged" &&
-            name != "calculationStarted" && name != "calculationFinished")
+            name != "calculationStarted" && name != "calculationFinished" && name != "canUndoChanged" &&
+            name != "undoLabelChanged")
             projectSignals.push_back(std::make_unique<QSignalSpy>(project, method));
     }
     const auto projectCount = [&] {
@@ -65,7 +73,9 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
         if (order != "release-busy" || factor != 1.003) settle(session);
         steps.append(
             QJsonObject{{"project", projectCount()},
+                        {"undo", QJsonArray{int(undoState.size()), int(undoName.size())}},
                         {"fields", fieldCount()},
+                        {"values", int(selected.size())},
                         {"general", int(changed.size())},
                         {"edits", int(edited.size())},
                         {"tables", int(tableReset.size() + tableData.size() + tableLayout.size())},

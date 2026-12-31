@@ -115,7 +115,12 @@ TEST_CASE("GSAS new detector banks discard imported FullProf resolution and corr
     const BankFixture fixture;
     fs::copy_file(root / "case.pcr", fixture.directory / "case.pcr");
     fs::copy_file(root / "pearl-table.irf", fixture.directory / "pearl-table.irf");
-    std::ofstream(fixture.directory / "case.dat") << "3001 10 1\n3004 12 1\n3010 16 1\n";
+    {
+        // Six lines of heading, which FullProf skips, then ten points, of which the control's step of five keeps two.
+        std::ofstream data(fixture.directory / "case.dat");
+        for (int line = 0; line < 6; ++line) data << "! heading\n";
+        for (int point = 0; point < 10; ++point) data << 3001 + 3 * point << " " << 10 + point << " 1\n";
+    }
     const auto imported = edi::load_project((fixture.directory / "case.pcr").string());
     REQUIRE_MESSAGE(imported.experiments.size() == 1, "The authored FullProf control supplies one calibrated detector");
     const auto original = imported.experiments[0];

@@ -23,9 +23,10 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    |---|---|---|---|
    | primary and editable value | `#1a1a1a` | `#f2f2f2` | 14 px |
    | read-only value (a selector that cannot be written, Min, Max) | `#555555` | `#cccccc` | 14 px |
-   | field title, table column header and row number, units | `#858585` | `#8f8f8f` | 13 px |
+   | field title, table column header and row number | `#858585` | `#8f8f8f` | 13 px |
    | placeholder, at the size of the text typed in its field | `#858585` | `#8f8f8f` | 14 px |
-   | s.u. and hints | `#696969` | `#b1b1b1` | 13 px |
+   | s.u., hints and units | `#696969` | `#b1b1b1` | 13 px |
+   | a note, description or status line in a dialog or group | `#696969` | `#b1b1b1` | 14 px |
    | status bar labels | `#696969` | `#b1b1b1` | 14 px |
    | disabled | `#c4c4c4` | `#5a5a5a` | |
    | fitted value (the one green) | `#4a7a1c` | `#c5e1a5` | |
@@ -44,7 +45,8 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    atom labels included, keep their value roles (the owner, 2026-12-12). A placeholder is in the title grey at the size
    of the text typed in its field (the owner, 2026-12-12). Every value on the Info tab, in its tables and fields, is
    read-only text in the read-only role, its headers and row numbers titles; a disabled field keeps the disabled
-   colour (the owner, 2026-12-12).
+   colour (the owner, 2026-12-12). Every note, description, caption, unit and status line, in a dialog, popup, menu or
+   group, takes this one secondary colour in each theme, not the primary or the title grey (the owner, 2026-12-21).
    The disabled grey is only for what is disabled: a page's empty-state message and the grey flask of an experiment
    of several datasets take the title grey, at least 3:1 on their backgrounds in both themes (the owner, 2026-12-12).
 3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml`, `TextField.qml`, `TextArea.qml` and `ListView.qml` (its

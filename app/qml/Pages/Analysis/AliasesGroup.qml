@@ -21,6 +21,17 @@ Column {
     // For each offered parameter's coloured name (ParameterNames.pickerLine).
     property ProjectViewModel project: null
     readonly property AliasListModel aliases: analysis ? analysis.aliases : null
+    // Made once for the group, in one pass over the project, and again when its parameters change, also for others of the
+    // same names (a background estimated again): the parameters of the names offered and, after them, of the other names
+    // the rows hold, with each name's place among them. A row reads its own place alone.
+    readonly property var listed: aliases ? Array.from(aliases.listedNames) : []
+    readonly property var items: project && project.parameterSet >= 0 ? project.parametersNamed(listed) : []
+    readonly property var places: new Map(listed.map((name, at) => [name, at]))
+    // What every row's list shows: the names offered and each entry's text as the search reads it.
+    readonly property var names: listed.slice(0, aliases ? aliases.parameterNames.length : 0)
+    readonly property var optionTexts: names.map((name, at) => ParameterNames.pickerText(items[at] ?? null, name))
+    // The full name shown after the separator, including every loop key.
+    readonly property var searchNames: names.map((name, at) => items[at]?.fullName ?? name)
 
     spacing: AppSizes.groupContentSpacing
 
@@ -88,12 +99,12 @@ Column {
                 SearchableComboBox {
                     id: parameterBox
 
-                    function itemOf(name) {
-                        return group.project ? group.project.parameterNamed(name) : null;
-                    }
-                    readonly property var names: group.aliases ? group.aliases.parameterNames : []
-                    // Search the full name shown after the separator, including every loop key.
-                    readonly property var searchNames: parameterBox.names.map(name => parameterBox.itemOf(name)?.fullName ?? name)
+                    readonly property var names: group.names
+                    readonly property var searchNames: group.searchNames
+                    // A name no longer offered may still be a parameter; the list then has no chosen entry.
+                    readonly property int place: group.places.get(row.model.parameter) ?? -1
+                    readonly property int chosen: place < group.names.length ? place : -1
+                    readonly property ParameterItem item: group.items[place] ?? null
 
                     inTable: true
                     padding: Math.max(4, Math.ceil(EaStyle.Sizes.fontPixelSize / 4))
@@ -102,12 +113,19 @@ Column {
                     objectName: `alias.parameter.${row.index}`
                     anchors.verticalCenter: parent.verticalCenter
                     // Each entry as the search reads it, so the list is measured on what it shows.
-                    model: parameterBox.names.map(name => ParameterNames.pickerText(parameterBox.itemOf(name), name))
+                    model: group.optionTexts
                     popup.width: Math.min(Math.max(parameterBox.width, parameterBox.optionWidth + EaStyle.Sizes.fontPixelSize * 7), parameterBox.Window.width - popup.leftMargin - popup.rightMargin)
-                    currentIndex: parameterBox.names.indexOf(row.model.parameter)
+                    currentIndex: chosen
+                    // A box takes its first entry when its list is replaced, though the row's own place in it stays.
+                    onModelChanged: currentIndex = Qt.binding(() => parameterBox.chosen)
                     displayText: row.model.parameter
                     ToolTip.text: row.model.parameter
-                    onActivated: index => group.aliases.setText(row.index, "parameter", parameterBox.names[index])
+                    onActivated: index => {
+                        if (group.aliases.setText(row.index, "parameter", parameterBox.names[index]))
+                            return;
+                        currentIndex = Qt.binding(() => parameterBox.chosen);
+                        Session.reportRefusal(Session.project.lastError);
+                    }
 
                     contentItem: Item {
                         // The room the arrow takes at the right: the box's own label keeps it, this line must too.
@@ -127,7 +145,7 @@ Column {
                             elide: Text.ElideMiddle
                             // The leading icons give way before the name is cut to its ellipsis.
                             minimumTextWidth: EaStyle.Sizes.fontPixelSize * 3
-                            segments: ParameterNames.pickerLine(parameterBox.itemOf(row.model.parameter), row.model.parameter)
+                            segments: ParameterNames.pickerLine(parameterBox.item, row.model.parameter)
                         }
                     }
                     delegate: EaElements.MenuItem {
@@ -136,7 +154,7 @@ Column {
                         required property int index
                         required property var modelData
                         readonly property string name: parameterBox.names[entry.index] ?? ""
-                        readonly property var item: parameterBox.itemOf(entry.name)
+                        readonly property var item: group.items[entry.index] ?? null
                         readonly property bool matching: parameterBox.matches(text)
 
                         width: entry.parent !== null ? entry.parent.width : 0
@@ -167,7 +185,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this alias")
-                onClicked: group.aliases.remove(row.index)
+                onClicked: Session.reportRefusal(group.aliases.remove(row.index))
             }
         }
     }
@@ -191,10 +209,10 @@ Column {
             id: appendButton
             objectName: "aliases.append"
             enabled: group.aliases !== null && group.aliases.parameterNames.length > 0
-            ToolTip.text: enabled ? qsTr("Append an alias for an offered parameter") : qsTr("No parameter is available for an alias")
+            ToolTip.text: enabled ? qsTr("Add an alias for an offered parameter") : qsTr("No parameter is available for an alias")
             fontIcon: "ed:add-an-item"
-            text: buttons.wholeLabels ? qsTr("Append new alias") : qsTr("Append")
-            onClicked: group.aliases.append()
+            text: buttons.wholeLabels ? qsTr("Add alias") : qsTr("Add")
+            onClicked: Session.reportRefusal(group.aliases.append())
         }
         EaElements.SideBarButton {
             objectName: "aliases.duplicate"
@@ -202,7 +220,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected alias") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an alias first")
-            onClicked: group.aliases.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: Session.reportRefusal(group.aliases.duplicate(table.chosenRow))
         }
     }
 }

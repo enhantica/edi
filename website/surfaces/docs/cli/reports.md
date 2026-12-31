@@ -57,7 +57,7 @@ Optional group keys are `charts`, `correlations`, `reflections`, `data` and `evo
 | `--x-axis native` or `d_spacing` | Use the experiment's native axis or d-spacing. |
 | `--correlation-threshold X` | Show parameters whose strongest correlation reaches X, from 0 to 1. |
 | `--correlation-experiment NAME` | Choose the experiment for the correlation chart in a multi-experiment fit. |
-| `--colour-scheme NAME` | Use `earth` (the default), `classic`, `soft`, `natural` or `colourBlindSafe`. |
+| `--colour-scheme NAME` | Use `main` (the default) or `colourBlindSafe`. |
 
 These switches affect the generated report for that run; they do not replace the project's saved preferences.
 

@@ -1,0 +1,31 @@
+{
+  "files": {
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi": {
+      "before_sha256": "c23e89fb1b23b4b4c37b052281d6033f3b619d18927e613f2c6fb2ae5ee96e3d",
+      "after_sha256": "6175cf6832b318c648d64cf49e74985c050e7ba4e6b7b89ca6d52db02ba5010e",
+      "spans": [
+        [
+          75,
+          79,
+          ""
+        ],
+        [
+          82,
+          83,
+          "_edi.schema_version 6\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/structures/broadened.edi": {
+      "before_sha256": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3",
+      "after_sha256": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb",
+      "spans": [
+        [
+          24,
+          26,
+          "Ce Ce 0 0 0 a 4 1 0.3 Biso\nO O 0.25 0.25 0.25 c 8 1 0.6 Biso\n"
+        ]
+      ]
+    }
+  }
+}

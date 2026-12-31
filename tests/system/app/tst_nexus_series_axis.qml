@@ -5,6 +5,8 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
+import "../../unit/app/UiInteraction.js" as Ui
 
 TestCase {
     id: test
@@ -61,7 +63,9 @@ TestCase {
     function startSeries(data) {
         const source = Probe.repoUrl("tests/fixtures/online_links/" + data.source + ".h5");
         const project = Session.project;
-        project.loadDatasets(project.currentExperiment, [source], true, data.copy);
+        verify(!project.loadDatasets(project.currentExperiment, [source], true, data.copy),
+               "A series waits for confirmation before replacing measured data (ADR-0149)");
+        MeasuredLoad.answerOneWay(test, Ui.experimentDialog(test, app, "datasets.replaceData"), true);
         return project;
     }
 
@@ -81,7 +85,9 @@ TestCase {
         const copy = /\bcopy\b[^.\n;]*\bdata\b[^.\n;]*\b(?:into|in)\s+the\s+project\b/ig;
         const copyMentions = message.match(copy) ?? [];
         const copyPosition = message.search(copy);
-        verify(/(?:add|supply|include)\b[^.\n;]*(?:wavelength|calibration)[^.\n;]*\b(?:to|in)\s+(?:the|this|your)\s+(?:NeXus\s+)?file\b/i.test(message),
+        const explicit = /(?:add|supply|include)\b[^.\n;]*(?:wavelength|calibration)[^.\n;]*\b(?:to|in)\s+(?:the|this|your)\s+(?:NeXus\s+)?file\b/i;
+        const withAntecedent = /\bno\s+(?:wavelength|d-to-TOF calibration)\b[^.\n;]*:\s*add it to the file\b/i;
+        verify(explicit.test(message) || withAntecedent.test(message),
                "The refusal explains that adding the calibration to the file makes the series usable. " + message);
         verify(firstOnly !== null && copyMentions.length === 1 &&
                copyPosition > firstOnly.index &&

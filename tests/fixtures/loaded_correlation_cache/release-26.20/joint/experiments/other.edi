@@ -1,0 +1,107 @@
+data_other
+
+_experiment_type.sample_form "powder"
+_experiment_type.beam_mode "constant wavelength"
+_experiment_type.radiation_probe "neutron"
+_experiment_type.scattering_type "bragg"
+
+_instrument.setup_wavelength 1.54
+_instrument.calib_twotheta_offset 0
+
+_background.type polynomial
+_background.origin 40
+
+loop_
+_background.id
+_background.order
+_background.coef
+1 0 9.646(82)
+2 1 5.24(27)
+3 2 3
+
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+_linked_structure.weight_fraction
+phase 0 1.0
+
+_peak_profile.cutoff_widths 5
+_peak_profile.function cwl_tch_pseudo_voigt
+
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.15
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+
+_absorption.type none
+
+_calculator.type crysta
+
+_edi.schema_version 6
+
+loop_
+_data.two_theta
+_data.id
+_data.d_spacing
+_data.intensity_meas
+_data.intensity_meas_su
+_data.intensity_calc
+_data.intensity_bkg
+_data.calc_status
+40 1 2.25133 9.679298367221195 0.765 9.646 9.646 incl
+44 2 2.05549 9.393712492298212 3.06 10.2 10.2 incl
+48 3 1.89312 10.866907886629697 1.19 10.814 10.814 incl
+52 4 1.7565 11.47888455021565 4.08 11.488 11.488 incl
+56 5 1.64014 12.049642483056068 1.87 12.222 12.222 incl
+60 6 1.54 13.059181685150953 0.935 13.016 13.016 incl
+64 7 1.45305 13.827502156500309 3.57 13.87 13.87 incl
+
+loop_
+_refln.id
+_refln.structure_id
+_refln.d_spacing
+_refln.sin_theta_over_lambda
+_refln.index_h
+_refln.index_k
+_refln.index_l
+_refln.f_calc
+_refln.f_squared_calc
+_refln.two_theta
+1 phase 2.36714 0.211226 1 1 1 0.807663 0.65232 37.966
+2 phase 2.36714 0.211226 1 1 -1 0.807663 0.65232 37.966
+3 phase 2.36714 0.211226 1 -1 1 0.807663 0.65232 37.966
+4 phase 2.36714 0.211226 1 -1 -1 0.807663 0.65232 37.966
+5 phase 2.05 0.243902 2 0 0 0.802309 0.643699 44.124
+6 phase 2.05 0.243902 0 2 0 0.802309 0.643699 44.124
+7 phase 2.05 0.243902 0 0 2 0.802309 0.643699 44.124
+8 phase 1.83358 0.272691 2 1 0 0.796998 0.635207 49.6622
+9 phase 1.83358 0.272691 2 0 1 0.796998 0.635207 49.6622
+10 phase 1.83358 0.272691 2 0 -1 0.796998 0.635207 49.6622
+11 phase 1.83358 0.272691 2 -1 0 0.796998 0.635207 49.6622
+12 phase 1.83358 0.272691 1 2 0 0.796998 0.635207 49.6622
+13 phase 1.83358 0.272691 1 0 2 0.796998 0.635207 49.6622
+14 phase 1.83358 0.272691 1 0 -2 0.796998 0.635207 49.6622
+15 phase 1.83358 0.272691 1 -2 0 0.796998 0.635207 49.6622
+16 phase 1.83358 0.272691 0 2 1 0.796998 0.635207 49.6622
+17 phase 1.83358 0.272691 0 2 -1 0.796998 0.635207 49.6622
+18 phase 1.83358 0.272691 0 1 2 0.796998 0.635207 49.6622
+19 phase 1.83358 0.272691 0 1 -2 0.796998 0.635207 49.6622
+20 phase 1.67382 0.298718 2 1 1 0.791733 0.62684 54.7776
+21 phase 1.67382 0.298718 2 1 -1 0.791733 0.62684 54.7776
+22 phase 1.67382 0.298718 2 -1 1 0.791733 0.62684 54.7776
+23 phase 1.67382 0.298718 2 -1 -1 0.791733 0.62684 54.7776
+24 phase 1.67382 0.298718 1 2 1 0.791733 0.62684 54.7776
+25 phase 1.67382 0.298718 1 2 -1 0.791733 0.62684 54.7776
+26 phase 1.67382 0.298718 1 1 2 0.791733 0.62684 54.7776
+27 phase 1.67382 0.298718 1 1 -2 0.791733 0.62684 54.7776
+28 phase 1.67382 0.298718 1 -1 2 0.791733 0.62684 54.7776
+29 phase 1.67382 0.298718 1 -1 -2 0.791733 0.62684 54.7776
+30 phase 1.67382 0.298718 1 -2 1 0.791733 0.62684 54.7776
+31 phase 1.67382 0.298718 1 -2 -1 0.791733 0.62684 54.7776
+32 phase 1.44957 0.34493 2 2 0 0.781332 0.610479 64.1721
+33 phase 1.44957 0.34493 2 0 2 0.781332 0.610479 64.1721
+34 phase 1.44957 0.34493 2 0 -2 0.781332 0.610479 64.1721
+35 phase 1.44957 0.34493 2 -2 0 0.781332 0.610479 64.1721
+36 phase 1.44957 0.34493 0 2 2 0.781332 0.610479 64.1721
+37 phase 1.44957 0.34493 0 2 -2 0.781332 0.610479 64.1721

@@ -58,3 +58,6 @@ reduced_chi_square 4.387840717 → 4.387839645; fast-descent iterations 45 → 4
 **Re-pinned 2026-11-14.** When a fit accepts the undamped Gauss-Newton step on a chi-square plateau, crysta now drops the damping back to its starting value (crysta `6cbe0e60`); before, the damping raised during the plateau fell by a third per iteration and the next steps stayed tiny. Same minimum, chi-square and Rwp within their bounds. Measured with `python -m edi fit --report machine` linked against crysta `81b4f6db`, `OMP_NUM_THREADS=4`: fast-descent iterations 46 → 30; multistart-prune iterations 53 → 37.
 
 **Renamed 2026-11-14.** The default descent is now called `fast_descent_and_ladder`, so the `multistart-prune` variant is now `fast-descent-and-ladder`. Same fit; no value moved.
+
+**Renamed 2026-12-25.** The descent is now called `combined`, and so is the variant. Both descents now go on to a limit of the model instead of stopping short of it: 10 iterations with fast descent and 7
+with combined, instead of 20 and 14.

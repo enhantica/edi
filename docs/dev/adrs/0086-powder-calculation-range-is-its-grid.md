@@ -12,7 +12,7 @@ A powder without measured data is calculated on a grid declared in its file as `
 
 ## Decision
 
-The range is the grid. Its minimum and maximum are the grid's first and last points and its step the shortest decimal that builds the grid again, so a maximum between two points reads back at once as the last point below it, and reads the same after a save, a copy or an edit. Setting one value builds the grid again from it and the other two as they now read. Without a grid the values come from the d-spacing window 0.5 to 10 Å through the instrument, with 1000 points. The rules live in `core/`, and the bindings call them for both beam modes.
+The range is the grid. Its minimum and maximum are the grid's first and last points and its step the shortest decimal that builds the grid again, so a maximum between two points reads back at once as the last point below it, and reads the same after a save, a copy or an edit. Setting one value builds the grid again from it and the other two as they now read. Without a grid the values come from the d-spacing window 0.5 to 10 Å through the instrument, with 1000 points. An experiment read from a CIF whose measured pattern is absent or cannot be read gets the grid of an experiment created without data (2026-12-25), so its project calculates, saves and opens again. The rules live in `core/`, and the bindings call them for both beam modes.
 
 ## Consequences
 

@@ -121,17 +121,6 @@ are refused. The consumer also retains the original loop and correlation-fit
 input pins through the same exact category projection. Existing expected fit
 results remain unchanged; these receipts make no new scientific claim.
 
-
-The app category/display input hashes are adapted with
-`python -m tests.fixtures.background_estimate.adapt_oracles`. The generator
-reads the retained public commit named in `app-oracle-bytes.json`, authenticates
-the full before/after LBCO input bytes, and changes only the published input's
-three hash entries. Every numerical value, free flag, loop, display expectation
-and other source identity stays byte-identical. The separate editable-project
-input retains its original digest. The receipt records both complete oracle
-file digests and the repo-relative command; repeated generation is stable.
-
-
 ## Automatic-estimate lifecycle witnesses
 
 The lifecycle gates constrain ownership and persisted state, not a new numerical

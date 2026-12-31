@@ -258,12 +258,12 @@ Row {
             // Short of room (the owner, 2026-12-07): an experiment drops its chip, then its Fit mark; a dataset its values,
             // then its Fit mark, then its file; then both their icon; the number and the name stay. Each goes
             // only while the line is still short, the name counted at most six em, so a long name is cut before the
-            // icon goes.
+            // icon goes; beside a file the name counts whole, as only the file is cut there.
             if (!inList) {
                 const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
                 // The file counts as cut, half a dozen characters at each end with the ellipsis.
                 const cutFile = text => text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
-                const capped = () => line.map(piece => piece === namePiece ? {
+                const capped = () => line.map(piece => piece === namePiece && !line.some(other => other.part === 1) ? {
                             "fixed": Math.min(pieceWidth(piece), EaStyle.Sizes.fontPixelSize * 6)
                         } : piece.part === 1 ? {
                             "fixed": cutFile(String(piece.text))

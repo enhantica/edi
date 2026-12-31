@@ -2,12 +2,12 @@
 #include "json.hpp"
 
 #include <charconv>
-#include <clocale>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
 #include <stdexcept>
+
+#include "number_token.hpp"
 
 namespace edi::json {
 
@@ -382,18 +382,10 @@ class Reader {
                 error("bad number");
             }
         }
-        // strtod reads the locale's radix character, so the '.' is swapped for it.
-        std::string number = text_.substr(start, at_ - start);
-        const char* radix = std::localeconv()->decimal_point;
-        if (radix != nullptr && radix[0] != '\0' && (radix[0] != '.' || radix[1] != '\0')) {
-            const std::size_t dot = number.find('.');
-            if (dot != std::string::npos) {
-                number.replace(dot, 1, radix);
-            }
-        }
-        char* end = nullptr;
-        const double value = std::strtod(number.c_str(), &end);
-        if (end != number.c_str() + number.size() || !std::isfinite(value)) {
+        // A number too small for a double is 0 here, as other JSON readers take it.
+        double value = 0.0;
+        const detail::NumberToken read = detail::read_number(text_.substr(start, at_ - start), value);
+        if (read == detail::NumberToken::malformed || read == detail::NumberToken::overflow) {
             error("number out of range");
         }
         return value;

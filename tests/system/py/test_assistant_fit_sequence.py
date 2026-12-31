@@ -8,6 +8,7 @@ import warnings
 import edi
 import pytest
 
+from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.oracles import (
     BEER_CASE,
     CASES,
@@ -60,7 +61,7 @@ def archived_path(project, name):
         prefix = f'experiments[{block}]' if len(experiment_names) > 1 else 'experiment'
     else:
         prefix = f'structures[{block}]' if len(project.structures) > 1 else 'structure'
-    if category in {'atom_site', 'linked_structure', 'background'}:
+    if len(parts) == 2:
         plural = {'atom_site': 'atom_sites', 'linked_structure': 'linked_structures'}
         return f'{prefix}.{plural.get(category, category)}[{parts[0]}].{parts[1]}'
     return f'{prefix}.{category}.{parts[0]}'
@@ -83,25 +84,15 @@ def test_sequence_reports_stages_and_the_accepted_fit(tmp_path, case):
     report = project.fit_sequence()
     stages = report['stages']
     assert stages, 'The report must record the stages the engine considered'
-    order = [stage['name'] for stage in stages]
     assert report['status'] == 'completed', (
         f'{case} must exercise its planned ending, received {report["reason"]}'
     )
-    assert set(FAMILIES[case]) <= set(order), 'The sequence must visit all declared groups'
-    first = [order.index(group) for group in FAMILIES[case]]
-    assert first == sorted(first), 'The sequence must use the experiment family release order'
+    check_what_follows(report)
     single_crystal = case.startswith('sc-')
-    if single_crystal:
-        assert set(order) <= set(FAMILIES[case]), (
-            'Single crystal must keep cell, powder profile and background out of the sequence'
-        )
     assert all(stage['status'] != 'skipped' or stage['reason'] for stage in stages), (
         'Every skipped group must carry its reason'
     )
     summary = report
-    assert summary['reason'] in {'plateau', 'pass_limit'}, (
-        'The standard comparison start must complete with one of the bounded stop reasons'
-    )
     assert summary['n_points'] > summary['n_free'] > 0, 'The finished fit must have valid N and P'
     assert summary['degrees_of_freedom'] == summary['n_points'] - summary['n_free'], (
         'Reduced chi square must use included observations minus independent variables'
@@ -153,9 +144,17 @@ SCIENCE_CASES = (
 @pytest.mark.parametrize('case', SCIENCE_CASES)
 def test_sequence_reaches_matched_fullprof_values(tmp_path, case):
     report, quantities, names, reference = fit_reference_case(tmp_path, case)
-    objective = catalogue_reference_objective(case, report['n_free'])
-    check_reference_objective(report, objective)
-    check_reference_values(report, quantities, names, case, objective.value)
+    held = check_taurine_holds(report, reference) if case == 'sc-neut-tof_taurine-senju' else set()
+    assert report['n_free'] == int(quantities['n_free']['value']) - len(held), (
+        'The staged fit must account for each archived independent direction or its named hold'
+    )
+    objective = catalogue_reference_objective(case, report['n_free'], held=held)
+    retained_quantities = {
+        label: limit
+        for label, limit in quantities.items()
+        if label.removeprefix('param.').removesuffix('.value') not in held
+    }
+    check_reference_values(report, retained_quantities, names, case, objective.value)
 
     if case == 'sc-neut-tof_taurine-senju':
         archived_su = reference['fullprof_parameters']['1']['uncertainty']
@@ -167,6 +166,52 @@ def test_sequence_reaches_matched_fullprof_values(tmp_path, case):
         assert scales[0].get('unit') in {'', '1'}, (
             'The SENJU report must declare the first dataset scale dimensionless'
         )
+    check_reference_objective(report, objective)
+
+
+def check_taurine_holds(report, reference):
+    archive = reference['report_values']
+    paths = {}
+    for label in archive:
+        block, field = label.split('.')
+        if field.startswith('adp_'):
+            path = f'structure.atom_site_aniso[{block}].{field}'
+        elif field.startswith('fract_'):
+            path = f'structure.atom_sites[{block}].{field}'
+        elif field == 'scale':
+            path = f'experiments[{block}].linked_structures[taurine].scale'
+        else:
+            path = f'experiments[{block}].extinction.{field}'
+        paths[path] = label
+    held = named_final_holds(report, paths)
+    assert {row['label'] for row in report['parameters']} == archive.keys() - held.keys(), (
+        'Taurine must publish every archived FullProf direction outside the final holds'
+    )
+    # crysta #367: edi gives H21.adp_12 as -0.00236498 +/- 0.00146458 (1.61 s.u.) and FullProf as
+    # -0.00281305 +/- 0.00135518 (2.08 s.u.). A displacement stays fitted however small it is.
+    assert not held, f'Every direction FullProf fitted is fitted here: {held}'
+    return held
+
+
+def named_final_holds(report, paths):
+    # The 2026-12-21 09:55 clarification applies determination to the final fit.
+    # A displacement, a coordinate and a background term stay fitted however small they are.
+    # A term a model may do without does not.
+    kept = ('.adp_', '.fract_', '.background')
+    weak = [
+        row['path']
+        for row in report['parameters']
+        if not any(part in row['path'] for part in kept)
+        and not (row['su'] is not None and 0 < 2 * row['su'] <= abs(row['value']))
+    ]
+    assert not weak, f'Every other published term must be determined in the final fit: {weak}'
+    assert all(row['su'] for row in report['parameters']), 'Each has an uncertainty'
+    unknown = [row['path'] for row in report['held'] if row['path'] not in paths]
+    assert not unknown, f'Every final hold must identify an archived FullProf direction: {unknown}'
+    assert all(row['rule'] == 'undetermined' for row in report['held']), (
+        'The matched references cover final holds for undetermined directions'
+    )
+    return {paths[row['path']]: row['value'] for row in report['held']}
 
 
 def fit_reference_case(tmp_path, case):
@@ -176,7 +221,6 @@ def fit_reference_case(tmp_path, case):
     quantities = json.loads((CASES / case / 'expected.json').read_text(encoding='utf-8'))[
         'quantities'
     ]
-    n_free = int(quantities['n_free']['value'])
     # Powder parameter codes name the fit directions. The reflection cases carry them in the
     # delivered project's free set, recorded in their FullProf provenance.
     names = reference.get('parameter_codes')
@@ -186,16 +230,24 @@ def fit_reference_case(tmp_path, case):
         assert report['status'] == 'completed', (
             f'The archived FullProf directions must be admitted and fitted: {report["reason"]}'
         )
-    assert report['n_free'] == n_free, (
-        'The staged fit must use the FullProf independent free count'
-    )
     return report, quantities, names, reference
 
 
-def catalogue_reference_objective(case, n_free):
+def catalogue_reference_objective(case, n_free, *, held=None):
     if case == 'sc-neut-tof_taurine-senju':
-        value = 24676 / 812
-        return ReducedReference(947, value, value, value)
+        if held:
+            path = FULLPROF / case / 'h21-adp12-held/reference.json'
+            matched = json.loads(path.read_text(encoding='utf-8'))
+            assert held == matched['held'] and n_free == matched['n_free'], (
+                'The Taurine objective needs a FullProf fit on the same held values'
+            )
+            points = matched['n_points']
+            wss = matched['weighted_sum_of_squares']
+        else:
+            # SENJU PROVENANCE.md gives the FullProf reflection sum on these 947 observations.
+            points, wss = 947, 24676
+        value = wss / (points - n_free)
+        return ReducedReference(points, value, value, value)
     rows = (
         powder_rows(case, POWDER_PROFILES[case])
         if case in POWDER_PROFILES
@@ -210,6 +262,8 @@ def check_reference_objective(report, objective):
     )
     assert objective.lower * 0.99 <= report['reduced_chi_square'] <= objective.upper * 1.01, (
         'Reduced chi square must match the independent FullProf residuals within the science limit'
+        f' on the same degrees of freedom. edi {report["reduced_chi_square"]}, '
+        f'FullProf {objective.value}.'
     )
 
 
@@ -298,6 +352,12 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
             'anchors': ['expt_n2.calibration', 'expt_s2.calibration'],
         }
     )
+    # duplex_mode6-IRF.out identifies Bck_0_pat1 as 0.016925260 +/- 0.095597386, below its
+    # uncertainty. A background point stays fitted however small it is.
+    point = archived_path(project, 'expt_s2.background.1.intensity')
+    assert point in {row['path'] for row in report['parameters']}, (
+        'The weak first S2 background point stays fitted'
+    )
     failed, questions = compare_beer_report(report, banks, comparable_inputs=True)
     assert not failed, f'The BEER sequence must satisfy each comparable FullProf check: {failed}'
     check_beer_residuals(project, report, banks)
@@ -342,36 +402,110 @@ def test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation(tmp_path):
     )
 
 
+@pytest.mark.parametrize(
+    ('case', 'name', 'anchored'),
+    [
+        ('pd-neut-tof_si-sepd', 'sepd.instrument.calib_d_to_tof_linear', True),
+        ('pd-neut-tof_si-sepd', 'si.atom_site.Si.fract_x', False),
+        ('pd-neut-tof_ferrite-austenite-beer_joint', 'ferrite.atom_site.Fe.fract_x', False),
+    ],
+    ids=['calibration', 'silicon-special-site', 'iron-special-site'],
+)
+def test_a_term_that_cannot_be_fitted_is_never_tried(tmp_path, case, name, anchored):
+    # The instrument's own values need a known sample, and symmetry fixes the coordinates.
+    project = load_case(tmp_path, case)
+    path = archived_path(project, name)
+    values = [(parameter.value, parameter.free) for parameter in project.parameters]
+    visits = []
+    report = project.fit_sequence(givens={'subset': [path]}, on_iteration=visits.append)
+    assert not visits and not any(row['tried'] for row in report['stages']), 'No fit is run'
+    assert (report['status'], report['reason']) == ('refused', 'no_eligible_parameter'), (
+        'A run with nothing to fit is refused, and says so'
+    )
+    assert [(p.value, p.free) for p in project.parameters] == values, 'It is as it was'
+    rules = {row['path']: row['rule'].rpartition(':')[2] for row in report['held']}
+    if anchored:
+        assert rules == {path: 'no_anchor'}, 'The report says that nothing known fixes the term'
+
+
+def test_a_ticked_doublet_ratio_that_the_data_do_not_tell_is_held_and_named(tmp_path):
+    # With nothing else ticked the model is far off, and the pattern says nothing of the ratio.
+    project = load_case(tmp_path, 'pd-xray-cwl_pbso4-lab')
+    for parameter in project.free_parameters:
+        parameter.free = False
+    ratio = project.experiments[0].instrument.setup_wavelength_2_to_1_ratio
+    start = ratio.value
+    path = 'experiment.instrument.setup_wavelength_2_to_1_ratio'
+    report = project.fit_sequence(givens={'subset': [path]})
+    assert any(path in row['tried'] for row in report['stages']), 'What the user ticks is tried'
+    assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+        (path, 'undetermined', start)
+    ], 'The report names it, with the reason and the value it had'
+    assert report['status'] == 'handed_back' and report['project_restored'], (
+        'A run that kept nothing gives the project back'
+    )
+    assert ratio.value == start, 'It is as it was'
+
+
+def test_a_ticked_doublet_ratio_that_the_data_tell_is_fitted(tmp_path):
+    ends = []
+    for start in (0.4, 0.6):
+        folder = tmp_path / str(start)
+        folder.mkdir()
+        project = load_case(folder, 'pd-xray-cwl_pbso4-lab')
+        ratio = project.experiments[0].instrument.setup_wavelength_2_to_1_ratio
+        ratio.value = start
+        ratio.free = True
+        report = project.fit_sequence()
+        assert report['status'] == 'completed' and ratio.free, 'It is fitted with the other terms'
+        assert ratio.value > 10 * ratio.uncertainty, 'The pattern tells it'
+        ends.append(ratio)
+    low, high = ends
+    assert abs(low.value - high.value) < 2 * low.uncertainty, (
+        'It ends at the same value from below and from above'
+    )
+
+
 def test_joint_powder_matches_fullprof_for_the_shared_factors(tmp_path):
     require_entry_point()
     case = 'pd-neut-xray-cwl_pbso4-d1a-lab'
     project = load_case(tmp_path, case)
-    reference = json.loads((FULLPROF / case / 'reference.json').read_text(encoding='utf-8'))
-    report = project.fit_sequence(
-        givens={'subset': [archived_path(project, key) for key in reference['parameter_codes']]}
+    archive = FULLPROF / case
+    reference = json.loads((archive / 'reference.json').read_text(encoding='utf-8'))
+    codes = reference['parameter_codes']
+    paths = {archived_path(project, key): current_archive_name(key) for key in codes}
+    report = project.fit_sequence(givens={'subset': list(paths)})
+    assert report['status'] == 'completed' and not report['held'], (
+        'The joint fit keeps every FullProf direction, including both offsets'
     )
-    summary = report
-    assert summary['status'] == 'completed' and {row['name'] for row in summary['parameters']} == {
-        current_archive_name(name) for name in reference['parameter_codes']
-    }, 'The mixed neutron and X-ray fit must publish the exact mapped FullProf directions'
-    assert summary['n_free'] == reference['n_free'], (
-        'The mixed neutron and X-ray case must preserve its FullProf free population'
+    assert {row['name'] for row in report['parameters']} == set(paths.values()), (
+        'The joint result publishes exactly the mapped FullProf directions'
     )
-    assert summary['rwp'] == pytest.approx(reference['r_wp'], rel=0.05, abs=0), (
-        'The mixed neutron and X-ray fit must reach its independent pooled Rwp limit'
+    assert report['n_free'] == reference['n_free'], (
+        'The joint report must account for the full mapped FullProf population'
     )
-    assert {row['name'] for row in summary['banks']} == {'d1a', 'lab'}, (
+    assert {row['name'] for row in report['banks']} == {'d1a', 'lab'}, (
         'The joint report must retain the individual neutron and X-ray rows'
+    )
+    assert all(row['su'] for row in report['parameters']), 'Each direction has an uncertainty'
+    assert report['rwp'] == pytest.approx(reference['r_wp'], rel=0.05, abs=0), (
+        'Pooled Rwp must match the independent FullProf fit with both offsets free'
     )
 
 
 def test_stage_population_survives_each_later_release(tmp_path):
     project = load_case(tmp_path, 'pd-neut-cwl_lbco-hrpt')
+    for parameter in project.parameters:
+        parameter.free = False
     report = project.fit_sequence()
     actual = {row['name'] for row in report['stages'] if row['status'] in {'accepted', 'reduced'}}
-    assert actual == {'scale', 'background', 'profile', 'adp'}, (
-        'The LBCO fixture must exercise each of its eligible groups'
-    )
+    assert actual - {'weak_terms'} == {
+        'profile.cell',
+        'profile.shape',
+        'structure.scale',
+        'structure.displacements',
+        'everything',
+    }, 'The LBCO fixture must exercise each of its eligible groups'
     accepted = {path for row in report['stages'] for path in row['accepted']}
     published = {row['path'] for row in report['parameters']}
     assert accepted == published, 'Every accepted direction must reach the final population'

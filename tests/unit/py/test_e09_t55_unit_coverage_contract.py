@@ -21,6 +21,8 @@ CPP_GATE = ROOT / 'tools' / 'ci' / 'cpp-coverage-unit.sh'
 ASSERTION_CALLS = {'fail', 'raises', 'warns'}
 CPP_ASSERTION = re.compile(r'\b(?:CHECK|REQUIRE|FAIL|SUCCEED)[A-Z_]*\s*\(')
 CPP_CALL = re.compile(r'\b([A-Za-z_]\w*)\s*(?:<[^;{}()]*>)?\s*\(')
+# A raw string ends only at its own delimiter: quotes and braces inside it are text.
+CPP_RAW_STRING = re.compile(r'(?<!\w)(?:u8|[uUL])?R"([^()\\\s]{0,16})\(.*?\)\1"', re.DOTALL)
 CPP_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*.*?\*/', re.DOTALL)
 
 
@@ -103,13 +105,16 @@ def _python_asserting_nodes(path: Path) -> tuple[dict[str, ast.AST], set[str]]:
 
 
 def _without_cpp_comments(source: str) -> str:
+    def emptied(match: re.Match[str]) -> str:
+        return '"' + '\n' * match.group(0).count('\n') + '"'
+
     def replace(match: re.Match[str]) -> str:
         token = match.group(0)
         if not token.startswith('/'):
             return token
         return ''.join('\n' if character == '\n' else ' ' for character in token)
 
-    return CPP_TOKEN.sub(replace, source)
+    return CPP_TOKEN.sub(replace, CPP_RAW_STRING.sub(emptied, source))
 
 
 def _balanced_body(source: str, opening: int) -> str:

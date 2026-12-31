@@ -8,10 +8,14 @@
   crysta_sdk.py pins pixi.toml    the pinned commit
   crysta_sdk.py surface --source CHECKOUT --commit SHA ARCHIVE...
       put the generated record of the public Python names into a packed SDK, for the tracked one
+  crysta_sdk.py pack --prefix DIR --sha SHA --tree TREE --platform P --key KEY --archives DIR
+      pack an installed crysta compiled for the browser or with ThreadSanitizer (crysta-compile.sh)
 
-The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. edi's own CI builds that commit's
-SDK once per platform (.github/workflows/crysta-sdk.yml) and hands it to every job as an archive in
-`CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
+`fetch --key KEY` of those two refuses an archive made with another toolchain or other options.
+
+The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. crysta-pin.yml builds that
+commit's SDK once per platform (ADR-0147), and every other run hands it to its jobs as an archive
+in `CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
 checkout (crysta: `pixi run -e cpp-ci sdk-pack <sha> <platform> <dir>`) or points CRYSTA_SDK_DIR at
 one. Nothing is downloaded from crysta. Every refusal exits 1 naming its cause.
 """
@@ -36,7 +40,10 @@ from pathlib import Path
 from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parents[2]
-PLATFORMS = ('linux-64', 'osx-arm64', 'win-64')
+NATIVE = ('linux-64', 'osx-arm64', 'win-64')
+# The same commit for the browser and with ThreadSanitizer, without tests of their own.
+COMPILED = ('wasm32', 'linux-64-tsan')
+PLATFORMS = (*NATIVE, *COMPILED)
 MANIFEST = 'share/crysta-sdk/manifest.json'
 TRACKED_SURFACE = 'data/python-surface.json'
 SURFACE = 'share/crysta/python-surface.json'
@@ -310,11 +317,16 @@ def check(
     *,
     lockfile: Path | None = None,
     environment: str | None = None,
+    key: str | None = None,
 ) -> dict:
     """Refuse an SDK built for another platform or toolchain (I25); return its manifest."""
     manifest = json.loads((sdk_dir / MANIFEST).read_text(encoding='utf-8'))
     if manifest.get('platform') != platform:
         refuse(f'{sdk_dir} is a {manifest.get("platform")} SDK, not {platform}')
+    if platform in COMPILED:
+        if not key or manifest.get('key') != key:
+            refuse(f'{sdk_dir} was compiled as {manifest.get("key")!r}, not {key!r}')
+        return manifest
     shape(sdk_dir, manifest, platform)
     env = environment or os.environ.get('PIXI_ENVIRONMENT_NAME') or 'default'
     locked = lock_packages(env, platform, lockfile) if lockfile else lock_packages(env, platform)
@@ -354,10 +366,13 @@ def fetch(platform: str) -> Path:
         tarball = archives / archive_name(sha, platform)
         if not tarball.is_file():
             refuse(
-                f'{tarball} is missing: CI takes it from the crysta-sdk workflow; at a desk, '
-                'pack it '
-                f'in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack {sha} {platform} '
-                f'{archives}) or set CRYSTA_SDK_DIR'
+                f'{tarball} is missing: CI takes it from the last crysta-pin run; at a desk, '
+                + (
+                    f'compile it (pixi run -e app crysta-compile {platform})'
+                    if platform in COMPILED
+                    else f'pack it in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack '
+                    f'{sha} {platform} {archives}) or set CRYSTA_SDK_DIR'
+                )
             )
         shutil.rmtree(home, ignore_errors=True)
         home.mkdir(parents=True)
@@ -373,6 +388,40 @@ def fetch(platform: str) -> Path:
             )
         marker.write_text(sha256(tarball) + '\n', encoding='utf-8')
         return home
+
+
+def pack(prefix: Path, sha: str, tree: str, platform: str, key: str, archives: Path) -> Path:
+    """An installed crysta as an archive like the SDKs', with a manifest that names what it is."""
+    if not all(re.fullmatch(r'[0-9a-f]{40}', value) for value in (sha, tree)):
+        refuse('the commit or the tree is not a full id')
+    manifest = {
+        'schema': 1,
+        'identity': f'git:{sha}',
+        'source_sha': sha,
+        'source_tree': tree,
+        'platform': platform,
+        'key': key,
+    }
+    target = prefix / MANIFEST
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(manifest, indent=1) + '\n', encoding='utf-8')
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode='w') as made:
+        for path in sorted(prefix.rglob('*')):
+            entry = made.gettarinfo(path, path.relative_to(prefix).as_posix())
+            entry.uid = entry.gid = entry.mtime = 0
+            entry.uname = entry.gname = ''
+            if entry.isreg():
+                with path.open('rb') as content:
+                    made.addfile(entry, content)
+            else:
+                made.addfile(entry)
+    archives.mkdir(parents=True, exist_ok=True)
+    archive = archives / archive_name(sha, platform)
+    archive.write_bytes(gzip.compress(packed.getvalue(), mtime=0))
+    checksum = archive.with_name(archive.name + '.sha256')
+    checksum.write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii', newline='\n')
+    return archive
 
 
 def surface(tracked: bytes) -> bytes:
@@ -443,7 +492,7 @@ def main(argv: list[str]) -> int:
     fetch_parser.add_argument('--platform', required=True, choices=PLATFORMS)
     pre = sub.add_parser('preflight')
     pre.add_argument('--source-lock', required=True, type=Path)
-    pre.add_argument('--platform', required=True, choices=PLATFORMS)
+    pre.add_argument('--platform', required=True, choices=NATIVE)
     pre.add_argument('--lockfile', required=True, type=Path)
     pre.add_argument('--environment', required=True)
     # The pinned commit
@@ -458,7 +507,14 @@ def main(argv: list[str]) -> int:
     p = sub.add_parser('check')
     p.add_argument('--sdk', required=True, type=Path)
     p.add_argument('--platform', required=True, choices=PLATFORMS)
+    made = sub.add_parser('pack')
+    for name in ('--sha', '--tree', '--key'):
+        made.add_argument(name, required=True)
+    made.add_argument('--platform', required=True, choices=COMPILED)
+    for name in ('--prefix', '--archives'):
+        made.add_argument(name, required=True, type=Path)
     for command in (fetch_parser, p):
+        command.add_argument('--key')
         command.add_argument('--lockfile', type=Path)
         command.add_argument('--environment')
     a = parser.parse_args(argv)
@@ -481,6 +537,10 @@ def run(a: argparse.Namespace) -> None:
     if a.cmd == 'pins':
         print(pinned(a.pixi_toml.read_text(encoding='utf-8')))
         return
+    if a.cmd == 'pack':
+        archive = pack(a.prefix, a.sha, a.tree, a.platform, a.key, a.archives)
+        print(f'crysta: packed {archive.name}')
+        return
     if a.cmd == 'surface':
         show = ['git', '-C', str(a.source), 'show', f'{a.commit}:{TRACKED_SURFACE}']
         record = surface(subprocess.run(show, check=True, capture_output=True).stdout)
@@ -494,7 +554,7 @@ def run(a: argparse.Namespace) -> None:
         return
     home = fetch(a.platform) if a.cmd == 'fetch' else a.sdk.resolve()
     options = {
-        key: getattr(a, key) for key in ('lockfile', 'environment') if getattr(a, key, None)
+        key: getattr(a, key) for key in ('lockfile', 'environment', 'key') if getattr(a, key, None)
     }
     manifest = check(home, a.platform, **options)
     digest = (home / '.sdk-sha256').read_text().strip() if a.cmd == 'fetch' else 'diagnostic'

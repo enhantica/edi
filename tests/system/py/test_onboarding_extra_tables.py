@@ -25,7 +25,8 @@ def extra_table_observation():
             '-,txt',
         ],
         capture_output=True,
-        text=True,
+        encoding='utf-8',
+        errors='replace',
         check=False,
         timeout=120,
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
@@ -40,6 +41,7 @@ def extra_table_observation():
             f'every_extra_table_sizes_columns_from_content:{page}'
             for page in ('structure', 'project', 'experiment', 'analysis', 'report')
         ],
+        'parameter_alias_elides_at_a_constrained_width',
         'numeric_cells_follow_atom_sites_and_cartesian_zero',
         'scattering_lengths_explains_standard_values_without_overrides',
     ],
