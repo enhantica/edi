@@ -561,8 +561,8 @@ class LoadAttemptTests : public QObject {
 
 private slots:
     void initTestCase() {
-        Session::trashFile = [](const QString&) { return false; };
         edi_app::use_neutral_formats();
+        Session::trashFile = [](const QString&) { return false; };
         finish_each_garbage_collection();
         use_fresh_settings();
         // A private collection: one bundled example whose download is not there, one whose project cannot be read, and
