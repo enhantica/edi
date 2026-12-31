@@ -122,6 +122,9 @@ void remove_phase(Project& project, ExperimentBase& experiment, std::size_t inde
 /// alias reading one of them refuses, naming it, before anything changes; the returned step, run after the change,
 /// drops a listed group of a parameter that went and follows renamed names.
 std::function<void()> admit_parameter_removal(Project& project, const std::set<const Parameter*>& going);
+/// After a phase's model stopped using the isotropic terms `left`: a shared group listed under one of them is listed
+/// under the first phase that still uses the term, so those phases keep sharing it.
+void leave_phase_groups(Project& project, const std::set<const Parameter*>& left);
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);

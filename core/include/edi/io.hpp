@@ -120,6 +120,8 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
 // The same, each warning with the project file it comes from, as a Text tab's edit gives them, so the app can tell
 // which warnings a later edit of that file settles.
 Project load_project(const std::string& path, ProjectLoadMode mode, const SourcedWarningSink& on_warning);
+// The same for a copy the program keeps of a project saved nowhere yet: no message names its folder.
+Project load_kept_copy(const std::string& directory, const SourcedWarningSink& on_warning);
 
 // Structures and experiments enter an open project from files. Every structure and experiment
 // text these loads and the project loader read goes through one check first: crysta decides once,

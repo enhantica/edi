@@ -3370,11 +3370,12 @@ QString linked_scan_directory(const edi::Project& project) {
 
 QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources) {
     edi::EngineWarningReading reading;  // what the engine warns of here is about this project alone
-    edi::Project project = edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction,
-                                             edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
+    const edi::SourcedWarningSink told([&warnings, &sources](const std::string& file, const std::string& message) {
         warnings.append(QString::fromStdString(message));
         sources.append(QString::fromStdString(file));
-    }));
+    });
+    edi::Project project = recovery ? edi::load_kept_copy(source.toStdString(), told)
+                                    : edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction, told);
     const QString data = linked_scan_directory(project);
     require_separate_copy_target(source,target);
     if (!copyTree(source, target, data)) {

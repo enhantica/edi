@@ -83,6 +83,14 @@ exception list must stay short and reasoned; a new entry is a decision, not a fi
 | Round in QML with the dictionary's formats | Rejected: QML rounds ties differently from C++ and Python, so the surfaces would disagree. |
 | Show the display format in input fields | Rejected (owner, 2026-10-24): a field would differ from the file and the Text tab, and an edit would start from a rounded value. |
 
+### One answer to which values show every digit
+
+A save writes a value with every digit where the value rounded by its s.u. would not open or not calculate. An input
+field and Python's `repr` ask one function, `shown_spelling`, which values those are. While the project's numbers are
+the ones last read or saved, the answer is what its files hold. After a change it is `input_spelling`, which tests
+whether the rounded values open and never starts a calculation; the save can then keep more digits, and field and
+Python show them once it is done. A table and the report's outcome round by the s.u., as a paper does.
+
 ### Assistant inspection reuses already-published native file spelling
 
 FIRST ParameterRegistry::refreshSpelling and ParameterItem::refreshFileText already combine save_spelling(project), written_exactly and file_text(parameter, project.su_rule, exact). Assistant inspection reuses the resulting published fileValue/fileSu pair, not another invocation of save_spelling/file_text. The registry binds its existing whole publication to the exact original project/work stamps, rule and calculated-source identities; it remains unavailable during publication, failed/stale completion or a successor publication. No second numeric value/SU store or formatter is introduced.

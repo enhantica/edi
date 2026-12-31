@@ -299,8 +299,12 @@ void rekey_extracted_intensities(Structure& structure);
 // structure whose size model is a shape), creating the row when the structure has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
 // model, shape or axis the structure's Laue class does not offer, with crysta's reason. Then the coefficient rows are
 // made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.
+// A kind's isotropic terms that the new model does not take over: `left` refuses the choice while they are not 0 and
+// fixed, or sets them so, for a caller whose user can undo it. A term an enabled constraint holds refuses either way,
+// naming the constraint.
+enum class LeftTerms : std::uint8_t { Refuse, SetToZero };
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
-                              const std::string& token);
+                              const std::string& token, LeftTerms left = LeftTerms::Refuse);
 // ADR-0129: on reading, a kind's isotropic terms are its Isotropic model. A row declaring none with such a term
 // set reads as Isotropic, an anisotropic model beside one refuses, and an older strain row's one-microstrain coefficient
 // `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the

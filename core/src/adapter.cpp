@@ -11140,6 +11140,85 @@ SaveSpelling input_spelling(const Project& model) {
     return save_spelling(inputs);
 }
 
+struct WrittenDigits {
+    // The numbers the answer is for: a changed one asks again. A dependent value is calculated from the others, so its
+    // constraint stands here for it.
+    std::string su_rule;
+    std::vector<std::string> constraints;
+    std::vector<std::tuple<std::string, double, Uncertainty, bool>> numbers;
+    // The input encodings for an answer of input_spelling; none for what the files hold.
+    std::optional<WorkStamps> asked;
+    SaveSpelling spelling;
+};
+
+namespace {
+
+WrittenDigits numbers_now(const Project& project) {
+    WrittenDigits out;
+    out.su_rule = project.su_rule;
+    for (const auto& row : project.constraints) out.constraints.push_back(row->expression.value());
+    for (const auto& row : project.aliases)
+        out.constraints.push_back(row->id.value() + " " + row->parameter_unique_name.value());
+    // named_slots hands out pointers; nothing is changed.
+    for (NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
+        if (slot.parameter->dependence != Dependence::Independent) continue;
+        out.numbers.emplace_back(std::move(slot.unique_name), slot.parameter->value.get(),
+                                 slot.parameter->uncertainty.get(), slot.parameter->free.get());
+    }
+    return out;
+}
+
+bool digits_hold(const Project& project, const WrittenDigits& now) {
+    const std::shared_ptr<const WrittenDigits>& known = project.link()->digits;
+    return known && known->su_rule == now.su_rule && known->constraints == now.constraints &&
+           known->numbers == now.numbers &&
+           (!known->asked || unchanged_since(project, *known->asked));
+}
+
+SaveSpelling keep_answer(const Project& project, WrittenDigits now, SaveSpelling answer) {
+    now.asked = work_stamps(project);
+    now.spelling = answer;
+    project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
+    return answer;
+}
+
+}  // namespace
+
+SaveSpelling shown_spelling(const Project& project) {
+    WrittenDigits now = numbers_now(project);
+    if (digits_hold(project, now)) return project.link()->digits->spelling;
+    return keep_answer(project, std::move(now), input_spelling(project));
+}
+
+SaveSpelling shown_spelling(const Project& project, const SaveSpelling& asked) {
+    WrittenDigits now = numbers_now(project);
+    if (digits_hold(project, now)) return project.link()->digits->spelling;
+    return keep_answer(project, std::move(now), asked);
+}
+
+void note_written_digits(const Project& project) {
+    WrittenDigits now = numbers_now(project);
+    const auto reads = [](const std::string& text, double number) {
+        double read = 0.0;
+        return detail::read_number(text, read) == detail::NumberToken::ok && read == number;
+    };
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
+        const Uncertainty& su = slot.parameter->uncertainty.get();
+        // A dependent value and its s.u. are calculated, so they never have the digits of a file.
+        if (slot.parameter->spec == nullptr || slot.parameter->dependence != Dependence::Independent || !su.is_known() ||
+            *su == 0.0)
+            continue;
+        const FileText rounded = file_text(*slot.parameter, project.su_rule);
+        if (rounded.su.empty()) continue;  // a fixed value, written without it
+        if (!reads(rounded.su, *su)) {
+            project.link()->digits.reset();
+            return;
+        }
+        if (!reads(rounded.value, slot.parameter->value.get())) now.spelling.exact_values.push_back(slot.unique_name);
+    }
+    project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
+}
+
 std::string cif_report_text(const Project& model) {
 #if __has_include("crysta/cif_report.hpp")  // drop the guard when the pin moves
     std::string text;
@@ -15549,10 +15628,52 @@ void set_sphere_coefficients(ExperimentBase& experiment, const std::string& key_
     }
 }
 
+using BroadeningTerm = Parameter SampleBroadening::*;
+
+// The isotropic terms of the kind `item` chooses that a model `token` does not read.
+std::vector<BroadeningTerm> isotropic_terms_left(const std::string& item, const std::string& token) {
+    // A platelet or needle Uniaxial reads the isotropic size beside its own term.
+    if (token == "isotropic" || (item == "size_model" && token == "uniaxial")) return {};
+    if (item == "size_model") return {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size};
+    if (item == "strain_model") return {&SampleBroadening::broad_gauss_strain, &SampleBroadening::broad_lorentz_strain};
+    return {};
+}
+
+// Throws when an enabled constraint sets or reads `term` of the structure, naming the constraint.
+void require_unconstrained(Project& project, const ExperimentBase& experiment, const std::string& structure,
+                           const Parameter& term) {
+    const auto slots = named_slots(project);
+    const auto slot = std::ranges::find(slots, &term, &NamedSlot::parameter);
+    if (slot == slots.end()) return;
+    const auto is_term = [&](const std::string& name) {
+        return name == slot->unique_name || std::ranges::any_of(project.aliases, [&](const auto& alias) {
+                   return alias->id.value() == name && alias->parameter_unique_name.value() == slot->unique_name;
+               });
+    };
+    for (const auto& constraint : project.constraints) {
+        if (!constraint->enabled.get()) continue;
+        std::vector<std::string> names;
+        try {
+            const crysta::ConstraintStatement statement = crysta::parse_constraint(constraint->expression.value());
+            names = statement.rhs.references();
+            names.push_back(statement.lhs);
+        } catch (const std::invalid_argument&) {
+            continue;  // no expression: the relations refuse it themselves
+        }
+        if (!std::ranges::any_of(names, is_term)) continue;
+        const auto variants = parameter_variants(experiment);
+        const auto variant = variants.find(&term);
+        throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
+                                    constraint->expression.value() + ") holds its " +
+                                    label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
+                                    ", which this model does not have; change or remove the constraint first");
+    }
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
-                              const std::string& token) {
+                              const std::string& token, LeftTerms left) {
     if (item == "axis") {
         select_uniaxial_axis(experiment, structure, token);
         return;
@@ -15601,6 +15722,19 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next.ellipsoid_basis = std::string("reciprocal");
         next.axial_form = std::string("platelet");
     }
+    std::set<const Parameter*> emptied;
+    std::vector<BroadeningTerm> emptied_terms;
+    if (held && left == LeftTerms::SetToZero) {
+        for (const BroadeningTerm term : isotropic_terms_left(item, token)) {
+            if (!in_use(next.*term)) continue;
+            if (Project* project = experiment.sample_broadening.host())
+                require_unconstrained(*project, experiment, structure.name, (*held).*term);
+            (next.*term).value = 0.;
+            (next.*term).free = false;
+            emptied.insert(&((*held).*term));
+            emptied_terms.push_back(term);
+        }
+    }
     if (shape_item) {
         set_microstructure_shape_token(next_shape, item, token);
     } else {
@@ -15646,6 +15780,13 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         ((*row).*member).value = (next.*member).value.get();
         ((*row).*member).free = (next.*member).free.get();
     }
+    for (const BroadeningTerm term : emptied_terms) {
+        ((*row).*term).value = 0.;
+        ((*row).*term).free = false;
+        ((*row).*term).uncertainty = Uncertainty::none();
+    }
+    if (Project* project = experiment.sample_broadening.host(); project != nullptr && !emptied.empty())
+        leave_phase_groups(*project, emptied);
     if (!held) {
         experiment.sample_broadening.push_back(row);
     }
@@ -15705,20 +15846,11 @@ bool crystallite_shape_field_independent(const std::array<int, 2>& counts, const
 }
 
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
-    // A platelet or needle Uniaxial reads the isotropic size beside its own term.
-    const bool reads_size = item == "size_model" && token == "uniaxial";
-    if ((item == "size_model" || item == "strain_model") && token != "isotropic" && !reads_size) {
-        const bool size = item == "size_model";
-        const std::array<const Parameter*, 2> terms =
-            size ? std::array<const Parameter*, 2>{&row.broad_gauss_size, &row.broad_lorentz_size}
-                 : std::array<const Parameter*, 2>{&row.broad_gauss_strain, &row.broad_lorentz_strain};
-        if (std::any_of(terms.begin(), terms.end(),
-                        [](const Parameter* term) { return in_use(*term); })) {
-            const std::string kind = size ? "size" : "strain";
-            throw std::invalid_argument("structure '" + row.structure_id.value() + "' has isotropic " + kind +
-                                        " broadening; set its terms to 0 and fixed before choosing another " + kind +
-                                        " model");
-        }
+    if (std::ranges::any_of(isotropic_terms_left(item, token),
+                            [&row](const BroadeningTerm term) { return in_use(row.*term); })) {
+        const std::string kind = item == "size_model" ? "size" : "strain";
+        throw std::invalid_argument("Structure '" + row.structure_id.value() + "' has isotropic " + kind +
+                                    " broadening; set its terms to 0 and fixed before choosing another " + kind + " model");
     }
     row.*sample_broadening_field(item) = token;
 }
@@ -15787,7 +15919,7 @@ void settle_isotropic_models(ExperimentBase& experiment) {
                 model = std::string("isotropic");
                 return;
             }
-            throw std::invalid_argument(std::string("structure '")
+            throw std::invalid_argument(std::string("Structure '")
                                             .append(id)
                                             .append("' sets ")
                                             .append(crysta::microstructure::kLoop)

@@ -28,6 +28,8 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <cmath>
 #include <limits>
 #include <functional>
@@ -50,6 +52,7 @@
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
@@ -166,6 +169,18 @@ constexpr auto recoveryRefusalFailure =
     "The recovery test folder must reject both a new file and a directory rename";
 
 }  // namespace
+
+// The LaMnO3 example with free Isotropic size terms, or strain terms, and no other model of that kind.
+static edi::Project isotropicTerms(bool size) {
+    edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+    edi::ExperimentBase& experiment = *project.experiments[0];
+    edi::SampleBroadening& row = *experiment.sample_broadening[0];
+    if (!size) edi::select_sample_broadening(experiment, *project.structures[0], "strain_model", "isotropic");
+    edi::Parameter& term = size ? row.broad_lorentz_size : row.broad_lorentz_strain;
+    term.value = 0.03;
+    term.free = true;
+    return project;
+}
 
 class TrialLockTests : public QObject {
     Q_OBJECT
@@ -562,6 +577,37 @@ private slots:
         QCOMPARE(item->fileValue(), QStringLiteral("6.62×10⁻⁹"));
         QCOMPARE(item->fileSu(), QStringLiteral("8.4×10⁻¹⁰"));
     }
+    // A save keeps every digit of a value whose rounding would stop the calculation, and the field shows them: here the
+    // occupancy follows from S040 and is no number once S040 is rounded by its s.u.
+    void fieldShowsEveryDigitThatASaveKeeps() {
+        const QTemporaryDir directory;
+        const std::string source = directory.filePath("source").toStdString(), saved = directory.filePath("saved").toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project", source, std::filesystem::copy_options::recursive);
+        std::ofstream(source + "/analysis/analysis.edi", std::ios::app)
+            << "\nloop_\n_alias.id\n_alias.parameter_unique_name\ns040 pattern.microstructure_strain_coefficient.LaMnO3.S040.value\n"
+               "occ LaMnO3.atom_site.La.occupancy\n\nloop_\n_constraint.id\n_constraint.expression\n"
+               "c1 \"occ = sqrt((s040 - 1655.5)/100)\"\n";
+        edi::Project fitted = edi::load_project(source);
+        edi::BraggPdExperiment& experiment = *fitted.experiments.front();
+        for (const auto& row : experiment.strain_coefficients) {
+            if (row->label.value() != "S040") continue;
+            row->value.value = 6.624e-9;
+            row->value.uncertainty = edi::Uncertainty::known(8.37e-10);
+            row->value.free = true;
+        }
+        edi::save_project(fitted, saved);
+        edi::adopt_saved_project(fitted, saved);  // as the app's save: the open project takes what its files hold
+        std::ifstream file(saved + "/experiments/pattern.edi");
+        const std::string text((std::istreambuf_iterator<char>(file)), {});
+        QVERIFY(text.find("LaMnO3 S040 6.624e-9(") != std::string::npos);
+        const QString name = QStringLiteral("pattern.microstructure_strain_coefficient.LaMnO3.S040.value");
+        ProjectViewModel held(std::move(fitted), nullptr);
+        QVERIFY(held.parameterNamed(name) != nullptr);
+        QCOMPARE(held.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.624e-9"));
+        ProjectViewModel opened(edi::load_project(saved), nullptr);
+        QVERIFY(opened.parameterNamed(name) != nullptr);
+        QCOMPARE(opened.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.624e-9"));
+    }
     // The size coefficients of each model, all zero: the span of each is a step its unit gives a meaning.
     void sliderMovesInASizeCoefficientsScale_data() {
         QTest::addColumn<QString>("model");
@@ -600,6 +646,147 @@ private slots:
             ++checked;
         }
         QVERIFY(checked > 0);
+    }
+    // A size or strain model that cannot take the Isotropic terms over sets them to 0 and fixed as it is chosen; one Undo
+    // brings values, uncertainties and Free boxes back, and Redo makes the change again (edi ADR-0129).
+    void leavingIsotropicEmptiesItsTerms_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<double>("lorentz");
+        QTest::addColumn<bool>("isFree");
+        for (const auto& [kind, token] : {std::pair{"size", "none"}, std::pair{"strain", "none"}, std::pair{"strain", "stephens"}}) {
+            const auto row = [&, kind = kind, token = token](const char* name) -> QTestData& {
+                return QTest::newRow(qPrintable(QStringLiteral("%1 %2 %3").arg(QLatin1String(kind), QLatin1String(token), QLatin1String(name))))
+                       << QString::fromLatin1(kind) << QString::fromLatin1(token);
+            };
+            row("free") << 0.03 << true;
+            row("fixed") << 0.03 << false;
+            row("negative") << -0.002 << true;
+        }
+    }
+    void leavingIsotropicEmptiesItsTerms() {
+        QFETCH(QString, kind);
+        QFETCH(QString, token);
+        QFETCH(double, lorentz);
+        QFETCH(bool, isFree);
+        const bool size = kind == QLatin1String("size");
+        edi::Project held = isotropicTerms(size);
+        const auto terms = [size](const edi::Project& project) {
+            edi::SampleBroadening& row = *project.experiments[0]->sample_broadening[0];
+            return size ? std::array{&row.broad_gauss_size, &row.broad_lorentz_size} : std::array{&row.broad_gauss_strain, &row.broad_lorentz_strain};
+        };
+        const auto [gauss, term] = terms(held);
+        gauss->value = 0.0;
+        gauss->free = false;
+        term->value = lorentz;
+        term->free = isFree;
+        if (isFree) term->uncertainty = edi::Uncertainty::known(0.0012);
+        const edi::Uncertainty uncertainty = term->uncertainty.get();
+        // The fit that gave the term its value.
+        held.fit_result.result_kind = "deterministic";
+        held.fit_result.scope = "single";
+        held.fit_result.success = true;
+        held.fit_result.exit_reason = "done";
+        for (const edi::NamedSlot& slot : edi::named_slots(held)) {
+            if (slot.parameter != term) continue;
+            edi::FittedParameter row;
+            row.unique_name = slot.unique_name;
+            row.value = lorentz;
+            row.uncertainty = uncertainty;
+            held.fit_result.set_members({row});
+        }
+        ProjectViewModel project(std::move(held), nullptr);
+        const edi::Project& model = *project.assistantProject();
+        ExperimentViewModel* experiment = project.experimentModels().value(0);
+        QVERIFY(experiment != nullptr);
+        const auto chosen = [&] { return size ? experiment->sizeModel() : experiment->strainModel(); };
+        const auto emptied = [&] {
+            for (const edi::Parameter* each : terms(model))
+                if (each->value.get() != 0.0 || each->free.get() || !each->uncertainty.get().is_none()) return false;
+            return true;
+        };
+        QCOMPARE(chosen(), QStringLiteral("isotropic"));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY(project.fit()->changedSinceFit().isEmpty());
+        if (size) experiment->setSizeModel(token);
+        else experiment->setStrainModel(token);
+        QCOMPARE(experiment->lastError(), QString());
+        QCOMPARE(chosen(), token);
+        QVERIFY(emptied());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        // The fit's result no longer describes the model.
+        QVERIFY(!project.fit()->changedSinceFit().isEmpty());
+        project.undo();
+        QCOMPARE(chosen(), QStringLiteral("isotropic"));
+        QCOMPARE(terms(model)[1]->value.get(), lorentz);
+        QCOMPARE(terms(model)[1]->free.get(), isFree);
+        QVERIFY(terms(model)[1]->uncertainty.get() == uncertainty);
+        QVERIFY(project.fit()->changedSinceFit().isEmpty());
+        QVERIFY(!project.canUndo());
+        project.redo();
+        QCOMPARE(chosen(), token);
+        QVERIFY(emptied());
+    }
+    // Phases that share a term keep sharing it when the phase whose name the group has leaves Isotropic.
+    void aSharedTermStaysSharedWithoutItsFirstPhase() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_lbco-si-mcstas/project");
+        edi::ExperimentBase& experiment = *project.experiments[0];
+        QVERIFY(project.structures.size() >= std::size_t(2));
+        for (const auto& structure : project.structures) {
+            edi::select_sample_broadening(experiment, *structure, "size_model", "isotropic");
+            const auto row = edi::phase_row(experiment.sample_broadening, structure->name);
+            row->broad_lorentz_size.value = 0.5;
+            row->broad_lorentz_size.free = true;
+        }
+        const auto name_of = [&](const std::string& structure) {
+            const auto row = edi::phase_row(experiment.sample_broadening, structure);
+            for (const edi::NamedSlot& slot : edi::named_slots(project))
+                if (slot.parameter == &row->broad_lorentz_size) return slot.unique_name;
+            return std::string();
+        };
+        const std::string first = name_of(project.structures[0]->name), second = name_of(project.structures[1]->name);
+        const auto listed = std::make_shared<edi::ParametricSharedParameter>();
+        listed->parameter_unique_name = first;
+        project.sequential_fit.shared.push_back(listed);
+        edi::select_sample_broadening(experiment, *project.structures[0], "size_model", "none", edi::LeftTerms::SetToZero);
+        QCOMPARE(project.sequential_fit.shared.size(), std::size_t(1));
+        QCOMPARE((*project.sequential_fit.shared.begin())->parameter_unique_name.value(), second);
+        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[1]->name)->broad_lorentz_size.value.get(), 0.5);
+        // A fit of the group does not give the phase without the model its term back.
+        edi::equalize_phase_groups(project);
+        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[0]->name)->broad_lorentz_size.value.get(), 0.0);
+        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[1]->name)->broad_lorentz_size.value.get(), 0.5);
+    }
+    // A constraint that sets or reads such a term is a reason to refuse, and the message names it; nothing changes.
+    void aConstraintHoldsAnIsotropicTerm_data() {
+        QTest::addColumn<bool>("size");
+        QTest::addColumn<QString>("expression");
+        for (const bool size : {true, false}) {
+            QTest::newRow(size ? "sets the size" : "sets the strain") << size << QStringLiteral("term = 0.5*scale");
+            QTest::newRow(size ? "reads the size" : "reads the strain") << size << QStringLiteral("scale = 3*term");
+        }
+    }
+    void aConstraintHoldsAnIsotropicTerm() {
+        QFETCH(bool, size);
+        QFETCH(QString, expression);
+        edi::Project held = isotropicTerms(size);
+        const std::string kind = size ? "size" : "strain";
+        const QTemporaryDir directory;
+        const std::string folder = directory.filePath("project").toStdString();
+        edi::save_project(held, folder);
+        std::ofstream(folder + "/analysis/analysis.edi", std::ios::app)
+            << "\nloop_\n_alias.id\n_alias.parameter_unique_name\nscale pattern.linked_structure.LaMnO3.scale\n"
+            << "term pattern.microstructure.LaMnO3." << kind << "_lorentz\n\nloop_\n_constraint.id\n_constraint.expression\nheld \""
+            << expression.toStdString() << "\"\n";
+        ProjectViewModel project(edi::load_project(folder), nullptr);
+        ExperimentViewModel* experiment = project.experimentModels().value(0);
+        QVERIFY(experiment != nullptr);
+        if (size) experiment->setSizeModel(QStringLiteral("none"));
+        else experiment->setStrainModel(QStringLiteral("none"));
+        const QString said = experiment->lastError();
+        QVERIFY2(said.contains(QStringLiteral("Structure 'LaMnO3': the constraint 'held' (%1) holds its ").arg(expression)), qPrintable(said));
+        QCOMPARE(size ? experiment->sizeModel() : experiment->strainModel(), QStringLiteral("isotropic"));
+        QVERIFY(!project.canUndo());
     }
     // An open's warning about a value in one file leaves Messages once a Text-tab edit of that file corrects it; a refused
     // edit changes nothing there, and Undo of the correction brings the warning back.
