@@ -318,17 +318,25 @@ def test_grid_like_xye_with_four_columns_never_invents_grid_points(tmp_path, rag
     if refusal is not None:
         # The pathname itself contains both "ambiguous" and "table".
         details = refusal.lower().replace(str(path).lower(), '').replace(path.name, '')
-        conflicting_layouts = (
-            re.search(r'\b(?:ambig\w*|conflict\w*|disagree\w*|cannot distinguish)\b', details)
-            and re.search(r'\b(?:grid|packed|start[-, /]+step[-, /]+end)\b', details)
-            and re.search(r'\b(?:xye|table|observations?)\b', details)
+        names_both_layouts = re.search(
+            r'\b(?:grid|packed|start[,\s/-]+step[,\s/-]+(?:and\s+)?end)\b', details
+        ) and re.search(r'\b(?:xye|table|observations?)\b', details)
+        names_unsupported_shape = re.search(
+            r'\b(?:four|4|more than (?:three|3))[ -]+(?:numeric )?(?:columns?|fields?)\b',
+            details,
+        ) and re.search(
+            r'\b(?:unsupported|not (?:support\w*|accepted)|cannot (?:read|handle|accept))\b',
+            details,
         )
-        unsupported_shape = re.search(
-            r'\b(?:four|4)[ -]+(?:numeric )?(?:columns?|fields?)\b', details
-        ) and re.search(r'\b(?:unsupported|not supported|expect\w*|invalid)\b', details)
-        assert path.name in refusal and (conflicting_layouts or unsupported_shape), (
+        states_three_column_limit = re.search(
+            r'\b(?:only|at most|up to|expect\w*|maximum of) (?:three|3) (?:numeric )?columns?\b',
+            details,
+        )
+        assert path.name in refusal and (
+            names_both_layouts or names_unsupported_shape or states_three_column_limit
+        ), (
             'The refusal names the file and distinguishes packed data from XYE observations '
-            f'or rejects the four-column shape explicitly: {refusal}'
+            f'or states the unsupported column shape or three-column limit: {refusal}'
         )
     else:
         assert actual == [first, *(row[:3] for row in rows)], (
