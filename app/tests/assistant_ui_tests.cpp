@@ -5052,13 +5052,23 @@ private slots:
         if (QTest::currentTestFailed()) return;
         made(true, shown);
         if (QTest::currentTestFailed()) return;
-        // A mapped right angle can carry an explicit decimal point from the shown editor.
-        // Both spellings represent exactly 90 with no uncertainty or Free flag.
-        const QRegularExpression rightAngle(R"((?m)^(_cell\.angle_(?:alpha|beta|gamma) 90)\.$)");
-        const auto on = shown.replace(rightAngle, QStringLiteral("\\1")).split('\n');
-        const auto off = ordinary.replace(rightAngle, QStringLiteral("\\1")).split('\n');
-        for (qsizetype line = 0; line < std::min(on.size(), off.size()); ++line) QCOMPARE(on.at(line), off.at(line));
+        // For the authored cubic angles and Co occupancy, the shown editor can retain
+        // an explicit decimal point on the integer. All other fields compare as written.
+        const auto written = [](QString text) {
+            static const QRegularExpression rightAngle(R"((?m)^(_cell\.angle_(?:alpha|beta|gamma) 90)\.$)");
+            static const QRegularExpression fullOccupancy(R"((?m)^(Co Co \S+ \S+ \S+ \S+ \S+ 1)\.( \S+ Biso)$)");
+            text.replace(rightAngle, QStringLiteral("\\1"));
+            text.replace(fullOccupancy, QStringLiteral("\\1\\2"));
+            return text.split('\n');
+        };
+        const auto on = written(shown), off = written(ordinary);
         QCOMPARE(on.size(), off.size());
+        QStringList differences;
+        for (qsizetype line = 0; line < on.size(); ++line) {
+            if (on.at(line) != off.at(line))
+                differences << QStringLiteral("Line %1: shown [%2], ordinary [%3]").arg(line + 1).arg(on.at(line), off.at(line));
+        }
+        QVERIFY2(differences.isEmpty(), qPrintable(differences.join(u'\n')));
     }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
     // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
