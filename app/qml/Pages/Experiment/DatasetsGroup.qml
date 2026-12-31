@@ -157,19 +157,34 @@ SideBarGroup {
                 id: caretMetrics
                 font: caretShape.font
             }
-            // The widest scan value of the read rows and of those shown since, whole with its unit. It only grows until the
-            // rows are measured again, so values read one by one never measure the others. Digits are equally wide, so
-            // numbers of one form are measured once.
-            property real valueNeed: 0
+            // The widest scan value of the read rows and of those shown since, whole with its unit. For one project and its
+            // rules it only grows, so values read one by one never measure the others. Digits are equally wide, so numbers
+            // of one form are measured once.
+            property real valueWidest: 0
             property var valueForms: new Set()
+            property string valueRules: ""
+            property ProjectViewModel valueProject: null
+            // The width the columns have for it: at once while the first values come in, then only at rest, a second after
+            // the last change with no scroll, no field in use, no calculation and no fit (waitForRest).
+            property real valueNeed: 0
+            property bool valuesSettled: false
             function noteValues(texts: var): void {
+                const widest = valueWidest;
                 for (const text of texts ?? []) {
                     const form = text.replace(/[0-9]/g, "0");
                     if (valueForms.has(form))
                         continue;
                     valueForms.add(form);
-                    valueNeed = Math.max(valueNeed, Math.ceil(advance(form)));
+                    valueWidest = Math.max(valueWidest, Math.ceil(advance(form)));
                 }
+                if (valueWidest === widest)
+                    return;
+                if (!valuesSettled && atXBeginning && atYBeginning && !group.project?.fit?.running)
+                    valueNeed = valueWidest;
+                waitForRest(() => {
+                    valueNeed = valueWidest;
+                    valuesSettled = true;
+                });
             }
             Connections {
                 target: group
@@ -185,8 +200,15 @@ SideBarGroup {
                 nameNatural = naturalTextColumnWidth("name", qsTr("Name"));
                 fileLeast = widestText("file", qsTr("Data file"), true);
                 fileNatural = widestText("file", qsTr("Data file"), false);
-                valueForms = new Set();
-                valueNeed = 0;
+                const rules = JSON.stringify([group.scanColumns, caretMetrics.font.pixelSize, EaStyle.Fonts.fontFamily]);
+                if (valueProject !== group.project || valueRules !== rules) {
+                    valueProject = group.project;
+                    valueRules = rules;
+                    valueForms = new Set();
+                    valueWidest = 0;
+                    valueNeed = 0;
+                    valuesSettled = false;
+                }
                 for (let place = 0; group.scanColumns.length > 0 && place < rowsRead; ++place)
                     noteValues(group.project?.datasets?.texts(readPlace(place), "extracted"));
                 // The rows shown may be others than those read of a long scan.
@@ -236,6 +258,9 @@ SideBarGroup {
                 };
             }
             onSharesChanged: Qt.callLater(combineWidths)
+            columnParts: ({
+                    6: group.scanColumns.map((_, index) => AppSizes.tableCellMargin + index * (valueWidth + shares.gap)).map(left => [left, left + valueWidth])
+                })
             readonly property real nameColumnWidth: shares.name
             readonly property real fileColumnWidth: shares.file
             readonly property real valueWidth: shares.value
@@ -487,6 +512,7 @@ SideBarGroup {
                                 // A scan value fitted to its column, in full on hover (NumberLabel).
                                 NumberLabel {
                                     anchors.fill: parent
+                                    named: true
                                     visible: table.partInView(values, AppSizes.tableCellMargin + value.x, AppSizes.tableCellMargin + value.x + value.width)
                                     horizontalAlignment: value.horizontalAlignment
                                     number: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""

@@ -46,12 +46,13 @@ EaComponents.ListView {
     // table and reported as activated, so a page holding its current row moves too. A passive table (nothing
     // selectable and no current row) keeps the keys, and a text editor keeps its own.
     Keys.onPressed: event => {
-        // Left and right move the view of a table wider than its room, half of it at a time.
-        // A field in use keeps them.
+        // Left and right move the view of a table wider than its room to its next column. A field in use keeps them, and at
+        // the end they are not taken.
         if (scrollsSideways && table.Window.activeFocusItem?.cursorPosition === undefined && event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
-            const step = (event.key === Qt.Key_Right ? 1 : -1) * Math.round(width / 2);
-            contentX = Math.max(originX, Math.min(originX + contentWidth - width, contentX + step));
-            event.accepted = true;
+            const next = placeBeside(event.key === Qt.Key_Right);
+            event.accepted = Math.abs(next - contentX) > 0.5;
+            if (event.accepted)
+                contentX = next;
             return;
         }
         ApplicationInfo.tableKeyPressed(event);
@@ -255,7 +256,10 @@ EaComponents.ListView {
     Timer {
         id: numbersLater
         interval: 1000
-        onTriggered: table.readNumbers()
+        onTriggered: {
+            table.changeAtRest();
+            table.readNumbers();
+        }
     }
     Connections {
         target: table.narrowsFirst ? Session.project : null
@@ -275,6 +279,58 @@ EaComponents.ListView {
         function onRunningChanged() {
             table.numbersChanged();
         }
+    }
+    // What a table that sets its own widths changes at the same rest, once: a scan's wider value.
+    property var waitingChange: null
+    function waitForRest(change): void {
+        waitingChange = change;
+        numbersLater.restart();
+    }
+    function changeAtRest(): void {
+        if (!columnFitLife.alive || waitingChange === null)
+            return;
+        if (!visible || moving || numbersHeld()) {
+            numbersLater.restart();
+            return;
+        }
+        const change = waitingChange;
+        waitingChange = null;
+        keepPlace(change);
+    }
+    // Where each column beside the kept ones begins and ends in the row, a cell of several numbers by its parts
+    // (`columnParts`, from the cell's left).
+    property var columnParts: ({})
+    readonly property real keptWidth: columnWidths.slice(0, pinnedColumns).reduce((sum, width) => sum + width, (pinnedColumns - 1) * EaStyle.Sizes.tableColumnSpacing)
+    function columnPlaces(): var {
+        const places = [];
+        let at = 0;
+        columnWidths.forEach((width, column) => {
+            if (width <= 0.5)
+                return;
+            if (column >= pinnedColumns)
+                for (const [from, to] of columnParts[column] ?? [[0, width]])
+                    places.push([at + from, at + to]);
+            at += width + EaStyle.Sizes.tableColumnSpacing;
+        });
+        return places;
+    }
+    // The scroll that shows the next column to the right, or to the left, whole.
+    function placeBeside(right: bool): real {
+        const at = contentX - originX;
+        const places = columnPlaces().map(([from, to]) => right ? Math.min(from - keptWidth, to + rowPadding - width) : from - keptWidth);
+        const next = right ? Math.min(contentWidth - width, ...places.filter(place => place > at + 0.5)) : Math.max(0, ...places.filter(place => place < at - 0.5));
+        return originX + next;
+    }
+    // Other widths in a table scrolled sideways: its end stays its end, else the first column shown stays where it is.
+    function keepPlace(change): void {
+        const at = contentX - originX;
+        const ends = at >= contentWidth - width - 1;
+        const places = columnPlaces();
+        const first = places.findIndex(place => place[0] + 0.01 >= at + keptWidth);
+        change();
+        combineWidths();
+        if (at > 0)
+            contentX = originX + Math.max(0, Math.min(contentWidth - width, ends || first < 0 ? contentWidth - width : at + columnPlaces()[first][0] - places[first][0]));
     }
     // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
     property int pinnedColumns: 1
@@ -372,6 +428,8 @@ EaComponents.ListView {
             contentX = Math.max(originX, originX + end + rowPadding - width);
     }
     onContentXChanged: {
+        if (waitingChange !== null)
+            numbersLater.restart();
         const kept = keptOver(focusedCell);
         if (kept >= 0 && focusedCell.x + 0.01 < kept + contentX - originX)
             table.Window.activeFocusItem.focus = false;
@@ -965,6 +1023,8 @@ EaComponents.ListView {
     // out could leave it where the previous scroll put it, with a slice of an earlier row above it.
     onContentYChanged: {
         Qt.callLater(keepHeaderOnTop);
+        if (waitingChange !== null)
+            numbersLater.restart();
         rowsInViewChanged();
     }
     // A scroll, another height or other rows' heights show other rows of a long model, whose numbers are read at rest.

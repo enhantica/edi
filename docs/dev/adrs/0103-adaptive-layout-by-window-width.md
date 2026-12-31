@@ -183,8 +183,9 @@ built from it was accepted on 2026-11-21.
    modes too, their row number kept: the amplitude is their last column. A scan's Datasets table, whose extracted values
    keep their whole text with its unit, equal in every column as wide as the widest of the rows read, up to 1000, and of
    those shown since: their titles, the data files and the names give way first, down to ten characters, and only then
-   does it scroll, its row number kept and each value shown that is whole in view. The left and right keys move the view
-   of a table that scrolls by half its width. Both Reflections
+   does it scroll, its row number kept and each value shown that is whole in view. A wider value that comes later moves
+   the columns only at rest, as in the tables above, and the end or the first column shown stays in its place. The left
+   and right keys bring the next column of a table that scrolls whole into view. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
    press there is a press on the row, and it comes into view when the keyboard gives it the focus.

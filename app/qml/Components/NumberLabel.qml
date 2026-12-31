@@ -15,6 +15,8 @@ CellLabel {
 
     // The number as written by its rule (NumberText).
     property string number: ""
+    // Whether a unit may follow the number after a space (300 K).
+    property bool named: false
     // What hovering shows while the cell shows the number shorter: the number in full (NumberText.plainFull) where the
     // column has it, else as written.
     property string full: number
@@ -29,7 +31,7 @@ CellLabel {
     function refit() {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
-        shownNumber = sized && !position ? NumberText.rowValue(NumberText.numberOf(number), number, width - leftPadding - rightPadding, metrics) : number;
+        shownNumber = sized && !position ? NumberText.rowValue(NumberText.numberOf(number, named), number, width - leftPadding - rightPadding, metrics, named) : number;
     }
     onWidthChanged: refit()
     onLeftPaddingChanged: refit()
@@ -45,8 +47,8 @@ CellLabel {
     fullText: full
     shortened: shownNumber !== number || truncated || rounded
     readonly property bool rounded: {
-        const whole = NumberText.numberOf(full);
-        return number !== "" && full !== number && isFinite(whole) && NumberText.numberOf(number) !== whole;
+        const whole = NumberText.numberOf(full, named);
+        return number !== "" && full !== number && isFinite(whole) && NumberText.numberOf(number, named) !== whole;
     }
 
     FontMetrics {
