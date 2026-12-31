@@ -1581,11 +1581,27 @@ TestCase {
     }
     function sidebarDrawnParts(item) {
         if (item instanceof TypeTagsCell) {
-            const chips = Render.descendants(item).filter(child => child instanceof TagChip && child.visible);
-            verify(chips.length > 0, "The experiment type cell draws at least one chip: " + item.objectName);
-            const caret = chips[0].parent.children.filter(child => child instanceof Text && child.visible);
-            return [...chips.map(chip => ({item: chip, box: Geometry.rect(chip, app.contentItem)})),
-                ...caret.map(text => ({item: text, box: textInk(text)}))];
+            const chips = Render.descendants(item).filter(child => child instanceof TagChip && Ui.rendered(child));
+            const labels = item.shownTags.map(tag => tag.label);
+            verify(labels.length > 0, "The experiment type cell has a chip to draw: " + item.objectName);
+            compare(chips.map(chip => chip.label), labels,
+                "The experiment type cell draws every shown chip in order: " + item.objectName);
+            const parts = [];
+            for (const chip of chips) {
+                const label = Render.texts(chip).find(text => text.text === chip.label);
+                verify(chip.label !== "" && label !== undefined,
+                    "The experiment type chip draws its label: " + item.objectName + " / " + chip.label);
+                parts.push({item: chip, box: Geometry.rect(chip, app.contentItem)},
+                    {item: label, box: textInk(label)});
+            }
+            if (item.editable) {
+                const glyph = Style.Fonts.icon("fa-solid:caret-down").text;
+                const carets = Array.from(chips[0].parent.children).filter(child =>
+                    child instanceof Text && glyph !== "" && child.text === glyph && Ui.rendered(child));
+                compare(carets.length, 1, "The editable experiment type cell draws its caret: " + item.objectName);
+                parts.push({item: carets[0], box: textInk(carets[0])});
+            }
+            return parts;
         }
         if (iconOnlyButton(item)) {
             const icons = Render.texts(item);
@@ -1595,6 +1611,8 @@ TestCase {
         const inputs = inputFields(item, true);
         let surface = item;
         let title = null;
+        let requiresTitle = ["peak_profile.function", "magneticSpaceGroup.nameBns", "parentSpaceGroup.name"]
+            .includes(item.objectName);
         if (Ui.rendered(item.tutorialFrame))
             surface = item.tutorialFrame;
         else if ((item instanceof Templates.CheckBox || item instanceof Templates.Switch)
@@ -1604,12 +1622,18 @@ TestCase {
         } else if (inputs.length === 1) {
             const input = inputs[0];
             surface = input.background;
+            const caption = input.shortPrettyName || input.title || "";
+            requiresTitle = requiresTitle || caption !== "";
             if (input.topInset > 0)
                 title = Array.from(input.children).find(child => child instanceof Text
-                    && child.text !== "" && child.y < input.topInset) ?? null;
+                    && child.text !== "" && (!caption || child.text === caption)
+                    && child.y < input.topInset) ?? null;
         } else if (Ui.rendered(item.background) && item.backgroundAtRest !== false)
             surface = item.background;
         title = title ?? item.tutorialCaption;
+        if (requiresTitle)
+            verify(title && typeof title.text === "string" && title.text !== "" && Ui.rendered(title),
+                "The titled field draws its label: " + item.objectName);
         const parts = [{item: surface, box: Geometry.rect(surface, app.contentItem)}];
         if (title)
             parts.push({item: title, box: textInk(title)});
@@ -1643,6 +1667,20 @@ TestCase {
             bottom: row ? row.bottom : Math.max(...footprints.map(box => box.bottom))
         };
     }
+    function sidebarArrivalTab(step, group, route) {
+        const prefix = "sideBar.content.";
+        let pane = group;
+        while (pane && !pane.objectName.startsWith(prefix))
+            pane = pane.parent;
+        const tab = pane ? pane.objectName.slice(prefix.length) : "";
+        const label = route + " into " + group.objectName + " / " + step.target;
+        if (step.tab)
+            compare(tab, step.tab, "Arrival exposes the field in its authored sidebar tab: " + label);
+        if (tab)
+            verify(selectedContext().includes("sideBar.tab." + tab),
+                "Arrival selects the tab that actually contains the field: " + label);
+        return tab;
+    }
     function expectSidebarArrival(step, group, route) {
         const label = route + " into " + group + " / " + step.target;
         let item = null;
@@ -1665,7 +1703,9 @@ TestCase {
         verify(clearance.every(edge => edge >= -0.5 && edge <= padding),
             "The frame encloses all four sides of the rendered field: "
             + JSON.stringify({label, field, frame}));
-        return sidebarFieldGroup(item);
+        const owner = sidebarFieldGroup(item);
+        sidebarArrivalTab(step, owner, route);
+        return owner;
     }
     function checkSidebarArrival(step, index, group, direction, navigate) {
         group.collapsed = true;
@@ -1746,10 +1786,6 @@ TestCase {
         if (!group)
             return;
         checkSidebarOpeningCard(authored, data.index, group);
-        if (found.tab && found.tab !== "sideBar.tab.basic")
-            verify(authored.slice(0, data.index).some(item => item.page === step.page && item.target === found.tab),
-                "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
-
         checkSidebarReturnRoutes(step, data.index, group);
         if (data.index > 0) {
             jumpToSidebarStep(data.index - 1);
@@ -4283,7 +4319,17 @@ TestCase {
                 recipeBackgroundReset.clear();
                 recipeBackgroundInserted.clear();
             }
-            if (panel.step === liveIndex)
+            const tabAction = step.target.startsWith("sideBar.tab.")
+                && (step.check || "").split(";").includes("open:" + step.target);
+            if (tabAction) {
+                compare(panel.step, liveIndex, "A tab teaching card waits for the learner's own click: " + step.target);
+                const tab = requiredStepItems(step.target)[0];
+                press(tab, "Open the sidebar tab the card teaches: " + step.target, false, false);
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    return tab.checked;
+                }, 2000, "The learner's click selects the sidebar tab named by the card: " + step.target);
+            } else if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step), !asyncPrefix);
             // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
             if ((step.check || "").startsWith("opened-local:"))
@@ -4645,16 +4691,13 @@ TestCase {
                     verify(group !== null, "The authored walk reaches the registered field in its foldable group: " + step.target);
                 if (group) {
                     const state = project === Session.project ? before.get(group) : undefined;
-                    let pane = group;
-                    while (pane && !pane.objectName.startsWith("sideBar.content."))
-                        pane = pane.parent;
-                    const tab = pane?.objectName.slice("sideBar.content.".length);
-                    const tabInstructed = !tab || tab === "basic" || panel.steps.slice(panel.firstStep, panel.firstStep + index)
-                        .some(card => card.page === step.page && card.target === "sideBar.tab." + tab);
-                    const record = (route, reached) => console.info("TUTORIAL_SIDEBAR_ARRIVAL "
-                        + JSON.stringify({id: data.tutorial, step: index + 1, route, group: reached.objectName,
-                            collapsedBefore: route === "Next" ? state ?? null : true,
-                            open: !reached.collapsed, tabInstructed}));
+                    const record = (route, reached) => {
+                        const tab = sidebarArrivalTab(authored, reached, route);
+                        console.info("TUTORIAL_SIDEBAR_ARRIVAL "
+                            + JSON.stringify({id: data.tutorial, step: index + 1, route, group: reached.objectName,
+                                collapsedBefore: route === "Next" ? state ?? null : true,
+                                open: !reached.collapsed, tab}));
+                    };
                     if (registered)
                         expectSidebarArrival(step, group.objectName, "authored Next");
                     record("Next", group);

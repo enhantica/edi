@@ -317,14 +317,22 @@ def check_replayed_view(receipt, row):
         assert len({state['group'] for state in arrivals}) == 1, (
             f'Every route reaches the same sidebar group for {lesson} step {number} {target}'
         )
+    authored = next(entry['steps'] for entry in SCRIPTS if entry['id'] == lesson)[number - 1]
+    expected_tab = authored.get('tab')
+    if arrivals:
+        assert len({state['tab'] for state in arrivals}) == 1, (
+            f'Every route selects the same live sidebar tab for {lesson} step {number} {target}'
+        )
     for state in arrivals:
         assert state['open'] is True, (
             'The rendered field is in its open sidebar group on arrival: '
             f'{lesson} step {number} {state["group"]}'
         )
-        assert state['tabInstructed'], (
-            'The real sidebar tab used by this field has its own preceding step'
-        )
+        if expected_tab:
+            assert state['tab'] == expected_tab, (
+                f'{lesson} step {number} {target} selects its authored {expected_tab} tab '
+                f'on {state["route"]}'
+            )
 
 
 def selected_rows(request):
