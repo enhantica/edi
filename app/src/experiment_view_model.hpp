@@ -666,6 +666,8 @@ class ExperimentViewModel : public QObject {
     edi::Project& project_;
     // Held while this exists, as StructureViewModel holds its structure.
     std::shared_ptr<edi::ExperimentBase> held_;
+    friend class TableWorkProbe;
+
     edi::ExperimentBase& experiment_;
     bool calculation_only_ = experiment_.calculation_only;
     const edi::ExperimentType made_for_;
