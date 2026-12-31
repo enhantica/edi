@@ -224,10 +224,10 @@ def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool
 def _without_adapter_delegates(text: str) -> str:
     # The local callback is entirely a call to the existing native record boundary.
     delegate = (
-        'const auto write = [](const Project& model, const crysta::FitResultBase& result) '
-        '-> std::string {\n'
+        'const auto write = [](const Project& model, const crysta::FitResultBase& result, '
+        'const FitResultBase& ended) -> std::string {\n'
         '        try {\n'
-        '            return write_settled_record(model, result, record_root(model))'
+        '            return write_settled_record(model, result, ended, record_root(model))'
         '.value_or(std::string());\n'
         '        } catch (const std::exception& error) {\n'
         '            return error.what();\n'
@@ -235,8 +235,8 @@ def _without_adapter_delegates(text: str) -> str:
         '    };'
     )
     if delegate in text:
-        text = text.replace('return write(project, result);', '', 1)
-        text = text.replace('return write(saved != nullptr ? *saved : *kept, told);', '', 1)
+        text = text.replace('return write(project, result, outcome);', '', 1)
+        text = text.replace('return write(saved != nullptr ? *saved : *kept, told, ended);', '', 1)
     # These generic forwarding definitions choose no destination of their own.
     forwarder = (
         'void replace_file(const std::string& root, const std::string& file, '
