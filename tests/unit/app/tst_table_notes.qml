@@ -133,8 +133,8 @@ Item {
             const chrome = sidebar.testGroup.height - table.height;
             const rowHeight = table.itemAtIndex(0).height;
             const headerHeight = table.headerItem.height;
-            // Keep the title and margins fixed. Neither choice ends in half a row.
-            for (const fraction of [0.25, 0.75]) {
+            // Keep the title and margins fixed while the sidebar cuts the next row at different heights.
+            for (const fraction of [0.25, 0.5, 0.75]) {
                 const budget = Math.round(headerHeight + rowHeight * (4 + fraction));
                 sidebar.height = chrome + budget;
                 const fitsBudget = () => Math.abs(table.height - budget) < 0.5;
@@ -143,7 +143,7 @@ Item {
                 let next;
                 tryVerify(() => (next = table.itemAtIndex(4)) !== null, 2000,
                           "The actual next delegate intersects the viewport");
-                Boundary.check(test, table, next, surface, true);
+                Boundary.check(test, table, next, surface, fraction !== 0.5);
             }
             tryVerify(() => table.ScrollBar.vertical.visible, 2000, "The real scroll bar shows more rows are available");
             const before = table.contentY;
