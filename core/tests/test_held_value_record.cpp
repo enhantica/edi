@@ -100,6 +100,13 @@ void check_row(const std::map<std::string, std::string>& row, const std::string&
 void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vector<std::string>& experiments, const Fixed& fixed) {
     const std::string root = project.experiments.size() > 1 ? "experiments[" + fixed.bank + "]." : "experiment.";
     const std::string path = root + fixed.item;
+    // The start that leads to the limit: the slope ticked beside the example's own boxes, or no box at all, where Auto fit
+    // chooses the widths itself.
+    for (const auto& entry : edi::parameter_entries(project)) {
+        if (entry.parameter == nullptr) continue;
+        if (fixed.item == kWidth) entry.parameter->free = false;
+        if (entry.path == root + kSlope) entry.parameter->free = true;
+    }
     double before = 0.0;  // the last uncertainty a fit gave it
     edi::FitSequenceCallbacks callbacks;
     callbacks.on_kept = [&](const edi::Project& kept) {
@@ -133,14 +140,15 @@ void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vect
     const auto held = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
     REQUIRE(held != report.held.end());
     if (fixed.item == kWidth) {
-        // The limit gives this width from the others, so the last fit need not have it. The others are listed with the
-        // same rule: with the chi-squares of a hold when they were held themselves, without when the last fit varied them
-        // along the limit, and then its result has them.
+        // The limit gives W from U and V, so the last fit has these two, varied along the limit, and need not have W.
         CHECK(held->rule == kWidthRule);
-        for (const edi::FitSequenceHeld& along : report.held) {
-            if (along.rule != kWidthRule || along.chi_square_held || along.path == path || !along.path.starts_with(root)) continue;
-            check_maps(result, along.path);
-            check_row(row, along.path.substr(root.size()), along.value);
+        for (const std::string other : {"instrument_profile.broad_gauss_u", "instrument_profile.broad_gauss_v"}) {
+            CAPTURE(other);
+            const auto along = std::ranges::find(report.held, root + other, &edi::FitSequenceHeld::path);
+            REQUIRE(along != report.held.end());
+            CHECK(along->rule == kWidthRule);
+            check_maps(result, along->path);
+            check_row(row, other, along->value);
         }
         return;
     }
