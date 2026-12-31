@@ -172,7 +172,7 @@ struct ScanResultIndex {
         int iterations = 0;
         std::vector<std::string> extracted;  ///< the extract rules' cells, in rule order
         std::string termination;  ///< why its fit stopped, from the result row, or a legacy ledger; empty when not recorded
-        /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for a negative intensity, whether the
+        /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for an intensity at or below zero, whether the
         /// whole file was skipped, for having no intensity above zero or a fit that could not start (it then has no
         /// row), and why its fit refused (a file that has a row has a failed one, with `nan` where the fit produced
         /// nothing). A refused file the notes do not name says that its reason was not written.
@@ -249,7 +249,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
 struct ScanNotesReport {
     std::size_t fitted = 0;           ///< datasets whose results row holds a fit that was not refused, converged or not
     std::size_t skipped = 0;          ///< datasets skipped: no intensity above zero, or the fit could not start
-    std::size_t negative_points = 0;  ///< rows skipped for a negative intensity, over every dataset
+    std::size_t negative_points = 0;  ///< rows skipped for an intensity at or below zero, over every dataset
     std::vector<std::pair<std::string, std::string>> refused;  ///< (file, why) per refused dataset
 };
 ScanNotesReport scan_notes_report(const Project& project);

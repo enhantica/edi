@@ -2854,6 +2854,7 @@
    "sites": [
     "app/qml/Components/MeasCalcChart.qml",
     "app/src/project_view_model.cpp",
+    "core/src/cif_data.cpp",
     "core/src/jana_export.cpp",
     "core/src/maud_export.cpp"
    ],
@@ -2866,6 +2867,7 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "app/src/project_view_model.cpp",
+    "core/src/cif_data.cpp",
     "core/src/jana_export.cpp",
     "core/src/maud_export.cpp"
    ],

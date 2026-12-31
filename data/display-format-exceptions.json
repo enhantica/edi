@@ -483,6 +483,11 @@
    "reason": "the name of the instrument file format in the import and export registry"
   },
   {
+   "file": "core/src/instrument_data.cpp",
+   "literal": "CIF",
+   "reason": "the name of a measured data file's format, beside the diffractometer makers' names"
+  },
+  {
    "file": "core/src/maud_instrument.cpp",
    "literal": "Instrument",
    "reason": "the MAUD object kind in a parser diagnostic"

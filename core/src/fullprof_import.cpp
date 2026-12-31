@@ -783,7 +783,12 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
         case 0: source = stepped_data(path); break;
         case 1: source = fullprof_text::weighted_counts(path, path.string(), false); break;
         case 3: source = fullprof_text::weighted_counts(path, path.string(), true); break;
-        case 5: source = fullprof_text::two_axis_data(path, path.string()); break;
+        case 5:
+            source = fullprof_text::two_axis_data(path, path.string());
+            // FullProf fits an intensity at or below zero as 0.0001 (fp2k 8.40).
+            if (source.supplied)
+                for (double& y : source.y) y = std::max(y, 0.0001);
+            break;
         case 6:
             source = fullprof_text::ial_data(path, path.string());
             // FullProf fits all but the last line of ten counts (manual, Ins=6; the same in fp2k 8.50).
