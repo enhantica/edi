@@ -1073,7 +1073,7 @@ void refinement_flags(const PCR& pcr, Project& project, const Refinement& refine
     detail::add_shared_shift_relations(project, shared, refuse);
     relate_widths_beside(pcr, project, refinement, groups, refuse);
     if (!project.constraints.empty() && !apply_relations(project)) {
-        pcr.fail("The FullProf refinement relations could not be represented in EDI");
+        pcr.fail("The FullProf refinement relations could not be represented in EDI: " + relation_problem(project));
     }
     refresh_relations(project);
 }

@@ -729,6 +729,8 @@ void check_mode_amplitude_save(const Project& project);
 // cycle, every value holds): empty when it holds, else crysta's message. A user's edit and the magnetic Add are judged
 // by it alike. The project is not changed.
 std::string relation_problem(const Project& project);
+// crysta's code for a constraint between displacement values of two kinds, such as a B and a U (ADR-0024).
+inline constexpr const char* kMixedDisplacementCode = "crysta.domain.constraint_displacement";
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);

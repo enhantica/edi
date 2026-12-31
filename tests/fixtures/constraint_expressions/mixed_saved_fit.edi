@@ -1,0 +1,31 @@
+_edi.schema_version 3
+_fitting_mode.type single
+_minimizer.max_iterations 80
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+a phase.atom_site.A.adp_iso
+b phase.atom_site.B.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+tie "b = a"
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.iterations 7
+_fit_result.scope single
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+phase.atom_site.A.adp_iso 0.3 0.01
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+structure.A.adp_iso 0.21 0.02
