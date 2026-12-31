@@ -30,6 +30,19 @@ QtObject {
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
     }
 
+    // The one split of a cell's text into its number and the unit after it, the space before the unit with it: a degree or
+    // percent sign, and any other unit (` K`, ` GPa`) only where the cell says that its numbers have one, `named`. Another
+    // text has no unit.
+    function split(text, named = false) {
+        const unit = (named ? / ?[%°]$| [^\s\d()].*$/ : / ?[%°]$/).exec(text);
+        const number = unit === null ? text : text.slice(0, unit.index);
+        const found = unit !== null && /^[-−+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$/.test(withoutUncertainty(number));
+        return {
+            number: found ? number : text,
+            unit: found ? unit[0] : ""
+        };
+    }
+
     // `text` without its uncertainty: digits, with or without a point, in brackets directly behind a number, which may
     // have a power of ten behind them. Any other text, a title with its unit as `field (T)`, is returned as it is.
     function withoutUncertainty(text) {
@@ -92,18 +105,19 @@ QtObject {
     // font, else fewer significant digits, one only where two would be cut, and never a digit before the decimal point
     // dropped (563 stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and the hover text keeps every digit.
-    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
+    // `item` is the parameter the text stands for, or the number itself; a unit after the digits (°, %, K) stays. A
     // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
-    function rowValue(item, popup, room, metrics) {
+    function rowValue(item, popup, room, metrics, named = false) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
-        const sign = /( ?[%°])$/.exec(popup);
-        if (sign !== null) {
-            const digits = popup.slice(0, -sign[1].length);
+        const parts = split(popup, named);
+        const sign = parts.unit;
+        if (sign !== "") {
+            const digits = parts.number;
             const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
-            const spaced = withUnit(sign[1]);
-            // The space before the unit goes before a digit is cut.
-            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
+            const spaced = withUnit(sign);
+            // The space before a degree or percent sign goes before a digit is cut; that before a named unit stays.
+            return !/[%°]$/.test(sign) || room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign.trim());
         }
         // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
         const lead = /^[+−]/.exec(popup);
@@ -202,7 +216,7 @@ QtObject {
                 if (widthOf(short) <= widest || widthOf(bare) <= widest)
                     continue;
                 let least = Math.min(widthOf(short), widthOf(bare));
-                if (value !== 0 && isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
+                if (value !== 0 && isFinite(value) && isNumber(bare) && split(bare).unit === "")
                     least = Math.min(least, widthOf(poweredDigits(value, 1)));
                 widest = Math.max(widest, least);
             }
@@ -263,9 +277,9 @@ QtObject {
     }
 
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
-    function numberOf(text) {
+    function numberOf(text, named = false) {
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-        return Number(withoutUncertainty(String(text).trim()).replace(/ ?[%°]$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+        return Number(withoutUncertainty(split(String(text).trim(), named).number).replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and
