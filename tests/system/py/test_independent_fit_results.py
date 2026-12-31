@@ -157,13 +157,15 @@ def check_experiment_row(row, name, value, saved, refined):
         'Each bank counts the reflections authored for that experiment'
     )
     reported = Decimal(row['fit_result.chi_square'])
-    if refined:
-        assert int(saved['_fit_result_bank.n_data_points']) == residuals.points, (
-            'Each refined bank reports the same count in the saved fit'
-        )
-        assert reported == two_digits(float(saved['_fit_result_bank.chi_square'])), (
-            'Each refined bank CSV reports the chi-square held by its own saved fit'
-        )
+    assert int(saved['_fit_result_bank.n_data_points']) == residuals.points, (
+        'The saved fit counts every measured bank, including one with nothing free'
+    )
+    assert reported == two_digits(float(saved['_fit_result_bank.chi_square'])), (
+        'Each experiment CSV reports the chi-square held by its own saved result'
+    )
+    assert Decimal(saved['_fit_result_bank.prof_wr_expected']) == Decimal(
+        row['fit_result.r_exp']
+    ), 'Each saved bank carries the same locally counted Rexp as its CSV row'
     lower, upper = chi_bounds(residuals)
     assert lower <= reported <= upper, (
         'Each bank chi-square follows its observations, with only the saved digit rounded'
@@ -197,6 +199,9 @@ def check_pooled_row(point, analysis, figures, n_free):
         'Reduced chi-square divides the unweighted bank residual sum by total degrees of freedom'
     )
     check_factors(point, pooled, dof)
+    assert Decimal(analysis.find_value('_fit_result.prof_wr_expected')) == Decimal(
+        point['fit_result.r_exp']
+    ), 'The saved pooled Rexp agrees with the independently checked CSV summary'
 
 
 def check_occupancy(point, name, parameter, refined):
@@ -397,10 +402,9 @@ def test_independent_fit_counts_a_measured_bank_with_nothing_free(tmp_path, fit_
 def test_ordinary_fit_preserves_existing_scan_results(tmp_path):
     root, keys = cases.fit_record_project(tmp_path / 'project', engine, 'single')
     analysis = root / 'analysis/analysis.edi'
+    ordinary = analysis.read_text(encoding='utf-8')
     analysis.write_text(
-        analysis.read_text(encoding='utf-8').replace(
-            '_fitting_mode.type single', '_fitting_mode.type joint'
-        ),
+        ordinary.replace('_fitting_mode.type single', '_fitting_mode.type joint'),
         encoding='utf-8',
     )
     cases.declare_series(root, keys, single=True, mode='independent')
@@ -433,6 +437,16 @@ def test_ordinary_fit_preserves_existing_scan_results(tmp_path):
     assert {
         path.name: path.read_bytes() for path in analysis_dir.glob('results*.csv')
     } == original, 'Saving the ordinary fit still preserves all existing scan results'
+
+    analysis.write_text(ordinary, encoding='utf-8')
+    model = engine.Project.load(root)
+    with pytest.warns(UserWarning, match=r'(?i)(?=.*results)(?=.*scan)(?=.*fit)(?=.*replace)'):
+        fit = model.fit()
+    assert fit.success, 'The new ordinary fit stands after protecting the finished scan results'
+    model.save()
+    assert {
+        path.name: path.read_bytes() for path in analysis_dir.glob('results*.csv')
+    } == original, 'Removing the scan declaration and saving never replaces its results'
 
 
 @pytest.mark.parametrize('mode', ['single', 'joint', 'independent'])
