@@ -191,9 +191,23 @@ TestCase {
         Ui.scrollIntoView(row);
         const name = findChild(row, "datasets.name.0");
         verify(name && Ui.exposed(row), "The long file's row and Name column are visible at " + data.width);
-        app.update();
-        verify(waitForRendering(row), "Datasets draws the settled row at " + data.width);
         mouseMove(app.contentItem, 8, 24);
+        const settledRow = () => [name, ...labels].every(item => {
+            for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
+                if (ancestor.opacity < .99 || ancestor.moving === true || ancestor.folding === true
+                    || ancestor.underway === true || isPolishScheduled(ancestor))
+                    return false;
+            }
+            // A partially revealed cell can exist and paint before both of its edges reach the viewport.
+            return Ui.visiblePointerPoint(app, item, {x: 1, y: 1}) !== null &&
+                   Ui.visiblePointerPoint(app, item, {x: item.width - 1, y: item.height - 1}) !== null;
+        });
+        tryVerify(() => {
+            if (!settledRow())
+                return false;
+            app.update();
+            return waitForRendering(row, 150) && settledRow();
+        }, 5000, "The Name and both extracted cells are wholly exposed in the settled Datasets frame: " + data.width);
         const ink = labels.map(label => actualInk(label, row));
         const issues = [];
         const authored = stem + "0";
