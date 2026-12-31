@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,7 +42,7 @@ PAGE_FILES = (
     'app/qml/Components/HomeSeasons.js',
     'app/qml/Components/DecemberIntro.js',
 )
-LOCAL = re.compile(r'<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^":?#]+)[^"]*"')
+BUILD_JOB = 'build WebAssembly'
 
 
 def checked(record: dict, digest: str) -> dict:
@@ -58,17 +59,34 @@ def checked(record: dict, digest: str) -> dict:
     return run
 
 
+def built(run: dict, made: dict, jobs: list[dict]) -> None:
+    """Refuse a web app that no successful build job of pages.yml made at the artifact's commit."""
+    if str(made.get('path', '')).split('@')[0] != WORKFLOW:
+        raise ValueError(f'the artifact comes from {made.get("path")}, not from {WORKFLOW}')
+    pushed = made.get('event') == 'push' and made.get('head_branch') in {'main', 'dev'}
+    if not pushed and not (made.get('event') == 'workflow_dispatch' and made.get('head_branch')):
+        raise ValueError(
+            'the artifact comes neither from a push to main or dev nor from a start by hand'
+        )
+    if not any(
+        job.get('name') == BUILD_JOB
+        and job.get('conclusion') == 'success'
+        and job.get('head_sha') == made.get('head_sha') == run.get('head_sha')
+        for job in jobs
+    ):
+        raise ValueError(f'no successful job "{BUILD_JOB}" made the artifact at its commit')
+
+
 def download(repo: str, artifact: str, digest: str, site: Path) -> dict:
     """Unpack the artifact once its record and its bytes have the digest; returns its run."""
     if not re.fullmatch(r'[0-9]+', artifact):
         raise ValueError('the artifact is named by its number')
     read = ['gh', 'api', f'repos/{repo}/actions/artifacts/{artifact}']
     run = checked(json.loads(subprocess.check_output(read)), digest)
-    made = json.loads(
-        subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{run["id"]}'])
-    )
-    if str(made.get('path', '')).split('@')[0] != WORKFLOW:
-        raise ValueError(f'the artifact comes from {made.get("path")}, not from {WORKFLOW}')
+    source = f'repos/{repo}/actions/runs/{run["id"]}'
+    made = json.loads(subprocess.check_output(['gh', 'api', source]))
+    jobs = json.loads(subprocess.check_output(['gh', 'api', f'{source}/jobs?per_page=100']))
+    built(run, made, jobs['jobs'])
     archive = site.with_name(f'{site.name}.zip')
     with archive.open('wb') as stream:
         subprocess.run([*read[:2], f'{read[2]}/zip'], stdout=stream, check=True)
@@ -114,23 +132,50 @@ def put_page_files(commit: str, app: Path, root: Path = ROOT) -> None:
         (app / Path(path).name).write_bytes(content)
 
 
-def finish(app: Path) -> None:
-    """Take a release's name out of the build; refuse a start page that names a missing file."""
+class LocalFiles(HTMLParser):
+    """The files of its own site that a page names."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.names: set[str] = set()
+
+    def handle_starttag(self, _tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Keep each src and href without a host, a query and an anchor."""
+        for key, value in attrs:
+            name = re.split(r'[?#]', (value or '').strip())[0]
+            if (
+                key in {'src', 'href'}
+                and name
+                and not re.match(r'[a-z][a-z0-9+.-]*:|/', name, re.IGNORECASE)
+            ):
+                self.names.add(name)
+
+
+def finish(app: Path, commit: str) -> None:
+    """Take a release's name out of the build; refuse one that names itself so or cannot start."""
     build = app / 'build.json'
     folders = json.loads(build.read_text(encoding='utf-8'))
     folders.pop('release', None)
     build.write_text(json.dumps(folders, indent=2) + '\n', encoding='utf-8')
-    if not (app / str(folders.get('multithread')) / 'edi_app.wasm').is_file():
-        raise ValueError('build.json names no app')
-    page = (app / 'index.html').read_text(encoding='utf-8')
-    if missing := sorted({name for name in LOCAL.findall(page) if not (app / name).is_file()}):
-        raise ValueError(f'index.html names files the site lacks: {", ".join(missing)}')
+    folder = str(folders.get('multithread'))
+    page = LocalFiles()
+    page.feed((app / 'index.html').read_text(encoding='utf-8'))
+    # The page's script loads these three by the folder build.json names.
+    loaded = {f'{folder}/{name}' for name in ('qtloader.js', 'edi_app.js', 'edi_app.wasm')}
+    if missing := sorted(name for name in page.names | loaded if not (app / name).exists()):
+        raise ValueError(f'the start page needs files the site lacks: {", ".join(missing)}')
+    # A build between releases shows its commit after the last release (cmake/build_version.cmake).
+    shown = rb'(?:\d+(?:\.\d+)+|dev)\+' + commit[:7].encode() + rb'[0-9a-f]*(?:\.dirty)?\0'
+    if not re.search(shown, (app / folder / 'edi_app.wasm').read_bytes()):
+        raise ValueError(
+            f'the app does not show the commit {commit[:7]}: it calls itself a release'
+        )
 
 
 def link_page(run: dict, page_files: str = '', commit: str = '') -> str:
     """The page at the root: what this is, which build it holds, and where the released app is."""
     source = (
-        f'branch {html.escape(str(run["head_branch"]))}, commit {html.escape(run["head_sha"][:9])}'
+        f'branch {html.escape(str(run["head_branch"]))}, commit {html.escape(run["head_sha"])}'
     )
     start = ''
     if commit:
@@ -161,7 +206,7 @@ def assemble(given: argparse.Namespace) -> str:
     run = download(given.repo, given.artifact, given.digest, given.site)
     if commit:
         put_page_files(commit, given.site / 'webapp')
-    finish(given.site / 'webapp')
+    finish(given.site / 'webapp', run['head_sha'])
     page = link_page(run, given.page_files, commit)
     (given.site / 'index.html').write_text(page, encoding='utf-8')
     start = commit or 'the build'
