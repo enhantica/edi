@@ -8955,6 +8955,7 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
             std::vector<std::string> cells = split_scan_row(line);
             units.to_present(cells, ++number);
             if (cells.size() == index.header.size() && datasets.is_incomplete(cells[index.file])) {
+                ++index.unlisted;
                 if (!inline_conditions) reasons.next(cells[index.file]);
                 offset = next;
                 index.end = next;

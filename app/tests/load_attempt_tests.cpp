@@ -9556,6 +9556,54 @@ private slots:
         QCOMPARE(held().value(QStringLiteral("results.csv")), results.value(QStringLiteral("results.csv")));
         QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
     }
+
+    // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
+    // results set aside stay where they are (was: they replaced it).
+    void aFittedPointWithoutAFileKeepsSetAsideResultsOut() {
+        const std::filesystem::path wish = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/app_cases/evolution_joint", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QVERIFY(QDir(place).mkpath(QStringLiteral("data")));
+        for (const char* name : {"p000_wish_1_10.xye", "p000_wish_2_9.xye", "p001_wish_1_10.xye", "p001_wish_2_9.xye"})
+            QVERIFY(QFile::copy(QString::fromStdString((wish / name).string()), place + QStringLiteral("/data/") + QLatin1String(name)));
+        const QString declared = place + QStringLiteral("/analysis/analysis.edi");
+        QByteArray text = bytes(declared);
+        const qsizetype at = text.indexOf("_sequential_fit.data_dir ");
+        QVERIFY(at >= 0);
+        QVERIFY(write(declared, text.replace(at, text.indexOf('\n', at) - at, "_sequential_fit.data_dir data")));
+        {
+            edi::Project project = edi::load_project(place.toStdString());
+            project.minimizer_max_iterations = 2;
+            (void)project.fit_sequential();
+        }
+        const QString table = place + QStringLiteral("/analysis/results.csv"), banks = place + QStringLiteral("/analysis/results_experiments.csv");
+        const QList<QByteArray> rows = bytes(table).split('\n'), parts = bytes(banks).split('\n');
+        QCOMPARE(rows.size(), 4);  // the header, two points and the end
+        QCOMPARE(parts.size(), 6);
+
+        const QString aside = place + QStringLiteral("/analysis/.edi-set-aside/results-1");
+        QVERIFY(QDir().mkpath(aside));
+        QVERIFY(QFile::rename(table, aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFile::rename(banks, aside + QStringLiteral("/results_experiments.csv")));
+        const QByteArray newer = rows.at(0) + '\n' + rows.at(1) + '\n';
+        QVERIFY(write(table, newer));
+        QVERIFY(write(banks, parts.at(0) + '\n' + parts.at(1) + '\n' + parts.at(2) + '\n'));
+        QVERIFY(QFile::remove(place + QStringLiteral("/data/p000_wish_2_9.xye")));
+        {
+            const edi::Project project = edi::load_project(place.toStdString());
+            const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
+            QCOMPARE(QString::fromStdString(index.error), QString());
+            QCOMPARE(index.fitted, std::size_t{0});
+            QCOMPARE(index.unlisted, std::size_t{1});
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        QCOMPARE(bytes(table), newer);
+        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+    }
     void partialScanResultsAskFirst() {
         QFETCH(bool, some);
         QTemporaryDir root;

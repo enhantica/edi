@@ -148,7 +148,8 @@ class ScanSession : public QObject {
         cleared = refusal.isEmpty() && !taken.files.empty();
         return refusal;
     }
-    // Whether the results table holds a row of this scan, or cannot be read. A note alone is no result.
+    // Whether the results table holds a row, also of a point that misses a file now, or cannot be read. A note alone is
+    // no result.
     static bool holdsNewResults(const edi::Project& project);
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);

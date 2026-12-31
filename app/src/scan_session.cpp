@@ -648,7 +648,7 @@ bool ScanSession::holdsNewResults(const edi::Project& project) {
     if (!fs::exists(analysis_dir(project) / "results.csv")) return false;
     try {
         const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
-        return index.fitted > 0 || !index.error.empty() || !index.other_folder.empty();
+        return index.fitted + index.unlisted > 0 || !index.error.empty() || !index.other_folder.empty();
     } catch (const std::exception&) {
         return true;
     }
