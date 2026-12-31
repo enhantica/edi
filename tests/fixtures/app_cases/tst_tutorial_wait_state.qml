@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls.Basic
 import QtTest
 
 import EasyApplication.Gui.Globals as EaGlobals
@@ -20,6 +21,27 @@ TestCase {
             objectName: "test.tutorialChooser"
             width: 18
             height: 18
+        }
+    }
+
+    Component {
+        id: lateControl
+
+        Rectangle {
+            readonly property alias moving: move.running
+
+            objectName: "test.late"
+            x: 300
+            width: 60
+            height: 30
+            color: "gray"
+            NumberAnimation on y {
+                id: move
+
+                from: 100
+                to: 400
+                duration: 1500
+            }
         }
     }
 
@@ -64,6 +86,9 @@ TestCase {
     function cleanup() {
         panel.stop();
         tryVerify(() => !panel.opened);
+        // A dialog a test opened would lie over the next one's control.
+        for (const dialog of AppState.openDialogs)
+            dialog?.close();
         Session.closeProject();
     }
 
@@ -645,6 +670,202 @@ TestCase {
         about.close();
     }
 
+    // Opened after Next, but not by it: it is nobody's either.
+    function test_a_dialog_right_after_next_takes_the_card_away() {
+        begin([
+            {
+                target: "home.about",
+                check: "opened-local:lbco_ai"
+            },
+            {}
+        ]);
+        panel.forward();
+        const about = findChild(window, "about");
+        about.open();
+        tryVerify(() => about.opened);
+        verify(panel.covers(about));
+        tryCompare(panel, "opacity", 0);
+        compare(panel.step, 0);
+        about.close();
+        rests(0);
+    }
+
+    // Until the old card is gone nothing of the next step is there, and from the press until the new card stands only
+    // Stop answers: Keep, pressed on the way to the last card, would lose the project set aside.
+    function test_the_old_step_stays_whole_until_its_card_is_gone() {
+        verify(Session.startUntitledProject());
+        const toolbar = narrowToolbar.createObject(ItemLocator.findAnywhere(window, "workflow.home.sidebarHost").parent);
+        tryVerify(() => toolbar.overflow.length > 0);
+        panel.start({
+            id: "fixture-keep",
+            title: "Keep or close",
+            project: "temporary",
+            start: "aside",
+            completion: ["discard", "keep"],
+            steps: ["First", "Middle", "Last"].map(title => ({
+                        page: "home",
+                        target: "home.start",
+                        files: false,
+                        title: title,
+                        text: `${title} text.`
+                    }))
+        });
+        rests(0);
+        verify(Session.hasProjectSetAside);
+        panel.forward();
+        rests(1);
+        const side = panel.side;
+        verify(side !== "");
+        verify(toolbar.revealTutorialControl(toolbar.overflow[0]));
+        panel.revealedToolbar = toolbar;
+        const button = name => ItemLocator.find(window, name);
+        const title = findChild(window, "tutorial.title"), ending = findChild(window, "tutorial.end");
+        const seen = [];
+        const note = () => {
+            const next = button("tutorial.next"), keep = button("tutorial.keep"), strip = button("statusBar.tutorial.next");
+            if (panel.changing) {
+                // Every button but Stop, pressed on each frame of the way.
+                next?.clicked();
+                keep?.clicked();
+                button("tutorial.back")?.clicked();
+                strip?.clicked();
+                panel.keepWorking();
+            }
+            if (panel.opacity > 0 && panel.changing)
+                seen.push([title.text, panel.side, panel.outlineBox.visible, ending.visible, next !== null, keep !== null, strip?.clickable, panel.revealedToolbar !== null].join());
+        };
+        window.frameSwapped.connect(note);
+        button("tutorial.next").clicked();
+        tryVerify(() => panel.shownStep === 2 && !panel.settling, 10000);
+        window.frameSwapped.disconnect(note);
+        verify(seen.length > 0);
+        verify(seen.every(one => one === ["Middle", side, true, false, true, false, true, true].join()), JSON.stringify(seen));
+        compare(panel.revealedToolbar, null);
+        rests(2);
+        verify(Session.hasProjectSetAside, "the project set aside is still there");
+        verify(ending.visible);
+        button("tutorial.keep").clicked();
+        tryVerify(() => !panel.opened);
+        verify(!Session.hasProjectSetAside);
+        toolbar.destroy();
+    }
+
+    // A fit counts where it was started: one begun on the step before ends without passing the fit the next step asks.
+    function test_a_fit_begun_a_step_earlier_does_not_pass_the_next_fit() {
+        const results = Preferences.showFitResults;
+        Preferences.showFitResults = false;
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        const fit = Session.project.fit;
+        tryVerify(() => !Session.project.calculating && fit.available && Session.project.readyForEdit(), 60000);
+        begin([
+            {},
+            {},
+            {
+                check: "fit-done"
+            },
+            {}
+        ]);
+        fit.start();
+        verify(fit.running);
+        panel.forward();
+        tryVerify(() => panel.fitsDone === 1, 120000);
+        rests(1);
+        wait(700);
+        compare(panel.step, 1);
+        // Its own fit does.
+        tryVerify(() => Session.project.readyForEdit(), 30000);
+        fit.start();
+        tryVerify(() => panel.fitsDone === 2, 120000);
+        rests(3);
+        Preferences.showFitResults = results;
+    }
+
+    // Lesson 1.1: Show, a preference kept from before, comes with a page still being made. That is no choice.
+    Component {
+        id: showChoice
+
+        ComboBox {
+            objectName: "test.show"
+            model: ["Everything", "Editable"]
+            currentIndex: 1
+            x: 300
+            y: 300
+        }
+    }
+    function test_a_choice_that_was_there_late_does_not_pass_a_step() {
+        begin([
+            {},
+            {
+                target: "test.show",
+                check: "pick:test.show=Editable"
+            },
+            {}
+        ]);
+        wait(600);
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const show = showChoice.createObject(window.contentItem);
+        wait(900);
+        compare(panel.step, 0);
+        // Set by the app, not chosen.
+        show.currentIndex = 0;
+        wait(400);
+        show.currentIndex = 1;
+        wait(600);
+        compare(panel.step, 0);
+        show.currentIndex = 0;
+        wait(400);
+        show.forceActiveFocus();
+        keyClick(Qt.Key_Down);
+        compare(show.currentText, "Editable");
+        rests(2);
+        show.destroy();
+    }
+    // The same on the step that asks for it: its own control comes late, set already.
+    function test_a_choice_that_was_there_late_does_not_pass_its_own_step() {
+        begin([
+            {},
+            {
+                target: "test.show",
+                check: "pick:test.show=Editable"
+            },
+            {}
+        ]);
+        panel.forward();
+        tryVerify(() => panel.shownStep === 1 && !panel.settling, 10000);
+        const show = showChoice.createObject(window.contentItem);
+        wait(900);
+        compare(panel.step, 1);
+        // As any step whose state was there before it, it waits for Next.
+        panel.forward();
+        rests(2);
+        show.destroy();
+    }
+    // The lesson itself, Show left at Everything by an earlier run of it.
+    function test_lesson_11_show_kept_from_before_is_no_choice() {
+        const kept = Preferences.textShow;
+        Preferences.textShow = "everything";
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-1.1");
+        const first = lesson.steps.findIndex(step => step.title === "Note the Show setting");
+        panel.begin({
+            id: lesson.id,
+            title: lesson.title,
+            steps: lesson.steps.slice(first, first + 3)
+        }, false);
+        tryVerify(() => panel.shownStep === 0 && !panel.settling && ItemLocator.find(window, "text.show") !== null, 30000);
+        wait(1200);
+        compare(panel.step, 0);
+        const show = ItemLocator.find(window, "text.show");
+        show.activated(0);
+        tryCompare(Preferences, "textShow", "editable");
+        wait(600);
+        show.activated(1);
+        tryVerify(() => panel.shownStep === 2 && !panel.settling, 20000);
+        compare(panel.current.title, "Read the added lines");
+        Preferences.textShow = kept;
+    }
+
     // The first card too shows only where it stands, and fades in once.
     function test_the_first_card_fades_in_once() {
         // The card of the test before may still be going.
@@ -669,6 +890,26 @@ TestCase {
         const told = JSON.stringify(seen);
         verify(seen.every((opacity, i) => i === 0 || opacity >= seen[i - 1]), told);
         verify(seen.some(opacity => opacity > 0 && opacity < 1), told);
+    }
+
+    // A page still being made: its control comes late and moves on for a while. The card waits until it rests.
+    function test_the_card_waits_for_a_late_control_to_rest() {
+        begin([
+            {},
+            {
+                target: "test.late"
+            }
+        ]);
+        panel.forward();
+        tryVerify(() => panel.settling);
+        wait(2500);
+        verify(panel.settling);
+        const late = lateControl.createObject(window.contentItem);
+        tryVerify(() => panel.opacity > 0, 10000);
+        verify(!late.moving, `the card shows at ${late.y}`);
+        rests(1);
+        compare(panel.placedTarget, late);
+        late.destroy();
     }
 
     // Next does not wait for the card to stand: at its first frames the button is on and the Right key goes on.

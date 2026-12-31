@@ -60,8 +60,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   gap on the first side with room: right, left, below, above, sliding along that side to stay in the window, never
   covering the control or the status bar's strip. The pointer is always the same size and reaches across the gap, aiming
   at the field or box itself rather than its labelled row, and the control is outlined. On every Next or Back the
-  outline goes at once and the callout fades out (about 150 ms) with the old step, in its old place. Only when nothing
-  of it is left do the step's page, tab, groups and list change. Once nothing moves any more (its control twice in the
+  callout and its outline fade out (about 150 ms) with the old step, in their old place. Until nothing of them is left
+  the next step does not exist: no menu or toolbar closes, no entry row is applied, no other experiment is shown, and
+  the title, arrow and buttons are the old step's. Then the step begins as a whole, with its page, tab, groups and list.
+  From the press until the new callout stands, Next, Back, Keep, their keys and the strip do nothing; only Stop works. Once nothing moves any more (its control twice in the
   same place) it fades in (about 150 ms) with the new step at its final place, so it never moves with its control, and
   takes clicks from its first frame on; the status bar's Step n of N changes with it. It follows the control when the
   window is resized or the control appears. A control that cannot be shown is pointed at through the nearest group
@@ -91,8 +93,9 @@ the app's emulated actions; the step scripts written now are what that player wi
   "wave", La's B iso with Atomic displacement, the peak width W with Peak profile): filter, select the row, change it
   with the slider (Next sets a fixed value) and watch the pattern, then clear the filters.
 - A dialog the step did not ask for, opened over its control, takes the callout and the outline away (they fade); the
-  status bar's strip keeps the step, and both are back when the dialog is closed. A dialog the user opened by the step's
-  own control, by Next or by doing the next step ahead, and one that holds the control, keep the callout.
+  status bar's strip keeps the step, and both are back when the dialog is closed. A dialog opened
+  within a press of the step's own control or the next step's, or by Next itself, and one that holds the control, keep
+  the callout. No time is counted: where that link is not known, the callout goes.
 - The callout is drawn above every dialog and popup, so a step can point into a dialog's field; it keeps clear of that
   dialog's other fields and buttons, and a callout for a control in the main view keeps clear of the sidebar. A step on
   a control in a dialog whose dialog closes goes on when its action is done, else back to the step that opens it. A
