@@ -164,10 +164,16 @@ SideBarGroup {
             property var valueForms: new Set()
             property string valueRules: ""
             property ProjectViewModel valueProject: null
-            // The width the columns have for it: at once while the first values come in, then only at rest, a second after
-            // the last change with no scroll, no field in use, no calculation and no fit (waitForRest).
+            // The width the columns have for it: at once until the table is first shown, then only at rest, a second after
+            // the last change with no scroll, no field of the table in use, no calculation and no fit (waitForRest).
             property real valueNeed: 0
-            property bool valuesSettled: false
+            property bool valuesShown: false
+            Connections {
+                target: table.valuesShown || !table.visible || table.valueNeed === 0 ? null : table.Window.window
+                function onFrameSwapped() {
+                    table.valuesShown = true;
+                }
+            }
             function noteValues(texts: var): void {
                 const widest = valueWidest;
                 for (const text of texts ?? []) {
@@ -179,12 +185,10 @@ SideBarGroup {
                 }
                 if (valueWidest === widest)
                     return;
-                if (!valuesSettled && atXBeginning && atYBeginning && !group.project?.fit?.running)
+                if (!valuesShown)
                     valueNeed = valueWidest;
-                waitForRest(() => {
-                    valueNeed = valueWidest;
-                    valuesSettled = true;
-                });
+                else
+                    waitForRest(() => valueNeed = valueWidest);
             }
             Connections {
                 target: group
@@ -207,7 +211,7 @@ SideBarGroup {
                     valueForms = new Set();
                     valueWidest = 0;
                     valueNeed = 0;
-                    valuesSettled = false;
+                    valuesShown = false;
                 }
                 for (let place = 0; group.scanColumns.length > 0 && place < rowsRead; ++place)
                     noteValues(group.project?.datasets?.texts(readPlace(place), "extracted"));

@@ -207,7 +207,16 @@ EaComponents.ListView {
     }
     function numbersHeld(): bool {
         const project = Session.project;
-        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput && !table.Window.activeFocusItem.readOnly;
+        if (project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running))
+            return true;
+        // A field of this table in use; one elsewhere in the window holds nothing here.
+        const field = table.Window.activeFocusItem;
+        if (!(field instanceof TextInput) || field.readOnly)
+            return false;
+        let item = field;
+        while (item !== null && item !== table)
+            item = item.parent;
+        return item === table;
     }
     // -1 until the rows in view are laid out.
     function firstRowInView(): int {
@@ -289,7 +298,7 @@ EaComponents.ListView {
     function changeAtRest(): void {
         if (!columnFitLife.alive || waitingChange === null)
             return;
-        if (!visible || moving || numbersHeld()) {
+        if (!visible || moving || ScrollBar.vertical?.pressed || ScrollBar.horizontal?.pressed || numbersHeld()) {
             numbersLater.restart();
             return;
         }
