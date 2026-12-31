@@ -244,7 +244,7 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06]
     result:
       step-06:
-        - '^_cell\.length_a 5\.4105$'
+        - '^_cell\.length_a 5\.410495$'
         - '^_instrument\.calib_d_to_tof_linear 4677\.(?:87|88|89)\('
 
 '3.10':
@@ -405,6 +405,8 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08,
       step-09, step-10]
     result:
+      step-09:
+        - '^edi fit: project tb, 220 pts fitted / 220 loaded, 12 free$'
       step-10:
         - '^_fit_result\.reduced_chi_square 1\.(?:32|33|34)\d*$'
         - '^_fit_result\.prof_wr_factor 0\.028[789]\d*$'
