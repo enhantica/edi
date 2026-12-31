@@ -26,6 +26,8 @@ TestCase {
     readonly property var banks: ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"]
     readonly property var experimentTypes: ["Sample form", "Beam mode", "Probe", "Scattering type", "Dimensionality", "Polarisation"]
 
+    FontMetrics { id: headingMetrics }
+
     Component {
         id: application
         Main {}
@@ -81,7 +83,9 @@ TestCase {
     }
 
     function headers(table) {
-        return Render.texts(table.headerItem).map(item => item.text);
+        return Render.texts(table.headerItem)
+            .filter(item => Render.glyphInk(item, table, headingMetrics, item.text, true)?.paints)
+            .map(item => item.text);
     }
 
     function rowAt(table, index) {
