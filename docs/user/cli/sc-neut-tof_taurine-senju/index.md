@@ -22,7 +22,7 @@ All three read the same files, in `docs/user/cli/sc-neut-tof_taurine-senju/proje
 
 ## The start
 
-The project starts away from FullProf's fit: every beta tensor 0, four coordinates moved by 0.005, FullProf's scales and the anisotropic Larson extinction 0, every one free.
+The project starts away from FullProf's fit: every beta tensor at one small isotropic value, the coordinates to two decimals and the scales rounded, all free. The three diagonal terms of the anisotropic Larson extinction start at rounded values and are fitted; the mixed terms stay at 0.
 
 ## Sources
 

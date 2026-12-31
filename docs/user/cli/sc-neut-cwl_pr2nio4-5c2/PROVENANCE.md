@@ -29,3 +29,16 @@ after two consecutive iterations), and the project no longer declares the Shift/
 runs fast descent and the ladder for three iterations each from the start and continues with the one at the lower χ².
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 7 → 5; reduced_chi_square 9.749542021 → 9.749302203. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 23 | 23 |
+| reduced χ² | 9.75 | 9.749 |
+| R<sub>wp</sub> | 4.26 % | 4.26 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

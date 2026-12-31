@@ -21,7 +21,9 @@ All three read the same files, in `docs/user/cli/pd-neut-tof_ferrite-austenite-b
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The cells and the DIFC are fixed: this is a calibration.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on both sites, a flat background and rounded scales. The cells and the DIFC are fixed: this is a calibration.
+
+The pattern is simulated, and its intensities fall with decreasing d like a displacement of B<sub>iso</sub> about 1.7 Å², five times that of iron at room temperature. The fit of B<sub>iso</sub> only takes this up; it is not a property of steel.
 
 ## Sources
 

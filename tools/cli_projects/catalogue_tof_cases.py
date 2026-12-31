@@ -508,7 +508,7 @@ def diamond_dream() -> dict[str, str]:
 
 
 # ----------------------------------------------------------------------
-#  CeCoAl3, POLARIS
+#  CeCoAl4, POLARIS
 # ----------------------------------------------------------------------
 
 
@@ -538,7 +538,7 @@ def pd_neut_tof_cecoal_polaris() -> dict[str, str]:
     return {
         'project.edi': project_record(
             'pd-neut-tof_cecoal-polaris',
-            'CeCoAl₃ [Pmma] · POLARIS @ ISIS',
+            'CeCoAl₄ [Pmma] · POLARIS @ ISIS',
             'Cerium intermetallic · Background as a polynomial',
             instrument='POLARIS',
             facility='ISIS',

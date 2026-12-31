@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-tof_lbco-si-mcstas/proj
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. As in diffraction-lib's tutorial, the zero shift stays fixed, and so do the Co and La B<sub>iso</sub>.
+The project starts the way your own measurement would: zero shift 0, a flat background, and the cells, scales, profile terms and the B<sub>iso</sub> of Co and O away from their fitted values. As in diffraction-lib's tutorial, the zero shift stays fixed, and so do the B<sub>iso</sub> of La and Ba at 0.2 Å² and of Si at 0.89 Å².
 
 ## Sources
 

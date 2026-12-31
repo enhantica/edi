@@ -59,3 +59,16 @@ after two consecutive iterations), and the project no longer declares the Shift/
 No `reference` value moved.
 
 **Re-pinned 2026-11-14.** Two crysta damping changes move the iteration count at the same minimum: a refused step now raises the damping to at least 1e-4 (crysta `763e1f16`, 39 → 42), and an accepted undamped step drops it back to its starting value (crysta `6cbe0e60`, 42 → 40). Measured with `python -m edi fit --report machine` linked against crysta `81b4f6db`, `OMP_NUM_THREADS=4`: iterations 39 → 40.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 39 | 39 |
+| reduced χ² | 0.1867 | 0.146 |
+| R<sub>wp</sub> | 1.64 % | 1.45 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

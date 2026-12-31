@@ -84,3 +84,16 @@ FullProf's ⟨j0⟩ values, the same shortening the ⟨j0⟩ + C₂⟨j2⟩ comp
 after 7 instead of 12 iterations, reduced χ² 6.685732 → 6.686314 (8.7e-5 higher, relative), within the stop rule's
 tolerance; param.Co.j2_coefficient.value 0.6941002942 → 0.6969534443, 0.05 of its
 s.u. (0.062). No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 31 | 48 |
+| reduced χ² | 6.686 | 5.679 |
+| R<sub>wp</sub> | 4.88 % | 4.47 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

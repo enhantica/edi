@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-xray-cwl_lam7o3-p021/project
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The background is 20 points placed by hand, all starting at 300, and the project selects the fast descent (`_minimizer.descent fast_descent`).
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The background is 20 points placed by hand, all starting at 300, and the project selects the fast descent (`_minimizer.descent fast_descent`).
 
 ## Sources
 

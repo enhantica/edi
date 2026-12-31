@@ -1,12 +1,12 @@
 ---
 title: "Rietveld fit: Co₂SiO₄, D20"
 description: >-
-  Fit the olivine Co₂SiO₄ to constant-wavelength neutron powder data from D20 at ILL: coordinates, displacements and the oxygen occupancies.
+  Fit the olivine Co₂SiO₄ at 300 K to constant-wavelength neutron powder data from D20 at ILL: coordinates and displacements.
 ---
 
 # Rietveld fit: Co₂SiO₄, D20
 
-Fit the olivine Co₂SiO₄ to constant-wavelength neutron powder data from D20 at ILL: coordinates, displacements and the oxygen occupancies.
+Fit the olivine Co₂SiO₄ at 300 K to constant-wavelength neutron powder data from D20 at ILL: coordinates and displacements.
 
 The app lists it as **Co₂SiO₄ [Pnma] · D20 @ ILL**.
 
@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-cwl_cosio-d20/project`.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The project selects the fast descent (`_minimizer.descent fast_descent`).
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, 21 background points read off the pattern and the scale to one significant figure. The project selects the fast descent (`_minimizer.descent fast_descent`).
 
 ## Sources
 

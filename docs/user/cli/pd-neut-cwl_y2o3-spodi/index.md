@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-cwl_y2o3-spodi/project`
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The β tensors start at the isotropic equivalent of B<sub>iso</sub> 0.5.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, one small isotropic value, U 0.002 Å², for every displacement tensor, coordinates to two decimals, a flat background and the scale to one significant figure.
 
 ## Sources
 

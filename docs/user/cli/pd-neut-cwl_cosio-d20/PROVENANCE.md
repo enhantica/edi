@@ -37,3 +37,18 @@ after two consecutive iterations), and the project no longer declares the Shift/
 No `reference` value moved.
 
 **Re-pinned 2026-11-14.** When a fit accepts the undamped Gauss-Newton step on a chi-square plateau, crysta now drops the damping back to its starting value (crysta `6cbe0e60`). Same minimum, chi-square and Rwp within their bounds. Measured with `python -m edi fit --report machine` linked against crysta `81b4f6db`, `OMP_NUM_THREADS=4`: iterations 39 → 22.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 42 | 46 |
+| reduced χ² | 4.452 | 4.152 |
+| R<sub>wp</sub> | 3.97 % | 3.80 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+The project now holds another pattern of the same D20 cooling scan, the one measured at 300.424 K (`01_050_300p4240.dat` of [`pd-neut-cwl_cosio-d20_scan-213f`](../pd-neut-cwl_cosio-d20_scan-213f/PROVENANCE.md)), where it held the one at 100.54 K. The FullProf fit and its values above belong to that earlier pattern; there is no reference for this one yet, so `expected.json` holds pins of edi's own fit only. The oxygen occupancies are fixed at 1.

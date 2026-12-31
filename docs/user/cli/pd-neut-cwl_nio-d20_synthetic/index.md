@@ -31,9 +31,9 @@ All three read the same files, in `docs/user/cli/pd-neut-cwl_nio-d20_synthetic/p
 
 ## The start
 
-Three values start away from the ones the pattern was calculated from, and only those are free: the scale (0.07
-instead of 0.1), the moment (My 0.5 instead of 0.78 μB, with Mz = −2 My) and the Gaussian width W
-(0.6 instead of 0.41). The fit ends with reduced χ² 1.05, the scale 0.0998(3), W 0.4093(7) and the moment
+Three values start away from the ones the pattern was calculated from, and only those are free: the scale (0.12
+instead of 0.1), the moment (My 0.6 instead of 0.78 μB, with Mz = −2 My) and the Gaussian width W
+(0.49 instead of 0.41). The fit ends with reduced χ² 1.05, the scale 0.0998(3), W 0.4093(7) and the moment
 (0.777(6), 0.777(6), −1.554(12)) μB, within one standard uncertainty of the generating values.
 
 ## Sources

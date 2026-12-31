@@ -51,3 +51,16 @@ Bail's. `n_free` is not a reference: the number of intensities depends on how re
 - `fullprof/le-bail.inp` `0390b30910af4a40baccac3f5f3d5176970d9d825a057aed1415a1cbddc23a55`
 - `fullprof/le-bail.out` `7dfedcabab12c7ea2eca39e18419b32c185e4299ea4fa453773e7c4b0ddd00a2`
 - `data/11bmb_8716.prm` `ef606d5620cc8c8d9e7b712e1ba6113c9628e83f085835a2d477d4cd4d0d312c`
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 28 | 30 |
+| reduced χ² | 1.871 | 1.74 |
+| R<sub>wp</sub> | 4.76 % | 4.59 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

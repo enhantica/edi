@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Build the three CLI projects from their vendored FullProf fitting references.
 
-- ``pd-neut-tof_cecoal-polaris_chebyshev``: CeCoAl3 on POLARIS, the Chebyshev background
+- ``pd-neut-tof_cecoal-polaris_chebyshev``: CeCoAl4 on POLARIS, the Chebyshev background
   (FullProf ``Nba -5``);
 - ``pd-neut-tof_ceo2-pearl_polynomial``: CeO2 on PEARL, the polynomial background (``Nba 0``);
 - ``pd-neut-cwl_lab6-11b-echidna_tch-fcj``: the owner's LaB6 TCH x FCJ fit, the polynomial
@@ -15,16 +15,16 @@ refined values and standard uncertainties are independent references for
 ``PROVENANCE.md`` states them):
 
 - an ``Occ`` is site occupancy x site multiplicity / general multiplicity; the project declares the
-  site occupancy, 1 for every site (CeCoAl3's Al3, which FullProf refines to 1.020(8), starts at 1
+  site occupancy, 1 for every site (CeCoAl4's Al3, which FullProf refines to 1.020(8), starts at 1
   because crysta admits [0, 1]);
-- the scattering lengths are FullProf's: Sears (1992) for CeCoAl3 and CeO2; for the 11B-enriched
+- the scattering lengths are FullProf's: Sears (1992) for CeCoAl4 and CeO2; for the 11B-enriched
   LaB6 the structure declares both values FullProf used, La 8.24 fm (its table) and 11B 6.65 fm
   (its additional scattering factor), since a declared map and a source cannot be combined
   (ADR-0067 section 6);
 - FullProf's ``Wdt`` is ``_peak_profile.cutoff_widths``; the Chebyshev domain is the PCR TOF range,
   and the polynomial origin its ``Bkpos``.
 
-CeCoAl3's reference is the project's own ``fullprof/ls-fit.sum``, FullProf's least-squares refit:
+CeCoAl4's reference is the project's own ``fullprof/ls-fit.sum``, FullProf's least-squares refit:
 the vendored ``.pcr`` refines by maximum likelihood (``Iwg 1``), a different estimator.
 
 Usage (the first writes ``docs/user/cli/<id>/project/`` and refuses an existing directory; the
@@ -156,7 +156,7 @@ CASES = {
         'stem': 'cecoal',
         'structure': 'cecoal',
         'experiment': 'polaris',
-        'title': 'CeCoAl3, POLARIS (ISIS), Chebyshev background',
+        'title': 'CeCoAl4, POLARIS (ISIS), Chebyshev background',
     },
     'pearl': {
         'id': 'pd-neut-tof_ceo2-pearl_polynomial',

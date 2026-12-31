@@ -22,7 +22,7 @@ All three read the same files, in `docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project
 
 ## The start
 
-The project starts from zero: every displacement at 0 (Bani on every site but Od, which is B<sub>iso</sub>) and free, the free coordinates moved off their refined values, no extinction, and the scale to one significant figure.
+The project starts from rough values: one small isotropic-equivalent value for every displacement tensor and B<sub>iso</sub> 0.5 on Od, all free, the free coordinates to two decimals, no extinction, and a rounded scale.
 
 ## Sources
 

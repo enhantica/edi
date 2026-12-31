@@ -22,7 +22,7 @@ All three read the same files, in `docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/proj
 
 ## The start
 
-The project starts from rough values: anisotropic displacements at a small isotropic-equivalent value, the free O1 x moved off its refined value, mixed Becker-Coppens extinction with a crystal radius of 3 mm and the domain radius (from 25 μm) and mosaic spread (from 0) free, and the scale to one significant figure.
+The project starts from rough values: anisotropic displacements at a small isotropic-equivalent value, the free O1 x at 0.33, mixed Becker-Coppens extinction with a crystal radius of 3 mm and the domain radius (from 2.9 μm) and mosaic spread (from 3000) free, and a rounded scale.
 
 ## Sources
 

@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-cwl_lbco-hrpt/project`.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. One exception: the 2θ zero starts at 0.3°. From 0 the low-angle peaks sit more than a peak width away and the fit settles in a wrong minimum; the case's `PROVENANCE.md` has the measurements.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
 
 ## Sources
 

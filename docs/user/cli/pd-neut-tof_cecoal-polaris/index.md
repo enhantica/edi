@@ -1,14 +1,14 @@
 ---
-title: "Rietveld fit: CeCoAl₃, POLARIS"
+title: "Rietveld fit: CeCoAl₄, POLARIS"
 description: >-
-  Fit CeCoAl₃ to time-of-flight neutron powder data from POLARIS at ISIS: structure and profile, with a 24-term Chebyshev background.
+  Fit CeCoAl₄ to time-of-flight neutron powder data from POLARIS at ISIS: structure and profile, with a 24-term Chebyshev background.
 ---
 
-# Rietveld fit: CeCoAl₃, POLARIS
+# Rietveld fit: CeCoAl₄, POLARIS
 
-Fit CeCoAl₃ to time-of-flight neutron powder data from POLARIS at ISIS: structure and profile, with a 24-term Chebyshev background.
+Fit CeCoAl₄ to time-of-flight neutron powder data from POLARIS at ISIS: structure and profile, with a 24-term Chebyshev background.
 
-The app lists it as **CeCoAl₃ [Pmma] · POLARIS @ ISIS**.
+The app lists it as **CeCoAl₄ [Pmma] · POLARIS @ ISIS**.
 
 ## Three ways to run it
 
@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-tof_cecoal-polaris/proj
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. Every occupancy is fixed at 1.
 
 ## Sources
 

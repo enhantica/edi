@@ -270,3 +270,18 @@ magnetic moment is retried at the length a quadratic model of the residual predi
 with `python -m edi fit --report machine --verbosity full` linked against crysta `4722d56e`, `OMP_NUM_THREADS=1`; the
 Python library and the app end at the same numbers: iterations 8 → 9; reduced_chi_square 4.322075055 → 4.32250325,
 9.9·10⁻⁵ higher, within what the stop rules tell apart. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 44 | 45 |
+| reduced χ² | 4.323 | 3.908 |
+| R<sub>wp</sub> | 4.37 % | 4.16 % |
+
+The numbers are those of the last pattern fitted, at 497.379 K.
+
+U, V, W, Y and the shared S/L and D/L are held at new values, 0.20643, −0.4441, 0.32317°², 0.03431° and 0.05551. These replace the ones named above.

@@ -23,7 +23,7 @@ All three read the same files, in `docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/
 
 The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
 
-The neutron wavelength is fitted too, because the X-ray wavelength is known well and sets the scale of the cell.
+In the laboratory pattern the Gaussian widths U and V are fixed at 0, and W, X and Y are fitted. The neutron wavelength is fitted too, because the X-ray wavelength is known well and sets the scale of the cell.
 
 ## Sources
 

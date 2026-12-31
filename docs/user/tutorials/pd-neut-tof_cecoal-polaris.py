@@ -1,8 +1,8 @@
-"""Rietveld fit: CeCoAl₃, POLARIS."""
+"""Rietveld fit: CeCoAl₄, POLARIS."""
 # %% [markdown]
-# # Rietveld fit: CeCoAl₃, POLARIS
+# # Rietveld fit: CeCoAl₄, POLARIS
 #
-# Fit CeCoAl₃ to time-of-flight neutron powder data from POLARIS at ISIS: structure and profile,
+# Fit CeCoAl₄ to time-of-flight neutron powder data from POLARIS at ISIS: structure and profile,
 # with a 24-term Chebyshev background.
 #
 # It builds the catalogue case `pd-neut-tof_cecoal-polaris` step by step: the same project the
