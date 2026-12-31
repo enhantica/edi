@@ -196,12 +196,21 @@ TestCase {
     }
 
     function test_generated_parameter_cells_follow_value(data) {
-        const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
-        const file = "experiments/wish.edi", row = "Ho2BaCuO5 0 1 0 -11201() 546.053() ";
+        // live_examples: copy the published WISH input to exercise the shipped bank order.
+        const location = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+        const name = "wish_2_9", file = "experiments/wish.edi";
+        const row = "Ho2BaCuO5 0 1 0 -11201() 546.053() ";
         const original = SettingsProof.text(location, file);
-        verify(original.includes(row + "406.912()"), "The generated table has one identifiable input row");
-        verify(SettingsProof.write(location, file, original.replace(row + "406.912()", row + data.token)),
-               "The input file records the original token in the actual loop category");
+        const start = original.indexOf("data_" + name + "\n");
+        const end = original.indexOf("\ndata_", start + 1);
+        verify(start >= 0, "The file names the specific WISH bank used in the precision test");
+        const block = original.slice(start, end < 0 ? original.length : end);
+        const authored = row + "406.912()";
+        verify(block.includes(authored) && block.indexOf(authored) === block.lastIndexOf(authored),
+               "The named bank has one independently identified reflection input row");
+        verify(SettingsProof.write(location, file, original.slice(0, start) +
+                   block.replace(authored, row + data.token) + (end < 0 ? "" : original.slice(end))),
+               "Only the named bank receives the authored token in its actual loop category");
         const projectFile = SettingsProof.text(location, "project.edi");
         verify(SettingsProof.write(location, "project.edi", projectFile.replace("_su_format.rule iucr_99", "_su_format.rule iucr_19")),
                "The fixture declares the uncertainty rule used by the expected text");
@@ -209,11 +218,23 @@ TestCase {
         tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
                   "All workflow pages are ready for generated table input");
         const experiment = page("experiment");
+        const project = Session.project;
+        const bank = project.bankLabels.indexOf(name);
+        verify(bank >= 0, "The authored WISH bank is selectable by its name");
+        project.currentBank = bank;
+        tryVerify(() => project.currentBank === bank && project.currentExperiment.name === name,
+                  2000, "Experiment displays the named WISH bank whose reflection was edited");
         Ui.click(test, Probe, app, "sideBar.tab.extras");
         Ui.expandGroup(test, Probe, app, "group.special_reflection");
-        let cell;
-        tryVerify(() => (cell = Ui.find(experiment, "generated.special_reflection.calib_d_to_tof_offset.0", true)) !== null,
-                  5000, "The generated category renders the exact row and parameter column");
+        const tableName = "generated.special_reflection.list";
+        let cell, table;
+        tryVerify(() => {
+            table = Ui.find(experiment, tableName, true);
+            cell = Ui.find(experiment, "generated.special_reflection.calib_d_to_tof_offset.0", true);
+            return table !== null && cell !== null && table.count > 0;
+        }, 5000, "The selected bank renders the actual generated reflection row and parameter column");
+        compare(Probe.rows(table.sourceModel)[0].values.slice(0, 4), ["Ho2BaCuO5", "0", "1", "0"],
+                "The compared cell belongs to the Ho2BaCuO5 reflection with indices 0 1 0");
         compare(cell.shown, data.text, "The idle generated cell follows magnitude and uncertainty independently of the input token");
         verify(SettingsProof.text(location, file).includes(row + data.token),
                "Displaying the generated cell preserves the input token in the project");

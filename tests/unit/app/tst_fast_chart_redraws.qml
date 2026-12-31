@@ -919,9 +919,10 @@ Item {
             ];
         }
         function test_four_stacked_banks_fit_the_low_window(data) {
-            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+            // live_examples: the published Ho WISH project's bank order is part of the stacked witness.
+            const location = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
             verify(Session.openProject(location), "The published Ho WISH project opens with its four measured banks");
-            const banks = ["wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
+            const banks = ["wish_5_6", "wish_4_7", "wish_3_8", "wish_2_9"];
             const win = window();
             win.width = data.width;
             win.height = data.height;
