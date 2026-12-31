@@ -8,9 +8,14 @@ from collections.abc import Iterator
 import edi
 import pytest
 
-from tools.testing.project_fixtures import APP_DIR, CLI_DIR, ROOT
+from tools.testing.project_fixtures import APP_DIR, CLI_DIR, ROOT, published_example_ids
 
 ROOTS = tuple(os.path.normcase(str(ROOT / path)) for path in (CLI_DIR, APP_DIR))
+PUBLISHED_IDS_READER = published_example_ids.__code__
+PUBLISHED_IDS_CALLERS = {
+    str(ROOT / 'tests/integration/py/test_example_catalogue.py'),
+    str(ROOT / 'tests/system/slow/test_live_example_quality.py'),
+}
 COPIES = {
     'shutil.copyfile',
     'shutil.copytree',
@@ -34,7 +39,18 @@ class ExampleGuard:
         self.patch = pytest.MonkeyPatch()
 
     def audit(self, event: str, args: tuple) -> None:
-        if not self.enabled or self.allowed:
+        if not self.enabled:
+            return
+        if event == 'open':
+            reader = sys._getframe(1)
+            if reader.f_code is PUBLISHED_IDS_READER:
+                caller = reader.f_back
+                if caller is None or caller.f_code.co_filename not in PUBLISHED_IDS_CALLERS:
+                    raise LiveExampleAccessError(
+                        'Only the live catalogue checks read published IDs'
+                    )
+                return
+        if self.allowed:
             return
         if event in {'open', 'os.listdir', 'os.scandir', 'edi.tests.Project.load'}:
             paths = args[:1]

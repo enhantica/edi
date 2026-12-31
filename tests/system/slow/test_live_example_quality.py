@@ -19,10 +19,9 @@ from tests.fixtures.auto_fit_rule.release_table import banks_of
 from tests.fixtures.instrument_resolution.ceria_size import volume_weighted_size
 from tests.fixtures.projects.record_live_quality import finite_uncertainty
 from tools.checks.cli_projects import _deviations, _raw_outcome_columns  # noqa: PLC2701
-from tools.testing.project_fixtures import CLI_DIR, FIXTURES, live_examples
+from tools.testing.project_fixtures import CLI_DIR, live_examples, published_example_ids
 
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = json.loads((ROOT / FIXTURES / 'metadata.json').read_text(encoding='utf-8'))['examples']
 
 # The immediate-repeat census puts the ordinary settled fits within 0.1 s.u.
 # Crysta fits use a relative chi-square stopping threshold of 1e-4 by default.
@@ -549,7 +548,7 @@ def test_repeat_gate_refuses_a_real_early_stop():
     )
 
 
-@pytest.mark.parametrize('case', EXAMPLES)
+@pytest.mark.parametrize('case', published_example_ids())
 @pytest.mark.live_examples('Check the published project and its stated fit quality.')
 def test_live_example_quality(case, tmp_path, capfd, record_property):
     row = live_examples()[case]

@@ -67,6 +67,13 @@ def live_examples(root: Path = ROOT) -> dict:
     return json.loads(metadata.read_text(encoding='utf-8'))['examples']
 
 
+def published_example_ids(root: Path = ROOT) -> tuple[str, ...]:
+    metadata = root / APP_DIR / 'metadata.json'
+    # Open here so the live-example guard can identify the reader at collection.
+    with open(metadata, encoding='utf-8') as stream:  # noqa: PTH123
+        return tuple(json.load(stream)['examples'])
+
+
 def live_case(case: str, root: Path = ROOT) -> Path:
     if case not in live_examples(root):
         raise ValueError(f'Unknown live app example: {case}')
