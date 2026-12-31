@@ -1396,7 +1396,7 @@ struct PhaseRemoval {
 // term's copy in the next phase with a row, if there is one. An alias reading another of its parameters refuses.
 // Without `link` its scale, extinction and texture stay, as for a link given another structure.
 void plan_phase_removal(const Project& project, const ExperimentBase& experiment, const std::string& key,
-                        const Names& names, PhaseRemoval& removal, bool strict = true, bool link = true) {
+                        const Names& names, PhaseRemoval& removal, bool strict = true, bool with_link = true) {
     std::vector<SampleBroadening*> others;
     const SampleBroadening* going = nullptr;
     std::set<std::string> staying;
@@ -1422,7 +1422,7 @@ void plan_phase_removal(const Project& project, const ExperimentBase& experiment
             }
         }
     }
-    const std::set<const Parameter*> goes = phase_parameters(experiment, key, link);
+    const std::set<const Parameter*> goes = phase_parameters(experiment, key, with_link);
     const auto reads_going = [&](const std::string& target) {
         return std::any_of(goes.begin(), goes.end(), [&](const Parameter* parameter) {
             const auto name = names.find(parameter);

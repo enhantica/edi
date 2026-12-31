@@ -158,7 +158,7 @@ def _single():
 @pytest.mark.parametrize('verb', ['del', 'remove', 'clear', 'list'])
 def test_a_blank_link_keeps_the_only_structure(verb):
     single = _single()
-    assert single.experiment.linked_structures[0].structure_id == ''
+    assert not single.experiment.linked_structures[0].structure_id
     other = ed.StructureFactory.from_scratch(name='other')
     drop = {
         'del': lambda: single.structures.__delitem__('ferrite'),
@@ -173,7 +173,8 @@ def test_a_blank_link_keeps_the_only_structure(verb):
 
 def test_another_block_in_ones_place_keeps_the_names_read():
     single = _single()
-    single.analysis.aliases.create(id='angle', param=single.experiment.instrument.setup_twotheta_bank)
+    angle = single.experiment.instrument.setup_twotheta_bank
+    single.analysis.aliases.create(id='angle', param=angle)
     constant = ed.ExperimentFactory.from_scratch(name='bank', beam_mode='constant wavelength')
     with pytest.raises(ValueError, match="alias 'angle'"):
         single.experiment = constant
