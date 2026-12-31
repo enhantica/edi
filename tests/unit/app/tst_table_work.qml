@@ -166,9 +166,13 @@ Item {
             Preferences.analysisShowFixedSettings = settings[3];
         }
 
+        function atomRepeats(count) {
+            return count === 600 ? [5, 5, 4] : count === 120 ? [4, 5, 1] : [1, 1, 1];
+        }
+
         function atomRows(count) {
             // Six sites per conventional cell, all explicit in P1.
-            const [a, b, c] = count === 600 ? [5, 5, 4] : [4, 5, 1];
+            const [a, b, c] = atomRepeats(count);
             const basis = [["La", 0, 0, 0, 0.5], ["Ba", 0, 0, 0, 0.5], ["Co", 0.5, 0.5, 0.5, 1],
                 ["O", 0, 0.5, 0.5, 1], ["Ob", 0.5, 0, 0.5, 1], ["Oc", 0.5, 0.5, 0, 1]];
             const decimal = value => String(Number(value.toFixed(6)));
@@ -193,7 +197,7 @@ Item {
             if (kind === "atoms") {
                 location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
                 const file = "structures/lbco.edi";
-                const repeat = count === 600 ? [5, 5, 4] : [4, 5, 1];
+                const repeat = atomRepeats(count);
                 let header = SettingsProof.text(location, file).split("loop_")[0].replace('"P m -3 m"', '"P 1"')
                     .replace(/^_space_group\.coord_system_code [^\n]+/m, "_space_group.it_number 1");
                 for (const [index, axis] of ["a", "b", "c"].entries())
@@ -737,11 +741,13 @@ Item {
                 const cell = column => Ui.find(table.itemAtIndex(0), "atomSite." + column + ".0", true);
                 compare(cell("fractX")?.text, "0", "The first authored site starts at x = 0");
                 const letter = sites.text(0, "wyckoffLetter");
+                const type = sites.text(0, "typeSymbol");
                 compare(letter, "a", "The authored P1 structure has a single Wyckoff position");
                 check(editValue(table, cell("fractX"), "0.125", "Editing one site's x", () =>
                     cell("fractX")?.text === "0.125" && table.count === count && widthsSettled()),
-                    "Editing one site's x", 1, true, 1, 2);
+                    "Editing one site's x", 1, true);
                 compare(sites.text(0, "wyckoffLetter"), letter, "Editing x leaves the site's Wyckoff position unchanged");
+                compare(sites.text(0, "typeSymbol"), type, "The coordinate edit leaves Type unchanged and reads only x");
 
                 const act = (action, change, ready, reads, invalidatesWidths, minimum = reads, typeLookups = 0) => {
                     const frame = frames.count;
@@ -752,7 +758,7 @@ Item {
                         action, reads, invalidatesWidths, minimum, typeLookups);
                 };
                 act("Renaming one site", () => verify(sites.setText(0, "label", "La_renamed"), "The site accepts its new label"),
-                    () => cell("label")?.value === "La_renamed", 1, true, 1, 2);
+                    () => cell("label")?.value === "La_renamed", 1, true);
                 act("Adding one site", () => compare(sites.append(), "", "The structure accepts another site"),
                     () => table.count === count + 1, columns.length, true, columns.length, 2);
                 compare(sites.text(count / 2, "label"), largestAtomName, "The deletion targets the widest site name");
@@ -768,6 +774,118 @@ Item {
                 act("Returning to the previous font size", () => { largerFont = 0; },
                     () => cell("label")?.font.pixelSize === original, 0, false, 0, 2);
             } finally {
+                shown.shell.destroy();
+            }
+        }
+
+        function test_atom_name_width_quiet_period_data() {
+            return [{tag: "return-keeps-focus"}, {tag: "second-change-restarts-quiet"}, {tag: "page-return-while-pending"}];
+        }
+
+        function test_atom_name_width_quiet_period(data) {
+            const quiet = 1000;
+            const shape = {tag: "atoms", component: atoms, table: "atomSites.list", count: 6};
+            const project = openProject("atoms", shape.count);
+            const sites = project.currentStructure.atomSites;
+            const shown = openTable(shape, shape.count, project);
+            const table = shown.table;
+            const clock = () => Work.monotonicMilliseconds();
+            const label = () => Ui.find(table.itemAtIndex(0), "atomSite.label.0", true);
+            const header = () => atomColumnItems(table.headerItem, cell => cell.uid === "atom_site.id")[1];
+            const ready = () => !table.numbersStale && !table.widthsDue && label() && header();
+            const before = settled(table, shown.frame, shown.started, "Opening the six-site timing fixture", ready);
+            verify(!before.unsettled && table.count === shape.count, "The six authored sites start with a resting layout");
+            const startWidth = label().width;
+            const startReads = sites.widths.rowsRead();
+            const oldName = sites.text(0, "label");
+            const firstName = renamedWideAtom;
+            const finalName = data.tag === "second-change-restarts-quiet" ? firstName + "WWWWWW" : firstName;
+            let lastName = oldName;
+            const changes = [];
+            const painted = [];
+            const onChange = () => {
+                const name = sites.text(0, "label");
+                if (name !== lastName) {
+                    changes.push({name, at: clock()});
+                    lastName = name;
+                }
+            };
+            const onFrame = () => {
+                const field = label();
+                const title = header();
+                if (!rowDrawn(table, 0) || !field || !Ui.rendered(title))
+                    return;
+                painted.push({at: clock(), label: field.width, title: title.width, reads: sites.widths.rowsRead()});
+            };
+            const advanceTo = at => tryVerify(() => {
+                frames.target.update();
+                return clock() >= at;
+            }, 2000, "The test reaches the intended point in the quiet interval");
+
+            sites.dataChanged.connect(onChange);
+            frames.target.frameSwapped.connect(onFrame);
+            try {
+                let returnedAt = null;
+                if (data.tag === "return-keeps-focus") {
+                    const field = label();
+                    Ui.clickDrawn(test, frames.target, field);
+                    verify(field.activeFocus && SettingsProof.type(field, firstName), "The longer draft is typed in the real name field");
+                    advanceTo(clock() + quiet);
+                    compare(changes.length, 0, "An unconfirmed draft has not changed the row");
+                    compare(label().width, startWidth, "The draft has not widened the table");
+                    verify(SettingsProof.key(field, Qt.Key_Return), "Return commits the authored name in the real field");
+                    verify(label().activeFocus, "The committed field still has the keyboard");
+                } else {
+                    verify(sites.setText(0, "label", firstName), "The row accepts its first longer name");
+                    compare(changes.length, 1, "The first changed value reaches the model");
+                    if (data.tag === "second-change-restarts-quiet") {
+                        advanceTo(changes[0].at + 600);
+                        verify(sites.setText(0, "label", finalName), "The same row accepts a second longer name");
+                        compare(changes.length, 2, "Both changed values reach the same model row");
+                        verify(changes[1].at - changes[0].at < quiet, "The second edit arrived while the first width was pending");
+                    } else {
+                        pages.currentIndex = 1;
+                        frames.target.update();
+                        verify(waitForRendering(frames.target.contentItem) && !table.onScreen,
+                            "A frame shows the other page while the new width waits");
+                        returnedAt = clock();
+                        pages.currentIndex = 0;
+                    }
+                }
+
+                compare(changes.map(change => change.name), data.tag === "second-change-restarts-quiet"
+                    ? [firstName, finalName] : [finalName], "The clock starts at the real row publications");
+                const due = changes[changes.length - 1].at + quiet;
+                const grown = () => painted.find(frame => frame.label > startWidth || frame.title > startWidth || frame.reads > startReads);
+                tryVerify(() => {
+                    frames.target.update();
+                    return grown() !== undefined;
+                }, 10000, "The committed name gains room without further input");
+                const firstGrowth = grown();
+                verify(firstGrowth.at >= due, "The first width read or drawn growth waits a full second after the last row change. Got "
+                    + (firstGrowth.at - due + quiet) + " ms");
+                if (data.tag === "second-change-restarts-quiet")
+                    verify(painted.some(frame => frame.at >= changes[0].at + quiet && frame.at < due),
+                        "A drawn frame covers the interval after the original deadline and before the restarted one");
+                if (returnedAt !== null)
+                    verify(painted.some(frame => frame.at >= returnedAt && frame.at < due),
+                        "The original table is actually drawn again before its pending width is due");
+
+                const fullName = () => {
+                    const field = label();
+                    if (!field || field.width <= startWidth || field.text !== finalName) return false;
+                    const ink = Render.glyphInk(field, frames.target.contentItem, metrics, finalName);
+                    return ink?.paints && ink.visible.left <= ink.natural.x + 0.01
+                        && ink.visible.right >= ink.natural.x + ink.natural.width - 0.01;
+                };
+                const rest = settled(table, frames.count, Date.now(), "Showing the whole committed name", () => ready() && fullName());
+                verify(!rest.unsettled && Math.abs(header().width - label().width) < 1,
+                    "The whole authored name is drawn under its aligned heading at rest");
+                if (data.tag === "return-keeps-focus")
+                    verify(label().activeFocus, "The new width is drawn with the keyboard still in the name field");
+            } finally {
+                frames.target.frameSwapped.disconnect(onFrame);
+                sites.dataChanged.disconnect(onChange);
                 shown.shell.destroy();
             }
         }

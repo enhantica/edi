@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <utility>
 #include <type_traits>
@@ -99,6 +100,11 @@ class TableWorkProbe final : public QObject {
     Q_OBJECT
 
 public:
+    Q_INVOKABLE double monotonicMilliseconds() const {
+        using Milliseconds = std::chrono::duration<double, std::milli>;
+        return Milliseconds(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
     Q_INVOKABLE bool install(ProjectViewModel* project, const QString& kind, int size,
                              StructureViewModel* structure, ExperimentViewModel* experiment) {
         disconnect(measuring_);
