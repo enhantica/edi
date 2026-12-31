@@ -266,8 +266,7 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         if (su && bracket) {
             const std::string column =
                 split_su(list.values[row * columns + list.sigma].text).value;
-            if (std::abs(*su - *bracket) >
-                std::max(crysta::half_last_digit(column), crysta::half_last_digit(in_brackets)))
+            if (!crysta::same_when_rounded(column, in_brackets))
                 throw IoError(
                     std::format("{}, line {}: {} gives another uncertainty in its brackets than "
                                 "{} in the column {}",

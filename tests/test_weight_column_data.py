@@ -290,6 +290,30 @@ def test_a_negative_point_without_any_uncertainty_is_left_out(
 
 
 @pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+def test_a_measured_point_below_zero_is_judged_on_the_whole_pattern(
+    tmp_path: Path, way: str
+) -> None:
+    # Only the two points below zero were measured; the second's uncertainty is zero in effect.
+    rows = [(*row, '?', '0.25') for row in TWELVE]
+    rows += [('40.0', '-3', '2', '?'), ('41.0', '-3', '1e-9', '?')]
+    path = _file(tmp_path, IMPORTED + _cif(rows, (*MEAS, SU, WEIGHT)))
+    want = [(float(x), float(y), 2.0) for x, y in TWELVE]
+    assert _read(path, way)[:13] == [*want, (40.0, -3.0, 2.0)]
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+@pytest.mark.parametrize(
+    ('intensity', 'su'), [('1.90E4(3)', '315'), ('19.0(12)', '1.25'), ('19.0(12)', '1.15')]
+)
+def test_a_bracket_that_is_the_column_rounded_agrees_with_it(
+    tmp_path: Path, way: str, intensity: str, su: str
+) -> None:
+    rows = [('20.0', intensity, su), ('21.0', '25', '5')]
+    path = _file(tmp_path, IMPORTED + _cif(rows, (*MEAS, SU)))
+    assert [s for _, _, s in _read(path, way)] == [float(su), 5.0]
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
 def test_a_bracket_that_contradicts_the_column_is_refused_with_its_row(
     tmp_path: Path, way: str
 ) -> None:
