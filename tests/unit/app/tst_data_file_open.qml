@@ -83,7 +83,18 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
+        let loadCell;
+        tryVerify(() => (loadCell = Ui.find(Ui.page(app), "experiments.loadData." + project.currentExperimentGroup,
+                                            true)) !== null, 2000, "The existing experiment supplies a Load data cell");
+        const loadButton = loadCell.children.find(item => typeof item.pressed === "boolean");
+        let sidebar = loadCell.parent;
+        while (sidebar && typeof sidebar.coveredBelow !== "number")
+            sidebar = sidebar.parent;
+        verify(loadButton && sidebar, "The Load data button belongs to the scrolling sidebar");
+        tryCompare(sidebar, "underway", false, 2000, "The sidebar finishes placing its folded groups");
+        Ui.scrollIntoView(loadButton);
+        const loadPoint = Ui.pointerAfterFrame(test, app, loadButton);
+        mouseClick(loadButton, loadPoint.x, loadPoint.y);
         // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
