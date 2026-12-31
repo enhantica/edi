@@ -1,0 +1,21 @@
+data_phase
+_edi.schema_version 6
+_space_group.name_h_m 'P 1'
+_cell.length_a 4.1
+_cell.length_b 4.2
+_cell.length_c 4.3
+_cell.angle_alpha 89
+_cell.angle_beta 90
+_cell.angle_gamma 91
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_type
+_atom_site.adp_iso
+Left Si .11 .22 .33 1 Biso .4
+Middle O .25 .34 .43 1 Biso .5
+Right Na .37 .46 .55 1 Biso .6
