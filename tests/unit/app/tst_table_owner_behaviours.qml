@@ -481,14 +481,16 @@ TestCase {
         compare(rows.map(row => row.component), expected.map(row => row.component), "The structured notices table retains every independently frozen shipped component");
         const header = Render.cells(table.headerItem);
         compare(header.map(item => item.text), ["Component", "Version", "Licence"], "The structured table uses consistent component, version and licence columns");
-        ink.font = header[2].font;
+        ink.font = Qt.font({family: Style.Fonts.fontFamily, pixelSize: Style.Sizes.fontPixelSize});
         const needed = Math.max(...expected.map(row => {
             ink.text = row.licence;
             return ink.advanceWidth;
         }));
-        const padded = Math.ceil(needed) + header[2].leftPadding + header[2].rightPadding;
+        // ADR-0029 puts the shared column margin outside the text cell's insets.
+        const columnMargin = 3 * Style.Sizes.tableColumnSpacing;
+        const padded = Math.ceil(needed) + 2 * AppSizes.tableCellMargin + columnMargin;
         verify(Math.abs(header[2].width - padded) <= 2,
-            "The licence reserve fits the independently measured longest expression and both insets: " +
+            "The licence reserve fits the independently measured longest expression, both insets and the shared column margin: " +
             header[2].width + " versus " + padded);
         for (let i = 0; i < rows.length; ++i) {
             for (const key of ["component", "version", "licence"])
