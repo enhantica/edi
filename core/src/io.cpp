@@ -7388,13 +7388,17 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         result.last_shift_su = factor("_fit_result.last_shift_su");
         result.scope = text("_fit_result.scope");
         const bool scoped = !result.scope.empty();
+        const std::string message = result.message;
+        const bool each_fitted_alone = message.empty() ? project.fitting_mode == "independent"
+                                                       : message.find(", reduced chi-square ") != std::string::npos;
         if (!scoped) {
             // A record written before the item, as crysta reads it: beside a scan nothing says whether the scan or
-            // its template was fitted. The next save writes the answer, so no reader asks again.
-            result.scope = project.sequential_fit.declared()       ? "unknown"
-                           : project.experiments.size() < 2       ? "single"
-                           : project.fitting_mode == "independent" ? "independent"
-                                                                   : "joint";
+            // its template was fitted. The next save writes the answer, so no reader asks again. Only the
+            // message of independent fits gives each one's own chi-square, whatever the mode and the names are now.
+            result.scope = project.sequential_fit.declared() ? "unknown"
+                           : project.experiments.size() < 2 ? "single"
+                           : each_fitted_alone              ? "independent"
+                                                            : "joint";
         } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
                    result.scope != "scan" && result.scope != "series" && result.scope != "unknown") {
             throw IoError("malformed _fit_result.scope '" + result.scope +
@@ -7446,7 +7450,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 }
             }
             // Before the item, a fit of one chosen experiment left numbers for that one alone.
-            if (!scoped && result.of_own_values() && project.experiments.size() > 1) {
+            if (!scoped && !each_fitted_alone && result.of_own_values() && project.experiments.size() > 1) {
                 ExperimentBase* only = nullptr;
                 int held = 0;
                 for (const auto& experiment_item : project.experiments) {
@@ -9534,7 +9538,8 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             const std::shared_ptr<void> known = hold_known_warnings(project);
             project.refresh_calculated_pattern(DueEstimates::Defer);
         }
-        refresh_agreement_records(project);
+        // After the save of a new fit, whose results files are written next, independent fits keep the figures it has.
+        if (project.fit_result.scope != "independent" || detail::FitRecordLater::pending()) refresh_agreement_records(project);
         write();
         settle_saved_values(project, read, write);
         require_saved_parameters(project, read());
@@ -9749,7 +9754,8 @@ void save_project_in_place(Project& project, bool overwrite) {
     adopt_settled_project(project, candidate);
 }
 
-std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal) {
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal,
+                            const FitResultBase* outcome) {
     fs::path own = fs::absolute(fs::path(place)).lexically_normal();
     if (own.filename().empty()) own = own.parent_path();
     std::error_code error;
@@ -9767,9 +9773,16 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
             Project copy = project;
             const UnsavedCorrelations left_out;
             save_project_as(copy, beside.string());
+            std::string table;  // the fit's results files belong to the copy as well
+            if (outcome != nullptr) {
+                FitResultBase ended = *outcome;
+                (void)take_saved_outcome(copy, ended);
+                table = detail::FitRecordLater::write_copy(ended, copy);
+            }
             return refusal.found() + " The fitted project is kept in " + beside.string() +
                    ". To save it over the changed files instead, run the fit again with --overwrite" +
-                   (left_out.note().empty() ? std::string() : ". " + left_out.note());
+                   (left_out.note().empty() ? std::string() : ". " + left_out.note()) +
+                   (table.empty() ? std::string() : ". " + results_problem_text(table));
         } catch (const std::exception& failed) {
             problem = failed.what();
             // Only an empty folder goes, never a file or a link: a save can fail after the project is written, and the
@@ -9792,7 +9805,7 @@ void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrit
     try {
         save_project_in_place(project, overwrite);
     } catch (const ChangedElsewhere& refusal) {
-        throw IoError(keep_fit_beside(project, project.path, refusal));
+        throw IoError(keep_fit_beside(project, project.path, refusal, &outcome));
     }
     (void)take_saved_outcome(project, outcome);
 }

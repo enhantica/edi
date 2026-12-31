@@ -121,12 +121,16 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
+    // Whether the innermost live one holds a fit that has just ended, its files not written yet.
+    static bool pending();
     // Into the innermost live one; the latest kept replaces an earlier one.
     // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
     // A command that saved the project first gives it as `saved`: the files then describe the values it saved.
-    // Returns why the results table in the folder is still of an earlier fit, or nothing.
+    // Returns why the results table was not replaced, or nothing.
     using Write = std::function<std::string(const FitResultBase&, const Project* saved)>;
     static void keep(Write write);
+    // Writes what the innermost live one keeps into the folder of `saved`, a copy of the project, and keeps it.
+    static std::string write_copy(const FitResultBase& outcome, const Project& saved);
     Write take() { return std::exchange(write_, {}); }
 
    private:
@@ -134,13 +138,16 @@ class FitRecordLater {
     Write write_;
 };
 
+// Writes the results files of an independent fit, one record of the whole run, or keeps the writing for later.
+// Returns why the results table was not replaced, or nothing.
+std::string write_independent_record(const Project& project, const FitResultBase& outcome);
+
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
 // fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
 struct PresentAgreement {
     std::optional<double> chi_square;
     double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
     std::size_t n_points = 0;
-    std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
 

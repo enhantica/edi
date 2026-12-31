@@ -1099,7 +1099,7 @@ def _single_fit(
     if not _exit_code(outcome):
         put(edi._edi._fit_notes_text(project))
     if outcome._results_problem:
-        put(f'The results table was not replaced: {outcome._results_problem}\n')
+        put(f'{outcome._results_problem}\n')
     sys.stdout.flush()
     return outcome
 

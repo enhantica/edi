@@ -554,7 +554,9 @@ void save_project_in_place(Project& project, bool overwrite = false);
 void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite = false);
 /// A finished fit is not lost with a refused save: the fitted project is saved into a new folder beside `place`, its
 /// folder or archive, named after it with `-fitted`. Returns the refusal to give, which names that folder.
-std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal);
+/// With `outcome`, the results files of the fit held for it are written into the copy too.
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal,
+                            const FitResultBase* outcome = nullptr);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -629,6 +631,8 @@ std::string scan_file_text(const Project& project, const std::string& text, Save
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
 void refresh_agreement_records(Project& project);
+// The sentence that tells FitResultBase::results_problem: the scan's results that were kept, or why the table is old.
+std::string results_problem_text(const std::string& problem);
 /// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
 /// results gave, for a save that calculates its rounded values again.
 std::shared_ptr<void> hold_known_warnings(const Project& project);

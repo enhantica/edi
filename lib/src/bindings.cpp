@@ -170,6 +170,11 @@ static void warn_text(const std::string& message) {
     }
 }
 
+// The fit stands, and the results table in its folder is not its own.
+static void warn_of_old_results(const edi::FitResultBase& outcome) {
+    if (!outcome.results_problem.empty()) warn_text(edi::results_problem_text(outcome.results_problem));
+}
+
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached
 // a spec to has no metadata to report, and answering with a placeholder would hide exactly the
 // defect the substrate gate exists to catch.
@@ -922,6 +927,7 @@ static edi::LeastSquaresFitResult fit_with_callbacks(const std::optional<nb::cal
         nb::gil_scoped_release release;
         outcome = run(it, st, cn);
     }
+    warn_of_old_results(outcome);
     // GIL restored. `it`/`st` and both anchors die below → the paired Py_DECREFs happen here. The
     // least-squares leaf: edi's one minimizer path, typed as such.
     return edi::LeastSquaresFitResult(std::move(outcome));
@@ -981,6 +987,7 @@ static edi::LeastSquaresFitResult fit_with_scan_callbacks(
         nb::gil_scoped_release release;
         outcome = run(it, st, sc, fc, cn);
     }
+    warn_of_old_results(outcome);
     // GIL restored. The trampolines and all four anchors die below → the paired Py_DECREFs
     // happen here. The least-squares leaf.
     return edi::LeastSquaresFitResult(std::move(outcome));
@@ -6854,7 +6861,9 @@ NB_MODULE(_edi, m) {
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
-        .def_ro("_results_problem", &edi::FitResultBase::results_problem)
+        .def_prop_ro("_results_problem", [](const edi::FitResultBase& self) {
+            return self.results_problem.empty() ? std::string() : edi::results_problem_text(self.results_problem);
+        })
         .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
                 "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,
@@ -7864,7 +7873,7 @@ NB_MODULE(_edi, m) {
                 try {
                     save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                 } catch (const edi::ChangedElsewhere& refusal) {
-                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
+                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal, &outcome));
                 }
                 (void)edi::take_saved_outcome(self, outcome);
                 return left_out.note();
@@ -8001,6 +8010,7 @@ NB_MODULE(_edi, m) {
                     // estimate waits for the next calculation.
                     if (!report.project_restored) self.refresh_calculated_pattern(edi::DueEstimates::Defer);
                 }
+                if (report.result) warn_of_old_results(*report.result);
                 nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
                 result["table"] = edi::fit_sequence_report_text(report);
                 result["notes"] = fit_note_rows(edi::fit_notes(self, &report));
