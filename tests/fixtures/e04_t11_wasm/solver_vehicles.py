@@ -15,6 +15,7 @@ from tests.fixtures.metadata_transition import fast_descent_pins, pin_sources
 from tests.fixtures.stop_defaults import retention
 from tests.fixtures.web_parallel import numeric
 from tools.checks import cli_projects
+from tools.testing.project_fixtures import fixed_source_path
 
 HISTORICAL = {'descent': 'ladder', 'stop_rules': 'chi_square_change'}
 HISTORICAL_TOLERANCE = 1e-6
@@ -187,11 +188,11 @@ def historical(fixture, raw, report):
 
 def retained_reference_document(fixture, expected):
     name = fixture['project'].removesuffix('/project') + '/expected.json'
-    live = (cli_projects.ROOT / name).read_bytes()
+    retained = (cli_projects.ROOT / fixed_source_path(name)).read_bytes()
     if json.dumps(expected, sort_keys=True, allow_nan=False) == json.dumps(
-        json.loads(live), sort_keys=True, allow_nan=False
+        json.loads(retained), sort_keys=True, allow_nan=False
     ):
-        return json.loads(retention.previous_bytes(name, before_bank_layout(name, live)))
+        return json.loads(retention.previous_bytes(name, before_bank_layout(name, retained)))
     return copy.deepcopy(expected)
 
 
