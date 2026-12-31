@@ -6283,6 +6283,8 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
             path +
             " holds several datasets: copy it into the project, one experiment per dataset");
     if (uncertainties != nullptr) *uncertainties = read.uncertainties;
+    experiment.declared_angle = read.experiment.declared_angle;
+    experiment.declared_difc = read.experiment.declared_difc;
     if (experiment.reflections.has_value()) {
         experiment.reflections = std::move(read.experiment.reflections);
         experiment.calculation_only = !holds_measured_data(experiment);
@@ -7239,6 +7241,8 @@ PlainDataRows read_nexus_bank(const std::string& path, const nexus::Layout& layo
         }
         // The detector's angle belongs to the bank whatever its axis came with: a calibrated TOF axis keeps it too.
         if (!cw && metadata.polar_angle) read.preset.twotheta_bank = metadata.polar_angle;
+        read.declared_angle = metadata.polar_angle;
+        read.declared_difc = metadata.difc;
         return read;
     }
 }
@@ -7294,6 +7298,8 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
             read.uncertainties = pattern.uncertainties + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
+        read.declared_angle = pattern.bank.twotheta;
+        read.declared_difc = pattern.bank.d_to_tof_linear;
         if (several) read.bank = bank;
         return read;
     };
@@ -7397,8 +7403,15 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
         return read;
     }
     if (!kind.reflections) {
-        read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known, kind.defer_axis)
-                                                              : read_plain_data(reader_path);
+        if (nexus::has_hdf5_extension(source_path)) {
+            read.pattern =
+                read_nexus_pattern(reader_path, kind.beam_mode, kind.known, kind.defer_axis);
+            return read;
+        }
+        read.pattern = read_plain_data(reader_path);
+        const GsasBankHeader heading = read_bank_heading(reader_path);
+        read.pattern.declared_angle = heading.twotheta;
+        read.pattern.declared_difc = heading.d_to_tof_linear;
         return read;
     }
     const auto fullprof = [](const std::string& path) {
@@ -7645,6 +7658,8 @@ void take_pattern(BraggPdExperiment& into, PlainDataRows& pattern, const std::st
     into.calculation_only = false;
     into.data_file = file_name;
     into.pending_axis = pattern.pending_axis;
+    into.declared_angle = pattern.declared_angle;
+    into.declared_difc = pattern.declared_difc;
     take_preset(into, pattern.preset);
 }
 }  // namespace

@@ -3433,8 +3433,8 @@ NB_MODULE(_edi, m) {
             std::vector<const edi::BraggPdExperiment*> banks{&load.experiment};
             for (const edi::BraggPdExperiment& more : load.more) banks.push_back(&more);
             std::vector<edi::BraggPdExperiment> all;
-            for (const std::size_t at : edi::loaded_bank_order(
-                     banks, std::vector(banks.size(), core_path_text(path)), &experiment))
+            for (const std::size_t at :
+                 edi::loaded_bank_order(banks, std::vector<std::string>(banks.size())))
                 all.push_back(*banks[at]);
 #if defined(_WIN32)
             for (edi::BraggPdExperiment& each : all) each.data_file = utf8_text(path_from_utf8(path).filename());

@@ -6003,6 +6003,14 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
         }
         experiment.data_path = linked;
     }
+    // The bank's place as its block states it, unless the file it links states it.
+    const InstrumentBase& instrument = experiment.instrument;
+    if (!experiment.declared_angle &&
+        block.find(spec::instrument_twotheta_bank.edi_names[0]) != nullptr)
+        experiment.declared_angle = instrument.setup_twotheta_bank.value;
+    if (const Parameter& difc = instrument.calib_d_to_tof_linear;
+        block.find(difc.spec->edi_names[0]) != nullptr && !difc.placeholder)
+        experiment.declared_difc = difc.value;
     return experiment;
 }
 
@@ -6040,8 +6048,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                           (held ? "in the project" : "in this load"));
         }
     };
-    std::vector<std::string> files;     // of each loaded experiment
-    std::vector<std::string> measured;  // and its dataset, when it is one bank of several
+    std::vector<std::string> measurements;  // of each: its file and dataset, or its own name
     for (const std::string& path : paths) {
         if (going && !going()) return loaded;
         const std::vector<std::string> texts =
@@ -6067,7 +6074,9 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
             require_held_links(project, experiment, path + ": ");
             settle_extracted_intensities(project, experiment, path + ": ", on_warning);
             taken(path, experiment.name);
-            measured.push_back(shared_dataset);
+            measurements.push_back(
+                path + '\n' +
+                (shared_dataset.empty() ? experiment.name.value() : '\n' + shared_dataset));
             if (grouped) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
@@ -6076,26 +6085,17 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                 members->push_back(member);
             }
             loaded.push_back(std::move(experiment));
-            files.push_back(path);
         }
         if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
-    // Files of one experiment each are ordered together, else the banks of each dataset of a file.
-    const bool together = files.size() == paths.size();
+    // Files of one experiment each are one measurement.
+    if (loaded.size() == paths.size()) measurements.assign(loaded.size(), {});
+    std::vector<const BraggPdExperiment*> banks;
+    for (const BraggPdExperiment& bank : loaded) banks.push_back(&bank);
     std::vector<BraggPdExperiment> ordered;
     ordered.reserve(loaded.size());
-    for (std::size_t from = 0, to = 0; from < loaded.size(); from = to) {
-        std::vector<const BraggPdExperiment*> banks;
-        do {
-            banks.push_back(&loaded[to++]);
-        } while (to < loaded.size() &&
-                 (together || (!measured[to].empty() && files[to] == files[from] &&
-                               measured[to] == measured[from])));
-        const std::vector<std::string> theirs(files.begin() + static_cast<std::ptrdiff_t>(from),
-                                              files.begin() + static_cast<std::ptrdiff_t>(to));
-        for (const std::size_t at : loaded_bank_order(banks, theirs))
-            ordered.push_back(*banks[at]);
-    }
+    for (const std::size_t at : loaded_bank_order(banks, measurements))
+        ordered.push_back(*banks[at]);
     return ordered;
 }
 

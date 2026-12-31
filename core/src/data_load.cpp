@@ -7,6 +7,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <map>
 #include <numeric>
 #include <stdexcept>
 
@@ -14,7 +15,6 @@
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
-#include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 
 namespace edi {
@@ -144,55 +144,27 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
 }
 
 std::vector<std::size_t> loaded_bank_order(const std::vector<const BraggPdExperiment*>& loaded,
-                                           const std::vector<std::string>& files,
-                                           const BraggPdExperiment* base) {
+                                           const std::vector<std::string>& measurements) {
     std::vector<std::size_t> order(loaded.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
-    if (loaded.size() < 2 || files.size() != loaded.size() ||
-        !std::ranges::all_of(loaded,
-                             [](const BraggPdExperiment* bank) { return carries_dtof(*bank); }))
-        return order;
-    std::vector<double> angle(loaded.size());  // 0: not known
-    std::vector<double> difc(loaded.size());
-    for (std::size_t i = 0; i < loaded.size(); ++i) {
-        const InstrumentBase& instrument = loaded[i]->instrument;
-        if (std::ranges::count(files, files[i]) == 1) {
-            const GsasBankHeader heading = read_bank_heading(files[i]);
-            angle[i] = heading.twotheta.value_or(0.0);
-            difc[i] = heading.d_to_tof_linear.value_or(0.0);
-        }
-        const auto own = [base](const Parameter& held, const Parameter& was) {
-            return known_value(held) && (base == nullptr || held.value.get() != was.value.get());
+    std::map<std::string, std::vector<std::size_t>> banks;  // the places of each measurement's
+    for (const std::size_t at : order) banks[measurements.at(at)].push_back(at);
+    for (const auto& [measurement, places] : banks) {
+        const auto all = [&](const auto& holds) {
+            return std::ranges::all_of(places, [&](std::size_t at) { return holds(*loaded[at]); });
         };
-        const InstrumentBase& was = base != nullptr ? base->instrument : instrument;
-        if (angle[i] == 0.0 && own(instrument.setup_twotheta_bank, was.setup_twotheta_bank))
-            angle[i] = instrument.setup_twotheta_bank.value.get();
-        if (own(instrument.calib_d_to_tof_linear, was.calib_d_to_tof_linear))
-            difc[i] = instrument.calib_d_to_tof_linear.value.get();
-    }
-    const bool several = std::ranges::any_of(
-        files, [&](const std::string& file) { return std::ranges::count(files, file) > 1; });
-    for (auto from = order.begin(); from != order.end();) {
-        const auto to =
-            !several ? order.end() : std::find_if(from, order.end(), [&](std::size_t i) {
-                return files[i] != files[*from];
-            });
-        const auto all = [&](const std::vector<double>& values) {
-            return std::all_of(from, to, [&](std::size_t i) { return values[i] > 0.0; });
-        };
-        const auto descending = [&](const std::vector<double>& values) {
-            std::stable_sort(from, to,
-                             [&](std::size_t a, std::size_t b) { return values[a] > values[b]; });
-        };
-        if (all(angle))
-            descending(angle);
-        else if (all(difc))
-            descending(difc);
-        else
-            std::stable_sort(from, to, [&](std::size_t a, std::size_t b) {
-                return natural_less(loaded[a]->name.value(), loaded[b]->name.value());
-            });
-        from = to;
+        if (!all([](const BraggPdExperiment& bank) { return carries_dtof(bank); })) continue;
+        const bool angles =
+            all([](const BraggPdExperiment& bank) { return bank.declared_angle.has_value(); });
+        const bool difcs =
+            all([](const BraggPdExperiment& bank) { return bank.declared_difc.has_value(); });
+        std::vector<std::size_t> sorted = places;
+        std::ranges::stable_sort(sorted, [&](std::size_t a, std::size_t b) {
+            if (angles) return *loaded[a]->declared_angle > *loaded[b]->declared_angle;
+            if (difcs) return *loaded[a]->declared_difc > *loaded[b]->declared_difc;
+            return natural_less(loaded[a]->name.value(), loaded[b]->name.value());
+        });
+        for (std::size_t k = 0; k < places.size(); ++k) order[places[k]] = sorted[k];
     }
     return order;
 }
@@ -588,7 +560,12 @@ void check_loaded_grid(const BraggPdExperiment& powder, const std::vector<std::p
 // Writes the checked answers and returns them as the experiment then holds them.
 std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
                                              const std::vector<std::pair<std::string, double>>& writes) {
-    for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
+    for (const auto& [item, value] : writes) {
+        Parameter* const written = essential_parameter(experiment, item);
+        assign_value(*written, value);
+        if (written == &experiment.instrument.calib_d_to_tof_linear)
+            experiment.declared_difc = value;
+    }
     std::vector<EssentialValue> written_values;
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)

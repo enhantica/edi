@@ -37,16 +37,13 @@ struct EssentialValue {
     bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
 };
 
-/// The order in which the banks of one time-of-flight measurement become experiments when they are
+/// The order in which the banks of a time-of-flight measurement become experiments when they are
 /// loaded (ADR-0134): the highest detector angle first; when some bank has none, the larger DIFC
-/// first; when some has none of these either, by name, with numbers counted. Banks alike keep the
-/// order given, and so does everything else. `files` names the file of each, whose heading can
-/// give both values. A file of several banks is a measurement of its own. `base` is the setup they
-/// were read for, a start or another experiment's: a value still as there says nothing about a
-/// bank.
+/// first; when some has none of these either, by name, with numbers counted. Both are the values
+/// the source declared. Banks alike keep the order given, and so does everything else. Banks with
+/// the same entry in `measurements` are one measurement, ordered among their own places.
 std::vector<std::size_t> loaded_bank_order(const std::vector<const BraggPdExperiment*>& loaded,
-                                           const std::vector<std::string>& files,
-                                           const BraggPdExperiment* base = nullptr);
+                                           const std::vector<std::string>& measurements);
 
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
 /// data (for X-ray powder data with the second line and its intensity ratio), the d-to-TOF conversion of

@@ -20,6 +20,7 @@
 #include "edi/io.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 namespace detail {
@@ -191,22 +192,11 @@ std::optional<double> matched(const std::string& text, const std::regex& pattern
 
 #define EDI_GSAS_NUMBER "([0-9]+\\.?[0-9]*(?:[eE][-+]?[0-9]+)?)"
 
-std::optional<double> positive(std::optional<double> value) {
-    return value && *value > 0. ? value : std::nullopt;
-}
-
-// Mantid's comment about the detector: its flight path, angle and DIFC.
-void read_place(const std::string& comment, GsasBankHeader& found) {
-    static const std::regex place("^#+\\s*Total flight path\\s+" EDI_GSAS_NUMBER "\\s*m\\s*,\\s*tth\\s+" EDI_GSAS_NUMBER
-                                  "\\s*deg\\s*,\\s*DIFC\\s+" EDI_GSAS_NUMBER);
-    if (comment.size() > 400 || comment.find("Total flight path") == std::string::npos) return;
-    found.total_flight_path = positive(matched(comment, place, 1));
-    found.twotheta = positive(matched(comment, place, 2));
-    found.d_to_tof_linear = positive(matched(comment, place, 3));
-}
-
 GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
     static const std::regex primary("^#+\\s*Primary flight path\\s+" EDI_GSAS_NUMBER "\\s*m\\b");
+    static const std::regex place("^#+\\s*Total flight path\\s+" EDI_GSAS_NUMBER
+                                  "\\s*m\\s*,\\s*tth\\s+" EDI_GSAS_NUMBER
+                                  "\\s*deg\\s*,\\s*DIFC\\s+" EDI_GSAS_NUMBER);
     // Only kelvins: a value marked with another unit is not taken.
     static const std::regex temperature("^#+\\s*(?:Sample\\s+)?Temp(?:erature)?\\s*(?:\\(K\\)\\s*)?[=:]\\s*" EDI_GSAS_NUMBER
                                         "(?:\\s*K\\b|\\s*$|\\s+(?!(?:C|F|deg)\\b)[A-Za-z])");
@@ -214,6 +204,9 @@ GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
     if (records.banks.empty()) throw IoError(where + ": no GSAS BANK record");
     GsasHeader header;
     header.title = records.title;
+    const auto positive = [](std::optional<double> value) {
+        return value && *value > 0. ? value : std::nullopt;
+    };
     std::set<int> numbers;
     for (const GsasBankRecords& bank : records.banks) {
         if (!numbers.insert(bank.number).second)
@@ -224,7 +217,10 @@ GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
             if (comment.size() > 400) continue;
             if (!found.temperature) found.temperature = matched(comment, temperature);
             if (!header.primary_flight_path) header.primary_flight_path = positive(matched(comment, primary));
-            read_place(comment, found);
+            if (comment.find("Total flight path") == std::string::npos) continue;
+            found.total_flight_path = positive(matched(comment, place, 1));
+            found.twotheta = positive(matched(comment, place, 2));
+            found.d_to_tof_linear = positive(matched(comment, place, 3));
         }
         if (bank.number == 0) continue;  // the incident beam monitor
         if (!header.temperature) header.temperature = found.temperature;
@@ -235,7 +231,6 @@ GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
     return header;
 }
 
-#undef EDI_GSAS_NUMBER
 
 struct Digits {
     int decimals = 0;     // the place of the last digit: 3 for 1.250, -2 for 5e2
@@ -622,21 +617,25 @@ GsasHeader read_gsas_header(const std::string& path) {
 }
 
 GsasBankHeader read_bank_heading(const std::string& path) {
+    static const std::regex form("^#*\\s*(?:Total flight path\\s+" EDI_GSAS_NUMBER
+                                 "\\s*m\\s*,\\s*)?(?:tth\\s+" EDI_GSAS_NUMBER
+                                 "\\s*(?:deg)?)?\\s*,?\\s*(?:DIFC\\s+" EDI_GSAS_NUMBER ")?\\s*$");
     std::ifstream file = opened(path);
     GsasBankHeader found;
-    // A heading is some lines long; the points follow the last one that is a comment.
-    std::string line;
-    for (int count = 0; count < 200 && std::getline(file, line); ++count) {
-        if (line.empty() || line.front() != '#') {
-            if (found.twotheta) break;
-            continue;
-        }
-        GsasBankHeader here;
-        read_place(line, here);
-        if (here.twotheta) found = here;
+    double number = 0.;
+    for (std::string line; std::getline(file, line) &&
+                           detail::read_number(line.substr(0, line.find_first_of(" \t,;")),
+                                               number) != detail::NumberToken::ok;) {
+        if (line.size() > 400) continue;
+        if (const auto angle = matched(line, form, 2); angle && *angle > 0.)
+            found.twotheta = angle;
+        if (const auto difc = matched(line, form, 3); difc && *difc > 0.)
+            found.d_to_tof_linear = difc;
     }
     return found;
 }
+
+#undef EDI_GSAS_NUMBER
 
 GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const std::string& name) {
     std::ifstream file = opened(path);

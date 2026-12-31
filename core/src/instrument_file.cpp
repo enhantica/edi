@@ -1650,6 +1650,9 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         row->tag = tag;
         row->value = number(value);
         items.push_back(std::move(row));
+        if (tag == spec::instrument_twotheta_bank.edi_names[0] && !experiment.declared_angle)
+            experiment.declared_angle = value;
+        if (tag == spec::instrument_d_to_tof_linear.edi_names[0]) experiment.declared_difc = value;
     }
     experiment.instrument_file_name = file.name;
     experiment.instrument_file_format = file.format;

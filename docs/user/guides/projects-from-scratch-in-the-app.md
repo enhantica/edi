@@ -113,9 +113,9 @@ calibration. In Python,
 `ExperimentFactory.banks_from_data_path` returns those experiments.
 
 Banks loaded together, from one file or from several, are put in order once: the highest detector angle first. The angle
-comes from the file, also from a heading such as `tth 152.911deg, DIFC 20752.1` in an `.xye` file. If a bank has no
-angle, the larger DIFC goes first; if one has neither, the names decide (`bank2` before `bank10`). Later changes, saved
-projects and banks added later do not change the order.
+comes from the file, also from a heading such as `tth 152.911deg, DIFC 20752.1` in an `.xye` file, which
+serves the order only. If a bank has no angle, the larger DIFC goes first; if one has neither, the names decide (`bank2`
+before `bank10`). Later changes, saved projects and banks added later do not change the order.
 
 The reader:
 

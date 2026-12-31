@@ -17209,6 +17209,9 @@ private slots:
         QTest::newRow("one without an angle")
             << QList<QByteArray>{place("58.3", "30000"), {}, place("152.9", "20752.1")}
             << QList<int>{0, 1, 2};
+        QTest::newRow("DIFC alone")
+            << QList<QByteArray>{"# DIFC 30000\n", "# DIFC 15000\n", "# tth 90, DIFC 20752.1\n"}
+            << QList<int>{0, 2, 1};
         QTest::newRow("nothing known") << QList<QByteArray>{{}, {}, {}} << QList<int>{0, 1, 2};
     }
     static void banksLoadedTogetherAreInOrder() {
@@ -17222,7 +17225,8 @@ private slots:
         for (const int i : {0, 2, 1}) {
             QFile file(dir.filePath(names[i] + QStringLiteral(".xye")));
             QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(headings[i] + "5001 10 1\n5002 12 1\n5003 11 1\n5004 10 1\n");
+            file.write(headings[i] + "5001 " + QByteArray::number(100 * (i + 1)) +
+                       " 1\n5002 12 1\n5003 11 1\n5004 10 1\n");
             files.append(QUrl::fromLocalFile(file.fileName()));
         }
         edi::Project project =
@@ -17245,6 +17249,30 @@ private slots:
         QCOMPARE(held().join(' '), expected.join(' '));
         QCOMPARE(model.currentExperimentIndex(), 1);
         QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        // Each bank keeps its own data and scale through Undo, Redo, Save and opening again.
+        const auto banks = [](const edi::Project& of) {
+            std::map<std::string, std::pair<double, double>> all;
+            for (const auto& bank : of.experiments)
+                all[bank->name.value()] = {bank->data->intensity_meas.front(),
+                                           bank->linked_structures.front()->scale.value.get()};
+            return all;
+        };
+        const auto loaded = banks(model.project());
+        for (const int i : std::as_const(kept))
+            QCOMPARE(loaded.at(names[i].toStdString()).first, 100.0 * (i + 1));
+        model.undo();
+        QTRY_COMPARE_WITH_TIMEOUT(held().join(' '), QStringLiteral("sepd"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        model.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(banks(model.project()) == loaded, 20000);
+        const std::string saved = dir.filePath(QStringLiteral("saved")).toStdString();
+        edi::save_project(model.project(), saved);
+        const auto reopened = banks(edi::load_project(saved));
+        for (const auto& [name, values] : loaded) {
+            QCOMPARE(reopened.at(name).first, values.first);
+            QVERIFY(std::abs(reopened.at(name).second / values.second - 1) < 1e-4);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
         QFile later(dir.filePath(QStringLiteral("later.xye")));
         QVERIFY(later.open(QIODevice::WriteOnly));
         later.write(
@@ -17254,6 +17282,37 @@ private slots:
         QVERIFY2(load({QUrl::fromLocalFile(later.fileName())}), qPrintable(model.lastError()));
         expected.append(QStringLiteral("later"));
         QCOMPARE(held().join(' '), expected.join(' '));
+    }
+
+    // An experiment file saved with the lower angle first: the first bank kept is the one shown,
+    // each with its values.
+    static void theBanksOfAnExperimentFileAreInOrder() {
+        const QTemporaryDir dir;
+        const QString place = dir.filePath(QStringLiteral("wish.edi"));
+        edi::Project project = edi::load_project(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project");
+        const auto difcs = [](const edi::Project& of) {
+            std::map<std::string, double> all;
+            for (const auto& bank : of.experiments)
+                all[bank->name.value()] = bank->instrument.calib_d_to_tof_linear.value.get();
+            return all;
+        };
+        const auto before = difcs(project);
+        const std::string first = project.experiments.front()->name.value();
+        QVERIFY(QFile::copy(
+            QStringLiteral(EDI_SOURCE_DIR
+                           "/docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/"
+                           "experiments/wish.edi"),
+            place));
+        project.experiments.assign({});
+        project.experiment_datasets.assign({});
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QVERIFY2(model.loadExperiments({QUrl::fromLocalFile(place)}),
+                 qPrintable(model.lastError()));
+        QCOMPARE(model.currentExperimentIndex(), 0);
+        QCOMPARE(model.project().experiments.back()->name.value(), first);
+        QVERIFY(difcs(model.project()) == before);
     }
 };
 
