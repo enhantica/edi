@@ -651,6 +651,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.record_writing = [this] {
         if (!std::exchange(record_writing_, true)) ++finishing_;
     };
+    hooks.record_problem = [this](const std::string& problem) {
+        if (owner_.retired_) return;
+        emit owner_.message(tr("The results table was not replaced: %1").arg(QString::fromStdString(problem)));
+    };
     hooks.record_written = [this] {
         if (std::exchange(record_writing_, false)) --finishing_;
     };

@@ -514,6 +514,9 @@ thread_local FitRecordLater* fit_record_later = nullptr;
 FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
 FitRecordLater::~FitRecordLater() { fit_record_later = before_; }
 bool FitRecordLater::active() { return fit_record_later != nullptr; }
+std::string FitRecordLater::write_copy(const FitResultBase& outcome, const Project& saved) {
+    return active() && fit_record_later->write_ ? fit_record_later->write_(outcome, &saved) : std::string();
+}
 void FitRecordLater::keep(Write write) {
     if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
 }
@@ -701,7 +704,7 @@ struct One {
     FitResultBase result;
     bool varies = false;  // a parameter of its own is free
     bool fitted = false;  // an experiment with nothing free is left as it is, but for Le Bail or Pawley intensities
-    std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
+    std::optional<PresentAgreement> held;  // and still counts in the figures of the whole
 };
 
 FitFigures held_figures(const PresentAgreement& held) {
@@ -711,6 +714,18 @@ FitFigures held_figures(const PresentAgreement& held) {
 BankMetric held_bank(const One& one, const PresentAgreement& held) {
     return BankMetric{one.copy.experiment().name.value(), held.n_points,
                       rwp_of(held.chi_square.value_or(0.0), held.observation_weight), held.chi_square.value_or(0.0)};
+}
+
+void take_present_share(ExperimentBase& experiment, const std::optional<PresentAgreement>& held) {
+    clear_fit_share(experiment);
+    if (!held || held->n_points == 0) return;
+    const FitFigures own = held_figures(*held);
+    experiment.fit_n_data_points = static_cast<int>(held->n_points);
+    experiment.fit_prof_r_factor = held->rp;
+    experiment.fit_chi_square = held->chi_square;
+    if (!held->chi_square || !(own.weight > 0.0)) return;
+    experiment.fit_prof_wr_factor = rwp_of(*held->chi_square, own.weight);
+    experiment.fit_prof_wr_expected = std::sqrt(own.dof / own.weight);
 }
 
 std::size_t loaded_points(const One& one) {
@@ -909,7 +924,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    if (pooled) {
+    if (!only) {
         hold_unfitted(fits, surface);
     }
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
@@ -985,6 +1000,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::vector<ItemVec<FittedParameter>::Ptr> members;
     std::vector<ItemVec<FitParameterCorrelation>::Ptr> correlations;
     for (One& one : fits) {
+        // An experiment with nothing free has the share of its model as it stands, not that of a fit before.
+        if (!one.fitted) {
+            for (const auto& target : project.experiments)
+                if (target->name.value() == one.copy.experiment().name.value()) take_present_share(*target, one.held);
+        }
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
             const int points = static_cast<int>(one.held->n_points);
@@ -1182,7 +1202,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
-    write_independent_record(project, combined);
+    combined.results_problem = write_independent_record(project, combined);
     return combined;
 }
 

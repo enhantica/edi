@@ -170,6 +170,11 @@ static void warn_text(const std::string& message) {
     }
 }
 
+// The fit stands, and the results table in its folder is not its own.
+static void warn_of_old_results(const edi::FitResultBase& outcome) {
+    if (!outcome.results_problem.empty()) warn_text("The results table was not replaced: " + outcome.results_problem);
+}
+
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached
 // a spec to has no metadata to report, and answering with a placeholder would hide exactly the
 // defect the substrate gate exists to catch.
@@ -922,6 +927,7 @@ static edi::LeastSquaresFitResult fit_with_callbacks(const std::optional<nb::cal
         nb::gil_scoped_release release;
         outcome = run(it, st, cn);
     }
+    warn_of_old_results(outcome);
     // GIL restored. `it`/`st` and both anchors die below → the paired Py_DECREFs happen here. The
     // least-squares leaf: edi's one minimizer path, typed as such.
     return edi::LeastSquaresFitResult(std::move(outcome));
@@ -981,6 +987,7 @@ static edi::LeastSquaresFitResult fit_with_scan_callbacks(
         nb::gil_scoped_release release;
         outcome = run(it, st, sc, fc, cn);
     }
+    warn_of_old_results(outcome);
     // GIL restored. The trampolines and all four anchors die below → the paired Py_DECREFs
     // happen here. The least-squares leaf.
     return edi::LeastSquaresFitResult(std::move(outcome));
@@ -7864,7 +7871,7 @@ NB_MODULE(_edi, m) {
                 try {
                     save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                 } catch (const edi::ChangedElsewhere& refusal) {
-                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
+                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal, &outcome));
                 }
                 (void)edi::take_saved_outcome(self, outcome);
                 return left_out.note();

@@ -193,6 +193,8 @@ class FitJob {
         // model with an earlier fit's files.
         std::function<void()> record_writing;
         std::function<void()> record_written;
+        // Before `record_written`, why the results table was not replaced: the fit stands.
+        std::function<void(const std::string&)> record_problem;
         // A standard fitting sequence: how many parameters its next fit frees and holds, before that fit.
         std::function<void(const FitSequenceCounts&)> sequence_counted;
         // Whether the result of a begun sequence's fit, or of the sequence, has to wait before it is handed over: the
