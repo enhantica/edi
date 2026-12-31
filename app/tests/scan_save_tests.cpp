@@ -102,6 +102,7 @@
 #include "pattern_model.hpp"
 #include "structure_view_model.hpp"
 #include "edi/data_source.hpp"
+#include "crysta/su_format.hpp"
 #include "assistant_native_tools.hpp"
 #include "../../core/src/assistant_relation_edits.hpp"
 #include "../../tests/fixtures/assistant_sequence/by_stages.hpp"
@@ -5872,11 +5873,14 @@ Cu Cu 0 0 0 1 0.3 Biso
     // Undo restores the model. The two routes here are a single fit and an adopted, shown sequence.
     void savedProjectKeepsTheAdoptedFitsResults_data() {
         QTest::addColumn<bool>("sequence");
-        QTest::newRow("single fit") << false;
-        QTest::newRow("shown sequence") << true;
+        QTest::addColumn<bool>("delete_record_before_undo");
+        QTest::newRow("single fit") << false << false;
+        QTest::newRow("shown sequence") << true << false;
+        QTest::newRow("deleted record stays absent after undo") << false << true;
     }
     void savedProjectKeepsTheAdoptedFitsResults() {
         QFETCH(bool, sequence);
+        QFETCH(bool, delete_record_before_undo);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
@@ -5937,6 +5941,11 @@ Cu Cu 0 0 0 1 0.3 Biso
         const auto& fit = present(present(done).result);
         QCOMPARE(rows.front().value("fit_result.success"), QByteArray(fit.converged ? "True" : "False"));
         QCOMPARE(rows.front().value("fit_result.iterations"), QByteArray::number(fit.iterations));
+        QVERIFY(std::isfinite(fit.reduced_chi_square));
+        bool chi_read = false;
+        const double recorded_chi = rows.front().value("fit_result.reduced_chi_square").toDouble(&chi_read);
+        QVERIFY2(chi_read, "results.csv must have the adopted fit's reduced chi-square");
+        QCOMPARE(recorded_chi, crysta::round_significant(fit.reduced_chi_square, 2));
         const auto& experiment = rows.back();
         QCOMPARE(experiment.value("experiment"), QByteArray("heidi"));
         QCOMPARE(experiment.value("file_path"), QByteArray("experiments/heidi.edi"));
@@ -5947,6 +5956,13 @@ Cu Cu 0 0 0 1 0.3 Biso
         const double recorded_scale = experiment.value("linked_structure.tb2ti2o7.scale").toDouble(&scale_read);
         QVERIFY2(scale_read, "results_experiments.csv must have the adopted scale for tb2ti2o7");
         QCOMPARE(recorded_scale, std::stod(rounded.value));
+        const auto su = scale.uncertainty.get();
+        QVERIFY2(su.is_known() && su.value() > 0.0, "The adopted tb2ti2o7 scale has a positive standard uncertainty");
+        const auto rounded_su = crysta::round_value_su(scale.value.get(), su.value(), crysta::SuRule::Iucr99).su;
+        bool su_read = false;
+        const double recorded_su = experiment.value("linked_structure.tb2ti2o7.scale.uncertainty").toDouble(&su_read);
+        QVERIFY2(su_read, "results_experiments.csv must have the adopted scale's standard uncertainty");
+        QCOMPARE(recorded_su, std::stod(rounded_su));
 
         const auto save = [&live] {  // the two steps of the app's save
             edi::save_project(live, live.path);
@@ -5956,13 +5972,27 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(edi::load_project(live.path).fit_result.held());
         for (qsizetype index = 0; index < names.size(); ++index)
             QCOMPARE(read(names[index]), records[index]);
+        if (delete_record_before_undo) {
+            // ADR-0026: only a fit writes a record. This control makes no claim about saving a live fit
+            // whose CSVs were removed.
+            for (const QString& name : names)
+                QVERIFY2(QFile::remove(analysis.filePath(name)), qPrintable(name));
+        }
         edi::Edit::undo_fit(live)();
         QCOMPARE(reviewScale(live.experiment(), "tb2ti2o7").value.get(), start_scale);
         QVERIFY(!live.fit_result.held());
+        if (delete_record_before_undo) {
+            for (const QString& name : names)
+                QVERIFY2(!analysis.exists(name), qPrintable(name));
+        }
         save();
         QVERIFY(!edi::load_project(live.path).fit_result.held());
-        for (qsizetype index = 0; index < names.size(); ++index)
-            QCOMPARE(read(names[index]), records[index]);
+        for (qsizetype index = 0; index < names.size(); ++index) {
+            if (delete_record_before_undo)
+                QVERIFY2(!analysis.exists(names[index]), qPrintable(names[index]));
+            else
+                QCOMPARE(read(names[index]), records[index]);
+        }
     }
 
     // Stop pressed after a shown stage's fit has ended, while its result is still being prepared: the stage ends
