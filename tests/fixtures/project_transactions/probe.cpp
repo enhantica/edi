@@ -1708,6 +1708,26 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
 
 // Accidents: Tutorials opens over a saved/uploaded project, Home starts a second
 // tutorial, or Examples reopens the user's same bundled project while it is aside.
+bool tutorialExample(Session& session, bool aside) {
+    const auto example = QStringLiteral("pd-neut-cwl_cosio-d20");
+    QEventLoop loop;
+    std::optional<bool> published;
+    QObject::connect(&session, &Session::exampleOpenFinished, &loop,
+                     [&](const QString& id, bool opened) {
+                         if (id == example) {
+                             published = opened;
+                             loop.quit();
+                         }
+                     });
+    const bool requested = aside ? session.openExampleAside(example) : session.openExample(example);
+    if (!requested) return false;
+    if (!published.has_value()) {
+        QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    need(published.has_value(), "The requested example reports publication or refusal");
+    return *published;
+}
 void tutorialSettled(Session& session) {
     need(session.project(), "Tutorial ownership observations require a real active project");
     if (!session.project()->calculating()) return;
@@ -1756,8 +1776,8 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         input = archive;
     }
     if (route == "desktop-example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The user's actual bundled example opens");
+        need(tutorialExample(session, false),
+             "The user's actual bundled example is published");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The user's actual saved project opens");
@@ -1785,7 +1805,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
             const bool entered =
                 entry == "new"
                     ? session.createProjectAside("tutorial-only", "Temporary written simulation")
-                    : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                    : tutorialExample(session, true);
             need(entered, "The first tutorial opens before its explicit Keep choice");
             tutorialSettled(session);
             session.dropProjectSetAside();
@@ -1819,7 +1839,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
     auto enter = [&] {
         const bool accepted = entry == "new" ? session.createProjectAside(
                                                    "tutorial-only", "Temporary written simulation")
-                                             : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                                             : tutorialExample(session, true);
         tutorialSettled(session);
         return accepted;
     };
@@ -1835,7 +1855,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         original->description() == "User's unsaved description before opening Tutorials" &&
         original->modified();
     if (accident == "restart") enter();
-    if (accident == "reopen-example") session.openExample("pd-neut-cwl_cosio-d20");
+    if (accident == "reopen-example") tutorialExample(session, false);
     turn();
     const bool aliveBeforeChoice = !original.isNull();
     const bool bytesBeforeChoice = image(originalPath) == bytes;

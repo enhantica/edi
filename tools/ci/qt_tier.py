@@ -196,6 +196,10 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
         if settings:
             extra = sum(len(tags) - 1 for tags in data_rows(case).values())
             took = settings['limit'] * (settings['functions'] + extra)
+            took += sum(
+                seconds - settings['limit']
+                for seconds in settings.get('long_functions', {}).values()
+            )
         count = max(minimum_pieces.get(case.name, 1), math.ceil(took / PIECE))
         units += [((case, piece, count), took / count) for piece in range(count)]
     return units
@@ -247,6 +251,49 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
+def completed_rows(log: Path, offset: int, function: str) -> tuple[int, set[str]]:
+    """Read new, complete Qt Test results for this function only."""
+    rows: set[str] = set()
+    if not log.is_file():
+        return offset, rows
+    with log.open(encoding='utf-8', errors='replace') as report:
+        report.seek(offset)
+        for line in iter(report.readline, ''):
+            if not line.endswith('\n'):
+                break
+            offset = report.tell()
+            if (match := RESULT.match(line)) and match[2] == function and match[3]:
+                rows.add(match[3])
+    return offset, rows
+
+
+def execute_with_row_progress(
+    command: list[str], log: Path, function: str, limit: float, left: float | None
+) -> tuple[int | None, bool]:
+    """Allow a new row its own interval without extending the job deadline."""
+    began = time.monotonic()
+    inactive = began + limit
+    job_deadline = math.inf if left is None else began + left
+    seen: set[str] = set()
+    offset = 0
+    with subprocess.Popen(command) as process:
+        while process.poll() is None:
+            offset, rows = completed_rows(log, offset, function)
+            if rows - seen:
+                seen.update(rows)
+                inactive = time.monotonic() + limit
+            deadline = min(inactive, job_deadline)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                process.kill()
+                return None, job_deadline <= inactive
+            try:
+                return process.wait(timeout=min(remaining, 0.1)), False
+            except subprocess.TimeoutExpired:
+                continue
+        return process.returncode, False
+
+
 def execute(
     runner: str, case: Path, batch: list[str], limit: float | None
 ) -> tuple[dict, bool, bool]:
@@ -259,24 +306,32 @@ def execute(
     left = outcomes.seconds_left()
     stop = min((x for x in (left, limit) if x is not None), default=None)
     began = time.monotonic()
+    aggregate = (
+        len(batch) == 1 and ':' not in batch[0].partition('::')[2] and case.name in limits()
+    )
+    out_of_time = False
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / 'report.txt'
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
-        try:
-            status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
-            ).returncode
-        except subprocess.TimeoutExpired:
-            status = None
+        if limit is not None and aggregate:
+            status, out_of_time = execute_with_row_progress(command, log, batch[0], limit, left)
+        else:
+            try:
+                status = subprocess.run(
+                    command, check=False, timeout=None if stop is None else max(stop, 1)
+                ).returncode
+            except subprocess.TimeoutExpired:
+                status = None
+                out_of_time = stop == left
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
     selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
     done, ended = parse(text, selected)
     # Without the closing line the last function may have had more data rows.
     if not ended and done:
         done.pop(next(reversed(done)))
-    out_of_time = status is None and stop == left
     if status is None and not out_of_time:
-        done = {batch[0]: ('failed', f'still running after the {limit:g} s limit for this file\n')}
+        why = 'without a completed data row' if aggregate else 'for this file'
+        done = {batch[0]: ('failed', f'still running after the {limit:g} s limit {why}\n')}
     each = (time.monotonic() - began) / max(len(done), 1)
     if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
@@ -305,9 +360,11 @@ def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict
     )
 
 
-def invocation_limit(case: Path, *, separately: bool) -> float | None:
-    """Apply Qt's configured function timeout outside each independently scheduled process."""
-    limit = limits().get(case.name, {}).get('limit')
+def invocation_limit(case: Path, *, separately: bool, selector: str = '') -> float | None:
+    """Apply the measured function allowance outside each independently scheduled process."""
+    settings = limits().get(case.name, {})
+    function = selector.partition('::')[2].partition(':')[0]
+    limit = settings.get('long_functions', {}).get(function, settings.get('limit'))
     if limit is None and separately:
         configured = os.environ.get('QTEST_FUNCTION_TIMEOUT', '').strip()
         if configured.isdecimal() and (milliseconds := int(configured)) > 0:
@@ -345,7 +402,10 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     well = True
     while batches:
         batch = batches.pop(0)
-        done, out_of_time, crashed = execute(runner, case, batch, limit)
+        allowance = invocation_limit(
+            case, separately=separately, selector=batch[0] if len(batch) == 1 else ''
+        )
+        done, out_of_time, crashed = execute(runner, case, batch, allowance)
         well = well and not crashed
         if target:
             record(target, case, done)

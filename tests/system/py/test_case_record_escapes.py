@@ -1,6 +1,8 @@
 """Gate 1 refuses each missing record input, including an artefact of the last case."""
 
 import json
+import subprocess
+import sys
 
 import pytest
 import yaml
@@ -69,20 +71,17 @@ def test_record_checker_names_every_missing_field_and_artefact(
         else:
             doc['source']['pins'].pop(missing.removeprefix('pin-'))
         write_json(root, relative, doc)
-    elif missing == 'app':
-        relative = 'app/tutorials/manifest.json'
-        doc = json.loads((root / relative).read_text())
-        doc['tutorials'] = [entry for entry in doc['tutorials'] if entry['id'] != case]
-        write_json(root, relative, doc)
+    elif missing in {'app', 'app_docs'}:
+        assert_lesson_successor_is_required(root, case, missing)
+        return
     elif missing == 'tags':
         relative = 'app/examples/metadata.json'
         doc = json.loads((root / relative).read_text())
-        doc['examples'][case]['values'].pop('purpose')
+        del doc['examples'][case]
         write_json(root, relative, doc)
     else:
         relative = {
             'python': 'docs/user/tutorials/' + case + '.ipynb',
-            'app_docs': 'docs/user/app/' + case + '.md',
             'cli_docs': directory + '/index.md',
         }[missing]
         writable(root, relative).unlink()
@@ -92,4 +91,51 @@ def test_record_checker_names_every_missing_field_and_artefact(
     )
     assert case in run.stdout + run.stderr, (
         'Gate 1: refusal must identify the incomplete case, including one after all earlier cases'
+    )
+
+
+def assert_lesson_successor_is_required(root, case, artefact):
+    route = 'docs/user/lessons/case-successors.yml'
+    successors = yaml.safe_load((root / route).read_text())
+    lesson = f'lesson-{successors["successors"][case]["lesson"]}'
+    if artefact == 'app':
+        path = writable(root, 'tools/docs/app_builtin_tutorials.py')
+        relative = 'app/tutorials/manifest.json'
+        command = [sys.executable, path, '--check']
+        expected_message = 'manifest.json differs'
+    else:
+        path = writable(root, 'website/build.py')
+        command = [
+            sys.executable,
+            '-c',
+            (
+                'import os, runpy, sys; sys.path.insert(0, os.path.dirname(sys.argv[1])); '
+                'runpy.run_path(sys.argv[1])["_case_redirects"]()'
+            ),
+            path,
+        ]
+        expected_message = case
+
+    def check():
+        return subprocess.run(
+            command, cwd=root, capture_output=True, text=True, check=False, timeout=30
+        )
+
+    control = check()
+    assert control.returncode == 0, (
+        'The actual lesson successor passes before removal: ' + control.stdout + control.stderr
+    )
+    if artefact == 'app':
+        manifest = json.loads((root / relative).read_text())
+        assert any(row['id'] == lesson for row in manifest['tutorials']), (
+            'The case has its real numbered successor in the app manifest'
+        )
+        manifest['tutorials'] = [row for row in manifest['tutorials'] if row['id'] != lesson]
+        write_json(root, relative, manifest)
+    else:
+        del successors['successors'][case]
+        writable(root, route).write_text(yaml.safe_dump(successors, sort_keys=False))
+    result = check()
+    assert result.returncode != 0 and expected_message in result.stdout + result.stderr, (
+        'The relevant publisher refuses the missing numbered app entry or website route: ' + case
     )

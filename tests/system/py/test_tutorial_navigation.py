@@ -1,7 +1,9 @@
 """Real Home entry, rendered callouts and user-driven written tutorial navigation."""
 
 import json
+import os
 import re
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import pytest
@@ -9,9 +11,21 @@ import pytest
 from tests.fixtures.tutorial_cases import step_windows
 from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
 from tests.integration.app.native_actor import NativeActor
+from tests.system.py import test_required_tutorial_replays as replay_support
+from tests.system.py.test_required_tutorial_replays import (
+    markers,
+    outcome,
+    replays,
+    stopped_at,
+    walk_name,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 TUTORIALS = ROOT / 'app/tutorials'
+replay_host = replay_support.replay_host
+AUTHORED_GROUP_FIELDS = json.loads(
+    Path(step_windows.__file__).with_name('authored_group_fields.json').read_text(encoding='utf-8')
+)
 
 
 def authored_steps(tutorial):
@@ -207,13 +221,139 @@ CASES = [
 ]
 
 
-def actor_for_cases(request, tmp_path_factory, cases):
-    selected = [
-        'TutorialNavigation::test_' + item.callspec.params['case']
+def replayed_view_case(case):
+    kind, _, context = case.partition(':')
+    if kind not in {
+        'field_has_an_explicit_group_and_tab_predecessor',
+        'field_pointer_aims_at_the_input_center',
+    }:
+        return None
+    lesson, _, number = context.rpartition('-')
+    entry = next(item for item in SCRIPTS if item['id'] == lesson)
+    position = int(number) - 1
+    target = entry['steps'][position]['target']
+    previous = entry['steps'][position - 1] if position > 0 else {}
+    load_menu = previous.get('target', '').startswith(
+        'experiments.loadData.'
+    ) and 'menu:' + target in previous.get('check', '').split(';')
+    # Use the authored path where a live fit, magnetic analysis or an earlier
+    # workflow action has to create the very control we are about to inspect.
+    target_paths = {
+        'interface': r'^(measCalc\.points|correlations\.grid)$',
+        'lesson-3.1': r'^experiments\.name\.1$',
+        'lesson-3.5': r'^(correlations\.|parameters\.[^@]+@)',
+        'lesson-3.14': r'^instrument_profile\.(storage_kappa|rise_alpha_1|decay_beta_0)$',
+        'lesson-3.17': (
+            r'^(background\.appendTerm|microstructure\.size_model\.0|experiments\.instrumentFile)$'
+        ),
+        'lesson-5.2': r'^(kSearch\.|chart\.(peaks|kVector)|magnetic\.)',
+        'lesson-5.3': r'^magnetic\.',
+        'lesson-5.5': (
+            r'^(generated\.space_group_symop_magn_centering\.list|magneticSpaceGroup\.nameBns|'
+            r'propagationVector\.vector\.0|parentSpaceGroup\.name)$'
+        ),
+        'lesson-6.1': r'^chart\.toolbar\.structureCurves$',
+    }
+    pattern = target_paths.get(lesson)
+    sidebar_field = (
+        kind == 'field_has_an_explicit_group_and_tab_predecessor'
+        and target in AUTHORED_GROUP_FIELDS.get(lesson, ())
+    )
+    if (
+        sidebar_field
+        or (pattern and re.search(pattern, target))
+        or load_menu
+        or re.match(r'^(fit\.results\.(agreement|value\.)|experiments\.loadData\.)', target)
+    ):
+        return lesson, position + 1, kind, target
+    return None
+
+
+@pytest.fixture(scope='module')
+def authored_view_receipts(request, tmp_path_factory):
+    runner, env = request.getfixturevalue('replay_host')
+    saved = {}
+
+    def receipt(lesson):
+        assert runner is not None, 'The placement replay requires the real Qt tutorial host'
+        if lesson not in saved:
+            folder = tmp_path_factory.mktemp('authored-placement')
+            with replays(runner, [walk_name(lesson)], folder, env) as (program,):
+                saved[lesson] = outcome(program)
+            (folder / 'observation.log').write_text(saved[lesson].stdout, encoding='utf-8')
+        return saved[lesson]
+
+    return receipt
+
+
+def check_replayed_view(receipt, row):
+    lesson, number, kind, target = row
+    run = receipt(lesson)
+    reached = markers(run, 'TUTORIAL_REPLAY_STEP ', lesson)
+    assert [step['target'] for step in reached if step['step'] == number] == [target], (
+        'The authored path exposes exactly the named control after its preceding actions: '
+        + stopped_at(run, lesson)
+    )
+    if kind == 'field_pointer_aims_at_the_input_center':
+        magnetic_table = (
+            lesson == 'lesson-5.5' and target == 'generated.space_group_symop_magn_centering.list'
+        )
+        marked_control = magnetic_table or lesson == 'lesson-3.5'
+        if target.endswith('.list') and not magnetic_table:
+            return
+        measured = markers(run, 'TUTORIAL_FIELD_POINTER ', lesson)
+        assert [
+            step['target']
+            for step in measured
+            if step['step'] == number and (not marked_control or step.get('measured') is True)
+        ] == [target], 'The same authored view measures the pointer at the reached control'
+        return
+    arrivals = [
+        state
+        for state in markers(run, 'TUTORIAL_SIDEBAR_ARRIVAL ', lesson)
+        if state['step'] == number
+    ]
+    if target in AUTHORED_GROUP_FIELDS.get(lesson, ()):
+        total = next(step['total'] for step in reached if step['step'] == number)
+        routes = ['Next', 'Back', 'jump'] if number < total else ['Next', 'jump']
+        assert [state['route'] for state in arrivals] == routes, (
+            f'The authored Next arrival for {lesson} step {number} {target} is recorded '
+            'before each later navigation route'
+        )
+        assert len({state['group'] for state in arrivals}) == 1, (
+            f'Every route reaches the same sidebar group for {lesson} step {number} {target}'
+        )
+    authored = next(entry['steps'] for entry in SCRIPTS if entry['id'] == lesson)[number - 1]
+    expected_tab = authored.get('tab')
+    if arrivals:
+        assert len({state['tab'] for state in arrivals}) == 1, (
+            f'Every route selects the same live sidebar tab for {lesson} step {number} {target}'
+        )
+    for state in arrivals:
+        assert state['open'] is True, (
+            'The rendered field is in its open sidebar group on arrival: '
+            f'{lesson} step {number} {state["group"]}'
+        )
+        if expected_tab:
+            assert state['tab'] == expected_tab, (
+                f'{lesson} step {number} {target} selects its authored {expected_tab} tab '
+                f'on {state["route"]}'
+            )
+
+
+def selected_rows(request):
+    return [
+        item.callspec.params['case']
         for item in request.session.items
         if getattr(item, 'module', None) is request.module
         and item.originalname == 'test_written_tutorial_navigation'
     ]
+
+
+def actor_for_cases(request, tmp_path_factory, cases, selected_cases=None, shared_collection=None):
+    if selected_cases is None:
+        selected_cases = selected_rows(request)
+    selected = ['TutorialNavigation::test_' + case for case in selected_cases]
     order = {'TutorialNavigation::test_' + case: index for index, case in enumerate(cases)}
     assert selected == sorted(selected, key=order.__getitem__), (
         'Tutorial rows follow Qt function and declared data order; explicit node lists must '
@@ -221,8 +361,32 @@ def actor_for_cases(request, tmp_path_factory, cases):
     )
     folder = tmp_path_factory.mktemp('tutorial-navigation')
     env = {}
-    if any(':lesson-3.12-' in selection for selection in selected):
-        collection = local_collection(folder / 'collection')
+    online_steps = {
+        f'{lesson["id"]}-{index + 1}'
+        for lesson in SCRIPTS
+        for index, step in enumerate(lesson['steps'])
+        if step['target'].startswith('onlineLoad.')
+    }
+    if any(':lesson-7.' in selection for selection in selected):
+        if os.name == 'nt':
+            offline_provider = folder / 'offline-provider.cmd'
+            offline_provider.write_text('@exit /b 1\n', encoding='utf-8')
+        else:
+            offline_provider = folder / 'offline-provider'
+            offline_provider.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+            offline_provider.chmod(0o700)
+        env['EDI_CLAUDE_DEVELOPMENT_EXECUTABLE'] = str(offline_provider)
+    if any(
+        selection.rsplit(':', 1)[-1] in online_steps
+        or ':lesson-3.12-' in selection
+        or selection.endswith(
+            'test_all_lesson_pointers_keep_one_size_and_touch_the_target:lesson-3.2'
+        )
+        for selection in selected
+    ):
+        collection = shared_collection if shared_collection is not None else folder / 'collection'
+        if not collection.exists():
+            local_collection(collection)
         env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
     with environment(env):
         actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, **step_windows.TIME)
@@ -234,12 +398,45 @@ def actor_for_cases(request, tmp_path_factory, cases):
 
 @pytest.fixture(scope='module')
 def navigation_actor(request, tmp_path_factory):
-    yield from actor_for_cases(request, tmp_path_factory, CASES)
+    # A native actor waits a bounded time for the next selected row. Close it
+    # at each boundary before a different host walks a complete authored path.
+    batches, current = {}, []
+    for case in selected_rows(request):
+        if replayed_view_case(case):
+            current = []
+        else:
+            current.append(case)
+            batches[case] = current
+    collection = tmp_path_factory.mktemp('tutorial-placement-sources') / 'collection'
+    actor = None
+    with ExitStack() as active:
+
+        def run(case):
+            nonlocal actor
+            batch = batches[case]
+            if actor is None:
+                actor = active.enter_context(
+                    contextmanager(actor_for_cases)(
+                        request, tmp_path_factory, ALL_CASES, batch, collection
+                    )
+                )
+            try:
+                actor.run('TutorialNavigation::test_' + case)
+            finally:
+                if case == batch[-1]:
+                    active.close()
+                    actor = None
+
+        yield run
 
 
 @pytest.mark.parametrize('case', CASES)
-def test_written_tutorial_navigation(case, navigation_actor):
-    navigation_actor.run('TutorialNavigation::test_' + case)
+def test_written_tutorial_navigation(case, navigation_actor, request):
+    path = replayed_view_case(case)
+    if path:
+        check_replayed_view(request.getfixturevalue('authored_view_receipts'), path)
+    else:
+        navigation_actor(case)
 
 
 @pytest.mark.parametrize('tutorial', ['lesson-2.1', 'lesson-3.2'])

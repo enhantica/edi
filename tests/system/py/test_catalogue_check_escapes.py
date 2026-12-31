@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.integration.py.test_example_catalogue import SELECTED, page_cases, selected
+from tests.integration.py.test_example_catalogue import SELECTED, app_cases, page_cases, selected
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKER = 'tools/checks/example_catalogue.py'
@@ -61,6 +61,17 @@ def check(root):
     )
 
 
+def change_downloaded_load(root, *, notebook):
+    # The LaMnO3 tutorial really downloads and opens its project in both forms.
+    vehicle = root / 'docs/user/tutorials/pd-neut-cwl_lamn-3t2.py'
+    if notebook:
+        vehicle = vehicle.with_suffix('.ipynb')
+    text = vehicle.read_text()
+    damaged = text.replace('edi.Project.load(project_path)', f"edi.Project.load('{SELECTED[0]}')")
+    assert damaged != text, 'The control changes the actual executable project load'
+    replace(vehicle, damaged)
+
+
 @pytest.mark.parametrize(
     'damage',
     [
@@ -94,20 +105,8 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
         tutorial.unlink()
     elif damage == 'missing-notebook':
         notebook.unlink()
-    elif damage == 'wrong-load':
-        replace(
-            tutorial,
-            tutorial.read_text().replace(
-                f'../cli/{case}/project', f'../cli/{SELECTED[0]}/project'
-            ),
-        )
-    elif damage == 'notebook-disagrees':
-        replace(
-            notebook,
-            notebook.read_text().replace(
-                f'../cli/{case}/project', f'../cli/{SELECTED[0]}/project'
-            ),
-        )
+    elif damage in {'wrong-load', 'notebook-disagrees'}:
+        change_downloaded_load(root, notebook=damage == 'notebook-disagrees')
     elif damage == 'double-load':
         replace(
             tutorial,
@@ -165,87 +164,72 @@ def read_selection(root):
 
 
 @pytest.mark.parametrize('change', ['deletion', 'substitution', 'permutation'])
-def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):  # noqa: PLR0914 - coupled control
+def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):
     root = clone(tmp_path)
     assert check(root).returncode == 0, 'Coordinated controls require an intact catalogue'
     original = SPECIMEN
     replacement = 'pd-neut-cwl_lab6-11b-echidna_basic'
+    other = 'pd-neut-cwl_cosio-d20'
+    baseline = read_selection(root)
+
+    def changed(cases):
+        expected = list(cases)
+        position = expected.index(original)
+        if change == 'deletion':
+            expected.pop(position)
+        elif change == 'substitution':
+            expected[position] = replacement
+        else:
+            index = expected.index(other)
+            expected[position], expected[index] = expected[index], expected[position]
+        return expected
+
+    expected = {name: changed(cases) for name, cases in baseline.items()}
     registry = root / 'docs/user/cli/projects.yml'
     record = yaml.safe_load(registry.read_text())
-    expected = list(SELECTED)
-    if change == 'deletion':
-        expected.remove(original)
-    elif change == 'substitution':
-        expected[1] = replacement
-    else:
-        expected[1], expected[2] = expected[2], expected[1]
     by_id = {row['id']: row for row in record['projects']}
-    for row in record['projects']:
-        row.pop('user-facing', None)
-    fixtures = [row for row in record['projects'] if row['id'] not in expected]
-    record['projects'] = fixtures + [{**by_id[case], 'user-facing': True} for case in expected]
-    text = 'schema: 1\nprojects:\n'
-    for row in record['projects']:
-        text += f'  - id: {row["id"]}\n'
-        text += ''.join(
-            f'    {key}: {str(value).lower()}\n' for key, value in row.items() if key != 'id'
-        )
-    replace(registry, text)
-    metadata = root / 'app/examples/metadata.json'
-    data = json.loads(metadata.read_text())
-    data['examples'] = {
-        case: data['examples'].get(case, data['examples'][original]) for case in expected
-    }
-    write_json(metadata, data)
-    for page in ['docs/user/cli/index.md', 'docs/user/tutorials/index.md']:
-        path = root / page
+    if change != 'permutation':
+        by_id[original].pop('user-facing')
+    if change == 'substitution':
+        by_id[replacement]['user-facing'] = True
+    app = expected['metadata']
+    record['projects'] = [row for key, row in by_id.items() if key not in app] + [
+        by_id[key] for key in app
+    ]
+    replace(registry, yaml.safe_dump(record, sort_keys=False, indent=2))
+    for key, folder in [('cli', 'cli'), ('tutorials', 'tutorials')]:
+        path = root / f'docs/user/{folder}/index.md'
         replace(
             path,
             '# Examples\n\n'
-            + '\n'.join(f'- [{case}]({case}/index.md)' for case in expected)
+            + '\n'.join(f'- [{case}]({case}/index.md)' for case in expected[key])
             + '\n',
         )
-    tutorials = root / 'docs/user/tutorials'
-    if change != 'permutation':
-        source_page = root / f'docs/user/cli/{original}/index.md'
-        if change == 'substitution':
-            for suffix in ['.py', '.ipynb']:
-                source = tutorials / f'{original}{suffix}'
-                target = tutorials / f'{replacement}{suffix}'
-                replace(target, source.read_text().replace(original, replacement))
-            target = root / f'docs/user/cli/{replacement}/index.md'
-            replace(target, source_page.read_text().replace(original, replacement))
-        source_page.rename(source_page.with_name('README.md'))
-        for suffix in ['.py', '.ipynb']:
-            (tutorials / f'{original}{suffix}').unlink()
-    exclusions = tutorials / 'execution-exclusions.yml'
-    excluded = {
-        'excluded': [
-            {
-                'notebook': f'{case}.ipynb',
-                'unblocked_by': 'sequential-scan-tutorial'
-                if case.endswith('_scan')
-                else 'tutorial-runner',
-            }
-            for case in expected
-        ]
-    }
-    replace(exclusions, yaml.safe_dump(excluded, sort_keys=False))
+
     generated = subprocess.run(
-        [sys.executable, str(root / 'tools/dev/example_metadata.py')],
+        [
+            sys.executable,
+            '-c',
+            (
+                'import json; from tools.dev.example_metadata import generate; '
+                'print(json.dumps(generate()))'
+            ),
+        ],
         cwd=root,
         capture_output=True,
         text=True,
         check=False,
-        timeout=20,
+        timeout=30,
     )
-    assert generated.returncode == 0, 'The mutation must regenerate the real app metadata'
+    assert generated.returncode == 0, (
+        'The coordinated control regenerates metadata from the actual production reader: '
+        + generated.stderr
+    )
+    write_json(root / 'app/examples/metadata.json', json.loads(generated.stdout))
     views = read_selection(root)
-    assert all(view == expected for view in views.values()), (
-        'The coordinated control must reach every independent selection reader'
-    )
-    assert all(view != SELECTED for view in views.values()), (
-        'Agreement between consumers must not hide deletion, substitution or reordering'
+    assert views == expected, 'The same mutation reaches each independently observed consumer'
+    assert all(views[name] != original_order for name, original_order in baseline.items()), (
+        'Agreement between consumers cannot hide deletion, substitution or permutation'
     )
 
 
@@ -274,9 +258,34 @@ def test_actual_cmake_configuration_emits_the_owner_selected_index(tmp_path):
         timeout=20,
     )
     assert result.returncode == 0, 'The actual example bundle configuration must succeed'
-    assert (tmp_path / 'build/app/examples/index.txt').read_text().splitlines() == SELECTED, (
+    assert (tmp_path / 'build/app/examples/index.txt').read_text().splitlines() == app_cases(), (
         'The built app index must preserve the owner selection and order'
     )
+
+
+def prepared_load_control(root):
+    case = 'prepared-load-control'
+    tutorial = root / f'docs/user/tutorials/{case}.py'
+    notebook = tutorial.with_suffix('.ipynb')
+    line = "project = edi.Project.load('prepared-project')"
+    tutorial.write_text(line + '\n')
+    write_json(notebook, {'cells': [{'cell_type': 'code', 'source': [line + '\n']}]})
+    exclusions = root / 'docs/user/tutorials/execution-exclusions.yml'
+    declared = yaml.safe_load(exclusions.read_text())
+    declared['excluded'].append({'notebook': f'{case}.ipynb', 'unblocked_by': 'tutorial-runner'})
+    replace(exclusions, yaml.safe_dump(declared, sort_keys=False))
+    record = root / 'docs/user/lessons/records/prepared-load-control.yml'
+    record.write_text(
+        yaml.safe_dump({
+            'interfaces': ['python'],
+            'start': {'prepared': 'prepared-project', 'cases': [{'case': case}]},
+        })
+    )
+    control = check(root)
+    assert control.returncode == 0, (
+        'The complete prepared project is accepted in both tutorial forms: ' + control.stderr
+    )
+    return case, tutorial, notebook, line
 
 
 @pytest.mark.parametrize(
@@ -303,12 +312,7 @@ def test_actual_cmake_configuration_emits_the_owner_selected_index(tmp_path):
 def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, damage):
     root = clone(tmp_path)
     assert check(root).returncode == 0, 'The actual catalogue must pass before inert-load damage'
-    case = SPECIMEN
-    tutorial = root / f'docs/user/tutorials/{case}.py'
-    notebook = tutorial.with_suffix('.ipynb')
-    line = next(
-        line for line in tutorial.read_text().splitlines() if 'project = edi.Project.load(' in line
-    )
+    case, tutorial, notebook, line = prepared_load_control(root)
     variants = {
         'comment': '# ' + line,
         'string': repr(line),
@@ -348,4 +352,8 @@ def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, dama
     assert result.returncode != 0, (
         'Tutorials require the fixed project assignment and refuse every other Project.load call'
     )
+    for form in ('tutorial', 'notebook'):
+        assert f'{case}: its {form} must open the prepared project' in result.stderr, (
+            'Both mutated tutorial forms are refused for their own prepared-project load'
+        )
     assert 'Traceback' not in result.stderr, 'Inert tutorial forms require a normal diagnostic'

@@ -7,7 +7,7 @@ from decimal import Decimal
 from functools import cache
 from pathlib import Path, PurePosixPath
 
-from tests.fixtures.metadata_transition import example_constraints
+from tests.fixtures.metadata_transition import example_constraints, linked_crysta_pins
 from tests.fixtures.path_keys import repository_key
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -91,6 +91,7 @@ def retained_quantities(case, quantities):
 
 def retained_expected_bytes(relative, data):
     """Reverse only the exact reference insertion, preserving all other bytes for hashing."""
+    data = linked_crysta_pins.previous_bytes(relative, data)
     data = example_constraints.previous_content(data)
     path = PurePosixPath(repository_key(relative))
     case = path.parent.name

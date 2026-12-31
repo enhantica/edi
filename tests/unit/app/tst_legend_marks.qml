@@ -18,6 +18,7 @@ TestCase {
     function init() {
         Session.closeProject();
         appWindow = application.createObject(null);
+        appWindow.width = 1440;
         verify(Session.openProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment")), "Legend parity must use independently committed element data");
         Ui.click(test, Probe, appWindow, "appBar.tab.structure");
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
@@ -30,6 +31,7 @@ TestCase {
     }
     function test_pattern_marks_are_drawn_with_series_widths() {
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.click(test, Probe, appWindow, "mainArea.tab.pattern");
         let toggle;
         tryVerify(() => {
             toggle = Ui.control(Probe, appWindow, "chart.toolbar.legend");

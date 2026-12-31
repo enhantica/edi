@@ -405,6 +405,28 @@ def expand_saved_banks(live_input, old, new):
         new[relative_bank] = experiment_blocks.historical_bank_bytes(new_banks[name], packed.stem)
 
 
+def check_added_descriptors(old_data, actual, relative):
+    before_input, after_input = pair(relative)
+    before_fields, after_fields = records(before_input), records(after_input)
+    added = after_fields.keys() - before_fields.keys()
+    assert records(actual) == after_fields, (
+        'Added experiment descriptors must save exactly their supplied scalar values'
+    )
+    lines = actual.splitlines(keepends=True)
+    for key, value, start, end in record_spans(actual, added):
+        # Simple words need no quotes. Keep the saved spelling and line boundary
+        # pinned before removing precisely the independently declared fields.
+        scalar = value if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+/-]*', value) else f'"{value}"'
+        assert end == start + 1 and lines[start] == f'{key} {scalar}\n'.encode(), (
+            'Each added experiment descriptor must have one canonical saved line: ' + key
+        )
+    retained = records(old_data, added)
+    assert all(after_fields[key] == value for key, value in retained.items()), (
+        'A now-explicit default still saves the same scientific value as before'
+    )
+    return remainder(actual, added - retained.keys())
+
+
 def check_saved(live_input, old_saved, new_saved):
     old = {
         p.relative_to(old_saved).as_posix(): p.read_bytes()
@@ -431,18 +453,7 @@ def check_saved(live_input, old_saved, new_saved):
             )
             pins = json.loads((HERE / 'metadata-inputs.json').read_text())['files']
             if relative in pins and name.startswith('experiments/'):
-                before_input, after_input = pair(relative)
-                before_fields, after_fields = records(before_input), records(after_input)
-                added = after_fields.keys() - before_fields.keys()
-                assert records(actual) == after_fields, (
-                    'Added experiment descriptors must save exactly their supplied scalar values'
-                )
-                for key in added:
-                    line = (key + ' "' + after_fields[key] + '"\n').encode()
-                    assert actual.count(line) == 1, (
-                        'Each added experiment descriptor must have one canonical saved line'
-                    )
-                    actual = actual.replace(line, b'', 1)
+                actual = check_added_descriptors(old_data, actual, relative)
             if name.startswith('experiments/') and name.endswith('.edi'):
                 expected_descriptors = records(
                     wish_banks.read_source(live_input / name, root=ROOT), EXPERIMENT_DESCRIPTORS

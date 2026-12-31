@@ -116,12 +116,17 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     choice = item(qml, 'saveAs.choice')
     assert re.fullmatch(
         r'\{\s*Session.setNextSaveData\(linkedData \? dataChoice : \"\"\);\s*'
-        r'ApplicationInfo.acceptProjectSaveChoice\(\);\s*\}',
+        r'const request = WebFiles\.available \? tutorialPanel\.browserSaveRequest\(\) : null;\s*'
+        r'ApplicationInfo\.acceptProjectSaveChoice\(request\?\.ownsSave, '
+        r'request\?\.downloadName \?\? ""\);\s*\}',
         property_value(choice, 'onAccepted'),
     ), 'Save As wiring: the actual choice acceptance enters its native destination router'
     accepted = block(native, 'void ApplicationInfo::acceptProjectSaveChoice(')
     for route in (
-        r'projectInvoke\(frame, "Session", "downloadWebProject"\)',
+        (
+            r'projectInvoke\(frame, "Session", "downloadWebProject",\s*'
+            r'\{tutorialOwnsSave, QJSValue\(tutorialDownloadName\),'
+        ),
         r'projectInvoke\(frame, "Session", "saveWebProjectAs",',
         r'zip \? "saveZip" : "saveFolder"',
         r'projectInvoke\(frame, "Session", "suggestedSaveTarget",',
@@ -132,31 +137,36 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
             route,
             'Save As wiring: acceptance must reach each declared platform destination',
         )
-    saver = block(session, 'bool Session::saveAs(')
-    require(
-        saver,
-        r'beginSave\(true,',
-        'Save As wiring: the public route obtains its own save operation',
-    )
-    require(
-        saver,
-        r'saveAsWith\(\*operation,\s*directory\)',
-        'Save As wiring: the selected destination follows its planned operation',
-    )
-    moving = block(session, 'bool Session::saveAsWith(')
+    for signature, successor in (
+        ('saveAs', r'saveProjectAs\(directory,\s*false,\s*false\)'),
+        ('saveProjectAs', r'saveProjectAsFresh\(target,\s*zip,\s*copy\)'),
+        (
+            'saveProjectAsFresh',
+            r'saveProjectAsNow\(destination,\s*zip,\s*copy,\s*notify,\s*replace\)',
+        ),
+        (
+            'saveProjectAsNow',
+            (
+                r'beginSave\(true,\s*zip,.*return operation && '
+                r'saveProjectAsFreshWith\(\*operation,\s*destination,'
+            ),
+        ),
+    ):
+        require(
+            block(session, f'bool Session::{signature}('),
+            successor,
+            'Save As wiring: each public stage preserves the selected destination',
+        )
+    moving = block(session, 'bool Session::saveProjectAsFreshWith(')
     require(
         moving,
-        r'stageCopy\(operation,\s*"saved",\s*\{\},\s*staged,',
-        'Save As wiring: the selected folder stages its own planned operation',
+        r'stageCopy\(operation,\s*copy\?"copy":"saved",.*?staged,\s*requested\.absolutePath\(\),'
+        r'.*?!readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,where,',
+        'Save As wiring: the selected folder validates and publishes the same stage',
     )
     require(
         moving,
-        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*folder,\s*true,\s*\{\}\)',
-        'Save As wiring: validation precedes publication of that same checked stage',
-    )
-    require(
-        moving,
-        r'project_->takeStaged\(folder,\s*published,\s*staged\.scan\)',
+        r'adoptFresh\(target\.data\(\),staged,where,zip,current\)',
         'Save As wiring: the open project adopts the exact published snapshot and scan',
     )
     staged = block(session, 'bool Session::stageCopy(')
@@ -197,15 +207,20 @@ set(CMAKE_CURRENT_SOURCE_DIR "{APP.as_posix()}")
 set(EMSCRIPTEN {'TRUE' if web else 'FALSE'})
 file(WRITE "{receipt.as_posix()}" "")
 # This observer configures resources without a compiler or Qt installation.
-# Resolve only the two current compilation-package declarations; resource
+# Resolve only the current compilation-package declarations; resource
 # producers, target edges, source reachability and payload bytes stay observed.
 function(find_package package)
  if(package STREQUAL "crysta" AND "${{ARGN}}" STREQUAL "CONFIG;QUIET")
   return()
- elseif(package STREQUAL "Qt6QmlPrivate" AND "${{ARGN}}" STREQUAL "REQUIRED")
+ elseif(package MATCHES "^Qt6(Qml|QuickTemplates2)Private$" AND "${{ARGN}}" STREQUAL "REQUIRED")
   return()
  endif()
  message(FATAL_ERROR "Examples: unexpected unobserved package ${{package}} ${{ARGN}}")
+endfunction()
+function(edi_bundle_runtime runtime)
+ if(NOT ARGC EQUAL 1 OR NOT runtime MATCHES "^(claude|copilot)$")
+  message(FATAL_ERROR "Examples: unexpected auxiliary runtime publication arguments")
+ endif()
 endfunction()
 function(edi_bundle_assistant_runtime)
  if(NOT ARGC EQUAL 0)
@@ -247,6 +262,21 @@ endfunction()
 function(qt_add_shaders target resource)
  # ShaderTools compiles graphics assets, outside this example-resource inventory.
  # Production still calls the real required Qt command without a fallback.
+endfunction()
+function(add_custom_command)
+ cmake_parse_arguments(ARG "VERBATIM" "OUTPUT;WORKING_DIRECTORY" "COMMAND;DEPENDS" ${{ARGN}})
+ if(ARG_OUTPUT MATCHES "^${{CMAKE_CURRENT_BINARY_DIR}}/examples/[^/]+[.]zip$")
+  # Materialise only the declared lesson archive command so its actual bytes
+  # can be observed at the QRC edge. Native compile targets are never built.
+  list(SUBLIST ARG_COMMAND 0 7 archive_command)
+  if(NOT archive_command STREQUAL "${{CMAKE_COMMAND}};-E;tar;cf;${{ARG_OUTPUT}};--format=zip;--"
+     OR NOT ARG_WORKING_DIRECTORY MATCHES "^${{PROJECT_SOURCE_DIR}}/docs/user/cli/[^/]+/project$")
+   message(FATAL_ERROR "Examples: the generated lesson archive has an unobserved producer")
+  endif()
+  file(MAKE_DIRECTORY "${{CMAKE_CURRENT_BINARY_DIR}}/examples")
+  execute_process(COMMAND ${{ARG_COMMAND}} WORKING_DIRECTORY "${{ARG_WORKING_DIRECTORY}}"
+    COMMAND_ERROR_IS_FATAL ANY)
+ endif()
 endfunction()
 function(qt_add_resources target resource)
  cmake_parse_arguments(ARG "" "PREFIX;BASE" "FILES;OPTIONS" ${{ARGN}})
@@ -312,7 +342,7 @@ file(WRITE "{(scratch / 'targets.txt').as_posix()}" "${{target_text}}\\n")
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=35,
     )
     assert result.returncode == 0, (
         'Examples: production resource configuration must execute: '
@@ -385,11 +415,12 @@ def expected_bundle(count):
         if line.startswith('_sequential_fit.') and len(shlex.split(line)) == 2
     )
     if count in {155, 73}:
+        input_folder = (
+            base.parent / 'scan' if count == 73 else base / declaration['_sequential_fit.data_dir']
+        )
         inventory = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in (base / declaration['_sequential_fit.data_dir']).glob(
-                declaration['_sequential_fit.file_pattern']
-            )
+            for path in input_folder.glob(declaration['_sequential_fit.file_pattern'])
             if path.is_file()
         }
         assert len(inventory) == count, 'The selected scan retains every owner-declared dataset'
@@ -480,9 +511,39 @@ def downloaded_inputs(collection, project_id):
 
 def assert_downloaded_scan(collection, count):
     project_id = {155: 'pd-neut-cwl_cosio-d20_scan', 73: 'pd-xray-cwl_latp-bm01_scan'}[count]
-    assert downloaded_inputs(collection, project_id) == expected_bundle(count), (
-        'Downloaded examples: the archive retains every selected dataset, filename, '
-        'checksum and opening metadata block'
+    expected = expected_bundle(count)
+    project = downloaded_inputs(collection, project_id)
+    if count == 73:
+        prefix = f'/edi/examples/{project_id}/project/experiments/bm01_scan/'
+        data = {
+            name.removeprefix(prefix): digest
+            for name, digest in expected.items()
+            if name.startswith(prefix)
+        }
+        expected = {
+            name: digest for name, digest in expected.items() if not name.startswith(prefix)
+        }
+        index = json.loads((collection / 'index.json').read_text())
+        entries = [entry for entry in index['entries'] if entry['id'] == f'{project_id}-scan']
+        assert len(entries) == 1, 'The independently downloaded LaTP scan has one index identity'
+        (file,) = entries[0]['files']
+        path = collection / file['path']
+        payload = path.read_bytes()
+        assert (
+            len(payload) == file['bytes'] and hashlib.sha256(payload).hexdigest() == file['sha256']
+        ), 'The indexed LaTP scan archive identifies the exact downloaded bytes'
+        with zipfile.ZipFile(path) as archive:
+            assert len(archive.namelist()) == len(set(archive.namelist())) == count, (
+                'The separate LaTP archive carries every measured file once'
+            )
+            assert {
+                name: hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()
+            } == data, (
+                'Each separately published LaTP dataset has its original filename and exact bytes'
+            )
+    assert project == expected, (
+        'Downloaded examples: the project archive retains the exact opening metadata '
+        'and all data that belong to the project download'
     )
 
 
