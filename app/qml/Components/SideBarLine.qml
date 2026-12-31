@@ -101,6 +101,9 @@ Item {
 
             EaElements.Label {
                 id: chevronIcon
+                // As wide as a title's chevron (GroupBox).
+                width: font.pixelSize
+                horizontalAlignment: Text.AlignHCenter
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:disclosure")
                 font.family: resolvedIcon.family

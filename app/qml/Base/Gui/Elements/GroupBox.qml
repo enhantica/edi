@@ -135,6 +135,9 @@ T.GroupBox {
 
                 visible: !control.iconOnly
                 opacity: control.textOpacity
+                // The chevron's width does not hang on what the font measures.
+                width: control.collapsible ? font.pixelSize : implicitWidth
+                horizontalAlignment: Text.AlignHCenter
                 anchors.verticalCenter: parent.verticalCenter
 
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "ed:disclosure" : "fa-solid:circle")
@@ -161,7 +164,13 @@ T.GroupBox {
 
             // Group box title icon
             Label {
+                id: titleIcon
+
                 visible: control.icon !== ""
+                // Alone it stands where the row begins, also before the row is laid out again.
+                transform: Translate {
+                    x: control.iconOnly ? -titleIcon.x : 0
+                }
 
                 width: font.pixelSize
                 horizontalAlignment: Text.AlignHCenter
