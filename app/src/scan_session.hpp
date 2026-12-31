@@ -126,6 +126,7 @@ class ScanSession : public QObject {
         std::string aside;
         std::shared_ptr<QLockFile> held;  // while this app has them set aside
         bool found = false;               // left by an app that ended: there may be new results by now
+        bool copied = false;              // the files stayed in place: a new pass reads its starts there
     };
     // What an app that ended left set aside for a run that wrote nothing, to be put back. `kept`:
     // where such results stay, as there are others now and whose is not known. `why` when results
@@ -141,7 +142,10 @@ class ScanSession : public QObject {
     SetAside setAside(const edi::Project& project) const;
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
     QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
-    // The same without a copy; `cleared`: there was a result file.
+    // A new pass over fitted datasets starts each from its own row, so the files stay; `taken` is
+    // empty when there are none.
+    QString copyFiles(const edi::Project& project, Cleared& taken);
+    // The same as clearFiles without a copy; `cleared`: there was a result file.
     QString clearFiles(const edi::Project& project, bool& cleared) {
         Cleared taken;
         const QString refusal = clearFiles(project, taken, false);
@@ -151,6 +155,8 @@ class ScanSession : public QObject {
     // Whether the results table holds a row, also of a point that misses a file now, or cannot be read. A note alone is
     // no result.
     static bool holdsNewResults(const edi::Project& project);
+    // Whether the result files are the very ones of `taken`.
+    static bool holdsSame(const edi::Project& project, const Cleared& taken);
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);
     // The run has a dataset: what it replaces is let go.

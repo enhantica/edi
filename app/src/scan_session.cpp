@@ -600,6 +600,24 @@ std::shared_ptr<QLockFile> hold_aside(const fs::path& aside) {
     return held->tryLock() ? held : nullptr;
 }
 
+// Where the copies of `texts` go: a new folder of the project's own, held in `taken`.
+std::vector<std::pair<std::string, std::string>> copies_aside(
+    const edi::Project& project, const std::vector<std::pair<std::string, std::string>>& texts,
+    ScanSession::Cleared& taken) {
+    const fs::path aside = set_aside_dir(project, fresh_name("results"));
+    taken.aside = aside.string();
+    // A link on the way becomes a folder of the project's own first, as for every file a write set
+    // places.
+    crysta::output::own_folder(aside, working_root(project));
+    taken.held = hold_aside(aside);
+    if (!taken.held)
+        throw std::runtime_error("the copy of the scan's results could not be locked");
+    std::vector<std::pair<std::string, std::string>> copies;
+    for (const auto& [path, text] : texts)
+        copies.emplace_back((aside / fs::path(path).filename()).string(), text);
+    return copies;
+}
+
 // A set-aside folder that cannot be removed stays where it is: its name is never taken again (fresh_name), so nothing
 // is written into it later. One reached through a link is not the project's own: it stays too, and the next opening
 // says so.
@@ -654,10 +672,30 @@ bool ScanSession::holdsNewResults(const edi::Project& project) {
     }
 }
 
+bool ScanSession::holdsSame(const edi::Project& project, const Cleared& taken) {
+    if (taken.files.empty()) return false;
+    try {
+        return std::ranges::all_of(kResultFiles, [&](const char* name) {
+            const fs::path path = analysis_dir(project) / name;
+            const auto was = std::ranges::find(taken.files, path.string(),
+                                               &std::pair<std::string, std::string>::first);
+            const std::optional<std::string> now = read_file(path);
+            return was == taken.files.end() ? !now : now == was->second;
+        });
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
     try {
         const crysta::output::ProjectLock locked(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
+        if (taken.copied && holdsSame(project, taken)) {
+            dropCleared(taken);
+            run_ = taken.run;
+            return {};
+        }
         if (taken.found && holdsNewResults(project)) {
             keepCleared(taken);
             return {};
@@ -729,10 +767,14 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
                 }
                 continue;
             }
+            for (const char* name : kResultFiles)
+                if (std::optional<std::string> text = read_file(*aside / name))
+                    taken.files.emplace_back((directory / name).string(), std::move(*text));
+            if (holdsSame(project, taken)) {
+                dropCleared(taken);
+                continue;
+            }
             if (wanted && holds) {
-                for (const char* name : kResultFiles)
-                    if (std::optional<std::string> text = read_file(*aside / name))
-                        taken.files.emplace_back((directory / name).string(), std::move(*text));
                 const auto record = std::ranges::find(taken.files, (directory / "scan-run.json").string(),
                                                       &std::pair<std::string, std::string>::first);
                 if (record != taken.files.end()) (void)decodeRun(record->second, taken.run);
@@ -783,16 +825,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
             texts.emplace_back(removed.back(), std::move(*text));
         }
         std::vector<std::pair<std::string, std::string>> copies;
-        if (keep && !removed.empty()) {
-            const fs::path aside = set_aside_dir(project, fresh_name("results"));
-            taken.aside = aside.string();
-            // A link on the way becomes a folder of the project's own first, as for every file a write set places.
-            crysta::output::own_folder(aside, working_root(project));
-            taken.held = hold_aside(aside);
-            if (!taken.held) throw std::runtime_error("the copy of the scan's results could not be locked");
-            for (const auto& [path, text] : texts)
-                copies.emplace_back((aside / fs::path(path).filename()).string(), text);
-        }
+        if (keep && !removed.empty()) copies = copies_aside(project, texts, taken);
         writing = !removed.empty();
         if (writing) edi::change_project_files(working_root(project).string(), copies, removed);
         taken.files = std::move(texts);
@@ -819,6 +852,33 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
     }
     edi::note_scan_results(working_root(project).string());  // nothing is expected of a Reset, nor of a run in its place
     taken.run = std::exchange(run_, {});
+    return {};
+}
+
+QString ScanSession::copyFiles(const edi::Project& project, Cleared& taken) {
+    taken = {};
+    try {
+        const crysta::output::ProjectLock locked(working_root(project));
+        crysta::output::recover_project_writes(working_root(project));
+        std::optional<crysta::PublicationReadLock> held;
+        hold_results(project, held);
+        for (const char* name : kResultFiles) {
+            const fs::path path = analysis_dir(project) / name;
+            if (std::optional<std::string> text = read_file(path))
+                taken.files.emplace_back(path.string(), std::move(*text));
+        }
+        if (taken.files.empty()) return {};
+        taken.lost = edi::lost_scan_results(working_root(project).string());
+        const auto copies = copies_aside(project, taken.files, taken);
+        edi::change_project_files(working_root(project).string(), copies, {});
+    } catch (const std::exception& refusal) {
+        const QString why = QString::fromUtf8(refusal.what());
+        dropCleared(taken);
+        taken = {};
+        return why;
+    }
+    taken.run = run_;
+    taken.copied = true;
     return {};
 }
 

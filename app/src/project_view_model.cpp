@@ -11592,11 +11592,18 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     }
     // Whether a run over retained rows continues them or fits every file anew is the scan's own decision (crysta's
     // drivers report it before the first fit; scanPassDecided).
+    ScanSession::Cleared taken;
     if (!fresh) {
         if (!refit) previous_run_ = scan_session_->run();
+        if (!refit && !scanRefitsDatasets()) return {};
+        if (const QString refusal = scan_session_->copyFiles(*project_, taken); !refusal.isEmpty()) {
+            run_note_.reset();
+            previous_run_.reset();
+            return refusal;
+        }
+        if (!taken.files.empty()) cleared_for_run_ = std::move(taken);
         return {};
     }
-    ScanSession::Cleared taken;
     if (const QString refusal = scan_session_->clearFiles(*project_, taken); !refusal.isEmpty()) {
         run_note_.reset();
         if (!taken.files.empty()) {
@@ -11706,7 +11713,7 @@ void ProjectViewModel::showReturnedResults() {
 QString ProjectViewModel::scanAdmitted() {
     // The worker has yet to check its start, so the results stay set aside until it reports a row
     // (runChangedFiles).
-    if (!cleared_for_run_) return {};
+    if (!cleared_for_run_ || cleared_for_run_->copied) return {};
     const PublicationScope publication(*this);
     QString warning = tr("The scan preparation changed the project, but its presentation failed. Reopen it before further changes.");
     editing_ = true;
@@ -11779,6 +11786,10 @@ void ProjectViewModel::settleUnreadRun(const ScanSession::Run& provenance) {
 
 void ProjectViewModel::returnResults() {
     if (!cleared_for_run_ || scan_session_ == nullptr) return;
+    if (cleared_for_run_->copied && ScanSession::holdsSame(*project_, *cleared_for_run_)) {
+        putResultsBack();
+        return;
+    }
     (void)scan_session_->reindex(*project_);
     if (scan_session_->index().fitted == 0 && scan_session_->index().error.empty()) {
         putResultsBack();
