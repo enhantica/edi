@@ -4598,12 +4598,27 @@ Window {
         const auto scale_path = reviewEntry(project, &magnetic).path;
         edi::FitSequenceOptions options;
         options.subset = {scale_path};
+        // ADR-0171 rule 8: the sole magnetic scale can fit when asked for and the nonzero modes are held.
+        const auto modes = edi::parameter_entries(project);
+        const auto nonzero = std::ranges::find_if(modes, [](const auto& entry) {
+            return entry.parameter && entry.category == "iso_magneticmode" && entry.parameter->value.get() != 0.;
+        });
+        QVERIFY(nonzero != modes.end());
+        const auto fits_scale = [&](const edi::FitSequencePlan& plan) {
+            return std::ranges::any_of(plan.stages, [&](const auto& stage) {
+                return std::ranges::find(stage.paths, scale_path) != stage.paths.end();
+            });
+        };
         const auto plan = edi::plan_fit_sequence(project, options);
-        const auto held = std::ranges::find(plan.held, scale_path, &edi::FitSequenceHeld::path);
-        QVERIFY(held != plan.held.end());
+        QVERIFY(fits_scale(plan));
+        QVERIFY(std::ranges::find(plan.held, scale_path, &edi::FitSequenceHeld::path) == plan.held.end());
+        auto free_modes = options;
+        free_modes.subset.push_back(nonzero->path);
+        const auto with_modes = edi::plan_fit_sequence(project, free_modes);
+        const auto held = std::ranges::find(with_modes.held, scale_path, &edi::FitSequenceHeld::path);
+        QVERIFY(held != with_modes.held.end());
         QCOMPARE(held->rule, std::string("structure.scale:difference_pattern"));
-        for (const auto& stage : plan.stages)
-            QVERIFY(std::ranges::find(stage.paths, scale_path) == stage.paths.end());
+        QVERIFY(!fits_scale(with_modes));
 
         // With the parent enabled, keep the shipped D20 measurements, scale, and moments as entered.
         for (auto& link : bank.linked_structures) link->enabled = true;
@@ -5015,6 +5030,30 @@ Cu Cu 0 0 0 1 0.3 Biso
         const double candidate = parent_case == "wrong" || parent_case == "disabled"
             ? magneticReviewTiedScale(project, bank, "alternative") : reference;
         measureMagneticReviewPattern(project, {{&follower, candidate}});
+        double measured_scale = candidate;
+        if (!follows) {
+            // Rule 8 leaves the scale to the data with modes held. They include the added residual, so the
+            // reference is the weighted one-column least-squares minimum, computed from two fixed profiles.
+            auto fixed = project;
+            auto& at = reviewScale(fixed.experiment(), "ceb6_55_360");
+            at.value = 0.;
+            fixed.calculate();
+            const MagneticObjective zero(edi::capture_pattern(fixed, 0));
+            at.value = candidate;
+            fixed.calculate();
+            const auto peak = edi::capture_pattern(fixed, 0);
+            QVERIFY(peak.calc);
+            double projection = 0., signal = 0.;
+            for (const auto i : zero.observations) {
+                const double base = (*zero.opened.calc)[i], su = (*zero.opened.su)[i];
+                const double change = ((*peak.calc)[i] - base) / su;
+                projection += change * ((*zero.opened.meas)[i] - base) / su;
+                signal += change * change;
+            }
+            QVERIFY(signal > 0.);
+            measured_scale = candidate * projection / signal;
+            QVERIFY(measured_scale > 0.);
+        }
         if (follows) {
             auto& background = bank.background[7]->intensity;
             background.value = background.value.get() + 0.05;
@@ -5044,7 +5083,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         } else {
             QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
             QVERIFY(report.relations_added.empty());
-            QVERIFY2(std::abs(follower.value.get() - candidate) < 0.005 * candidate,
+            QVERIFY2(std::abs(follower.value.get() - measured_scale) < 0.005 * measured_scale,
                      "Held modes let the data determine the untied scale");
             QCOMPARE(follower.dependence, edi::Dependence::Independent);
             QVERIFY(std::ranges::any_of(report.parameters, [&](const auto& row) { return row.path == scale_path; }));
@@ -5221,13 +5260,17 @@ Cu Cu 0 0 0 1 0.3 Biso
         project.experiments[0]->name = "east";
         const std::array<std::pair<std::string_view, std::string_view>, 2> names{{{"b", "left"}, {"a_b", "right"}}};
         std::array<double, 2> ratios{};
+        const auto orthogonal_volume = [](const edi::Structure& phase) {
+            return phase.cell.length_a.value.get() * phase.cell.length_b.value.get() * phase.cell.length_c.value.get();
+        };
         edi::FitSequenceOptions options;
         options.shown = true;
         for (std::size_t index = 0; index < names.size(); ++index) {
             const auto [parent, child] = names[index];
             auto& leader = reviewPhase(project, parent);
             auto& bank = *project.experiments[index];
-            ratios[index] = magneticReviewRatio(leader, reviewPhase(project, child));
+            const double volume_ratio = orthogonal_volume(leader) / orthogonal_volume(reviewPhase(project, child));
+            ratios[index] = volume_ratio * volume_ratio;
             auto& nuclear = reviewScale(bank, parent);
             auto& magnetic = reviewScale(bank, child);
             magnetic.value = nuclear.value.get() * ratios[index];
@@ -5235,16 +5278,19 @@ Cu Cu 0 0 0 1 0.3 Biso
             options.subset.push_back(reviewEntry(project, &magnetic).path);
             options.subset.push_back(reviewEntry(project, &leader.cell.length_a).path);
         }
+        // Generate observations on a separate model. Calculation follows the cubic symmetry into b and c.
+        // The run must take its relation from all three untouched start axes (ADR-0171 rule 8).
+        auto generating = project;
         std::array<double, 2> start_cells{};
         for (std::size_t index = 0; index < names.size(); ++index) {
-            auto& cell = reviewPhase(project, names[index].first).cell.length_a;
-            start_cells[index] = cell.value.get();
-            cell.value = 1.0006 * start_cells[index];
+            const auto parent = names[index].first;
+            start_cells[index] = reviewPhase(project, parent).cell.length_a.value.get();
+            reviewPhase(generating, parent).cell.length_a.value = 1.0006 * start_cells[index];
         }
-        measureMagneticReviewPattern(project);
+        measureMagneticReviewPattern(generating);
         for (std::size_t index = 0; index < names.size(); ++index) {
-            reviewPhase(project, names[index].first).cell.length_a.value = start_cells[index];
             auto& bank = *project.experiments[index];
+            present(bank.data).intensity_meas = present(generating.experiments[index]->data).intensity_meas.get();
             auto& nuclear = reviewScale(bank, names[index].first);
             nuclear.value = nuclear.value.get() * 0.9;
             reviewScale(bank, names[index].second).value = 0.99 * nuclear.value.get() * ratios[index];
@@ -5279,6 +5325,8 @@ Cu Cu 0 0 0 1 0.3 Biso
                 const auto checked = run.next_inputs();
                 QVERIFY(checked.has_value());
                 auto& trial = *checked->project;
+                // The shown editor takes only independent start values and then applies its relations.
+                edi::complete_relations(trial);
                 QStringList banks;
                 for (const auto& bank : checked->experiments) banks << QString::fromStdString(bank);
                 attempted << QString::fromStdString(checked->name + "/" + checked->kind) + " " + banks.join(",");
@@ -5311,6 +5359,15 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY2(wrong_trials.isEmpty(), qPrintable(QStringLiteral("Missing or changed start-cell tie: ") + wrong_trials.join(", ")));
         const auto& report = run.report();
         QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
+        QCOMPARE(report.relations_added.size(), names.size());
+        for (std::size_t index = 0; index < names.size(); ++index) {
+            const auto [parent, child] = names[index];
+            auto& bank = *project.experiments[index];
+            const auto& follower = reviewScale(bank, child);
+            QCOMPARE(follower.dependence, edi::Dependence::Constrained);
+            QVERIFY(!follower.free.get());
+            QVERIFY(std::abs(follower.value.get() - ratios[index] * reviewScale(bank, parent).value.get()) < 1e-12);
+        }
         const auto moved = [&](std::size_t at) {
             return std::abs(reviewPhase(project, names[at].first).cell.length_a.value.get() - start_cells[at]) > 1e-5;
         };
@@ -7053,7 +7110,9 @@ Cu Cu 0 0 0 1 0.3 Biso
                              : edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
-        auto options = byStages(live);
+        // The magnetic fixture starts with every box clear. Its subset below names the fit before Stop
+        // (ADR-0171 rules 8 and 16). Fixing the whole project first would leave no fit to stop.
+        auto options = magnetic ? edi::FitSequenceOptions{} : byStages(live);
         if (magnetic) {
             auto& scale = reviewScale(live.experiment(), "ceb6_55_360");
             const double tied = magneticReviewTiedScale(live, live.experiment());
@@ -7064,6 +7123,13 @@ Cu Cu 0 0 0 1 0.3 Biso
             auto& background = live.experiment().background[7]->intensity;
             background.value = background.value.get() + 0.05;
             options.subset = {reviewEntry(live, &scale).path, reviewEntry(live, &background).path};
+        }
+        std::optional<edi::RelationsUndo> before_shown_relation;
+        if (magnetic) {
+            live.calculate();
+            before_shown_relation = edi::capture_relations(live);
+            before_shown_relation->parameters.clear();
+            before_shown_relation->fitted.reset();
         }
         const auto starting_files = magnetic ? std::optional(edi::project_edi_files(live)) : std::nullopt;
         const auto starting_rules = live.constraints.size();
@@ -7094,14 +7160,26 @@ Cu Cu 0 0 0 1 0.3 Biso
             for (const auto* parameter : live.parameters()) out.push_back(parameter->value.get());
             return out;
         };
+        const auto uncertainties = [&live] {
+            std::vector<edi::Uncertainty> out;
+            for (const auto* parameter : live.parameters()) out.push_back(parameter->uncertainty.get());
+            return out;
+        };
+        const auto free_flags = [&live] {
+            std::vector<bool> out;
+            for (const auto* parameter : live.parameters()) out.push_back(parameter->free.get());
+            return out;
+        };
         const auto before = values();
+        const auto before_su = uncertainties();
+        const auto before_flags = free_flags();
         // An earlier fit's results in the project's folder stay as they are.
         QVERIFY(QDir(project_dir.path()).mkpath("analysis"));
-        const QString results = project_dir.filePath("analysis/results.csv");
-        {
-            QFile file(results);
+        const QStringList results{"analysis/results.csv", "analysis/results_experiments.csv"};
+        for (const auto& name : results) {
+            QFile file(project_dir.filePath(name));
             QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write("earlier\n");
+            QCOMPARE(file.write(name.toUtf8()), static_cast<qint64>(name.toUtf8().size()));
         }
         QVERIFY(job.begin_sequence(options));
         if (magnetic) {
@@ -7122,6 +7200,9 @@ Cu Cu 0 0 0 1 0.3 Biso
             auto fitted_relations = edi::capture_relations(fitted);
             fitted_relations.parameters.clear();
             edi::Edit::restore_relations(live, std::move(fitted_relations))();
+            // The Relation page completes declarations as part of applying the edit.
+            edi::complete_relations(live);
+            QVERIFY(!reviewScale(live.experiment(), "ceb6_55_360").free.get());
             job.sequence_wrote(owned);
         }
         QVERIFY(job.rebase_sequence({}, magnetic));
@@ -7149,10 +7230,23 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(!stopped.stages.empty());
         QVERIFY(told.shown_start_restored);
         QCOMPARE(values(), before);
-        if (starting_files) QCOMPARE(edi::project_edi_files(live), *starting_files);
-        QFile file(results);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll(), QByteArray("earlier\n"));
+        QCOMPARE(uncertainties(), before_su);
+        if (before_shown_relation) {
+            // The caller rolls back its displayed relation after FitJob restores the fit values and uncertainties.
+            edi::Edit::restore_relations(live, std::move(*before_shown_relation))();
+            edi::complete_relations(live);
+            // The shown relation cleared this box. The caller's undo restores that edit too.
+            reviewScale(live.experiment(), "ceb6_55_360").free = true;
+            // The app also recalculates the restored project. Compare files with both patterns current.
+            live.calculate();
+            QCOMPARE(edi::project_edi_files(live), *starting_files);
+        }
+        QCOMPARE(free_flags(), before_flags);
+        for (const auto& name : results) {
+            QFile file(project_dir.filePath(name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), name.toUtf8());
+        }
     }
 
     void finalProjectionFailureSettlesScan_data() {
