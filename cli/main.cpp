@@ -472,7 +472,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
         }
         if (result.status != edi::FitStatus::CANCELLED) std::cout << edi::fit_notes_text(edi::fit_notes(project));
         if (!result.results_problem.empty())
-            std::cout << "The results table was not replaced: " << result.results_problem << '\n';
+            std::cout << edi::results_problem_text(result.results_problem) << '\n';
     }
     std::cout << std::flush;
     // A value without a physical meaning is said beside the result, below its table or, where none is printed, on stderr;
