@@ -11568,6 +11568,13 @@ NumberChange coefficient_unit_change(std::string_view category, std::string_view
     return number_change(unit_change(category, label));
 }
 
+std::string coefficient_text_in_present_unit(std::string_view category, std::string_view label,
+                                             const std::string& given) {
+    const crysta::microstructure::UnitChange change = unit_change(category, label);
+    return change.none() ? given
+                         : crysta::small_as_power_of_ten(crysta::microstructure::present_text(given, change));
+}
+
 double coefficient_unit(std::string_view category, std::string_view label) {
     return unit_change(category, label).factor();
 }
