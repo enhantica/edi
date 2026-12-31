@@ -57,6 +57,15 @@ layouts. Each scan gives one dataset. STOE and ILL files give no wavelength, so 
 file gives the lines its wave type names, Kα1 and Kα2 or Kα1 alone. Counts that are not whole numbers, as some Rigaku
 detectors write, get √y as their uncertainty. A Rigaku map of many scans at different ω is refused, as it is not a
 powder pattern.
+A powder CIF is read by the names of its columns:
+a position with a measured or processed intensity, and its uncertainty. Where the file gives weights instead
+(`_pd_proc_ls_weight`), the uncertainties are 1/√weight. A weight of 0 leaves its point out of the fit, also beside an
+uncertainty. **Import CIF** takes the same points with the same uncertainties. The copy
+of a scan's file marks such uncertainties as exact; older versions ignore that mark and may judge them anew.
+A FullProf file of a start, a step and an end followed by the intensities is read too, with √y as the uncertainty. Where its
+intensities stand two or three to a line it looks like columns: import its `.pcr` project instead. When a long file gives
+only one or two points, the load says so: check that it holds rows of x, y and s.u.
+Values after the last point are not read, and the load gives their number. A scan refuses a file of this form.
 In the web app the browser's file chooser opens and reads a chosen file whole, up to 50 MB. Load a larger NeXus
 file there from the data collection (**From EasyDiffraction database…**) or a web address (**From web address…**), or open a
 project that already holds it.
@@ -112,6 +121,11 @@ experiment per bank, named `<name>_bank<k>` or `<name>_<group>`, each with its o
 calibration. In Python,
 `ExperimentFactory.banks_from_data_path` returns those experiments.
 
+Banks loaded together, from one file or from several, are put in order once: the highest detector angle first. The angle
+comes from the file, also from a heading such as `tth 152.911deg, DIFC 20752.1` in an `.xye` file, which
+serves the order only. If a bank has no angle, the larger DIFC goes first; if one has neither, the names decide (`bank2`
+before `bank10`). Later changes, saved projects and banks added later do not change the order.
+
 The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;
@@ -123,10 +137,16 @@ The reader:
   the number of points counts them, with the empty bins (no counts, no σ);
 - leaves a point out of the fit when its intensity is exactly 65535 or 4294967295, whatever its σ: detectors write
   these numbers at masked and saturated points. Messages gives their number;
-- skips rows with an intensity of zero or less;
+- keeps rows with an intensity of zero or less when the file gives their σ, and skips them when it does not. Messages
+  gives the number of those kept;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
-A NeXus pattern's rows go through the same rules.
+A NeXus pattern's rows go through the same rules, and so does every file of a scan. Up to version 27.1 a scan left out
+points below zero and kept a count of zero without a σ. Reset a scan begun there before you go on with it, so that all its
+files are fitted with the same points.
+
+With few counts per point √y is too small where the counts happen to be low, and the fit comes out too low. Use wider
+bins, or a file that gives its σ. A project that holds its data as a copy is judged by these rules again when it is opened.
 
 The reflections of a single crystal keep the uncertainties their file gives. Messages says when these are the same for
 every reflection, or practically zero for some or all of them.

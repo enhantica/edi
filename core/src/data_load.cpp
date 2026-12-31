@@ -7,9 +7,11 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <map>
 #include <numeric>
 #include <stdexcept>
 
+#include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
@@ -139,6 +141,32 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
         add(kDtofQuadraticItem, instrument.calib_d_to_tof_quadratic.value.get(), known);
     }
     return values;
+}
+
+std::vector<std::size_t> loaded_bank_order(const std::vector<const BraggPdExperiment*>& loaded,
+                                           const std::vector<std::string>& measurements) {
+    std::vector<std::size_t> order(loaded.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::map<std::string, std::vector<std::size_t>> banks;  // the places of each measurement's
+    for (const std::size_t at : order) banks[measurements.at(at)].push_back(at);
+    for (const auto& [measurement, places] : banks) {
+        const auto all = [&](const auto& holds) {
+            return std::ranges::all_of(places, [&](std::size_t at) { return holds(*loaded[at]); });
+        };
+        if (!all([](const BraggPdExperiment& bank) { return carries_dtof(bank); })) continue;
+        const bool angles =
+            all([](const BraggPdExperiment& bank) { return bank.declared_angle.has_value(); });
+        const bool difcs =
+            all([](const BraggPdExperiment& bank) { return bank.declared_difc.has_value(); });
+        std::vector<std::size_t> sorted = places;
+        std::ranges::stable_sort(sorted, [&](std::size_t a, std::size_t b) {
+            if (angles) return *loaded[a]->declared_angle > *loaded[b]->declared_angle;
+            if (difcs) return *loaded[a]->declared_difc > *loaded[b]->declared_difc;
+            return natural_less(loaded[a]->name.value(), loaded[b]->name.value());
+        });
+        for (std::size_t k = 0; k < places.size(); ++k) order[places[k]] = sorted[k];
+    }
+    return order;
 }
 
 std::string doublet_refusal(double wavelength_2, double ratio) {
@@ -532,7 +560,12 @@ void check_loaded_grid(const BraggPdExperiment& powder, const std::vector<std::p
 // Writes the checked answers and returns them as the experiment then holds them.
 std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
                                              const std::vector<std::pair<std::string, double>>& writes) {
-    for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
+    for (const auto& [item, value] : writes) {
+        Parameter* const written = essential_parameter(experiment, item);
+        assign_value(*written, value);
+        if (written == &experiment.instrument.calib_d_to_tof_linear)
+            experiment.declared_difc = value;
+    }
     std::vector<EssentialValue> written_values;
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)

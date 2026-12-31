@@ -63,6 +63,7 @@ TAG_FRAGMENTS = {'_min', '_max', '_step', '_size', '_strain', '_iso_', '_iso_rot
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
+    'core/src/cif_data.cpp': "CIF's column names of a powder pattern (ADR-0141)",
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
@@ -192,6 +193,12 @@ NOT_STORAGE = {
         'presence metadata kept with those categories (ADR-0078)'
     ),
     'Structure::geometry_source': 'what the stored geometry was computed from',
+    'ExperimentBase::declared_angle': (
+        "a bank's angle as its data file gives it, to order the banks of a load (ADR-0134)"
+    ),
+    'ExperimentBase::declared_difc': (
+        "a bank's DIFC as its data file gives it, to order the banks of a load (ADR-0134)"
+    ),
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'PdDataBase::axis_text': (

@@ -13407,7 +13407,7 @@ private slots:
         QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), before + 6);
-        const double expected[] = {1100, 1200, 2100, 2200, 3100, 4100};
+        const double expected[] = {1200, 1100, 2200, 2100, 3100, 4100};  // each file its larger DIFC first (ADR-0134)
         for (std::size_t i = 0; i < 6; ++i) QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(), expected[i]);
     }
 
@@ -13462,9 +13462,17 @@ private slots:
         QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), before + count);
-        QCOMPARE(experiments[before]->instrument.calib_d_to_tof_linear.value.get(), 1600.0);
-        QCOMPARE(experiments[before + 1]->instrument.calib_d_to_tof_linear.value.get(), edi::kStartDtofLinear);
-        QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+        // The larger DIFC first (ADR-0134): the two typed ones are the smallest, the first file's
+        // the smaller of them. The files give no DIFC, so the others keep the window's starting
+        // value (ADR-0126): 7000 µs/Å, the number users have seen since the window came. Another
+        // default fails here.
+        for (std::size_t i = 0; i < count - 2; ++i)
+            QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(),
+                     7000.0);
+        QCOMPARE(experiments[before + count - 2]->instrument.calib_d_to_tof_linear.value.get(),
+                 2500.0);
+        QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(),
+                 1600.0);
     }
 
     // A copied series of joint fits asks for the DIFC of each of its experiments, and saves both.
@@ -14618,14 +14626,15 @@ private slots:
         QVERIFY(project);
         QVERIFY(project->createExperiment());
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
-        // Only a header, nothing at all, one column, four columns, and no point that was measured.
+        // Only a header, nothing at all, one column, four columns, and no intensity above zero nor
+        // an uncertainty.
         const QString no_points = QStringLiteral("b_2.xye has no measured points");
         const std::vector<std::pair<QByteArray, QString>> refused = {
             {"# x y s.u.\n", no_points},
             {"", no_points},
             {"10\n20\n", QStringLiteral("b_2.xye, line 1: ")},
             {"1 2 3 4\n", QStringLiteral("b_2.xye, line 1: ")},
-            {"10 -1 1\n20 -1 1\n", QStringLiteral("b_2.xye holds no row with a non-negative intensity")}};
+            {"10 -1\n20 -1\n", QStringLiteral("b_2.xye holds no point that a fit can use")}};
         for (const auto& [bad, says] : refused) {
             QList<QUrl> files;
             for (const char* name : {"a_1.xye", "a_2.xye", "b_1.xye", "b_2.xye"}) {
@@ -14904,8 +14913,9 @@ private slots:
         QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
     }
 
-    // A powder CIF whose counts cannot be used opens as an experiment without a pattern, and the user is told at the load
-    // which column was not read and why. The same file with every count known gives its pattern and no such note.
+    // A powder CIF with an unknown count opens with its other points, and the user is told at the
+    // load how many were not read and why. The same file with every count known gives all its
+    // points and no such note.
     void aCifWithUnusableCountsSaysSo_data() {
         QTest::addColumn<QByteArray>("count");
         QTest::addColumn<bool>("usable");
@@ -14935,14 +14945,27 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         const auto& loaded = *project->project().experiments.front();
         const std::size_t points = loaded.data ? loaded.data->intensity_meas.size() : 0;
-        QCOMPARE(points, usable ? std::size_t{4} : std::size_t{0});
-        const QStringList notes = said.filter(QStringLiteral("_pd_meas_counts_total")).filter(QStringLiteral("not read"));
+        QCOMPARE(points, usable ? std::size_t{4} : std::size_t{3});
+        const std::vector<double> counts =
+            usable ? std::vector<double>{100, 121, 144, 169} : std::vector<double>{100, 144, 169};
+        for (std::size_t i = 0; i < points; ++i)
+            QCOMPARE(loaded.data->intensity_meas[i], counts[i]);
+        // No notice says that the counts column itself is not read.
+        const QStringList column = said.filter(QStringLiteral("_pd_meas_counts_total"))
+                                       .filter(QStringLiteral("not read"));
+        QVERIFY2(column.isEmpty(), qPrintable(column.join(QLatin1Char('\n'))));
+        const QStringList notes = said.filter(QStringLiteral("points not read"));
         QVERIFY2(notes.size() == (usable ? 0 : 1), qPrintable(QStringLiteral("said at the load: ") + said.join(QLatin1Char('\n'))));
-        if (!usable) QVERIFY2(notes.front().contains(QStringLiteral("cannot be used")), qPrintable(notes.front()));
+        if (!usable)
+            QVERIFY2(
+                notes.front().contains(QStringLiteral("1 of 4 points not read: a value of ? or . "
+                                                      "among the position, the intensity")),
+                qPrintable(notes.front()));
     }
 
-    // A CIF whose pattern is not read, or that names no phase, opens in an empty project and in one with a structure. The
-    // user reads why, and the project is calculated, saved and opened again.
+    // A CIF whose pattern or one of its points is not read, or that names no phase, opens in an
+    // empty project and in one with a structure. The user reads why, and the project is
+    // calculated, saved and opened again.
     void aCifWithoutAPatternOrAPhaseIsSavedAndOpened_data() {
         QTest::addColumn<QByteArray>("text");
         QTest::addColumn<int>("points");
@@ -14962,7 +14985,8 @@ private slots:
             "_refln.intensity_meas_su\n1 0 0 10 1\n1 1 0 20 1\n2 0 0 30 2\n";
         for (const bool structure : {false, true}) {
             const char* where = structure ? "with a structure" : "empty project";
-            QTest::addRow("unknown count, %s", where) << powder("?") << 0 << QStringList{"_pd_meas_counts_total", "not read"} << structure;
+            QTest::addRow("unknown count, %s", where)
+                << powder("?") << 3 << QStringList{"1 of 4 points", "not read"} << structure;
             QTest::addRow("net intensity, %s", where) << net << 0 << QStringList{"_pd_proc_intensity_net", "not read"} << structure;
             QTest::addRow("no phase, %s", where) << powder("121") << 4 << QStringList{"names no phase"} << structure;
             QTest::addRow("reflections, %s", where) << reflections << 3 << QStringList{"names no phase"} << structure;
@@ -17810,6 +17834,150 @@ private slots:
         QCOMPARE(saved.count(), 2);
         QCOMPARE(bytes(html).contains("4.65925"), !banks);
         QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
+    }
+
+    // A heading that cannot be opened once the points are read is not known, and refuses nothing.
+    static void aMissingHeadingRefusesNothing() {
+        const edi::GsasBankHeader heading = edi::read_bank_heading("/no/such/file.xye");
+        QVERIFY(!heading.twotheta && !heading.d_to_tof_linear);
+    }
+    // The banks of one measurement loaded together start with the highest detector angle; without
+    // the angles, with the larger DIFC; without either, by name. A bank added later goes to the
+    // end.
+    static void banksLoadedTogetherAreInOrder_data() {
+        QTest::addColumn<QList<QByteArray>>("headings");
+        QTest::addColumn<QList<int>>("kept");
+        const auto place = [](const char* angle, const char* difc) {
+            return QByteArray("# Total flight path 42.2m, tth ") + angle + "deg, DIFC " + difc +
+                   "\n";
+        };
+        QTest::newRow("angles") << QList<QByteArray>{place("58.3", "30000"), place("90", "15000"),
+                                                     place("152.9", "20752.1")}
+                                << QList<int>{2, 1, 0};
+        QTest::newRow("one without an angle")
+            << QList<QByteArray>{place("58.3", "30000"), {}, place("152.9", "20752.1")}
+            << QList<int>{0, 1, 2};
+        QTest::newRow("DIFC alone")
+            << QList<QByteArray>{"# DIFC 30000\n", "# DIFC 15000\n", "# tth 90, DIFC 20752.1\n"}
+            << QList<int>{0, 2, 1};
+        // The heading ends at the first row: a comment after the data says nothing.
+        QTest::newRow("indented rows")
+            << QList<QByteArray>{"# tth 58.3\n", "# tth 150\n", "# tth 100\n"}
+            << QList<int>{1, 2, 0};
+        // A byte-order mark hides neither the heading nor the first row.
+        QTest::newRow("a marked heading")
+            << QList<QByteArray>{"# tth 58.3\n", "\xEF\xBB\xBF# tth 150\n", "# tth 90\n"}
+            << QList<int>{1, 2, 0};
+        QTest::newRow("a marked row") << QList<QByteArray>{"# tth 58.3\n",
+                                                           "# tth 150\n\xEF\xBB\xBF"
+                                                           "4999 200 1\n# tth 90\n",
+                                                           "# tth 100\n"}
+                                      << QList<int>{1, 2, 0};
+        QTest::newRow("nothing known") << QList<QByteArray>{{}, {}, {}} << QList<int>{0, 1, 2};
+    }
+    static void banksLoadedTogetherAreInOrder() {
+        QFETCH(QList<QByteArray>, headings);
+        QFETCH(QList<int>, kept);
+        const QTemporaryDir dir;
+        // Given in the order of a file dialog, which puts bank10 before bank2.
+        const QStringList names{QStringLiteral("bank1"), QStringLiteral("bank2"),
+                                QStringLiteral("bank10")};
+        QList<QUrl> files;
+        for (const int i : {0, 2, 1}) {
+            QFile file(dir.filePath(names[i] + QStringLiteral(".xye")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const QByteArray rows = "5001 " + QByteArray::number(100 * (i + 1)) +
+                                    " 1\n5002 12 1\n5003 11 1\n5004 10 1\n";
+            const bool indented = QTest::currentDataTag() == QByteArray("indented rows");
+            file.write(headings[i] +
+                       (indented ? "  " + QByteArray(rows).replace("\n", "\n  ") + "\n# tth 90\n"
+                                 : rows));
+            files.append(QUrl::fromLocalFile(file.fileName()));
+        }
+        edi::Project project =
+            edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_si-sepd/project");
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        const auto load = [&](const QList<QUrl>& chosen) {
+            return wait_for_load_answered(
+                model, model.loadDatasets(model.experimentModels().at(0), chosen, false, true));
+        };
+        QVERIFY2(load(files), qPrintable(model.lastError()));
+        QStringList expected{QStringLiteral("sepd")};
+        for (const int i : std::as_const(kept)) expected.append(names[i]);
+        const auto held = [&model] {
+            QStringList all;
+            for (const auto& experiment : model.project().experiments)
+                all.append(QString::fromStdString(experiment->name.value()));
+            return all;
+        };
+        QCOMPARE(held().join(' '), expected.join(' '));
+        QCOMPARE(model.currentExperimentIndex(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        // Each bank keeps its own data and scale through Undo, Redo, Save and opening again.
+        const auto banks = [](const edi::Project& of) {
+            std::map<std::string, std::pair<double, double>> all;
+            for (const auto& bank : of.experiments)
+                all[bank->name.value()] = {bank->data->intensity_meas.front(),
+                                           bank->linked_structures.front()->scale.value.get()};
+            return all;
+        };
+        const auto loaded = banks(model.project());
+        for (const int i : std::as_const(kept))
+            QCOMPARE(loaded.at(names[i].toStdString()).first, 100.0 * (i + 1));
+        model.undo();
+        QTRY_COMPARE_WITH_TIMEOUT(held().join(' '), QStringLiteral("sepd"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        model.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(banks(model.project()) == loaded, 20000);
+        const std::string saved = dir.filePath(QStringLiteral("saved")).toStdString();
+        edi::save_project(model.project(), saved);
+        const auto reopened = banks(edi::load_project(saved));
+        for (const auto& [name, values] : loaded) {
+            QCOMPARE(reopened.at(name).first, values.first);
+            QVERIFY(std::abs(reopened.at(name).second / values.second - 1) < 1e-4);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        QFile later(dir.filePath(QStringLiteral("later.xye")));
+        QVERIFY(later.open(QIODevice::WriteOnly));
+        later.write(
+            "# Total flight path 42.2m, tth 170deg, DIFC 40000\n5001 10 1\n5002 12 1\n5003 11 "
+            "1\n");
+        later.close();
+        QVERIFY2(load({QUrl::fromLocalFile(later.fileName())}), qPrintable(model.lastError()));
+        expected.append(QStringLiteral("later"));
+        QCOMPARE(held().join(' '), expected.join(' '));
+    }
+
+    // An experiment file saved with the lower angle first: the first bank kept is the one shown,
+    // each with its values.
+    static void theBanksOfAnExperimentFileAreInOrder() {
+        const QTemporaryDir dir;
+        const QString place = dir.filePath(QStringLiteral("wish.edi"));
+        edi::Project project = edi::load_project(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project");
+        const auto difcs = [](const edi::Project& of) {
+            std::map<std::string, double> all;
+            for (const auto& bank : of.experiments)
+                all[bank->name.value()] = bank->instrument.calib_d_to_tof_linear.value.get();
+            return all;
+        };
+        const auto before = difcs(project);
+        const std::string first = project.experiments.front()->name.value();
+        QVERIFY(QFile::copy(
+            QStringLiteral(EDI_SOURCE_DIR
+                           "/docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/"
+                           "experiments/wish.edi"),
+            place));
+        project.experiments.assign({});
+        project.experiment_datasets.assign({});
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QVERIFY2(model.loadExperiments({QUrl::fromLocalFile(place)}),
+                 qPrintable(model.lastError()));
+        QCOMPARE(model.currentExperimentIndex(), 0);
+        QCOMPARE(model.project().experiments.back()->name.value(), first);
+        QVERIFY(difcs(model.project()) == before);
     }
 };
 

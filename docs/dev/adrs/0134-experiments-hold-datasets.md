@@ -54,6 +54,13 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
    `ExperimentGroup` has `name`, `datasets` in file order and the attributes of its first dataset.
    A banked dataset exposes its ordered `banks`; a block name still finds the original block.
    Assigning an attribute to a group or a banked dataset is refused, naming the banks or datasets to set it on.
+8. **Banks loaded together are put in order once.** `loaded_bank_order` puts the time-of-flight banks that one load
+   makes by detector angle, the highest first; if one has no angle, by DIFC, the larger first; else by name with
+   numbers counted. The app, experiment files loaded together, a file of several banks and
+   `ExperimentFactory.banks_from_data_path` call it. The reader hands both on as the source
+   declared them (data file, block, instrument file or typed answer); they are not saved. Banks alike and data that are
+   not time of flight keep the order given. A saved project, a bank added later, replaced data and a changed angle move
+   nothing.
 
 ## Consequences
 

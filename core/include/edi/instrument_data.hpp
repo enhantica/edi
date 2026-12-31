@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "crysta/analysis.hpp"
+
 namespace edi {
 
 /// What a diffractometer's data file says beside its points. A value the file does not give is empty.
@@ -25,7 +27,11 @@ struct InstrumentScan {
     std::vector<double> y;
     std::vector<double> sigma;
     std::vector<std::string> x_text;  ///< each x as the file writes it; none when x is converted or generated
+    std::string axis;             ///< the file's name of x, when it says which of the two it is
+    bool time_of_flight = false;  ///< what that name says: time of flight, else 2θ
     bool supplied = false;  ///< the file gives the uncertainties; otherwise they are from the counts
+    std::vector<crysta::UncertaintyOrigin> origins;  ///< of each row's, when they differ
+    std::string note;       ///< what the load says of how the points were read, often empty
     std::optional<double> counting_time;  ///< seconds per point, when every point has the same
     std::optional<double> temperature;    ///< K
     /// The scan's own wavelengths, when the file gives each scan its own (the measurements of an XRDML file). Else the
@@ -40,12 +46,17 @@ struct InstrumentData {
     std::vector<InstrumentScan> scans;  ///< in file order
 };
 
-/// The maker of the diffractometer data file at `path`, by what it holds or by an extension only that maker uses:
-/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. Safe to call from several threads.
-/// Which layouts each maker's reader takes is in ADR-0141.
-std::string instrument_data_maker(const std::string& path);
+/// Whose measured data a file holds. Gsas is told by is_gsas_data_file; Cif is a CIF that names
+/// powder items, whose x is of either beam mode.
+enum class DataMaker { None, Gsas, Bruker, Stoe, Panalytical, Rigaku, Ill, Cif };
+/// The maker's name as it is written in a message, empty for None.
+std::string maker_name(DataMaker maker);
+/// The maker of the diffractometer data file at `path`, by what it holds or by an extension only
+/// that maker uses, or None for any other file, a GSAS one included. Safe to call from several
+/// threads. Which layouts each maker's reader takes is in ADR-0141.
+DataMaker instrument_data_maker(const std::string& path);
 /// The same of the file at `path` already open as `file`, in binary mode; it is read from its start.
-std::string instrument_data_maker(const std::string& path, std::istream& file);
+DataMaker instrument_data_maker(const std::string& path, std::istream& file);
 
 /// Reads every range or scan of the data file at `path`, whose maker instrument_data_maker names. Throws IoError naming
 /// the file, its format and the scan for a layout or scan that is not read, a truncated file, or intensities that are

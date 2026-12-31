@@ -237,12 +237,11 @@ Data two_axis_data(const fs::path& path, const std::string& where) {
     // FullProf makes a small uncertainty 1. A zero beside others says that the point was not measured, and stays.
     const bool weighted = std::any_of(uncertainties.begin(), uncertainties.end(), [](double value) { return value != 0.; });
     for (std::size_t i = 0; i < grid.count; ++i) {
-        const auto intensity = supplied ? std::max(y[i], 0.0001) : y[i];
-        const auto sigma = !supplied                              ? std::sqrt(intensity * monitor_ratio)
+        const auto sigma = !supplied                              ? std::sqrt(y[i] * monitor_ratio)
                            : weighted && uncertainties[i] == 0.   ? 0.
                            : std::abs(uncertainties[i]) < 0.001 ? 1.
                                                                   : std::abs(uncertainties[i]);
-        result.push(grid.first + static_cast<double>(i) * grid.step, intensity, sigma);
+        result.push(grid.first + static_cast<double>(i) * grid.step, y[i], sigma);
     }
     return result;
 }
