@@ -296,6 +296,11 @@
    "reason": "an operation's translation written into its symmetry text when no small fraction matches it, at full precision; not a displayed value of an item"
   },
   {
+   "file": "core/src/adapter.cpp",
+   "match": "const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);",
+   "reason": "the shortest text that reads back as the same number, kept as the digits a value was given for a save; it rounds nothing"
+  },
+  {
    "file": "core/src/fullprof_export.cpp",
    "match": "out << std::setprecision(std::numeric_limits<double>::max_digits10);",
    "reason": "the FullProf control file writer, at full precision so a loaded project reads back the same numbers"

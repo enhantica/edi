@@ -9,7 +9,7 @@ import pytest
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/e04_t1/xray-project'
 NUMBER = re.compile(r'^_edi\.schema_version +(\S+)$', re.MULTILINE)
 ROUGH = '_surface_roughness.type suortti\n_surface_roughness.suortti_a 0.42()\n'
-NEWER = r'(?is)(?=.*newer version)(?=.*\b8\b)(?=.*up to 7)'
+NEWER = r'(?is)(?=.*newer version)(?=.*_edi\.schema_version 9\b)(?=.*up to 8\b)'
 
 
 def experiment_file(root):
@@ -66,7 +66,7 @@ def test_the_format_follows_a_roughness_chosen_and_removed(tmp_path):
 
 @pytest.mark.parametrize('items', ['', ROUGH], ids=['none', 'suortti'])
 def test_a_later_format_is_refused_as_a_file_of_a_newer_version(tmp_path, items):
-    root = flat_bank(tmp_path / 'input', '8', items)
+    root = flat_bank(tmp_path / 'input', '9', items)
     with pytest.raises((ValueError, RuntimeError), match=NEWER) as refused:
         edi.Project.load(root)
     assert experiment_file(root).name in str(refused.value), 'The message names the file'

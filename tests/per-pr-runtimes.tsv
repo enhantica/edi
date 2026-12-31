@@ -3179,7 +3179,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_c06_t8_descents.py::
 0.090	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_extreme_su_round_trips_through_decimal_fallback
 0.060	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_four_parser_and_public_parameter_states_are_distinct
 0.060	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_legacy_integer_and_bare_semantics_are_bit_identical
-0.060	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_reference_mantissas_are_accepted_on_edi
+0.723	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_reference_mantissas_are_accepted_on_edi
+0.314	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_scaled_uncertainty_survives_save
 0.030	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_small_nonzero_su_never_serializes_as_zero[1(0.00000005)-5e-08]
 0.030	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_small_nonzero_su_never_serializes_as_zero[100(0.0000000001)-1e-10]
 0.090	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_writer_tokens_always_reparse_bit_exactly[0.0000000000000000000000000000000000000001-0.000000000001]
@@ -237835,7 +237836,7 @@ UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_cif_import_and_first_save_keep_given_fixed_cell_digits[a-5.3611234]
 0.390	tests/integration/py/test_fixed_value_spelling.py::test_cif_import_and_first_save_keep_given_fixed_cell_digits[b-5.4316]
 0.440	tests/integration/py/test_fixed_value_spelling.py::test_computed_displacement_conversion_keeps_six_digits
-0.350	tests/integration/py/test_fixed_value_spelling.py::test_converting_b_to_u_and_back_keeps_spelling_when_the_number_returns
+0.944	tests/integration/py/test_fixed_value_spelling.py::test_converting_b_to_u_and_back_saves_computed_spelling
 UNMEASURED:requires-the-plain-unit-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_coefficients_keep_the_exact_legacy_unit_product
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[adp-long]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[adp-trailing-zero]

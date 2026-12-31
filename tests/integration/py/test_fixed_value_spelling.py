@@ -256,38 +256,40 @@ def test_beer_fixed_calibration_preserves_the_fit_objective_after_reopen(tmp_pat
     )
 
 
-def test_converting_b_to_u_and_back_keeps_spelling_when_the_number_returns(tmp_path):
-    source = shutil.copytree(LBCO, tmp_path / 'authored')
-    path = source / CELL
-    original = path.read_text()
+def test_converting_b_to_u_and_back_saves_computed_spelling(tmp_path):
     old = 'Co Co 0.5 0.5 0.5 b 1 0.5() Biso'
-    assert original.count(old) == 1, 'The independently named Co row contains the original B'
-    given = '0.5000000000'
-    entered = float(given)
-    path.write_text(original.replace(old, f'Co Co 0.5 0.5 0.5 b 1 {given} Biso'))
-    project = edi.Project.load(source)
-    site = project.structures['lbco'].atom_sites['Co']
-    assert (site.adp_type, site.adp_iso.value, site.adp_iso.free) == ('Biso', entered, False), (
-        'The authored B starts fixed and exactly at one half'
-    )
-    site.adp_type = 'Uiso'
-    assert site.adp_iso.value == pytest.approx(entered / (8 * math.pi**2), rel=1e-14), (
-        'The first conversion really applies the B-to-U unit factor'
-    )
-    site.adp_type = 'Biso'
-    restored = site.adp_iso.value
-    assert site.adp_type == 'Biso' and not site.adp_iso.free, (
-        'The reverse conversion restores a fixed Biso parameter'
-    )
-    assert restored == pytest.approx(entered, rel=1e-14), (
-        'The reverse conversion returns the authored amount to floating-point precision'
-    )
-    expected = given if restored == entered else format(restored, '.6g')
-    target = tmp_path / 'saved'
-    project.save_as(target)
-    assert site_value(block(target), 'Co', 'adp_iso') == expected, (
-        'A returned B retains its given digits on exact equality and uses six digits otherwise'
-    )
+    pairs = [('0.5000000000', '0.5'), ('0.90', '0.9'), ('0.123456789', '0.123457')]
+    for given, computed in pairs:
+        case = tmp_path / given
+        source = shutil.copytree(LBCO, case / 'authored')
+        path = source / CELL
+        original = path.read_text()
+        assert original.count(old) == 1, 'The independently named Co row contains the original B'
+        entered = float(given)
+        path.write_text(original.replace(old, f'Co Co 0.5 0.5 0.5 b 1 {given} Biso'))
+        project = edi.Project.load(source)
+        site = project.structures['lbco'].atom_sites['Co']
+        assert (site.adp_type, site.adp_iso.value, site.adp_iso.free) == (
+            'Biso',
+            entered,
+            False,
+        ), 'The authored B starts fixed at the given number'
+        site.adp_type = 'Uiso'
+        assert site.adp_iso.value == pytest.approx(entered / (8 * math.pi**2), rel=1e-14), (
+            'The first conversion applies the B-to-U unit factor'
+        )
+        site.adp_type = 'Biso'
+        assert site.adp_type == 'Biso' and not site.adp_iso.free, (
+            'The reverse conversion restores a fixed Biso parameter'
+        )
+        assert site.adp_iso.value == pytest.approx(entered, rel=1e-14), (
+            'The reverse conversion restores the value to floating-point precision'
+        )
+        target = case / 'saved'
+        project.save_as(target)
+        assert site_value(block(target), 'Co', 'adp_iso') == computed, (
+            f'Converting {given} back to B writes the computed spelling {computed}'
+        )
 
 
 def test_a_same_number_constraint_target_uses_the_computed_spelling(tmp_path):
