@@ -164,7 +164,11 @@ Item {
             const saved = SettingsProof.projectBytes(scratch);
             verify(!reference.error && !saved.error && Object.keys(reference).length > 0,
                 "The compact project witness reads every reference and saved member");
-            compare(saved, reference, "Ordinary Save preserves every compact project member outside the two clock fields");
+            const referenceNames = Object.keys(reference).sort();
+            compare(Object.keys(saved).sort(), referenceNames, "Ordinary Save preserves the compact project's member list");
+            const changed = referenceNames.filter(name => saved[name] !== reference[name]);
+            compare(changed, [], "Ordinary Save preserves every compact project member outside the two clock fields: " +
+                                 changed.join(", "));
         }
         function test_create_structure_is_atom_based() {
             expand("group.structures");

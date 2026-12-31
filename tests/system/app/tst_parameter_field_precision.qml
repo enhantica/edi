@@ -108,9 +108,12 @@ TestCase {
         verify(waitForRendering(control), "The committed number is drawn before the idle text is observed");
         const expected = idleText(control, stored, hasSu, table);
         const actual = control.text;
-        if (actual !== expected)
-            failures.push(control.objectName + " (committed " + stored + "): idle " + JSON.stringify(actual) +
-                          ", expected " + JSON.stringify(expected));
+        if (actual !== expected) {
+            const mismatch = control.objectName + " (committed " + stored + "): idle " + JSON.stringify(actual) +
+                             ", expected " + JSON.stringify(expected);
+            failures.push(mismatch);
+            console.warn(mismatch);
+        }
         verify(control.fullMetrics.advanceWidth(actual) <= control.room + 0.01 &&
                control.font.pixelSize === control.fullMetrics.font.pixelSize,
                "The idle display fits at its normal size: actual " + JSON.stringify(actual) +
