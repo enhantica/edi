@@ -36,6 +36,10 @@ TestCase {
         Preferences.toolTipDelay = 0;
         app = application.createObject(null);
         verify(app !== null, "The precision check uses the real application window");
+        app.width = 1440;
+        app.height = 900;
+        tryCompare(AppSizes, "appWidth", 1440, 5000,
+            "The release actor reaches its declared desktop width after restoring window settings");
     }
 
     function cleanup() {
@@ -51,7 +55,9 @@ TestCase {
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
         Ui.waitForWorkflowPage(test, app);
-        return Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        const current = Ui.page(app);
+        Ui.selectSidebarTab(test, current, "basic");
+        return current;
     }
 
     function snapshot(project, item) {
@@ -174,7 +180,9 @@ TestCase {
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
         Ui.focusParameter(test, editor);
-        tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
+        if (editor.text !== stored)
+            failures.push(control.objectName + ": reopened popup " + JSON.stringify(editor.text) +
+                          ", expected full stored text " + JSON.stringify(stored));
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The precision check leaves the edited control's popup closed");
     }
@@ -236,6 +244,102 @@ TestCase {
         verify(!reopened.free && !reopened.hasUncertainty, "The reopened length stays held without an uncertainty");
         compare([saved[1], reopened.value], [held, Number(held)],
                 "Free and Save keep the digits given by the last uncertainty in the file and on reopening");
+    }
+
+    function test_idle_notation_follows_value_data() {
+        return [
+            {tag: "boundary-exponent", token: "1e-4", value: 0.0001, text: "0.0001"},
+            {tag: "boundary-decimal", token: "0.0001", value: 0.0001, text: "0.0001"},
+            {tag: "trailing-zero", token: "0.000120", value: 0.00012, text: "0.00012"},
+            {tag: "absolute-su", token: "0.0000037(0.00000000809)", value: 0.0000037,
+             text: "3.700×10⁻⁶", su: 0.00000000809}
+        ];
+    }
+
+    function test_idle_notation_follows_value(data) {
+        const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
+        const file = "experiments/experiment.edi", prefix = "_instrument.calib_twotheta_offset ";
+        const original = SettingsProof.text(location, file);
+        verify(original.includes(prefix + "0\n"), "The fixture has one identifiable angle-offset field");
+        verify(SettingsProof.write(location, file, original.replace(prefix + "0\n", prefix + data.token + "\n")),
+               "The input file contains the independently authored spelling");
+        const projectFile = SettingsProof.text(location, "project.edi");
+        verify(SettingsProof.write(location, "project.edi", projectFile + "\n_su_format.rule iucr_19\n"),
+               "The project explicitly selects the uncertainty rule used by the expected text");
+        verify(Session.openProject(location), "The real application opens the authored value");
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All workflow pages are ready for the field and Analysis table measurements");
+        const experiment = page("experiment");
+        Ui.expandGroup(test, Probe, app, "group.instrument");
+        const field = Ui.find(experiment, "instrument.calib_twotheta_offset", true);
+        verify(field !== null, "The real instrument offset field is present");
+        const item = field.item;
+        compare(item.value, data.value, "The fixture supplied the expected value independently of its spelling");
+        compare(item.hasUncertainty, data.su !== undefined, "The reader keeps the uncertainty separately from the value");
+        if (data.su !== undefined)
+            compare(item.uncertainty, data.su, "The reader retained the authored absolute uncertainty");
+        field.width = 380;
+        verify(waitForPolish(field), "The field has room to show its full idle precision");
+        const fieldText = field.text;
+        const cell = tableCell(item);
+        compare(Ui.numericText(cell.text), data.value, "The Analysis table shows the same physical value");
+        compare(cell.text, data.text, "The idle Analysis table follows the value and the uncertainty rule");
+        compare(fieldText, data.text, "The idle parameter field obeys the same notation as the table");
+        verify(SettingsProof.text(location, file).includes(prefix + data.token + "\n"),
+               "Reading either display preserves the exact saved spelling and uncertainty");
+    }
+
+    function test_generated_parameter_cells_follow_value_data() {
+        return [
+            {tag: "boundary", token: "1e-4", text: "0.0001"},
+            {tag: "trailing-zero", token: "0.000120", text: "0.00012"},
+            {tag: "absolute-su", token: "0.0000037(0.00000000809)", text: "3.700(9)×10⁻⁶"}
+        ];
+    }
+
+    function test_generated_parameter_cells_follow_value(data) {
+        // live_examples: copy the published WISH input to exercise the shipped bank order.
+        const location = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+        const name = "wish_2_9", file = "experiments/wish.edi";
+        const row = "Ho2BaCuO5 0 1 0 -11201() 546.053() ";
+        const original = SettingsProof.text(location, file);
+        const start = original.indexOf("data_" + name + "\n");
+        const end = original.indexOf("\ndata_", start + 1);
+        verify(start >= 0, "The file names the specific WISH bank used in the precision test");
+        const block = original.slice(start, end < 0 ? original.length : end);
+        const authored = row + "406.912()";
+        verify(block.includes(authored) && block.indexOf(authored) === block.lastIndexOf(authored),
+               "The named bank has one independently identified reflection input row");
+        verify(SettingsProof.write(location, file, original.slice(0, start) +
+                   block.replace(authored, row + data.token) + (end < 0 ? "" : original.slice(end))),
+               "Only the named bank receives the authored token in its actual loop category");
+        const projectFile = SettingsProof.text(location, "project.edi");
+        verify(SettingsProof.write(location, "project.edi", projectFile.replace("_su_format.rule iucr_99", "_su_format.rule iucr_19")),
+               "The fixture declares the uncertainty rule used by the expected text");
+        verify(Session.openProject(location), "The authored loop opens in the real WISH project: " + Session.lastError);
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All workflow pages are ready for generated table input");
+        const experiment = page("experiment");
+        const project = Session.project;
+        const bank = project.bankLabels.indexOf(name);
+        verify(bank >= 0, "The authored WISH bank is selectable by its name");
+        project.currentBank = bank;
+        tryVerify(() => project.currentBank === bank && project.currentExperiment.name === name,
+                  2000, "Experiment displays the named WISH bank whose reflection was edited");
+        Ui.click(test, Probe, app, "sideBar.tab.extras");
+        Ui.expandGroup(test, Probe, app, "group.special_reflection");
+        const tableName = "generated.special_reflection.list";
+        let cell, table;
+        tryVerify(() => {
+            table = Ui.find(experiment, tableName, true);
+            cell = Ui.find(experiment, "generated.special_reflection.calib_d_to_tof_offset.0", true);
+            return table !== null && cell !== null && table.count > 0;
+        }, 5000, "The selected bank renders the actual generated reflection row and parameter column");
+        compare(Probe.rows(table.sourceModel)[0].values.slice(0, 4), ["Ho2BaCuO5", "0", "1", "0"],
+                "The compared cell belongs to the Ho2BaCuO5 reflection with indices 0 1 0");
+        compare(cell.shown, data.text, "The idle generated cell follows magnitude and uncertainty independently of the input token");
+        verify(SettingsProof.text(location, file).includes(row + data.token),
+               "Displaying the generated cell preserves the input token in the project");
     }
 
     function test_display_and_full_precision_data() {

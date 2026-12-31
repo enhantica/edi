@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -64,7 +65,7 @@ TestCase {
     }
 
     function test_titles_follow_rows_hidden_by_the_structure_link(data) {
-        const source = Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const source = FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt");
         const location = SettingsProof.copyProject(source);
         const relative = "analysis/analysis.edi";
         const original = SettingsProof.text(location, relative);
