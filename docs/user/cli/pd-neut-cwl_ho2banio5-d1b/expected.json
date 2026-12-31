@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "source": {
+    "reference_exceptions": {
+      "param.iso_magneticmode.1.value.value": "fixed in this start",
+      "param.iso_magneticmode.2.value.value": "fixed in this start",
+      "param.iso_magneticmode.4.value.value": "fixed in this start"
+    },
     "pins": {
       "commit": "66d91235f46467bd2b419bd4243f4463e41f487c",
       "reason": "Edi first fit of this case, linked against crysta 553225746. See PROVENANCE.md.",

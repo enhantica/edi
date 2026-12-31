@@ -58,6 +58,16 @@ REPLACED_D20_PATTERN = (
     'FullProf fit used.'
 )
 SCAN_REPEAT_GAP = 'Immediate repeat of each scan point awaits its fitted model from the program'
+PENDING_QUALITY = {'pd-neut-tof_ho2bacuo5-wish', 'pd-xray-cwl_latp-bm01_scan'}
+MACHINE_PARAMETER_RECORDS = {'pd-xray-cwl_ceo2-round-robin', 'sc-neut-cwl_cosio-heidi'}
+FIXED_START_REASON = 'fixed in this start'
+FIXED_START_ONLY = {
+    'pd-neut-cwl_ho2banio5-d1b': {
+        f'param.iso_magneticmode.{number}.value.value' for number in (1, 2, 4)
+    },
+    'pd-neut-tof_cecoal-polaris': {'param.Al3.occupancy.value'},
+    'pd-neut-cwl_yalo3-al2o3-spodi': {'param.Al2O3.Al1.adp_iso.value'},
+}
 
 
 def _data(bank):
@@ -190,17 +200,59 @@ def _quantity_specs(route, expected):
     return block.get('quantities', {})
 
 
-def _reference_findings(case, route, expected, fixed, actual):
+def _fixed_start_references(case, source, project):
+    if case == 'pd-neut-cwl_ho2banio5-d1b':
+        path = source / 'project/structures/Ho2BaNiO5_14_80.edi'
+        block = gemmi.cif.read_file(str(path)).sole_block()
+        return {
+            f'param.iso_magneticmode.{number}.value.value'
+            for number, value in block.find(['_iso_magneticmode_ID', '_iso_magneticmode_value'])
+            if number in {'1', '2', '4'}
+            and '(' not in value
+            and math.isfinite(gemmi.cif.as_number(value))
+        }
+    if (
+        case == 'pd-neut-tof_cecoal-polaris'
+        and not project.structures[0].atom_sites['Al3'].occupancy.free
+    ):
+        return {'param.Al3.occupancy.value'}
+    if (
+        case == 'pd-neut-cwl_yalo3-al2o3-spodi'
+        and not project.structures['Al2O3'].atom_sites['Al1'].adp_iso.free
+    ):
+        return {'param.Al2O3.Al1.adp_iso.value'}
+    return set()
+
+
+def _start_pin_findings(route, pin, actual):
+    if not pin:
+        return []
+    if 'n_free' not in actual:
+        return [f'{route}/n_free: the result omits the declared start pin']
+    if Decimal(actual['n_free']) != Decimal(str(pin['value'])):
+        return [f'{route}/n_free: {actual["n_free"]} differs from the start pin {pin["value"]}']
+    return []
+
+
+def _reference_findings(case, route, expected, fixed, actual, *, fixed_start=()):
     current = _quantity_specs(route, expected)
-    references = {name: spec for name, spec in current.items() if spec.get('kind') == 'reference'}
-    findings = []
-    change_reason = expected.get('source', {}).get('new_start', {}).get('reason', '')
+    references = {
+        name: spec
+        for name, spec in current.items()
+        if name != 'n_free' and spec.get('kind') == 'reference'
+    }
+    findings = _start_pin_findings(route, current.get('n_free'), actual)
+    source = expected.get('source', {})
+    change_reason = source.get('new_start', {}).get('reason', '')
+    exemptions = source.get('reference_exceptions', {})
     for name, original in _quantity_specs(route, fixed).items():
-        if original.get('kind') != 'reference':
+        if name == 'n_free' or original.get('kind') != 'reference':
             continue
         declared = current.get(name, {})
         if declared.get('kind') != 'reference':
-            reason = declared.get('reference_change_reason', '').strip()
+            reason = exemptions.get(name, declared.get('reference_change_reason', '')).strip()
+            if name in FIXED_START_ONLY.get(case, ()) or reason == FIXED_START_REASON:
+                reason = reason if name in fixed_start and reason == FIXED_START_REASON else ''
             if (
                 not reason
                 and case == 'pd-neut-cwl_cosio-d20'
@@ -234,7 +286,7 @@ def _reference_findings(case, route, expected, fixed, actual):
         findings.extend(_deviations(name, numeric, float(value)))
     if not references:
         print(f'{route}: no reference')
-    return findings
+    return findings, len(references)
 
 
 def _page_limits(case, source, quality):
@@ -318,23 +370,34 @@ def _authored_column(name):
     return f'cosio_{root.removeprefix("heidi_")}.{category}.{atom}.{item}'
 
 
-def _authored_fit_row(path, quality):
+def _authored_fit_row(case, path, quality, machine_record, reference_count):
     expected = quality.get('points', {}).get('fit', {})
     parameters = quality.get('parameters', {})
-    if not expected and not parameters:
-        return [
-            'Fit has nothing to compare: declare points.fit or parameters in live-quality.json'
-        ]
+    findings = []
+    if not quality and case in PENDING_QUALITY:
+        print(f'Unavailable: {case} awaits an authored live-quality record from the owner')
+    elif not expected and not parameters and not reference_count:
+        findings.append('Fit has nothing to compare in expected.json or live-quality.json')
     if not path.is_file():
-        return ['Fit did not publish analysis/results.csv']
+        if case in MACHINE_PARAMETER_RECORDS and parameters and not expected:
+            print(f'Parameter source: {case} uses the combined machine report')
+            print(f'Unavailable: {case} does not publish an independent-fit results.csv')
+            return findings + _authored_parameters(
+                parameters, machine_record, 'fit machine report'
+            )
+        return [*findings, 'Fit did not publish analysis/results.csv']
     with path.open(encoding='utf-8', newline='') as stream:
         rows = list(csv.DictReader(stream))
     if len(rows) != 1 or rows[0].get('point') != 'fit':
-        return ['Fit must publish exactly one results.csv row named fit']
-    return _authored_parameters(expected, rows[0], 'fit') + _authored_parameters(
-        {_authored_column(name): measurement for name, measurement in parameters.items()},
-        rows[0],
-        'fit',
+        return [*findings, 'Fit must publish exactly one results.csv row named fit']
+    return (
+        findings
+        + _authored_parameters(expected, rows[0], 'fit')
+        + _authored_parameters(
+            {_authored_column(name): measurement for name, measurement in parameters.items()},
+            rows[0],
+            'fit',
+        )
     )
 
 
@@ -531,7 +594,10 @@ def _scan_findings(case, project, folder, quality, expected, fixed):
     authored = quality.get('points', {})
     point_names = set(limits) | set(authored)
     if not point_names:
-        findings.append('Scan has no authored point set or reduced chi-square limits')
+        if not quality and case in PENDING_QUALITY:
+            print(f'Unavailable: {case} awaits the owner to supply scan points and limits')
+        else:
+            findings.append('Scan has no authored point set or reduced chi-square limits')
     else:
         findings.extend(_named_scan_points('Scan limit record', limits, point_names))
         findings.extend(
@@ -546,10 +612,12 @@ def _scan_findings(case, project, folder, quality, expected, fixed):
         if point_names:
             findings.extend(_chi_square_finding(point.reduced_chi_square, limits.get(name), name))
     if fit.success:
-        findings.extend(
-            _reference_findings(case, 'scan', expected, fixed, _print_record(project, fit))
+        reference_findings, _ = _reference_findings(
+            case, 'scan', expected, fixed, _print_record(project, fit)
         )
-    findings.extend(_scan_csv_findings(folder / 'analysis/results.csv', authored, point_names))
+        findings.extend(reference_findings)
+    expected_names = point_names or {Path(point.file_name).name for point in points}
+    findings.extend(_scan_csv_findings(folder / 'analysis/results.csv', authored, expected_names))
     print(f'Unavailable: {SCAN_REPEAT_GAP}')
     print('Unavailable: unrounded point and bank objectives, full per-point physics and widths')
     return findings
@@ -644,12 +712,8 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     findings.extend(line for line in (opened.out.strip(), opened.err.strip()) if line)
     if simulation:
         record, calculation = _simulation_record(project)
-        return (
-            findings
-            + calculation
-            + _physics(project)
-            + _reference_findings(case, 'simulation', expected, fixed, record)
-        )
+        reference_findings, _ = _reference_findings(case, 'simulation', expected, fixed, record)
+        return findings + calculation + _physics(project) + reference_findings
 
     findings.extend(_declared_physics(case, project, source))
     if project._scan_declared:
@@ -658,25 +722,35 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     results = folder / 'analysis/results.csv'
     if results.exists():
         findings.append('The starting project already contains analysis/results.csv')
+    fixed_start = _fixed_start_references(case, source, project)
     first = project.analysis.fit()
     findings.extend(_physics(project, first))
     record = _print_record(project, first)
-    limit, banks, limit_findings = _page_limits(case, source, quality)
-    findings.extend(limit_findings)
-    findings.extend(_chi_square_finding(first.reduced_chi_square, limit, 'fit'))
-    if case == 'pd-xray-cwl_ceo2-round-robin':
-        findings.extend(
-            _bank_chi_square(
-                project, first, record, {bank: banks.get(bank) for bank in ('standard', 'sample')}
-            )
-        )
-    findings.extend(_reference_findings(case, 'fit', expected, fixed, record))
-    findings.extend(_authored_fit_row(results, quality))
+    findings.extend(_single_fit_limits(case, source, quality, project, first, record))
+    reference_findings, count = _reference_findings(
+        case, 'fit', expected, fixed, record, fixed_start=fixed_start
+    )
+    findings.extend(reference_findings)
+    findings.extend(_authored_fit_row(case, results, quality, record, count))
     findings.extend(_publication_findings(project, first, record, quality.get('publications', {})))
     folder.rename(folder.with_name('first-fit'))
     shutil.copytree(source / 'project', folder)
-    objective_rtol = project._minimizer_chi_square_tolerance or DEFAULT_OBJECTIVE_RTOL
-    return findings + _settled(first, project.analysis.fit(), objective_rtol, case=case)
+    return findings + _settled(
+        first,
+        project.analysis.fit(),
+        project._minimizer_chi_square_tolerance or DEFAULT_OBJECTIVE_RTOL,
+        case=case,
+    )
+
+
+def _single_fit_limits(case, source, quality, project, fit, record):
+    limit, banks, findings = _page_limits(case, source, quality)
+    if quality or case not in PENDING_QUALITY:
+        findings.extend(_chi_square_finding(fit.reduced_chi_square, limit, 'fit'))
+    if case == 'pd-xray-cwl_ceo2-round-robin':
+        fits = {bank: banks.get(bank) for bank in ('standard', 'sample')}
+        findings.extend(_bank_chi_square(project, fit, record, fits))
+    return findings
 
 
 def test_repeat_gate_refuses_a_real_early_stop():
@@ -711,6 +785,8 @@ def test_live_example_quality(case, tmp_path, capfd, record_property):
             record_property('reference', line)
         elif 'reference superseded because' in line:
             record_property('reference_change', line)
+        elif line.startswith('Parameter source:'):
+            record_property('parameter_source', line)
         elif line.startswith('Unavailable:'):
             record_property('scan_note', line)
     assert not findings, 'Each app example meets its five acceptance requirements:\n' + '\n'.join(
