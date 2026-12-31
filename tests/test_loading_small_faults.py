@@ -9,6 +9,7 @@ from pathlib import Path
 
 import edi
 import pytest
+from tests.fixtures.powder_reader_weights import TOF, fullprof
 
 CIF = """data_same
 _space_group_name_H-M_alt 'F m -3 m'
@@ -353,7 +354,9 @@ def test_a_remark_after_numbers_written_free_of_their_columns(tmp_path: Path) ->
 def test_a_table_of_four_columns_is_no_packed_stream(tmp_path: Path, first: str) -> None:
     rows = ''.join(f'{11.5 + i} {100 + i} 1.25 {7 + i}\n' for i in range(30))
     path = _write(tmp_path / 'table.xye', f'{first}\n{rows}')
-    with pytest.raises(edi.IoError, match='30 lines of more than three numbers'):
+    with pytest.raises(
+        edi.IoError, match=r'30 lines of more than three numbers\. The file is ambiguous'
+    ):
         edi.ExperimentFactory.from_data_path(
             name='x', data_path=path, beam_mode='constant wavelength', radiation_probe='neutron'
         )
@@ -425,3 +428,56 @@ def test_a_packed_file_with_values_after_its_grid_is_read(
             name='x', data_path=path, beam_mode='constant wavelength', radiation_probe='neutron'
         )
     assert list(experiment.data.intensity_meas) == counts[: 80 - cut]
+
+
+LIST = 'title\n{form}\n1.5 0 0\n{rows}'
+
+
+def _codes_apart(path: Path, form: str, rows: list[str]) -> list[tuple[float, float]]:
+    """Give F² and s.u. of the rows, which are all in one dataset."""
+    text = LIST.format(form=form, rows=''.join(row + '\n' for row in rows))
+    refln = _crystal(_write(path, text)).refln
+    assert len(refln.index_h) == len(rows)
+    return list(zip(refln.intensity_meas, refln.intensity_meas_su, strict=True))
+
+
+@pytest.mark.parametrize('sigmas', [('4.231024', '12.340567'), ('4.231024', '12.341567')])
+def test_a_format_line_of_another_list_changes_no_uncertainty(
+    tmp_path: Path, sigmas: tuple[str, str]
+) -> None:
+    rows = [f'   1   0   2  523.12{sigmas[0]:>12}   1', f'   2   0   0 1234.50{sigmas[1]:>12}   1']
+    for form in ('(3i4,2f8.2,i4)', '(3i4,f8.2,f12.6,i4)', '(3i4,2f8.2)'):
+        assert _codes_apart(tmp_path / 'list.int', form, rows) == [
+            (523.12, float(sigmas[0])),
+            (1234.5, float(sigmas[1])),
+        ]
+
+
+def test_a_code_that_touches_the_uncertainty_stays_apart(tmp_path: Path) -> None:
+    rows = ['   1   0   2  523.12    4.251024', '   2   0   0 1234.50   12.341024']
+    assert _codes_apart(tmp_path / 'list.int', '(3i4,2f8.2,i4)', rows) == [
+        (523.12, 4.25),
+        (1234.5, 12.34),
+    ]
+
+
+def test_a_number_that_touches_the_code_leaves_the_columns(tmp_path: Path) -> None:
+    rows = [  # the NiTe2O5 list of HB-3A: the direction cosines fill their columns
+        '  -0  -9   0    8.31    4.28   1-0.07902 0.07822-0.57794',
+        '   0  -6   0  154.24    8.23   1 0.08917 0.08864-0.38526',
+    ]
+    assert _codes_apart(tmp_path / 'list.int', '(3i4,2f8.2,i4,3f8.0)', rows) == [
+        (8.31, 4.28),
+        (154.24, 8.23),
+    ]
+
+
+@pytest.mark.parametrize('ins', [12, 14])
+def test_a_gsas_file_beside_a_fullprof_project_may_have_any_title(
+    tmp_path: Path, ins: int
+) -> None:
+    source = fullprof(tmp_path, ins)
+    companion = tmp_path / 'fixed_1.dat'
+    companion.write_bytes(b'Sample\x1a at 50 K, ' + companion.read_bytes())
+    data = next(iter(edi.Project.load(source).experiments)).data
+    assert list(data.time_of_flight) == [x for x, _, _ in TOF]
