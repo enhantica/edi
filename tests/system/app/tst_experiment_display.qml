@@ -220,7 +220,7 @@ TestCase {
         return {low, high, uncertaintyLow};
     }
 
-    function test_wish_axis_padding_follows_the_drawn_data() {
+    function test_wish_axis_padding_matches_drawn_values() {
         const fixed = ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
         verifyWishAxis(path(wish), fixed);
         Session.closeProject();

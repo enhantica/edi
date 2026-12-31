@@ -101,6 +101,9 @@ def write_legacy_series(directory):
 
 @pytest.mark.parametrize(('file', 'suite', 'case'), CASES, ids=[case for _, _, case in CASES])
 def test_release_application_behavior(tmp_path, file, suite, case):
+    if case == 'test_wish_axis_padding_follows_the_drawn_data':
+        # Qt reserves the _data suffix for parameter providers.
+        case = 'test_wish_axis_padding_matches_drawn_values'
     if case == 'examples':
         default = '0' if os.environ.get('CI') else '1'
         checkout_build = os.environ.get('EDI_TEST_TREE_COLLECTION', default) == '1'
