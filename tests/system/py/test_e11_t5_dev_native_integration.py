@@ -25252,8 +25252,17 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
     )
     actor.command('manual_ime', preedit='', commit='')
     actor.command('manual_key', key='escape')
+    if consumer == 'ParameterCell':
+        popup_visible = f'{editor}.contextMenu?.visible ?? false'
+        popup_editor = 'e11.precision.editor.popup.value'
+    else:
+        popup_visible = f'{editor}.popupOpen'
+        popup_editor = 'e11.precision.editor.menu.popup.value'
+    actor.until(lambda _row: qml(actor, popup_visible) is False)
     actor.command('click', name='e11.precision.editor')
-    assert float(actor.command('focused_input')['reply']['text']) == 5.375, (
+    focused = actor.command('focused_input')['reply']
+    assert focused['name'] == popup_editor, 'The same parameter popup receives keyboard focus'
+    assert float(focused['text']) == 5.375, (
         'Cancelling real composition exposes the current full canonical value'
     )
     original_b = next(
