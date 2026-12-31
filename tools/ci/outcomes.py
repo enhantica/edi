@@ -7,7 +7,8 @@
     python3 tools/ci/outcomes.py result CHECK STATUS SECONDS  record one that a script ran itself
 
 A part writes one JSON line when a test starts and one when it ends, to a file of its own under
-$EDI_OUTCOMES. Report compares those files with the list the platform's build job made.
+$EDI_OUTCOMES. Report compares those files with the list the platform's build job made. A part that
+stops at its time limit writes a line with the outcome `not run` for each test it did not start.
 pytest loads this file as a plugin (`-p tools.ci.outcomes`); the Qt, C++, lesson and browser
 drivers write the same lines. With EDI_TEST_LIST the plugin lists the collected tests instead.
 
@@ -144,6 +145,11 @@ class Writer:
         if error:
             row['error'] = error
         self.write(row)
+
+    def not_run(self, test: str) -> None:
+        """Record a test the part had no time for: no final outcome, so Report names it."""
+        message = 'not run: the job reached its time limit before this test'
+        self.write({'id': test, 'outcome': 'not run', 'duration': None, 'message': message})
 
 
 def writer(part: str) -> Writer | None:
@@ -365,7 +371,8 @@ class Recorder:
         self.reports: dict[str, list] = {}
         self.errors: dict[tuple[str, str], str] = {}
         self.timers: list[threading.Timer] = []
-        self.late = False
+        self.late = self.cut = False
+        self.waiting: dict[str, None] = {}  # the selected tests that did not start yet, in order
 
     def pytest_runtest_makereport(self, item, call) -> None:
         if call.excinfo is not None:
@@ -381,6 +388,7 @@ class Recorder:
             return
 
         def stop() -> None:
+            self.cut = True
             session.shouldstop = 'the job is about to reach its time limit'
 
         def leave() -> None:
@@ -397,6 +405,7 @@ class Recorder:
             for stream in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__):
                 with contextlib.suppress(AttributeError, OSError, ValueError):
                     stream.flush()
+            self.record_waiting()
             faulthandler.dump_traceback(file=sys.__stderr__)
             print(
                 'outcomes: the running test did not end in time', file=sys.__stderr__, flush=True
@@ -409,19 +418,33 @@ class Recorder:
             timer.start()
             self.timers.append(timer)
 
-    def pytest_collection_modifyitems(self, config, items: list) -> None:
+    @staticmethod
+    def pytest_collection_modifyitems(items: list) -> None:
         files: dict[str, bool] = {}
         for item in items:
             path = item.nodeid.partition('::')[0]
             files[path] = files.get(path, True) and known_here().get(item.nodeid) is not None
         SHORT_SETUP.clear()
         SHORT_SETUP.update(path for path, every in files.items() if every)
-        if self.late and items:
-            config.hook.pytest_deselected(items=list(items))
-            print(f'outcomes: the job is out of time; {len(items)} tests not started')
-            items.clear()
+
+    def pytest_collection_finish(self, session) -> None:
+        # After every plugin has chosen this part's tests.
+        self.waiting = dict.fromkeys(item.nodeid for item in session.items)
+        if self.late and session.items:
+            session.config.hook.pytest_deselected(items=list(session.items))
+            print(f'outcomes: the job is out of time; {len(session.items)} tests not started')
+            session.items.clear()
+            self.record_waiting()
+
+    def record_waiting(self) -> None:
+        """Name every test this part did not start before its time was over."""
+        waiting, self.waiting = list(self.waiting), {}
+        for nodeid in waiting:
+            self.target.not_run(nodeid)
 
     def pytest_sessionfinish(self, session) -> None:
+        if self.cut:
+            self.record_waiting()
         if self.late:
             session.exitstatus = 2
         for timer in self.timers:
@@ -429,6 +452,7 @@ class Recorder:
 
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.reports[nodeid] = []
+        self.waiting.pop(nodeid, None)
         self.target.start(nodeid)
         limit(setup_minutes(nodeid), f'the setup of {nodeid}')
 
