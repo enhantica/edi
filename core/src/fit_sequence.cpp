@@ -357,7 +357,9 @@ FitSequenceFamily family_of(const Project& project, bool& xray) {
 }
 
 // A parameter's unit as the machine report writes it: empty for a pure number such as a scale.
-std::string unit_of(const Parameter& parameter) {
+std::string unit_of(const ParameterEntry& entry) {
+    const Parameter& parameter = *entry.parameter;
+    if (parameter.spec && !entry.coefficient_label.empty()) return units_label(uid_of(*parameter.spec), entry.coefficient_label);
     const std::string units = parameter.spec ? std::string(parameter.spec->units) : std::string();
     return units == "dimensionless" ? std::string() : units;
 }
@@ -3891,7 +3893,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                                      .value = entry.parameter->value,
                                      .su = std::nullopt,
                                      .su_reason = {},
-                                     .unit = unit_of(*entry.parameter),
+                                     .unit = unit_of(entry),
                                      .scope = entry.block_name};
             // The machine record's key for the same value (param.<label>); the short form when the engine gave none.
             const auto engine_label = accepted_result ? accepted_result->engine_labels.find(entry.path)
@@ -3918,7 +3920,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                                      .value = entry.parameter->value,
                                      .su = std::nullopt,
                                      .su_reason = "set_by_modes",
-                                     .unit = unit_of(*entry.parameter),
+                                     .unit = unit_of(entry),
                                      .scope = entry.block_name};
             row.label = entry.row_label + "." + entry.name;
             report.moments.push_back(std::move(row));
@@ -6452,7 +6454,11 @@ std::optional<std::set<std::string>> followers(Project& fitted,
         // Unequal steps, so that two of them do not cancel in a relation.
         const double value = entry.parameter->value.get();
         const double step = 1.0 + std::fmod(0.618 * count++, 1.0);
-        entry.parameter->value = value + step * std::max(std::abs(value), 1.0) * 1e-4;
+        // A strain coefficient near 1e-9 moves by its own size, not by that of a coordinate.
+        const double unit = entry.coefficient_label.empty()
+                                ? 1.0
+                                : detail::coefficient_unit(entry.category, entry.coefficient_label);
+        entry.parameter->value = value + step * std::max(std::abs(value), unit) * 1e-4;
     }
     try {
         complete_relations(still);

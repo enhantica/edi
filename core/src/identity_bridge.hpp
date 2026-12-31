@@ -144,6 +144,25 @@ int experiment_schema_version(std::string_view token);
 int current_experiment_schema_version();  // the one written, but for a surface roughness
 int newest_experiment_schema_version();   // the newest one read
 bool experiment_schema_is_newer(std::string_view token);  // newer than the newest one read
+// Whether a file of this version holds its size and strain numbers in the units of before (ADR-0129).
+bool holds_older_units(std::string_view version);
+// How such a file's number becomes the present one: a coefficient's, by its loop or category and its basis label,
+// and a reflection's strain. A number whose unit stayed comes back as it is.
+using NumberChange = std::function<double(double)>;
+NumberChange coefficient_unit_change(std::string_view category, std::string_view label);
+// The same for a program that takes a coefficient in those scaled units (FullProf's SZ, GSAS-II's microstrain): the
+// present number of one scaled unit, and a present number as the scaled one.
+double coefficient_unit(std::string_view category, std::string_view label);
+double scaled_coefficient(std::string_view category, std::string_view label, double present);
+NumberChange reflection_strain_unit_change();
+// A coefficient as a constraint of an older analysis file names it, and the constraint rewritten so that it sets the
+// same physical value in the present units; nullopt where the text already does. `coefficient` gives nothing for a
+// name that is another parameter's.
+struct CoefficientName {
+    std::string category, label;
+};
+std::optional<std::string> constraint_in_present_units(
+    const std::string& text, const std::function<std::optional<CoefficientName>(const std::string&)>& coefficient);
 bool has_legacy_experiment_widths(std::string_view version);
 struct ProjectItemSpelling {
     std::string name;

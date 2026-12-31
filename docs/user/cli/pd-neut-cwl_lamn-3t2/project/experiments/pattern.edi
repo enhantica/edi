@@ -59,7 +59,7 @@ _microstructure_strain_coefficient.structure_id
 _microstructure_strain_coefficient.basis_label
 _microstructure_strain_coefficient.value
 LaMnO3 S400 0
-LaMnO3 S040 1656.178()
+LaMnO3 S040 6.624712e-9()
 LaMnO3 S004 0
 LaMnO3 S220 0
 LaMnO3 S202 0
@@ -69,7 +69,7 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 6
+_edi.schema_version 8
 
 _data_source.file_name lamn_3t2.dat
 

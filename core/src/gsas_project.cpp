@@ -25,6 +25,7 @@
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
 #include "gpx_records.hpp"
+#include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 #include "joined_text.hpp"
 
@@ -817,7 +818,9 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                            "together, or fix it, in GSAS-II");
                 }).free;
             for (std::size_t i = 0; i < form.labels.size(); ++i) {
-                auto coefficient = std::make_shared<StrainCoefficient>(id, form.labels[i], form.coefficients[i]);
+                // GSAS-II's terms are in the scaled units of a microstrain in 10^-6.
+                const auto plain = detail::coefficient_unit_change(detail::strain_coefficient_category(), form.labels[i]);
+                auto coefficient = std::make_shared<StrainCoefficient>(id, form.labels[i], plain(form.coefficients[i]));
                 coefficient->value.free = free[i];
                 experiment.strain_coefficients.push_back(coefficient);
             }

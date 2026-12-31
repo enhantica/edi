@@ -288,8 +288,9 @@ built from it was accepted on 2026-11-21.
      column width and x positions to the pixel, so every field stands under the one above it (S/L and D/L under U and
      V), and a short row never stretches its fields to fill (the owner, 2026-11-23, "one grid per group").
      The room a field needs is that of its own unit: a row whose widest unit leaves the shortest form of a free value (bold,
-     a sign, a power of ten with two raised digits) no room takes every second or third edge of the same grid. The strain
-     coefficients (10⁻¹² Å⁻⁴) stand three in a row under rows of six (the owner, 2026-12-29). The gap before the unit
+     a sign, a power of ten with two raised digits) no room takes every second or third edge of the same grid. So the
+     strain coefficients stood three in a row under rows of six while their unit was 10⁻¹² Å⁻⁴ (the owner, 2026-12-29);
+     in plain Å⁻⁴ (ADR-0129) they follow the same rule with the shorter unit. The gap before the unit
      gives way to a number that is still too wide, down to 2 px, and the number's form is chosen for the room with it; a
      unit that begins with a digit keeps its whole gap, or the two would read as one number.
    - **F2** A click on any parameter, a table cell or a field, opens its popup within 100 ms, at the cell or field.

@@ -170,7 +170,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.48,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again. **Strain S₀₄₀** is about 1630 with an s.u. of about 210: the strain is along b.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again. **Strain S₀₄₀** is about 6.5×10⁻⁹ Å⁻⁴ with an s.u. of about 0.8×10⁻⁹: the strain is along b.",
           "page": "analysis",
           "target": "fit.results.list"
         },

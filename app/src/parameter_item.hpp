@@ -216,12 +216,14 @@ class ParameterItem : public QObject {
     QString shortName() const { return short_name_; }
     QString tableName() const { return table_name_; }
     QString displayUnits() const { return display_units_; }
+    // Whether the parameter is a size or strain coefficient, named by its basis label.
+    bool isCoefficient() const { return !coefficient_label_.isEmpty(); }
     double minimum() const { return minimum_; }
     double maximum() const { return maximum_; }
     bool outsideRange() const { return value_ < minimum_ || value_ > maximum_; }
     // The Analysis slider spans the value ± this half width, set when a parameter is selected or its value is
     // committed: a lattice constant's kLatticeConstantSliderHalfWidth (0.05 Å; the owner, 2026-10-04); any
-    // other parameter's half its magnitude, at least 1e-3.
+    // other parameter's half its magnitude, at least sliderFloor.
     Q_INVOKABLE double sliderHalfWidth() const;
     // The slider's limits, value ± sliderHalfWidth rounded outward to a whole unit and kept inside minimum and
     // maximum (edi::slider_limits).

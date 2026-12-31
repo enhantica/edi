@@ -65,6 +65,12 @@ class Codes {
 
 public:
     Codes(Project& project, bool fixed) {
+        for (const auto& entry : parameter_entries(project)) {
+            if (!entry.coefficient_label.empty()) {
+                coefficients_.emplace(entry.parameter,
+                                      detail::CoefficientName{entry.category, entry.coefficient_label});
+            }
+        }
         if (fixed) {
             return;
         }
@@ -96,16 +102,29 @@ public:
                 unsupported("constraint has no exported free source for " + relation.name);
             }
             const auto ordinal = seed->second.ordinal;
-            directions_.emplace(relation.target, Direction{ordinal, relation.name, relation.slope});
+            // The shifts are those of FullProf's numbers.
+            const double source_unit = unit_of(relation.source), target_unit = unit_of(relation.target);
+            const double slope =
+                source_unit == target_unit ? relation.slope : relation.slope * source_unit / target_unit;
+            directions_.emplace(relation.target, Direction{ordinal, relation.name, slope});
             double& largest = group_maximum_[ordinal];
-            largest = std::max({1., largest, std::abs(relation.slope)});
+            largest = std::max({1., largest, std::abs(slope)});
         }
     }
 
+    // The parameter's value as FullProf counts it: a size or strain coefficient in the scaled units.
+    double scaled(const Parameter& parameter) const {
+        const auto name = coefficients_.find(&parameter);
+        return name == coefficients_.end()
+                   ? parameter.value.get()
+                   : detail::scaled_coefficient(name->second.category, name->second.label, parameter.value.get());
+    }
+
+    // `factor` times that value, with its codeword.
     Field field(const Parameter& parameter, double factor = 1.) {
         const auto direction = directions_.find(&parameter);
         if (direction == directions_.end()) {
-            return {parameter.value.get() * factor};
+            return {scaled(parameter) * factor};
         }
         written_.insert(&parameter);
         const auto ordinal = direction->second.ordinal;
@@ -119,7 +138,7 @@ public:
         if (static_cast<float>(std::abs(code)) == static_cast<float>(base) || std::abs(shift) >= 10.) {
             unsupported("refinement multiplier is too small or large for " + direction->second.path);
         }
-        return {parameter.value.get() * factor, code};
+        return {scaled(parameter) * factor, code};
     }
 
     Field field(const OptionalParameter& parameter, double factor = 1.) {
@@ -195,7 +214,13 @@ private:
         return static_cast<std::size_t>(std::floor(std::abs(code) / 10.));
     }
 
+    double unit_of(const Parameter* parameter) const {
+        const auto name = coefficients_.find(parameter);
+        return name == coefficients_.end() ? 1. : detail::coefficient_unit(name->second.category, name->second.label);
+    }
+
     std::size_t count_ = 0;
+    std::map<const Parameter*, detail::CoefficientName> coefficients_;
     std::map<const Parameter*, Direction> directions_;
     std::map<std::size_t, double> group_maximum_;
     std::set<const Parameter*> written_;
@@ -922,7 +947,7 @@ SizeModelLines quadratic_size_lines(const Bank& bank, const Structure& structure
             if (at == kPowers.end() || term.coefficient == 0.) continue;
             const auto i = static_cast<std::size_t>(at - kPowers.begin());
             const double weight = term.coefficient / (i < 3 ? 1. : 2.);
-            fields[i].value += weight * row->value.value.get();
+            fields[i].value += weight * codes.scaled(row->value);
             const Field coded = codes.field(row->value, weight);
             if (coded.code == 0.) continue;
             if (moved_by[i] != nullptr && moved_by[i] != &row->value) {

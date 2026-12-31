@@ -505,11 +505,15 @@ Popup {
             field.text = value;
         }
     }
+    // Equal but for rounding, whatever the size of the numbers: a strain coefficient is of the order of 1e-9.
+    function sameNumber(one: real, other: real): bool {
+        return Math.abs(one - other) <= 1e-9 * Math.max(Math.abs(one), Math.abs(other));
+    }
     function fieldHolds(field, value) {
         if (field === null)
             return false;
         if (field.item !== undefined && field.item !== null && field.item.value !== undefined)
-            return Math.abs(field.item.value - Number(value)) <= 1e-9 * Math.max(1, Math.abs(Number(value)));
+            return panel.sameNumber(field.item.value, Number(value));
         if (field.value !== undefined && typeof field.value !== "object" && String(field.value) === value)
             return true;
         return field.text !== undefined && field.text === value;
@@ -1426,7 +1430,7 @@ Popup {
                 const equals = argument.lastIndexOf("=");
                 const parameter = panel.parameterNamed(panel.dotted(argument.slice(0, equals)));
                 const wanted = Number(argument.slice(equals + 1));
-                return parameter !== null && Math.abs(parameter.value - wanted) <= 1e-9 * Math.max(1, Math.abs(wanted));
+                return parameter !== null && panel.sameNumber(parameter.value, wanted);
             }
         case "excluded":
             {
@@ -1479,7 +1483,7 @@ Popup {
             {
                 // "cell.length_a=3.95": changed from its value when the step showed (Next sets the value given).
                 const found = panel.parameterNamed(argument.split("=")[0]);
-                return found !== null && panel.valueAtStep !== null && Math.abs(found.value - panel.valueAtStep) > 1e-9;
+                return found !== null && panel.valueAtStep !== null && !panel.sameNumber(found.value, panel.valueAtStep);
             }
         case "category":
             {

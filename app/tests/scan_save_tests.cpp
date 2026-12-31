@@ -7875,6 +7875,34 @@ private slots:
         project->evolution()->setXMode(1);
         QCOMPARE(project->evolution()->xTitle(), QStringLiteral("file index"));
     }
+    // A scan's strain coefficient keeps its name and unit in Evolution when its phase has another model since.
+    void aKeptCoefficientKeepsItsUnitInEvolution() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::filesystem::path place = std::filesystem::path(dir.path().toStdString()) / "project";
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project", place, std::filesystem::copy_options::recursive);
+        QFile results(QString::fromStdString((place / "analysis" / "results.csv").string()));
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        QStringList rows = QString::fromUtf8(results.readAll()).split(u'\n', Qt::SkipEmptyParts);
+        results.close();
+        const QString column = QStringLiteral("bank.microstructure_strain_coefficient.phase.S040.value");
+        rows[0] += QStringLiteral(",%1,%1.uncertainty").arg(column);
+        for (qsizetype i = 1; i < rows.size(); ++i) rows[i] += QStringLiteral(",16%10,210").arg(i);
+        QVERIFY(results.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        results.write((rows.join(u'\n') + u'\n').toUtf8());
+        results.close();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QString::fromStdString(place.string()))), qPrintable(session->lastError()));
+        auto* evolution = session->project()->evolution();
+        QTRY_VERIFY(evolution->parameters()->rowCount() > 0);
+        for (int i = 0; i < evolution->parameters()->rowCount() && evolution->yTitle() != column; ++i) evolution->setCurrentParameter(i);
+        QCOMPARE(evolution->yTitle(), column);
+        QVERIFY2(evolution->yLabel().startsWith(QStringLiteral("phase ")) && evolution->yLabel().contains(QStringLiteral("(Å⁻⁴)")),
+                 qPrintable(evolution->yLabel()));
+    }
     void selectionIsStoredAfterSwitchAndOnClose() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -8048,7 +8076,7 @@ private slots:
                                                                                       {"reflection.fSquaredTotal.0", "4690", "4691.34"},
                                                                                       {"reflection.sizeLvol.0", "2350", "2345.67"},
                                                                                       {"reflection.sizeLarea.0", "5680", "5678.91"},
-                                                                                      {"reflection.strain.0", "1230", "1234.56"}}) {
+                                                                                      {"reflection.strain.0", "0.00123", "0.00123456"}}) {
             QQuickItem* cell = cell_named(name);
             if (!cell) QFAIL(name);
             const auto left = [&] { return cell->mapToItem(table, QPointF()).x(); };
