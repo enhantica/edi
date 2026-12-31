@@ -10999,13 +10999,25 @@ void leave_out_unfitted(const Project& project, crysta::Project& engine) {
         bank.reflections = std::nullopt;
     }
 }
-}  // namespace
 
-void refresh_agreement_records(Project& project) {
+// The engine gives its agreement records as a file spells them. A field gets back all digits: of `sums`, or of what it
+// held `before` where the engine kept that.
+void with_all_digits(std::optional<double>& field, std::initializer_list<std::optional<double>> sums_or_before) {
+    if (!field) return;
+    for (const std::optional<double>& full : sums_or_before) {
+        if (full && std::isfinite(*full) && crysta::round_plain(*full) == *field) {
+            field = *full;
+            return;
+        }
+    }
+}
+
+// The agreement records of the project from the engine's sums, as a file spells them or with all their digits.
+void take_agreement_records(Project& project, bool all_digits) {
     if (!project.fit_result.held()) {
         return;
     }
-    with_saved_project(project, [&project](crysta::Project& engine) {
+    with_saved_project(project, [&project, all_digits](crysta::Project& engine) {
         const crysta::KnownWarnings known(calculation_warned(project));
         try {
             crysta::calculate_project(engine, crysta::DueEstimates::Defer);
@@ -11013,28 +11025,49 @@ void refresh_agreement_records(Project& project) {
             return;  // nothing calculated: the records stay as they are
         }
         leave_out_unfitted(project, engine);
+        // The same sums the engine's refresh makes, taken before it as it rounds the factors they are made with.
+        const std::size_t free = static_cast<std::size_t>(std::max(0, project.fit_result.n_free_parameters));
+        const crysta::FitQuality quality =
+            all_digits ? crysta::fit_quality(engine, free, crysta::records_each_alone(engine)) : crysta::FitQuality{};
         crysta::refresh_agreement_records(engine);
         for (const auto& item : project.experiments) {
             for (const crysta::BraggPdExperiment& bank : engine.experiments) {
                 if (bank.name.value() != item->name.value()) {
                     continue;
                 }
+                crysta::ProfileFactors own;
+                for (const crysta::ProfileFactors& factors : quality.experiments)
+                    if (factors.experiment == item->name.value()) own = factors;
+                const bool summed = own.n_points > 0;
+                const auto take = [&](std::optional<double>& field, const std::optional<double>& engine_value, double sum) {
+                    const std::optional<double> before = std::exchange(field, engine_value);
+                    if (all_digits) with_all_digits(field, {summed ? std::optional<double>(sum) : std::nullopt, before});
+                };
                 item->fit_n_data_points = bank.fit_n_data_points.get();
-                item->fit_prof_r_factor = bank.fit_prof_r_factor.get();
-                item->fit_prof_wr_factor = bank.fit_prof_wr_factor.get();
-                item->fit_prof_wr_expected = bank.fit_prof_wr_expected.get();
-                item->fit_prof_cr_factor = bank.fit_prof_cr_factor.get();
-                item->fit_prof_cwr_factor = bank.fit_prof_cwr_factor.get();
-                item->fit_chi_square = bank.fit_chi_square.get();
+                take(item->fit_prof_r_factor, bank.fit_prof_r_factor.get(), own.rp);
+                take(item->fit_prof_wr_factor, bank.fit_prof_wr_factor.get(), own.rwp);
+                take(item->fit_prof_wr_expected, bank.fit_prof_wr_expected.get(), own.rexp);
+                take(item->fit_prof_cr_factor, bank.fit_prof_cr_factor.get(), own.crp);
+                take(item->fit_prof_cwr_factor, bank.fit_prof_cwr_factor.get(), own.cwrp);
+                take(item->fit_chi_square, bank.fit_chi_square.get(), own.chi_square);
                 item->fit_exit_reason = bank.fit_exit_reason.get();
                 auto link = item->linked_structures.begin();
                 for (const crysta::LinkedStructure& phase : bank.linked_structures) {
                     if (link == item->linked_structures.end()) {
                         break;
                     }
-                    (*link)->fit_bragg_r_factor = phase.fit_bragg_r_factor.get();
-                    (*link)->fit_f_r_factor = phase.fit_f_r_factor.get();
-                    (*link)->fit_magnetic_r_factor = phase.fit_magnetic_r_factor.get();
+                    LinkedStructure& held = **link;
+                    const crysta::PhaseFactors* sums = nullptr;
+                    for (const crysta::PhaseFactors& factors : quality.phases)
+                        if (factors.experiment == item->name.value() && links_structure(*item, held, factors.structure)) sums = &factors;
+                    const auto take_phase = [&](std::optional<double>& field, const std::optional<double>& engine_value,
+                                                const std::optional<double>& sum) {
+                        const std::optional<double> before = std::exchange(field, engine_value);
+                        if (all_digits) with_all_digits(field, {sum, before});
+                    };
+                    take_phase(held.fit_bragg_r_factor, phase.fit_bragg_r_factor.get(), sums ? std::optional<double>(sums->r_bragg) : std::nullopt);
+                    take_phase(held.fit_f_r_factor, phase.fit_f_r_factor.get(), sums ? std::optional<double>(sums->r_f) : std::nullopt);
+                    take_phase(held.fit_magnetic_r_factor, phase.fit_magnetic_r_factor.get(), sums ? sums->r_magnetic : std::nullopt);
                     ++link;
                 }
             }
@@ -11047,17 +11080,29 @@ void refresh_agreement_records(Project& project) {
         result.exit_reason = fitted.exit_reason.get();
         result.stopping_rule = fitted.stopping_rule.get();
         result.stopping_value = fitted.stopping_value.get();
-        result.prof_wr_factor = fitted.prof_wr_factor.get();
-        result.prof_r_factor = fitted.prof_r_factor.get();
-        result.prof_wr_expected = fitted.prof_wr_expected.get();
-        result.prof_cr_factor = fitted.prof_cr_factor.get();
-        result.prof_cwr_factor = fitted.prof_cwr_factor.get();
-        result.reduced_chi_square = fitted.reduced_chi_square.get();
-        result.objective_value = fitted.objective_value.get();
+        const crysta::ProfileFactors& pooled = quality.pooled;
+        const auto take = [&](std::optional<double>& field, const std::optional<double>& engine_value, double sum) {
+            const std::optional<double> before = std::exchange(field, engine_value);
+            if (all_digits) with_all_digits(field, {pooled.n_points > 0 ? std::optional<double>(sum) : std::nullopt, before});
+        };
+        const double dof = pooled.n_points > free ? static_cast<double>(pooled.n_points - free) : 1.0;
+        take(result.prof_wr_factor, fitted.prof_wr_factor.get(), pooled.rwp);
+        take(result.prof_r_factor, fitted.prof_r_factor.get(), pooled.rp);
+        take(result.prof_wr_expected, fitted.prof_wr_expected.get(), pooled.rexp);
+        take(result.prof_cr_factor, fitted.prof_cr_factor.get(), pooled.crp);
+        take(result.prof_cwr_factor, fitted.prof_cwr_factor.get(), pooled.cwrp);
+        take(result.reduced_chi_square, fitted.reduced_chi_square.get(), pooled.chi_square / dof);
+        take(result.objective_value, fitted.objective_value.get(), pooled.chi_square);
         result.n_data_points = fitted.n_data_points.get();
         result.degrees_of_freedom = fitted.degrees_of_freedom.get();
     });
 }
+
+}  // namespace
+
+void refresh_agreement_records(Project& project) { take_agreement_records(project, false); }
+
+void detail::agreement_records_of_the_fit(Project& project) { take_agreement_records(project, true); }
 
 void remember_saved_scan_names(Project& model) {
     if (crysta::has_legacy_saved_result_names(model.path)) {
