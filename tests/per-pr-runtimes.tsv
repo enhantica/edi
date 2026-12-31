@@ -243479,6 +243479,8 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_sc
 0.120	tests/integration/py/test_scan_notes_resume.py::test_native_resume_accepts_valid_dataset_notes[header-sequential]
 0.120	tests/integration/py/test_scan_notes_resume.py::test_native_resume_accepts_valid_dataset_notes[qualified-independent]
 0.110	tests/integration/py/test_scan_notes_resume.py::test_native_resume_accepts_valid_dataset_notes[qualified-sequential]
+UNMEASURED:requires-scan-note-recovery	tests/integration/py/test_scan_notes_resume.py::test_native_resume_refits_the_point_of_a_cut_final_note[independent]
+UNMEASURED:requires-scan-note-recovery	tests/integration/py/test_scan_notes_resume.py::test_native_resume_refits_the_point_of_a_cut_final_note[sequential]
 0.120	tests/integration/py/test_scan_notes_resume.py::test_native_resume_refuses_malformed_notes_and_preserves_them[-1-all-skipped-independent]
 0.120	tests/integration/py/test_scan_notes_resume.py::test_native_resume_refuses_malformed_notes_and_preserves_them[-1-all-skipped-sequential]
 0.170	tests/integration/py/test_scan_notes_resume.py::test_native_resume_refuses_malformed_notes_and_preserves_them[-1-fitted-independent]
