@@ -1089,6 +1089,7 @@ struct BankReader {
         const double s_l = fcj.s_l, d_l = fcj.d_l;
         bank.item("_instrument_profile.asym_fcj_sl", s_l);
         bank.item("_instrument_profile.asym_fcj_dl", d_l);
+        bank.computed({"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"});
         std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
         if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
         note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
@@ -1138,6 +1139,7 @@ struct BankReader {
                 if (w1 <= 0. || w2 <= 0.) file.fail("the wavelengths need positive weights", line_of("_diffrn_radiation_wavelength_wt"));
                 bank.item("_instrument.setup_wavelength_2", wavelengths[1]);
                 bank.item("_instrument.setup_wavelength_2_to_1_ratio", w2 / w1);
+                if (w1 != 1.) bank.computed({"_instrument.setup_wavelength_2_to_1_ratio"});
             }
         }
     }
