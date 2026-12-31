@@ -168,6 +168,50 @@ def test_fullprof_fixed_columns_refuse_a_word_in_the_dataset_code(tmp_path):
         edi._experiments_with_data_file(seed, str(path))
 
 
+@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'], ids=['cw', 'tof'])
+def test_fullprof_refuses_damage_in_the_last_declared_field(tmp_path, beam_mode):
+    # Crysta ADR-0101 §7 puts column boundaries before blank separation.
+    path = tmp_path / 'quartz.int'
+    row = fixed_reflection(1, -2, 3, 154.25, 4.25, 12, 2.50)
+    # Replace only the declared final F8.2 field, then put the actual remark beyond it.
+    row = row[:-8] + '  BADEND'
+    path.write_text('Quartz\n(3I4,2F8.2,I4,F8.2)\n0.71073 0 0\n' + row + ' <- keep this remark\n')
+    seed = edi.ExperimentFactory.from_scratch(
+        name='quartz', sample_form='single crystal', beam_mode=beam_mode
+    )
+    field = 'wavelength' if beam_mode == 'time-of-flight' else '(?:number|auxiliary field)'
+    with pytest.raises(
+        (ValueError, RuntimeError),
+        match=(
+            r'(?is)(?=.*quartz[.]int)(?=.*line 4)'
+            rf'(?=.*BADEND.*(?:is not a valid {field}|field 7))'
+        ),
+    ):
+        edi._experiments_with_data_file(seed, str(path))
+
+
+@pytest.mark.parametrize('remark', ['', ' <- real remark'], ids=['plain', 'remark'])
+def test_fullprof_tof_does_not_shift_two_touching_fields_into_one_number(tmp_path, remark):
+    path = tmp_path / 'quartz.int'
+    row = fixed_reflection(1, -2, 3, 1234.56, 3456.78, 4321, 2.00) + f'{3.40:8.2f}'
+    other = fixed_reflection(0, 1, 1, 88.10, 4.25, 987, 1.50) + f'{1.80:8.2f}'
+    assert row.split() == ['1', '-2', '3', '1234.56', '3456.784321', '2.00', '3.40'], (
+        'Reading at blanks would accept a combined sigma and code as one legal number'
+    )
+    path.write_text('Quartz\n(3I4,2F8.2,I4,2F8.2)\n0 0 0\n' + row + remark + '\n' + other + '\n')
+    seed = edi.ExperimentFactory.from_scratch(
+        name='quartz', sample_form='single crystal', beam_mode='time-of-flight'
+    )
+    experiments = edi._experiments_with_data_file(seed, str(path))
+    assert {
+        dataset.name: (dataset.refln.intensity_meas_su[0], dataset.refln.wavelength[0])
+        for dataset in experiments
+    } == {
+        'quartz_4321': (3456.78, 2.00),
+        'quartz_987': (4.25, 1.50),
+    }, 'The declared fields keep each dataset code, exact uncertainty and required wavelength'
+
+
 GSAS_BANK = b'BANK 1 3 3 CONS 1250 25 0 0 FXYE\n1250 100 4.25\n1275 81 3.75\n1300 64 2.25\n'
 GSAS_POINTS = [(12.5, 100, 4.25), (12.75, 81, 3.75), (13, 64, 2.25)]
 
@@ -253,6 +297,32 @@ def test_xy_table_with_a_grid_like_first_point_keeps_its_measurements(tmp_path):
     assert powder_rows(path) == rows, (
         'An XYE observation stays a point even when its three numbers resemble a grid header'
     )
+
+
+@pytest.mark.parametrize('ragged', [False, True], ids=['four-columns', 'ragged-tail'])
+def test_grid_like_xye_with_four_columns_never_invents_grid_points(tmp_path, ragged):
+    path = tmp_path / 'ambiguous-table.xye'
+    first = (0.50, 0.01, 0.89)
+    rows = [(1.5 + index, 100 + index, 1.25, 200 + index) for index in range(30)]
+    if ragged:
+        rows[-1] = rows[-1][:3]
+    assert sum(map(len, rows)) > 40 and sum(len(row) == 3 for row in rows) <= 1, (
+        'The ordinary three-column reader cannot recognize this as an ordinary complete XYE table'
+    )
+    path.write_text(''.join(' '.join(map(str, row)) + '\n' for row in [first, *rows]))
+    actual, refusal = None, None
+    try:
+        actual = powder_rows(path)
+    except (ValueError, RuntimeError) as error:
+        refusal = str(error)
+    if refusal is not None:
+        assert re.search(
+            r'(?is)(?=.*ambiguous-table[.]xye)(?=.*(?:ambig|column|row|grid))', refusal
+        ), 'An explicit refusal identifies the file and why its layout cannot be read'
+    else:
+        assert actual == [first, *(row[:3] for row in rows)], (
+            'If read as observations, keep every authored row instead of guessing a packed grid'
+        )
 
 
 def test_fxye_scan_keeps_the_points_or_explains_how_to_convert(tmp_path):

@@ -239524,7 +239524,13 @@ UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::t
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fullprof_packed_stream_keeps_eighty_points[bare]
 0.081	tests/integration/py/test_loading_leftovers.py::test_fullprof_packed_stream_keeps_eighty_points[pcr]
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fullprof_reflection_row_keeps_its_observation_before_a_remark
+0.011	tests/integration/py/test_loading_leftovers.py::test_fullprof_refuses_damage_in_the_last_declared_field[cw]
+0.002	tests/integration/py/test_loading_leftovers.py::test_fullprof_refuses_damage_in_the_last_declared_field[tof]
+UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fullprof_tof_does_not_shift_two_touching_fields_into_one_number[plain]
+UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fullprof_tof_does_not_shift_two_touching_fields_into_one_number[remark]
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fxye_scan_keeps_the_points_or_explains_how_to_convert
+UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_grid_like_xye_with_four_columns_never_invents_grid_points[four-columns]
+UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_grid_like_xye_with_four_columns_never_invents_grid_points[ragged-tail]
 0.001	tests/integration/py/test_loading_leftovers.py::test_gsas_refuses_an_actual_bank_record_in_the_title_position
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_gsas_title_bytes_keep_every_bin[dos-eof]
 0.002	tests/integration/py/test_loading_leftovers.py::test_gsas_title_bytes_keep_every_bin[looks-like-bank-after-normalization]
