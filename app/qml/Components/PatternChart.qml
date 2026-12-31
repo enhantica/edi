@@ -823,6 +823,8 @@ Item {
     // A page's chart follows the app's one pattern view (edi ADR-0017 §15): its ranges and its toolbar's choices. Only
     // the shown chart writes them, so a chart being made or a hidden one never moves the others.
     readonly property bool followsSharedView: chart.settingsPage === "pattern"
+    // A single crystal's reflections have their own ranges and axis, but the same remembered toolbar choices.
+    readonly property bool followsSharedToolbar: chart.followsSharedView || chart.singleCrystal && !chart.report
     Binding {
         target: controller
         property: "viewRanges"
@@ -839,19 +841,19 @@ Item {
         target: toolbar
         property: "legendShown"
         value: Preferences.patternLegendShown
-        when: chart.followsSharedView
+        when: chart.followsSharedToolbar
     }
     Binding {
         target: toolbar
         property: "hoverShown"
         value: Preferences.patternHoverShown
-        when: chart.followsSharedView
+        when: chart.followsSharedToolbar
     }
     Binding {
         target: toolbar
         property: "pointerMode"
         value: Preferences.patternPointerMode
-        when: chart.followsSharedView
+        when: chart.followsSharedToolbar
     }
     Connections {
         target: controller
@@ -867,7 +869,7 @@ Item {
     }
     Connections {
         target: toolbar
-        enabled: chart.followsSharedView && chart.shown
+        enabled: chart.followsSharedToolbar && chart.shown
         function onLegendShownChanged() {
             ApplicationInfo.patternViewChanged(1);
         }
