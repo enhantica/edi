@@ -182,7 +182,24 @@ SideBarGroup {
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
             autoColumnPadding: 0
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
+            // Where the columns do not fit (a window of 360 px), Fitted shows only its mark and Instrument file only its
+            // arrow, each under an icon; the name takes what is left and is cut last, so the remove button stays.
+            readonly property var narrowed: {
+                if (!showsInstrument)
+                    return null;
+                const all = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), typeColumnWidth, datasetsWidth, EaStyle.Sizes.fontPixelSize * 5, controlColumnWidth];
+                const room = width - 2 * rowPadding - (all.length - 1) * EaStyle.Sizes.tableColumnSpacing;
+                const sum = () => all.reduce((total, column) => total + column, 0);
+                if (sum() <= room)
+                    return null;
+                const margins = 2 * AppSizes.tableCellMargin;
+                all[2] = Math.ceil(EaStyle.Sizes.mediumIconPixelSize) + margins;
+                all[6] = Math.ceil(EaStyle.Sizes.smallIconPixelSize) + margins;
+                all[3] = 0;
+                all[3] = Math.max(Math.ceil(advance(qsTr("Name"))) + margins, Math.floor(room - sum()));
+                return all;
+            }
+            columns: narrowed ?? [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {
@@ -203,7 +220,13 @@ SideBarGroup {
                     readonly property bool keepsAlignment: true
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("Fitted")
+                    readonly property bool drawn: table.narrowed !== null
+                    readonly property var glyph: EaStyle.Fonts.icon("ed:fit-converged")
+                    text: drawn ? glyph.text : qsTr("Fitted")
+                    font.family: drawn ? glyph.family : EaStyle.Fonts.fontFamily
+                    font.styleName: drawn ? glyph.style : ""
+                    fullText: qsTr("Fitted")
+                    shortened: drawn || truncated
                 }
                 EaComponents.ListViewLabel {
                     objectName: "experiments.header.name"
@@ -228,7 +251,13 @@ SideBarGroup {
                     visible: table.showsInstrument
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Instrument file")
+                    readonly property bool drawn: table.narrowed !== null
+                    readonly property var glyph: EaStyle.Fonts.icon("ed:settings-file")
+                    text: drawn ? glyph.text : qsTr("Instrument file")
+                    font.family: drawn ? glyph.family : EaStyle.Fonts.fontFamily
+                    font.styleName: drawn ? glyph.style : ""
+                    fullText: qsTr("Instrument file")
+                    shortened: drawn || truncated
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
@@ -351,6 +380,7 @@ SideBarGroup {
                     rowIndex: row.index
                     experiment: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
                     holds: group.holdsInstrument(experiment)
+                    arrowOnly: table.narrowed !== null
                     onMenuRequested: anchor => {
                         group.project.selectExperimentGroup(row.index);
                         group.openInstrumentMenu(instrumentCell.experiment, anchor, group.project.instrumentBlocks(row.index));

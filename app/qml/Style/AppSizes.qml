@@ -40,6 +40,19 @@ QtObject {
     property real appBarNames: 0
     readonly property string range: appWidth < 600 ? "compact" : appWidth < 1024 ? "medium" : appWidth < 1600 ? "expanded" : "large"
     readonly property bool compact: range === "compact"
+    // The app bar's gaps while its pages are icons, growing evenly from the narrowest window to their full size. Two forms
+    // until one is chosen: 1, page icons always as large; 2, as large as the buttons' in the narrowest window.
+    property int barForm: 1
+    readonly property real barFull: 5 * EaStyle.Sizes.mediumIconPixelSize + 6 * EaStyle.Sizes.largeIconPixelSize + 8 * 16 + 2 * 22 + 2 * 22
+    readonly property real barShare: Math.max(0, Math.min(1, (appWidth - 360) / (barFull - 360)))
+    function barGap(narrow: real, full: real): real {
+        return narrow + (full - narrow) * barShare;
+    }
+    readonly property int barButtonGap: Math.floor(barGap(5, 16))
+    readonly property int barPageGap: barForm === 2 ? 16 : Math.floor(barGap(11, 16))
+    readonly property real barPartGap: barGap(barForm === 2 ? 19 : 14, 22)
+    readonly property real barMargin: barGap(8, 22)
+    readonly property int barPageIcon: barForm === 2 ? Math.floor(barGap(EaStyle.Sizes.mediumIconPixelSize, EaStyle.Sizes.largeIconPixelSize)) : EaStyle.Sizes.largeIconPixelSize
     // Below this width the window shows either the main view or the sidebar (AppState.sideShown): the narrowest window whose main view, beside the sidebar,
     // still holds the widest main-view tab bar (the Analysis page's seven tabs) on one line, so no tabs overlap and no
     // chart gets narrower than its tabs (the owner, 2026-11-21). 800 until the pages report their tab bars.

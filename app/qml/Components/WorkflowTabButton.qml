@@ -2,6 +2,7 @@
 import QtQuick
 
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 
@@ -17,7 +18,7 @@ EaElements.AppBarTabButton {
     readonly property bool preparing: page !== null && pageWanted && Session.hasProject && page.status !== Loader.Ready
 
     // Icons only in a window narrower than 600 px, or where the names do not fit between the buttons at either side of
-    // the app bar (ADR-0103 decision 2), each as wide as the six can be there, and never wider than 2.8 em.
+    // the app bar (ADR-0103 decision 2), with the gaps AppSizes gives the bar.
     readonly property bool iconOnly: AppSizes.compact || AppSizes.appBarNames > AppSizes.appBarRoom
     readonly property real namedWidth: boldName.implicitWidth + Math.max(tab.font.pixelSize * 1.5 + tab.leftInset + tab.rightInset, tab.leftPadding + tab.rightPadding)
     largeIcon: true
@@ -27,8 +28,10 @@ EaElements.AppBarTabButton {
         const column = contentItem && contentItem.children.length > 0 ? contentItem.children[0] : null;
         if (column && column.children.length > 1)
             column.children[1].visible = Qt.binding(() => !tab.iconOnly);
+        if (column)
+            column.children[0].font.pixelSize = Qt.binding(() => tab.iconOnly ? AppSizes.barPageIcon : EaStyle.Sizes.largeIconPixelSize);
     }
-    width: iconOnly ? Math.min(Math.round(tab.font.pixelSize * 2.8), Math.floor(AppSizes.appBarRoom / 6)) : namedWidth
+    width: iconOnly ? AppSizes.barPageIcon + AppSizes.barPageGap : namedWidth
 
     // The base's name label as the selected tab draws it, never shown.
     EaElements.Label {

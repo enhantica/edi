@@ -47,14 +47,37 @@ EaComponents.ApplicationWindow {
             const middle = Math.min(Math.max(appBar.width / 2, window.appBarRoomStart + half), window.appBarRoomStart + AppSizes.appBarRoom - half);
             return Math.round(middle - appBar.width / 2);
         });
+        for (const row of [appBar.children[0], appBar.children[2]]) {
+            for (const button of row.children)
+                button.width = Qt.binding(() => homeTab.iconOnly ? EaStyle.Sizes.mediumIconPixelSize + AppSizes.barButtonGap : button.implicitWidth);
+        }
+        appBar.children[0].anchors.leftMargin = Qt.binding(() => homeTab.iconOnly ? AppSizes.barMargin - AppSizes.barButtonGap / 2 : EaStyle.Sizes.fontPixelSize);
+        appBar.children[2].anchors.rightMargin = Qt.binding(() => homeTab.iconOnly ? AppSizes.barMargin - AppSizes.barButtonGap / 2 : EaStyle.Sizes.fontPixelSize);
         if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
         const left = appBar.children[0];
         const base = left.anchors.leftMargin;
         left.anchors.leftMargin = Qt.binding(() => trafficLightsLeft >= 0 ? trafficLightsLeft : base);
     }
+    // The line under the current page slides when the page changes, never when the window does: there it would be left
+    // behind its icon.
+    Timer {
+        id: barResized
+        interval: 300
+    }
+    Connections {
+        target: AppSizes
+        function onAppWidthChanged() {
+            barResized.restart();
+        }
+    }
+    Binding {
+        target: window.appBarCentralTabs.contentItem
+        property: "highlightMoveDuration"
+        value: barResized.running ? 0 : 250
+    }
     // The room for the tabs, clear of the buttons at both sides.
-    readonly property real appBarGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
+    readonly property real appBarGap: homeTab.iconOnly ? AppSizes.barPartGap - (AppSizes.barPageGap + AppSizes.barButtonGap) / 2 : Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
     readonly property real appBarRoomStart: appBar.children[0].x + appBar.children[0].width + appBarGap
     Binding {
         target: AppSizes

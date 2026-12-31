@@ -17,6 +17,7 @@ Item {
     property string toolTip: ""
     property string labelObjectName: ""
     property bool caretVisible: true
+    property bool arrowOnly: false
     property int elide: Text.ElideNone
     readonly property real buttonWidth: button.implicitWidth
     signal clicked(Item anchor)
@@ -32,7 +33,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height * 0.85
         // Whole pixels, so the caret at its right edge is drawn sharp.
-        width: cell.elide === Text.ElideNone ? Math.ceil(implicitWidth) : Math.max(0, Math.min(Math.ceil(implicitWidth), cell.width - 2 * x))
+        width: cell.arrowOnly ? cell.width - 2 * x : cell.elide === Text.ElideNone ? Math.ceil(implicitWidth) : Math.max(0, Math.min(Math.ceil(implicitWidth), cell.width - 2 * x))
         enabled: cell.enabled
         text: cell.text
         background: Item {}
@@ -50,7 +51,7 @@ Item {
             id: caret
             visible: cell.caretVisible
             anchors.right: parent.right
-            anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
+            anchors.rightMargin: cell.arrowOnly ? (parent.width - width) / 2 : EaStyle.Sizes.fontPixelSize * 0.75
             anchors.verticalCenter: parent.verticalCenter
             // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
             readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")

@@ -14,6 +14,7 @@ Item {
     property int rowIndex: -1
     property ExperimentViewModel experiment: null
     property bool holds: false
+    property bool arrowOnly: false
     signal menuRequested(Item anchor)
 
     height: parent ? parent.height : 0
@@ -21,7 +22,7 @@ Item {
     TableFileSelector {
         id: selector
         objectName: `${cell.prefix}.instrument.${cell.rowIndex}`
-        visible: cell.holds && cell.experiment.instrumentFile !== ""
+        visible: cell.holds && !cell.arrowOnly && cell.experiment.instrumentFile !== ""
         x: AppSizes.tableCellMargin
         height: parent.height
         maxWidth: cell.width - 2 * AppSizes.tableCellMargin
@@ -31,8 +32,10 @@ Item {
     LoadCellButton {
         objectName: `${cell.prefix}.loadInstrument.${cell.rowIndex}`
         anchors.fill: parent
-        visible: cell.holds && cell.experiment.instrumentFile === ""
-        toolTip: qsTr("Without a file, you enter the instrument values yourself")
+        visible: cell.holds && (cell.arrowOnly || cell.experiment.instrumentFile === "")
+        text: cell.arrowOnly ? "" : qsTr("Load")
+        arrowOnly: cell.arrowOnly
+        toolTip: cell.arrowOnly && cell.experiment.instrumentFile !== "" ? cell.experiment.instrumentFile : cell.arrowOnly ? qsTr("Load an instrument file") : qsTr("Without a file, you enter the instrument values yourself")
         onClicked: anchor => cell.menuRequested(anchor)
     }
 }
