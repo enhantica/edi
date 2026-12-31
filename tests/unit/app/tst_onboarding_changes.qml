@@ -61,7 +61,10 @@ TestCase {
         openApp(reference.newest);
         if (small) {
             app.width = app.minimumWidth;
-            app.height = app.minimumHeight;
+            app.height = AppSizes.minimumAppHeight(app.width);
+            const guard = findChild(app.contentItem, "app.tooSmall");
+            verify(guard !== null, "The app exposes its minimum-window guard");
+            tryCompare(guard, "visible", false, 2000, "The compact test uses a supported window without the input guard");
         }
         Preferences.whatsNewSeen = reference.lastSeen;
         const link = Probe.objectsWithProperty(app, "text").find(item => item.visible && item.text === "What's new" && typeof item.clicked === "function");
@@ -166,7 +169,7 @@ TestCase {
         press(action);
         const urls = OnboardingProbe.urls();
         compare(urls.length, 1, "The changes documentation link dispatches one URL through the injected handler");
-        verify(/^https:\/\/enhantica\.github\.io\/edi\//.test(urls[0]) && /changelog|changes|whats-new/.test(urls[0]), "The full changes link uses the public documentation changes page");
+        compare(String(urls[0]), "https://easydiffraction.org/changelog/", "The full changes link uses the published changelog address");
     }
     function test_update_opens_once_then_restart_remembers_seen_date() {
         openApp(reference.lastSeen);

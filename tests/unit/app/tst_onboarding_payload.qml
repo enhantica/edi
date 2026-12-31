@@ -131,9 +131,15 @@ TestCase {
             fail("Preview must not invoke the submission transport");
         };
         named(form, "feedback.text").text = "Only my written question";
-        named(form, "feedback.include").checked = false;
+        const include = named(form, "feedback.include");
+        verify(include.checked, "The diagnostics checkbox starts selected");
+        mouseClick(include);
+        tryCompare(include, "checked", false, 2000, "One pointer press turns diagnostics off");
         const payload = preview(form);
-        verify(!payload.app && !payload.log, "Unticking diagnostics removes app, system and log from the actual preview");
+        compare(Object.keys(payload.app ?? {}).sort(), ["platform", "source", "version"],
+                "Opting out retains only the disclosed app version and platform provenance");
+        verify(!("log" in payload) && !("fullLog" in payload),
+               "Opting out removes both forms of the run log from the actual preview");
         compare(payload.text, "Only my written question", "The form retains the user's message when diagnostics are excluded");
     }
     function test_real_host_log_header_and_aligned_sources() {
