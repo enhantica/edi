@@ -1261,7 +1261,10 @@ Item {
                 "The loaded scratch project retains each extract rule's id, target, pattern and required flag in order");
         }
         function assertDatablockRowFits(table, row, header) {
-            const cells = Render.cells(row).filter(cell => Ui.rendered(cell) && cell.opacity > 0 && !cell.showsParts);
+            const cells = Render.cells(row).reduce((parts, cell) => parts.concat(cell.showsParts
+                ? Render.descendants(cell).filter(item => item.objectName.startsWith("datasets.header.value.")
+                    || typeof item.shownNumber === "string")
+                : [cell]), []).filter(cell => Ui.rendered(cell) && cell.opacity > 0);
             verify(cells.length > 0, "The minimum-width observation finds the actual " + header + " cells");
             let last = 0;
             for (const [index, cell] of cells.entries()) {
@@ -1397,7 +1400,16 @@ Item {
                 };
                 const firstName = () => Ui.find(table.itemAtIndex(0), prefix + ".name.0", true);
                 const firstStart = firstName().mapToItem(table, 0, 0).x;
-                const scroll = (key, reached) => scrollExperimentTable(table, group, key, reached, pinned);
+                const exposed = () => {
+                    pinned();
+                    assertDatablockRowFits(table, table.headerItem, "header");
+                    for (let index = 0; index < table.count; ++index)
+                        assertDatablockRowFits(table, table.itemAtIndex(index), "row " + (index + 1));
+                };
+                const scroll = (key, reached) => {
+                    scrollExperimentTable(table, group, key, reached, exposed);
+                    exposed();
+                };
                 const returnToFirst = () => {
                     scroll(Qt.Key_Left, () => table.atXBeginning);
                     verify(wholeExperimentCell(table, firstName()), "Scrolling back restores the whole first name cell");
@@ -1408,7 +1420,7 @@ Item {
                 if (atMinimum) {
                     verify(waitForRendering(table), "The settled minimum-width table draws before inspecting its contents");
                     verify(table.atXBeginning, "Each narrow table starts at its first column");
-                    pinned();
+                    exposed();
                 }
                 if (data.instrumentHeaderOnly) {
                     const instrument = Render.cells(table.headerItem)
@@ -1416,10 +1428,8 @@ Item {
                     if (atMinimum)
                         scroll(Qt.Key_Right, () => wholeExperimentCell(table, instrument));
                     assertWholeTableText(table, instrument, "Instrument file");
-                    if (atMinimum) {
-                        assertDatablockRowFits(table, table.headerItem, "header");
+                    if (atMinimum)
                         returnToFirst();
-                    }
                     group.destroy();
                     continue;
                 }
@@ -1459,7 +1469,6 @@ Item {
                         assertWholeTableText(table, label, title);
                         for (let row = 0; row < names.length; ++row)
                             assertExtractCells(table, table.itemAtIndex(row), [values[index]]);
-                        assertDatablockRowFits(table, table.headerItem, "header");
                     }
                     returnToFirst();
                 } else if (data.scan) {
@@ -1469,10 +1478,8 @@ Item {
                 } else if (atMinimum) {
                     scroll(Qt.Key_Right, () => wholeExperimentCell(table,
                         trailingRemove(table.itemAtIndex(1), "experiments.remove.1")));
-                    for (let index = 0; index < names.length; ++index) {
+                    for (let index = 0; index < names.length; ++index)
                         assertTrailingRemoveFits(table, table.itemAtIndex(index), `experiments.remove.${index}`);
-                        assertDatablockRowFits(table, table.itemAtIndex(index), "row");
-                    }
                     const remove = assertTrailingRemoveFits(table, table.itemAtIndex(1), "experiments.remove.1");
                     Ui.clickDrawn(test, surface.Window.window, remove);
                     tryCompare(table, "count", 1, 2000, "A real press removes only the named second experiment");
