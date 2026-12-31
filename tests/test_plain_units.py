@@ -13,6 +13,7 @@ from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 import edi
+import gemmi
 import pytest
 
 ROOT = Path(__file__).parents[1]
@@ -166,6 +167,118 @@ def test_an_outside_edit_during_an_old_units_fit_still_refuses_save(tmp_path: Pa
     with pytest.raises(edi.IoError, match=r'another program changed experiments/pattern\.edi'):
         project.save()
     assert project_file_bytes(folder) == before_save, 'The refusal writes nothing'
+
+
+@pytest.fixture
+def scan_in_old_units(tmp_path: Path) -> Path:
+    folder = tmp_path / 'project'
+    old_units_fit_project(folder, 'single')
+    pattern = folder / 'experiments/pattern.edi'
+    bank = gemmi.cif.read_file(str(pattern)).sole_block()
+    measured = bank.find(['_data.two_theta', '_data.intensity_meas', '_data.intensity_meas_su'])
+    assert len(measured) > 100, 'The fixture has a real measured powder pattern'
+    series = pattern.parent / 'scan'
+    series.mkdir()
+    xye = ''.join(' '.join(row) + '\n' for row in measured)
+    for name in ('01.xye', '02.xye'):
+        (series / name).write_text(xye, 'utf-8')
+    (folder / 'analysis/analysis.edi').write_text(
+        '_fitting_mode.type sequential\n\n'
+        '_sequential_fit.data_dir experiments/scan\n'
+        '_sequential_fit.file_pattern *.xye\n'
+        '_sequential_fit.reverse false\n\n'
+        '_edi.schema_version 3\n\n'
+        'loop_\n'
+        '_fit_parameter.id\n'
+        '_fit_parameter.start_value\n'
+        '_fit_parameter.start_uncertainty\n'
+        '_fit_parameter.start_tied\n'
+        'pattern.LaMnO3.microstructure_strain_coefficient.S040 1656.1781234 . .\n',
+        'utf-8',
+    )
+    return folder
+
+
+def check_first_scan_row(
+    folder: Path,
+    record: edi.ScanFileRecord,
+    at_first_row: dict[Path, bytes],
+    before: dict[Path, bytes],
+) -> None:
+    assert Path(record.file_name).name == '01.xye' and record.converged
+    experiment = at_first_row[Path('experiments/pattern.edi')]
+    assert b'_edi.schema_version 8\n' in experiment
+    exact_start = Decimal('1656.1781234') * Decimal('4e-12')
+    assert f'LaMnO3 S040 {exact_start:e}()'.encode() in experiment
+    analysis = at_first_row[Path('analysis/analysis.edi')]
+    assert b'_edi.schema_version 8\n' in analysis
+    assert (
+        f'pattern.LaMnO3.microstructure_strain_coefficient.S040 {exact_start:e} . .'.encode()
+        in analysis
+    )
+    results = Path('analysis/results.csv')
+    (row,) = csv.DictReader(at_first_row[results].decode('utf-8').splitlines())
+    assert Path(row['file_path']).name == '01.xye' and row['fit_result.success'] == 'True'
+    assert list(row)[-1] == '_edi.schema_version' and row['_edi.schema_version'] == '8'
+    assert Decimal(row['start.pattern.microstructure_strain_coefficient.LaMnO3.S040.value']) == (
+        exact_start
+    )
+    assert (folder / results).read_bytes() == at_first_row[results], 'Stop retains the first row'
+    for name in ('01.xye', '02.xye'):
+        path = Path('experiments/scan') / name
+        assert at_first_row[path] == before[path], 'Conversion preserves the measured scan files'
+
+
+@pytest.mark.parametrize('stop_before_first_row', [True, False], ids=['before-row', 'after-row'])
+def test_a_scan_changes_old_units_only_at_its_first_row(
+    scan_in_old_units: Path, *, stop_before_first_row: bool
+) -> None:
+    folder = scan_in_old_units
+    project = edi.Project.load(folder)
+    before = project_file_bytes(folder)
+    started = []
+    first_result = []
+    observations = {}
+
+    def record_files(when: str) -> None:
+        files = project_file_bytes(folder)
+        observations[when] = [
+            str(path)
+            for path in sorted(before.keys() | files.keys())
+            if before.get(path) != files.get(path)
+        ]
+
+    def starting(preamble: edi.ScanPreamble) -> None:
+        started.append(preamble.total_files)
+        record_files('preamble')
+
+    def iteration(step: edi.IterationRecord) -> None:
+        if not first_result:
+            record_files(f'iteration {step.iteration}')
+
+    def published(row: edi.ScanFileRecord) -> None:
+        first_result.append((row, project_file_bytes(folder)))
+
+    def stop() -> bool:
+        return bool(started if stop_before_first_row else first_result)
+
+    outcome = project.analysis.fit(
+        on_scan_start=starting,
+        on_iteration=iteration,
+        on_file_complete=published,
+        should_cancel=stop,
+    )
+    assert outcome.status == edi.FitStatus.CANCELLED, 'Stop takes effect before the scan ends'
+    assert started == [2], 'The scan reaches its two-point preamble'
+    if stop_before_first_row:
+        assert not first_result, 'No point writes a row before Stop'
+        record_files('after Stop')
+    else:
+        assert any(when.startswith('iteration ') for when in observations)
+        ((row, files),) = first_result
+        check_first_scan_row(folder, row, files, before)
+    changes = {when: paths for when, paths in observations.items() if paths}
+    assert not changes, f'Before the first row the saved project is unchanged: {changes}'
 
 
 def test_a_report_keeps_the_unit_of_a_coefficient_its_model_no_longer_has(tmp_path: Path) -> None:
