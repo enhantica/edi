@@ -724,6 +724,25 @@ Item {
             verify(!column.underway);
         }
 
+        // A group draws its content while it folds and not once it is folded, and has the same content when it opens again.
+        function test_a_folded_group_draws_no_content() {
+            press("sites");
+            const sites = group("sites"), row = sites.table.itemAtIndex(0);
+            verify(row !== null);
+            compare(sites.contentItem.opacity, 1);
+            compare(group("structures").contentItem.opacity, 0);
+            column.animated = true;
+            movement("structures", () => {
+                tryVerify(() => column.share > 0.3 && column.share < 1, 3000);
+                compare(sites.contentItem.opacity, 1);
+            });
+            compare(sites.height, root.title);
+            compare(sites.contentItem.opacity, 0);
+            movement("sites");
+            compare(sites.contentItem.opacity, 1);
+            verify(sites.table.itemAtIndex(0) === row);
+        }
+
         // Without a graphics card a press shows the end at once.
         function test_no_movement_with_the_software_painter() {
             press("structures");
