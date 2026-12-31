@@ -45,6 +45,9 @@ class ProjectViewModel;
 // How a recorded fit ended, as the outcome key the app draws (FitOutcomes.qml): "success", "maxIterations",
 // "noStep", "notPhysical", "stopped", "superseded", "bestState" or "failed"; empty when the project holds no result.
 QString recorded_outcome(const edi::FitReading& fit);
+// Whether an outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped, superseded, failed,
+// refused or not applied is none.
+bool dataset_fitted(const QString& outcome);
 
 // The last fit's results, as diffraction-lib's "Least-squares fit results" table: roles
 // `icon` (a font icon), `metric`, `value` and `outcome` (the outcome key on the Overall status row, else
@@ -309,6 +312,10 @@ class FitViewModel : public QObject {
     // The fitted values somebody changed since the fit whose result is shown, named for a reader; empty when none is
     // (edi ADR-0152). The result stays and is marked with them until the next fit, or until Undo brings them back.
     Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
+    // Either of the two: the status bar and the results window say Outdated.
+    Q_PROPERTY(bool outdated READ outdated NOTIFY outdatedChanged)
+    // The status bar shows a fit's result, not outdated: its numbers are those of the values on the screen.
+    Q_PROPERTY(bool current READ current NOTIFY currentChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
@@ -388,6 +395,8 @@ class FitViewModel : public QObject {
     QString eta() const { return eta_; }
     bool outOfDate() const { return out_of_date_; }
     QStringList changedSinceFit() const { return changed_since_fit_; }
+    bool outdated() const { return out_of_date_ || !changed_since_fit_.isEmpty(); }
+    bool current() const { return !outdated() && dataset_fitted(outcome_); }
     // The files the scan has processed (fitted or skipped), and those it has fitted, of all its files.
     int scanProcessed() const { return scan_.processed(); }
 #if EDI_UI_INSTRUMENTATION
@@ -640,6 +649,8 @@ class FitViewModel : public QObject {
     void etaChanged();
     void outOfDateChanged();
     void changedSinceFitChanged();
+    void outdatedChanged();
+    void currentChanged();
     // A scan ended with its rows on disk (finished or stopped).
     void scanFinished();
     // A fit ended with a result the project now holds (finished, cancelled or stopped early).

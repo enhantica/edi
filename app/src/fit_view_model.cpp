@@ -127,6 +127,12 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 
 QString recorded_outcome(const edi::FitReading& fit) { return fit.ended ? outcome_key(shown_status(fit)) : QString(); }
 
+bool dataset_fitted(const QString& outcome) {
+    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
+                                      QStringLiteral("failed"), QStringLiteral("refused"), QStringLiteral("notApplied")};
+    return !unfitted.contains(outcome);
+}
+
 // ---- FitResultListModel --------------------------------------------------------------------------
 
 FitResultListModel::FitResultListModel(QObject* parent)
@@ -591,6 +597,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     frame_timer_.setSingleShot(true);
     frame_timer_.setInterval(16);
     connect(&frame_timer_, &QTimer::timeout, this, &FitViewModel::showFrame);
+    connect(this, &FitViewModel::outOfDateChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::changedSinceFitChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::outdatedChanged, this, &FitViewModel::currentChanged);
+    connect(this, &FitViewModel::outcomeChanged, this, &FitViewModel::currentChanged);
     follow_timer_.setSingleShot(true);
     connect(&follow_timer_, &QTimer::timeout, this, &FitViewModel::followLatest);
     clock_timer_.setInterval(1000);

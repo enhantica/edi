@@ -111,9 +111,10 @@ a value outside its documented range.
    its list included, and says "changed since the fit" with the names of the listed values that have another number
    now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
    after a change of the template, with the names in its tooltip, the window of fit results has the note above its
-   table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
-   the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
-   number typed back.
+   table, and the report has a line in its fit result. The line above the chart gives Rwp and χ² only while the status
+   bar shows that fit's result: not when it says Outdated, nor after a fit that was refused or stopped. The mark is
+   worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
+   opening too; Undo ends it, and so does the fit's number typed back.
 6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
    parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that

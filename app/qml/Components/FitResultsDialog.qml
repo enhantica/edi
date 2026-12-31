@@ -25,7 +25,7 @@ AppDialog {
     // Results the template has changed since: an amber note above them says so (the owner, 2026-10-26).
     // So does a result of fitted values that were changed since, naming them (edi ADR-0152).
     readonly property var changedSince: Session.project?.fit.changedSinceFit ?? []
-    readonly property bool outdated: changedSince.length > 0 || Session.project !== null && Session.project.fit.outOfDate
+    readonly property bool outdated: Session.project?.fit.outdated ?? false
 
     objectName: "fit.results"
     // During a tutorial a press outside, such as the status bar's Next on a card that reads the results, keeps the
