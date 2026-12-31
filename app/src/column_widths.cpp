@@ -11,6 +11,8 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numeric>
+#include <utility>
 
 namespace edi_app {
 
@@ -20,43 +22,64 @@ constexpr float unread_width = std::numeric_limits<float>::quiet_NaN();
 
 ColumnWidths::ColumnWidths(RowTableModel& model) : QObject(&model), model_(model) {
     connect(&model, &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int first, int last) {
+        const int count = last - first + 1;
         for (Column& column : columns_) {
-            column.widths.insert(column.widths.begin() + first, static_cast<std::size_t>(last - first + 1), unread_width);
-            column.unread = true;
+            renumber(column, [&](int row) { return row < first ? row : row + count; });
+            column.widths.insert(column.widths.begin() + first, static_cast<std::size_t>(count), unread_width);
+            for (int row = first; row <= last; ++row) column.unread.push_back(row);
         }
-        changed();
+        announce(!columns_.empty());
     });
     connect(&model, &QAbstractItemModel::rowsRemoved, this, [this](const QModelIndex&, int first, int last) {
         for (Column& column : columns_) {
+            renumber(column, [&](int row) { return row < first ? row : row > last ? row - (last - first + 1) : -1; });
             column.widths.erase(column.widths.begin() + first, column.widths.begin() + last + 1);
-            column.widest = -1;
         }
-        changed();
     });
     connect(&model, &QAbstractItemModel::rowsMoved, this, [this](const QModelIndex&, int first, int last, const QModelIndex&, int to) {
+        const int count = last - first + 1;
+        const bool up = to < first;
         for (Column& column : columns_) {
-            const auto row = column.widths.begin();
-            if (to < first) std::rotate(row + to, row + first, row + last + 1);
-            else std::rotate(row + first, row + last + 1, row + to);
-            column.widest = -1;
+            renumber(column, [&](int row) {
+                if (row >= first && row <= last) return up ? row - first + to : row - first + to - count;
+                if (up) return row >= to && row < first ? row + count : row;
+                return row > last && row < to ? row - count : row;
+            });
+            const auto begin = column.widths.begin();
+            if (up) std::rotate(begin + to, begin + first, begin + last + 1);
+            else std::rotate(begin + first, begin + last + 1, begin + to);
         }
-        changed();
     });
     connect(&model, &QAbstractItemModel::modelReset, this, [this] {
+        const bool asked = !columns_.empty();
         columns_.clear();
-        changed();
+        announce(asked);
     });
-    connect(&model, &RowTableModel::rowTextsChanged, this, [this](const QList<int>& rows, const QList<int>& roles) {
+    connect(&model, &RowTableModel::rowTextsChanged, this, [this](const QHash<int, QList<int>>& rows_by_role) {
+        bool stale = false;
         for (Column& column : columns_) {
-            if (!roles.contains(column.role)) continue;
-            for (const int row : rows) column.widths[static_cast<std::size_t>(row)] = unread_width;
-            column.unread = true;
+            for (const int row : rows_by_role.value(column.role)) {
+                float& width = column.widths[static_cast<std::size_t>(row)];
+                if (std::isnan(width)) continue;
+                width = unread_width;
+                column.unread.push_back(row);
+                if (row == column.widest) column.widest = -1;
+                stale = true;
+            }
         }
-        changed();
+        announce(stale);
     });
 }
 
-void ColumnWidths::changed() {
+template <typename Place>
+void ColumnWidths::renumber(Column& column, const Place& place) {
+    for (int& row : column.unread) row = place(row);
+    std::erase(column.unread, -1);
+    if (column.widest >= 0) column.widest = place(column.widest);
+}
+
+void ColumnWidths::announce(bool stale) {
+    if (!stale) return;
     ++revision_;
     emit revisionChanged();
 }
@@ -68,7 +91,9 @@ double ColumnWidths::textWidth(const QString& role, const QFont& font) {
 
 QString ColumnWidths::widestText(const QString& role, const QFont& font) {
     const int row = column(role, font, false, {}, {}).widest;
-    return row < 0 ? QString() : model_.text(row, role);
+    if (row < 0) return {};
+    ++rows_read_;
+    return model_.text(row, role);
 }
 
 double ColumnWidths::numberWidth(const QString& role, const QFont& font, const QJSValue& textOf, const QJSValue& widthOf) {
@@ -83,10 +108,14 @@ ColumnWidths::Column& ColumnWidths::column(const QString& role, const QFont& fon
     auto found = std::ranges::find_if(columns_, [&](const Column& column) { return of_role(column) && column.font == font; });
     if (found == columns_.end()) {
         if (std::ranges::count_if(columns_, of_role) > 1) columns_.erase(std::ranges::find_if(columns_, of_role));
-        columns_.push_back({id, number, font, std::vector<float>(static_cast<std::size_t>(model_.count()), unread_width), true, -1});
+        Column fresh{id, number, font, std::vector<float>(static_cast<std::size_t>(model_.count()), unread_width), {}, -1};
+        fresh.unread.resize(fresh.widths.size());
+        std::iota(fresh.unread.begin(), fresh.unread.end(), 0);
+        columns_.push_back(std::move(fresh));
         found = std::prev(columns_.end());
     }
-    if (found->unread) readRows(*found, textOf, widthOf);
+    if (!found->unread.empty()) readRows(*found, textOf, widthOf);
+    // The only search through all kept widths: at the first reading, and when the widest row went or has another text.
     if (found->widest < 0 && !found->widths.empty())
         found->widest = static_cast<int>(std::distance(found->widths.begin(), std::ranges::max_element(found->widths)));
     return *found;
@@ -96,14 +125,13 @@ void ColumnWidths::readRows(Column& column, const QJSValue& textOf, const QJSVal
     const QString role = QString::fromUtf8(model_.roleNames().value(column.role));
     const QFontMetricsF metrics(column.font);
     QHash<QString, float> known;  // many rows have one text, an occupancy of 1
-    for (std::size_t row = 0; row < column.widths.size(); ++row) {
-        if (!std::isnan(column.widths[row])) continue;
+    for (const int row : column.unread) {
         ++rows_read_;
         QString text;
         if (column.number) {
-            text = textOf.call({QJSValue(static_cast<int>(row))}).toString();
+            text = textOf.call({QJSValue(row)}).toString();
         } else {
-            text = model_.text(static_cast<int>(row), role);
+            text = model_.text(row, role);
         }
         auto width = known.constFind(text);
         if (width == known.constEnd()) {
@@ -116,10 +144,10 @@ void ColumnWidths::readRows(Column& column, const QJSValue& textOf, const QJSVal
                 width = known.insert(text, static_cast<float>(metrics.horizontalAdvance(text)));
             }
         }
-        column.widths[row] = *width;
+        column.widths[static_cast<std::size_t>(row)] = *width;
+        if (column.widest >= 0 && *width > column.widths[static_cast<std::size_t>(column.widest)]) column.widest = row;
     }
-    column.unread = false;
-    column.widest = -1;
+    column.unread.clear();
 }
 
 }  // namespace edi_app

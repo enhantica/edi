@@ -92,7 +92,7 @@ Column {
                 held.font = font;
                 held.type = "";
             }
-            held.type = widestOf([held.type, listed, widths !== null && widths.revision >= 0 ? widths.widestText("typeSymbol", typeMetrics.font) : ""]);
+            held.type = widestOf([held.type, listed, widths !== null && table.widthsTaken >= 0 ? widths.widestText("typeSymbol", typeMetrics.font) : ""]);
             return held.type;
         }
         function widestOf(types) {

@@ -8229,10 +8229,15 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
     if (!panelUsageReady(f) || !tableColumnsNamed(kinds, texts)) return std::nullopt;
     const int count = kinds.property(QStringLiteral("length")).toInt();
     auto* kept = panelUsageTruth(panelUsageContextRead(f, "keepsWidths")) ? qobject_cast<edi_app::RowTableModel*>(model.toQObject()) : nullptr;
-    // A column of such a table only gains, as its numbers do (DataTable.numberNeeds), until its rows are others.
+    // A column of such a table only gains, and only when the table takes the widths that changed (DataTable.readNumbers):
+    // a fit for another reason, a title or a count, leaves the columns as they are.
     const bool holds = kept != nullptr && !panelUsageTruth(panelUsageContextRead(f, "textsFresh")) && panelUsageTruth(panelUsageContextRead(f, "drawn"));
     const auto held = holds ? tableNumbers(panelUsageContextRead(f, "contentWidths")) : std::vector<double>();
-    if (kept != nullptr && kept->count() > 0) panelUsageContextWrite(f, "textsFresh", QJSValue(false));
+    if (held.size() == static_cast<std::size_t>(count) && !panelUsageTruth(panelUsageContextRead(f, "widthsDue"))) return held;
+    if (kept != nullptr && kept->count() > 0) {
+        panelUsageContextWrite(f, "textsFresh", QJSValue(false));
+        panelUsageContextWrite(f, "widthsDue", QJSValue(false));
+    }
     std::vector<double> widths(static_cast<std::size_t>(count), 0.0);
     for (int index = 0; index < count; ++index) {
         const auto kind = kinds.property(static_cast<quint32>(index));
@@ -8677,6 +8682,8 @@ void ApplicationInfo::tableDataChanged(const QJSValue& topLeft, const QJSValue& 
     // A table of declared columns reads only its model's texts, no row: its widths stay known while it is folded or
     // hidden.
     if (kindModel && tableDeclared(f)) {
+        // A model that keeps its widths says itself which are out of date (DataTable.widthsTaken).
+        if (panelUsageTruth(assistantContextField(f, "table", "keepsWidths")) && panelUsageTruth(assistantContextField(f, "table", "drawn"))) return;
         // Where a wider name narrows the other columns, a changed text's width comes a second after the last change, so
         // an edit moves no column (T6).
         if (panelUsageTruth(assistantContextField(f, "table", "narrowsFirst")) && panelUsageRead(f, assistantContextField(f, "table", "contentWidths"), "length").toInt() > 0 && panelUsageTruth(assistantContextField(f, "table", "drawn")))

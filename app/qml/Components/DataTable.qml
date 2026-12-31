@@ -187,6 +187,16 @@ EaComponents.ListView {
     property var numberRoles: ({})
     // Whether the columns are to be laid out anew, for another model or font, so that one may get narrower too.
     property bool textsFresh: true
+    // Where such a table hears that a width is out of date, whatever changed the text: it takes all of them together, once
+    // at rest as its numbers (readNumbers). A column sized outside, a type's with its icon, asks again with widthsTaken.
+    property int widthsTaken: 0
+    property bool widthsDue: false
+    Connections {
+        target: table.keepsWidths ? table.sourceModel?.widths ?? null : null
+        function onRevisionChanged() {
+            table.numbersChanged();
+        }
+    }
     // The width each such column needs for its numbers, in the bold of a free value; a read-only table has none, so its
     // numbers are measured as they are drawn. It is held: another model starts it afresh, and after that a column only
     // gains, when a number no longer fits, and only at rest, a second after the last change with no field in use, no
@@ -206,7 +216,7 @@ EaComponents.ListView {
     }
     function numbersChanged(): void {
         numbersStale = true;
-        if (visible)
+        if (visible || keepsWidths)
             numbersLater.restart();
     }
     function numbersHeld(): bool {
@@ -234,7 +244,7 @@ EaComponents.ListView {
     }
     property bool numbersScrolled: false
     function readNumbers(): void {
-        if (!columnFitLife.alive || !narrowsFirst || !numbersStale && !numbersScrolled || !visible)
+        if (!columnFitLife.alive || !narrowsFirst || !numbersStale && !numbersScrolled || !visible && !keepsWidths)
             return;
         if (!numbersFresh && numbersHeld()) {
             numbersLater.restart();
@@ -257,6 +267,11 @@ EaComponents.ListView {
             numbersLater.restart();
         if (JSON.stringify(needs) !== JSON.stringify(numberNeeds))
             numberNeeds = needs;
+        if (keepsWidths) {
+            widthsDue = true;
+            ++widthsTaken;
+            refit();
+        }
     }
     Timer {
         id: numbersLater
@@ -264,7 +279,7 @@ EaComponents.ListView {
         onTriggered: table.readNumbers()
     }
     Connections {
-        target: table.narrowsFirst ? Session.project : null
+        target: table.narrowsFirst && !table.keepsWidths ? Session.project : null
         // A table may keep its model for another structure, whose numbers are others.
         function onCurrentStructureChanged() {
             table.startNumbers();
@@ -277,7 +292,7 @@ EaComponents.ListView {
         }
     }
     Connections {
-        target: table.narrowsFirst && Session.project !== null ? Session.project.fit : null
+        target: table.narrowsFirst && !table.keepsWidths && Session.project !== null ? Session.project.fit : null
         function onRunningChanged() {
             table.numbersChanged();
         }
@@ -479,7 +494,11 @@ EaComponents.ListView {
     // leave at the right for the arrow of the lists in it, so that all of them end at one edge.
     readonly property real codeInset: EaStyle.Sizes.fontPixelSize * 1.5 - AppSizes.tableCellMargin - columnSpacing
     property real codeArrowRoom: 0
-    onCodeArrowRoomChanged: Qt.callLater(refit)
+    onCodeArrowRoomChanged: {
+        if (keepsWidths)
+            numbersChanged();
+        Qt.callLater(refit);
+    }
     // The longest text of a number column that shows every digit, by the column's index: the column is as wide as it, and
     // wider than its kind's others.
     property var columnSamples: ({})
@@ -491,7 +510,10 @@ EaComponents.ListView {
     // is made to measure them, so they are known while the table's group is folded and a first unfold changes nothing (edi
     // ADR-0105). A table whose text comes with more than its letters (icons, a selector) is measured from its rows.
     property var columnTexts: []
-    onColumnTextsChanged: Qt.callLater(refit)
+    onColumnTextsChanged: {
+        textsFresh = true;
+        Qt.callLater(refit);
+    }
     readonly property bool kindModel: columnKinds.length > 0
     function kindIsControl(kind: var): bool {
         return kind === "control" || kind === "mark";
@@ -950,8 +972,11 @@ EaComponents.ListView {
     }
     onCountChanged: {
         snapIntoBounds();
-        numbersStale = true;
-        Qt.callLater(readNumbers);
+        // The first rows count at once, later ones as any new text.
+        if (!keepsWidths || numbersFresh) {
+            numbersStale = true;
+            Qt.callLater(readNumbers);
+        }
         if (count !== measuredCount || modelRevision !== measuredRevision || !(measureRunning || measureHolds()))
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);

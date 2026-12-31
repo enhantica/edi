@@ -977,10 +977,11 @@ private slots:
     void keptWidthsFollowTheirRows() {
         struct Rows : RowTableModel {
             Rows() : RowTableModel({"name", "note"}, nullptr) {}
+            QMap<int, QString> notes;
             void show(const QList<std::pair<int, QString>>& rows) {
                 static const std::array<char, 100> keys{};
                 QList<Row> all;
-                for (const auto& [key, name] : rows) all.append({&keys[static_cast<std::size_t>(key)], {name, QStringLiteral("note")}});
+                for (const auto& [key, name] : rows) all.append({&keys[static_cast<std::size_t>(key)], {name, notes.value(key, QStringLiteral("note"))}});
                 setTableRows(all);
             }
         } model;
@@ -1000,13 +1001,15 @@ private slots:
         for (int row = 0; row < 40; ++row) rows.append({row, QString(row % 7 + 1, QLatin1Char('m'))});
         model.show(rows);
         ColumnWidths& kept = *model.widths();
+        int named = 0;  // the readings of the widest text itself, one each time
         const auto right = [&](const QFont& in) {
             const QFontMetricsF metrics(in);
             double widest = 0;
             for (const auto& row : std::as_const(rows)) widest = std::max(widest, metrics.horizontalAdvance(row.second));
+            ++named;
             return kept.textWidth(QStringLiteral("name"), in) == widest && metrics.horizontalAdvance(kept.widestText(QStringLiteral("name"), in)) == widest;
         };
-        auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()); };
+        auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()) - std::exchange(named, 0); };
         QVERIFY(right(font));
         QCOMPARE(read(), 40);
         QCOMPARE(kept.textsMeasured(), 7);
@@ -1046,9 +1049,27 @@ private slots:
         model.show(rows);
         QVERIFY(right(font));
         QCOMPARE(read(), 1);
+        // A name here and a note there in one change: two texts, not both of both rows. It is told once; a row that goes
+        // needs no other width.
+        const auto note = [&] { return kept.textWidth(QStringLiteral("note"), font); };
+        (void)note();
+        (void)read();
+        QSignalSpy told(&kept, &ColumnWidths::revisionChanged);
+        rows[9].second = QString(4, QLatin1Char('i'));
+        model.notes[rows.at(12).first] = QStringLiteral("a longer note");
+        model.show(rows);
+        QCOMPARE(told.count(), 1);
+        QVERIFY(right(font));
+        QCOMPARE(note(), QFontMetricsF(font).horizontalAdvance(QStringLiteral("a longer note")));
+        QCOMPARE(read(), 2);
+        rows.removeAt(12);
+        model.show(rows);
+        QCOMPARE(told.count(), 1);
+        QCOMPARE(note(), QFontMetricsF(font).horizontalAdvance(QStringLiteral("note")));
+        QCOMPARE(read(), 0);
         // Another font is another set, beside the first.
         QVERIFY(right(larger));
-        QCOMPARE(read(), 41);
+        QCOMPARE(read(), 40);
         QVERIFY(right(font));
         QCOMPARE(read(), 0);
         rows.clear();

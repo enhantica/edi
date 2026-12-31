@@ -75,8 +75,7 @@ void RowTableModel::setTableRows(const QList<Row>& target) {
         if (!self) return;
         last = first;
     }
-    QList<int> changed_rows;
-    QList<int> changed_roles;
+    QHash<int, QList<int>> texts;
     // How many of the rows from `i` on hold each key: a wanted row with none is new.
     QHash<const void*, int> ahead;
     ahead.reserve(rows_.size());
@@ -114,15 +113,13 @@ void RowTableModel::setTableRows(const QList<Row>& target) {
         }
         if (!changed.isEmpty()) {
             rows_[i].values = target.at(i).values;
-            changed_rows.append(row);
-            for (const int role : std::as_const(changed))
-                if (!changed_roles.contains(role)) changed_roles.append(role);
+            for (const int role : std::as_const(changed)) texts[role].append(row);
             emit dataChanged(index(row), index(row), changed);
             if (!self) return;
         }
     }
-    if (!changed_rows.isEmpty()) {
-        emit rowTextsChanged(changed_rows, changed_roles);
+    if (!texts.isEmpty()) {
+        emit rowTextsChanged(texts);
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can delete it
         if (!self) return;
     }
@@ -145,26 +142,23 @@ void RowTableModel::setTableRow(int row, const QList<QVariant>& values) {
         rows_[row].values = values;
         const QPointer<RowTableModel> self(this);
         emit dataChanged(index(row), index(row), changed);
-        if (self) emit rowTextsChanged({row}, changed);
+        if (!self) return;
+        QHash<int, QList<int>> texts;
+        for (const int role : std::as_const(changed)) texts.insert(role, {row});
+        emit rowTextsChanged(texts);
     }
 }
 
 void RowTableModel::announceItems(const QSet<const QObject*>& items) {
     if (widths_->empty()) return;  // nobody has read a text
-    QList<int> changed_rows;
-    QList<int> changed_roles;
+    QHash<int, QList<int>> texts;
     for (qsizetype row = 0; row < rows_.size(); ++row) {
-        bool of_row = false;
         for (qsizetype column = 0; column < roles_.size(); ++column) {
             const QObject* item = rows_.at(row).values.value(column).value<QObject*>();
-            if (item == nullptr || !items.contains(item)) continue;
-            of_row = true;
-            const int role = Qt::UserRole + 1 + static_cast<int>(column);
-            if (!changed_roles.contains(role)) changed_roles.append(role);
+            if (item != nullptr && items.contains(item)) texts[Qt::UserRole + 1 + static_cast<int>(column)].append(static_cast<int>(row));
         }
-        if (of_row) changed_rows.append(static_cast<int>(row));
     }
-    if (!changed_rows.isEmpty()) emit rowTextsChanged(changed_rows, changed_roles);
+    if (!texts.isEmpty()) emit rowTextsChanged(texts);
 }
 
 }  // namespace edi_app

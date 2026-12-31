@@ -5,6 +5,7 @@
 #include "column_widths.hpp"
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QList>
 #include <QSet>
 #include <QStringList>
@@ -54,8 +55,8 @@ class RowTableModel : public QAbstractListModel {
 
    signals:
     void countChanged();
-    // What `rows` show for `roles` is another text, now that all of it can be read; not sent for a row that is new.
-    void rowTextsChanged(const QList<int>& rows, const QList<int>& roles);
+    // These rows show another text for a role, now that all of it can be read; not sent for a row that is new.
+    void rowTextsChanged(const QHash<int, QList<int>>& rows_by_role);
 
    protected:
     // Write one role of one row; false when the role is not writable or the core refused.
