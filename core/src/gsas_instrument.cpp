@@ -77,6 +77,8 @@ void cw_widths(instrument_text::Bank& bank, double u, double v, double w, double
     bank.item("_instrument_profile.broad_lorentz_x", y / 100.);
     bank.item("_instrument_profile.broad_lorentz_y", x / 100.);
     bank.item("_instrument_profile.broad_lorentz_z", z / 100., z_given);
+    bank.computed({"_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w",
+                   "_instrument_profile.broad_lorentz_x", "_instrument_profile.broad_lorentz_y", "_instrument_profile.broad_lorentz_z"});
     if (fcj) {
         bank.item("_instrument_profile.asym_fcj_sl", s_l);
         bank.item("_instrument_profile.asym_fcj_dl", h_l);
@@ -203,6 +205,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     // GSAS-II's SH/L is the sum of two equal apertures (edi's `.gpx` import, ADR-0097).
     cw_widths(bank, value("U"), value("V"), value("W"), value("X"), value("Y"), value("Z", 0.), sh_l / 2., sh_l / 2.,
               given("Z"));
+    bank.computed({"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"});
     // The section's wavelength declaration is whole (typed): the doublet, or Lam.
     if (given("Lam1")) {
         bank.item("_instrument.setup_wavelength", value("Lam1"));
@@ -218,6 +221,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     if (xray && given("Polariz.")) {
         bank.item("_instrument.setup_polarization_coefficient",
                   polarization_coefficient(value("Polariz."), value("Azimuth", 0.)));
+        bank.computed({"_instrument.setup_polarization_coefficient"});
     }
     return bank;
 }
@@ -507,6 +511,7 @@ void take_sample_shifts(const Source& file, Bank& bank, int type, Row& terms, st
     }
     if (terms.size() > trns) {
         bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
+        bank.computed({"_instrument.calib_sample_transparency"});
         terms[trns] = 0.;
     }
 }
@@ -596,6 +601,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     cw_wavelengths(file, bank, lam1, lam2, kratio, xray, at);
     // A blank ZERO leaves the experiment's own (an offset); ICONS gives it in centidegrees.
     if (zero.known()) bank.item("_instrument.calib_twotheta_offset", zero.number / 100.);
+    bank.computed({"_instrument.calib_twotheta_offset"});
     // GSAS-II reads DETAZM in either probe's CW branch.
     const double azimuth = detector_azimuth(file, records, index);
     if (xray) {
@@ -603,6 +609,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         // A blank POLA states no polarization; GSAS states no monochromator angle (setup items).
         if (pola.known()) {
             bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola.number, azimuth));
+            bank.computed({"_instrument.setup_polarization_coefficient"});
         }
     }
     return bank;

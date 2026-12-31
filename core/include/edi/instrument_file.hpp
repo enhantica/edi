@@ -50,7 +50,7 @@ struct InstrumentBank {  // NOLINT(bugprone-exception-escape): an experiment's m
 // The one step every reader ends a bank with: works out its profile from the experiment read and the items the file
 // stated, and checks it as a project's reader checks an experiment (check_instrument_readable). Throws what it
 // refuses; `where` names the bank.
-void finish_instrument_bank(InstrumentBank& bank, const std::string& where);
+void finish_instrument_bank(InstrumentBank& bank, const std::string& where, const std::set<std::string>& computed = {});
 
 struct InstrumentFile {
     std::string name;    // the file's base name, as the experiment records it

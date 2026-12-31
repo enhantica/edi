@@ -1584,7 +1584,10 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
 
 }  // namespace
 
-void finish_instrument_bank(InstrumentBank& bank, const std::string& where) {
+void finish_instrument_bank(InstrumentBank& bank, const std::string& where, const std::set<std::string>& computed) {
+    for (Parameter* parameter : instrument_parameters(bank.experiment)) {
+        if (computed.contains(tag_of(*parameter))) parameter->given.clear();
+    }
     // The epithermal reciprocal is never drawn: the polynomial law takes the offset, linear and quadratic terms and
     // the crossover its own thermal reciprocal, so a file stating one would be read and not drawn.
     const OptionalParameter& reciprocal = bank.experiment.instrument.calib_d_to_tof_reciprocal;
