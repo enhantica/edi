@@ -108,6 +108,7 @@
     "installers.yml/installer-pages": {"limit": 40, "why": "started by hand; no recent run"},
     "installers.yml/publish-installers": {"limit": 25, "why": "at 6 minutes it was cut on 29 December while checking the files, after 4.7 minutes of loading the two sources; 4.1 minutes before that"},
     "installers.yml/qualify-lessons": {"limit": 30, "why": "runs for a release; none since it was added"},
+    "intro-safari.yml/safari": {"limit": 10, "why": "started by hand; no run yet"},
     "isodistort.yml/live": {"limit": 120, "why": "the comparison is red; the longest finished run took 18.5 minutes"},
     "release-publish.yml/publish-docs": {"limit": 5, "why": "runs for a release; none since it was added"},
     "release-publish.yml/publish-webapp": {"limit": 15, "why": "runs for a release; none since it was added"}

@@ -108,6 +108,8 @@ PUBLISHERS = {
     'release-plan.yml/plan': {
         ('artifact', 'release-plan-${{ github.run_attempt }}', 'release-plan')
     },
+    # Pictures of the start page's intro, made where crysta's source never is.
+    'intro-safari.yml/safari': {('artifact', 'intro-safari', '${{ runner.temp }}/intro')},
 }
 # What a job may keep before the source is on its runner: the browser toolchain it just installed.
 BEFORE = {('cache', '${{ steps.wasm-cache.outputs.toolchain }}')}

@@ -3389,6 +3389,13 @@ jobs:
         run: |
           case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run data-cache -- pixi run --skip-deps bash tools/ci/web-data-cache-check.sh
+      # The start page's intro: each word's opacity and place over its whole course, in Chrome and WebKit.
+      - name: Check the start page's intro
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
+          python3 tools/ci/outcomes.py run intro -- pixi run --skip-deps bash tools/ci/web-intro-check.sh
       # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20

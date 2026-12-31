@@ -1,0 +1,34 @@
+# The start page's intro in Safari on a hosted Mac: pictures of the screen while it plays, first with main's intro.js, then
+# with this commit's, and the check of every word's opacity and place. Safari's compositor may draw what the page's own
+# values do not tell, so the pictures are what counts. It starts only when asked, or for a branch scratch/intro-safari-*.
+name: Intro in Safari
+
+on:
+  push:
+    branches: ['scratch/intro-safari-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    name: intro in Safari · macOS
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Allow Safari to be driven
+        run: sudo safaridriver --enable
+      - name: Play the intro and take pictures
+        run: |
+          git fetch --depth=1 origin main
+          git show FETCH_HEAD:app/web/intro.js > "$RUNNER_TEMP/intro-main.js"
+          sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+          node tools/ci/web_intro_check.mjs safari "$RUNNER_TEMP/intro" "$RUNNER_TEMP/intro-main.js"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: intro-safari
+          path: ${{ runner.temp }}/intro
+          retention-days: 7

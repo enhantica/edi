@@ -4,6 +4,7 @@
   "site-multithread": ["night"],
   "site-shim": ["night"],
   "data-cache": ["pr", "night"],
+  "intro": ["pr", "night"],
   "parallel-timing": ["night"],
   "parallel-fits": ["night"],
   "one-worker-fits": ["night"]

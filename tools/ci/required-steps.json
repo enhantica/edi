@@ -1167,6 +1167,11 @@
        "!cancelled() && steps.toolchain.outcome == 'success'"
       ]
      },
+     "Check the start page's intro": {
+      "if": [
+       "!cancelled() && steps.toolchain.outcome == 'success'"
+      ]
+     },
      "Check the parallel engine in the browser": {
       "if": [
        "!cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night'"
@@ -2532,6 +2537,7 @@
   "dev-nightly.yml": "starts the nightly route of ci.yml and checks the download host daily",
   "focused-replay.yml": "a diagnostic started by hand",
   "installer-accessibility.yml": "a check started by hand",
+  "intro-safari.yml": "a check started by hand",
   "labels.yml": "keeps the issue labels"
  }
 }
