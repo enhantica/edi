@@ -8,7 +8,7 @@ from pathlib import Path
 import gemmi
 
 from tests.fixtures.adp_site_symmetry.model import equivalent
-from tests.fixtures.project_save.authored_values import model_fixed_inputs
+from tests.fixtures.project_save.authored_values import model_authored_inputs
 from tests.fixtures.project_save.completion import (
     ANISOTROPIC,
     CELL,
@@ -55,7 +55,7 @@ def saved_triplet(value, uncertainty, free, rule='iucr_99', *, authored=False):
     if free and uncertainty is not None and math.isfinite(uncertainty) and uncertainty > 0:
         return (*expected_pair(value, uncertainty, rule), free)
     su = 0.0 if free and uncertainty == 0 else None
-    if authored and not free:
+    if authored and (not free or uncertainty is None):
         if uncertainty is not None and math.isfinite(uncertainty) and uncertainty > 0:
             return expected_pair(value, uncertainty, rule)[0], su, free
         return value, su, free
@@ -173,7 +173,7 @@ def saved_parameters(project, rule):
     assert not (set(fixed) & set(graph)), (
         'A declared expression cannot replace a fixed symmetry target'
     )
-    authored = model_fixed_inputs(project, slots, original) - set(fixed) - set(graph)
+    authored = model_authored_inputs(project, slots, original) - set(fixed) - set(graph)
     _, derived = loaded_values(project, exact_input, slots)
     authored.difference_update(derived)
     for index, value in fixed.items():
@@ -229,7 +229,7 @@ def require_saved_parameters(parameters, reference, *, model, phase):
     assert phase in {'loaded', 'completed'}, (
         'The real caller explicitly names its publication boundary'
     )
-    observed, _slots, _lookups, _optional, observed_identity = model_inputs(model)
+    observed, slots, _lookups, _optional, observed_identity = model_inputs(model)
     assert [id(p) for p in parameters] == [id(p) for p in observed], (
         'The supplied parameter population belongs to the exact declared current model'
     )
@@ -240,9 +240,11 @@ def require_saved_parameters(parameters, reference, *, model, phase):
     expected = projections[phase]
     actual = [(p.value, p.uncertainty, p.free) for p in parameters]
     assert len(actual) == len(expected), 'Save retains the complete model parameter population'
+    names = {index: name for name, index in slots.items()}
     for index, (got, wanted) in enumerate(zip(actual, expected, strict=True)):
+        name = names.get(index, f'parameter {index}')
         assert got[1:] == wanted[1:], (
-            'Save retains independently projected uncertainty and free state'
+            f'{name}: Save retains the expected uncertainty and Free state ({wanted} versus {got})'
         )
         if index in derived:
             assert math.isclose(got[0], wanted[0], rel_tol=2e-14, abs_tol=2e-14), (
@@ -250,5 +252,6 @@ def require_saved_parameters(parameters, reference, *, model, phase):
             )
         else:
             assert got[0] == wanted[0], (
-                'Persisted parameters follow the given values or independent rounding'
+                f'{name}: persisted value follows given digits or independent rounding '
+                f'({wanted[0]} versus {got[0]})'
             )

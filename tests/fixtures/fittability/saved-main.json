@@ -1585,14 +1585,14 @@
       "iucr_19": {
         "README.md": "2b43d862288ef2a7c00de6c43bacb9d366e3ac781fd4bd08f6fbb01ad5243031",
         "analysis/analysis.edi": "28f9822e517e0eeac3cbbafca7ee746e61a3fc888e780b2b12649332c5a4e69c",
-        "experiments/hrpt.edi": "c94b03a055ee915d480827e012d56ef5770c64f82d19ac291e6a60f76510a5d0",
+        "experiments/hrpt.edi": "bdf7cd69b09981551e84643a3a5f357324a1bad49d4b46ef6d7924f6095332a1",
         "project.edi": "8c136d6c683376ec8859c5048bd09dbe2460d25541593b8a073c8064f745c8db",
         "structures/lbco.edi": "26ee9100093b40a3072aadd53e1b754e126e3beaa1f69efc9004b282dee86d63"
       },
       "iucr_99": {
         "README.md": "2b43d862288ef2a7c00de6c43bacb9d366e3ac781fd4bd08f6fbb01ad5243031",
         "analysis/analysis.edi": "28f9822e517e0eeac3cbbafca7ee746e61a3fc888e780b2b12649332c5a4e69c",
-        "experiments/hrpt.edi": "c94b03a055ee915d480827e012d56ef5770c64f82d19ac291e6a60f76510a5d0",
+        "experiments/hrpt.edi": "bdf7cd69b09981551e84643a3a5f357324a1bad49d4b46ef6d7924f6095332a1",
         "project.edi": "6d8af8ad4698b80b52a76b80f011973a173ecb8bab3ebffd8a373d1ecebc98a5",
         "structures/lbco.edi": "26ee9100093b40a3072aadd53e1b754e126e3beaa1f69efc9004b282dee86d63"
       }
@@ -1674,13 +1674,13 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/y2o3.edi": "024b4826bcdb8531cae83af85deb71afa8aabbf064c6b306c05a9f275c3f430a",
         "project.edi": "e02aa3aaa192ab05309a2776dfbb2256c588e172fc3a2f4bce30b0c8c892f3f5",
-        "structures/y2o3.edi": "cef40526868e5c12e13e5d5749f93623ca0d27d3f30541842216014de85cdb47"
+        "structures/y2o3.edi": "5955ac09089fce9d5aeb151746c02294950646c43a6184b036637060858bb628"
       },
       "iucr_99": {
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/y2o3.edi": "024b4826bcdb8531cae83af85deb71afa8aabbf064c6b306c05a9f275c3f430a",
         "project.edi": "e6efb7ae71d735d6a183c4cca473e9f9e383ccc908f13cb5cf1b40529b7defbb",
-        "structures/y2o3.edi": "cef40526868e5c12e13e5d5749f93623ca0d27d3f30541842216014de85cdb47"
+        "structures/y2o3.edi": "5955ac09089fce9d5aeb151746c02294950646c43a6184b036637060858bb628"
       }
     },
     "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project": {
@@ -1947,7 +1947,7 @@
     },
     "docs/user/cli/pd-neut-tof_ncaf-wish/project": {
       "iucr_19": {
-        "analysis/analysis.edi": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
+        "analysis/analysis.edi": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
         "experiments/wish_1_10.edi": "c50ceb9c3b696e19bad151dfdb1eb8348604ac4f087a2fccd48fe73f10dc5220",
         "experiments/wish_2_9.edi": "1359a99a3753132eac6bdf0f55279136cbc569592f28d99bf0b2ba3a26795904",
         "experiments/wish_3_8.edi": "9de1f7dd711c218ba4bad946ab09a6a1150a4b9bbab1b83da071eb556fa088cd",
@@ -1957,7 +1957,7 @@
         "structures/ncaf.edi": "c26173bb580df3da704290608bb038a327dc6bf6d3539376657893d545a230ba"
       },
       "iucr_99": {
-        "analysis/analysis.edi": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
+        "analysis/analysis.edi": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
         "experiments/wish_1_10.edi": "c50ceb9c3b696e19bad151dfdb1eb8348604ac4f087a2fccd48fe73f10dc5220",
         "experiments/wish_2_9.edi": "1359a99a3753132eac6bdf0f55279136cbc569592f28d99bf0b2ba3a26795904",
         "experiments/wish_3_8.edi": "9de1f7dd711c218ba4bad946ab09a6a1150a4b9bbab1b83da071eb556fa088cd",
@@ -2478,13 +2478,13 @@
     "tests/fixtures/background_estimate/projects/fitted-auto-chebyshev": {
       "iucr_19": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "98271f0945aa1639ed1c41efc033ec38d6240d6f24a95fc3e7318cc251755f4e",
+        "experiments/d20.edi": "12b02622580c5190f08a5033aa7f3b006f5ce40d87af13d26b3ca003d983101a",
         "project.edi": "227566caf0743398240c746bfb25e536b750b97f1e16c7297c3a486c76cd14cd",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "98271f0945aa1639ed1c41efc033ec38d6240d6f24a95fc3e7318cc251755f4e",
+        "experiments/d20.edi": "12b02622580c5190f08a5033aa7f3b006f5ce40d87af13d26b3ca003d983101a",
         "project.edi": "d43e3b5d340c03e63fcc978728b2bbfe2602558594dce97916842e5c2fe881dc",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       }
@@ -2492,13 +2492,13 @@
     "tests/fixtures/background_estimate/projects/fitted-auto-fast-chebyshev": {
       "iucr_19": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "14ff01f467549476d71992dea6a3164d3f0d196a08c886aa43b4066157064b27",
+        "experiments/d20.edi": "3ea6495e2feca9c1e51c8407d3fdc52360fa546340a45475d3549e58f7da8d32",
         "project.edi": "227566caf0743398240c746bfb25e536b750b97f1e16c7297c3a486c76cd14cd",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "14ff01f467549476d71992dea6a3164d3f0d196a08c886aa43b4066157064b27",
+        "experiments/d20.edi": "3ea6495e2feca9c1e51c8407d3fdc52360fa546340a45475d3549e58f7da8d32",
         "project.edi": "d43e3b5d340c03e63fcc978728b2bbfe2602558594dce97916842e5c2fe881dc",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       }
@@ -2506,13 +2506,13 @@
     "tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment": {
       "iucr_19": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "bbb8ecf30b78ca4f707aa3ebd38209e956b05918661cbcd1aeef16a6025e85c6",
+        "experiments/d20.edi": "3b16a39535dec29f0038ad59c45c996604e13978ebaa8e5e999841bcc7af7525",
         "project.edi": "227566caf0743398240c746bfb25e536b750b97f1e16c7297c3a486c76cd14cd",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "bbb8ecf30b78ca4f707aa3ebd38209e956b05918661cbcd1aeef16a6025e85c6",
+        "experiments/d20.edi": "3b16a39535dec29f0038ad59c45c996604e13978ebaa8e5e999841bcc7af7525",
         "project.edi": "d43e3b5d340c03e63fcc978728b2bbfe2602558594dce97916842e5c2fe881dc",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       }
@@ -2520,13 +2520,13 @@
     "tests/fixtures/background_estimate/projects/fitted-auto-fast-polynomial": {
       "iucr_19": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "9b5ead6e1bfc28ace7598348675aafb9e966ad549ab9ff0dc83f9b5630f4f210",
+        "experiments/d20.edi": "c3017dec4db4aed8903a1a28d37444105e33fae812da36e50f07133a58c351ae",
         "project.edi": "227566caf0743398240c746bfb25e536b750b97f1e16c7297c3a486c76cd14cd",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "9b5ead6e1bfc28ace7598348675aafb9e966ad549ab9ff0dc83f9b5630f4f210",
+        "experiments/d20.edi": "c3017dec4db4aed8903a1a28d37444105e33fae812da36e50f07133a58c351ae",
         "project.edi": "d43e3b5d340c03e63fcc978728b2bbfe2602558594dce97916842e5c2fe881dc",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       }
@@ -2534,13 +2534,13 @@
     "tests/fixtures/background_estimate/projects/fitted-auto-line-segment": {
       "iucr_19": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "f35a6b3cbcd0d7ad1f4a748cfa1e64e04eccfe3e4c80e3f30dfd38203185b4c3",
+        "experiments/d20.edi": "6102090e229874c30c68722139c4ac10e287920e1a50a710f03c81a7f738b705",
         "project.edi": "227566caf0743398240c746bfb25e536b750b97f1e16c7297c3a486c76cd14cd",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "f35a6b3cbcd0d7ad1f4a748cfa1e64e04eccfe3e4c80e3f30dfd38203185b4c3",
+        "experiments/d20.edi": "6102090e229874c30c68722139c4ac10e287920e1a50a710f03c81a7f738b705",
         "project.edi": "d43e3b5d340c03e63fcc978728b2bbfe2602558594dce97916842e5c2fe881dc",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       }
@@ -2548,13 +2548,13 @@
     "tests/fixtures/background_estimate/projects/fitted-auto-polynomial": {
       "iucr_19": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "9886b886a82016bd1c399d39ed8b2886572b7779bd83a906bc69297ccc6e6f21",
+        "experiments/d20.edi": "030184844a995025d77956f542b526fa55c1dbb20e218c65abdf4d665bca10ce",
         "project.edi": "227566caf0743398240c746bfb25e536b750b97f1e16c7297c3a486c76cd14cd",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0e4e5ff1148ea67b635a5982c2f3e696740bef8ec0fa42f0f1dc337de3054e63",
-        "experiments/d20.edi": "9886b886a82016bd1c399d39ed8b2886572b7779bd83a906bc69297ccc6e6f21",
+        "experiments/d20.edi": "030184844a995025d77956f542b526fa55c1dbb20e218c65abdf4d665bca10ce",
         "project.edi": "d43e3b5d340c03e63fcc978728b2bbfe2602558594dce97916842e5c2fe881dc",
         "structures/cosio.edi": "bdddcffe63cceace7df802d2780c208d9d322923541ae7f82aee7e35724e652b"
       }
@@ -2590,13 +2590,13 @@
     "tests/fixtures/background_estimate/projects/lifecycle-excluded": {
       "iucr_19": {
         "analysis/analysis.edi": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
-        "experiments/hrpt.edi": "5ce3bc991a096ce7dc91a06932d1523dc952ff3b85a6c6a94b5d56e294d18b9a",
+        "experiments/hrpt.edi": "829b9fca3a13cdeab120b7a666a5fc60d8003126c2264c65674b0d8be2b6aaa7",
         "project.edi": "8c136d6c683376ec8859c5048bd09dbe2460d25541593b8a073c8064f745c8db",
         "structures/lbco.edi": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
-        "experiments/hrpt.edi": "5ce3bc991a096ce7dc91a06932d1523dc952ff3b85a6c6a94b5d56e294d18b9a",
+        "experiments/hrpt.edi": "829b9fca3a13cdeab120b7a666a5fc60d8003126c2264c65674b0d8be2b6aaa7",
         "project.edi": "6d8af8ad4698b80b52a76b80f011973a173ecb8bab3ebffd8a373d1ecebc98a5",
         "structures/lbco.edi": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797"
       }
@@ -2604,13 +2604,13 @@
     "tests/fixtures/background_estimate/projects/lifecycle-guided": {
       "iucr_19": {
         "analysis/analysis.edi": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
-        "experiments/hrpt.edi": "3290f3af84cc3d44398d27d2a74ac0b3d0c513cff699f0124d95a30c2825f36a",
+        "experiments/hrpt.edi": "ab86927d67a80e4c4ef6d7a15f8e195506494f63369378a2e04721a32fe056ed",
         "project.edi": "8c136d6c683376ec8859c5048bd09dbe2460d25541593b8a073c8064f745c8db",
         "structures/lbco.edi": "d007c09e1cad9ec27516c93cfe3c8392b50437aea6daf3f0492b5ebd3b884ecf"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
-        "experiments/hrpt.edi": "3290f3af84cc3d44398d27d2a74ac0b3d0c513cff699f0124d95a30c2825f36a",
+        "experiments/hrpt.edi": "ab86927d67a80e4c4ef6d7a15f8e195506494f63369378a2e04721a32fe056ed",
         "project.edi": "6d8af8ad4698b80b52a76b80f011973a173ecb8bab3ebffd8a373d1ecebc98a5",
         "structures/lbco.edi": "d007c09e1cad9ec27516c93cfe3c8392b50437aea6daf3f0492b5ebd3b884ecf"
       }
@@ -2632,13 +2632,13 @@
     "tests/fixtures/background_estimate/projects/lifecycle-saved-placed": {
       "iucr_19": {
         "analysis/analysis.edi": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
-        "experiments/hrpt.edi": "54c3e1f94e5c70e31a9b59f8308d244393c4550d97458a69208603f541e51037",
+        "experiments/hrpt.edi": "57f7f6ab5bba3fa8c03c252c293d47725d8eb617801e8153d2a0ff4aeb00586a",
         "project.edi": "8c136d6c683376ec8859c5048bd09dbe2460d25541593b8a073c8064f745c8db",
         "structures/lbco.edi": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086"
       },
       "iucr_99": {
         "analysis/analysis.edi": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
-        "experiments/hrpt.edi": "54c3e1f94e5c70e31a9b59f8308d244393c4550d97458a69208603f541e51037",
+        "experiments/hrpt.edi": "57f7f6ab5bba3fa8c03c252c293d47725d8eb617801e8153d2a0ff4aeb00586a",
         "project.edi": "6d8af8ad4698b80b52a76b80f011973a173ecb8bab3ebffd8a373d1ecebc98a5",
         "structures/lbco.edi": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086"
       }
@@ -2646,7 +2646,7 @@
     "tests/fixtures/background_estimate/projects/lifecycle-scan-independent": {
       "iucr_19": {
         "analysis/analysis.edi": "80864d29af5cd3c285e618d056c5d03e45517a50e315b78943e923dce5f71cae",
-        "experiments/hrpt.edi": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+        "experiments/hrpt.edi": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
         "experiments/scan/0.xy": "2bcfd34d98982276c84bf4f7be073226ab5d7e725348cb3be6f077945976b379",
         "experiments/scan/1.xy": "50e2ade8acf342343614146f183dcff1a271dc10f5007f03c3b850dacf1163be",
         "experiments/scan/2.xy": "1a284aec89b47c8c032eb3c2473014d6498ffbece7437fe040767d6943566317",
@@ -2655,7 +2655,7 @@
       },
       "iucr_99": {
         "analysis/analysis.edi": "80864d29af5cd3c285e618d056c5d03e45517a50e315b78943e923dce5f71cae",
-        "experiments/hrpt.edi": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+        "experiments/hrpt.edi": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
         "experiments/scan/0.xy": "2bcfd34d98982276c84bf4f7be073226ab5d7e725348cb3be6f077945976b379",
         "experiments/scan/1.xy": "50e2ade8acf342343614146f183dcff1a271dc10f5007f03c3b850dacf1163be",
         "experiments/scan/2.xy": "1a284aec89b47c8c032eb3c2473014d6498ffbece7437fe040767d6943566317",
@@ -2666,7 +2666,7 @@
     "tests/fixtures/background_estimate/projects/lifecycle-scan-sequential": {
       "iucr_19": {
         "analysis/analysis.edi": "a7492cf6d343cd5886b1cd1f61614d7ce4e070b6ead8258a14b4e8e33b385354",
-        "experiments/hrpt.edi": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+        "experiments/hrpt.edi": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
         "experiments/scan/0.xy": "2bcfd34d98982276c84bf4f7be073226ab5d7e725348cb3be6f077945976b379",
         "experiments/scan/1.xy": "50e2ade8acf342343614146f183dcff1a271dc10f5007f03c3b850dacf1163be",
         "experiments/scan/2.xy": "1a284aec89b47c8c032eb3c2473014d6498ffbece7437fe040767d6943566317",
@@ -2675,7 +2675,7 @@
       },
       "iucr_99": {
         "analysis/analysis.edi": "a7492cf6d343cd5886b1cd1f61614d7ce4e070b6ead8258a14b4e8e33b385354",
-        "experiments/hrpt.edi": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+        "experiments/hrpt.edi": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
         "experiments/scan/0.xy": "2bcfd34d98982276c84bf4f7be073226ab5d7e725348cb3be6f077945976b379",
         "experiments/scan/1.xy": "50e2ade8acf342343614146f183dcff1a271dc10f5007f03c3b850dacf1163be",
         "experiments/scan/2.xy": "1a284aec89b47c8c032eb3c2473014d6498ffbece7437fe040767d6943566317",
@@ -3136,13 +3136,13 @@
     "tests/fixtures/e04_t1/reference/unused-free": {
       "iucr_19": {
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
-        "experiments/dream.edi": "a46314d2c05afc3296f0e07c401e541d065deff758e94e92b7c18dc8a12e655b",
+        "experiments/dream.edi": "8cebcdbabc338041149a195e249ed3215062eff7c96493181e174acf6f8fd8f5",
         "project.edi": "49b868de6b2044981d9ee7476677bda0dd146a8fff22dad167d39206ba2863de",
         "structures/diamond.edi": "57650796c81a5963ee142a26847f89d9dac23cb6bc018406c77c6141a68f2613"
       },
       "iucr_99": {
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
-        "experiments/dream.edi": "a46314d2c05afc3296f0e07c401e541d065deff758e94e92b7c18dc8a12e655b",
+        "experiments/dream.edi": "8cebcdbabc338041149a195e249ed3215062eff7c96493181e174acf6f8fd8f5",
         "project.edi": "a563a045667964c40bc68bcc71d87834520006098753a0376ff3452b736a1d8f",
         "structures/diamond.edi": "57650796c81a5963ee142a26847f89d9dac23cb6bc018406c77c6141a68f2613"
       }
@@ -3505,36 +3505,36 @@
     },
     "tests/fixtures/fit_tables/five": {
       "iucr_19": {
-        "analysis/analysis.edi": "b7190a6d7d339b9b58380c1bb8c14f0e5660c93ec9b4e233530819071e891682",
-        "experiments/wish_1_10.edi": "82fe196006da9875a086d1e97a59dffc4004795172214e74a6cd84ee8752cd0a",
-        "experiments/wish_2_9.edi": "a59db88dee0e1c595467ac9615b5387fc354cb9ea6d4fb66b416d4f5e67893b5",
-        "experiments/wish_3_8.edi": "ad7cfe15058f79730079765ff40af4153daa1e78c3e13460ad43fb996eb2869a",
-        "experiments/wish_4_7.edi": "3f25907c633a78aa6bc8f621c143bc4df05d6858462ff10957e44fef39834171",
-        "experiments/wish_5_6.edi": "9339034018cb05e54264fea56704315606dd5efee47f95b2c3d9d7a9deef6744",
+        "analysis/analysis.edi": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+        "experiments/wish_1_10.edi": "a846013ad8228eba5cc0ce239de8649f0977d383967588fb3c820a84806d200d",
+        "experiments/wish_2_9.edi": "aa494cfa476091af82c17441f13051bf963b5035cc89e8332f1ccc8e89b8100c",
+        "experiments/wish_3_8.edi": "2c47b514fcc7dee52567feffab65fb67bd87ac659d3e1a00b51ac82434dff673",
+        "experiments/wish_4_7.edi": "117c5bfb303e21c684b732354c98c711915c986d1e2fc02074c400076c368b15",
+        "experiments/wish_5_6.edi": "7f27b46c67a31748596412c7e53d793d2cd20db8469e27113785d4a650b6e09e",
         "project.edi": "f4183fe2b4becf08ec69d7959b3f928eec1f431902daa265db78303f27eede00",
         "structures/ncaf.edi": "c7bca37b2421512b16a9a54159765bd98e8f2bce5a60d1d1b73700f5ba5afbb2"
       },
       "iucr_99": {
-        "analysis/analysis.edi": "b7190a6d7d339b9b58380c1bb8c14f0e5660c93ec9b4e233530819071e891682",
-        "experiments/wish_1_10.edi": "32832d0b3b3c72189033daa5553142da3a4882816fef93d934bbdbe83a6608f7",
-        "experiments/wish_2_9.edi": "acc493c530f376354709456eb687a5ce8b0266a5553eb83ab5298ff8422fbd29",
-        "experiments/wish_3_8.edi": "c83ce5045ffde7ad3f4b7da87b0d77d9e55f14931e3fb3f4a4dbbe44641cd612",
-        "experiments/wish_4_7.edi": "daf64d454cd40452d228df87cb6266f9a7e544210e8304a4da939d5e0572d8f8",
-        "experiments/wish_5_6.edi": "e0c16e21569f7008b649ddc99019772866a6a200545e2029c51350b7d074f45b",
+        "analysis/analysis.edi": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+        "experiments/wish_1_10.edi": "aab007fb998cf0897b5e54ff27fa2a99b4ddbc2f84f39593d79d293b7bbd45a4",
+        "experiments/wish_2_9.edi": "ce0fa9fd429dc28ec84a8396050192641ae318561569891b7a27c6dbf25477ec",
+        "experiments/wish_3_8.edi": "934450c0f31e7aa4fc87a6a684b3d5be9d814f5b3f107dc1cc6980523b8c314c",
+        "experiments/wish_4_7.edi": "f522f3e44e4944e2b5bc2d39c1eadb68037601f395d8ebd32a667b3dc99e28e9",
+        "experiments/wish_5_6.edi": "b2c7cef20ce3c28403e2edba66a20e1b80ebf8b050196999858731952afa85bd",
         "project.edi": "990ff29bb3d572b0373839d3f58935946867a4414262f351868d84721249f059",
         "structures/ncaf.edi": "e2ed8f63c101c11c36cca9b189c009dd3de4b736f3638f9cd54298dfa2063654"
       }
     },
     "tests/fixtures/fit_tables/one": {
       "iucr_19": {
-        "analysis/analysis.edi": "23ea08623650011931fb36e629c5fa7355e38947f43d8bacdfba57dab07af120",
-        "experiments/wish_1_10.edi": "82fe196006da9875a086d1e97a59dffc4004795172214e74a6cd84ee8752cd0a",
+        "analysis/analysis.edi": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+        "experiments/wish_1_10.edi": "a846013ad8228eba5cc0ce239de8649f0977d383967588fb3c820a84806d200d",
         "project.edi": "f4183fe2b4becf08ec69d7959b3f928eec1f431902daa265db78303f27eede00",
         "structures/ncaf.edi": "c7bca37b2421512b16a9a54159765bd98e8f2bce5a60d1d1b73700f5ba5afbb2"
       },
       "iucr_99": {
-        "analysis/analysis.edi": "23ea08623650011931fb36e629c5fa7355e38947f43d8bacdfba57dab07af120",
-        "experiments/wish_1_10.edi": "32832d0b3b3c72189033daa5553142da3a4882816fef93d934bbdbe83a6608f7",
+        "analysis/analysis.edi": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+        "experiments/wish_1_10.edi": "aab007fb998cf0897b5e54ff27fa2a99b4ddbc2f84f39593d79d293b7bbd45a4",
         "project.edi": "990ff29bb3d572b0373839d3f58935946867a4414262f351868d84721249f059",
         "structures/ncaf.edi": "e2ed8f63c101c11c36cca9b189c009dd3de4b736f3638f9cd54298dfa2063654"
       }
@@ -3640,16 +3640,16 @@
     "tests/fixtures/multiphase/beer/projects/initial": {
       "iucr_19": {
         "analysis/analysis.edi": "dc254a9e94049f89b530a6e48254341a38f9f46918e189cf57a99069a33d9206",
-        "experiments/expt_n2.edi": "b7cee21b6cce36b83885b925da48374968de13f6f5a13fd64a69aff6877ca4ee",
-        "experiments/expt_s2.edi": "21f7ccd36c17ca8b4602ed77d791a167a3b30ecd9aba23820192d05315ecfd3e",
+        "experiments/expt_n2.edi": "832cc735bf3639f7213ac927be3d830314febdc0db18583af0fcbc44d77575d2",
+        "experiments/expt_s2.edi": "fa83f19f8a3743f87d756938e6a9a991aa25b6d7d3d1f093f1ee5888a196618b",
         "project.edi": "b82094e69890bc71bf5e14e53fa523ab88b771f71cb224511231f3ba223d4048",
         "structures/austenite.edi": "7388678c09019eee824bca9fae63ef032d0f0b1444ad6b9ff490f1a27c73a42b",
         "structures/ferrite.edi": "f86e07f57fc1a4453c4e2a2b3bce7e7c488c188fe242b13d47499f07508f2d2c"
       },
       "iucr_99": {
         "analysis/analysis.edi": "dc254a9e94049f89b530a6e48254341a38f9f46918e189cf57a99069a33d9206",
-        "experiments/expt_n2.edi": "b7cee21b6cce36b83885b925da48374968de13f6f5a13fd64a69aff6877ca4ee",
-        "experiments/expt_s2.edi": "21f7ccd36c17ca8b4602ed77d791a167a3b30ecd9aba23820192d05315ecfd3e",
+        "experiments/expt_n2.edi": "832cc735bf3639f7213ac927be3d830314febdc0db18583af0fcbc44d77575d2",
+        "experiments/expt_s2.edi": "fa83f19f8a3743f87d756938e6a9a991aa25b6d7d3d1f093f1ee5888a196618b",
         "project.edi": "67e60ad9401f049dedf683d5f9c130532c9c97cd4a667633f4364f174aa91574",
         "structures/austenite.edi": "7388678c09019eee824bca9fae63ef032d0f0b1444ad6b9ff490f1a27c73a42b",
         "structures/ferrite.edi": "f86e07f57fc1a4453c4e2a2b3bce7e7c488c188fe242b13d47499f07508f2d2c"
@@ -3923,7 +3923,7 @@
         "experiments/senju_5.edi": "83fa2fea353a1659a8f7a6747f967ac526d27398ee33d9a56457b8ab6cee7dc7",
         "experiments/senju_6.edi": "841700ba1ff8a54c025e3a297a9324533dafad4f35bbd8326f0ebcd8a8ab9feb",
         "project.edi": "746a6f137fa5f79a80def899ea6d637c8144a5bad5253b0a0918ca3d383ce3c3",
-        "structures/taurine.edi": "1534241ae0f8495edb1bf9fdbf45a7dec66bd66fd642e04138e62e028ae3369e"
+        "structures/taurine.edi": "89329d8778c4544e89eb144cda287dd11404be8b5ad5b81e4a07729ed55ec3d5"
       },
       "iucr_99": {
         "analysis/analysis.edi": "9eae73f709e80320a3550de0c95c358647435b7f3cd3798a44793e5381b74bd6",
@@ -3934,7 +3934,7 @@
         "experiments/senju_5.edi": "83fa2fea353a1659a8f7a6747f967ac526d27398ee33d9a56457b8ab6cee7dc7",
         "experiments/senju_6.edi": "841700ba1ff8a54c025e3a297a9324533dafad4f35bbd8326f0ebcd8a8ab9feb",
         "project.edi": "b3d32a813de317796c1b17996cb2c33e93996861f47d063007179c728ffc1598",
-        "structures/taurine.edi": "1534241ae0f8495edb1bf9fdbf45a7dec66bd66fd642e04138e62e028ae3369e"
+        "structures/taurine.edi": "89329d8778c4544e89eb144cda287dd11404be8b5ad5b81e4a07729ed55ec3d5"
       }
     },
     "tests/fixtures/single_crystal/fitting/becker-coppens/sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction/project": {

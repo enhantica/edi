@@ -6,7 +6,6 @@ import importlib
 import json
 import math
 import re
-from itertools import starmap
 from pathlib import Path
 
 import pytest
@@ -21,6 +20,7 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     restore_representative,
 )
 from tests.fixtures.cif_import_baseline.current_profile import schema_six
+from tests.fixtures.cif_import_baseline.saved_dependencies import follows_calculated_dependencies
 from tests.fixtures.fittability.saved_field_rules import same_double, within_last_printed_digit
 from tests.fixtures.joint_series.oracle import reported_token
 from tests.fixtures.metadata_transition import (
@@ -156,11 +156,12 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
     data = wish_banks.read_source(original)
     actual = saved_reader_model(tmp_path, row, original, data)
     expected = pinned_reader_model(row, original, data)
+    historical = expected
     if row['kind'] == 'experiment':
         assert actual.get('_edi_schema_version') == ['6'], (
             'Every imported experiment saves in the canonical schema-six envelope'
         )
-    if original.suffix == '.edi':
+    if original.suffix == '.edi' or row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/ncaf.cif':
         previous_given_digits = {
             name: change['given_digits']
             for name, change in TRANSITIONS.get((row['kind'], row['path']), {}).items()
@@ -181,13 +182,20 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
                 'The rounded control and the renewed pin keep every point in the old column'
             )
             assert all(
-                starmap(within_last_printed_digit, zip(values, control['controlled'], strict=True))
+                old == restored or within_last_printed_digit(old, restored)
+                for old, restored in zip(values, control['controlled'], strict=True)
             ), 'Rounding the input recovers each old calculated value to its last printed digit'
             values = control['after']
         found = actual[name]
         assert len(found) == len(values), (
             'The reader regression pin retains every row of every model column'
         )
+        if (
+            control is None
+            and found != values
+            and follows_calculated_dependencies(name, historical, actual)
+        ):
+            continue
         for before, after in zip(values, found, strict=True):
             if published:
                 original = re.sub(r'\([^)]*\)', '', before)

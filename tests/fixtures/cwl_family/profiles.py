@@ -133,7 +133,7 @@ def migration_hits(paths, root):
             '525fbf23cc06e638b1ded8f331384328b5747bd6860b6a225f26c2e67d566a55'
         ),
         'tests/fixtures/fittability/saved-main.json': (
-            'e6e73e57a765c053e57a64618d042a6e225ae7d12ec18d7f683fc9ab01b0c829'
+            'b8025d611ffae6db978adbf3a9ee07d95b1264c51238bbd4b5cbe38b050d7cf9'
         ),
     }
     allowed = {historical: hashes['fcj/experiments/bank.edi']}

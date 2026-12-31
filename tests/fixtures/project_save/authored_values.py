@@ -19,12 +19,27 @@ ROW_IDS = {
     'atom_site_aniso': ('id',),
     'background': ('id',),
     'linked_structure': ('structure_id',),
+    'preferred_orientation': ('structure_id',),
+    'microstructure': ('structure_id',),
+    'microstructure_size_coefficient': ('structure_id', 'basis_label'),
+    'microstructure_strain_coefficient': ('structure_id', 'basis_label'),
 }
 FIELDS = {
     'atom_site': {'fract_x', 'fract_y', 'fract_z', 'occupancy', 'adp_iso'},
     'atom_site_aniso': {'adp_' + key for key in ('11', '22', '33', '12', '13', '23')},
     'background': {'coef', 'intensity'},
     'linked_structure': {'scale', 'extinction'},
+    'preferred_orientation': {'march_r', 'march_random_fract'},
+    'microstructure': {
+        'size_gauss',
+        'size_lorentz',
+        'strain_gauss',
+        'strain_lorentz',
+        'size_mixing',
+        'strain_mixing',
+    },
+    'microstructure_size_coefficient': {'value'},
+    'microstructure_strain_coefficient': {'value'},
 }
 SCALARS = (
     'cell',
@@ -108,9 +123,9 @@ def number_cells(data):
                     yield key, tuple(row[i].decode() for i in ids), row[position]
 
 
-def fixed_tokens(data):
+def fixed_tokens(data, *, loaded_background=False):
     """Only unadorned finite input numbers count as fixed given spellings."""
-    if re.search(rb'(?m)^_background_estimate\.mode\s+auto\b', data):
+    if not loaded_background and re.search(rb'(?m)^_background_estimate\.mode\s+auto\b', data):
         excluded = '_background_'
     else:
         excluded = None
@@ -126,7 +141,7 @@ def fixed_tokens(data):
     return {cell: token for cell, token in result.items() if cell not in repeated}
 
 
-def fixed_input_banks(source):
+def authored_input_banks(source):
     banks = {}
     for folder in ('structures', 'experiments'):
         for file in sorted((source / folder).glob('*.edi')):
@@ -135,16 +150,19 @@ def fixed_input_banks(source):
                 experiment_blocks.unpack(data) if data.startswith(b'data_') else {file.stem: data}
             )
             for owner, block in blocks.items():
-                banks.setdefault(owner.casefold(), {}).update(fixed_tokens(block))
+                banks.setdefault(owner.casefold(), {}).update(
+                    fixed_tokens(block, loaded_background=True)
+                    | unfitted_tokens(block, loaded_background=True)
+                )
     return banks
 
 
-def model_fixed_inputs(project, slots, values):
-    """Map unchanged fixed file values to their owning model slots."""
+def model_authored_inputs(project, slots, values):
+    """Map given fixed and never-fitted values to the owning model slots."""
     location = getattr(project, 'location', None)
     if not location or not Path(location).is_dir():
         return set()
-    banks = fixed_input_banks(Path(location))
+    banks = authored_input_banks(Path(location))
     result = set()
     for path, index in slots.items():
         owner, category, *parts = path.split('.')
@@ -155,12 +173,13 @@ def model_fixed_inputs(project, slots, values):
             (tokens[tag, row] for tag in field_tag(category, field) if (tag, row) in tokens),
             None,
         )
-        value, _, free = values[index]
+        value, uncertainty, free = values[index]
+        if token is None or free != token.endswith('()'):
+            continue
         if (
-            token is not None
-            and not free
+            (not free or uncertainty is None)
             and math.isfinite(value)
-            and float(Decimal(token)) == value
+            and float(Decimal(token.removesuffix('()'))) == value
         ):
             result.add(index)
     return result
@@ -194,10 +213,12 @@ def check_given_reader_value(tag, row, given, previous, pinned, actual):
     assert actual == pinned, 'The saved fixed input matches the renewed spelling exactly'
 
 
-def unfitted_tokens(source):
+def unfitted_tokens(source, *, loaded_background=False):
     unfitted = {}
     ambiguous = set()
-    automatic = re.search(rb'(?m)^_background_estimate\.mode\s+auto\b', source)
+    automatic = not loaded_background and re.search(
+        rb'(?m)^_background_estimate\.mode\s+auto\b', source
+    )
     for field, row, token in number_cells(source):
         if not token.endswith(b'()') or (automatic and field.startswith('_background_')):
             continue
@@ -212,8 +233,8 @@ def unfitted_tokens(source):
 
 def project_reader_values(source, expected, actual, given_digit_transitions=None):
     """Update an older reader pin only at a fixed source cell with a matching old value."""
-    authored = fixed_tokens(source)
-    unfitted = unfitted_tokens(source)
+    authored = fixed_tokens(source, loaded_background=True)
+    unfitted = unfitted_tokens(source, loaded_background=True)
     result = dict(expected)
     given_digit_transitions = given_digit_transitions or {}
     for tag, values in expected.items():
@@ -313,11 +334,13 @@ def _rewind_unit(raw, transitions):
 
 def restore_frozen_spelling(saved, source):
     """Project exact authored tokens back to six digits for the immutable byte pin."""
-    transitions = {
-        (key, row, token.encode()): earlier_spelling(token).encode()
-        for (key, row), token in fixed_tokens(source).items()
-        if earlier_spelling(token) != token
-    }
+    transitions = {}
+    for (key, row), token in (fixed_tokens(source) | unfitted_tokens(source)).items():
+        value = token.removesuffix('()')
+        mark = '()' if value != token else ''
+        earlier = earlier_spelling(value) + mark
+        if earlier != token:
+            transitions[key, row, token.encode()] = earlier.encode()
     if not transitions:
         return saved
     head, fields, blanks, tail = units(saved)
