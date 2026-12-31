@@ -101,6 +101,9 @@ void thread_selector_environment() {
     setenv("OMP_NUM_THREADS", "2", 1);
     const auto escape = wanted("THREAD_SELECTOR_ESCAPE", "").toUtf8();
     setenv("THREAD_SELECTOR_ESCAPE", escape.constData(), 1);
+    const auto collection = wanted("THREAD_SELECTOR_COLLECTION", "").toUtf8();
+    if (collection.isEmpty()) qFatal("Thread selector observations require the fixed collection");
+    qputenv("EDI_ONLINE_SOURCES", "cod=" + collection + ";easydiffraction=" + collection);
 #endif
 }
 void thread_selector_settings(QQmlApplicationEngine& engine) {

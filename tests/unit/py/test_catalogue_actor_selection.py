@@ -32,7 +32,7 @@ def test_live_population_inventory_matches_the_complete_declared_roster(tmp_path
         for identity in (LE_BAIL_APP, PAWLEY_APP)
     ), 'Both retired examples retain their full directory actor'
     cases = [actor.project_actor_case(case) for case in (SUCROSE_PAWLEY, LE_BAIL_APP, PAWLEY_APP)]
-    collection = actor.project_collection(tmp_path, cases)
+    collection = actor.project_collection(tmp_path, cases, published=True)
     archives = sorted((collection / 'projects').glob('*.zip'))
     assert [archive.stem for archive in archives] == [SUCROSE_PAWLEY], (
         'The scoped collection supplies the sucrose row and omits the retained directory cases'

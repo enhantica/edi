@@ -1,12 +1,15 @@
+// live_examples: This case checks the checkout and packaged collection locations.
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/ExampleProjects.js" as Examples
 import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
+    id: test
     id: test
     name: "SeriesNamesAndExamples"
     when: windowShown
@@ -26,7 +29,7 @@ TestCase {
         const collection = JSON.parse(Probe.readReferenceFile("collection.json"));
         compare(exampleLocations(), [collection],
                 "A checkout build serves its own Examples without an online replacement");
-        verify(Session.openExample("pd-neut-tof_ncaf-wish"), "The default Examples path opens WISH");
+        verify(Examples.openPublished(test, Session, "pd-neut-tof_ncaf-wish"), "The default Examples path opens WISH");
         tryVerify(() => Session.project !== null && Session.project.experiments.count > 0,
                   15000, "The local WISH archive finishes opening: " + Session.lastError);
         const project = Session.project;

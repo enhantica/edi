@@ -64,7 +64,7 @@ TestCase {
     function click(name) {
         Ui.click(test, Probe, appWindow, name);
     }
-    function openExample(id) {
+    function openPublished(id) {
         click("appBar.tab.project");
         const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
         Ui.expandGroup(test, Probe, appWindow, "group.examples");
@@ -332,7 +332,7 @@ TestCase {
     }
     function test_examples_registry_is_complete() {
         same(Probe.rows(Session.examples).map(r => r.exampleId), expectedAppIds(), "The app contains exactly the approved catalogue and declared app-only cases in order");
-        openExample(typeIvExample);
+        openPublished(typeIvExample);
         const project = Session.project;
         const structure = project.currentStructure;
         const experiment = project.currentExperiment;
@@ -357,7 +357,7 @@ TestCase {
                 diagnostics.push("crysta.domain.shared_ignored: shared parameter 'expt_s2.linked_structure." + phase + ".scale': every experiment takes its value and free flag");
         }
         compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
-        openExample(data.expected.id);
+        openPublished(data.expected.id);
         if (data.expected.datasets?.length || data.expected.series) {
             const project = Session.project;
             tryVerify(() => project.scan && (!data.expected.series || project.series) && !project.calculating &&
@@ -444,7 +444,7 @@ TestCase {
     }
     function test_bundled_xray_example_opens_by_real_input() {
         const expected = Oracle.frozen.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
-        openExample(expected.id);
+        openPublished(expected.id);
         verify(Session.hasProject, "owner X-ray record: selecting the bundled X-ray example opens it");
         const s = Session.project.currentStructure, e = Session.project.currentExperiment;
         compare(s.spaceGroup.nameHM, expected.structures[0].spaceGroup, "owner X-ray record: the structure is the one in the project files");

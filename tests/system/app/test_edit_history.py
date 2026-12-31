@@ -33,7 +33,7 @@ def run_qt(file, case, directory, *, tutorial_example=None):
     collection = directory / 'collection'
     collection.mkdir()
     if tutorial_example:
-        project_collection(collection, [project_actor_case(tutorial_example)])
+        project_collection(collection, [project_actor_case(tutorial_example)], published=True)
     else:
         (collection / 'index.json').write_text(
             '{"schema":"edi-data-index/1","entries":[]}', encoding='utf-8'
@@ -332,6 +332,7 @@ def test_undoing_report_text_keeps_the_later_published_report(tmp_path):
     )
 
 
+@pytest.mark.live_examples('The keyboard tutorial opens a published LBCO example.')
 def test_tutorial_keyboard_navigation_is_warning_free_offscreen(tmp_path):
     receipt = run_qt(
         ROOT / 'tests/unit/app/tst_tutorial_navigation.qml',

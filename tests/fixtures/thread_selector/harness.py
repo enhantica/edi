@@ -143,7 +143,7 @@ def observation(backend, scratch, escape=None):
 
 
 def example_collection(scratch):
-    """The one example, served from this checkout as the app fetches it."""
+    """The fixed example, served through the app's collection route."""
     from tests.fixtures.e04_t1.project_actor import PREFIXES, project_collection  # noqa: PLC0415
 
     folder = scratch / 'collection'
@@ -157,6 +157,7 @@ def capture(receipt, scratch, env, escape=None):
     executable = Path(receipt['executable'])
     backend = receipt['backend']
     output = scratch / 'result.json'
+    collection = example_collection(scratch)
     if backend == 'browser':
         toolchain = Path(env.get('EDI_WASM_TOOLCHAIN', str(Path.home() / '.cache/edi-wasm')))
         node = next((toolchain / 'emsdk-4.0.7/node').glob('*/bin/node'))
@@ -168,6 +169,7 @@ def capture(receipt, scratch, env, escape=None):
                 str(output),
                 str(pinned_browser(toolchain)),
                 str(toolchain / 'playwright/node_modules/playwright-core/index.mjs'),
+                str(collection),
                 escape or '',
             ],
             env=env,
@@ -180,7 +182,7 @@ def capture(receipt, scratch, env, escape=None):
             'output': str(output),
             'scratch': str(scratch),
             'escape': escape,
-            'collection': example_collection(scratch).as_uri(),
+            'collection': collection.as_uri(),
         }
         plan_path = scratch / 'plan.json'
         plan_path.write_text(json.dumps(plan))

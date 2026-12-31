@@ -42,10 +42,11 @@ SOURCE_TYPES = {
 }
 RESOLVERS = {
     'tests/fixtures/projects/ExampleRoots.js',
+    'tests/unit/app/ExampleProjects.js',
     'tests/fixtures/projects/example_roots.hpp',
 }
 LIVE_SOURCE = re.compile(
-    rf'{APP_DIR.as_posix()}|{CLI_DIR.as_posix()}|\b(?:liveApp|liveCli)\(|::live_(?:app|cli)\b'
+    rf'{APP_DIR.as_posix()}|{CLI_DIR.as_posix()}|\b(?:liveApp|liveCli)\(|::live_(?:app|cli)\b|\b(?:openPublished|open_published)\s*\('
 )
 LIVE_MARKER = re.compile(r'^[ \t]*//[ \t]*live_examples:[ \t]*\S', re.MULTILINE)
 
@@ -65,14 +66,14 @@ def test_fixed_snapshot_matches_its_manifest(tmp_path):
         'Native test sources use the example resolver and declare each live release use: '
         + ', '.join(sources)
     )
-    for folder, name in [
-        ('tests/helpers', 'probe.js'),
-        ('app/tests', 'probe.hpp'),
-        ('tests/cases', 'probe.qml'),
+    for folder, name, source in [
+        ('tests/helpers', 'probe.js', 'Examples.openPublished(test, session, id);'),
+        ('app/tests', 'probe.hpp', 'open_published(session, id);'),
+        ('tests/cases', 'probe.qml', f'const path = "{CLI_DIR.as_posix()}/project";'),
     ]:
         witness = tmp_path / folder / name
         witness.parent.mkdir(parents=True, exist_ok=True)
-        witness.write_text(f'const path = "{CLI_DIR.as_posix()}/project";', encoding='utf-8')
+        witness.write_text(source, encoding='utf-8')
     assert set(_unmarked_native_sources(tmp_path)) == {
         'tests/helpers/probe.js',
         'app/tests/probe.hpp',
