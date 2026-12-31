@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
+#include <locale>
 #include <map>
 #include <sstream>
 #include <string>
@@ -55,6 +57,13 @@ std::map<std::string, std::string> experiment_row(const ExampleCopy& copy, const
         for (std::size_t i = 0; i < row.size() && i < header.size(); ++i) found[header[i]] = row[i];
     }
     return found;
+}
+
+double number(const std::string& text) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double value = 0.0;
+    return in >> value ? value : std::numeric_limits<double>::quiet_NaN();
 }
 
 double su_of(edi::Project& project, const std::string& path) {
@@ -111,7 +120,7 @@ void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vect
     const auto row = experiment_row(copy, fixed.bank);
     REQUIRE(row.contains(fixed.item));
     REQUIRE(row.contains(fixed.item + ".uncertainty"));
-    CHECK(std::abs(std::stod(row.at(fixed.item)) - value) <= 1e-5 * std::abs(value));  // six digits
+    CHECK(std::abs(number(row.at(fixed.item)) - value) <= 1e-5 * std::abs(value));  // six digits
     CHECK(row.at(fixed.item + ".uncertainty") == "0");
 }
 

@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <map>
 #include <set>
-#include <sstream>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -140,11 +139,11 @@ std::map<std::string, edi::Project> projects_below(const std::filesystem::path& 
 // The parameters of a project that a fit on a copy could not tell apart, one line for each doubled one.
 std::string doubled(edi::Project& project) {
     std::set<std::tuple<std::string, std::string, std::string, std::string, std::string, std::string>> places;
-    std::ostringstream twice;
+    std::string twice;
     for (const auto& entry : edi::parameter_entries(project))
         if (!places.emplace(entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.coefficient_label, entry.name).second)
-            twice << entry.path << '\n';
-    return twice.str();
+            twice += entry.path + '\n';
+    return twice;
 }
 
 void check_fit(const std::string& mode, bool simulated, const std::string& pattern, const ExampleCopy& copy, std::size_t free) {
