@@ -5,7 +5,10 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+import gemmi
+
 from tests.fixtures import experiment_blocks
+from tests.fixtures.fittability import saved_field_rules
 from tests.fixtures.project_categories.historical_bytes import units
 from tests.fixtures.project_categories.profile_spelling import ARCHIVED_INSTRUMENT_FIELDS
 
@@ -163,12 +166,37 @@ def model_fixed_inputs(project, slots, values):
     return result
 
 
-def project_reader_values(source, expected, actual):
+def inferred_hexagonal_gamma(expected):
+    symbol = expected.get('_space_group_name_h_m', [])
+    if len(symbol) != 1:
+        return False
+    group = gemmi.find_spacegroup_by_name(gemmi.cif.as_string(symbol[0]))
+    return group is not None and group.crystal_system_str() == 'hexagonal'
+
+
+def check_given_reader_value(tag, row, given, previous, pinned, actual):
+    cell = saved_field_rules.Cell('reader', tag, row)
+    differences = saved_field_rules.compare(
+        {cell: previous}, {cell: actual}, {cell: given}, fixed=frozenset({cell})
+    )
+    assert [change.rule for change in differences] == [saved_field_rules.FIXED], (
+        'The renewed reader pin follows the original fixed input rather than its old rounding'
+    )
+    assert actual == pinned, 'The saved fixed input matches the renewed spelling exactly'
+
+
+def project_reader_values(source, expected, actual, given_digit_transitions=None):
     """Update an older reader pin only at a fixed source cell with a matching old value."""
     authored = fixed_tokens(source)
     result = dict(expected)
+    given_digit_transitions = given_digit_transitions or {}
     for tag, values in expected.items():
         key = historical_key(tag)
+        if key == '_peak_cutoff_widths':
+            continue  # The width count is an option, not a held fit parameter.
+        if key == '_cell_angle_gamma' and inferred_hexagonal_gamma(expected):
+            assert actual[tag] == ['120'], 'The hexagonal setting determines the angle'
+            continue
         category = next((name for name in ROW_IDS if tag.startswith(f'_{name}_')), None)
         if category and tag.removeprefix(f'_{category}_') not in FIELDS[category]:
             continue
@@ -181,6 +209,15 @@ def project_reader_values(source, expected, actual):
         for index, old in enumerate(values):
             row = tuple(expected[field][index] for field in ids)
             given = authored.get((key, row))
+            if tag in given_digit_transitions:
+                assert len(actual.get(tag, ())) == len(values), 'The given field retains all rows'
+                assert tuple(actual[field][index] for field in ids) == row, (
+                    'The exact given pin remains in its authored row'
+                )
+                check_given_reader_value(
+                    tag, row, given, given_digit_transitions[tag][index], old, actual[tag][index]
+                )
+                continue
             if given is None or given == old or earlier_spelling(given) != old:
                 continue
             assert len(actual.get(tag, ())) == len(values), (

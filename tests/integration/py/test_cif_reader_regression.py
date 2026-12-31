@@ -120,11 +120,7 @@ def saved_reader_model(tmp_path, row, original, data):
     return reference.normalized(content.decode())
 
 
-@pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
-def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
-    original = reference.source_path(row['path'])
-    data = wish_banks.read_source(original)
-    actual = saved_reader_model(tmp_path, row, original, data)
+def pinned_reader_model(row, original, data):
     expected = row['values']
     # Labelled regression pins: ADR-0092 rounds saved values and recalculates
     # current results; ADR-0106 fixes published parameters and infers absent letters.
@@ -140,9 +136,6 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
     expected = reader_values(row['path'], expected, row['values'])
     expected = source_reader_values(row, original, data, expected)
     if row['kind'] == 'experiment':
-        assert actual.get('_edi_schema_version') == ['6'], (
-            'Every imported experiment saves in the canonical schema-six envelope'
-        )
         source = reference.saved_columns(data.decode())
         # A legacy source must state Separate to move its TCH widths.
         # A migrated source already records its phase widths in the loop.
@@ -150,8 +143,26 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         separate = mode == 'separate' or (not mode and '_microstructure_structure_id' in source)
         expected = schema_six(expected, separate=separate)
         reported_weight_fractions(expected)
+    return expected
+
+
+@pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
+def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
+    original = reference.source_path(row['path'])
+    data = wish_banks.read_source(original)
+    actual = saved_reader_model(tmp_path, row, original, data)
+    expected = pinned_reader_model(row, original, data)
+    if row['kind'] == 'experiment':
+        assert actual.get('_edi_schema_version') == ['6'], (
+            'Every imported experiment saves in the canonical schema-six envelope'
+        )
     if original.suffix == '.edi':
-        expected = project_reader_values(data, expected, actual)
+        previous_given_digits = {
+            name: change['given_digits']
+            for name, change in TRANSITIONS.get((row['kind'], row['path']), {}).items()
+            if 'given_digits' in change
+        }
+        expected = project_reader_values(data, expected, actual, previous_given_digits)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields: '

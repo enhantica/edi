@@ -261,8 +261,8 @@ def authored_digest(content, relative, pinned, source):
     return pinned_digest(earlier, relative, pinned)
 
 
-def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
-    result = {}
+def normalized_saved_files(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
+    """Apply the existing checked historical projections before inspecting any hashes."""
     for relative, raw in saved_files(root, source, order_reference):
         content = raw
         if relative.endswith('.edi'):
@@ -310,9 +310,16 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
                 content = yap_padding.restore_saved(content)
             content = saved_experiment(content, origin)
             content = saved_absorption(content, origin)
-        pinned = (order_reference or {}).get(relative)
-        result[relative] = authored_digest(content, relative, pinned, source)
-    return result
+        yield relative, content
+
+
+def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
+    return {
+        relative: authored_digest(content, relative, (order_reference or {}).get(relative), source)
+        for relative, content in normalized_saved_files(
+            root, order_reference=order_reference, source=source, fitted_ids=fitted_ids
+        )
+    }
 
 
 def sources(root):
