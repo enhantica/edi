@@ -6,7 +6,6 @@ import importlib.util
 import json
 import os
 import subprocess
-import sys
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -48,15 +47,25 @@ def observe_site(site, temporary):
     output = temporary / 'observed.json'
     browser_environment = ROOT / 'tools/installer/.pixi/envs/default'
     declared_python = browser_environment / ('python.exe' if os.name == 'nt' else 'bin/python')
-    interpreter = os.environ.get(
-        'EDI_DOCS_BROWSER_PYTHON',
-        str(declared_python) if declared_python.is_file() else sys.executable,
-    )
+    override = os.environ.get('EDI_DOCS_BROWSER_PYTHON')
+    if override:
+        command = [override]
+    elif declared_python.is_file():
+        command = [str(declared_python)]
+    else:
+        command = [
+            'pixi',
+            'run',
+            '--frozen',
+            '--manifest-path',
+            str(ROOT / 'tools/installer/pixi.toml'),
+            'python',
+        ]
     log = temporary / 'browser.log'
     with log.open('w', encoding='utf-8') as stream:
         result = subprocess.run(
             [
-                interpreter,
+                *command,
                 str(ROOT / 'tests/fixtures/docs_image_reference/observe.py'),
                 str(site),
                 str(output),

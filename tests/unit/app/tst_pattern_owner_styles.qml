@@ -5,10 +5,12 @@ import QtGraphs
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import ReportBoundaryAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 import "ApprovedPalette.js" as Approved
+import "PatternBandPixels.js" as Band
 import "../../fixtures/pattern_styles/input.js" as Input
 
 Rectangle {
@@ -128,11 +130,39 @@ Rectangle {
         function rgb(hex) {
             return Qt.rgba(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, 1);
         }
-        function pixel(root, pane, x, y, dx = 0, dy = 0) {
+        function plotPoint(root, pane, x, y) {
             const view = findChild(root, "chart.view." + pane);
             verify(view !== null, "The pixel witness reaches its actual chart pane");
-            const at = view.mapToItem(root, view.plotArea.x + (x - view.axisX.min) / (view.axisX.max - view.axisX.min) * view.plotArea.width, view.plotArea.y + (view.axisY.max - y) / (view.axisY.max - view.axisY.min) * view.plotArea.height);
+            return view.mapToItem(root, view.plotArea.x + (x - view.axisX.min) / (view.axisX.max - view.axisX.min) * view.plotArea.width, view.plotArea.y + (view.axisY.max - y) / (view.axisY.max - view.axisY.min) * view.plotArea.height);
+        }
+        function pixel(root, pane, x, y, dx = 0, dy = 0) {
+            const at = plotPoint(root, pane, x, y);
             return grabImage(root).pixel(Math.round(at.x) + dx, Math.round(at.y) + dy);
+        }
+        function checkBand(image, name, pane, y, top, bottom, colour) {
+            const area = series(chart, name), bg = chart.colors.chartBackground;
+            verify(area.visible, "The " + pane + " uncertainty band is visible");
+            verify(Math.abs(area.color.a - Band.fillOpacity) <= 1 / 255
+                && Band.matchesBlend(area.color, colour, colour, 1),
+                "The " + pane + " uncertainty band uses the ADR colour at 0.3 opacity");
+            const view = findChild(chart, "chart.view." + pane);
+            verify(view.axisX.min < 46 && 46 < view.axisX.max && view.axisY.min < y && y < view.axisY.max, "The independent band interior sample lies inside its actual pane");
+            const inside = plotPoint(chart, pane, 46, y);
+            const sample = image.pixel(Math.round(inside.x), Math.round(inside.y));
+            verify(Band.matchesBlend(sample, colour, bg, Band.fillOpacity),
+                "The rendered " + pane + " band interior blends the approved colour at 0.3 opacity: "
+                + JSON.stringify({x: 46, y, sample: String(sample), ink: String(colour), background: String(bg)}));
+            for (const [edge, ordinate] of [["top", top], ["bottom", bottom]]) {
+                const stroke = series(chart, name + "." + edge);
+                verify(stroke.visible && stroke.width === 1 && String(stroke.color) === String(colour),
+                    "The " + pane + " " + edge + " edge is a visible 1 px stroke in the ADR colour");
+                const point = plotPoint(chart, pane, 46, ordinate);
+                let drawn = false;
+                for (let dy = -1; dy <= 1; ++dy)
+                    for (let dx = -1; dx <= 1; ++dx)
+                        drawn = drawn || Band.hasStroke(image.pixel(Math.round(point.x) + dx, Math.round(point.y) + dy), colour, bg);
+                verify(drawn, "The " + pane + " " + edge + " edge paints stronger ink than the fill alone");
+            }
         }
         function isInk(value, expected, bg) {
             let lower = 0, upper = 1;
@@ -195,7 +225,8 @@ Rectangle {
             const line = series(chart, "meas"), layer = findChild(chart, "chart.measured");
             verify(layer !== null, "The measured marker/error-bar layer is independently observable");
             const hasLine = data.token === "line" || data.token === "linePoints", hasPoints = data.token === "points" || data.token === "linePoints";
-            compare(nearInk(chart, "main", 46, data.token === "band" ? 7.5 : 26.5, measured), hasLine || data.token === "band", "The line joins independent samples exactly when the selected style draws a line or band");
+            if (data.token !== "band")
+                compare(nearInk(chart, "main", 46, 26.5, measured), hasLine, "Measured line ink joins independent samples exactly in the two line styles");
             compare(layer.visible && layer.count > 0, hasPoints, "Markers and uncertainty bars are present exactly for Points and Line-and-points");
             if (data.token !== "band")
                 tryVerify(() => nearInk(chart, "main", 52, 31.5, measured) === hasPoints, 1500, "The independent middle sample has error-bar ink between its centre and lower s.u. edge only in the two marker styles; the band interior is checked separately");
@@ -207,14 +238,19 @@ Rectangle {
                 edges(chart, "meas.band.bottom", [3, 4, 2]);
                 edges(chart, "resid.band.top", [1, 4, 4]);
                 edges(chart, "resid.band.bottom", [-3, -2, -4]);
-                for (const [name, pane, y] of [["meas.band", "main", 7.5], ["resid.band", "residual", .75]]) {
-                    const area = series(chart, name);
-                    verify(area.visible && area.color.a > 0 && area.color.a < 1, "Measured and residual uncertainty bands have actual semi-transparent fills" + "; series=" + name + " expected=visible and 0<alpha<1 readVisible=" + area.visible + " readColour=" + area.color + " readAlpha=" + area.color.a);
-                    const view = findChild(chart, "chart.view." + pane);
-                    verify(view.axisX.min < 46 && 46 < view.axisX.max && view.axisY.min < y && y < view.axisY.max, "The independent band interior sample lies inside its actual pane");
-                    const value = pixel(chart, pane, 46, y), colour = area.color, bg = chart.colors.chartBackground;
-                    verify(["r", "g", "b"].every(c => Math.abs(value[c] - (colour[c] * colour.a + bg[c] * (1 - colour.a))) <= 2 / 255), "Rendered band interior uses the independent declared area with a semi-transparent colour over the plot background" + "; series=" + name + " pane=" + pane + " dataPoint=" + JSON.stringify([46, y]) + " declaredAlpha=" + colour.a + " read=" + value + " readAlpha=" + value.a + " colour=" + colour + " background=" + bg + " expectedRGB=" + JSON.stringify(["r", "g", "b"].map(c => colour[c] * colour.a + bg[c] * (1 - colour.a))) + " inferredCoverageRGB=" + JSON.stringify(["r", "g", "b"].map(c => colour[c] === bg[c] ? null : (value[c] - bg[c]) / (colour[c] - bg[c]))));
+                // Stage a viewport that includes the expected strokes of both uncertainty bands.
+                // The normal fitted range may crop those strokes by design.
+                for (const [pane, low, high] of [["main", 0, 12], ["residual", -5, 5]]) {
+                    const axis = findChild(chart, "chart.view." + pane).axisY;
+                    axis.min = low;
+                    axis.max = high;
                 }
+                surface.Window.window.update();
+                verify(waitForPolish(chart) && waitForRendering(chart),
+                    "Both uncertainty panes render their deliberately chosen viewports before sampling");
+                const image = grabImage(chart);
+                checkBand(image, "meas.band", "main", 7.5, 8.5, 3.5, rgb(data.dark ? "#6E92CB" : "#618EC8"));
+                checkBand(image, "resid.band", "residual", .75, 2.5, -2.5, rgb(data.dark ? "#B0B0B0" : "#737373"));
                 verify(!line.visible || points(line).every(point => !isFinite(point.x)), "Band style removes the ordinary central measured line");
             } else {
                 verify(hasLine ? line.visible && points(line).length === 3 : !line.visible || points(line).every(point => !isFinite(point.x)), "The selected style draws or removes the full measured joining line");
@@ -363,10 +399,11 @@ Rectangle {
             }
             const model = Session.project.report;
             model.active = true;
-            tryVerify(() => model.model.pattern_styles !== undefined, 2000, "The report publishes its actual chart style table");
-            const styles = model.model.pattern_styles;
+            tryVerify(() => BoundaryProof.fullModel(model).pattern_styles?.some(row => row.key === "bkg") === true, 2000, "The report publishes its full figure style table");
+            const styles = BoundaryProof.fullModel(model).pattern_styles;
             verify(styles.some(row => row.key === "bkg" && row.mark.split("+").includes("dash")), "The report background style carries the same dashed contract");
-            verify(styles.filter(row => String(row.key).startsWith("structure.")).every(row => !row.mark.split("+").includes("dash")), "Report structure fill outlines preserve solid style tokens");
+            const structures = styles.filter(row => String(row.key).startsWith("structure."));
+            verify(structures.length > 0 && structures.every(row => !row.mark.split("+").includes("dash")), "The full report contains solid structure fill outlines");
         }
     }
 }

@@ -10,6 +10,7 @@ import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
+import "PatternBandPixels.js" as Band
 
 TestCase {
     id: test
@@ -19,6 +20,7 @@ TestCase {
     property var chart
     property var reference
     property var originalTheme
+    property string originalMeasuredStyle
     Component {
         id: application
         Main {}
@@ -28,6 +30,7 @@ TestCase {
     }
     function init() {
         originalTheme = Style.Colors.theme;
+        originalMeasuredStyle = Preferences.patternMeasuredStyle;
         Preferences.experimentXAxis = "native";
         Preferences.experimentYScale = "linear";
         Preferences.analysisYScale = "linear";
@@ -41,6 +44,7 @@ TestCase {
         chart = null;
         Session.closeProject();
         Style.Colors.theme = originalTheme;
+        Preferences.patternMeasuredStyle = originalMeasuredStyle;
         if (appWindow)
             appWindow.destroy();
         appWindow = null;
@@ -58,6 +62,7 @@ TestCase {
     }
     function pattern(kind, name) {
         reference = JSON.parse(Probe.readFile("tests/fixtures/excluded_display/" + (kind === "cw-scan" ? "cw" : kind) + ".json"));
+        Preferences.patternMeasuredStyle = "band"; // The shipped chart look, ADR-0017.
         open("tests/fixtures/excluded_display/" + kind);
         page(name);
         chart = Review.find(Ui.page(appWindow), "chart");
@@ -73,44 +78,133 @@ TestCase {
         verify(result.openGL === true, "Look checks must use the real OpenGL renderer rather than the offscreen software path");
         verify(result.saved && result.width > 0 && result.height > 0, "Look checks retain a nonempty OpenGL capture");
     }
-    function includedButton() {
-        const button = Review.descendants(chart).find(item => item.toolTip === "Show only the included range" && typeof item.checked === "boolean");
-        verify(button !== undefined && Ui.exposed(button), "The chart toolbar exposes the included-range toggle with its stated tooltip");
-        return button;
+    function showRangeToolbar() {
+        // With the two panes side by side the button lives in More chart options.
+        // Close the sidebar for the direct toolbar witness shared with legend and hover.
+        const toggle = Ui.control(Probe, appWindow, "appBar.button.sideBar");
+        verify(toggle && toggle.enabled, "The pattern page offers its sidebar toggle");
+        if (toggle.checked)
+            Ui.click(test, Probe, appWindow, toggle.objectName);
+        tryVerify(() => !toggle.checked && !AppState.sideMoving && !Ui.moving(appWindow.contentItem)
+            && Ui.exposed(Review.find(chart, "chart.toolbar.includedRange")), 2500,
+            "The chart opens to its full width and exposes the direct range toolbar button");
     }
     function setIncluded(value) {
-        const button = includedButton();
+        const button = Review.find(chart, "chart.toolbar.includedRange");
+        verify(button && Ui.exposed(button), "The chart toolbar exposes the included-range toggle");
+        compare(button.toolTip, "Show only the included range", "The range button displays the exact tooltip");
         if (button.checked !== value)
-            mouseClick(button, button.width / 2, button.height / 2);
+            Ui.click(test, Probe, appWindow, button.objectName);
         tryCompare(button, "checked", value, 2000, "Real pointer input changes the included-range toggle");
+        compare(button.fontIcon, value ? "ed:included-range" : "ed:full-range",
+            "The range button uses the state-specific chart icon");
         verify(waitForRendering(chart), "The chart renders the changed range before inspection");
         return button;
     }
     function inRegion(x) {
         return reference.regions.some(region => x >= region[0] && x <= region[1]);
     }
-    function curvesHaveGaps() {
-        for (const kind of ["calc", "bkg", "resid"]) {
-            const lines = PatternProof.series(chart, "chart.series." + kind);
-            verify(lines.length > 0, "Calculated, background and difference series all remain present");
-            let finite = 0;
-            for (const line of lines) {
-                let previous = null;
-                for (const point of line.points) {
-                    if (!isFinite(point.x) || !isFinite(point.y)) {
-                        previous = null;
-                        continue;
-                    }
-                    ++finite;
-                    verify(!inRegion(point.x), "Derived curves have no point inside any excluded region");
-                    if (previous) {
-                        const low = Math.min(previous.x, point.x), high = Math.max(previous.x, point.x);
-                        verify(!reference.regions.some(region => Math.max(low, region[0]) < Math.min(high, region[1])), "No finite curve segment bridges an excluded region");
-                    }
-                    previous = point;
-                }
+    function finitePoints(points) {
+        return points.filter(point => isFinite(point.x) && isFinite(point.y));
+    }
+    function lineHasGaps(points, label) {
+        let previous = null;
+        for (const point of points) {
+            if (!isFinite(point.x) || !isFinite(point.y)) {
+                previous = null;
+                continue;
             }
-            compare(finite, reference.included.filter(Boolean).length, "Every included derived point is retained while excluded values create genuine gaps");
+            verify(!inRegion(point.x), label + " has no point inside any excluded region");
+            if (previous) {
+                const low = Math.min(previous.x, point.x), high = Math.max(previous.x, point.x);
+                verify(!reference.regions.some(region => Math.max(low, region[0]) < Math.min(high, region[1])),
+                    label + " has no finite segment bridging an excluded region");
+            }
+            previous = point;
+        }
+    }
+    function bandEdges(kind) {
+        return ["top", "bottom"].map(edge => {
+            const name = "chart.series." + kind + ".band." + edge;
+            const lines = PatternProof.series(chart, name);
+            compare(lines.length, 1, "The default Band draws its " + name + " edge");
+            return lines[0];
+        });
+    }
+    function curvesHaveGaps() {
+        const name = key => "chart.series." + key;
+        const residual = Preferences.patternMeasuredStyle === "band"
+            ? bandEdges("resid").map(edge => [edge])
+            : [PatternProof.series(chart, name("resid"))];
+        for (const lines of [PatternProof.series(chart, name("calc")),
+                             PatternProof.series(chart, name("bkg")), ...residual]) {
+            verify(lines.length > 0, "Calculated, background and difference series all remain present");
+            for (const line of lines)
+                lineHasGaps(line.points, line.name);
+            compare(lines.reduce((count, line) => count + finitePoints(line.points).length, 0),
+                reference.included.filter(Boolean).length,
+                "Every included derived point is retained while excluded values create genuine gaps");
+        }
+    }
+    function measuredRange(includedOnly) {
+        const expected = reference.x.filter((x, i) => !includedOnly || reference.included[i]);
+        const band = Preferences.patternMeasuredStyle === "band";
+        const measured = band ? bandEdges("meas") : [{name: "Measured markers", points: PatternProof.measured(chart)}];
+        for (const line of measured) {
+            compare(finitePoints(line.points).map(point => point.x), expected,
+                line.name + " draws every expected measured x and no others, included-only " + includedOnly);
+            if (band && includedOnly)
+                lineHasGaps(line.points, line.name);
+        }
+    }
+    function bandRangeInk(includedOnly) {
+        const area = Render.series(chart).find(series => series.objectName === "chart.series.meas.band");
+        verify(area && area.visible && Math.abs(area.color.a - Band.fillOpacity) <= 1 / 255,
+            "The default measured Band exposes the ADR's visible 0.3 fill in both range states");
+        const view = findChild(chart, "chart.view.main"), y = view.axisY;
+        const originalY = [y.min, y.max];
+        // The fixture uses 100 + 0.4*i + 10*sin(i/7) counts and at least 2 counts of s.u.
+        // Set the vertical viewport so a midpoint pixel resolves well inside each uncertainty interval.
+        const first = reference.x.findIndex(x => x >= reference.regions[1][0]);
+        const middle = reference.x.indexOf((reference.regions[1][0] + reference.regions[1][1]) / 2);
+        verify(first >= 6 && middle >= first && reference.included[first - 6] && !reference.included[middle],
+            "The fixture has one included and one excluded band-interior witness away from the bounds");
+        function sample(index) {
+            const x = reference.x[index], intensity = 100 + .4 * index + 10 * Math.sin(index / 7);
+            const plot = view.plotArea;
+            const px = plot.x + (x - view.axisX.min) * plot.width / (view.axisX.max - view.axisX.min);
+            const py = plot.y + (y.max - intensity) * plot.height / (y.max - y.min);
+            verify(px > plot.x && px < plot.x + plot.width && py > plot.y && py < plot.y + plot.height,
+                "The independent Band sample maps to a visible plot pixel");
+            return PatternProof.pixel(appWindow, view, px, py);
+        }
+        function render() {
+            appWindow.update();
+            verify(waitForRendering(view), "The current uncertainty fill reaches the rendered viewport");
+        }
+        try {
+            y.min = 90;
+            y.max = 170;
+            render();
+            const indices = [first - 6, middle];
+            const filled = indices.map(sample);
+            // Remove only the fill for a same-pixel background measurement. Curves, outlines and
+            // the exclusion tint can all paint under that pixel without counting as band ink.
+            area.visible = false;
+            render();
+            const bare = indices.map(sample);
+            for (let i = 0; i < indices.length; ++i) {
+                const opacity = reference.included[indices[i]] || !includedOnly ? Band.fillOpacity : 0;
+                verify(Band.matchesBlend(filled[i], area.color, bare[i], opacity)
+                    && (opacity === 0 || !Band.matchesBlend(filled[i], area.color, bare[i], 0)),
+                    "Band range changes the actual fill at measured x " + reference.x[indices[i]]
+                    + ": " + JSON.stringify({includedOnly, opacity, fill: String(filled[i]), background: String(bare[i])}));
+            }
+        } finally {
+            area.visible = true;
+            y.min = originalY[0];
+            y.max = originalY[1];
+            render();
         }
     }
     function test_curve_gaps_data() {
@@ -127,16 +221,20 @@ TestCase {
     function test_curve_gaps(data) {
         pattern(data.kind, data.page);
         // This case also runs before the new toggle exists, proving current gaps independently.
-        const button = Review.descendants(chart).find(item => item.toolTip === "Show only the included range");
-        if (button && button.checked)
+        const button = Review.find(chart, "chart.toolbar.includedRange");
+        if (button && button.checked) {
+            showRangeToolbar();
             setIncluded(false);
+        }
         const axis = ChartOracle.object(chart, "chart.axis.x");
         compare(axis.min, reference.full[0], "Toggle off preserves the first measured point on the x axis");
         compare(axis.max, reference.full[1], "Toggle off preserves the last measured point on the x axis");
-        const measured = PatternProof.measured(chart).filter(p => isFinite(p.x) && isFinite(p.y));
-        compare(measured.length, reference.x.length, "Toggle off retains every measured point inside and outside exclusions");
+        measuredRange(false);
         curvesHaveGaps();
         capture("curves-" + data.tag);
+        Preferences.patternMeasuredStyle = "points";
+        measuredRange(false);
+        curvesHaveGaps();
     }
     function test_included_range_data() {
         return test_curve_gaps_data();
@@ -154,6 +252,7 @@ TestCase {
     }
     function test_included_range(data) {
         pattern(data.kind, data.page);
+        showRangeToolbar();
         setIncluded(false);
         const originalTicks = reflectionPoints();
         const gapReflection = data.kind === "tof" ? 37 + 5000 * 2 + 2.5 * 4 : 2 * Math.asin(1.54 * Math.sqrt(3) / 8) * 180 / Math.PI + .29;
@@ -163,19 +262,16 @@ TestCase {
         const includedReflection = data.kind === "tof" ? 37 + 5000 * Math.sqrt(8) + 2.5 * 8 : 2 * Math.asin(1.54 / 8) * 180 / Math.PI + .29;
         verify(!inRegion(includedReflection), "The independent cubic reflection witness lies in the included range");
         verify(originalTicks.some(p => Math.abs(p.x - includedReflection) < 1e-6), "Toggle off retains the independently predicted included reflection");
-        const fullMeasured = PatternProof.measured(chart).filter(p => isFinite(p.x) && isFinite(p.y));
-        compare(fullMeasured.length, reference.x.length, "Hiding excluded ticks with toggle off retains every measured point");
-        verify(fullMeasured.some(p => inRegion(p.x)), "Measured observations inside exclusions remain visible with toggle off");
+        measuredRange(false);
+        bandRangeInk(false);
         const button = setIncluded(true);
-        compare(button.fontIcon, "eraser", "The included-range button uses the Excluded regions eraser icon");
         const legend = Review.find(chart, "chart.toolbar.legend"), hover = Review.find(chart, "chart.toolbar.hover");
         verify(button.parent === legend.parent && button.parent === hover.parent, "The range toggle belongs to the legend and tooltip toolbar group");
         const axis = ChartOracle.object(chart, "chart.axis.x");
         tryCompare(axis, "min", reference.included_range[0], 3000, "Toggle on starts exactly at the independently computed first included point");
         compare(axis.max, reference.included_range[1], "Toggle on ends exactly at the independently computed last included point");
-        const measured = PatternProof.measured(chart).filter(p => isFinite(p.x) && isFinite(p.y));
-        compare(measured.length, reference.included.filter(Boolean).length, "Toggle on retains every included measured point and removes all excluded ones");
-        verify(measured.every(p => !inRegion(p.x)), "Interior excluded regions contain no measured point with the toggle on");
+        measuredRange(true);
+        bandRangeInk(true);
         curvesHaveGaps();
         const ticks = reflectionPoints();
         verify(ticks.length > 0, "Reflection filtering retains genuine included Bragg ticks");
@@ -188,9 +284,14 @@ TestCase {
         tryCompare(axis, "min", reference.included_range[0], 3000, "Reset restores the first included point after a real zoom gesture");
         compare(axis.max, reference.included_range[1], "Reset restores the last included point after a real zoom gesture");
         capture("included-" + data.tag);
+        Preferences.patternMeasuredStyle = "points";
+        measuredRange(true);
+        setIncluded(false);
+        measuredRange(false);
     }
     function test_range_setting_survives_a_new_engine() {
         pattern("cw", "experiment");
+        showRangeToolbar();
         setIncluded(true);
         // The actual preference singleton is re-created in a separate QML engine.
         const source = 'import QtQuick; import edi.app; QtObject { property PatternChart chart: PatternChart { width: 900; height: 500; settingsPage: "experiment"; function choice(root) { if (root.toolTip === "Show only the included range") return root.checked; for (const child of root.children || []) { const found = choice(child); if (found !== undefined) return found; } return undefined; } } property var included: chart.choice(chart) }';
@@ -242,11 +343,11 @@ TestCase {
         pattern(data.kind, data.page);
         const x = Review.find(chart, "chart.toolbar.xaxis"), y = Review.find(chart, "chart.toolbar.yscale");
         verify(x !== null && y !== null, "Both axis selectors are visible on the selected pattern chart");
-        const native = data.kind === "tof" ? "time-of-flight" : "2θ";
-        const xChoices = [native, "d-spacing"];
-        const xClosed = [data.kind === "tof" ? "x: TOF" : "x: 2θ", "x: d-spacing"];
-        const yChoices = ["linear", "square root", "log"];
-        const yClosed = ["y: linear", "y: square root", "y: log"];
+        const native = data.kind === "tof" ? "TOF" : "2θ";
+        const xChoices = [native, "x: d-spacing", "x: Q", "x: sin θ/λ"];
+        const xClosed = [data.kind === "tof" ? "x: TOF" : "x: 2θ", ...xChoices.slice(1)];
+        const yChoices = ["Linear", "Square root", "Log"];
+        const yClosed = ["y: Linear", "y: Square root", "y: Log"];
         checkAxisWidth(x, xChoices, xClosed);
         checkAxisWidth(y, yChoices, yClosed);
         mouseClick(x, x.width / 2, x.height / 2);
@@ -389,8 +490,16 @@ TestCase {
                 verify(Render.descendants(delegate).some(item => item.iconColor && item.icon && String(item.iconColor) === String(AppColors.experiment(bank))), "Each dataset name has its coloured experiment icon");
             }
         }
-        verify(Render.texts(table.headerItem).some(item => item.text === "ncaf"), "Phase columns name their linked structure under the factor headers");
-        verify(Render.descendants(table.headerItem).some(item => item.iconColor && item.icon && String(item.iconColor) === String(AppColors.structure(0))), "The phase header has its coloured structure icon");
+        for (const index of [5, 6]) {
+            const icon = Review.find(table.headerItem, "fit.results.agreement.structure." + index);
+            verify(icon && Ui.exposed(icon) && icon.icon && String(icon.iconColor) === String(AppColors.structure(0)),
+                "Each phase factor header shows the linked structure's coloured icon");
+            const heading = icon.parent.parent;
+            mouseMove(heading, heading.width / 2, heading.height / 2);
+            tryVerify(() => Array.from(Probe.objectsWithProperty(heading, "backgroundColor"))
+                .some(tip => tip.visible && tip.text === "ncaf"), 2500,
+                "Hovering each phase factor header shows the saved linked structure's name");
+        }
         const popupItem = dialog.contentItem.parent;
         compare(popupItem.height, dialog.height, "The geometry check covers the entire dialog including its header and footer");
         const top = popupItem.mapToItem(appWindow.contentItem, 0, 0);
