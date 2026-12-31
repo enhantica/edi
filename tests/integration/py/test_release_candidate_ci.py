@@ -426,9 +426,7 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
             )
         if on_main:
             triggers = trees[workflow].get('on', trees[workflow].get(True))
-            assert 'schedule' not in triggers, (
-                f'{name} must have no scheduled writer on main'
-            )
+            assert 'schedule' not in triggers, f'{name} must have no scheduled writer on main'
         else:
             assert not active(step, 'schedule', ref='refs/heads/main', **state), (
                 f'{name} must not save for a scheduled run on main'
