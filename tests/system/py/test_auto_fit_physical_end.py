@@ -502,9 +502,22 @@ def test_every_line_of_the_ceria_standard_has_a_width(tmp_path):
     assert row['rule'] == 'physical_check:width_gauss', 'W is held for that'
     assert row['fitted'] < row['value'], 'It is higher than fitted, so that no width is lost'
     assert row['chi_square_fitted'] < row['chi_square_held'], 'The row says what that costs'
-    fitted = {term['path'] for term in report['parameters']}
-    assert {path.format('u'), path.format('v')} <= fitted, 'U and V stay fitted'
     profile = project.experiments['standard'].instrument_profile
+    held = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
+    assert sorted(row['path'] for row in held) == [path.format(term) for term in 'uvw'], (
+        'The report names W and the two terms fitted along the same limit exactly once'
+    )
+    fitted = {term['path'] for term in report['parameters']}
+    assert not {item['path'] for item in held} & fitted, (
+        'Widths fixed on the limit are absent from the free directions'
+    )
+    for item in held:
+        parameter = getattr(profile, item['path'].rsplit('.', 1)[1])
+        assert (
+            not parameter.free
+            and parameter.uncertainty is None
+            and parameter.value == item['value']
+        ), 'The standard holds each reported width at its settled value without an s.u.'
     u, v, w = (getattr(profile, f'broad_gauss_{term}').value for term in 'uvw')
     # U is below zero, so the curve is lowest at the end of the pattern, 150 degrees.
     last = math.tan(math.radians(75))

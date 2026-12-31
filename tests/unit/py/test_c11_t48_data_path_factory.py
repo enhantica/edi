@@ -103,13 +103,13 @@ def test_data_path_factory_keeps_good_rows_among_all_filtered_classes(tmp_path, 
     assert experiment.name == 'filtered-bank', (
         'Plain-data factory: a mixed usable/unusable file preserves its independently chosen name'
     )
-    assert list(experiment.data.axis()) == [9.0, 11.0], (
-        'Plain-data factory: filter malformed, nonpositive and nonfinite rows; '
+    assert list(experiment.data.axis()) == [7.0, 8.0, 9.0, 11.0], (
+        'Plain-data factory: keep nonpositive rows with supplied uncertainties, filter bad rows, '
         'sort x and keep the first duplicate'
     )
-    assert experiment.data.intensity_meas == [16.0, 9.0], (
+    assert experiment.data.intensity_meas == [-4.0, 0.0, 16.0, 9.0], (
         'Plain-data factory: retained intensities belong to the first surviving rows at each x'
     )
-    assert experiment.data.intensity_meas_su == [4.0, 3.0], (
+    assert experiment.data.intensity_meas_su == [2.0, 2.0, 4.0, 3.0], (
         'Plain-data factory: sorting and filtering preserve the supplied nontrivial uncertainties'
     )

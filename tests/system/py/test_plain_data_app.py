@@ -588,13 +588,21 @@ def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
 @pytest.mark.parametrize('beam', ['cwl', 'tof'])
 @pytest.mark.parametrize('wording', ['inequality', 'category-first'])
 def test_message_observer_accepts_equivalent_category_wording(beam, wording):
-    counts = CASES[beam + '/nonpositive']['counts']
+    case = CASES[beam + '/nonpositive']
+    counts = case['counts']
+    # These four rows give their own uncertainties, so none was skipped for its intensity.
+    require_message(f'{len(case["rows"])} points loaded', counts)
     message = (
         '2 row(s) with intensity ≤ 0 skipped'
         if wording == 'inequality'
         else 'non-positive rows: 2'
     )
-    require_message(message, counts)
+    with pytest.raises(AssertionError, match='including zero: nonpositive'):
+        require_message(message, counts)
+    # The same two intensities without a supplied uncertainty are skipped. Both ways
+    # of phrasing that count must still be understood by the observer.
+    dropped = sum(intensity <= 0 for _, intensity, _ in case['rows'])
+    require_message(message, counts | {'nonpositive': dropped})
 
 
 @pytest.mark.parametrize('beam', ['cwl', 'tof'])

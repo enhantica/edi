@@ -214,6 +214,25 @@ def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool
     )
 
 
+def _without_independent_fit_delegate(text: str) -> str:
+    # The local callback is entirely a call to the existing native record boundary.
+    delegate = (
+        'const auto write = [](const Project& model, const crysta::FitResultBase& result) '
+        '-> std::string {\n'
+        '        try {\n'
+        '            return write_settled_record(model, result, record_root(model))'
+        '.value_or(std::string());\n'
+        '        } catch (const std::exception& error) {\n'
+        '            return error.what();\n'
+        '        }\n'
+        '    };'
+    )
+    if delegate in text:
+        text = text.replace('return write(project, result);', '', 1)
+        text = text.replace('return write(saved != nullptr ? *saved : *kept, told);', '', 1)
+    return text
+
+
 def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
     offenders = []
     for path in _production_sources():
@@ -223,6 +242,16 @@ def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
                 offenders.append(str(path.relative_to(ROOT)))
         elif 'results.csv' in text or 'fit_result.reduced_chi_square' in text:
             uncommented = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
+            if path == ROOT / 'core/src/adapter.cpp':
+                redirected = uncommented.replace(
+                    'return write_settled_record(model, result, record_root(model))',
+                    'return write_file("results.csv", result)',
+                    1,
+                )
+                assert redirected != uncommented and _cpp_owns_results_writer(
+                    _without_independent_fit_delegate(redirected)
+                ), 'The verified delegate cannot hide a local results writer'
+                uncommented = _without_independent_fit_delegate(uncommented)
             pattern_export = path == ROOT / 'core/src/pattern_export.cpp'
             if pattern_export:
                 header = (ROOT / 'core/include/edi/pattern_export.hpp').read_text(encoding='utf-8')

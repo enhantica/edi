@@ -53,9 +53,9 @@ def test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified(tmp_path:
     ), 'the fixed-point exception is specific: last_modified must advance strictly on re-save'
 
     all_text = '\n'.join(path.read_text(encoding='utf-8') for path in sorted(first.rglob('*.edi')))
-    assert '_edi.schema_version 6' in all_text, (
-        'The byte fixed point must declare the schema containing canonical microstructure rows'
-    )
+    assert re.findall(r'(?m)^_edi\.schema_version (\S+)$', experiment_path(first).read_text()) == [
+        '8'
+    ], 'The saved experiment declares schema 8 for its plain-unit microstructure rows'
     reopened = edi.Project.load(first)
     phase = reopened.experiment.linked_structures[0].structure_id
     sample = reopened.experiment.microstructure[phase]
