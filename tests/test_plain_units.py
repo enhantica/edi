@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import math
+import re
 import shutil
 from collections.abc import Callable
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 import edi
@@ -38,6 +41,131 @@ def test_a_fit_table_names_the_unit_without_its_project(tmp_path: Path) -> None:
     outcome = project.analysis.fit()
     (line,) = [row for row in edi.parameter_table(outcome).splitlines() if 'S040' in row]
     assert 'Å⁻⁴' in line
+
+
+def old_units_fit_project(folder: Path, mode: str) -> dict[str, str]:
+    shutil.copytree(PROJECT, folder)
+    bank = folder / 'experiments/pattern.edi'
+    text = bank.read_text('utf-8')
+    text, count = re.subn(
+        r'^LaMnO3 S040 .*$', 'LaMnO3 S040 1656.1781234()', text, flags=re.MULTILINE
+    )
+    assert count == 1
+    text, count = re.subn(
+        r'^_edi.schema_version [68]$', '_edi.schema_version 6', text, flags=re.MULTILINE
+    )
+    assert count == 1
+    bank.write_text(text, 'utf-8')
+    phases = {'pattern': 'LaMnO3'}
+    if mode != 'single':
+        other = text.replace('data_pattern\n', 'data_second\n', 1)
+        if mode == 'independent':
+            structure = folder / 'structures/LaMnO3.edi'
+            structure.with_name('SecondPhase.edi').write_text(
+                structure.read_text('utf-8').replace('LaMnO3', 'SecondPhase'), 'utf-8'
+            )
+            other = other.replace('LaMnO3', 'SecondPhase')
+            phases['second'] = 'SecondPhase'
+        else:
+            phases['second'] = 'LaMnO3'
+        bank.with_name('second.edi').write_text(other, 'utf-8')
+    analysis = folder / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text('utf-8').replace(
+            '_fitting_mode.type single', f'_fitting_mode.type {mode}'
+        ),
+        'utf-8',
+    )
+    return phases
+
+
+def project_file_bytes(folder: Path) -> dict[Path, bytes]:
+    return {
+        path.relative_to(folder): path.read_bytes() for path in folder.rglob('*') if path.is_file()
+    }
+
+
+def check_fit_bank_units(path: Path, project: edi.Project, phases: dict[str, str]) -> None:
+    with path.open(newline='', encoding='utf-8') as stream:
+        rows = list(csv.DictReader(stream))
+    assert sorted(row['experiment'] for row in rows) == sorted(phases)
+    for row in rows:
+        bank = row['experiment']
+        assert row['file_path'] == f'experiments/{bank}.edi'
+        assert list(row)[-1] == '_edi.schema_version' and row['_edi.schema_version'] == '8'
+        column = COEFFICIENT.replace('.phase.', f'.{phases[bank]}.')
+        coefficient = next(
+            item.value
+            for item in project.experiments[bank].microstructure_strain_coefficients
+            if item.basis_label == 'S040'
+        )
+        value = row[column]
+        assert 'e-' in value and 0 < float(value) < 1e-4, 'The values are in physical units'
+        # IUCr 1999 rounds the s.u. upward to two significant digits after noise at
+        # the eighth digit is removed. The value is rounded at its own last place.
+        uncertainty = Decimal(f'{coefficient.uncertainty or 0:.8g}')
+        if uncertainty:
+            place = Decimal(1).scaleb(uncertainty.adjusted() - 1)
+            uncertainty = uncertainty.quantize(place, rounding=ROUND_CEILING)
+        assert Decimal(row[f'{column}.uncertainty']) == uncertainty
+        half_digit = float(Decimal(5).scaleb(Decimal(value).as_tuple().exponent - 1))
+        assert float(value) == pytest.approx(coefficient.value, abs=half_digit, rel=0)
+
+
+@pytest.mark.parametrize('mode', ['single', 'joint', 'independent'])
+def test_ordinary_fit_leaves_old_units_on_disk_until_save(tmp_path: Path, mode: str) -> None:
+    folder = tmp_path / 'project'
+    phases = old_units_fit_project(folder, mode)
+    before = project_file_bytes(folder)
+    project = edi.Project.load(folder)
+    assert project.analysis.fitting_mode == mode
+    fit = project.analysis.fit()
+    assert fit.converged and fit.iterations > 0
+    after = project_file_bytes(folder)
+    results, banks = Path('analysis/results.csv'), Path('analysis/results_experiments.csv')
+    assert set(after) - set(before) == {results, banks}, 'The fit writes only its two tables'
+    assert {name: after[name] for name in before} == before, (
+        'Every original file is byte-identical'
+    )
+    with (folder / results).open(newline='', encoding='utf-8') as stream:
+        (summary,) = csv.DictReader(stream)
+    assert (summary['point'], summary['fit_result.success']) == ('fit', 'True')
+    assert int(summary['fit_result.iterations']) == fit.iterations
+    # The summary has no strain coefficient. The unit-sensitive table identifies itself.
+    assert not any('microstructure_strain_coefficient.' in key for key in summary)
+    check_fit_bank_units(folder / banks, project, phases)
+
+    project.save()  # A false outside-change warning would turn this into a refusal.
+    analysis = (folder / 'analysis/analysis.edi').read_text('utf-8')
+    assert '_edi.schema_version 8\n' in analysis
+    for bank, phase in phases.items():
+        text = (folder / f'experiments/{bank}.edi').read_text('utf-8')
+        assert '_edi.schema_version 8\n' in text
+        assert re.search(rf'^{phase} S040 [^ ]+e-\d+\(', text, re.MULTILINE)
+    assert (folder / results).read_bytes() == after[results]
+    assert (folder / banks).read_bytes() == after[banks]
+
+
+def test_an_outside_edit_during_an_old_units_fit_still_refuses_save(tmp_path: Path) -> None:
+    folder = tmp_path / 'project'
+    old_units_fit_project(folder, 'single')
+    project = edi.Project.load(folder)
+    experiment = folder / 'experiments/pattern.edi'
+    theirs = experiment.read_bytes() + b'\n# Another editor changed the saved experiment.\n'
+    edits = []
+
+    def external_edit(_iteration: object) -> None:
+        if not edits:
+            experiment.write_bytes(theirs)
+            edits.append(True)
+
+    fit = project.analysis.fit(on_iteration=external_edit)
+    assert fit.converged and edits, 'The outside program writes during a real fit iteration'
+    assert experiment.read_bytes() == theirs
+    before_save = project_file_bytes(folder)
+    with pytest.raises(edi.IoError, match=r'another program changed experiments/pattern\.edi'):
+        project.save()
+    assert project_file_bytes(folder) == before_save, 'The refusal writes nothing'
 
 
 def test_a_report_keeps_the_unit_of_a_coefficient_its_model_no_longer_has(tmp_path: Path) -> None:
