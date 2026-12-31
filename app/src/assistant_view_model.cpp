@@ -9322,10 +9322,10 @@ struct AssistantViewModel::State {
                 run->parameter_group ? static_cast<qint64>(run->input->members.size()) : 1;
             if(run->together)
                 return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
-                    {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
+                    {"calculation_pending",run->project && run->project->calculating()}, {"message",unfinished_note(message,applied && !complete)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
                 {"steps_completed",static_cast<qint64>(run->completed_steps)+uncounted}, {"complete",complete}, {"atomic",false},
-                {"calculation_pending",run->project && run->project->calculating()}, {"message",unfinished_note(message,uncertain && !complete)}};
+                {"calculation_pending",run->project && run->project->calculating()}, {"message",unfinished_note(message,applied && !complete)}};
         }
         const bool applied = (run->relation_input && run->relation_input->outcome.applied) ||
             (run->background_input && run->background_input->outcome.applied) || (run->input && run->input->outcome.applied);

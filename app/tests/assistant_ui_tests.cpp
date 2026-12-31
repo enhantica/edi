@@ -4426,11 +4426,13 @@ private slots:
         QCOMPARE(b->isFree(), wantB);
     }
 
-    // The user takes over with a click on another field right after a shown value is set, before and after the step is
-    // counted: the answer names every step that was done.
+    // The user takes over with a click on another field right after a shown value is set, before
+    // and after the step is counted, or takes the step back with Undo before the next: the answer
+    // names every step that was done.
     void aTakenOverChainCountsItsSteps_data() {
         QTest::addColumn<int>("wait");
         for (const int wait : {0, 30, 300}) QTest::addRow("%d ms after the first value", wait) << wait;
+        QTest::newRow("Undo before the second value") << -1;
     }
     void aTakenOverChainCountsItsSteps() {
         QFETCH(int, wait);
@@ -4452,8 +4454,20 @@ private slots:
             QVERIFY(a && b);
             a_before = a->value();
             b_before = b->value();
+            // The next press of the assistant is for the second value, so the first is done and
+            // counted.
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed,
+                    &observer, [&, view = &window] {
+                        if (wait >= 0 || clicked || !a || a->value() == a_before) return;
+                        clicked = true;
+                        QTimer::singleShot(0, &observer, [view] {
+                            if (auto* undo = namedItem(view->contentItem(), "appBar.button.undo"))
+                                QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier,
+                                                  sceneBox(*undo).center().toPoint());
+                        });
+                    });
             connect(model, &edi_app::ProjectViewModel::edited, &observer, [&, view = &window] {
-                if (clicked || !a || a->value() == a_before) return;
+                if (wait < 0 || clicked || !a || a->value() == a_before) return;
                 clicked = true;
                 QTimer::singleShot(wait, &observer, [view] {
                     if (auto* field = namedItem(view->contentItem(), "cell.length_b"))
@@ -4470,11 +4484,12 @@ private slots:
                     {QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", values}}}}}, true, answers, watch, settled);
         if (QTest::currentTestFailed()) return;
         QVERIFY2(clicked, "The user clicked in time");
-        QCOMPARE(done, 1);  // the click ended the chain
+        QCOMPARE(done, wait < 0 ? 0 : 1);  // the click ended the chain
         QCOMPARE(answers.size(), 1);
         const auto answer = answers.front().contains("steps_completed") ? answers.front() : answers.front().value("result").toObject();
-        QVERIFY2(answer.value("steps_completed").toInt(-1) == done,
-                 qPrintable(QString::number(done) + " done, " + QJsonDocument(answers.front()).toJson(QJsonDocument::Compact)));
+        QVERIFY2(answer.value("steps_completed").toInt(-1) == 1,
+                 qPrintable(QString::number(done) + " done, " +
+                            QJsonDocument(answers.front()).toJson(QJsonDocument::Compact)));
         QVERIFY2(answer.value("message").toString().contains("read the present value"),
                  qPrintable(answer.value("message").toString()));
     }
