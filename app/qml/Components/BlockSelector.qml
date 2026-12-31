@@ -241,6 +241,14 @@ Row {
                     "fixed": row.chipWidth(chip)
                 });
             }
+            // The shown experiment's last fit: its Rwp and χ².
+            const agreement = row.experimentList && !inList && index >= 0 ? row.blocks.text(index, "agreement") : "";
+            if (agreement !== "")
+                line.push({
+                    "text": agreement,
+                    "part": 2,
+                    "factors": true
+                });
             // A dataset's bank in the closed box: the bank icon first, where the flask stands in the other boxes, then
             // the bank's own label, or "Bank 3" when the file gives it none (the owner, 2026-12-09). The label is
             // cut before the icon goes, and the text keeps the line's own colour.
@@ -255,10 +263,10 @@ Row {
                 delete caption.color;
                 return (bankIcon ? [bankIcon] : []).concat([caption]);
             }
-            // Short of room (the owner, 2026-12-07): an experiment drops its chip, then its Fit mark; a dataset its values,
-            // then its Fit mark, then its file; then both their icon; the number and the name stay. Each goes
-            // only while the line is still short, the name counted at most six em, so a long name is cut before the
-            // icon goes; beside a file the name counts whole, as only the file is cut there.
+            // Short of room (the owner, 2026-12-07): an experiment drops its fit's values, its chip, then its Fit mark; a
+            // dataset its values, then its Fit mark, then its file; then both their icon; the number and the name stay. Each
+            // goes only while the line is still short, the name counted at most six em, so a long name is cut before the icon
+            // goes; beside a file the name counts whole, as only the file is cut there.
             if (!inList) {
                 const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
                 // The file counts as cut, half a dozen characters at each end with the ellipsis.
@@ -273,7 +281,7 @@ Row {
                     "tail": piece => piece.chip !== undefined || (piece.part ?? 0) > 0,
                     "icon": piece => piece.icon !== undefined && piece.slot !== true
                 };
-                for (const kind of chip ? ["tail", "slot", "icon"] : ["values", "slot", "tail", "icon"]) {
+                for (const kind of chip ? ["values", "tail", "slot", "icon"] : ["values", "slot", "tail", "icon"]) {
                     // A dataset's values go one at a time, the last kept longest.
                     for (let values = line.filter(piece => piece.part >= 2); kind === "values" && values.length > 0 && lineWidth(capped()) > room; values = line.filter(piece => piece.part >= 2))
                         line.splice(line.indexOf(values[Math.max(0, values.length - 2)]), 1);
