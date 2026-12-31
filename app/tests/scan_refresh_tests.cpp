@@ -115,6 +115,42 @@ class ScanRefreshTests : public QObject {
         QVERIFY2(session.outOfDate(current), "Changing just the open model makes its results outdated");
     }
 
+    void aNewerSavedTemplateDoesNotMakeTheOpenScanCurrent() {
+        QTemporaryDir folder;
+        QVERIFY2(folder.isValid(), "The scan opens in its own copy of the saved folder");
+        const auto directory = folder.path().toStdString();
+        copy_cosio_scan(directory);
+        const auto open = edi::load_project(directory);
+        const auto current = [&] { return edi_app::ScanSession::templateIdentity(open); };
+
+        // A separate writer publishes another template and the mark for its own saved texts
+        // while the first reader still holds its open model.
+        auto other = edi::load_project(directory);
+        auto& wavelength = other.experiments.front()->instrument.setup_wavelength;
+        QVERIFY2(wavelength.has_value(), "The separate writer has a wavelength to edit");
+        wavelength->value = 1.88;
+        edi::save_project(other, directory);
+        const auto written = edi::load_project(directory);
+        QCOMPARE(written.experiments.front()->instrument.setup_wavelength->value.get(), 1.88);
+        QCOMPARE(open.experiments.front()->instrument.setup_wavelength->value.get(), 1.87);
+        std::filesystem::remove(std::filesystem::path(directory) / "analysis/scan-run.json");
+        const auto mark = edi::saved_scan_template_identity(written);
+        QVERIFY2(!mark.empty() && mark != current(), "The writer's mark describes a different template");
+        edi_app::ScanSession writer(nullptr);
+        auto run = edi_app::ScanSession::Run{};
+        run.identity = mark;
+        const auto write_refusal = writer.writeRun(written, run);
+        QVERIFY2(write_refusal.isEmpty(), qPrintable(write_refusal));
+
+        edi_app::ScanSession session(nullptr);
+        const auto refusal = session.load(open);
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        QCOMPARE(session.index().fitted, std::size_t(2));
+        QCOMPARE(session.run().identity, mark);
+        session.migrateRunIdentity(open, current());
+        QVERIFY2(session.outOfDate(current), "The new on-disk mark cannot bless the old open model");
+    }
+
     void fitReadyReportsUnreachableFileAsARefusal() {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
