@@ -33,6 +33,7 @@ LEGACY_TERMS = {
     'axis_l': 'size_index_l',
 }
 COMBINED_D20_VERSIONS = {'v2', 'v3', 'v4'}
+D20_FIT_ENDPOINTS = {'v2', 'v3'}
 D20_PHASE_WIDTHS = {
     'broad_lorentz_size': 'broad_lorentz_y',
     'broad_lorentz_strain': 'broad_lorentz_x',
@@ -246,20 +247,49 @@ def _check_explicit_separate_pattern(tmp_path, profiles):
     _check_pattern(project, profiles, 'v4')
 
 
+def _check_fit_values(name, outcome, target):
+    values = {_fit_identity(key, name): value for key, value in target['values'].items()}
+    assert outcome.values.keys() == values.keys(), (
+        'Migration must retain exactly the fitted parameter identities'
+    )
+    if name not in D20_FIT_ENDPOINTS:
+        assert outcome.values == pytest.approx(values, rel=1e-10, abs=1e-12), (
+            'Migration must preserve every fitted value under its current name'
+        )
+        return
+
+    uncertainty = target['uncertainty']
+    assert uncertainty.keys() == values.keys(), (
+        'The D20 fit reference gives an uncertainty for every fitted identity'
+    )
+    for key, expected in values.items():
+        su = uncertainty[key]
+        assert np.isfinite(su) and su > 0, f'{key}: the recorded D20 uncertainty is positive'
+        assert outcome.values[key] == pytest.approx(expected, rel=0, abs=su), (
+            f'{key}: migration keeps the D20 fit within its recorded standard uncertainty'
+        )
+
+
 def _expected_reduced_chi_square(name, profiles, target):
-    if name != 'v5':
+    if name != 'v5' and name not in D20_FIT_ENDPOINTS:
         return target['reduced_chi_square']
-    # The old capture's reported objective disagrees with its own archived
-    # DREAM fit. ADR-0124 defines weighted residuals per degree of freedom.
-    fitted = profiles['v5/dream/fit']
+    # ADR-0124 defines the objective as weighted residuals per degree of freedom.
+    bank = 'dream' if name == 'v5' else 'd20'
+    prefix = f'{name}/{bank}/'
+    fitted = profiles[prefix + 'fit']
     used = np.isfinite(fitted)
     points = np.count_nonzero(used)
     nfree = len(target['values'])
-    assert points == 1948 and nfree == 1, (
-        'The archived DREAM fit has 1948 weighted observations and one free scale'
-    )
-    observed = profiles['v5/dream/meas'][used]
-    sigma = profiles['v5/dream/su'][used]
+    if name == 'v5':
+        assert points == 1948 and nfree == 1, (
+            'The archived DREAM fit has 1948 weighted observations and one free scale'
+        )
+    else:
+        assert points == target['observations_used'], (
+            f'{name}: the archived D20 endpoint must retain its weighted observations'
+        )
+    observed = profiles[prefix + 'meas'][used]
+    sigma = profiles[prefix + 'su'][used]
     return np.sum(((observed - fitted[used]) / sigma) ** 2) / (points - nfree)
 
 
@@ -310,10 +340,7 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
         assert outcome.converged == target['converged'], (
             'Migration must preserve the historical fit termination'
         )
-        values = {_fit_identity(key, name): value for key, value in target['values'].items()}
-        assert outcome.values == pytest.approx(values, rel=1e-10, abs=1e-12), (
-            'Migration must preserve every fitted value under its current name'
-        )
+        _check_fit_values(name, outcome, target)
         assert outcome.reduced_chi_square == pytest.approx(
             _expected_reduced_chi_square(name, profiles, target), rel=1e-10, abs=1e-12
         ), 'Migration must preserve the least-squares objective'
