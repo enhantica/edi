@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 import shutil
 import stat
 from pathlib import Path
@@ -16,6 +17,20 @@ FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/correlations/scan-sequ
 def file_rows(path):
     with path.open(newline='') as source:
         return list(csv.DictReader(source))
+
+
+def assert_continued_record(record, previous, observed):
+    current = json.loads(record.read_bytes())
+    assert current['template'] == previous['template'], (
+        'Continue fits the second file on the same recorded template'
+    )
+    assert (current['last'], current['outcome']) == ('scan', ''), (
+        'A complete scan Continue clears the earlier Stopped outcome'
+    )
+    extra = current['seconds'] - previous['seconds']
+    assert math.isfinite(extra) and 0 < extra <= observed['elapsed'] + 0.1, (
+        'Continue adds its own positive fitting time to the independently authored prior duration'
+    )
 
 
 def test_side_files_without_a_fit_row_keep_the_last_scan_record(tmp_path):
@@ -40,8 +55,7 @@ def test_side_files_without_a_fit_row_keep_the_last_scan_record(tmp_path):
     results = output / 'results.csv'
     record = output / 'scan-run.json'
     old_results = results.read_bytes()
-    old_record = record.read_bytes()
-    old_state = json.loads(old_record)
+    old_state = json.loads(record.read_bytes())
     assert old_state['last'] == 'scan' and old_state['template'] and 'outcome' in old_state, (
         'The existing row has a recorded scan template and outcome'
     )
@@ -57,6 +71,10 @@ def test_side_files_without_a_fit_row_keep_the_last_scan_record(tmp_path):
         )
     }
 
+    # A previous Stop after the first row owned a distinguishable duration on this same template.
+    old_state.update(outcome='stopped', seconds=123.25)
+    old_record = (json.dumps(old_state, indent=4) + '\n').encode()
+    record.write_bytes(old_record)
     pending.write_bytes(second_pattern)
     mode = stat.S_IMODE(results.stat().st_mode)
     results.chmod(mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
@@ -76,11 +94,16 @@ def test_side_files_without_a_fit_row_keep_the_last_scan_record(tmp_path):
             f'{side_file.name} received the new intensity output before the row was refused'
         )
     held_record = record.read_bytes()
+    # Give the writable control the earlier record even after a bad write.
+    record.write_bytes(old_record)
     run('test_writable_append_takes_the_new_result')
     assert [row['file_path'] for row in file_rows(results)] == [
         'experiments/scan/01.xy',
         'experiments/scan/02.xy',
     ], 'Restoring write access completes both authored datasets without a duplicate row'
+    assert_continued_record(
+        record, old_state, json.loads((tmp_path / 'continue.json').read_bytes())
+    )
     assert held_record == old_record, (
         'Side files alone cannot change the previous run identity, outcome or time'
     )
