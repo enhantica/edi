@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
@@ -50,6 +51,8 @@ TableRow {
     // A button, a tab or the chart takes no cursor, so a press outside the row and a change of its tab or page take the
     // cursor out of it here.
     property bool pressedAway: false
+    // A tutorial's question leaves the page tabs usable, so it waits for the release: the press may be on another page's.
+    property bool pressing: false
     function leave() {
         const cell = fields.find(field => field.activeFocus);
         if (!cell)
@@ -62,15 +65,21 @@ TableRow {
         parent: row.Window.contentItem
         anchors.fill: parent
         z: 1000
-        active: row.editing
+        active: row.editing || row.pressing
         sourceComponent: Item {
             id: outside
             PointHandler {
                 id: press
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onActiveChanged: {
-                    if (press.active && !row.contains(row.mapFromItem(outside, press.point.position)))
+                    if (press.active && !row.contains(row.mapFromItem(outside, press.point.position))) {
+                        row.pressing = AppState.tutorialRunning;
                         row.leave();
+                    } else if (!press.active && row.pressing) {
+                        row.pressing = false;
+                        row.pressedAway = true;
+                        Qt.callLater(row.settle);
+                    }
                 }
             }
         }
@@ -86,13 +95,19 @@ TableRow {
     }
     onOnScreenChanged: if (!onScreen)
         leave()
+    // The page its cells were typed on: left for another one, the row waits, as its question would open over that one.
+    property int page: -1
     // Left: no cell of it has the cursor any more. Another window in front is no leaving.
-    onEditingChanged: Qt.callLater(row.settle)
+    onEditingChanged: {
+        if (editing)
+            page = EaGlobals.Vars.appBarCurrentIndex;
+        Qt.callLater(row.settle);
+    }
     function settle() {
         // The row's focus scope keeps the focus its cell gave up.
         const gone = pressedAway ? !fields.some(field => field.activeFocus) : !editing && Window.active;
         pressedAway = false;
         if (gone && waiting && !refused)
-            entries.leaveRow(index);
+            entries.leaveRow(index, !pressing && page === EaGlobals.Vars.appBarCurrentIndex);
     }
 }

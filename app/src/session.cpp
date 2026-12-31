@@ -3121,7 +3121,7 @@ QString Session::projectSetAsideName() const {
 }
 
 bool Session::projectSetAsideModified() const {
-    return aside_ && !aside_->project.isNull() && aside_->project->modified();
+    return aside_ && !aside_->project.isNull() && (aside_->project->modified() || aside_->project->rowsWaiting());
 }
 
 // The finished fit's values that are not physical (edi ADR-0152): one line each, replaced by the next fit's.

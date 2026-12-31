@@ -483,6 +483,8 @@ SideBarGroup {
     // `exportPicker`: the current showing, `{picker, program, project, generation}`, or null.
     property var exportPicker: null
     function exportCopy(program) {
+        if (Session.rowAsksFirst())
+            return;
         group.retireExportPicker();
         const picker = exportFolderComponent.createObject(group, {
             program: program

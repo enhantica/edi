@@ -4,8 +4,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
@@ -16,6 +18,32 @@ EaElements.Label {
     property EntryTableModel entries: null
     // The table, to show and enter a new row.
     property DataTable table: null
+    // The workflow page whose Extra tab holds the table. A question from anywhere else shows its row there first.
+    property int page: -1
+    function showRow() {
+        if (note.page < 0)
+            return;
+        AppState.open(note.page);
+        let column = null;
+        for (let item = note.parent; item !== null; item = item.parent) {
+            if (item instanceof SideBarGroup)
+                (item as SideBarGroup).collapsed = false;
+            else if (item instanceof EaComponents.SideBarColumn)
+                column = item as EaComponents.SideBarColumn;
+            else if (item instanceof WorkflowPage)
+                (item as WorkflowPage).showSidebarTab(true);
+        }
+        const at = note.entries.askingRow();
+        note.table.positionViewAtIndex(at, ListView.Contain);
+        note.table.forceLayout();
+        const row = note.table.itemAtIndex(at);
+        if (column === null || row === null)
+            return;
+        column.settle();
+        const top = row.mapToItem(column.contentItem, 0, 0).y;
+        const highest = top + row.height + column.coveredBelow - column.height;
+        column.contentY = Math.max(highest, Math.min(column.contentY, top - column.coveredAbove));
+    }
     // How the table's cells are named, "excludedRegion" of "excludedRegion.start.0". An empty new row stays while a
     // tutorial's cards still point at its cells: they fill it one after another, and Next is a press outside it.
     property string cells: ""
@@ -61,6 +89,15 @@ EaElements.Label {
             note.dialog.close();
     }
 
+    // A tutorial's question does not block the page tabs: leaving its page cancels it, and the row waits.
+    Connections {
+        target: EaGlobals.Vars
+        function onAppBarCurrentIndexChanged() {
+            if (note.dialog !== null)
+                note.dialog.reject();
+        }
+    }
+
     visible: text !== ""
     width: EaStyle.Sizes.sideBarContentWidth
     wrapMode: Text.Wrap
@@ -86,6 +123,11 @@ EaElements.Label {
     Connections {
         target: note.entries
         function onAsked(title, text) {
+            note.dialog = null;
+            note.showRow();
+            // Another field left with its page may have changed the row.
+            if (note.entries.question === "")
+                return;
             const dialog = question.createObject(note, {
                 title: title,
                 words: text
@@ -95,7 +137,7 @@ EaElements.Label {
         }
         // The row it was about has changed or is gone.
         function onQuestionChanged() {
-            if (note.entries.question === "" && note.dialog !== null && note.dialog.opened)
+            if (note.entries.question === "" && note.dialog !== null)
                 note.dialog.close();
         }
     }

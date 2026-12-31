@@ -3663,7 +3663,11 @@ void ApplicationInfo::saveCurrentProject() const {
         }
     }
     // An untitled project's first Save is Create project: it names the project and saves it (the owner, 2026-11-19).
-    if (panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) { projectInvoke(frame, "AppState", "requestUntitledSave"); return; }
+    // Session's own save asks for the waiting rows itself.
+    const bool untitled = panelUsageTruth(assistantContextField(frame, "Session", "untitled"));
+    if ((untitled || panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) &&
+        panelUsageTruth(projectInvoke(frame, "Session", "rowAsksFirst"))) return;
+    if (untitled) { projectInvoke(frame, "AppState", "requestUntitledSave"); return; }
     if (panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) { projectInvoke(frame, "window", "saveProjectAs"); return; }
     const auto saved = projectInvoke(frame, "Session", "save");
     if (!panelUsageTruth(saved) && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "present");
@@ -9877,6 +9881,7 @@ QJSValue reportColourChannel(const PanelUsageFrame& f, const QJSValue& backgroun
 
 void ApplicationInfo::saveReportPreview() const {
     const auto f = panelUsageEngine(this); const auto report = assistantContextField(f, "group", "report");
+    if (panelUsageTruth(projectInvoke(f, "Session", "rowAsksFirst"))) return;
     if (!panelUsageTruth(assistantContextField(f, "group", "inBrowser")) && panelUsageTruth(assistantContextField(f, "Session", "needsSaveAs"))) {
         projectWrite(f, "group", "afterSaveAs", QJSValue(true)); projectInvoke(f, "AppState", "saveAsRequested"); return;
     }
