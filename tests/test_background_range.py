@@ -2,10 +2,10 @@
 """An estimated polynomial or Chebyshev background is about the points it is estimated from.
 
 The measured pattern is written below: a wavy background with counting-like scatter and no peaks,
-over a range much shorter than the one the project declares, or with a wide gap. The curve of the
-saved terms is evaluated here with numpy and compared with that background. A declared range the
-points do not fill once gave terms as large as 1e8 that cancelled at the points (ADR-0040). A range
-that gives terms of the background's size stays as it is declared.
+over a range much shorter than the one the project declares. The curve of the saved terms is
+evaluated here with numpy and compared with that background. A declared range the points do not
+fill once gave terms as large as 1e8 that cancelled at the points (ADR-0040). A range that gives
+terms of the background's size stays as it is declared, and so does one a relation depends on.
 """
 
 from __future__ import annotations
@@ -30,26 +30,27 @@ def background(x):
     return 200.0 + 50.0 * t + 40.0 * t**2 + 40.0 * np.sin(6.0 * t)
 
 
-def rows(x):
+def rows(x, below=0.0):
     scatter = SIGMA * np.sin(np.arange(len(x)) * 7919.0)  # no generator, so every platform agrees
     return ''.join(
-        f'{a:.4f} {b:.4f} {SIGMA:.4f}\n' for a, b in zip(x, background(x) + scatter, strict=True)
+        f'{a:.4f} {b:.4f} {SIGMA:.4f}\n'
+        for a, b in zip(x, background(x) + scatter - below, strict=True)
     )
 
 
-def joint(folder, kind, x):
+def joint(folder, kind, x, below=0.0, origin=30):
     root = folder / 'project'
     shutil.copytree(JOINT, root)
     path = root / 'experiments/lab.edi'
     text = path.read_text(encoding='utf-8')
-    text = text[: text.index('\n', text.index('_data.intensity_meas_su')) + 1] + rows(x)
+    text = text[: text.index('\n', text.index('_data.intensity_meas_su')) + 1] + rows(x, below)
     if kind == 'polynomial':
         text = re.sub(
             r'_background.type chebyshev\n.*\n.*\n',
-            '_background.type polynomial\n_background.origin 30\n',
+            f'_background.type polynomial\n_background.origin {origin}\n',
             text,
         )
-        assert '_background.origin 30' in text
+        assert f'_background.origin {origin}' in text
     path.write_text(text, encoding='utf-8', newline='\n')
     return root
 
@@ -83,26 +84,72 @@ def follows(experiment, x, within=3 * SIGMA):
     assert largest < 3.0 * background(x).max()
 
 
+def far_basis(kind, x, folder, below=0.0):
+    """A project whose declared range or origin is far from its points, its terms fixed."""
+    project = edi.Project.load(str(joint(folder, kind, x, below, origin=0.5)))
+    lab = project.experiments['lab']
+    for term in lab.background_terms:
+        term.coef.free = False
+    return project, lab
+
+
 @pytest.mark.parametrize('kind', ['chebyshev', 'polynomial'])
 @pytest.mark.parametrize('route', ['estimate', 'auto'])
-def test_a_shorter_range_is_the_range_of_the_terms(tmp_path, kind, route):
+def test_a_shorter_range_is_the_range_of_the_terms(tmp_path, capfd, kind, route):
     x = np.linspace(20.0, 100.0, 1601)
-    project = edi.Project.load(str(joint(tmp_path, kind, x)))
-    lab = project.experiments['lab']
+    project, lab = far_basis(kind, x, tmp_path)
+    said = (
+        'range 15 to 160 was replaced by 20 to 100'
+        if kind == 'chebyshev'
+        else 'origin 0.5 was replaced by 60'
+    )
     if route == 'auto':
         lab.background_estimate.mode = 'auto'
         project.calculate()
+        assert said in capfd.readouterr().err
     else:
-        lab.background.auto_estimate()
-    if kind == 'chebyshev':
-        about_the_points(lab, 20.0, 100.0)
+        with pytest.warns(UserWarning, match=said):
+            lab.background.auto_estimate()
+    about_the_points(lab, 20.0, 100.0)
     follows(lab, x)
     project.save_as(str(tmp_path / 'saved'))
     again = edi.Project.load(str(tmp_path / 'saved')).experiments['lab']
-    if kind == 'chebyshev':
-        about_the_points(again, 20.0, 100.0)
-    follows(again, x)
+    about_the_points(again, 20.0, 100.0)
     np.testing.assert_allclose(curve(again, x)[0], curve(lab, x)[0], rtol=1e-6)
+
+
+@pytest.mark.parametrize('below', [198.0, 230.0])
+def test_a_background_near_or_below_zero_has_a_size(tmp_path, below):
+    x = np.linspace(20.0, 100.0, 1601)
+    _, lab = far_basis('polynomial', x, tmp_path, below)
+    with pytest.warns(UserWarning, match='origin 0.5 was replaced by 60'):
+        lab.background.auto_estimate()
+    about_the_points(lab, 20.0, 100.0)
+    values, largest = curve(lab, x)
+    assert np.abs(values - (background(x) - below)).max() < 5 * SIGMA
+    assert largest < 3.0 * np.abs(background(x) - below).max()
+
+
+def test_a_background_far_below_zero_keeps_a_range_that_suits(tmp_path):
+    x = np.linspace(20.0, 100.0, 1601)
+    _, lab = far_basis('chebyshev', x, tmp_path, 1000.0)
+    lab.background.auto_estimate()
+    about_the_points(lab, 15.0, 160.0)
+    assert curve(lab, x)[1] < 2.0 * np.abs(background(x) - 1000.0).max()
+
+
+@pytest.mark.parametrize('held', ['free', 'alias'])
+def test_a_term_in_use_keeps_the_declared_range(tmp_path, held):
+    x = np.linspace(20.0, 100.0, 1601)
+    project, lab = far_basis('chebyshev', x, tmp_path)
+    term = next(iter(lab.background_terms))
+    if held == 'free':
+        term.coef.free = True
+    else:
+        project.analysis.aliases.create(id='level', param=term.coef)
+    with pytest.warns(UserWarning, match='was kept, because one of its terms is Free or used'):
+        lab.background.auto_estimate()
+    about_the_points(lab, 15.0, 160.0)
 
 
 def test_a_declared_range_that_gives_ordinary_terms_is_kept(tmp_path):
@@ -114,18 +161,6 @@ def test_a_declared_range_that_gives_ordinary_terms_is_kept(tmp_path):
     project.calculate()
     about_the_points(lab, 19.0, 101.0)
     follows(lab, x)
-
-
-def test_terms_a_gap_leaves_open_are_not_used(tmp_path):
-    x = np.concatenate([np.linspace(20.0, 24.0, 81), np.linspace(96.0, 100.0, 81)])
-    project = edi.Project.load(str(joint(tmp_path, 'chebyshev', x)))
-    lab = project.experiments['lab']
-    lab.background_estimate.tolerance = 0.01  # asks for every term it may have
-    with pytest.warns(UserWarning, match='the measured points do not determine more'):
-        lab.background.auto_estimate(tolerance=0.01)
-    _, largest = curve(lab, np.linspace(20.0, 100.0, 801))  # the gap included
-    assert 1 < len(lab.background_terms) < 12
-    assert largest < 11.0 * background(x).max()  # over the declared 15 to 160
 
 
 def test_a_bank_has_terms_over_its_own_points(tmp_path):

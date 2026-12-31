@@ -29,8 +29,9 @@ takes.
    Chebyshev background gets terms instead (the owner, 2026-10-20): the engine fits the coefficients, orders 0, 1,
    … each named by its order, and fixed, to the same estimated curve outside the peaks, adding terms until the series stays within the
    tolerance there or `max_terms` (blank 12) are used, and sets the origin or domain to the middle and range of
-   the included data when the experiment declares none, or one so far from the points that huge terms would cancel.
-   Where a gap in the points leaves the higher terms undetermined, fewer are used, and Messages says so. So a file in auto mode may leave out a polynomial's
+   the included data when the experiment declares none, or one so far from the points that a term would be
+   more than ten times the background's size. Messages then names the old and the new values. An origin or domain is
+   kept, with a message, when one of the terms is Free, in a relation or shared by a parametric fit. So a file in auto mode may leave out a polynomial's
    origin or either end of a Chebyshev domain, and both loaders read it; a manual file must declare them, and a
    save always writes them. An experiment with nothing measured keeps its background.
    Every term row carries an `id`, as every point and every other loop row does (the owner, 2026-10-20): a file's
