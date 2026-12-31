@@ -26,6 +26,10 @@ Item {
         id: nameMetrics
     }
     Component {
+        id: textReference
+        Binding {}
+    }
+    Component {
         id: fractionalViewport
         Text {
             text: "Independent natural viewport"
@@ -1359,17 +1363,83 @@ Item {
             armPolicyEscapes(data, records[records.length - 2], records[records.length - 1]);
             verify(Math.abs(wideWidths[0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
-        function compactExperiments() {
-            const group = createTemporaryObject(experiments, surface, {width: 360, project: Session.project, pageShown: true});
+        function openExperimentsTable(width) {
+            const group = createTemporaryObject(experiments, surface, {width, project: Session.project, pageShown: true});
             verify(group, "The production Experiments group opens");
             const table = Ui.find(group, "experiments.list", true);
             verify(table, "The actual Experiments table is present");
-            table.width = 360;
+            table.width = width;
+            compare(table.width, width, "The actual table receives the requested content width");
             table.forceLayout();
             settleGeometry(table, group);
+            return {table, group};
+        }
+        function assertCompactExperiments(table) {
             verify(!table.scrollsSideways && table.atXBeginning && table.atXEnd, "The compact Experiments table stays at its only horizontal position");
             assertDatablockRowFits(table, table.headerItem, "header");
-            return table;
+        }
+        function paintedText(box) {
+            verify(waitForRendering(surface), "A complete table frame is available for the text crop");
+            const frame = grabImage(surface);
+            const sx = frame.width / surface.width, sy = frame.height / surface.height;
+            const pixels = [];
+            for (let y = Math.ceil(box.y * sy); y < Math.floor((box.y + box.height) * sy); ++y)
+                for (let x = Math.ceil(box.x * sx); x < Math.floor((box.x + box.width) * sx); ++x)
+                    pixels.push(frame.pixel(x, y));
+            return pixels;
+        }
+        function assertPaintedExperimentText(label, samples) {
+            const box = label.mapToItem(surface, 0, 0, label.width, label.height);
+            const original = label.text;
+            const actual = paintedText(box);
+            // Blank and literal controls use the same label, colour and device pixels as the original frame.
+            const changed = textReference.createObject(test, {target: label, property: "text", value: ""});
+            verify(changed, "The drawn Experiment text has a reference in the same window crop");
+            const colorDistance = (a, b) => Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b));
+            try {
+                const blank = paintedText(box);
+                const coverage = pixels => pixels.map((pixel, index) =>
+                    colorDistance(pixel, blank[index]) / Math.max(colorDistance(label.color, blank[index]), 0.1));
+                const observed = coverage(actual);
+                verify(samples.some(sample => {
+                    changed.value = sample;
+                    if (label.truncated)
+                        return false;
+                    const literal = coverage(paintedText(box));
+                    return literal.some(value => value >= 0.55) &&
+                        literal.every((value, index) => (value < 0.55 || observed[index] >= 0.2) &&
+                            (observed[index] < 0.55 || value >= 0.2));
+                }), "The painted Experiment label has the authored glyphs in the expected places: " + samples.join(" / "));
+            } finally {
+                changed.destroy();
+                tryCompare(label, "text", original, 1500, "The original Experiment text binding is restored");
+            }
+        }
+        function assertExperimentNames(table, names) {
+            tryCompare(table, "count", names.length, 3000, "Both independently authored experiments are displayed");
+            for (const [index, name] of names.entries()) {
+                const cell = Ui.find(table.itemAtIndex(index), "experiments.name." + index, true);
+                verify(wholeExperimentCell(table, cell), "The shown Experiment name cell is wholly visible");
+                if (table.width !== 360 || index === 0) {
+                    assertWholeTableText(table, cell, name);
+                    assertPaintedExperimentText(cell, [name]);
+                    continue;
+                }
+                const label = Render.texts(cell).find(item => item.truncated && item.color.a > 0);
+                verify(label, "The long Experiment name needs elision in the owner's compact table");
+                compare(label.text, name, "The renderer receives the entire authored name");
+                nameMetrics.font = label.font;
+                const room = label.width - label.leftPadding - label.rightPadding;
+                const samples = [...new Set([0, -1, 1].map(delta =>
+                    nameMetrics.elidedText(name, Text.ElideMiddle, room + delta)))].filter(text => {
+                    const ends = text.split("…");
+                    return ends.length === 2 && ends.every(part => part.length > 0)
+                        && name.startsWith(ends[0]) && name.endsWith(ends[1]);
+                });
+                verify(samples.length > 0, "The compact form reserves room for both ends of a name");
+                assertPaintedExperimentText(label, samples);
+                assertWholeTooltip(cell, name);
+            }
         }
         // Slot B's test covers sizing and the heading metadata. These witness actual Remove and hover input.
         function test_ordinary_datablock_names_at_minimum_width() {
@@ -1377,10 +1447,16 @@ Item {
             Session.project.currentExperiment.name = kept;
             verify(Session.project.createExperiment(), "The real project gains a second ordinary experiment");
             Session.project.currentExperiment.name = removed;
-            const table = compactExperiments();
-            tryCompare(table, "count", 2, 3000, "Both independently authored experiments are displayed");
+            for (const width of [930, 1150]) {
+                const {table, group} = openExperimentsTable(width);
+                assertExperimentNames(table, [kept, removed]);
+                group.destroy();
+            }
+            const {table} = openExperimentsTable(360);
+            assertCompactExperiments(table);
             for (let index = 0; index < 2; ++index)
                 assertDatablockRowFits(table, table.itemAtIndex(index), "row " + (index + 1));
+            assertExperimentNames(table, [kept, removed]);
             const button = assertTrailingRemoveFits(table, table.itemAtIndex(1), "experiments.remove.1");
             const point = Ui.pointerAfterFrame(test, surface.Window.window, button);
             mouseClick(button, point.x, point.y);
@@ -1389,13 +1465,24 @@ Item {
                 "The first named experiment survives the press");
         }
         function test_ordinary_instrument_header_fits_at_minimum_width() {
-            const table = compactExperiments();
-            for (const [key, words] of [["instrument", "Instrument file"], ["fitted", "Fitted"]]) {
-                const heading = Render.cells(table.headerItem).find(cell => cell.objectName === "experiments.header." + key);
-                verify(heading && heading.drawn && heading.text !== words && heading.text.length > 0,
-                    "At 360 px the heading draws an icon in place of its words: " + words);
-                verify(wholeExperimentCell(table, heading), "The compact heading is wholly visible");
-                assertWholeTooltip(heading, words);
+            for (const width of [930, 1150, 360]) {
+                const {table, group} = openExperimentsTable(width);
+                const headings = Render.cells(table.headerItem);
+                if (width === 360) {
+                    assertCompactExperiments(table);
+                    for (const [key, words] of [["instrument", "Instrument file"], ["fitted", "Fitted"]]) {
+                        const heading = headings.find(cell => cell.objectName === "experiments.header." + key);
+                        verify(heading && heading.drawn && heading.text !== words && heading.text.length > 0,
+                            "At 360 px the heading draws an icon in place of its words: " + words);
+                        verify(wholeExperimentCell(table, heading), "The compact heading is wholly visible");
+                        assertWholeTooltip(heading, words);
+                    }
+                } else {
+                    const heading = headings.find(cell => cell.objectName === "experiments.header.instrument");
+                    assertWholeTableText(table, heading, "Instrument file");
+                    assertPaintedExperimentText(heading, ["Instrument file"]);
+                }
+                group.destroy();
             }
         }
 
