@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
-#include <functional>
 #include <memory>
 #include <utility>
+#include <type_traits>
 
 #include <QHash>
 #include <QPointer>
@@ -31,6 +31,8 @@ struct Reads {
 
     QHash<int, int> calls;
     int rows;
+    QString unrelated;
+    int unrelatedCalls = 0;
 };
 
 template <typename Model>
@@ -42,13 +44,6 @@ public:
 
     QVariant role(int row, const QString& name) const { return Model::get(row, name); }
 
-    void publish(int row, const QByteArray& name, const QVariant& value) {
-        auto cells = Model::rowValues(row);
-        const auto roles = Model::roleNames();
-        cells[Model::roleIndex(roles.key(name))] = value;
-        Model::setTableRow(row, cells);
-    }
-
     void keepRows(int count) {
         auto rows = Model::tableRows().sliced(0, std::min(qsizetype(count), Model::tableRows().size()));
         // Put the authored first block's length a out of view. The remaining rows retain their native items.
@@ -59,6 +54,13 @@ public:
 protected:
     QVariant roleValue(int row, int column) const override {
         reads_->read(row);
+        if constexpr (std::is_same_v<Model, ParameterTableModel>) {
+            if (!reads_->unrelated.isEmpty()) {
+                const auto* item = qobject_cast<const ParameterItem*>(
+                    Model::tableRows().at(row).values.front().template value<QObject*>());
+                if (item && item->fullName() == reads_->unrelated) ++reads_->unrelatedCalls;
+            }
+        }
         return Model::roleValue(row, column);
     }
 
@@ -78,18 +80,11 @@ public:
     QVariant data(const QModelIndex& index, int role) const override {
         if (!index.isValid()) return {};
         reads_->read(index.row());
-        if (changed_ && index.row() == 0 && role == IntensityMeasRole) return 164.125;
         return PatternModel::data(index, role);
-    }
-
-    void change() {
-        changed_ = true;
-        emit dataChanged(index(0), index(0), {IntensityMeasRole});
     }
 
 private:
     std::shared_ptr<Reads> reads_;
-    bool changed_ = false;
 };
 
 // A measuring delegate is complete before the app parents it to the measuring host. Count its
@@ -115,34 +110,26 @@ public:
                              StructureViewModel* structure, ExperimentViewModel* experiment) {
         disconnect(measuring_);
         reads_ = std::make_shared<Reads>(size);
-        update_ = {};
         if (kind == "atoms") {
             if (!structure) return false;
             auto* model = new CountedRows<AtomSiteListModel>(reads_, structure->structure_, structure->editor_,
                                                              *project->registry_, structure);
             model_ = model;
             structure->atom_sites_ = model;
-            update_ = [model] { model->publish(0, "label", QStringLiteral("Za")); };
             return model->count() == size;
         }
         if (kind == "datasets") {
             auto* model = new CountedRows<ExperimentListModel>(reads_, project);
-            auto first = std::make_shared<QString>(QStringLiteral("3.125 K"));
             model->setColumns({QStringLiteral("Temperature")});
-            model->setDatasets(experiment, size, [size, first](int row) {
+            model->setDatasets(experiment, size, [size](int row) {
                 ExperimentListModel::Dataset data;
                 data.name = QStringLiteral("run_%1").arg(row + 1);
                 data.file = data.name + QStringLiteral(".xy");
-                const QString value = row == size / 2 ? QStringLiteral("99.875 K") : QStringLiteral("3.125 K");
-                data.extracted = {row == 0 ? *first : value};
+                data.extracted = {row == size / 2 ? QStringLiteral("0.000123456 K") : QStringLiteral("3.125 K")};
                 return data;
             });
             model_ = model;
             project->dataset_list_ = model;
-            update_ = [model, first] {
-                *first = QStringLiteral("4.125 K");
-                model->datasetChanged(0);
-            };
             return model->count() == size;
         }
         if (kind == "measured") {
@@ -150,7 +137,6 @@ public:
             auto* model = new CountedPattern(reads_, *experiment->experiment(), experiment);
             model_ = model;
             experiment->pattern_ = model;
-            update_ = [model] { model->change(); };
             return model->rowCount() == size;
         }
         if (kind != "parameters") return false;
@@ -159,9 +145,14 @@ public:
         model->keepRows(size);
         model_ = model;
         project->parameters_ = model;
-        auto* item = qobject_cast<ParameterItem*>(model->role(0, QStringLiteral("parameter")).value<QObject*>());
-        if (!item) return false;
-        update_ = [item] { item->setValue(5.9873); };
+        // A site's occupancy is independent of the two cell lengths and stays offscreen
+        // even if the table restores its usual ordering after the edit.
+        for (int row = 12; row < model->count() && reads_->unrelated.isEmpty(); ++row) {
+            const auto* item = qobject_cast<const ParameterItem*>(model->role(row, QStringLiteral("parameter")).value<QObject*>());
+            if (item && item->category() == QStringLiteral("atom_site") && item->name() == QStringLiteral("occupancy"))
+                reads_->unrelated = item->fullName();
+        }
+        if (reads_->unrelated.isEmpty()) return false;
         return model->count() == size;
     }
 
@@ -187,23 +178,24 @@ public:
 
     Q_INVOKABLE void begin() {
         reads_->calls.clear();
+        reads_->unrelatedCalls = 0;
         measured_rows_ = 0;
         measured_cells_ = 0;
     }
 
     Q_INVOKABLE QVariantMap snapshot(int visibleRows) const {
-        int hiddenCalls = 0, hiddenRows = 0, otherCalls = 0;
+        int hiddenCalls = 0, hiddenRows = 0;
         for (auto read = reads_->calls.cbegin(); read != reads_->calls.cend(); ++read) {
             const int row = read.key();
             const int count = read.value();
-            if (row > 0) otherCalls += count;
             if (row >= visibleRows && count > 0) {
                 hiddenCalls += count;
                 ++hiddenRows;
             }
         }
         return {{QStringLiteral("hiddenCalls"), hiddenCalls}, {QStringLiteral("hiddenRows"), hiddenRows},
-                {QStringLiteral("changedCalls"), reads_->calls.value(0)}, {QStringLiteral("otherCalls"), otherCalls},
+                {QStringLiteral("unrelated"), reads_->unrelated},
+                {QStringLiteral("unrelatedCalls"), reads_->unrelatedCalls},
                 {QStringLiteral("measuredRows"), measured_rows_}, {QStringLiteral("measuredCells"), measured_cells_}};
     }
 
@@ -214,12 +206,9 @@ public:
         });
     }
 
-    Q_INVOKABLE void changeFirst() { update_(); }
-
 private:
     std::shared_ptr<Reads> reads_;
     QPointer<QObject> model_;
-    std::function<void()> update_;
     QMetaObject::Connection measuring_;
     QSet<const QQuickItem*> attached_;
     int measured_rows_ = 0;
