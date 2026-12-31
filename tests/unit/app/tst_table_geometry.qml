@@ -51,6 +51,10 @@ Item {
         }
     }
     Component {
+        id: banks
+        BanksGroup { collapsed: false }
+    }
+    Component {
         id: background
         BackgroundGroup {}
     }
@@ -1080,6 +1084,145 @@ Item {
                 }
                 group.destroy();
             }
+        }
+        function cellEdge(cell, table, offset = 0) {
+            return cell.mapToItem(table, offset, 0).x;
+        }
+        function scrollFrame(table, distance) {
+            table.contentX = table.originX + distance;
+            verify(waitForRendering(table), "The narrow table draws at the requested partial-cell position");
+        }
+        function openNarrowBankTable(supplyLongInstrumentName = false) {
+            const source = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+            const location = SettingsProof.copyProject(source);
+            const wideName = "WWWWMMMMWWWWMMMMWWWWMMMMWWWWMMMM_WISH";
+            for (const file of ["experiments/wish.edi", "analysis/analysis.edi"]) {
+                const input = SettingsProof.text(location, file);
+                let prepared = input.replace(/wish_5_6/g, wideName);
+                if (supplyLongInstrumentName && file === "experiments/wish.edi")
+                    prepared = prepared.replace(/_instrument.name WISH/g, '_instrument.name WISH\n' +
+                        '_instrument_file.name "WWWMMMM_long_detector_resolution_calibration_file.irf"');
+                verify(input.includes("wish_5_6") && SettingsProof.write(location, file, prepared),
+                    "The real WISH project keeps both authored bank identities and calibrations");
+            }
+            Session.closeProject();
+            verify(Session.openProject(location), "The two-bank WISH project opens: " + Session.lastError);
+            const {group, table} = narrowExperimentFixture(banks, "banks.list");
+            return {group, table, wideName};
+        }
+        function openNarrowDatasetTable() {
+            openDatablockScan([
+                "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026A",
+                "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026B"
+            ]);
+            const fixture = narrowExperimentFixture(datasets, "datasets.list");
+            fixture.group.pageShown = true;
+            return fixture;
+        }
+        function narrowExperimentFixture(component, name) {
+            const group = createTemporaryObject(component, surface, {width: 360, project: Session.project});
+            verify(group, "The production group opens at a 360 px table width");
+            const table = Ui.find(group, name, true);
+            verify(table, "The narrow group contains its real table: " + name);
+            table.width = 360;
+            table.maxRowCountShow = 2;
+            table.forceLayout();
+            tryCompare(table, "count", 2, 3000, "Both real model rows are present");
+            settleGeometry(table, group);
+            verify(table.scrollsSideways, "The real narrow table can be scrolled to its covered columns");
+            return { group, table };
+        }
+        function test_covered_dataset_or_bank_cell_activates_its_row_data() {
+            return [false, true].reduce((cases, bank) => cases.concat([false, true].map(right => ({
+                tag: (bank ? "bank" : "dataset") + (right ? "-right" : "-left"), bank, right
+            }))), []);
+        }
+        function test_covered_dataset_or_bank_cell_activates_its_row(data) {
+            const {group, table} = data.bank ? openNarrowBankTable(true) : openNarrowDatasetTable();
+            const project = Session.project;
+            if (data.bank)
+                project.currentBank = 0;
+            else
+                project.currentExperimentIndex = 0;
+            const current = () => data.bank ? project.currentBank : project.currentDatasetIndex;
+            tryVerify(() => current() === 0 && table.currentRow === 0, 3000,
+                "The first row is the shown bank or dataset before the covered press");
+            const rows = Probe.rows(table.sourceModel);
+            const target = rows[1].name;
+            if (data.bank)
+                compare(project.currentExperiment.name, rows[0].name, "The first named experiment is the shown bank");
+            const row = table.itemAtIndex(1);
+            const cells = Render.cells(row).reduce((parts, cell) => parts.concat(cell.showsParts
+                ? Render.descendants(cell).filter(item => typeof item.shownNumber === "string")
+                : [cell]), []);
+            const pin = cells[0];
+            const edge = data.right ? table.width : cellEdge(pin, table, pin.width);
+            const end = table.contentWidth - table.width;
+            const origin = table.contentX - table.originX;
+            const clipping = item => [
+                Math.max(0, cellEdge(item, table) + origin - edge),
+                Math.min(end, cellEdge(item, table, item.width) + origin - edge)
+            ];
+            const cellsAtEdge = cells.slice(1);
+            const cell = cellsAtEdge.reverse().find(item => {
+                const [least, most] = clipping(item);
+                return item.width > 4 && most - least > 2;
+            });
+            verify(cell, "A real cell can be partly covered by the chosen edge while scrolled: " + data.tag);
+            const [least, most] = clipping(cell);
+            scrollFrame(table, (least + most) / 2);
+            const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
+            verify(left < edge && right > edge, "The authored cell straddles the chosen viewport edge");
+            const blankLeft = data.right ? Math.max(0, left) : edge;
+            const blankRight = data.right ? edge : Math.min(table.width, right);
+            verify(blankRight - blankLeft > 1, "The covered row offers a point inside the viewport");
+            const point = Qt.point((blankLeft + blankRight) / 2, cell.mapToItem(table, 0, cell.height / 2).y);
+            const cover = Render.descendants(row).find(item => item.objectName === "table.cellCover" &&
+                point.x >= cellEdge(item, table) && point.x < cellEdge(item, table, item.width));
+            let menus = 0;
+            const requested = () => ++menus;
+            const menuRequested = data.bank ? group.instrumentMenuRequested : group.dataMenuRequested;
+            menuRequested.connect(requested);
+            try {
+                let coverPressed = false;
+                const notePress = () => coverPressed = coverPressed || cover.pressed;
+                cover?.pressedChanged.connect(notePress);
+                try {
+                    mouseClick(table, point.x, point.y, Qt.LeftButton, Qt.NoModifier, Math.max(0, table.pressDelay + 1));
+                } finally {
+                    cover?.pressedChanged.disconnect(notePress);
+                }
+                console.log("Covered row press", data.tag, point.x, point.y, "mask present", !!cover, "mask pressed", coverPressed);
+                compare(menus, 0, "The hidden instrument or data menu receives no press");
+                compare(Probe.rows(table.sourceModel).map(item => item.name), rows.map(item => item.name),
+                    "The covered press neither renames nor removes any row");
+                verify(!Render.descendants(cell).some(item => item.activeFocus && item.cursorPosition !== undefined ||
+                    item.pressed === true || item.popupOpen === true),
+                    "The hidden control takes no editor, popup or held press");
+                tryVerify(() => current() === 1 && table.currentRow === 1 &&
+                    (!data.bank || project.currentExperiment.name === target), 3000,
+                    "The covered click makes the named bank or dataset the one shown: " + target);
+            } finally {
+                menuRequested.disconnect(requested);
+            }
+        }
+        function test_wide_letter_bank_name_and_angle_at_360() {
+            const {group, table, wideName} = openNarrowBankTable();
+            const row = table.itemAtIndex(1);
+            const name = Render.descendants(row).find(item => item.objectName === "banks.name.1");
+            const angle = Render.descendants(row).find(item => item.objectName === "banks.angle.1");
+            verify(name && angle, "The bank row has its own name and detector angle");
+            compare(name.text, wideName, "The name label gets the complete independent WISH identifier");
+            verify(wholeExperimentCell(table, name) && name.color.a > 0, "The bank name is visible in the narrow row");
+            nameMetrics.font = name.font;
+            const shown = nameMetrics.elidedText(wideName, name.elide, name.width - name.leftPadding - name.rightPadding);
+            const ends = shown.split("…");
+            const kept = shown === wideName || (ends.length === 2 && ends.every(Boolean) &&
+                wideName.startsWith(ends[0]) && wideName.endsWith(ends[1]) && ends[0].length + ends[1].length >= 10);
+            if (!wholeExperimentCell(table, angle))
+                scrollExperimentTable(table, group, Qt.Key_Right, () => wholeExperimentCell(table, angle), () => {});
+            assertWholeTableText(table, angle, "152.827°");
+            verify(kept, "The bank's wide-letter name keeps at least ten authored characters and both ends: " + shown);
         }
         function test_generic_id_width_stays_fixed_when_rows_scroll_or_change() {
             const p = parameter(), last = 111, wideText = "model.identifier.111";
