@@ -541,15 +541,9 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
     assert (
         gemmi.cif.as_string(block.find_value('_instrument.calib_d_to_tof_law')) == 'crossover'
     ), 'The saved experiment must keep the thermal and epithermal crossover selector.'
-    saved = {
-        **expected,
-        '_instrument.calib_d_to_tof_linear': 7478.33,
-        '_instrument.calib_d_to_tof_thermal_offset': -0.371948,
-        '_instrument.calib_d_to_tof_thermal_linear': 7459.78,
-    }
-    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
-        'Native TOF must retain both crossover branches at documented save precision.'
-    )
+    assert {tag: block.find_value(tag) for tag in expected} == {
+        tag: repr(value) for tag, value in expected.items()
+    }, 'Native TOF retains all the given digits in both fixed crossover branches.'
 
 
 def _analytic_gaussian_project(name, fwhm):

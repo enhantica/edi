@@ -144,20 +144,20 @@ def test_delegated_multibank_save_preserves_the_complete_due_host_background(
             intensity_meas_su=np.asarray(data.intensity_meas_su),
         )
     before = [state(e) for e in project.experiments]
+    current = before[1]
     expected_saved = [
+        before[0],
         (
-            *snapshot[:-1],
+            *current[:-1],
             [
                 (name, coordinate, six_digits(value), free)
-                for name, coordinate, value, free in snapshot[-1]
+                for name, coordinate, value, free in current[-1]
             ],
-        )
-        for snapshot in before
+        ),
     ]
     project.save_as(tmp_path / 'saved')
     assert state(project.experiments[0]) == expected_saved[0], (
-        'Saving a due series adopts independently rounded coefficients without estimating it; '
-        'identities, free flags, mode and exact basis constants remain unchanged'
+        'Saving a due bank retains its complete previous background without estimating it'
     )
     assert state(project.experiments[1]) == expected_saved[1], (
         'Save adopts independently rounded six-digit current-bank coefficients '
@@ -165,8 +165,8 @@ def test_delegated_multibank_save_preserves_the_complete_due_host_background(
     )
     reloaded = engine.Project.load(tmp_path / 'saved')
     assert [state(e) for e in reloaded.experiments] == expected_saved, (
-        'Delegated save writes independently rounded coefficients in both banks '
-        'with exact identities, flags, origin/domain, mode and layout'
+        'Save keeps the due bank exact and rounds the computed current bank, with the original '
+        'identities, flags, origin/domain, mode and layout intact'
     )
     project.analysis.calculate()
     reloaded.analysis.calculate()

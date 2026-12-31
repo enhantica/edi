@@ -207,9 +207,9 @@ def test_a_fitted_value_fixed_before_save_keeps_its_last_uncertainty_digit(tmp_p
         **{axis: model.find_value(f'_cell.length_{axis}') for axis in 'abc'},
         **{atom: site_value(model, atom, 'adp_iso') for atom in ('La', 'Ba')},
     }
-    assert actual == dict.fromkeys('abc', '3.890790') | dict.fromkeys(('La', 'Ba'), '0.515'), (
-        'Fixing keeps the last digits of the final 0.000038 and 0.028 uncertainties, '
-        'also in the simple cubic and Ba copies'
+    assert actual == {**dict.fromkeys('abc', '3.890790'), 'La': '0.515', 'Ba': '0.515(28)'}, (
+        'Fixing keeps the last digits of the fitted lattice and La values. The declared '
+        'Ba equals La constraint still publishes the propagated uncertainty (ADR-0024).'
     )
 
 

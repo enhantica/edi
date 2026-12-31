@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import edi
+import gemmi
 import pytest
 
 from tests.fixtures.loop_parameter_ids.reference_paths import TOF_PHASE_FIELDS
 from tests.fixtures.ncaf_free_flags import canonicalize
-from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.tof_phase_widths import (
     FIXED_ZERO,
     GAUSSIAN_TOKENS,
@@ -259,7 +259,17 @@ def _reference_structure(*, canonical_followers=False, published=False) -> dict[
         key: value for key, value in reference['metadata'].items() if key.startswith('structure.')
     }
     if published:
-        parameters = [[path, six_digits(value), None] for path, value, _esd in parameters]
+        block = gemmi.cif.read_file(str(CIF)).sole_block()
+        fixed = {
+            f'structure.cell.{key}': gemmi.cif.as_number(block.find_value(f'_cell_{key}'))
+            for key in CELL_NAMES
+        }
+        cif_fields = (*SITE_PARAMETER_NAMES[:-1], 'B_iso_or_equiv')
+        for row in block.find('_atom_site_', ['label', *cif_fields]):
+            for field, token in zip(SITE_PARAMETER_NAMES, list(row)[1:], strict=True):
+                fixed[f'structure.atom_sites[{row[0]}].{field}'] = gemmi.cif.as_number(token)
+        assert set(fixed) == {path for path, _, _ in parameters}
+        parameters = [[path, fixed[path], None] for path, _, _ in parameters]
     return {'parameters': parameters, 'metadata': metadata}
 
 
