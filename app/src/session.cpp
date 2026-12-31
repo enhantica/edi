@@ -4742,11 +4742,11 @@ ShownLabel Session::labelForms(const QString& key, const QString& variant) const
 }
 
 // A number that is not finite (an excluded row's computed value, an empty range) has no spelling: it shows nothing.
-QString Session::written(const QString& uid, double value) const {
+QString Session::written(const QString& uid, double value, bool exact) const {
     if (!std::isfinite(value)) {
         return {};
     }
-    return from_bridge([&] { return edi::file_text(uid.toStdString(), value); });
+    return from_bridge([&] { return edi::file_text(uid.toStdString(), value, exact); });
 }
 
 QString Session::statisticText(const QString& uid, double value) const {

@@ -24,6 +24,8 @@ EaElements.ParamTextField {
     property var fieldValue: ""
     property string unit: uid !== "" ? Session.units(uid, variant) : ""
     property bool editable: true
+    // A number the program works out (a range's step): six digits, where a setting shows all it was given.
+    property bool computed: false
     // Same displayed-value comparison as commit(), before navigation can blur.
     // Invalid/partial text is still a draft; this property never submits it.
     readonly property bool assistantManualDraft: editable && text !== field.value
@@ -44,7 +46,7 @@ EaElements.ParamTextField {
     // (NumberText). Display only: the model keeps the full value, and an unedited field commits nothing. Anything
     // else (a name, a token, a whole number) is shown as it is.
     parameter: ({
-            "value": field.accepts === "number" && typeof field.fieldValue === "number" ? (field.uid !== "" ? Session.written(field.uid, field.fieldValue) : NumberText.plain(field.fieldValue, 10)) : String(field.fieldValue),
+            "value": field.accepts === "number" && typeof field.fieldValue === "number" ? (field.uid !== "" ? Session.written(field.uid, field.fieldValue, !field.computed) : NumberText.plain(field.fieldValue, 10)) : String(field.fieldValue),
             "error": 0,
             "enabled": field.editable,
             "fittable": false,
