@@ -52,8 +52,9 @@ def fit_record(path, route):
         'The two-to-one scale relation still names bank10 as the dependent bank'
     )
     assert math.isfinite(float(fields['reduced_chi_square'])), 'The fitted statistic is finite'
-    degrees_of_freedom = int(fields['n_points_fitted']) - int(fields['n_free'])
-    assert degrees_of_freedom == 27, 'All 30 points and exactly three independent variables fit'
+    counts = int(fields['n_points_fitted']), int(fields['n_free'])
+    assert counts == (30, 3), 'All 30 observations and exactly three independent variables fit'
+    degrees_of_freedom = counts[0] - counts[1]
     values['total chi-square'] = float(fields['reduced_chi_square']) * degrees_of_freedom
     return project, values
 

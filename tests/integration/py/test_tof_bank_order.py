@@ -12,6 +12,13 @@ TOF = 'time-of-flight'
 CW = 'constant wavelength'
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'bank_order'
 KINDS = {'radiation_probe': 'neutron', 'scattering_type': 'bragg'}
+GSAS_BIN_WIDTH = 25
+GSAS_LEFT_EDGES = [2000, 2025, 2050]
+GSAS_UNCERTAINTIES = [2, 3, 4]
+
+
+def gsas_counts(number):
+    return [100 + number, 120 + number, 140 + number]
 
 
 def gsas(path, banks):
@@ -20,7 +27,12 @@ def gsas(path, banks):
         if angle is not None:
             text += f'# Total flight path 16.25m, tth {angle}deg, DIFC {difc}\n'
         text += f'BANK {number} 3 3 CONS 2000 25 0 0 FXYE\n'
-        text += ''.join(f'{2000 + i * 25} {100 + number + 20 * i} {2 + i}\n' for i in range(3))
+        text += ''.join(
+            f'{x} {count} {su}\n'
+            for x, count, su in zip(
+                GSAS_LEFT_EDGES, gsas_counts(number), GSAS_UNCERTAINTIES, strict=True
+            )
+        )
     path.write_text(text, encoding='ascii')
     return path
 
@@ -54,9 +66,17 @@ def test_fresh_gsas_banks_follow_their_measurement_metadata(tmp_path, authored, 
     by_name = {bank.name: bank for bank in banks}
     for number, degrees, difc in authored:
         bank = by_name[f'powder_bank{number}']
-        assert len(bank.data.intensity_meas) == 3, (
-            'Each named detector still has its three observations'
+        measured = (
+            list(bank.data.axis()),
+            list(bank.data.intensity_meas),
+            list(bank.data.intensity_meas_su),
         )
+        # FXYE supplies counts per bin. The TOF pattern stores counts and s.u. per microsecond.
+        assert measured == (
+            [edge + GSAS_BIN_WIDTH / 2 for edge in GSAS_LEFT_EDGES],
+            [count / GSAS_BIN_WIDTH for count in gsas_counts(number)],
+            [su / GSAS_BIN_WIDTH for su in GSAS_UNCERTAINTIES],
+        ), 'Each detector keeps its positions and bin-normalized counts and uncertainties'
         if degrees is not None:
             assert (angle(bank), bank.instrument.calib_d_to_tof_linear.value) == (degrees, difc), (
                 'The measured angle and DIFC stay with the bank that supplied them'
@@ -158,6 +178,12 @@ def assert_xye_heading_order(tmp_path, marked_line=None):
     assert bank_names(banks) == [A, B], (
         'The higher XYE heading angle goes first even though DIFC and names indicate the reverse'
     )
+    assert {
+        bank.name: (angle(bank), bank.instrument.calib_d_to_tof_linear.value) for bank in banks
+    } == {
+        A: (90, 17000),
+        B: (90, 17000),
+    }, 'The heading only sets order. Both instruments keep their declared angle and DIFC.'
 
 
 def test_xye_headings_order_the_banks_of_one_fresh_measurement(tmp_path):
