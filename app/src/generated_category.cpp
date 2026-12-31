@@ -355,6 +355,7 @@ void GeneratedCategory::read() {
     if (id == "expanded_atom_site" && source_ != nullptr) {
         zero_coordinate_noise(category, source_->blockText());
     }
+    if (id == "fit_result_bank") hide_fitted_points(category);
     publication = ++notification_publication_;
     if (publication == 0) publication = ++notification_publication_;
     loop_ = category.loop;
