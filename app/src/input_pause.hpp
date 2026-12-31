@@ -6,7 +6,9 @@
 #include <QPointer>
 #include <QPointerEvent>
 #include <QQuickItem>
+#include <QSet>
 #include <QTimer>
+#include <QtQml/qqmlregistration.h>
 #include <algorithm>
 #include <utility>
 
@@ -40,49 +42,95 @@ class InputPause : public QObject {
         limit_.stop();
         if (std::exchange(active_, false)) emit activeChanged();
     }
-    // `button` answers in every pause.
-    Q_INVOKABLE void letThrough(QQuickItem* button) { passing_.append(button); }
+    // `action`, a button or a Shortcut, answers in every pause.
+    Q_INVOKABLE void letThrough(QObject* action) { passing_.append(action); }
 
    signals:
     void activeChanged();
 
    protected:
-    bool eventFilter(QObject*, QEvent* event) override {
+    bool eventFilter(QObject* receiver, QEvent* event) override {
         const bool paused = active_ && !until_.hasExpired();
+        if (event->type() == QEvent::Shortcut) return paused && !passing_.contains(receiver);
+        if (!event->spontaneous()) return false;
         switch (event->type()) {
-        case QEvent::Shortcut: return paused;
         case QEvent::KeyPress:
+        case QEvent::ContextMenu: return paused;
         case QEvent::Wheel:
-        case QEvent::NativeGesture:
-        case QEvent::ContextMenu: return paused && event->spontaneous() && !passes(event);
+        case QEvent::NativeGesture: return paused && !passes(static_cast<QPointerEvent*>(event)->points().first());
         case QEvent::MouseButtonPress:
-        case QEvent::MouseButtonDblClick:
-        case QEvent::TouchBegin: return taken_ = paused && event->spontaneous() && !passes(event);
-        // The rest of a press goes where the press went.
-        case QEvent::TouchUpdate:
-        case QEvent::TouchCancel: return taken_ && event->spontaneous();
+        case QEvent::MouseButtonDblClick:  // comes after its press
         case QEvent::MouseButtonRelease:
-        case QEvent::TouchEnd: return event->spontaneous() && std::exchange(taken_, false);
+        case QEvent::TabletPress:
+        case QEvent::TabletRelease: {
+            const auto* press = static_cast<QSinglePointEvent*>(event);
+            const Press key{press->device(), press->button()};
+            if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TabletPress)
+                begin(key, paused && !passes(press->points().first()));
+            const bool taken = taken_.contains(key);
+            if (press->isEndEvent()) taken_.remove(key);
+            if (taken) event->accept();  // else a pen's comes again as the mouse's
+            return taken;
+        }
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+        case QEvent::TouchEnd: return touch(receiver, static_cast<QTouchEvent*>(event), paused);
+        case QEvent::TouchCancel:
+            taken_.removeIf([device = static_cast<QTouchEvent*>(event)->device()](const Press& key) { return key.first == device; });
+            return false;
         default: return false;
         }
     }
 
    private:
-    bool passes(const QEvent* event) const {
-        if (!event->isPointerEvent()) return false;
-        const QPointF at = static_cast<const QPointerEvent*>(event)->points().first().globalPosition();
-        const auto under = [&at](const QPointer<QQuickItem>& button) {
+    // A press on its way: its device and its button, or its touch point as a negative number.
+    using Press = std::pair<const QInputDevice*, int>;
+
+    void begin(const Press& key, bool take) {
+        if (take)
+            taken_.insert(key);
+        else
+            taken_.remove(key);
+    }
+    // One event tells of all fingers: those taken are left out of it.
+    bool touch(QObject* receiver, QTouchEvent* event, bool paused) {
+        QList<QEventPoint> rest;
+        QEventPoint::States states;
+        for (const QEventPoint& point : event->points()) {
+            const Press key{event->device(), ~point.id()};
+            if (point.state() == QEventPoint::Pressed) begin(key, paused && !passes(point));
+            if (!taken_.contains(key)) {
+                rest.append(point);
+                states |= point.state();
+            } else if (point.state() == QEventPoint::Released) {
+                taken_.remove(key);
+            }
+        }
+        if (rest.size() == event->points().size()) return false;
+        event->accept();
+        if (!rest.isEmpty()) {
+            const auto type = states == QEventPoint::Pressed ? QEvent::TouchBegin
+                              : states == QEventPoint::Released ? QEvent::TouchEnd : QEvent::TouchUpdate;
+            QTouchEvent others(type, event->pointingDevice(), event->modifiers(), rest);
+            others.setTimestamp(event->timestamp());
+            QCoreApplication::sendEvent(receiver, &others);
+        }
+        return true;
+    }
+    bool passes(const QEventPoint& point) const {
+        const auto under = [at = point.globalPosition()](const QPointer<QObject>& action) {
+            const auto* button = qobject_cast<QQuickItem*>(action);
             return button && button->isVisible() && button->contains(button->mapFromGlobal(at));
         };
         return under(mover_) || std::any_of(passing_.begin(), passing_.end(), under);
     }
 
     bool active_ = false;
-    bool taken_ = false;
     QDeadlineTimer until_;
     QTimer limit_;
-    QPointer<QQuickItem> mover_;
-    QList<QPointer<QQuickItem>> passing_;
+    QSet<Press> taken_;  // each until its release, also once the pause is over
+    QPointer<QObject> mover_;
+    QList<QPointer<QObject>> passing_;
 };
 
 }  // namespace edi_app

@@ -5210,6 +5210,7 @@ Popup {
                 sequence: "Escape"
                 enabled: panel.opened && !panel.starting && (controls.keysFree || panel.introducing)
                 onActivated: panel.stop()
+                Component.onCompleted: InputPause.letThrough(this)
             }
             TutorialControls {
                 id: calloutControls

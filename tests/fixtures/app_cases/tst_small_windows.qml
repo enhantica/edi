@@ -215,6 +215,7 @@ TestCase {
     property int duration: EaStyle.Times.translationChange
     // What reaches the app: a press or the wheel over each side, and the keys as shortcuts of its own have them.
     property int got: 0
+    property int released: 0
     Component {
         id: probe
 
@@ -223,7 +224,15 @@ TestCase {
             z: 1000
             acceptedButtons: Qt.AllButtons
             onPressed: ++test.got
+            onReleased: ++test.released
             onWheel: ++test.got
+
+            PointHandler {
+                acceptedDevices: PointerDevice.Stylus
+                acceptedPointerTypes: PointerDevice.Pen
+                onActiveChanged: if (active)
+                    ++test.got
+            }
         }
     }
     Component {
@@ -318,6 +327,10 @@ TestCase {
             "press": () => mouseClick(window.contentItem, middle(area()).x, middle(area()).y),
             "press in the sidebar": () => mouseClick(window.contentItem, window.width - 60, middle(strip).y),
             "right button": () => mouseClick(window.contentItem, middle(area()).x, middle(area()).y, Qt.RightButton),
+            "pen": () => {
+                TestPen.press(window.contentItem, middle(area()).x, middle(area()).y);
+                TestPen.release(window.contentItem, middle(area()).x, middle(area()).y);
+            },
             "wheel": () => mouseWheel(window.contentItem, middle(area()).x, middle(area()).y, 0, -120),
             "Tab": () => keyClick(Qt.Key_Tab),
             "Right": () => keyClick(Qt.Key_Right),
@@ -402,7 +415,19 @@ TestCase {
         settled();
     }
     // Stop answers all the time, and a second press on Next goes no step further.
-    function test_stop_answers_while_the_card_changes() {
+    function test_stop_answers_while_the_card_changes_data() {
+        return [
+            {
+                tag: "button",
+                stop: () => mouseClick(ItemLocator.findAnywhere(window, "statusBar.tutorial.stop"))
+            },
+            {
+                tag: "Escape",
+                stop: () => keyClick(Qt.Key_Escape)
+            }
+        ];
+    }
+    function test_stop_answers_while_the_card_changes(data) {
         duration = EaStyle.Times.translationChange;
         AppState.movingLimit = 60000;
         startsMoving("tutorial");
@@ -410,7 +435,8 @@ TestCase {
         mouseClick(movements["tutorial"]());
         compare(panel.step, step);
         verify(AppState.moving && panel.opened);
-        mouseClick(ItemLocator.findAnywhere(window, "statusBar.tutorial.stop"));
+        window.contentItem.forceActiveFocus();
+        data.stop();
         tryVerify(() => !panel.opened);
         verify(!AppState.moving);
         moved();
@@ -433,6 +459,54 @@ TestCase {
         mouseRelease(window.contentItem, at.x, at.y + 200);
         verify(!field.pressed);
         moved();
+    }
+    // Each button and each finger for itself, and whatever the app sends meanwhile.
+    function test_presses_that_overlap_keep_their_own_release() {
+        duration = EaStyle.Times.translationChange;
+        const all = window.contentItem;
+        const x = window.width / 2, y = window.height / 2;
+        const cover = probe.createObject(all);
+        AppState.movingLimit = 60000;
+        settled();
+        EaStyle.Times.translationChange = 3000;
+        const moves = () => {
+            AppState.showSideBar(!Preferences.sideBarBeside);
+            verify(AppState.moving);
+        };
+        got = released = 0;
+        mousePress(all, x, y, Qt.LeftButton);
+        compare(got, 1);
+        moves();
+        mousePress(all, x, y, Qt.RightButton);
+        compare(got, 1);
+        mouseRelease(all, x, y, Qt.LeftButton);
+        tryCompare(cover, "pressed", false);
+        compare(released, 1);
+        mouseRelease(all, x, y, Qt.RightButton);
+        compare(released, 1);
+        moved();
+        settled();
+        // The first finger holds from before, the second comes in the pause.
+        got = released = 0;
+        EaStyle.Times.translationChange = 3000;
+        const fingers = touchEvent(all);
+        fingers.press(1, all, x, y).commit();
+        compare(got, 1);
+        moves();
+        fingers.stationary(1).press(2, all, x + 40, y).commit();
+        compare(got, 1);
+        fingers.release(1, all, x, y).stationary(2).commit();
+        tryCompare(cover, "pressed", false);
+        compare(released, 1);
+        fingers.release(2, all, x + 40, y).commit();
+        compare(released, 1);
+        moved();
+        settled();
+        // All of it is forgotten: the next finger is a new press.
+        fingers.press(1, all, x, y).commit();
+        fingers.release(1, all, x, y).commit();
+        compare(got, 2);
+        cover.destroy();
     }
     function test_a_change_of_context_ends_every_movement_data() {
         return test_nothing_answers_while_something_moves_data();

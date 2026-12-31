@@ -91,8 +91,9 @@ built from it was accepted on 2026-11-21.
      main view gets its new width once: after the sidebar has come in, before it goes out. A press on the way turns the
      slide round from where it is. A held text gets the focus back only once its side stands. Where the assistant
      comes or goes too, only its sheet moves. While the sidebar, that sheet or a tutorial's card is on its way, no
-     press, wheel, touch or key is taken anywhere in the app, by one filter (`InputPause`), for 400 ms at most; only the
-     button that started a slide and a tutorial's Stop answer. Another page, another project, a resize over the switch
+     press, wheel, touch, pen or key is taken anywhere in the app, by one filter (`InputPause`), for 400 ms at most; only
+     the button that started a slide and a tutorial's Stop, also by Escape, answer. The release of each button and finger
+     goes where its press went. Another page, another project, a resize over the switch
      width or a tutorial's end shows its state at once, in that change itself, and ends all three; so does an app with
      animations off.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
