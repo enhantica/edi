@@ -2149,12 +2149,24 @@ private slots:
         const QStringList before = filesUnder(dir.path());
         const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        // The worker that calculates is kept busy until the Undo has ended the load: on one core
+        // the first calculation would else end before the Undo is pressed.
+        const auto gate = std::make_shared<WidthCheckGate>();
+        const auto release_on_failure = qScopeGuard([gate] { gate->release = true; });
+        project.assistantWorker().submit(
+            "test", [gate](const edi::work::CancelToken& token, const edi::work::Emit&) {
+                gate->hold(token, false);
+                return edi::work::Delivery{};
+            });
+        QObject::connect(&project, &ProjectViewModel::dataLoadSettled, &project,
+                         [gate] { gate->release = true; });
         const QMetaObject::Connection undo = undoOnceLoaded(project, steps, settled);
         const QList<QUrl> files{QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))),
                                 QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))};
         const bool started = kind == 0 ? project.loadData(0, QUrl::fromLocalFile(pattern))
                                        : project.loadDatasets(project.experimentModels().value(0), files, kind == 2, kind == 2, {});
         QVERIFY(!wait_for_load_answered(project, started));
+        QVERIFY2(!gate->expired, "The Undo is taken while the first calculation waits");
         QObject::disconnect(undo);
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCoreApplication::processEvents();
