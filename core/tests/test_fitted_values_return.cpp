@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <map>
 #include <set>
-#include <sstream>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -44,7 +43,9 @@ std::string harmonic(const ExampleCopy& copy) {
     std::string pattern = copy.read("experiments/pattern.edi");
     const std::size_t at = pattern.find("LaMnO3 S040 ");
     REQUIRE(at != std::string::npos);
-    pattern.replace(at, pattern.find('\n', at) - at, "LaMnO3 S040 1656.178");
+    const std::size_t mark = pattern.find("()", at);
+    REQUIRE(mark < pattern.find('\n', at));
+    pattern.erase(mark, 2);
     const std::size_t row = pattern.find("LaMnO3 isotropic stephens ");
     REQUIRE(row != std::string::npos);
     pattern.replace(row, pattern.find('\n', row) + 1 - row,
@@ -138,11 +139,11 @@ std::map<std::string, edi::Project> projects_below(const std::filesystem::path& 
 // The parameters of a project that a fit on a copy could not tell apart, one line for each doubled one.
 std::string doubled(edi::Project& project) {
     std::set<std::tuple<std::string, std::string, std::string, std::string, std::string, std::string>> places;
-    std::ostringstream twice;
+    std::string twice;
     for (const auto& entry : edi::parameter_entries(project))
         if (!places.emplace(entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.coefficient_label, entry.name).second)
-            twice << entry.path << '\n';
-    return twice.str();
+            twice += entry.path + '\n';
+    return twice;
 }
 
 void check_fit(const std::string& mode, bool simulated, const std::string& pattern, const ExampleCopy& copy, std::size_t free) {
