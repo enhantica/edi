@@ -44,10 +44,12 @@ Item {
             const tab = Array.from(Ui.page(app).mainTabs || []).find(item => item.text === "Pattern");
             if (tab && !tab.checked) Ui.click(test, Probe, app, tab.objectName);
             tryVerify(() => {
-                chart = Render.descendants(Ui.page(app)).find(item => item.objectName === (data.single ? "singleCrystal.chart" : "chart") && item.visible && item.shown);
-                return chart && !Session.project.calculating && Probe.datasetReady(Session.project) && Math.abs(Ui.page(app).mapToItem(app.contentItem, 0, 0).x) < 1;
+                const body = Ui.page(app);
+                const wrapper = data.single ? Render.descendants(body).find(item => item.objectName === "singleCrystal.chart" && item.visible && item.shown) : body;
+                chart = Render.descendants(wrapper).find(item => item.objectName === "chart" && item.visible && item.shown);
+                return chart && !Session.project.calculating && Probe.datasetReady(Session.project) && Math.abs(body.mapToItem(app.contentItem, 0, 0).x) < 1;
             }, 15000, "Every symbol witness reaches its populated selected Pattern chart");
-            box = findChild(chart, data.single ? "singleCrystal.legend" : "chart.legend");
+            box = findChild(chart, "chart.legend");
             verify(box !== null && box.visible, "The symbol witness reaches the actual chart legend");
             frame();
         }
@@ -59,7 +61,7 @@ Item {
                 verify(["meas", "calc", "bkg", "resid"].every(key => rows.some(item => item.key === key)), "The witness contains measured, calculated, background and residual entries");
                 compare(new Set(bragg.map(item => item.label)).size, bragg.length, "Several structures have independently identifiable names rather than duplicate entries");
             }
-            const row = data.single ? rows[0] : data.kind.startsWith("bragg") ? bragg[Number(data.kind.slice(-1))] : rows.find(item => item.key === data.kind);
+            const row = data.kind.startsWith("bragg") ? bragg[Number(data.kind.slice(-1))] : rows.find(item => item.key === data.kind);
             verify(row !== undefined, "Every requested legend entry type is actually present");
             return row;
         }
@@ -140,7 +142,7 @@ Item {
             for (const page of ["experiment", "analysis"]) {
                 for (const many of [false, true]) for (const kind of ["meas", "calc", "bkg", "resid", "bragg0"].concat(many ? ["bragg1"] : []))
                     rows.push({tag: page + "-" + (many ? "many" : "one") + "-" + kind, page, many, kind, single: false});
-                rows.push({tag: page + "-single", page, many: false, kind: "points", single: true});
+                rows.push({tag: page + "-single", page, many: false, kind: "meas", single: true});
             }
             return rows;
         }
@@ -178,6 +180,21 @@ Item {
             const original = signature(label), name = words(label), reference = symbols(label).map(piece => ink(piece, piece.color));
             click(row);
             tryVerify(() => { row = entries().find(item => item.key === key); return row && row.hidden; }, 2000, "The requested structure is hidden through its real legend entry");
+            if (!data.many) {
+                const strip = findChild(chart, "chart.view.bragg");
+                verify(strip !== null && !strip.visible, "Hiding the only Bragg structure removes the tick strip");
+                compare(row.textColor, box.colors.themeForegroundDisabled, "The hidden Bragg structure leaves its grey entry in the legend");
+                click(row);
+                tryVerify(() => entries().some(item => item.key === key && !item.hidden) && strip.visible, 2000,
+                          "Clicking the grey Bragg entry restores the actual strip");
+                const restored = labels().find(item => item.modelData.text === structure);
+                verify(restored && restored.visible && words(restored) === name, "The restored strip draws its original named label");
+                compare(signature(restored), original, "The restored strip draws its original structure icon");
+                symbols(restored).forEach((piece, index) => preserved(reference[index], ink(piece, piece.color)));
+                verify(Render.series(strip).some(series => series.objectName.startsWith("chart.series.bragg.") && series.count > 0),
+                       "The restored strip contains actual Bragg ticks");
+                return;
+            }
             label = labels().find(item => item.modelData.text === structure);
             verify(label !== undefined, "The hidden structure retains an actual tick-strip label object");
             verify(label.visible && words(label) === name, "A hidden Bragg tick strip keeps its structure label shown with the same name");

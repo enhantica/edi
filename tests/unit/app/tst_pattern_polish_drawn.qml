@@ -546,8 +546,19 @@ TestCase {
         page("analysis");
         verify(Render.texts(Ui.page(appWindow)).some(item => /R<sub>wp<\/sub>/.test(item.text)), "The dataset line above the chart renders the Rwp subscript through Qt rich text");
         page("report");
+        const report = Review.find(Ui.page(appWindow), "report.preview");
+        verify(report !== null, "The actual Report page exposes its scrollable preview");
+        const name = "report.pattern.0";
+        let figure;
+        tryVerify(() => {
+            if (!report.showFigure(name))
+                return false;
+            figure = findChild(report, name);
+            return figure && Ui.exposed(figure);
+        }, 5000, "Scrolling the Report preview brings the actual Pattern chart into its viewport");
+        verify(waitForPolish(figure) && waitForRendering(figure), "The Report chart renders after scrolling");
         const texts = Render.texts(Ui.page(appWindow));
-        verify(texts.some(item => /R<sub>wp<\/sub>/.test(item.text)), "The Report page renders its Rwp label through Qt rich text");
+        verify(Render.texts(figure).some(item => /R<sub>wp<\/sub>/.test(item.text)), "The visible Report chart renders its Rwp label through Qt rich text");
         verify(!texts.some(item => /\b(c?Rwp|c?Rp|R_Bragg|R_F)\b/.test(item.text)), "Report R-factor labels do not retain plain-text factor spellings");
         capture("factor-subscripts");
     }

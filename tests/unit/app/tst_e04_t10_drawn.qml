@@ -341,23 +341,31 @@ TestCase {
     function test_shared_site_hover_uses_hit_surface(data) {
         open(StructureOracle.pickFixture(data.near));
         clickViewButton("c");
+        tryCompare(view.controller.shared, "siteCount", 2, 5000, " I15 the renderer receives both authored shared sites");
         settledView();
         verifyCubicTarget("c", cameraState());
-        tryCompare(view.controller.shared, "siteCount", 2, 5000, " I15 the renderer receives both authored shared sites");
         // P1 cell, positions at (5,5,5) and (5,5,5+near), view along c.
         // A's .4316-Angstrom surface encloses B for near=.2, although B's
         // centre is nearer that front surface. For .7 B is exposed in front.
         // Project the known position through the real camera, including its
         // toolbar and legend insets. A one-pixel offset avoids the mesh pole.
-        const centre = view.view3d.mapFrom3DScene(Qt.vector3d(5, 5, 5));
-        const x = centre.x + 1;
-        const y = centre.y + 1;
-        verify(x > 0 && x < view.view3d.width && y > 0 && y < view.view3d.height,
-            " I15 the independently placed ray is within the actual 3D viewport");
-        appWindow.update();
-        verify(waitForRendering(view), " I15 the selected c-axis camera reaches an actual rendered frame before picking");
-        const hit = view.view3d.pick(x, y);
-        verify(hit.objectHit !== null, " I15 independently placed hover ray reaches real rendered geometry");
+        let x, y, hit, point;
+        tryVerify(() => {
+            if (view.controller.animating)
+                return false;
+            const centre = view.view3d.mapFrom3DScene(Qt.vector3d(5.04, 4.96, 5));
+            x = Math.round(centre.x);
+            y = Math.round(centre.y);
+            verify(x > 0 && x < view.view3d.width && y > 0 && y < view.view3d.height,
+                " I15 the independently placed ray is within the actual 3D viewport");
+            point = view.view3d.mapToItem(view, x, y);
+            mouseMove(view, point.x, point.y);
+            appWindow.update();
+            if (!waitForRendering(view.view3d) || view.controller.animating)
+                return false;
+            hit = view.view3d.pick(x, y);
+            return hit.objectHit !== null;
+        }, 5000, " I15 the independently placed hover ray reaches rendered geometry after the c-axis camera stops");
         console.log(" pick diagnostic " + JSON.stringify({
             expected: data.label,
             point: [x, y],
@@ -365,8 +373,6 @@ TestCase {
             uv: [hit.uvPosition.x, hit.uvPosition.y],
             position: [hit.scenePosition.x, hit.scenePosition.y, hit.scenePosition.z]
         }));
-        const point = view.view3d.mapToItem(view, x, y);
-        mouseMove(view, point.x, point.y);
         tryVerify(() => object("structure.view.hover").text.indexOf(data.label) >= 0, 3000, " I15 hover identity follows the actual hit triangle rather than the nearest centre; expected=" + data.label + "; actual=" + object("structure.view.hover").text);
     }
     function test_rotating_frame_measurement_data() {

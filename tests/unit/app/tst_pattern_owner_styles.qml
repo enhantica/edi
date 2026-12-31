@@ -146,12 +146,39 @@ Rectangle {
                 && Band.matchesBlend(area.color, colour, colour, 1),
                 "The " + pane + " uncertainty band uses the ADR colour at 0.3 opacity");
             const view = findChild(chart, "chart.view." + pane);
-            verify(view.axisX.min < 46 && 46 < view.axisX.max && view.axisY.min < y && y < view.axisY.max, "The independent band interior sample lies inside its actual pane");
-            const inside = plotPoint(chart, pane, 46, y);
+            let sampleX = 46, sampleY = y;
+            if (pane === "residual") {
+                // Pick the witness on the bare pane, without inspecting the filled
+                // pixel. These candidates all lie inside the authored band edges.
+                let bare;
+                area.visible = false;
+                try {
+                    surface.Window.window.update();
+                    verify(waitForRendering(chart), "The bare residual pane draws after removing only the uncertainty fill");
+                    bare = grabImage(chart);
+                } finally {
+                    area.visible = true;
+                    surface.Window.window.update();
+                    verify(waitForRendering(chart), "The uncertainty fill is restored before checking its strokes");
+                }
+                const candidates = [];
+                for (const x of [44.25, 45, 45.75, 46.5, 47.25])
+                    for (const y of [0.35, 0.55, 0.75, 0.95, 1.15])
+                        candidates.push({x, y});
+                const offGrid = candidates.find(({x, y}) => {
+                    const pixel = plotPoint(chart, pane, x, y);
+                    return Band.matchesBlend(bare.pixel(Math.round(pixel.x), Math.round(pixel.y)), colour, bg, 0);
+                });
+                verify(offGrid !== undefined, "The bare residual pane supplies an independently chosen pixel off the grid");
+                sampleX = offGrid.x;
+                sampleY = offGrid.y;
+            }
+            verify(view.axisX.min < sampleX && sampleX < view.axisX.max && view.axisY.min < sampleY && sampleY < view.axisY.max, "The independent band interior sample lies inside its actual pane");
+            const inside = plotPoint(chart, pane, sampleX, sampleY);
             const sample = image.pixel(Math.round(inside.x), Math.round(inside.y));
             verify(Band.matchesBlend(sample, colour, bg, Band.fillOpacity),
                 "The rendered " + pane + " band interior blends the approved colour at 0.3 opacity: "
-                + JSON.stringify({x: 46, y, sample: String(sample), ink: String(colour), background: String(bg)}));
+                + JSON.stringify({x: sampleX, y: sampleY, sample: String(sample), ink: String(colour), background: String(bg)}));
             for (const [edge, ordinate] of [["top", top], ["bottom", bottom]]) {
                 const stroke = series(chart, name + "." + edge);
                 verify(stroke.visible && stroke.width === 1 && String(stroke.color) === String(colour),

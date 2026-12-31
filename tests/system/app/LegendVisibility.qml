@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import EdiChartReference 1.0
 import ReportAcceptance 1.0
+import PatternPolishAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import EasyApplication.Gui.Globals as Globals
 import "../../unit/app/RenderedTable.js" as Render
@@ -66,21 +67,28 @@ Item {
             if (patternTab && !patternTab.checked)
                 Ui.click(test, Probe, app, patternTab.objectName);
             tryVerify(() => {
-                chart = Render.descendants(Ui.page(app)).find(item => item.objectName === (single ? "singleCrystal.chart" : "chart") && item.visible && item.shown);
-                return chart !== undefined && Math.abs(Ui.page(app).mapToItem(app.contentItem, 0, 0).x) < 1;
+                const body = Ui.page(app);
+                const charts = Render.descendants(body);
+                const wrapper = single ? charts.find(item => item.objectName === "singleCrystal.chart" && item.visible && item.shown) : body;
+                chart = Render.descendants(wrapper).find(item => item.objectName === "chart" && item.visible && item.shown);
+                if (single && chart) {
+                    const overlay = findChild(wrapper, "singleCrystal.legend");
+                    verify(!overlay || !overlay.visible, "The on-axis single-crystal chart has no second visible legend over its own");
+                }
+                return chart !== undefined && Math.abs(body.mapToItem(app.contentItem, 0, 0).x) < 1;
             }, 4000, "Legend input reaches the actual selected page and chart");
             frame();
-            const graph = single ? ChartOracle.graph(chart) : ChartOracle.object(chart, "chart.view.main");
+            const graph = ChartOracle.object(chart, "chart.view.main");
             axis = graph.axisY;
             verify(axis !== null && axis.max > axis.min, "The legend range contract reads actual Qt Graphs axis endpoints");
         }
-        function legend(single) {
-            const item = findChild(chart, single ? "singleCrystal.legend" : "chart.legend");
+        function legend() {
+            const item = findChild(chart, "chart.legend");
             verify(item !== null && item.visible, "Every requested chart exposes its actual visible legend");
             return item;
         }
         function entries(single) {
-            return Render.descendants(legend(single)).filter(item => item.objectName === "chart.legend.entry");
+            return Render.descendants(legend()).filter(item => item.objectName === "chart.legend.entry");
         }
         function entry(single, key) {
             const item = entries(single).find(item => item.key === key);
@@ -132,6 +140,8 @@ Item {
                 if (series.objectName && series.objectName.startsWith("chart.series."))
                     result[series.objectName] = ChartOracle.points(series).filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
             }
+            if (chart.singleCrystal)
+                result["chart.series.meas"] = PatternProof.measured(chart);
             return result;
         }
         function stableSignatures() {
@@ -167,43 +177,41 @@ Item {
             Preferences.patternLegendShown = true;
             Preferences.patternMeasuredStyle = "line";
             Preferences.structureCurves = true;
-            const source = data.single ? Probe.repoUrl(ExampleRoots.fixed("sc-neut-cwl_pr2nio4-5c2_basic/project")) : Probe.repoUrl(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-4/project"));
+            const source = ExampleRoots.fixedUrl(data.single ? "sc-neut-cwl_pr2nio4-5c2_basic/project" : "pd-neut-cwl_lbco-hrpt_start-4/project");
             const location = SettingsProof.copyProject(source);
-            verify(Session.openProject(location), "The legend gate uses an independent saved powder or single-crystal project");
+            verify(String(location).startsWith("file:") && Session.openProject(location),
+                   "The legend gate opens its independent saved powder or single-crystal fixture: " + Session.lastError);
             app = application.createObject(null);
             app.requestActivate();
             tryCompare(app, "active", true, 2000, "Legend clicks reach the active actual application window");
             select(data.page, data.single);
-            if (!data.single) {
-                Session.project.currentExperiment.scale.value *= 1000;
-                frame();
-            }
-            const original = bounds(), keys = entries(data.single).map(item => item.key);
+            // Keep the measured reflections dominant in the single-crystal witness so
+            // hiding them is a genuine range change under Fit the y range.
+            Session.project.currentExperiment.scale.value *= data.single ? 0.001 : 1000;
+            frame();
+            const original = bounds();
+            const keys = entries(data.single).map(item => item.key).filter(key => !data.single || key === "meas");
             verify(keys.length > 0, "Every requested chart has actual curve legend entries");
             if (!data.single)
                 verify(["meas", "calc", "bkg", "resid"].every(key => keys.includes(key)) && keys.some(key => key.startsWith("bragg/")), "The powder witness exercises measured, calculated, background, residual and structure entries");
             for (const key of keys) {
-                const before = data.single ? signatures() : stableSignatures();
+                const before = stableSignatures();
                 tooltip(data.single, key, false);
                 lowChanges.clear();
                 highChanges.clear();
                 click(data.single, key, false);
                 tryCompare(entry(data.single, key), "hidden", true, 2000, "Clicking a legend name marks its curve hidden");
-                const hidden = entry(data.single, key), disabled = legend(data.single).colors.themeForegroundDisabled;
+                const hidden = entry(data.single, key), disabled = legend().colors.themeForegroundDisabled;
                 compare(hidden.textColor, disabled, "A hidden curve's legend name uses the disabled colour");
                 verify(hidden.segments.length >= 2 && hidden.segments.every(piece => String(piece.color ?? hidden.textColor) === String(disabled)), "A hidden curve's name and symbols use the disabled style, including pieces inheriting the row foreground");
                 const drawnPieces = Render.descendants(hidden).filter(piece => typeof piece.isIcon === "boolean" && piece.modelData !== undefined && typeof piece.index === "number");
                 compare(drawnPieces.length, hidden.segments.length, "Every hidden legend segment has an actual drawing piece");
                 verify(drawnPieces.every(piece => String(piece.color) === String(disabled)), "Every actual hidden legend name and symbol paints the disabled foreground");
                 verify(Render.texts(hidden).some(text => String(text.color) === String(disabled)), "The hidden legend label actually paints its disabled text");
-                if (data.single) {
-                    compare(findChild(chart, "singleCrystal.points").visible, false, "A single-crystal legend click removes the actual reflection layer from the scene");
-                } else {
-                    const after = signatures();
-                    const expected = key.startsWith("bragg/") ? Object.keys(before).filter(name => name.startsWith("chart.series.bragg.") || name.startsWith("chart.series.structure.outline.")) : ["chart.series." + key];
-                    verify(expected.some(name => before[name] && before[name].length > 0), "Each legend entry controls an independently observed nonempty curve");
-                    verify(expected.every(name => !after[name] || after[name].length === 0), "The corresponding actual curve has no drawable points after its legend entry is hidden");
-                }
+                const after = signatures();
+                const expected = key.startsWith("bragg/") ? Object.keys(before).filter(name => name.startsWith("chart.series.bragg.") || name.startsWith("chart.series.structure.outline.")) : ["chart.series." + key];
+                verify(expected.some(name => before[name] && before[name].length > 0), "Each legend entry controls an independently observed nonempty curve");
+                verify(expected.every(name => !after[name] || after[name].length === 0), "The corresponding actual curve has no drawable points after its legend entry is hidden");
                 if (data.range === "keep") {
                     verify(same(bounds(), original), "Hiding any curve keeps both y range endpoints exactly under the default preference");
                     compare(lowChanges.count + highChanges.count, 0, "Keeping the y range emits no axis endpoint changes on hide");
@@ -212,14 +220,10 @@ Item {
                 tooltip(data.single, key, true);
                 click(data.single, key, true);
                 tryCompare(entry(data.single, key), "hidden", false, 2000, "Clicking the legend symbol restores its curve and enabled entry");
-                if (data.single)
-                    compare(findChild(chart, "singleCrystal.points").visible, true, "Showing a single-crystal curve restores the actual reflection layer");
-                else {
-                    const restored = stableSignatures();
-                    const series = new Set([...Object.keys(before), ...Object.keys(restored)]);
-                    const changes = Array.from(series).filter(name => JSON.stringify(restored[name]) !== JSON.stringify(before[name]));
-                    compare(changes, [], "Showing " + key + " restores every original drawn series point; changed series: " + changes.join(", "));
-                }
+                const restored = stableSignatures();
+                const series = new Set([...Object.keys(before), ...Object.keys(restored)]);
+                const changes = Array.from(series).filter(name => JSON.stringify(restored[name]) !== JSON.stringify(before[name]));
+                compare(changes, [], "Showing " + key + " restores every original drawn series point; changed series: " + changes.join(", "));
                 verify(same(bounds(), original), "Showing every curve restores the original full-data range without drift");
                 click(data.single, key, true);
                 tryCompare(entry(data.single, key), "hidden", true, 2000, "The symbol can hide a curve independently of name input");
