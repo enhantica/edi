@@ -30,6 +30,7 @@ from tests.fixtures.correlations.machine_record import without_pair_count
 from tests.fixtures.ncaf_free_flags import canonicalize
 from tests.fixtures.project_categories.historical_bytes import prior_bytes
 from tests.fixtures.saved_spelling.reference import saved_pair, spelling, with_default_rule
+from tests.fixtures.surface_roughness.project import standalone_command
 
 ROOT = Path(__file__).resolve().parents[3]
 LIB = importlib.import_module('edi')
@@ -541,7 +542,11 @@ def test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records(
 ) -> None:
     crysta_project = _stage_project(tmp_path / 'crysta-project')
     edi_project = _stage_project(tmp_path / 'edi-project')
+    native_project = _stage_project(tmp_path / 'native-edi-project')
     source_record = (crysta_project / 'project.edi').read_bytes()
+    assert (native_project / 'project.edi').read_bytes() == source_record, (
+        'The native command starts from the same committed project record'
+    )
     assert (edi_project / 'project.edi').read_bytes() == source_record, (
         'both CLI persistence surfaces must begin from the same committed partial record'
     )
@@ -562,12 +567,27 @@ def test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records(
         'full',
     )
 
+    _run(
+        standalone_command(),
+        'fit',
+        str(native_project),
+        '--report',
+        'machine',
+        '--verbosity',
+        'full',
+    )
+
     crysta_tree, crysta_record = project_tree_parts(crysta_project, normalize_fit_time=True)
     edi_tree, edi_record = project_tree_parts(edi_project, normalize_fit_time=True)
-    for tree in (crysta_tree, edi_tree):
+    native_tree, _ = project_tree_parts(native_project, normalize_fit_time=True)
+    for tree in (crysta_tree, edi_tree, native_tree):
         # The table repeats when each program wrote its experiment file.
         name = 'analysis/results_experiments.csv'
         tree[name] = _without_column(tree[name].decode(), 'file_modified')
+    for file in ('analysis/results.csv', 'analysis/results_experiments.csv'):
+        assert crysta_tree[file] == edi_tree[file] == native_tree[file], (
+            f'Both edi fit commands give the pinned Crysta CSV after saving rounded inputs: {file}'
+        )
     assert crysta_tree == edi_tree, (
         'the same starting project fitted by either CLI must leave every non-record project '
         'path and byte equal except the positive wall-clock fit duration'

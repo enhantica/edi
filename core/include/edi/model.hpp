@@ -49,7 +49,6 @@
 #include "edi/parameter_spec.hpp"
 
 namespace crysta {
-struct FitResultBase;
 struct SingleCrystalReduction;
 }  // namespace crysta
 
@@ -1570,9 +1569,6 @@ void rename_alias_in_constraints(Project& project, const std::string& from, cons
 struct ProjectLink {
     Project* project = nullptr;
     std::shared_ptr<const SavedScanNames> saved_scan_names;
-    // The last fit's result, kept while its record (the two results files) is current, so a save writes the record
-    // again from the saved values. A copy of the project shares it; an undone fit clears it.
-    std::shared_ptr<const crysta::FitResultBase> fit_record;
     // What the project's files held when it was read from them or last saved (project_files.hpp).
     std::shared_ptr<const ProjectFiles> files;
 
@@ -1596,21 +1592,18 @@ class ProjectAnchor {
     ProjectAnchor(const ProjectAnchor& other) {
         open();
         link_->saved_scan_names = other.link_->saved_scan_names;
-        link_->fit_record = other.link_->fit_record;
         link_->files = other.link_->files;
     }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) {
         open();
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
-        link_->fit_record = std::move(other.link_->fit_record);
         link_->files = std::move(other.link_->files);
     }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
-        link_->fit_record = other.link_->fit_record;
         link_->keep_files(other.link_->files);
         return *this;
     }
@@ -1618,7 +1611,6 @@ class ProjectAnchor {
     ProjectAnchor& operator=(ProjectAnchor&& other) noexcept {
         if (this != &other) {
             link_->saved_scan_names = std::move(other.link_->saved_scan_names);
-            link_->fit_record = std::move(other.link_->fit_record);
             link_->keep_files(std::move(other.link_->files));
         }
         return *this;

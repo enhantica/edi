@@ -121,12 +121,11 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
-    // Whether the innermost live one keeps a writing already.
-    static bool holds();
     // Into the innermost live one; the latest kept replaces an earlier one.
     // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
+    // A command that saved the project first gives it as `saved`: the files then describe the values it saved.
     // Returns why the results table in the folder is still of an earlier fit, or nothing.
-    using Write = std::function<std::string(const FitResultBase&)>;
+    using Write = std::function<std::string(const FitResultBase&, const Project* saved)>;
     static void keep(Write write);
     Write take() { return std::exchange(write_, {}); }
 

@@ -439,7 +439,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
                 edi::save_fitted_project(project, fitted, overwrite);
                 unsaved = left_out.note();
             }
-            if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
+            if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted, dry ? nullptr : &project);
             return fitted;
         } catch (...) {
             end_row();
