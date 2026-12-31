@@ -235,9 +235,24 @@ bool mixed_experiments(const Project& project) {
 
 // A parameter's place in the model, the same in a project and in a copy holding fewer experiments: its identity
 // path is not, since one experiment is `experiment.*` and several are `experiments[name].*`.
-using ParameterKey = std::tuple<std::string, std::string, std::string, std::string, std::string>;
+// Size and strain coefficients of one structure share their row and item, so their basis label tells them apart.
+using ParameterKey = std::tuple<std::string, std::string, std::string, std::string, std::string, std::string>;
 ParameterKey key_of(const ParameterEntry& entry) {
-    return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.name};
+    return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.coefficient_label, entry.name};
+}
+
+// The entries by their place. Two with one place would take each other's fitted values, so they are refused.
+std::map<ParameterKey, const ParameterEntry*> by_place(const std::vector<ParameterEntry>& entries) {
+    std::map<ParameterKey, const ParameterEntry*> places;
+    for (const ParameterEntry& entry : entries) {
+        const auto [found, added] = places.emplace(key_of(entry), &entry);
+        if (!added) {
+            throw std::invalid_argument("edi fit: the parameters '" + found->second->path + "' and '" + entry.path +
+                                        "' are both named '" + edi_name_of(entry) +
+                                        "', so their fitted values could not be told apart; nothing was fitted");
+        }
+    }
+    return places;
 }
 
 // One path in the project's own form.
@@ -308,11 +323,8 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
                                         "', a parameter of an experiment without measured data, which a fit leaves out");
         }
     }
-    std::map<ParameterKey, const ParameterEntry*> by_key;
     const std::vector<ParameterEntry> targets = parameter_entries(project);
-    for (const ParameterEntry& entry : targets) {
-        by_key.emplace(key_of(entry), &entry);
-    }
+    const std::map<ParameterKey, const ParameterEntry*> by_key = by_place(targets);
     const std::vector<ParameterEntry> sources = parameter_entries(measured);
     std::map<std::string, std::string> paths;  // the copy's path -> the project's
     for (const ParameterEntry& entry : sources) {
@@ -926,11 +938,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::map<ParameterKey, const ParameterEntry*> by_key;
     std::vector<ParameterEntry> targets;
     const auto read_targets = [&](Project& from) {
-        by_key.clear();
         targets = parameter_entries(from);
-        for (const ParameterEntry& entry : targets) {
-            by_key.emplace(key_of(entry), &entry);
-        }
+        by_key = by_place(targets);
     };
     read_targets(project);
     std::deque<One> fits;  // each copy built in place, never moved
@@ -1283,6 +1292,7 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
         }
         return warned(*this, detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, shown));
     }
+    if (mixed_experiments(*this)) by_place(parameter_entries(*this));  // refused before anything is written
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
     if (mixed_experiments(*this)) {  // only beside a declared scan: any other such project is scoped above
@@ -1315,6 +1325,7 @@ FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
                                  const PreambleCallback& on_start,
                                  const CancelCallback& should_cancel) {
     detail::require_shared_names(*this);
+    if (mixed_experiments(*this)) by_place(parameter_entries(*this));  // refused before anything is written
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     // Review-1 F4: the third native entry point gets the same refusal as fit(). A scan
     // project reaching fit_joint() would fit the template's banks once and write no
