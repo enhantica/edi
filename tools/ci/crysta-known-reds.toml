@@ -8,7 +8,7 @@
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_relation_order.py::test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control[cli-calc-cell]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -17,7 +17,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_relation_order.py::test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control[cli-calc-scale]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -26,7 +26,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[2-chebyshev]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -35,7 +35,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[2-polynomial]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -44,7 +44,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[6-chebyshev]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -53,7 +53,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[6-polynomial]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -62,7 +62,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_auto_cli_and_python_calculate_the_same_reference_points"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -71,7 +71,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[arpls]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -80,7 +80,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[fabc]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -89,7 +89,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[snip]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -98,7 +98,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -107,7 +107,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c06_t1_cell_metric_migration.py::test_c06_t1_runtime_manifest_is_remeasured_and_audits"
-owner = "slot C"
+owner = "crysta"
 reason = "The nested runtime inventory audit still exits nonzero in Linux nightly CI."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -116,7 +116,7 @@ issue = "364"
 
 [[test]]
 nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -125,7 +125,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_cli_paths.py::test_cli_refuses_name_before_any_project_or_external_write[absolute]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -134,7 +134,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_cli_paths.py::test_cli_refuses_name_before_any_project_or_external_write[valid-then-absolute]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -143,7 +143,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_cli_paths.py::test_cli_refuses_name_before_any_project_or_external_write[valid-then-drive]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -152,7 +152,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_cli_paths.py::test_platform_alias_evidence_and_linux_domain_limit"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -161,7 +161,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/cosio-d20-s1/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -170,7 +170,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/cosio-d20-s4/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -179,7 +179,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/cosio-d20-scan-3f/diffraction-lib/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -188,7 +188,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/cosio-d20-scan-3f/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -197,7 +197,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/lbco-hrpt-s2/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -206,7 +206,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/lbco-hrpt-s4/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -215,7 +215,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/ncaf-wish-2bank-s3/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -224,7 +224,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/ncaf-wish-3bank-s5/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -233,7 +233,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/si-sepd-s2/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -242,7 +242,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/si-sepd-s5/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -251,7 +251,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/fit35_TPL]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -260,7 +260,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/fit35_probe24]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -269,7 +269,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/origin/bragg]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -278,7 +278,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/origin/scan]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -287,7 +287,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/repro340]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -296,7 +296,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/repro358]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -305,7 +305,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fixtures/c11_t62/trace40-proj]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -314,7 +314,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/system/fixtures/c09_t13_tof_fit_parity/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -323,7 +323,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tools/spikes/ncaf_1bank_wish_1_10_cold]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -332,7 +332,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tools/spikes/ncaf_5bank_edi_converged_jorgensen]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -341,7 +341,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tools/spikes/ncaf_5bank_edi_perturbed]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -350,7 +350,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c22_t13_project_calc_contract.py::test_c22_t13_project_calc_is_dry_safe_idempotent_and_bank_faithful"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -359,7 +359,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_column_snapshot.py::test_column_snapshot_owns_immutable_generation"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -368,7 +368,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_boundary.py::test_native_loaded_computed_units_are_carried_until_a_read"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -377,7 +377,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_categories_match_declared_parameter_oracle[cosio-d20-scan-3f]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -386,7 +386,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_categories_match_declared_parameter_oracle[ncaf-wish-2bank-s3]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -395,7 +395,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_categories_match_declared_parameter_oracle[si-sepd-s2]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -404,7 +404,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_orbit_gate_rejects_missing_allowed_and_added_absent_rows[add-forbidden-cosio-d20-scan-3f-allowed0-forbidden0]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -413,7 +413,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_orbit_gate_rejects_missing_allowed_and_added_absent_rows[add-forbidden-si-sepd-s2-allowed1-forbidden1]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -422,7 +422,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_orbit_gate_rejects_missing_allowed_and_added_absent_rows[drop-allowed-cosio-d20-scan-3f-allowed0-forbidden0]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -431,7 +431,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_native_oracle.py::test_native_orbit_gate_rejects_missing_allowed_and_added_absent_rows[drop-allowed-si-sepd-s2-allowed1-forbidden1]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -440,7 +440,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_publication_fault.py::test_bind_boundary_refuses_atomically_or_is_proven_nonthrowing"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -449,7 +449,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_structure_identity.py::test_native_structure_rename_stales_and_changes_saved_identity"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -458,7 +458,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[cosio-d20-s1]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -467,7 +467,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[cosio-d20-s4]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -476,7 +476,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[cosio-d20-scan-3f]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -485,7 +485,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[lbco-hrpt-s2]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -494,7 +494,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[lbco-hrpt-s4]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -503,7 +503,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[ncaf-wish-2bank-s3]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -512,7 +512,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[ncaf-wish-3bank-s5]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -521,7 +521,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[si-sepd-s2]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -530,7 +530,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[si-sepd-s5]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -539,7 +539,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -548,7 +548,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_native_surface.py::test_every_preserved_public_declaration_keeps_its_compiler_type[current]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -557,7 +557,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_new_lif_project_matches_labelled_post_feature_byte_pin[corpus:lif-xray-s1/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -566,7 +566,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:cosio-d20-s1/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -575,7 +575,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:cosio-d20-s4/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -584,7 +584,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:cosio-d20-scan-3f/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -593,7 +593,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:lbco-hrpt-s2/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -602,7 +602,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:lbco-hrpt-s4/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -611,7 +611,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:ncaf-wish-2bank-s3/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -620,7 +620,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:ncaf-wish-3bank-s5/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -629,7 +629,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:si-sepd-s2/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -638,7 +638,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:si-sepd-s5/project]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -647,7 +647,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/boundaries/inputs/cw-inside]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -656,7 +656,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/boundaries/inputs/cw-outside]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -665,7 +665,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/boundaries/inputs/tof-inside]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -674,7 +674,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/boundaries/inputs/tof-outside]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -683,7 +683,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/inputs/cosio-d20-scan-3f]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -692,7 +692,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/inputs/ncaf-wish-2bank-s3]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -701,7 +701,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/inputs/si-sepd-s2]"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -710,7 +710,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_saved_byte_inventory_covers_every_current_cli_and_corpus_project"
-owner = "slot C"
+owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -719,7 +719,7 @@ issue = "355"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[pull_request]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -728,7 +728,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[push]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -737,7 +737,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/checks/unit_coverage_tier.py]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -746,7 +746,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/ci/cpp-test.sh]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -755,7 +755,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/ci/pack-sdk.sh]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -764,7 +764,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/ci/sdk.py]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -773,7 +773,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[full]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -782,7 +782,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[quick]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -791,7 +791,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_nightly_cohort_is_explicit_nonempty_and_retained"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -800,7 +800,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
-owner = "slot D"
+owner = "crysta"
 reason = "The test's own list of readers is older than the engine; the readers and the strict number check are as before."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -809,7 +809,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
-owner = "slot D"
+owner = "crysta"
 reason = "The test's own list of readers is older than the engine; the readers and the strict number check are as before."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -818,7 +818,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[include/crysta/single_crystal.hpp]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -827,7 +827,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[src/core/residual.cpp]"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -836,7 +836,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
-owner = "slot C"
+owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -845,7 +845,7 @@ issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[1-8-1-fcj_grad-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -854,7 +854,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[1-8-2-fcj_grad-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -863,7 +863,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[1-8-2-fcj_value-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -872,7 +872,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[2-4-1-fcj_grad-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -881,7 +881,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[2-8-0-fcj_grad-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -890,7 +890,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[2-8-6-fcj_grad-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -899,7 +899,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[2-8-6-fcj_grad-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -908,7 +908,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[3-8-1-fcj_grad-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -917,7 +917,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[3-8-4-fcj_grad-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -926,7 +926,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[7-8-2-fcj_value-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -935,7 +935,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_mapped_kernel_preserves_every_alignment_and_thread_count[7-8-6-fcj_value-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -944,7 +944,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_registry_entry_refuses_real_numerically_valid_scalar_escapes[8-caller-routing-fcj_value-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -953,7 +953,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_each_registry_entry_refuses_real_numerically_valid_scalar_escapes[8-fallback-fcj_value-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -962,7 +962,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[beba_point_value-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -971,7 +971,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[jorgensen_value-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -980,7 +980,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_registry_window_slices_keep_independent_reflections_and_partials[2-8-fcj_value-cwl-tch-pseudo-voigt-fcj-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -989,7 +989,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_registry_window_slices_keep_independent_reflections_and_partials[3-4-cwl_reflection_value-cwl-tch-pseudo-voigt-fcj-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -998,7 +998,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_registry_window_slices_keep_independent_reflections_and_partials[3-4-fcj_value-cwl-tch-pseudo-voigt-fcj-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -1007,7 +1007,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_registry_window_slices_keep_independent_reflections_and_partials[7-4-cwl_reflection_grad-cwl-tch-pseudo-voigt-fcj-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Registry family execution changes results across alignment and thread count."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -1016,7 +1016,7 @@ issue = "354"
 
 [[test]]
 nodeid = "tests/system/py/test_required_background_id_inputs.py::test_explicit_id_inputs_reverse_to_the_complete_original_frozen_bytes[tests/fixtures/registry_family/boundary-scalar.json]"
-owner = "slot C"
+owner = "crysta"
 reason = "Background estimate command line results differ from the expected ones."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -1025,7 +1025,7 @@ issue = "358"
 
 [[test]]
 nodeid = "tests/system/py/test_scalar_reflection_setup.py::test_declared_scalar_setup_retains_actual_vector_point_passes[8-tof_reflection_grad-native]"
-owner = "slot C"
+owner = "crysta"
 reason = "Scalar reflection keys differ from the expected set."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -1034,7 +1034,7 @@ issue = "357"
 
 [[test]]
 nodeid = "tests/system/py/test_scalar_reflection_setup.py::test_scalar_setup_exception_refuses_real_scalar_point_passes[4-pv_grad-tof_reflection_value-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Scalar reflection keys differ from the expected set."
 expires = 2027-01-19
 platforms = ["Linux"]
@@ -1043,7 +1043,7 @@ issue = "357"
 
 [[test]]
 nodeid = "tests/system/py/test_scalar_reflection_setup.py::test_scalar_setup_exception_refuses_real_scalar_point_passes[8-pv_value-tof_reflection_value-pool]"
-owner = "slot C"
+owner = "crysta"
 reason = "Scalar reflection keys differ from the expected set."
 expires = 2027-01-19
 platforms = ["Linux"]
