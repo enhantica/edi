@@ -48,8 +48,9 @@ class RowTableModel : public QAbstractListModel {
     // A role's object (a ParameterItem), or null, for QML that measures what a column shows.
     Q_INVOKABLE QObject* item(int row, const QString& role) const { return get(row, role).value<QObject*>(); }
 
-    // The widths of its columns' texts (edi ADR-0105), made when a table first asks.
-    ColumnWidths* widths();
+    // The widths of its columns' texts (edi ADR-0105). Made with the model, so that it hears of a change before any view
+    // does; it reads nothing until a table asks.
+    ColumnWidths* widths() const { return widths_; }
 
    signals:
     void countChanged();

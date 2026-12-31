@@ -12,6 +12,7 @@ namespace edi_app {
 
 RowTableModel::RowTableModel(const QStringList& roles, QObject* parent) : QAbstractListModel(parent), roles_(roles) {
     for (int i = 0; i < roles_.size(); ++i) role_names_.insert(Qt::UserRole + 1 + i, roles_.at(i).toUtf8());
+    widths_ = new ColumnWidths(*this);
 }
 
 int RowTableModel::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
@@ -148,13 +149,8 @@ void RowTableModel::setTableRow(int row, const QList<QVariant>& values) {
     }
 }
 
-ColumnWidths* RowTableModel::widths() {
-    if (widths_ == nullptr) widths_ = new ColumnWidths(*this);
-    return widths_;
-}
-
 void RowTableModel::announceItems(const QSet<const QObject*>& items) {
-    if (widths_ == nullptr) return;  // nobody has read a text
+    if (widths_->empty()) return;  // nobody has read a text
     QList<int> changed_rows;
     QList<int> changed_roles;
     for (qsizetype row = 0; row < rows_.size(); ++row) {

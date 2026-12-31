@@ -29,6 +29,8 @@ class ColumnWidths : public QObject {
     explicit ColumnWidths(RowTableModel& model);
 
     int revision() const { return revision_; }
+    // Whether no table has asked yet.
+    bool empty() const { return columns_.empty(); }
     // The widest text of a role, in `font`.
     double textWidth(const QString& role, const QFont& font);
     // That text itself, the first of the widest.

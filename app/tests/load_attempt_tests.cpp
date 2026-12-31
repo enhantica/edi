@@ -984,8 +984,16 @@ private slots:
                 setTableRows(all);
             }
         } model;
+        // A view that heard of the model first asks while a change is under way.
+        int asked = 0;
         QFont font;
         font.setPixelSize(13);
+        const auto ask = [&] {
+            ++asked;
+            (void)model.widths()->textWidth(QStringLiteral("name"), font);
+        };
+        for (const auto signal : {&QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved})
+            connect(&model, signal, &model, ask);
         QFont larger = font;
         larger.setPixelSize(19);
         QList<std::pair<int, QString>> rows;
@@ -998,7 +1006,7 @@ private slots:
             for (const auto& row : std::as_const(rows)) widest = std::max(widest, metrics.horizontalAdvance(row.second));
             return kept.textWidth(QStringLiteral("name"), in) == widest && metrics.horizontalAdvance(kept.widestText(QStringLiteral("name"), in)) == widest;
         };
-        const auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()); };
+        auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()); };
         QVERIFY(right(font));
         QCOMPARE(read(), 40);
         QCOMPARE(kept.textsMeasured(), 7);
@@ -1026,6 +1034,14 @@ private slots:
         model.show(rows);
         QVERIFY(right(font));
         QCOMPARE(read(), 2);
+        // Two gone and three new in one change, one of these under a key used before, two with the same name.
+        rows.remove(8, 2);
+        for (const int key : {52, 50, 53}) rows.insert(8, {key, QString(key == 53 ? 16 : 17, QLatin1Char('m'))});
+        rows.removeAt(5);
+        model.show(rows);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 3);
+        QVERIFY(asked > 0);
         rows[5].second = QStringLiteral("mm");
         model.show(rows);
         QVERIFY(right(font));

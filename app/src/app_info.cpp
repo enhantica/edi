@@ -8187,7 +8187,7 @@ double tableRoleWidth(const PanelUsageFrame& f, const QJSValue& model, const QJS
     return std::max(lines, std::ceil(widest));
 }
 // The same for a role whose model keeps its rows' widths (DataTable.keepsWidths): of all rows, reading those that changed.
-double tableKeptWidth(RowTableModel& model, const QString& role, bool edited, bool boldText, const QObject* metrics, const QObject* bold) {
+double tableKeptWidth(edi_app::RowTableModel& model, const QString& role, bool edited, bool boldText, const QObject* metrics, const QObject* bold) {
     const QObject* font = (edited || boldText) && bold != nullptr ? bold : metrics;
     if (font == nullptr || model.count() == 0) return 0;
     const double caret = edited && bold != nullptr ? bold->property("averageCharacterWidth").toReal() : 0;
@@ -8228,7 +8228,7 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
     // Before any text is read: a table measured from its rows has no use for one.
     if (!panelUsageReady(f) || !tableColumnsNamed(kinds, texts)) return std::nullopt;
     const int count = kinds.property(QStringLiteral("length")).toInt();
-    auto* kept = panelUsageTruth(panelUsageContextRead(f, "keepsWidths")) ? qobject_cast<RowTableModel*>(model.toQObject()) : nullptr;
+    auto* kept = panelUsageTruth(panelUsageContextRead(f, "keepsWidths")) ? qobject_cast<edi_app::RowTableModel*>(model.toQObject()) : nullptr;
     // A column of such a table only gains, as its numbers do (DataTable.numberNeeds), until its rows are others.
     const bool holds = kept != nullptr && !panelUsageTruth(panelUsageContextRead(f, "textsFresh")) && panelUsageTruth(panelUsageContextRead(f, "drawn"));
     const auto held = holds ? tableNumbers(panelUsageContextRead(f, "contentWidths")) : std::vector<double>();

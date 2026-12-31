@@ -78,15 +78,18 @@ Column {
         visible: false
         icon: ParameterNames.categoryIcon("atom_site", "")
         readonly property string listed: widestOf(group.structure?.atomTypes ?? [])
-        // A typed type the list does not hold is shown too. The column keeps its room until another structure is shown.
+        // A typed type the list does not hold is shown too. The column keeps its room until another structure or font.
         readonly property var held: ({
                 structure: null,
+                font: "",
                 type: ""
             })
         type: {
             const widths = group.sites?.widths ?? null;
-            if (held.structure !== group.structure) {
+            const font = typeMetrics.font.toString();
+            if (held.structure !== group.structure || held.font !== font) {
                 held.structure = group.structure;
+                held.font = font;
                 held.type = "";
             }
             held.type = widestOf([held.type, listed, widths !== null && widths.revision >= 0 ? widths.widestText("typeSymbol", typeMetrics.font) : ""]);
