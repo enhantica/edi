@@ -1572,7 +1572,7 @@ as wide as it, and cut in its middle only where the row has no room.
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
 font of 2026-12-10): the cell shows fewer significant digits down to two, never a digit before the
 decimal point dropped, then two digits times a power of ten where the plain form still does not fit (never for a number
-from 0.0001 to 1), then one digit where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
+from 0.0001 to 1), then one digit where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space, while a scan value keeps its unit after a space (`5×10⁻⁵ GPa`) and only its number follows these rules (`NumberText.rowValue`, the field rows' rule since
 2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
 number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
 `NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites, Atomic displacement and Atoms in the cell never get
