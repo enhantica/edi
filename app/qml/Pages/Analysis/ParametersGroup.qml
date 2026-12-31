@@ -21,8 +21,8 @@ SideBarGroup {
 
     property ProjectViewModel project: null
     property ParameterItem selected: null
-    // Some experiment holds measured data: without any, nothing can be fitted (edi ADR-0046), so the free column, its
-    // header menu and the free or fixed choice are shown disabled, keeping the layout when data arrive; the other filters stay
+    // Some experiment holds measured data: without any, nothing can be fitted (edi ADR-0046), so the free column is
+    // gone, header and boxes, and the free or fixed choice is shown disabled; the other filters stay
     // (the owner, 2026-11-02), and values stay editable. The disabled choice goes back to all parameters: one left from
     // a project with data showed one row under "Atomic displacement (4)" (the owner, 2026-10-27).
     readonly property bool measured: project !== null && project.fit.measured
@@ -782,6 +782,7 @@ SideBarGroup {
                     // Laid out here, not by the table's alignment rule.
                     readonly property bool keepsAlignment: true
                     objectName: "parameters.freeHeader"
+                    visible: group.measured
                     horizontalAlignment: Text.AlignRight
                     rightPadding: freeArrow.width + group.freeGap + group.freeInset
                     color: group.freeTitleColor
@@ -808,6 +809,7 @@ SideBarGroup {
                     MouseArea {
                         id: freeArea
                         parent: freeTitle.parent ? freeTitle.parent.parent : freeTitle
+                        visible: group.measured
                         z: 1
                         x: freeTitle.parent ? freeTitle.parent.x + freeTitle.x : 0
                         y: freeTitle.y
@@ -1011,8 +1013,8 @@ SideBarGroup {
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be
-                // cleared; otherwise disabled, its tooltip naming why (edi ADR-0053). Without measured data every box
-                // is disabled.
+                // cleared; otherwise disabled, its tooltip naming why (edi ADR-0053). Without measured data
+                // the column is gone.
                 Item {
                     // At the table's right edge, under the title's arrow (the owner, 2026-11-17).
                     property int horizontalAlignment: Text.AlignRight
