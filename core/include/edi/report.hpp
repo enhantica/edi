@@ -106,16 +106,18 @@ bool su_rank_undetermined(const FitResultRecord& record, std::string_view name);
 bool shown_fitted(const FitResultRecord& record, std::string_view name);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
-// unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but
-// "1.25×10⁸"; the owner, 2026-12-10).
+// unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", but "1.25×10⁸"; the owner,
+// 2026-12-10). A number below 0.0001 always has its power of ten and one from there to 1 never ("0.00012", "9×10⁻⁵";
+// the owner, 2026-12-30).
 std::string shorter_form(const std::string& mantissa, int power);
 // The two forms themselves, for a chart axis, which writes all its ticks in one.
 std::string plain_form(const std::string& mantissa, int power);
 std::string power_form(const std::string& mantissa, int power);
 // A parameter table's number: `decimal` (the number as the table writes it, in decimals) when 0.001 <= |value| < 1000 or
 // the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
-// command line always as "4.68e3".
-std::string table_number(double value, const std::string& decimal, bool display);
+// command line always as "4.68e3". A displayed number has no zeros at its end ("0.5", "5×10⁻⁷"; the owner, 2026-12-29),
+// but for a statistic or a percentage, whose `decimal` has `fixed_decimals`.
+std::string table_number(double value, const std::string& decimal, bool display, bool fixed_decimals = false);
 // A value without an s.u. in an input field, outside 0.001 to 1000: up to six significant digits, where a table has three,
 // in the form table_number would choose ("2401", "1.23457×10⁻⁶").
 std::string input_number(double value);
@@ -129,6 +131,16 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
 // A table cell's number as written: a value with its s.u. in brackets in the shorter form, "4677.88(56)" or
 // "1.865(15)×10⁻¹⁰" (the bracket keeps its last-digit units); a value without one by table_number.
 std::string table_text(double value, const std::string& text, bool display);
+// A number as every field and cell shows it while it is not edited, from its value and its s.u. (0: none) and never from
+// the text it was read from: rounded by its s.u. under `su_rule`, or without one with every digit it has, each in its
+// shorter form. `bracketed` has the s.u. after the value, "1.2367(67)×10⁻⁷". A place too narrow for it shortens this text.
+struct RestingNumber {
+    std::string value, su, bracketed;
+};
+RestingNumber resting_number(double value, double su, const std::string& su_rule = kDefaultSuRule);
+// A number typed or pasted as a report or a paper prints it, "1×10⁻⁶", "6.52(84)×10⁻⁹" or "3·10^-4", as an input reads it: "1e-6",
+// "6.52e-9", "3e-4". The s.u. is left out, as no input takes one. Any text not wholly of that form is returned as it is.
+std::string typed_number_text(const std::string& text);
 // A plain-text number's exponents ("7.45e9", "1.23e3") in the shorter form ("7.45×10⁹", "1230").
 std::string display_exponents(const std::string& text);
 

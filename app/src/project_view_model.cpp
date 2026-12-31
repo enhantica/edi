@@ -271,17 +271,6 @@ void StructureListModel::setStructures(const QList<StructureViewModel*>& structu
     setTableRows(rows);
 }
 
-namespace {
-// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
-// superseded, failed or refused leave it unfitted.
-bool dataset_fitted(const QString& outcome) {
-    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
-                                      QStringLiteral("failed"), QStringLiteral("refused")};
-    return !unfitted.contains(outcome);
-}
-
-}  // namespace
-
 ExperimentListModel::ExperimentListModel(QObject* parent)
     : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block",
                      "fileLabel", "fitted", "banked"}, parent) {}
@@ -413,7 +402,7 @@ QVariantMap datasets_tag(const QString& mode, int count, int banks, bool pending
 ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
     : RowTableModel({"name", "experiment", "fitOutcome", "datasetCount", "typeTags", "colorIndex",
                      "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount", "banked",
-                     "pendingData"},
+                     "pendingData", "agreement"},
                     parent) {}
 
 QList<TagChip> ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
@@ -437,7 +426,8 @@ void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
                      {group.name, QVariant::fromValue<QObject*>(group.experiment), group.fit_outcome, group.dataset_count,
                       group.type_tags, group.color_index, group.fitting_mode, group.first_dataset,
                       datasets_tag(group.fitting_mode, group.dataset_count, group.bank_count, !group.pending_data.isEmpty()),
-                      group.fitted_count, group.bank_count, group.banked, group.pending_data}});
+                      group.fitted_count, group.bank_count, group.banked, group.pending_data,
+                      group.agreement}});
     }
     setTableRows(rows);
 }
@@ -9582,7 +9572,6 @@ void ProjectViewModel::loadScan() {
     connect(this, &ProjectViewModel::currentBankChanged, this, focus);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, focus);
     connect(this, &ProjectViewModel::seriesChanged, this, focus);
-    connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncPatternBraggRows);
     connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncStructureMarks);
     connect(evolution_, &EvolutionViewModel::refused, this, [this](const QString& message) {
         setLastError(message);
@@ -10354,7 +10343,9 @@ void ProjectViewModel::syncExperimentGroups() {
                      type_tags(experiment), first,
                      group.blocks.size() == 1 ? QStringLiteral("single")
                                                 : QString::fromStdString(edi::effective_fitting_mode(*project_)),
-                     first, fitted, banks, banked, pending});
+                     first, fitted, banks, banked, pending,
+                     group.blocks.size() == 1 && fitted == 1
+                         ? QString::fromStdString(edi::reliability_text(*project_, group.blocks.front())) : QString()});
     }
     const auto* selected = selectedExperimentGroup();
     if (selected != nullptr) {
@@ -10490,23 +10481,6 @@ std::vector<std::size_t> ProjectViewModel::colourPositions() const {
         out.push_back(static_cast<std::size_t>(position));
     }
     return out;
-}
-
-void ProjectViewModel::syncPatternBraggRows() {
-    QSet<QString> magnetic;
-    for (const auto& structure : project_->structures)
-        if (edi::structure_magnetic(*structure)) magnetic.insert(QString::fromStdString(structure->name.value()));
-    int most = 0;
-    for (const auto& experiment : project_->experiments) {
-        int rows = 0;
-        // A disabled link reserves no tick row.
-        for (const auto& link : experiment->linked_structures)
-            if (link->enabled.get()) rows += magnetic.contains(QString::fromStdString(link->structure_id.value())) ? 2 : 1;
-        most = std::max(most, rows);
-    }
-    if (most == pattern_bragg_rows_) return;
-    pattern_bragg_rows_ = most;
-    emit patternBraggRowsChanged();
 }
 
 QStringList ProjectViewModel::structureIcons() const {
@@ -11902,6 +11876,12 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
     summary.cut_row = scan_session_->index().cut_row;
     summary.seconds = seconds;
+    // The saved record is this run's unless the run wrote nothing or was of another folder's files.
+    if (!unwritten_outcome_ && scan_session_->index().other_folder.empty())
+        if (const edi::FitReading fit = edi::recorded_fit(*project_); fit.of == edi::FitReading::Of::series) {
+            summary.data_points = fit.n_data_points;
+            summary.free_parameters = fit.n_free_parameters;
+        }
     // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
     // reason recorded), else Success.
     static const QStringList severity{QStringLiteral("notPhysical"), QStringLiteral("refused"),
@@ -14075,6 +14055,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
                 rows.back().file_path = file;
             }
         }
+        project_->shown_dataset = project_->shown_not_physical = false;  // the values shown are this fit's now
         project_->fit_result.scan_results = held->results;
         project_->fit_result.scan_results.erase(file);
         edi::hold_template_rows(project_->fit_result, rows, held->rows, file);
@@ -15237,7 +15218,8 @@ std::optional<QString> unknown_category_refusal(const QString& file, const std::
     // category names say.
     try {
         for (const std::string& id : edi::text_category_ids(applied_text)) {
-            if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
+            // What the program records can have no label (_edi_parent_identity); typed, recorded_item_refusal names it.
+            if (!(structure_file && id.starts_with("iso_")) && !edi::category_is_recorded(id) && edi::category_label(id).empty()) {
                 // The category's first tag as the lexer reads it, so a comment spelling it earlier does not count.
                 const std::vector<edi::UnappliedItem> tags = edi::text_tag_items(applied_text, block_file);
                 const std::string prefix = edi::ascii_lower("_" + id + ".");
@@ -15251,6 +15233,46 @@ std::optional<QString> unknown_category_refusal(const QString& file, const std::
         return read_refusal(refusal.what());
     }
     return std::nullopt;
+}
+
+// Why the text as typed is not applied when it holds what only a fit, the program or an import writes: read before the
+// project's own rows are joined to it, as a block without such rows would take the typed ones. `typed` has the file's
+// CIF 2.0 heading, `shown` is what the tab shows. A text the lexer refuses is left to the reader.
+std::optional<QString> recorded_item_refusal(const QString& file, const std::string& typed, const std::string& shown) {
+    const bool block_file = file.startsWith(QStringLiteral("structures/")) || file.startsWith(QStringLiteral("experiments/"));
+    try {
+        for (const edi::UnappliedItem& item : edi::text_tag_items(typed, block_file)) {
+            if (!edi::category_is_recorded(item.name.substr(1, item.name.find('.') - 1))) continue;
+            return ProjectViewModel::tr("Line %1: ").arg(shown_line(typed, shown, item.block, item.line)) +
+                   ProjectViewModel::tr("%1 is written by a fit, an import or the program, so this text cannot set it")
+                       .arg(QString::fromStdString(item.name));
+        }
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+// The structures that hold fewer extracted intensities than before though they still extract them: a new symmetry joined
+// some (edi::rekey_extracted_intensities).
+struct JoinedIntensities {
+    QString structure;
+    std::size_t before = 0, after = 0;
+};
+std::vector<JoinedIntensities> joined_intensities(const edi::Project& project, const edi::Project& read) {
+    const auto rows_of = [](const edi::Project& held, const std::string& structure) {
+        std::size_t rows = 0;
+        for (const auto& experiment : held.experiments)
+            rows += static_cast<std::size_t>(std::ranges::count_if(experiment->extracted_intensities, [&](const auto& row) { return row->structure_id.value() == structure; }));
+        return rows;
+    };
+    std::vector<JoinedIntensities> joined;
+    for (const auto& structure : read.structures) {
+        const std::string& name = structure->name.value();
+        const std::size_t before = rows_of(project, name), after = rows_of(read, name);
+        if (after > 0 && after < before) joined.push_back({QString::fromStdString(name), before, after});
+    }
+    return joined;
 }
 
 // Why the project does not take the text's blocks: a changed name, or a changed type of a measured experiment.
@@ -15409,9 +15431,9 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     if (heldForShownFit()) return shownFitEditRefusal();
     // The Text tab never shows the CIF 2.0 heading (BlockText): a text without it gets the file's back, so a CIF2
     // list in it still reads.
-    const std::string applied_text = edi::has_cif2_heading(savedFile(file.toStdString()))
-                                         ? edi::with_cif2_heading_line(given.toStdString())
-                                         : given.toStdString();
+    const bool headed = edi::has_cif2_heading(savedFile(file.toStdString()));
+    const auto as_read = [headed](const QString& text) { return headed ? edi::with_cif2_heading_line(text.toStdString()) : text.toStdString(); };
+    const std::string applied_text = as_read(given);
     // A refusal names the line of the text as the tab shows it, when the tab gave that text.
     const std::string shown = shown_text.isEmpty() ? given.toStdString() : shown_text.toStdString();
     const edi::TextReader read_again = [&](const std::string& text) {
@@ -15433,6 +15455,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                                savedFile(file.toStdString()), read_again);
     };
     if (const auto refusal = unknown_category_refusal(file, applied_text, shown, read_refusal)) return *refusal;
+    if (const auto refusal = recorded_item_refusal(file, as_read(shown_text), shown)) return *refusal;
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
     // block outside its range, say) does not block this one: it goes to Messages, once, and leaves when it no longer
@@ -15472,6 +15495,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
             return tr("Confirm the change of the measured data to apply this text");
         edi::clear_fit_result(*read);  // it described the data as they were
     }
+    const std::vector<JoinedIntensities> joined = joined_intensities(*project_, *read);
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)), true);
     if (!error.isEmpty()) {
@@ -15487,6 +15511,11 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     for (const auto& family : mode_families.rebased) rebased.append(QString::fromStdString(family));
     announce_mode_reference_change(rebased);
     if (retired_) return {};
+    for (const auto& [structure, before, after] : joined) {
+        emit information(tr("The new symmetry of '%1' makes reflections equal: its %2 extracted intensities are now %3, each joined one the mean.")
+                             .arg(structure).arg(before).arg(after));
+        if (retired_) return {};
+    }
     if (!changed_modes.empty()) {
         QStringList families;
         for (const auto& family : changed_modes) families.append(QString::fromStdString(family));
@@ -16461,7 +16490,11 @@ void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
     for (const auto& experiment : project_->experiments) {
         take(*experiment);
         shown.data.push_back(experiment->data ? experiment->data->written.value() : 0);
+        if (experiment->reflections) shown.data.push_back(experiment->reflections->intensity_meas.written());
     }
+    // An excluded region or reflection changes which points the result is of.
+    if (shown.held)
+        for (const std::size_t index : edi::fit_points_changed(*project_)) mix(index + 1);
     shown.values = digest;
     // The result itself: a new fit may end on the same values with others varied or with other uncertainties.
     digest = 14695981039346656037ULL;
@@ -16502,6 +16535,9 @@ ProjectViewModel::FitMarksOf ProjectViewModel::shownFit() const {
 }
 
 void ProjectViewModel::syncFitMarks(FitMarks why) {
+    // Redo of a fit of the start's own dataset: the project is the start itself again, its values the fit's.
+    if (scan_ && !scan_template_ && edi::recorded_fit(*project_).of == edi::FitReading::Of::own_values)
+        project_->shown_dataset = project_->shown_not_physical = false;
     const bool ended = why == FitMarks::Ended || why == FitMarks::Refused;
     // A running fit keeps the marks of the result before it, and a point is judged once its data stand with its values.
     if (!ended && (applying_view_ || (fit_ != nullptr && fit_->running()))) return;
@@ -16748,7 +16784,6 @@ void ProjectViewModel::syncBlocks() {
     emit experimentModelsChanged();  // a sample form may have changed too
     syncColourPositions();
     syncStructureMarks();
-    syncPatternBraggRows();
     syncLoadState();
     if (retired_) return;
     structure_list_->setStructures(structure_models_);

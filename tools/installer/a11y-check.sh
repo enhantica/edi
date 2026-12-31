@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
 # Runs a macOS installer through its pages while an accessibility client reads every window, as VoiceOver and other
 # assistive tools do, and fails when the installer crashes. Usage: a11y-check.sh <installer .app> <log folder>
 # [installer argument ...]: more arguments for the installer, such as A11yHideComponents=true. With --own-script the

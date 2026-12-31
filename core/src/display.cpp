@@ -247,7 +247,18 @@ std::pair<int, std::size_t> category_order(std::string_view id) {
                             : std::pair{std::numeric_limits<int>::max(), std::numeric_limits<std::size_t>::max()};
 }
 
+bool category_is_recorded(std::string_view id) {
+    // Inputs to the dictionary, as a calculation or a save needs them, but no user writes them: what a Le Bail or Pawley
+    // fit extracts (ADR-0114), and what only the program or an import records (ADR-0118).
+    static constexpr std::string_view kRecorded[] = {
+        "extracted_intensity", "calculator", "crystal_identity", "edi_crystal_identity", "edi_parent_identity", "instrument_file",
+        "instrument_file_item", "instrument_profile_table", "parent_space_group", "project_experiment",
+        "space_group_magn_transforms"};
+    return std::find(std::begin(kRecorded), std::end(kRecorded), id) != std::end(kRecorded);
+}
+
 bool category_is_output(std::string_view id) {
+    if (category_is_recorded(id)) return true;
     const crysta::DictionaryCategory* found = crysta::find_dictionary_category(id);
     return found != nullptr && found->output;
 }
@@ -640,10 +651,22 @@ std::string edit_text(double value) {
     return text;
 }
 
-std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
+namespace {
+// Whether an item is a statistic, whose fixed decimals stay as they are: "6.70 %" beside "6.72 %".
+bool is_statistic(std::string_view uid) {
+    return uid.starts_with("fit_result") || uid.starts_with("fit_parameter_correlation") || uid.starts_with("correlation_chart");
+}
+
+std::string number_text(std::string_view uid, double value, std::string_view variant, bool display, bool statistic) {
     const crysta::DisplayFormat format = format_of(item(uid), variant);
     const std::string text = crysta::format_display(value, format);
-    return table_number(shown_number(uid, value, variant), text, display);
+    return table_number(shown_number(uid, value, variant), text, display,
+                        statistic || format.kind == crysta::DisplayFormat::Kind::Percent);
+}
+}  // namespace
+
+std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
+    return number_text(uid, value, variant, display, is_statistic(uid));
 }
 
 double shown_number(std::string_view uid, double value, std::string_view variant) {
@@ -684,7 +707,7 @@ double display_step(std::string_view uid, double value, std::string_view variant
 std::string statistic_text(std::string_view uid, std::optional<double> value, std::string_view variant) {
     if (!value || !std::isfinite(*value)) return std::string(kNoValue);
     const std::string units = units_label(uid, variant);
-    const std::string number = shown_text(uid, *value, variant);
+    const std::string number = number_text(uid, *value, variant, true, true);
     return units.empty() ? number : number + " " + units;
 }
 

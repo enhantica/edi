@@ -37,16 +37,22 @@ EaElements.ParamTextField {
     // text is red while typed against it, as a filterable combo box's is, and a commit of it is refused.
     property var admits: null
     property string admitsRule: ""
-    readonly property bool typedAdmitted: admits === null || text === "" || admits(text)
+    readonly property bool typedAdmitted: admits === null || text === "" || text === field.value || admits(accepts === "text" ? text : NumberText.typed(text))
     // Why the last commit was refused; empty once a commit takes or the value changes.
     property string refusal: ""
     signal committed(string text)
 
-    // A number of an item shows as the project file spells it, any other number by the app's rule for numbers
-    // (NumberText). Display only: the model keeps the full value, and an unedited field commits nothing. Anything
-    // else (a name, a token, a whole number) is shown as it is.
+    // A number is edited and copied with every digit it has; while not edited it shows as every number does
+    // (NumberText.resting), one of an item from the digits its file form has. Display only: the model keeps the full
+    // value, and an unedited field commits nothing. Anything else (a name, a token, a whole number) is shown as it is.
+    readonly property string writtenValue: accepts !== "number" || typeof fieldValue !== "number" ? String(fieldValue) : uid !== "" ? Session.written(uid, fieldValue, allDigits) : NumberText.plainFull(fieldValue)
+    readonly property string fullValue: accepts === "number" && typeof fieldValue === "number" && isFinite(fieldValue) ? NumberText.plainFull(fieldValue) : writtenValue
+    // A text given as it is to be shown: a number in its item's display format, or an ID that reads as a number.
+    property bool asGiven: false
+    // Also while its side is hidden with something half typed: the shorter number would replace it.
+    readonly property bool editing: editable && (activeFocus || AppState.keeps(field))
     parameter: ({
-            "value": field.accepts === "number" && typeof field.fieldValue === "number" ? (field.uid !== "" ? Session.written(field.uid, field.fieldValue, field.allDigits) : NumberText.plain(field.fieldValue, 10)) : String(field.fieldValue),
+            "value": field.accepts === "number" && !field.asGiven && !field.editing && !field.allDigits ? NumberText.resting(field.writtenValue) : field.asGiven || field.allDigits && !field.editing ? field.writtenValue : field.fullValue,
             "error": 0,
             "enabled": field.editable,
             "fittable": false,
@@ -54,6 +60,17 @@ EaElements.ParamTextField {
             "units": field.unit
         })
     readOnly: !editable
+    // A read-only number shown with fewer digits than it has is whole on hover, below the field's help; a click into any
+    // other shows them (edi ADR-0076 point 6).
+    fullText: fullValue
+    shortened: accepts === "number" && typeof fieldValue === "number" && !editable && NumberText.numberOf(text) !== fieldValue
+    // A read-only number is copied whole, as a table's cell is.
+    Keys.onPressed: event => {
+        if (readOnly && accepts === "number" && selectedText !== "" && text !== fullValue && event.matches(StandardKey.Copy)) {
+            ApplicationInfo.copyText(fullValue);
+            event.accepted = true;
+        }
+    }
     warned: refusal !== "" || !typedAdmitted
     // Why the field is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""
@@ -123,6 +140,13 @@ EaElements.ParamTextField {
 
     // Return and leaving the field both commit; the second of the two finds nothing new.
     function commit() {
+        if (AppState.holds(field))
+            return;
+        // Typed back to what it was: nothing to commit, and the field shows its value again.
+        if (text === fullValue) {
+            text = Qt.binding(() => field.value);
+            return;
+        }
         ApplicationInfo.commitValueField(() => {
             text = Qt.binding(() => field.value);
         });

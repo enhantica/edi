@@ -129,6 +129,12 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 
 QString recorded_outcome(const edi::FitReading& fit) { return fit.ended ? outcome_key(shown_status(fit)) : QString(); }
 
+bool dataset_fitted(const QString& outcome) {
+    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
+                                      QStringLiteral("failed"), QStringLiteral("refused"), QStringLiteral("notApplied")};
+    return !unfitted.contains(outcome);
+}
+
 // ---- FitResultListModel --------------------------------------------------------------------------
 
 FitResultListModel::FitResultListModel(QObject* parent)
@@ -519,6 +525,8 @@ void FitResultListModel::setScan(const ScanSummary& summary, bool goes_on) {
         // One fit of every pattern: its size, iterations and joint χ², never files converged or failed.
         row(QStringLiteral("copy"), tr("Patterns fitted together"), QString::number(summary.fitted));
         if (!summary.iterations.isEmpty()) row(QStringLiteral("sync-alt"), tr("Iterations"), summary.iterations);
+        if (summary.data_points) row(QString(), tr("Data points"), QString::number(*summary.data_points));
+        if (summary.free_parameters) row(QString(), tr("Free parameters"), QString::number(*summary.free_parameters));
         if (!summary.joint_chi.isEmpty()) {
             row(QStringLiteral("thumbs-up"), tr("Joint %1").arg(chi_label()), summary.joint_chi);
         }
@@ -600,6 +608,11 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     frame_timer_.setInterval(16);
     connect(&frame_timer_, &QTimer::timeout, this, &FitViewModel::showFrame);
     connect(&owner_, &ProjectViewModel::readingDataChanged, this, &FitViewModel::syncCutRow);
+    connect(this, &FitViewModel::outOfDateChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::changedSinceFitChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::scanSummaryChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::outdatedChanged, this, &FitViewModel::currentChanged);
+    connect(this, &FitViewModel::outcomeChanged, this, &FitViewModel::currentChanged);
     follow_timer_.setSingleShot(true);
     connect(&follow_timer_, &QTimer::timeout, this, &FitViewModel::followLatest);
     clock_timer_.setInterval(1000);
@@ -738,6 +751,8 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
 void FitViewModel::showScanRefused(const QString& error, const QString& run_outcome, double seconds) {
     scan_.outcome = run_outcome.isEmpty() ? QStringLiteral("refused") : run_outcome;
     scan_.seconds = seconds;
+    scan_.data_points.reset();  // an earlier run's
+    scan_.free_parameters.reset();
     scan_last_ = true;
     setScanRefused(true);
     sync();
@@ -2521,6 +2536,9 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     if (parametric_) {
         view.iterations = iterations_;
         view.joint_chi = goodness_of_fit_;
+    } else {
+        view.data_points.reset();
+        view.free_parameters.reset();
     }
     return view;
 }

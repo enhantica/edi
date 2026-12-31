@@ -199,89 +199,100 @@ AppDialog {
             width: Math.min(EaStyle.Sizes.sideBarContentWidth, dialog.roomWidth)
 
             Section {
-                text: qsTr("Type")
+                title: qsTr("Type")
                 topPadding: 0
-            }
-            ExperimentTypeGroup {
-                id: typeGroup
-                availableWidth: column.width
-                columns: dialog.narrow ? 2 : 3
-                objectName: dialog.creating ? "experiments.createDialog.type" : "experiments.typeDialog.type"
-                project: dialog.project
-                creating: dialog.creating
-                drafting: dialog.holdsFiles || dialog.creating && dialog.waiting
-                experiment: dialog.experiment
-                experimentIndex: dialog.experimentIndex
-            }
-            Section {
-                text: qsTr("Instrument")
-            }
-            Note {
-                visible: dialog.creating && valueFields.essentials.length > 0
-                text: dialog.project && dialog.project.newExperimentBeamModeToken === "time-of-flight" ? qsTr("Load an instrument file, or set the d-to-TOF conversion here.") : qsTr("Load an instrument file, or set the wavelength here.")
-            }
-            FileRow {
-                buttonName: "experiments.createDialog.loadResolution"
-                fieldName: "experiments.createDialog.instrumentPath"
-                // A single crystal has no instrument resolution (ADR-0129), and a scan's files take none.
-                readonly property bool scan: dialog.project !== null && dialog.project.scan && !dialog.project.series
-                enabled: dialog.project !== null && !dialog.busy && !scan && dialog.project.newExperimentSampleFormToken === "powder"
-                text: qsTr("Load instrument file")
-                disabledReason: dialog.busy ? qsTr("Wait for the last file to load") : scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
-                path: dialog.told.instrument ?? ""
-                onClicked: anchor => dialog.loadInstrumentRequested(anchor)
-            }
-            Refusal {
-                objectName: "experiments.createDialog.instrumentRefusal"
-                text: dialog.told.instrumentRefusal ?? ""
-            }
-            EssentialFields {
-                id: valueFields
-                visible: dialog.creating && essentials.length > 0
-                enabled: !dialog.busy
-                columns: typeGroup.columns
-                fieldWidth: typeGroup.cellWidth
-                project: dialog.project
-                prefix: "experiments.createDialog.value"
-                numbered: true
-                check: answers => dialog.project !== null ? dialog.project.newExperimentRefusals(answers) : []
-            }
-            Refusal {
-                objectName: "experiments.createDialog.valueRefusal"
-                text: valueFields.refusal
+
+                ExperimentTypeGroup {
+                    id: typeGroup
+                    availableWidth: column.width
+                    columns: dialog.narrow ? 2 : 3
+                    objectName: dialog.creating ? "experiments.createDialog.type" : "experiments.typeDialog.type"
+                    project: dialog.project
+                    creating: dialog.creating
+                    drafting: dialog.holdsFiles || dialog.creating && dialog.waiting
+                    experiment: dialog.experiment
+                    experimentIndex: dialog.experimentIndex
+                }
             }
             Section {
-                text: qsTr("Data")
+                visible: dialog.creating
+                title: qsTr("Instrument")
+                note: valueFields.essentials.length === 0 ? "" : dialog.project && dialog.project.newExperimentBeamModeToken === "time-of-flight" ? qsTr("Load an instrument file, or set the d-to-TOF conversion here.") : qsTr("Load an instrument file, or set the wavelength here.")
+
+                FileRow {
+                    buttonName: "experiments.createDialog.loadResolution"
+                    fieldName: "experiments.createDialog.instrumentPath"
+                    // A single crystal has no instrument resolution (ADR-0129), and a scan's files take none.
+                    readonly property bool scan: dialog.project !== null && dialog.project.scan && !dialog.project.series
+                    enabled: dialog.project !== null && !dialog.busy && !scan && dialog.project.newExperimentSampleFormToken === "powder"
+                    text: qsTr("Load instrument file")
+                    disabledReason: dialog.busy ? qsTr("Wait for the last file to load") : scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
+                    path: dialog.told.instrument ?? ""
+                    onClicked: anchor => dialog.loadInstrumentRequested(anchor)
+                }
+                Refusal {
+                    objectName: "experiments.createDialog.instrumentRefusal"
+                    text: dialog.told.instrumentRefusal ?? ""
+                }
+                EssentialFields {
+                    id: valueFields
+                    visible: dialog.creating && essentials.length > 0
+                    enabled: !dialog.busy
+                    columns: typeGroup.columns
+                    fieldWidth: typeGroup.cellWidth
+                    project: dialog.project
+                    prefix: "experiments.createDialog.value"
+                    numbered: true
+                    check: answers => dialog.project !== null ? dialog.project.newExperimentRefusals(answers) : []
+                }
+                Refusal {
+                    objectName: "experiments.createDialog.valueRefusal"
+                    text: valueFields.refusal
+                }
             }
-            Note {
-                text: qsTr("Optional. Without data the experiment simulates its pattern.")
-            }
-            FileRow {
-                buttonName: "experiments.createDialog.loadData"
-                fieldName: "experiments.createDialog.dataPath"
-                enabled: !dialog.busy
-                disabledReason: qsTr("Wait for the last file to load")
-                text: qsTr("Load data")
-                path: dialog.told.data ?? ""
-                count: dialog.told.dataCount ?? 0
-                onClicked: anchor => dialog.loadDataRequested(anchor)
-            }
-            Refusal {
-                objectName: "experiments.createDialog.dataRefusal"
-                text: dialog.told.dataRefusal ?? ""
-            }
-            Refusal {
-                objectName: "experiments.createDialog.refusal"
-                text: dialog.told.refusal ?? ""
+            Section {
+                visible: dialog.creating
+                title: qsTr("Data")
+                note: qsTr("Load measured data, or leave empty to simulate the pattern.")
+
+                FileRow {
+                    buttonName: "experiments.createDialog.loadData"
+                    fieldName: "experiments.createDialog.dataPath"
+                    enabled: !dialog.busy
+                    disabledReason: qsTr("Wait for the last file to load")
+                    text: qsTr("Load data")
+                    path: dialog.told.data ?? ""
+                    count: dialog.told.dataCount ?? 0
+                    onClicked: anchor => dialog.loadDataRequested(anchor)
+                }
+                Refusal {
+                    objectName: "experiments.createDialog.dataRefusal"
+                    text: dialog.told.dataRefusal ?? ""
+                }
+                Refusal {
+                    objectName: "experiments.createDialog.refusal"
+                    text: dialog.told.refusal ?? ""
+                }
             }
         }
     }
 
-    // Twice the gap above a section's title as below it, as Preferences' group titles.
-    component Section: EaElements.Label {
-        visible: dialog.creating
+    // Its title with what it is for after a middle dot (the owner, 2026-12-29), and its rows close under it.
+    component Section: Column {
+        id: section
+        property string title: ""
+        property string note: ""
+        width: column.width
         topPadding: column.spacing
-        font.bold: true
+        spacing: column.spacing / 2
+
+        EaElements.Label {
+            visible: dialog.creating
+            width: parent.width
+            wrapMode: Text.WordWrap
+            textFormat: Text.RichText
+            text: `<b>${section.title}</b>` + (section.note === "" ? "" : ` <span style="color: ${EaStyle.Colors.textSecondary}; font-size: ${EaStyle.Sizes.textMinorPixelSize}px">· ${section.note}</span>`)
+        }
     }
     // Why a value, a file or Create was refused.
     component Refusal: EaElements.Label {
@@ -289,13 +300,6 @@ AppDialog {
         width: column.width
         wrapMode: Text.Wrap
         color: EaStyle.Colors.red
-    }
-    component Note: EaElements.Label {
-        visible: dialog.creating
-        width: column.width
-        wrapMode: Text.WordWrap
-        color: EaStyle.Colors.textSecondary
-        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
     // The button that opens a load menu, as wide as the first type selector, and the file loaded beside it, or under it
     // where the dialog is narrow.

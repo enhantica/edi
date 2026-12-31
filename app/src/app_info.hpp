@@ -102,7 +102,7 @@ struct TutorialStep {
     Q_GADGET
     QML_VALUE_TYPE(tutorialStep)
     Q_PROPERTY(QString text MEMBER text CONSTANT)
-    // The callout's heading: what the step is about, in one to three words.
+    // The callout's heading: what the step is about, in a few words on one line.
     Q_PROPERTY(QString title MEMBER title CONSTANT)
     Q_PROPERTY(QString page MEMBER page CONSTANT)
     Q_PROPERTY(QString target MEMBER target CONSTANT)
@@ -273,7 +273,9 @@ class ApplicationInfo : public QObject {
         NumberOwnUncertainty,
         NumberExponent,
         NumberWrittenNarrow,
-        NumberAxisStep
+        NumberAxisStep,
+        NumberResting,
+        NumberTyped
     };
     Q_ENUM(NumberOperation)
     enum FitOutcomeOperation { FitIcon, FitRing, FitWord, FitMeaning, FitColor, FitTextColor };

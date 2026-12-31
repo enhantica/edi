@@ -796,7 +796,6 @@ void ScanLayer::reduce() {
         return;
     }
     const std::vector<ScanViewModel::Pattern>& patterns = model_->patterns();
-    const ReductionKey key = reductionKey();
     std::vector<bool> needed(patterns.size(), false);
     if (mode_ == QLatin1String("stacked")) {
         const auto drawn = drawingRows();
@@ -833,6 +832,9 @@ void ScanLayer::reduce() {
         }
     }
     model_->request(this, std::move(shown));
+    // Asking for other rows can move the x limits here and now, when they are read already: taken after it, so the
+    // lines are worked out once, for the limits they are drawn with.
+    const ReductionKey key = reductionKey();
     const int changes_before = reduction_changes_;
     if (!(key == reduced_for_) || reduced_mode_ != mode_) {
         reductions_.clear();

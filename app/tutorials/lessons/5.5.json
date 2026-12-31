@@ -54,14 +54,14 @@
         },
         {
           "title": "Read the parent space group",
-          "text": "The parent space group, on the **Extra** tab, is the symmetry of the crystal without its magnetic order: **F m -3m**, number **225**, the cubic group of NiO above its ordering temperature.",
+          "text": "The parent space group, on the **Info** tab, is the symmetry of the crystal without its magnetic order: **F m -3m**, number **225**, the cubic group of NiO above its ordering temperature.",
           "page": "structure",
           "target": "parentSpaceGroup.name",
-          "tab": "extras"
+          "tab": "info"
         },
         {
           "title": "Read the cell transform",
-          "text": "On the **Text** tab, find `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`. It gives the change from the parent cell to this file’s cubic-axis supercell.",
+          "text": "On the **Text** tab, choose **Everything** in **Show** and find `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`. It gives the change from the parent cell to this file’s cubic-axis supercell.",
           "page": "structure",
           "target": "text.view",
           "tab": "text"

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 // Pinned gui-components copy; a menu opens above the dialog its control is in (AppState.popupLevel) and lays out late
 // entries while closed.
 pragma ComponentBehavior: Bound
