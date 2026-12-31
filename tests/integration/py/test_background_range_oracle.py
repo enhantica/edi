@@ -14,7 +14,7 @@ from tests.fixtures.background_estimate.project import materialize
 PROFILES = ('constant', 'line', 'hump', 'tof-fiftyfold', 'near-zero', 'milliscale', 'negative')
 RANGES = [1.0, 2.0, 5.0, 0.5]
 # Release 27.1 regression ceilings, rounded up to absorb fraction-of-a-count
-# evaluation differences. See the drive 268 measured and gap errors.
+# evaluation differences across builds.
 GAP_27_1 = {'polynomial': (5.215, 5.609), 'chebyshev': (10.754, 15.662)}
 
 
@@ -82,10 +82,12 @@ def configure(tmp_path, profile, kind, stretch, *, gap, cap=None, calculate=True
     # Polynomial stores the origin rather than two domain endpoints. Type the
     # midpoint of the same hypothetical range as the Chebyshev version uses.
     if kind == 'chebyshev':
-        experiment.background_x_min, experiment.background_x_max = low, high
+        typed = (low, high)
+        experiment.background_x_min, experiment.background_x_max = typed
     else:
-        experiment.background_origin = (low + high) / 2
-    typed = basis(experiment)
+        typed = ((low + high) / 2,)
+        experiment.background_origin = typed[0]
+    assert basis(experiment) == typed, 'The fixture sets the authored background basis'
     experiment.background_estimate.max_terms = cap
     experiment.background_estimate.method = 'arpls'
     experiment.background_estimate.width = 6
@@ -190,12 +192,15 @@ def test_automatic_background_keeps_a_typed_range_for_a_two_term_line(tmp_path, 
     assert basis(experiment) == typed, 'An ordinary two-term estimate keeps its typed basis'
 
 
-def range_notices(seen, captured):
-    messages = [
+def background_messages(seen, captured):
+    return [
         *(str(item.message) for item in seen),
         *captured.out.splitlines(),
         *captured.err.splitlines(),
     ]
+
+
+def range_notices(messages):
     return [
         message
         for message in messages
@@ -214,15 +219,14 @@ def test_automatic_background_keeps_a_referenced_term(tmp_path, capfd, reference
     experiment = project.experiment
     aliases = project.analysis.aliases
     constraints = project.analysis.constraints
-    term = experiment.background_terms[1]
-    term_id, term_order, value = term.id, term.order, term.coef.value
+    target = 'bank.background.linear.coef'
+    term = next(term for term in experiment.background_terms if term.id == 'linear')
+    assert (term.order, term.coef.value) == (1, 3.25), 'The fixture authors the linear term'
     aliases.create(id='held_line', param=term.coef)
+    assert aliases['held_line'].parameter_unique_name == target
+    assert aliases['held_line'].param.value == 3.25
     if reference == 'constraint':
-        constraints.create(expression='held_line = 3.25')
-    target = aliases['held_line'].parameter_unique_name
-    assert aliases['held_line'].param.value == value, (
-        'The reference resolves before automatic refresh'
-    )
+        constraints.create(expression='held_line = 6.5')
     capfd.readouterr()
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter('always')
@@ -235,15 +239,25 @@ def test_automatic_background_keeps_a_referenced_term(tmp_path, capfd, reference
     assert aliases['held_line'].param is not None, (
         'The preserved background reference still resolves to a real parameter'
     )
-    kept = next((term for term in experiment.background_terms if term.id == term_id), None)
-    assert kept is not None and (kept.order, kept.coef.value) == (term_order, value), (
-        'Automatic estimation preserves the named coefficient and its authored value'
+    kept = next((term for term in experiment.background_terms if term.id == 'linear'), None)
+    expected_value = 6.5 if reference == 'constraint' else 3.25
+    assert kept is not None and (kept.order, kept.coef.value) == (1, expected_value), (
+        'Automatic estimation preserves the named coefficient and its governing value'
     )
+    assert aliases['held_line'].param.value == expected_value
     if reference == 'constraint':
         assert constraints['held_line'].enabled and constraints['held_line'].expression == (
-            'held_line = 3.25'
+            'held_line = 6.5'
         ), 'The saved constraint still governs its original coefficient'
-    assert not range_notices(seen, capfd.readouterr()), (
+    messages = background_messages(seen, capfd.readouterr())
+    kept_range = (
+        f'range {typed[0]:g} to {typed[1]:g} does not suit the data and was kept, '
+        'because a relation names one of its terms'
+    )
+    assert any(kept_range in message for message in messages), (
+        'The notice explains why the authored range was kept'
+    )
+    assert not range_notices(messages), (
         'Preserving a referenced basis emits no notice claiming a range change'
     )
 
@@ -259,10 +273,10 @@ def test_automatic_background_reports_replacing_an_oversized_domain(tmp_path, ca
     assert basis(project.experiment) == (x[0], x[-1]), (
         'Oversized terms retry in the domain of the measured points'
     )
-    notices = range_notices(seen, capfd.readouterr())
+    notices = range_notices(background_messages(seen, capfd.readouterr()))
     assert len(notices) == 1, 'One adoption of the measured range gives the user one notice'
-    assert f'{declared[0]:g} to {declared[1]:g}' in notices[0]
-    assert f'{x[0]:g} to {x[-1]:g}' in notices[0]
+    change = f'range {declared[0]:g} to {declared[1]:g} was replaced by {x[0]:g} to {x[-1]:g}'
+    assert change in notices[0], 'The notice identifies the typed range and its replacement'
     assert len(project.experiment.background_terms) == len(normal.experiment.background_terms), (
         'A range retry keeps the order of the estimate on the measured domain'
     )
