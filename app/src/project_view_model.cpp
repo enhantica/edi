@@ -412,7 +412,7 @@ QVariantMap datasets_tag(const QString& mode, int count, int banks, bool pending
 ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
     : RowTableModel({"name", "experiment", "fitOutcome", "datasetCount", "typeTags", "colorIndex",
                      "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount", "banked",
-                     "pendingData"},
+                     "pendingData", "agreement"},
                     parent) {}
 
 QList<TagChip> ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
@@ -436,7 +436,8 @@ void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
                      {group.name, QVariant::fromValue<QObject*>(group.experiment), group.fit_outcome, group.dataset_count,
                       group.type_tags, group.color_index, group.fitting_mode, group.first_dataset,
                       datasets_tag(group.fitting_mode, group.dataset_count, group.bank_count, !group.pending_data.isEmpty()),
-                      group.fitted_count, group.bank_count, group.banked, group.pending_data}});
+                      group.fitted_count, group.bank_count, group.banked, group.pending_data,
+                      group.agreement}});
     }
     setTableRows(rows);
 }
@@ -10249,7 +10250,9 @@ void ProjectViewModel::syncExperimentGroups() {
                      type_tags(experiment), first,
                      group.blocks.size() == 1 ? QStringLiteral("single")
                                                 : QString::fromStdString(edi::effective_fitting_mode(*project_)),
-                     first, fitted, banks, banked, pending});
+                     first, fitted, banks, banked, pending,
+                     group.blocks.size() == 1 && fitted == 1
+                         ? QString::fromStdString(edi::reliability_text(*project_, group.blocks.front())) : QString()});
     }
     const auto* selected = selectedExperimentGroup();
     if (selected != nullptr) {

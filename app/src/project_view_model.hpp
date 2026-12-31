@@ -212,7 +212,8 @@ class ExperimentListModel : public RowTableModel {
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
 // light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
 // (the index of its first dataset among the project's experiment blocks, or a scan's datasets) `datasetsTag`, the
-// Datasets cell's ×N chip, and `pendingData`, where data not downloaded yet comes from.
+// Datasets cell's ×N chip, `pendingData`, where data not downloaded yet comes from, and `agreement`, the last fit's Rwp and
+// χ² of an experiment of one dataset.
 class ExperimentGroupListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -236,6 +237,7 @@ class ExperimentGroupListModel : public RowTableModel {
         int bank_count = 0;  // the single dataset's bank count, when it has several
         bool banked = false;  // a dataset of it is a bank group, even one left with a single bank
         QString pending_data{};  // where data not downloaded yet comes from; empty when it is here
+        QString agreement{};     // edi::reliability_text; empty without a fit, or with several datasets
     };
     void setGroups(const QList<Group>& groups);
 };

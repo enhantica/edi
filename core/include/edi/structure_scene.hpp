@@ -246,6 +246,9 @@ struct SceneView {
     double magnification = 1.0;
     double pan_x = 0.0, pan_y = 0.0;
     Projection projection = Projection::Orthographic;
+    // What stands in the middle: 0 the middle of all that the home view draws, 1 the cell's; between them while a view
+    // turns from one to the other.
+    double on_cell = 0.0;
 };
 struct Viewport {
     double width = 0.0, height = 0.0, top_band = 0.0;  // logical pixels; the band kept clear at the top
@@ -261,6 +264,8 @@ double fitted_half_height(const SceneFrame& frame, const Viewport& viewport);
 SceneView view_along(const StructureScene& scene, int axis);  // 0, 1, 2: a, b, c
 // Pixels per Angstrom of the home view. Zero for a viewport with no area.
 double fitted_scale(const StructureScene& scene, const Viewport& viewport, Projection projection);
+// The point a view turns about and has in the middle.
+Vec3 view_target(const StructureScene& scene, const SceneView& view);
 // A point behind the perspective camera has NaN x and y.
 Projected project(const StructureScene& scene, const SceneView& view, const Viewport& viewport, const Vec3& point);
 SceneView rotated(const SceneView& view, double dx, double dy);  // a drag, in pixels
