@@ -3385,6 +3385,89 @@ TestCase {
         }
         return {page: app.appBarCentralTabs.currentIndex, tabs: selectedContext(), shown: !name || control !== null, folded: name.startsWith("group.") && control !== null && control.collapsed};
     }
+    function test_narrow_step_reveals_its_own_side_and_restores_the_choice_data() {
+        return [
+            {tag: "from-main", fromSide: false, withAssistant: false, lesson: "lesson-2.1", target: "cell.length_a"},
+            {tag: "from-sidebar", fromSide: true, withAssistant: false, lesson: "interface", target: "mainArea.tab.pattern"},
+            {tag: "with-open-assistant", fromSide: true, withAssistant: true, lesson: "interface", target: "mainArea.tab.pattern"}
+        ];
+    }
+
+    function test_narrow_step_reveals_its_own_side_and_restores_the_choice(data) {
+        OnboardingProbe.startClock();
+        verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The narrow tutorial starts with the authored LBCO project");
+        AppState.open(AppState.Page.Structure);
+        app.width = 800;
+        let main, side;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            const page = Ui.page(app);
+            main = findChild(page, "workflow.structure.mainContent");
+            side = findChild(page, "workflow.structure.sidebarHost");
+            return app.appBarCentralTabs.currentIndex === AppState.Page.Structure && main && side;
+        }, 5000, "The tutorial observes both actual Structure pane hosts after page incubation");
+        Ui.waitForWorkflowPage(test, app, () => OnboardingProbe.advanceClock(100));
+        const expectSide = showSide => {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return Ui.exposed(side) === showSide && Ui.exposed(main) === !showSide;
+            }, 3000, "Only the expected Structure pane is exposed in the narrow lesson: sidebar=" + showSide);
+        };
+        if (Ui.exposed(main) !== Ui.exposed(side) && Ui.exposed(side) !== data.fromSide)
+            Ui.click(test, Probe, app, "appBar.button.sideBar");
+        expectSide(data.fromSide);
+        const savedNarrow = Preferences.sideBarInstead, savedWide = Preferences.sideBarBeside;
+        const robot = Ui.find(Ui.windowRoot(app), "assistant.toggle");
+        const entry = scripts().find(tutorial => tutorial.id === data.lesson);
+        verify(entry, "The relevant tutorial is a shipped authored lesson");
+        const index = entry.steps.findIndex(step => step.page === "structure" && step.target === data.target);
+        verify(index >= 0, "The shipped lesson declares the control on the opposite pane");
+        panel.begin(entry, false);
+        selectAuthoredStep(index);
+        panel.show();
+        settleCard(true);
+        compare(authoredStep, index, "The actual tutorial presents the selected authored step");
+        expectSide(!data.fromSide);
+        const host = data.fromSide ? main : side;
+        tryVerify(() => {
+            const control = Ui.find(host, data.target);
+            return control && Ui.exposed(control) && panel.visible;
+        }, 4000, "The visible tutorial card has its actual target exposed on the newly revealed pane");
+        if (data.withAssistant) {
+            if (!ApplicationInfo.assistantAvailable)
+                skip("The desktop assistant runtime is required for the authored step conflict");
+            app.width = 1200;
+            Ui.waitForWorkflowPage(test, app, () => OnboardingProbe.advanceClock(100));
+            verify(robot && robot.enabled, "The real assistant can be opened beside the running lesson");
+            const point = Ui.clickPoint(robot);
+            mouseClick(robot, point.x, point.y);
+            tryVerify(() => app.assistantPanelShown && Ui.exposed(app.assistantPanel.contentItem),
+                      3000, "Opening the robot exposes its actual panel while the chart step is active");
+            app.width = 800;
+            expectSide(false);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                return app.assistantPanelShown && !app.assistantPanelVisible;
+            }, 3000, "The chart step wins after crossing the width, with chat still open");
+            compare(Preferences.sideBarInstead, savedNarrow, "The tutorial never writes the narrow choice");
+            compare(Preferences.sideBarBeside, savedWide, "The tutorial never writes the wide choice");
+        }
+        panel.stop();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return panel.tutorial === null;
+        }, 3000, "The actual tutorial ends");
+        if (data.withAssistant) {
+            tryVerify(() => app.assistantPanelVisible, 3000, "Ending the lesson returns to the still-open chat");
+            const point = Ui.clickPoint(robot);
+            mouseClick(robot, point.x, point.y);
+            tryVerify(() => !app.assistantPanelShown, 3000, "Closing chat restores the user's own choice");
+        }
+        expectSide(data.fromSide);
+    }
+
     function test_tour_context_survives_page_and_tab_changes(data) {
         // Compare one real forward transition with the same destination reached through Back or a jump.
         OnboardingProbe.startClock();
@@ -4726,6 +4809,493 @@ TestCase {
         } finally {
             panel.stepChanged.disconnect(snapshot);
         }
+    }
+    Component {
+        id: readAheadAction
+        Button {
+            objectName: "test.readAhead.action"
+            x: 190
+            y: 190
+            text: "Show the result"
+            checkable: true
+            Label {
+                objectName: "test.readAhead.result"
+                anchors.top: parent.bottom
+                text: "The result is ready"
+                visible: parent.checked
+            }
+        }
+    }
+    function tutorialStatus(number, total) {
+        const status = one(app, "statusBar.tutorial.progress");
+        const wanted = "Step " + number + " of " + total;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            app.update();
+            verify(waitForRendering(app.contentItem), "The tutorial observation samples a drawn frame");
+            return Ui.rendered(status) && status.text === wanted;
+        }, 5000, "The visible tutorial status reaches " + wanted + "; observed " + status.text);
+        return status;
+    }
+    function readAheadStays(number) {
+        const status = tutorialStatus(number, 4);
+        for (let frame = 0; frame < 24; ++frame) {
+            OnboardingProbe.advanceClock(16);
+            app.update();
+            verify(waitForRendering(app.contentItem), "An idle tutorial frame is drawn while the completed action still holds");
+            compare(status.text, "Step " + number + " of 4", "A held check, Back, or the end of the lesson never jumps a card");
+        }
+    }
+    function test_reading_step_observes_only_a_new_following_action_data() {
+        return [
+            {tag: "new-action"},
+            {tag: "already-held"},
+            {tag: "back-and-last"}
+        ];
+    }
+    function test_reading_step_observes_only_a_new_following_action(data) {
+        OnboardingProbe.startClock();
+        beating = true;
+        const action = createTemporaryObject(readAheadAction, app.contentItem);
+        verify(action && action.visible, "The four-step tutorial has a real clickable action in the window");
+        if (data.tag === "already-held")
+            press(action, "Do the next action before the tutorial appears", false, false);
+        const step = (text, target = "", check = "") => ({page: "home", target, check, text});
+        const result = () => Ui.rendered(one(action, "test.readAhead.result"));
+        panel.begin({id: "fixture-read-ahead", title: "Read ahead", steps: [
+            step("Read this note before the action."),
+            step("Show the result.", action.objectName, "shown:test.readAhead.result"),
+            step("Read the result."),
+            step("This is the end.")
+        ]}, false);
+        tutorialStatus(1, 4);
+        function navigate(name, why) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(16);
+                return !panel.settling && panel.opacity > 0.99;
+            }, 5000, "The current card is fully drawn before clicking " + name);
+            press(one(panel, "tutorial." + name), why, false, false);
+        }
+        if (data.tag === "already-held") {
+            verify(result(), "The following step's check already held when the reading card appeared");
+            readAheadStays(1);
+        } else if (data.tag === "new-action") {
+            verify(!result(), "The following action is still outstanding when the reading card appears");
+            press(action, "Do the following action without pressing Next", false, false);
+            verify(result(), "The real click fulfils the following step's check");
+            tutorialStatus(3, 4);
+        } else {
+            navigate("next", "Read on to the action");
+            tutorialStatus(2, 4);
+            press(action, "Complete the visible action step", false, false);
+            tutorialStatus(3, 4);
+            navigate("back", "Back to the completed step");
+            readAheadStays(2);
+            navigate("back", "Back to the reading card");
+            readAheadStays(1);
+            for (let number = 2; number <= 4; ++number) {
+                navigate("next", "Read on to step " + number);
+                tutorialStatus(number, 4);
+            }
+            press(action, "Use the same application control on the last card", false, false);
+            readAheadStays(4);
+            verify(panel.atEnd, "The final card retains its completion controls");
+        }
+    }
+    function test_lesson_5_2_analyse_from_reading_step() {
+        start("lesson-5.2");
+        walkRequiredTutorial({tutorial: "lesson-5.2"}, 22);
+        beating = true;
+        const first = panel.firstStep, total = panel.steps.length - first;
+        tutorialStatus(24, total);
+        compare(panel.current.target, "chart.kVector.0", "Lesson 5.2 step 24 reads the ranked vectors");
+        verify(!panel.current.check, "The reading step does not itself ask for an action");
+        compare(panel.steps[first + 24].check, "shown:magnetic.toolbar", "The following authored step asks for symmetry analysis");
+        const analyse = "chart.kVectorPopup.analyse";
+        tryVerify(() => requiredStepItems(analyse).length === 1, 5000, "The real ranked-vectors popup exposes Analyse at step 24");
+        compare(requiredStepItems("magnetic.toolbar").length, 0, "Symmetry analysis is closed before the actual click");
+        press(requiredStepItems(analyse)[0], "Click Analyse on the ranked vectors", false, false);
+        tryVerify(() => requiredStepItems("magnetic.toolbar").length === 1, 5000, "Analyse opens the real magnetic symmetry dialog");
+        tutorialStatus(26, total);
+        compare(panel.current.target, "magnetic.node.15.card", "The lesson reads the candidate groups after Analyse");
+    }
+    Component {
+        id: coveringDialog
+        Dialog {
+            objectName: "test.unexpectedDialog"
+            title: "Another window"
+            standardButtons: Dialog.Close
+            modal: true
+            width: 270
+            height: 170
+        }
+    }
+    function test_unexpected_dialog_hides_only_the_card_until_closed() {
+        OnboardingProbe.startClock();
+        beating = true;
+        const action = createTemporaryObject(readAheadAction, app.contentItem);
+        verify(action && action.visible, "The tutorial's real target is available before another window opens");
+        panel.begin({id: "fixture-covered-card", title: "Covered control", steps: [
+            {page: "home", target: action.objectName, text: "Read about the control."},
+            {page: "home", target: "", text: "Keep reading."}
+        ]}, false);
+        const status = tutorialStatus(1, 2);
+        const cardOpacity = () => panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0;
+        function waitForCard(shown) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(16);
+                app.update();
+                verify(waitForRendering(app.contentItem), "The covering window and card are observed in the drawn scene");
+                compare(status.text, "Step 1 of 2", "The visible status strip retains the tutorial's step while the card is covered");
+                verify(Ui.rendered(status), "The status strip stays on screen while the tutorial card is hidden");
+                return shown ? cardOpacity() > 0.99 : cardOpacity() < 0.001;
+            }, 5000, shown ? "The card is fully drawn when its control is uncovered" : "A window covering the control makes the tutorial card disappear");
+        }
+        waitForCard(true);
+        const overlay = app.contentItem.Overlay.overlay;
+        verify(overlay !== null, "The covering window belongs to the actual application's overlay");
+        const at = action.mapToItem(overlay, action.width / 2, action.height / 2);
+        const dialog = createTemporaryObject(coveringDialog, overlay);
+        verify(dialog !== null, "An unrelated modal dialog can open while the tutorial is running");
+        dialog.x = at.x - dialog.width / 2;
+        dialog.y = at.y - dialog.height / 2;
+        dialog.open();
+        tryCompare(dialog, "opened", true, 5000, "The unrelated window is open over the step's control");
+        const point = action.mapToItem(dialog.contentItem, action.width / 2, action.height / 2);
+        verify(dialog.contentItem.contains(point), "The unrelated window actually covers the step's control");
+        waitForCard(false);
+        press(dialog.standardButton(Dialog.Close), "Close the unrelated window", false, false);
+        tryCompare(dialog, "visible", false, 5000, "The closing action removes the window that covered the control");
+        waitForCard(true);
+    }
+    function transitionCard(step) {
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            app.update();
+            return panel.opened && panel.shownStep === step && !panel.settling && panel.opacity > 0.99;
+        }, 6000, "The requested card is fully drawn at step index " + step);
+        transitionFrame();
+    }
+    function transitionLesson(steps, lesson = null, temporary = false) {
+        OnboardingProbe.startClock();
+        beating = true;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return !panel.visible && panel.tutorial === null;
+        }, 3000, "The previous tutorial has fully closed before the next case");
+        panel.begin(Object.assign({id: "fixture-card-transition", title: "Card transition"},
+            lesson || {}, {steps}), temporary);
+        transitionCard(panel.firstStep);
+    }
+    function transitionFrame() {
+        OnboardingProbe.advanceClock(16);
+        app.update();
+        verify(waitForRendering(app.contentItem), "The transition observation samples a drawn frame");
+    }
+    function clickTransitionControl(root, name) {
+        const button = one(root, name);
+        const point = Ui.clickPoint(button);
+        if (!button.clickable || !point)
+            return false;
+        mouseClick(button, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0);
+        return true;
+    }
+    function test_keep_waits_until_its_own_warning_is_visible() {
+        const lesson = scripts().find(entry => entry.id === "lesson-1.1");
+        verify(lesson && lesson.completion.includes("keep"), "Lesson 1.1 offers Keep on its last authored card");
+        verify(Session.createProject("unsaved-work", ""), "Open the project the lesson will set aside");
+        const original = Session.project;
+        tryVerify(() => original.readyForEdit(), 5000, "The user's own project is ready for an edit");
+        original.description = "Unsaved before the tutorial";
+        verify(Session.createProjectAside("tutorial-copy", ""), "Start a separate tutorial project: " + Session.lastError);
+        transitionLesson(lesson.steps.slice(-2), lesson, true);
+        compare(one(panel, "tutorial.title").text, "Check the restored preference",
+            "The previous authored card is still on screen when the learner presses Next");
+        const outgoing = panel.shownStep;
+        verify(clickTransitionControl(panel, "tutorial.next"), "Press Next on the real outgoing card");
+        verify(panel.shownStep === outgoing && panel.opacity > 0,
+            "The test attempts Keep while the prior card is still drawn");
+        const keep = Array.from(Probe.objectsNamed(panel, "tutorial.keep"))[0];
+        if (keep && keep.clickable && Ui.exposed(keep))
+            clickTransitionControl(panel, "tutorial.keep");
+        verify(Session.hasProjectSetAside, "Keep cannot discard the user's project before its own warning is shown");
+        transitionCard(outgoing + 1);
+        verify(one(panel, "tutorial.keep").clickable, "The readable ending offers its own Keep action");
+        clickTransitionControl(app, "statusBar.tutorial.stop");
+        tryVerify(() => !panel.opened, 3000, "Stop closes the tutorial at its ending");
+        compare(Session.project, original, "Stopping restores the exact set-aside project");
+        compare(Session.project.description, "Unsaved before the tutorial",
+            "Stopping preserves the original project's unsaved edit");
+    }
+    function test_transition_navigation_keeps_the_seen_step_data() {
+        return ["card-next", "card-back", "strip-next", "strip-back", "right", "left",
+            "strip-stop", "card-stop", "escape"]
+            .map(tag => ({tag}));
+    }
+    function test_transition_navigation_keeps_the_seen_step(data) {
+        transitionLesson([0, 1, 2].map(n => ({page: "home", target: "home.start",
+            title: "Card " + n, text: "Read this card."})));
+        const from = panel.shownStep;
+        verify(clickTransitionControl(panel, "tutorial.next"), "Press Next on the first card before the second input");
+        verify(panel.shownStep === from && panel.opacity > 0,
+            "The second input arrives while the first card is still visible");
+        const status = one(app, "statusBar.tutorial.progress");
+        compare(status.text, "Step 1 of 3", "The strip continues to name the outgoing card during fade-out");
+        if (data.tag === "right" || data.tag === "left")
+            keyClick(data.tag === "right" ? Qt.Key_Right : Qt.Key_Left, Qt.NoModifier, 0);
+        else if (data.tag === "escape")
+            keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
+        else {
+            const [where, action] = data.tag.split("-");
+            clickTransitionControl(where === "card" ? panel : app,
+                (where === "card" ? "tutorial." : "statusBar.tutorial.") + action);
+        }
+        if (data.tag.endsWith("-stop") || data.tag === "escape") {
+            tryVerify(() => !panel.opened, 3000, "Stop remains available while the outgoing card fades");
+            return;
+        }
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            app.update();
+            return status.text === "Step 2 of 3";
+        }, 5000, "An input addressed to the outgoing first card cannot skip or go back from the middle card");
+        compare(status.text, "Step 2 of 3",
+            "Input on the outgoing first card cannot skip the middle card or go back from it");
+    }
+    Component {
+        id: lateTransitionChoice
+        ComboBox {
+            objectName: "test.lateChoice"
+            x: 70
+            y: 145
+            model: ["Editable", "Everything"]
+            currentIndex: 1
+        }
+    }
+    function test_a_late_choice_is_not_a_learner_action() {
+        verify(!Ui.find(app.contentItem, "test.lateChoice"), "There is no choice control when the step starts");
+        transitionLesson([
+            {page: "home", target: "home.about", text: "Read first."},
+            {page: "home", target: "test.lateChoice", check: "pick:test.lateChoice=Everything",
+                text: "Choose Everything."},
+            {page: "home", target: "home.about", text: "Read the result."}
+        ]);
+        const from = panel.shownStep;
+        const choice = createTemporaryObject(lateTransitionChoice, app.contentItem);
+        verify(choice && Ui.rendered(choice) && choice.currentText === "Everything",
+            "The delayed selector appears with an already-selected value before any user input");
+        tryVerify(() => panel.locate(choice.objectName, false) === choice, 1500,
+            "The actual tutorial resolves the newly created choice control");
+        const tick = clockTicks;
+        OnboardingProbe.stopClock();
+        sentinel.start();
+        tryVerify(() => {
+            verify(panel.shownStep === from && panel.step === from,
+                "Late setup cannot count as a newly made choice");
+            return clockTicks >= tick + 8;
+        }, 4500, "Several tutorial observation cycles see the delayed choice");
+        sentinel.stop();
+    }
+    function test_about_opened_immediately_after_next_hides_the_card() {
+        const action = createTemporaryObject(lateTransitionChoice, app.contentItem);
+        verify(action && Ui.rendered(action) && action.currentText === "Everything",
+            "The first step can change an actual choice under the unrelated dialog");
+        transitionLesson([
+            {page: "home", target: action.objectName, check: "pick:test.lateChoice=Editable",
+                text: "Choose Editable."},
+            {page: "home", target: action.objectName, check: "pick:test.lateChoice=Everything",
+                text: "Choose Everything again."}
+        ]);
+        const from = panel.shownStep;
+        const about = findChild(app, "about");
+        verify(about && !about.visible, "The real About window starts closed");
+        verify(clickTransitionControl(panel, "tutorial.next"), "Press Next immediately before the unrelated dialog");
+        compare(action.currentText, "Editable", "Next itself completed the preceding choice action");
+        about.open();
+        const at = action.mapToItem(app.contentItem.Overlay.overlay, action.width / 2, action.height / 2);
+        about.x = at.x - about.width / 2;
+        about.y = at.y - about.height / 2;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(60);
+            app.update();
+            return about.visible;
+        }, 2000, "The unrelated About window is open");
+        const point = action.mapToItem(about.contentItem, action.width / 2, action.height / 2);
+        verify(about.contentItem.contains(point), "About is physically over the next card's target");
+        tryVerify(() => {
+            transitionFrame();
+            return panel.shownStep === from + 1 && !panel.settling && !panel.fadingIn &&
+                panel.opacity < 0.001;
+        }, 5000, "An unrelated About dialog opened immediately after Next hides the card");
+        about.close();
+        transitionCard(from + 1);
+    }
+    function test_a_fit_started_before_the_reading_card_does_not_pass_it() {
+        const lesson = scripts().find(entry => entry.id === "lesson-3.15");
+        const offset = lesson.steps.findIndex(step => step.title === "Fit the standard alone");
+        verify(offset >= 0, "Lesson 3.15 puts the reading card after the Single experiment choice");
+        verify(Examples.fixture(Session, "pd-xray-cwl_ceo2-round-robin"),
+            "The calibration starts from the measured ceria example");
+        const project = Session.project;
+        project.analysis.fittingMode = "single";
+        const showResults = Preferences.showFitResults;
+        Preferences.showFitResults = false;
+        const steps = lesson.steps.slice(offset, offset + 4);
+        compare(steps[2].check, "fit-done", "The following authored card needs its own completed fit");
+        transitionLesson(steps, lesson);
+        tryVerify(() => project.readyForEdit() && project.fit.available, 5000,
+            "The measured ceria standard is ready for its real fit");
+        const from = panel.shownStep;
+        const previous = requiredFitStarts;
+        project.fit.start();
+        verify(project.fit.running && requiredFitStarts === previous + 1,
+            "The fit really starts while the earlier card is current");
+        panel.forward();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(60);
+            OnboardingProbe.incubate(app);
+            return !project.fit.running && project.fit.outcome !== "";
+        }, 20000, "The earlier fit has an observed result");
+        const stayedOnReading = () => {
+            OnboardingProbe.advanceClock(60);
+            OnboardingProbe.incubate(app);
+            app.update();
+            verify(panel.shownStep <= from + 1 && panel.step <= from + 1,
+                "The earlier run's completion cannot fulfil the next card's Fit instruction");
+            return panel.shownStep === from + 1;
+        };
+        try {
+            tryVerify(stayedOnReading, 8000, "The reading instruction is drawn after the earlier result");
+            const tick = clockTicks;
+            OnboardingProbe.stopClock();
+            sentinel.start();
+            tryVerify(() => {
+                verify(panel.shownStep === from + 1 && panel.step === from + 1,
+                    "The running tutorial cannot credit the earlier fit to the later card");
+                return clockTicks >= tick + 8;
+            }, 4500,
+                "The reading instruction stays current while the tutorial observes the earlier result");
+        } finally {
+            sentinel.stop();
+            Preferences.showFitResults = showResults;
+        }
+    }
+    Component {
+        id: transitionToolbar
+        ToolbarLines {
+            x: 60
+            y: 120
+            width: 65
+            ChartToolButton { objectName: "test.transition.name"; fontIcon: "font" }
+            ChartToolButton { objectName: "test.transition.layout"; fontIcon: "th" }
+            ChartToolButton { objectName: "test.transition.export"; fontIcon: "camera" }
+        }
+    }
+    Component {
+        id: transitionEntry
+        EntryRow {
+            id: row
+            width: 170
+            height: 36
+            x: 80
+            y: 170
+            index: 0
+            entries: null
+            waiting: false
+            refused: false
+            property int departures: 0
+            function leave() {
+                ++departures;
+                draft.focus = false;
+            }
+            fields: [draft]
+            TextCell {
+                id: draft
+                objectName: "test.transition.draft"
+                width: 160
+                entryRow: row
+                value: "draft"
+            }
+        }
+    }
+    function test_outgoing_context_survives_every_visible_fade_frame_data() {
+        return ["arrow", "toolbar", "menu", "entry", "experiment"].map(tag => ({tag}));
+    }
+    function test_outgoing_context_survives_every_visible_fade_frame(data) {
+        const first = {page: "home", target: "home.about", text: "Read this control."};
+        const second = {page: "home", target: "home.start", text: "Read the next control."};
+        let measure, prepare = () => {};
+        if (data.tag === "toolbar") {
+            const bar = createTemporaryObject(transitionToolbar, app.contentItem);
+            verify(bar !== null, "A real narrow chart toolbar is available");
+            if ("sharesSelectorRow" in bar)
+                bar.sharesSelectorRow = false;
+            tryVerify(() => bar.overflow.length > 0, 2000, "The narrow toolbar really overflows");
+            first.target = bar.overflow[0].objectName;
+            measure = () => objects(bar).some(item => item.objectName.endsWith(".more.popup") && item.opened);
+        } else if (data.tag === "menu") {
+            verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "Open a measured project for the real Free menu");
+            Object.assign(first, {page: "analysis", tab: "basic", target: "parameters.freeHeader"});
+            second.page = "analysis";
+            let menu;
+            prepare = () => {
+                const header = panel.locate(first.target);
+                verify(header && header.menu, "The actual Free column provides its menu");
+                menu = header.menu;
+                menu.open();
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(60);
+                    return menu.opened;
+                }, 2000, "The actual Free menu is open on the outgoing step");
+            };
+            measure = () => menu.opened;
+        } else if (data.tag === "entry") {
+            const row = createTemporaryObject(transitionEntry, app.contentItem);
+            verify(row !== null, "The outgoing card has a real EntryRow and TextCell");
+            first.target = row.fields[0].objectName;
+            prepare = () => {
+                row.fields[0].forceActiveFocus();
+                verify(row.fields[0].activeFocus, "The draft cell owns focus before the step changes");
+            };
+            measure = () => row.departures === 0;
+        } else if (data.tag === "experiment") {
+            verify(Examples.fixture(Session, "pd-xray-cwl_ceo2-round-robin"),
+                "Open the calibration project with two actual experiments");
+            const project = Session.project;
+            compare(project.experiments.count, 2, "The calibration fixture has a standard and a sample");
+            const original = project.experiments.text(0, "name");
+            const next = project.experiments.text(1, "name");
+            const fit = name => ({page: "analysis", target: "statusBar.fit.button", check: "fit-done",
+                expectFree: ["experiments[" + name + "].scale"], text: "Run the indicated fit."});
+            transitionLesson([fit(original), second, fit(next)]);
+            const from = panel.shownStep;
+            compare(project.currentExperiment.name, original, "The outgoing fit points at the standard");
+            // Navigate back into the fixture's result boundary without starting a fit.
+            panel.step = from + 1;
+            panel.show();
+            compare(panel.shownStep, from, "The earlier card is still displayed as the next stage is prepared");
+            verify(panel.opacity > 0, "The earlier card still has visible ink");
+            compare(project.currentExperiment.name, original,
+                "The next fit stage cannot select the sample before the old card has faded");
+            transitionCard(from + 1);
+            compare(project.currentExperiment.name, next, "The sample is selected once the next stage is visible");
+            return;
+        } else {
+            measure = () => Ui.rendered(one(panel, "tutorial.pointer"));
+        }
+        transitionLesson([first, second]);
+        prepare();
+        tryVerify(measure, 2000, "The actual outgoing " + data.tag + " is present before Next");
+        const from = panel.shownStep;
+        panel.forward();
+        for (let frame = 0; frame < 20 && panel.shownStep === from && panel.opacity > 0.001; ++frame) {
+            verify(measure(), "The outgoing " + data.tag + " is preserved in every still-visible fade frame");
+            transitionFrame();
+        }
+        transitionCard(from + 1);
     }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);

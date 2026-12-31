@@ -616,7 +616,7 @@ Item {
             verify(chart !== undefined && chart !== null, "Toolbar acceptance observes the actual page's live chart instance");
             // A wide application must leave the chart wide after its adaptive sidebar.
             const minimum = win.minimumWidth, wide = Math.max(2000, minimum + 1000);
-            const requested = data.width === 420 ? minimum : data.width === 740 ? Math.round((minimum + wide) / 2) : wide;
+            const requested = data.width === 420 ? minimum : data.width === 740 ? 740 : wide;
             win.width = requested;
             win.height = Math.max(win.minimumHeight, 900);
             tryVerify(() => Math.abs(win.width - requested) <= 1, 2000, "Toolbar geometry uses the actual supported minimum, middle or wide application width");
@@ -858,6 +858,11 @@ Item {
                     "The real compact sidebar is open before inspecting its inputs");
             }
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "Every page at exactly the minimum has a completed frame");
+            if (data.index > 0) {
+                const sidebar = findChild(pageBody(data.page), "workflow." + data.page + ".sidebarHost");
+                tryVerify(() => sidebar && Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1, 2000,
+                          "The selected sidebar is usable across the whole minimum-width page");
+            }
             const current = pageBody(data.page), image = grabImage(win.contentItem);
             verify(current !== undefined && current !== null && pageReady(data.page) && image.width > 0, "Every real page produces a minimum-size capture");
             const fields = Render.descendants(current).filter(item => item.visible && item.width > 0 && item.height > 0 && (combo(item) || (typeof item.cursorPosition === "number" && typeof item.readOnly === "boolean") || item.objectName.startsWith("group.")) && Ui.inPane(item));
@@ -906,7 +911,44 @@ Item {
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "The compact layout renders at the published native minimum");
             verify(win.width >= win.appBarCentralTabs.width && win.height > 2 * AppSizes.toolbarControlSize, "The published native minimum leaves room for the workflow controls");
         }
+        function test_four_stacked_banks_fit_the_low_window_data() {
+            return [
+                {tag: "wide-control", width: 1280, height: 800},
+                {tag: "low", width: 800, height: 600}
+            ];
+        }
+        function test_four_stacked_banks_fit_the_low_window(data) {
+            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+            verify(Session.openProject(location), "The published Ho WISH project opens with its four measured banks");
+            const banks = ["wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
+            const win = window();
+            win.width = data.width;
+            win.height = data.height;
+            tryCompare(win, "height", data.height, 2000, "The native window actually reaches the requested height");
+            verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem),
+                   "The requested WISH viewport is actually rendered");
+            const cover = findChild(win, "app.tooSmall");
+            tryVerify(() => cover && !cover.visible, 2000, "The requested height leaves the workflow visible");
+            Ui.click(test, Probe, win, "appBar.tab.analysis");
+            tryVerify(() => pageReady("analysis"), 3000, "The WISH witness reaches the real Analysis page");
+            Ui.click(test, Probe, win, "mainArea.tab.stacked");
+            tryVerify(() => {
+                chart = Render.descendants(pageBody("analysis")).find(item =>
+                    item.objectName === "scanView.stacked" && item.shown && Ui.exposed(item));
+                return chart && chart.scan && chart.scan.joint && chart.scan.count === banks.length && chart.scan.loaded === banks.length;
+            }, 5000, "The actual Stacked plot loads all four distinct measured banks in the joint project");
+            settled(chart);
+            const axes = named("axes");
+            const layer = named("layer");
+            tryVerify(() => banks.every((name, index) => {
+                const label = findChild(chart, "scanView.stacked.rowLabel." + index);
+                return Ui.exposed(label) && chart.scan.rowText(index) === name &&
+                    layer.rowOf(index) >= axes.axisY.min && layer.peakOf(index) <= axes.axisY.max;
+            }), 3000, "The named WISH banks all have drawn labels and fit from baseline to peak");
+        }
+
         function test_placeholder_boundary_and_state() {
+            Preferences.sideBarInstead = false;
             open("stacked");
             chart.destroy();
             chart = null;

@@ -595,8 +595,14 @@ TestCase {
         const order = ["", "Name", "Start", "Value", "Unit", "s.u.", "Change", "Min", "Max", "Shared", "Free"];
         const base = ["", "Name", "Value", "s.u.", "Shared", "Free"]; // The row number heading is blank.
         const priority = ["Unit", "Start", "Min", "Max", "Change"];
-        const smallestLandscape = Math.ceil(AppSizes.sideBarBelowWidth);
-        verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable landscape transition");
+        const smallestLandscape = Math.ceil(AppSizes.switchWidth);
+        verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable split-view transition");
+        settleWindowWidth(smallestLandscape);
+        const analysis = Ui.page(appWindow);
+        const main = findChild(analysis, "workflow.analysis.mainContent");
+        const side = findChild(analysis, "workflow.analysis.sidebarHost");
+        tryVerify(() => Ui.exposed(main) && Ui.exposed(side) && side.width < appWindow.width, 2000,
+                  "The column sequence starts at the first side-by-side width rather than in the full-width narrow sidebar");
         let step = 0;
         for (let width = smallestLandscape; width <= 1800; width += 10) {
             settleWindowWidth(width);

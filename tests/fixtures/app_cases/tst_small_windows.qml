@@ -7,6 +7,7 @@ import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 import edi.app.test
+import ReportAcceptance 1.0
 
 // A window with room for both shows the main view and the sidebar, a smaller one either of them (edi ADR-0103).
 TestCase {
@@ -57,9 +58,8 @@ TestCase {
         failOnWarning(/(WorkflowPage|AppState|Main)\.qml.*(TypeError|ReferenceError|Binding loop)/);
         Preferences.sideBarBeside = true;
         Preferences.sideBarInstead = false;
-        AppState.tutorialRunning = false;
-        AppState.takeHeldTyping();
         ask("");
+        AppState.takeHeldTyping();
         resize(1400);
     }
     // Asks as a tutorial's step does: for a side, for neither (""), or with no tutorial at all.
@@ -609,6 +609,120 @@ TestCase {
             verify(seen.every(frame => frame.in < 1 || frame.in > frame.width - 1), seen.map(frame => frame.in).join(" "));
             verify(changes(seen.map(frame => frame.main)) <= 1);
             tryVerify(() => window.assistantPanelVisible === (press === 0));
+        }
+    }
+
+    property var drawnWidths: []
+    property bool recordingWidth: false
+    Connections {
+        target: main
+        function onWidthChanged() { test.recordMainWidth(); }
+        function onVisibleChanged() { test.recordMainWidth(); }
+    }
+    function recordMainWidth() {
+        if (!recordingWidth)
+            return;
+        const width = main.visible ? main.width : 0;
+        if (drawnWidths.length === 0 || Math.abs(drawnWidths[drawnWidths.length - 1] - width) > 0.5)
+            drawnWidths.push(width);
+    }
+    function sidebarFrame(milliseconds) {
+        verify(SettingsProof.stepAnimationClock(milliseconds), "The sidebar and assistant timing share a controlled Qt animation clock");
+        window.update();
+        verify(waitForRendering(window.contentItem), "Each position is measured after the actual window draws");
+        recordMainWidth();
+        return {x: side.mapToItem(window.contentItem, 0, 0).x, visible: side.visible};
+    }
+    function test_sidebar_slides_through_drawn_positions_data() {
+        const rows = [];
+        for (const width of ["small", "wide"])
+            for (const edge of ["Left", "Right"])
+                for (const mode of ["animated", "off", "reverse"])
+                    rows.push({tag: `${width}-${edge}-${mode}`, narrow: width === "small", edge, mode});
+        return rows;
+    }
+    function test_sidebar_slides_through_drawn_positions(data) {
+        const priorSide = Preferences.sideBarSide, duration = EaStyle.Times.translationChange;
+        const animated = data.mode !== "off", sign = data.edge === "Left" ? -1 : 1;
+        Preferences.sideBarSide = data.edge;
+        Preferences.sideBarBeside = false;
+        resize(data.narrow ? wide - 1 : 1400);
+        alone(main, side);
+        verify(duration > 0, "The assistant's translation duration provides a positive timing reference");
+        if (!animated)
+            EaStyle.Times.translationChange = 0;
+        verify(SettingsProof.beginAnimationClock(), "The test takes the animation clock before the actual sidebar click");
+        try {
+            const frameTime = 16;
+            const before = main.width;
+            const middle = frame => frame.visible && sign * (frame.x - openX) > 1
+                && sign * (frame.x - openX) < sideWidth - 1;
+            let sideWidth = side.width;
+            if (data.narrow)
+                sideWidth = window.width;
+            const openX = sign < 0 ? 0 : window.width - sideWidth;
+            drawnWidths = [];
+            recordingWidth = true;
+            recordMainWidth();
+            mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+            let opening = false, beganAt = null;
+            for (let elapsed = frameTime; elapsed <= duration + frameTime; elapsed += frameTime) {
+                const frame = sidebarFrame(frameTime);
+                opening = opening || middle(frame);
+                if (beganAt === null && frame.visible && Math.abs(frame.x - openX) < 1)
+                    beganAt = elapsed;
+                if (data.mode === "reverse" && elapsed >= duration / 2) {
+                    verify(middle(frame), "The second press occurs while the sidebar is drawn between its endpoints");
+                    mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+                    const reversed = sidebarFrame(frameTime);
+                    verify(reversed.visible && middle(reversed), "The first reversed frame is still between the same endpoints");
+                    verify(sign * (reversed.x - frame.x) >= -1, "The first reversed frame stops moving toward the open position");
+                    let turned = false;
+                    for (let time = 0; time <= duration; time += frameTime) {
+                        const returning = sidebarFrame(frameTime);
+                        turned = turned || (middle(returning) && sign * (returning.x - frame.x) > 1);
+                    }
+                    verify(turned, "A drawn frame moves back toward the closing edge after the second press");
+                    verify(!side.visible && main.visible && Math.abs(main.width - before) < 1,
+                           "Reversing the slide returns the original main view and hides the sidebar");
+                    return;
+                }
+            }
+            verify(side.visible && Math.abs(side.mapToItem(window.contentItem, 0, 0).x - openX) < 1,
+                   "The sidebar settles on the selected edge of the small or wide window");
+            const openedWidth = data.narrow ? 0 : window.width - sideWidth;
+            const openWidths = drawnWidths;
+            drawnWidths = [openedWidth];
+            mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+            let closing = false, closedAt = null;
+            for (let elapsed = frameTime; elapsed <= duration + frameTime; elapsed += frameTime) {
+                const frame = sidebarFrame(frameTime);
+                closing = closing || middle(frame);
+                if (closedAt === null && !frame.visible)
+                    closedAt = elapsed;
+            }
+            verify(!side.visible, "The sidebar is gone after its closing transition");
+            compare([opening, closing], [animated, animated], "Opening and closing draw intermediate positions only with animations enabled");
+            if (animated)
+                verify(beganAt !== null && Math.abs(beganAt - duration) <= 2 * frameTime,
+                       "The sidebar reaches its open endpoint in the assistant's translation duration; observed " + beganAt);
+            else
+                compare(beganAt, frameTime, "With animations off the first drawn frame is already open");
+            compare(openWidths.length, 2, "Opening changes the displayed main width exactly once");
+            fuzzyCompare(openWidths[openWidths.length - 1], openedWidth, 0.5, "The main view is either full width, hidden, or beside the settled sidebar");
+
+            if (animated)
+                verify(closedAt !== null && Math.abs(closedAt - duration) <= 2 * frameTime,
+                       "The sidebar is hidden in the assistant's translation duration; observed " + closedAt);
+            else
+                compare(closedAt, frameTime, "With animations off the first drawn frame is already closed");
+            compare(drawnWidths.length, 2, "Closing changes the displayed main width exactly once");
+            fuzzyCompare(drawnWidths[drawnWidths.length - 1], before, 0.5, "Closing restores the exact former main width");
+        } finally {
+            recordingWidth = false;
+            SettingsProof.endAnimationClock();
+            EaStyle.Times.translationChange = duration;
+            Preferences.sideBarSide = priorSide;
         }
     }
 

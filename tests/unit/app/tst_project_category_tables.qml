@@ -472,6 +472,8 @@ TestCase {
                       5000, "The current compact workflow page owns its sidebar: " + page);
             if (!Ui.exposed(sidebar))
                 click("appBar.button.sideBar");
+            tryVerify(() => Ui.exposed(sidebar) && Math.abs(sidebar.width - appWindow.width) <= 1, 2000,
+                      "The chosen sidebar fills the actual narrow page before opening its Text tab");
             tryVerify(() => {
                 const tab = Ui.find(current, "sideBar.tab.text");
                 return tab && tab.enabled && Ui.exposed(tab);
