@@ -249,6 +249,51 @@ private slots:
         project.calculate();
         QVERIFY(project.experiment().computed_current());
     }
+    // Out of sight the magnetic reflections are counted only when a count is read, and the table is told once it is shown:
+    // each time the engine's own count for the mode in use, all of them with Full.
+    void aHiddenMagneticReflectionCountFollowsTheProject() {
+        edi_app::ProjectViewModel model(lbcoWithThreeMagneticStructures(), nullptr);
+        const auto settled = [&] { return QTest::qWaitFor([&] { return !model.calculating(); }, 60000); };
+        QVERIFY(settled());
+        auto* rows = model.currentExperiment()->magneticReflections();
+        QVERIFY(rows->count() > 0);
+        const int kept = rows->roleNames().key("reflections"), all = rows->roleNames().key("reflectionsAll");
+        const int mode = rows->roleNames().key("mode");
+        int counts = 0, modes = 0;
+        connect(rows, &QAbstractItemModel::dataChanged, this, [&](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+            if (roles.isEmpty() || roles.contains(kept) || roles.contains(all)) ++counts;
+            if (roles.isEmpty() || roles.contains(mode)) ++modes;
+        });
+        const auto count = [&](const char* role) { return rows->get(0, QLatin1String(role)).toULongLong(); };
+        const auto right = [&] {
+            for (const auto& link : model.project().experiment().linked_structures) {
+                if (!edi::takes_magnetic_d_limit(*link)) continue;
+                const auto engine = edi::magnetic_reflection_count(*link);
+                return engine && count("reflections") == engine->kept && count("reflectionsAll") == engine->all;
+            }
+            return false;
+        };
+        QVERIFY(right());
+        const qulonglong every = count("reflectionsAll");
+        QVERIFY(every > 0);
+        QVERIFY(rows->setMode(0, QStringLiteral("manual")) && settled());
+        QVERIFY(rows->setMinD(0, 2.0) && settled());
+        // The rest of the row is told at once, the counts are not, and a reader gets the new one.
+        QVERIFY(modes > 0);
+        QCOMPARE(counts, 0);
+        QVERIFY(right());
+        const qulonglong fewer = count("reflections");
+        QVERIFY(fewer > 0 && fewer < every);
+        rows->setContentShown(true);
+        QVERIFY(counts > 0);
+        QVERIFY(right());
+        // On screen the change of the mode is told with its count.
+        counts = 0;
+        QVERIFY(rows->setMode(0, QStringLiteral("full")) && settled());
+        QVERIFY(counts > 0);
+        QCOMPARE(count("reflections"), every);
+        QVERIFY(right());
+    }
     // Two phases of one structure: the weight fraction is the scale's share of their sum (Hill and Howard, with equal
     // Z M V). Out of sight it is worked out only when read; the table is told once it is shown.
     void aHiddenWeightFractionFollowsTheProject() {

@@ -400,7 +400,7 @@ QStringList structure_keys(const edi::Project& project);
 // one crysta derives from the magnetic form factors with auto, the typed one with manual, and the smallest d of the
 // measured range when nothing is left out (always with full); undefined before a calculation. `limited` says whether
 // anything is left out. Choosing manual starts from the derived d, in the same undo step.
-class MagneticReflectionListModel : public RowTableModel {
+class MagneticReflectionListModel : public SeenValuesModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
@@ -418,6 +418,8 @@ class MagneticReflectionListModel : public RowTableModel {
                : role == QLatin1String("minD") ? setMinD(row, value.toDouble())
                                                : false;
     }
+    // The two counts, `reflections` and `reflectionsAll`, for which the engine lists every reflection.
+    Values seenValues() const override;
 
    private:
     edi::LinkedStructure* linkAt(int row) const;

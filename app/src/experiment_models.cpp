@@ -862,8 +862,8 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 
 MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                          ProjectEditor& editor, QObject* parent)
-    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll", "extracted"},
-                    parent),
+    : SeenValuesModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll", "extracted"},
+                      "reflections", 2, parent),
       project_(project),
       experiment_(experiment),
       editor_(editor) {
@@ -880,7 +880,6 @@ void MagneticReflectionListModel::sync() {
         std::optional<double> d = edi::magnetic_d_min_in_use(*link);
         const bool limited = d.has_value();
         if (!d) d = edi::measured_d_min(*link);  // Full, or Auto deriving no d: the smallest d of the measured axis
-        const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link);
         // A Le Bail or Pawley structure's stored intensities are never cut, whatever the d.
         bool extracted = false;
         const std::string key = edi::datablock_key(link->structure_id, "structure");
@@ -895,11 +894,21 @@ void MagneticReflectionListModel::sync() {
         }
         rows.append({link.get(),
                      {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
-                      d ? QVariant(*d) : QVariant(), limited,
-                      count ? QVariant(static_cast<qulonglong>(count->kept)) : QVariant(),
-                      count ? QVariant(static_cast<qulonglong>(count->all)) : QVariant(), extracted}});
+                      d ? QVariant(*d) : QVariant(), limited, {}, {}, extracted}});  // the counts: seenValues
     }
+    seenValuesOutdated();
     setTableRows(rows);
+    tellSeenValues();
+}
+
+SeenValuesModel::Values MagneticReflectionListModel::seenValues() const {
+    Values values;
+    for (const auto& link : experiment_.linked_structures) {
+        if (!edi::takes_magnetic_d_limit(*link)) continue;
+        if (const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link))
+            values.insert(link.get(), {QVariant(static_cast<qulonglong>(count->kept)), QVariant(static_cast<qulonglong>(count->all))});
+    }
+    return values;
 }
 
 edi::LinkedStructure* MagneticReflectionListModel::linkAt(int row) const {

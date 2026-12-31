@@ -22,6 +22,13 @@ Column {
     property ExperimentViewModel experiment: null
     readonly property MagneticReflectionListModel rows: experiment ? experiment.magneticReflections : null
     readonly property var modes: ["auto", "manual", "full"]
+    // Whether the group is open on the page and tab in front (CategoryGroup): the counts wait for that.
+    property bool contentShown: false
+    Binding {
+        target: group.rows
+        property: "contentShown"
+        value: group.contentShown
+    }
 
     spacing: AppSizes.groupContentSpacing
 
