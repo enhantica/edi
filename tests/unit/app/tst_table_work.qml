@@ -4,6 +4,8 @@ import QtQuick.Controls
 import QtQuick.Window
 import QtTest
 import EasyApplication.Gui.Style as EaStyle
+import EasyApplication.Gui.Components as EaComponents
+import EasyApplication.Gui.Elements as EaElements
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -49,6 +51,91 @@ Item {
         signalName: "frameSwapped"
     }
     FontMetrics { id: metrics }
+    Binding {
+        target: EaStyle.Sizes
+        property: "fontPixelSize"
+        value: test.largerFont
+        when: test.largerFont > 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    // Only the shared column solver is used here. There is no source model or
+    // Atom sites width store. The inputs come from authored strings and Qt fonts.
+    Component {
+        id: exactAtomColumns
+        DataTable {
+            id: reference
+            y: -2000
+            opacity: 0
+            property int authoredCount: 0
+            property string widestTypeText: ""
+            scrollsInSidebar: true
+            narrowsFirst: true
+            codeArrowRoom: AppSizes.listArrowRoom
+            columnKinds: ["index", "name", Math.ceil(typeLine.implicitWidth + 2 * AppSizes.tableCellMargin),
+                "value", "value", "value", "code", "value", "control"]
+            columns: [numberColumnWidthFor(authoredCount), -1, columnKinds[2],
+                -1, -1, -1, -1, -1, controlColumnWidth]
+
+            Row {
+                id: typeLine
+                spacing: EaStyle.Sizes.fontPixelSize * 0.5
+                IconLine {
+                    segments: [{icon: ParameterNames.categoryIcon("atom_site", "")},
+                        {text: reference.widestTypeText}]
+                }
+                EaElements.Label {
+                    readonly property var caret: EaStyle.Fonts.icon("fa-solid:caret-down")
+                    font.family: caret.family
+                    font.styleName: caret.style
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                    text: caret.text
+                }
+            }
+            SearchableComboBox {
+                id: wyckoff
+                inTable: true
+                horizontalAlignment: Text.AlignRight
+                displayText: "1a"
+            }
+            header: EaComponents.ListViewHeader {
+                EaComponents.ListViewLabel {}
+                HeaderLabel { uid: "atom_site.id" }
+                HeaderLabel { uid: "atom_site.type_symbol" }
+                HeaderLabel { uid: "atom_site.fract_x" }
+                HeaderLabel { uid: "atom_site.fract_y" }
+                HeaderLabel { uid: "atom_site.fract_z" }
+                HeaderLabel { uid: "atom_site.wyckoff_letter" }
+                HeaderLabel { uid: "atom_site.occupancy" }
+                EaComponents.ListViewLabel {}
+            }
+            function positions(labels, numbers, types, count) {
+                const px = EaStyle.Sizes.fontPixelSize;
+                const font = Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: px});
+                const bold = Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: px, bold: true});
+                const margin = AppSizes.tableCellMargin;
+                const extent = text => Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
+                metrics.font = font;
+                widestTypeText = types.reduce((longest, text) => extent(text) > extent(longest) ? text : longest, "");
+                authoredCount = count;
+                metrics.font = bold;
+                const widestLabel = labels.reduce((widest, label) => Math.max(widest, extent(label)), 0);
+                const labelWidth = Math.ceil(widestLabel + metrics.averageCharacterWidth + 2 * margin);
+                contentWidths = [0, labelWidth, 0, 0, 0, 0,
+                    Math.ceil(wyckoff.fittedWidth + Math.max(0, codeInset) + margin), 0, 0];
+                const shortest = Math.ceil(NumberText.widestShortest(new Set(numbers), metrics)) + 1 + 2 * margin;
+                numberNeeds = {3: shortest, 4: shortest, 5: shortest, 7: shortest};
+                fitColumns();
+                combineWidths();
+                let x = rowPadding;
+                return ruledWidths.map(width => {
+                    const cell = {x, width};
+                    x += width + EaStyle.Sizes.tableColumnSpacing;
+                    return cell;
+                });
+            }
+        }
+    }
 
     TestCase {
         id: test
@@ -57,6 +144,9 @@ Item {
         readonly property int visibleRows: 10
         readonly property string scanFixture: "tests/fixtures/correlations/scan-sequential"
         property var settings
+        property int largerFont: 0
+        readonly property string largestAtomName: "WWWWWWWWWWWWWW"
+        readonly property string renamedWideAtom: "WWWWWWWWWWWWWWWWWW"
 
         function init() {
             settings = [Preferences.analysisShowNotMeasured, Preferences.analysisShowBySymmetry,
@@ -68,6 +158,7 @@ Item {
             pages.currentIndex = 0;
         }
         function cleanup() {
+            largerFont = 0;
             Session.closeProject();
             Preferences.analysisShowNotMeasured = settings[0];
             Preferences.analysisShowBySymmetry = settings[1];
@@ -75,33 +166,43 @@ Item {
             Preferences.analysisShowFixedSettings = settings[3];
         }
 
+        function atomRows(count) {
+            // Six sites per conventional cell, all explicit in P1.
+            const [a, b, c] = count === 600 ? [5, 5, 4] : [4, 5, 1];
+            const basis = [["La", 0, 0, 0, 0.5], ["Ba", 0, 0, 0, 0.5], ["Co", 0.5, 0.5, 0.5, 1],
+                ["O", 0, 0.5, 0.5, 1], ["Ob", 0.5, 0, 0.5, 1], ["Oc", 0.5, 0.5, 0, 1]];
+            const decimal = value => String(Number(value.toFixed(6)));
+            const rows = [];
+            for (let i = 0; i < a; ++i)
+                for (let j = 0; j < b; ++j)
+                    for (let k = 0; k < c; ++k)
+                        for (const [label, x, y, z, occupancy] of basis) {
+                            const first = i === 0 && j === 0 && k === 0;
+                            const id = rows.length === count / 2 ? largestAtomName
+                                : first && label === "La" ? "WWWWWWWW"
+                                : first ? label : `${label}_${i}_${j}_${k}`;
+                            rows.push([id, label.startsWith("O") ? "O" : label,
+                                decimal((x + i) / a), decimal((y + j) / b), decimal((z + k) / c), "a",
+                                rows.length === count / 2 ? "0.123456" : String(occupancy), "0.5", "Biso"]);
+                        }
+            return rows;
+        }
+
         function openProject(kind, count) {
             let location;
             if (kind === "atoms") {
                 location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
                 const file = "structures/lbco.edi";
-                // Six sites per conventional cell, all explicit in P1. Only one occupancy needs all six digits.
                 const repeat = count === 600 ? [5, 5, 4] : [4, 5, 1];
-                let header = SettingsProof.text(location, file).split("loop_")[0].replace('"P m -3 m"', '"P 1"');
+                let header = SettingsProof.text(location, file).split("loop_")[0].replace('"P m -3 m"', '"P 1"')
+                    .replace(/^_space_group\.coord_system_code [^\n]+/m, "_space_group.it_number 1");
                 for (const [index, axis] of ["a", "b", "c"].entries())
                     header = header.replace(new RegExp("_cell.length_" + axis + " [^\n]+"), "_cell.length_" + axis + " " + 3.88 * repeat[index]);
                 const fields = ["id", "type_symbol", "fract_x", "fract_y", "fract_z",
                     "wyckoff_letter", "occupancy", "adp_iso", "adp_type"];
-                const rows = [];
-                const basis = [["La", 0, 0, 0, 0.5], ["Ba", 0, 0, 0, 0.5], ["Co", 0.5, 0.5, 0.5, 1],
-                    ["O", 0, 0.5, 0.5, 1], ["Ob", 0.5, 0, 0.5, 1], ["Oc", 0.5, 0.5, 0, 1]];
-                const [a, b, c] = repeat;
-                for (let i = 0; i < a; ++i)
-                    for (let j = 0; j < b; ++j)
-                        for (let k = 0; k < c; ++k)
-                            for (const [label, x, y, z, occupancy] of basis) {
-                                const id = i === 0 && j === 0 && k === 0 ? label : `${label}_${i}_${j}_${k}`;
-                                rows.push([id, label.startsWith("O") ? "O" : label,
-                                    (x + i) / a, (y + j) / b, (z + k) / c, "a",
-                                    rows.length === count / 2 ? "0.123456" : occupancy, 0.5, "Biso"].join(" "));
-                            }
+                const rows = atomRows(count);
                 verify(SettingsProof.write(location, file, header + "\nloop_\n" +
-                    fields.map(field => "_atom_site." + field).join("\n") + "\n" + rows.join("\n") + "\n"),
+                    fields.map(field => "_atom_site." + field).join("\n") + "\n" + rows.map(row => row.join(" ")).join("\n") + "\n"),
                     "The conventional example cell is expanded by six authored sites per repeat");
             } else if (kind === "parameters") {
                 location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/sc-neut-cwl_cosio-heidi/project"));
@@ -159,32 +260,36 @@ Item {
         function idle(table) {
             return !table.measureRunning && !table.refitting && !Work.pendingWork(table);
         }
-        function openTable(data, count) {
-            const project = openProject(data.tag, count);
+        function openTable(data, count, project = openProject(data.tag, count), capture = null) {
             const shell = createTemporaryObject(groupShell, page, {width: 1170});
             verify(shell && shell.collapsed, "The real group starts folded");
             const group = createTemporaryObject(data.component, shell.contentItem, {width: 1150});
             verify(group, "The real table group exists before opening");
             const table = Render.descendants(group).find(item => item.objectName === data.table);
             verify(table, "The production group exposes its table: " + data.table);
-            table.width = 1150;
+            table.width = data.width ?? 1150;
             table.maxRowCountShow = visibleRows;
             Work.watchMeasurement(table.measuringHost);
+            if (capture)
+                group.structure = project.currentStructure;
             const point = Ui.pointerAfterFrame(test, frames.target, shell.titleArea);
             const frame = frames.count;
+            if (capture)
+                capture(table);
             Work.begin();
             const started = Date.now();
             mouseClick(shell.titleArea, point.x, point.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(shell.titleArea));
             verify(!shell.collapsed, "A pointer press opens the real group");
-            if (data.tag === "atoms")
-                group.structure = project.currentStructure;
-            else if (data.tag === "measured")
+            if (data.tag === "atoms") {
+                if (!capture)
+                    group.structure = project.currentStructure;
+            } else if (data.tag === "measured")
                 group.experiment = project.currentExperiment;
             else
                 group.project = project;
             verify(Work.owns(data.tag === "parameters" ? table.sourceModel.sourceModel : table.sourceModel),
                 "The real table reads the instrumented native model");
-            return {shell, table, frame, started};
+            return {shell, table, frame, started, project};
         }
 
         function settled(table, since, started, action, usable = () => true, row = 0) {
@@ -227,11 +332,7 @@ Item {
             }
             return null;
         }
-        function editRelation(table, count) {
-            const source = lengthCell(table, "b"), dependent = lengthCell(table, "c");
-            verify(source && dependent, "The two named lengths are both visible in their own rows");
-            compare(source.text, "5.9872", "The authored source has its starting value");
-            compare(dependent.item.value, 2.9936, "The authored constraint already drives the dependent");
+        function editValue(table, source, value, description, usable) {
             const point = Ui.pointerAfterFrame(test, frames.target, source);
             const frame = frames.count;
             Work.begin();
@@ -240,15 +341,30 @@ Item {
             const popup = Ui.openedParameterPopup(test, source);
             const editor = Ui.parameterValue(test, source, popup);
             Ui.clickDrawn(test, frames.target, editor);
-            verify(SettingsProof.type(editor, "6.2") && SettingsProof.key(editor, Qt.Key_Return),
-                "A real typed edit confirms the source length");
+            verify(SettingsProof.type(editor, value) && SettingsProof.key(editor, Qt.Key_Return),
+                "A real typed edit confirms the authored value");
             // The edit may rebuild the delegate and already dismiss its popup.
             if (popup?.opened && typeof popup.close === "function")
                 popup.close();
-            const edited = settled(table, frame, started, "Editing the constrained length", () =>
+            return settled(table, frame, started, description, usable);
+        }
+        function editRelation(table, count) {
+            const source = lengthCell(table, "b"), dependent = lengthCell(table, "c");
+            verify(source && dependent, "The two named lengths are both visible in their own rows");
+            compare(source.text, "5.9872", "The authored source has its starting value");
+            compare(dependent.item.value, 2.9936, "The authored constraint already drives the dependent");
+            const edited = editValue(table, source, "6.2", "Editing the constrained length", () =>
                 lengthCell(table, "b")?.text === "6.2" && lengthCell(table, "c")?.text === "3.1");
             compare(table.count, count, "The edited project keeps all of its own Parameters rows");
             compare(table.sourceModel.sourceModel.count, count, "The native registry keeps its authored inventory after the edit");
+            return edited;
+        }
+        function editOccupancy(table, count) {
+            const cell = () => Ui.find(table.itemAtIndex(0), "atomSite.occupancy.0", true);
+            compare(cell()?.text, "0.5", "The first authored site's occupancy is drawn before the edit");
+            const edited = editValue(table, cell(), "0.44", "Editing one atom site's occupancy", () =>
+                cell()?.text === "0.44");
+            compare(table.count, count, "An occupancy edit preserves the full Atom sites inventory");
             return edited;
         }
 
@@ -273,6 +389,8 @@ Item {
                     back = settled(table, frame, started, "Leaving and returning to " + data.tag);
                     if (!back.unsettled && data.tag === "parameters")
                         edit = editRelation(table, count);
+                    if (!back.unsettled && data.tag === "atoms")
+                        edit = editOccupancy(table, count);
                 }
                 console.log("TABLE_WORK " + JSON.stringify({kind: data.tag, count, opening, back, edit}));
                 return {opening, back, edit};
@@ -342,11 +460,13 @@ Item {
                         if (index && reads[key] > Math.max(small[key], fixed))
                             problems.push(size + " " + action + " " + key + " " + reads[key] + " > " + Math.max(small[key], fixed));
                     }
-                    if (action === "edit" && reads.unrelatedCalls !== 0)
+                    if (action === "edit" && data.tag === "parameters" && reads.unrelatedCalls !== 0)
                         problems.push(size + " edit reads the unrelated parameter " + reads.unrelatedCalls + " times");
                 }
             }
-            const timings = data.tag === "datasets" ? ["opening"] : data.tag === "parameters" ? ["edit", "back"] : [];
+            const timings = {
+                datasets: ["opening"], parameters: ["edit", "back"], atoms: ["opening", "edit", "back"]
+            }[data.tag] ?? [];
             const [small, large] = [evidence[0], evidence[evidence.length - 1]];
             for (const action of timings) {
                 if (!small[action] || !large[action] || small[action].unsettled || large[action].unsettled)
@@ -357,6 +477,172 @@ Item {
                     problems.push(data.tag + " " + action + " takes " + ratio.toFixed(2) + " times as long to settle (limit 6)");
             }
             verify(problems.length === 0, "ADR-0103 visible work and stable widths: " + problems.join("; "));
+        }
+
+        function atomLayout(reference, project, authored, count = authored.length) {
+            const numbers = [];
+            for (const row of authored)
+                numbers.push(row[2], row[3], row[4], row[6]);
+            const types = Array.from(project.currentStructure.atomTypes).concat(authored.map(row => row[1]));
+            const expected = reference.positions(authored.map(row => row[0]), numbers, types, count);
+            verify(expected.length === 9 && expected.every(cell => Number.isFinite(cell.x) && cell.width > 0),
+                "Exact authored texts and real font metrics supply all nine columns");
+            return expected;
+        }
+
+        function atomColumnItems(owner, firstDataCell) {
+            const holder = Render.descendants(owner).find(item =>
+                item.children?.length === 9 && firstDataCell(item.children[1]));
+            return Array.from(holder?.children ?? []);
+        }
+
+        function atomColumns(table) {
+            const header = atomColumnItems(table.headerItem, cell => cell.uid === "atom_site.id");
+            const row = atomColumnItems(table.itemAtIndex(0), cell => cell.objectName === "atomSite.label.0");
+            return [header, row].map(cells => cells.map(cell => ({x: cell.mapToItem(table, 0, 0).x, width: cell.width})));
+        }
+
+        function assertAtomTypeInk(table) {
+            const row = table.itemAtIndex(0);
+            const line = Ui.find(row, "atomSite.icon.0", true);
+            const caret = Ui.find(row, "atomSite.typeArrow.0", true);
+            const type = Ui.find(row, "atomSite.typeSymbol.0", true);
+            const atomGlyph = EaStyle.Fonts.icon(ParameterNames.categoryIcon("atom_site", "")).text;
+            const symbol = Render.texts(line).find(item => item.text === "La");
+            const icon = Render.texts(line).find(item => item.text === atomGlyph);
+            verify(type && symbol && icon && caret, "The Type column draws the authored symbol, atom glyph and caret");
+            for (const text of [symbol, icon, caret]) {
+                const ink = Render.glyphInk(text, type.parent, metrics, text.text);
+                verify(ink?.paints && ink.visible.left <= ink.natural.x + 1
+                    && ink.visible.right >= ink.natural.x + ink.natural.width - 1,
+                    "The Type symbol and both glyphs fit wholly inside their column");
+            }
+        }
+
+        function matchesAtoms(drawn, expected) {
+            return drawn.every(row => row.length === expected.length && row.every((cell, index) =>
+                Math.abs(cell.x - expected[index].x) <= 1 && Math.abs(cell.width - expected[index].width) <= 1));
+        }
+
+        function assertAtomColumns(drawn, expected, action, earlier = expected) {
+            verify(matchesAtoms(drawn, expected) || matchesAtoms(drawn, earlier),
+                action + " places every heading and cell within one pixel of exact text geometry. Drawn "
+                + JSON.stringify(drawn) + " expected " + JSON.stringify(expected));
+        }
+
+        function watchAtoms(table, changed) {
+            let first = null;
+            const read = () => {
+                if (first === null && table.onScreen && table.drawn && table.opacity > 0 && changed())
+                    first = atomColumns(table);
+            };
+            frames.target.frameSwapped.connect(read);
+            return {first: () => first, close: () => frames.target.frameSwapped.disconnect(read)};
+        }
+
+        function finishAtomLayout(table, watch, frame, started, expected, action, earlier = expected) {
+            try {
+                const finished = settled(table, frame, started, action, () => watch.first() !== null);
+                verify(watch.first() !== null, action + " draws a frame for the authored state");
+                assertAtomColumns(watch.first(), expected, action + " on the first frame", earlier);
+                verify(!finished.unsettled, action + " reaches a resting frame");
+                assertAtomColumns(atomColumns(table), expected, action + " at rest");
+            } finally {
+                watch.close();
+            }
+        }
+
+        function openAtomLayout(data, project, expected) {
+            let watch = null;
+            const shown = openTable(data, data.count, project, table => {
+                watch = watchAtoms(table, () => table.count === data.count);
+            });
+            finishAtomLayout(shown.table, watch, shown.frame, shown.started, expected, "Opening Atom sites");
+            assertAtomTypeInk(shown.table);
+            return shown;
+        }
+
+        function changeAtomLayout(table, change, ready, expected, action, earlier = expected) {
+            const watch = watchAtoms(table, ready);
+            const frame = frames.count;
+            Work.begin();
+            const started = Date.now();
+            change();
+            finishAtomLayout(table, watch, frame, started, expected, action, earlier);
+        }
+
+        function test_atom_geometry_data() {
+            return [
+                {tag: "roomy", width: 1150, count: 120},
+                {tag: "compact", width: 520, count: 600}
+            ];
+        }
+        function test_atom_geometry(data) {
+            const authored = atomRows(data.count);
+            const project = openProject("atoms", data.count);
+            const oracle = createTemporaryObject(exactAtomColumns, surface, {width: data.width});
+            const shape = {tag: "atoms", component: atoms, table: "atomSites.list", width: data.width, count: data.count};
+            let expected = atomLayout(oracle, project, authored);
+            let shown = openAtomLayout(shape, project, expected);
+
+            if (data.tag === "roomy") {
+                const widest = data.count / 2;
+                // The old maximum remains in the same layout after deletion. A new
+                // source uses the remaining rows, which must make a different width.
+                shape.count -= 1;
+                const held = atomLayout(oracle, project, authored, shape.count);
+                const removed = authored.splice(widest, 1)[0];
+                compare(removed[0], largestAtomName, "The removed site has the uniquely widest name");
+                changeAtomLayout(shown.table, () => compare(project.currentStructure.atomSites.remove(widest), "",
+                    "The production row operation removes the widest site"),
+                    () => shown.table.count === shape.count, held, "Deleting the widest site");
+                expected = atomLayout(oracle, project, authored);
+                verify(held[1].width > expected[1].width + 1,
+                    "Removing the longest name makes a different first layout");
+                shown.shell.destroy();
+                verify(Work.install(project, "atoms", shape.count, project.currentStructure, project.currentExperiment),
+                    "A fresh source contains the remaining authored sites");
+                shown = openAtomLayout(shape, project, expected);
+
+                const rename = label => verify(project.currentStructure.atomSites.setText(0, "label", label),
+                    "The production row operation confirms the new atom name");
+                const labelShown = label => Ui.find(shown.table.itemAtIndex(0), "atomSite.label.0", true)?.value === label;
+                const earlier = expected;
+                authored[0][0] = renamedWideAtom;
+                expected = atomLayout(oracle, project, authored);
+                verify(expected[1].width > earlier[1].width + 1, "The wider name needs additional real font room");
+                changeAtomLayout(shown.table, () => rename(renamedWideAtom), () => labelShown(renamedWideAtom),
+                    expected, "Widening a site's name", earlier);
+
+                authored[0][0] = "La";
+                changeAtomLayout(shown.table, () => rename("La"), () => labelShown("La"), expected,
+                    "Shortening the site's name in its existing layout");
+                const shorter = atomLayout(oracle, project, authored);
+                verify(expected[1].width > shorter[1].width + 1, "The shorter text reduces the next first layout");
+                shown.shell.destroy();
+                verify(Work.install(project, "atoms", shape.count, project.currentStructure, project.currentExperiment),
+                    "A fresh source contains the confirmed shorter name");
+                expected = shorter;
+                shown = openAtomLayout(shape, project, expected);
+            }
+
+            const bigger = EaStyle.Sizes.fontPixelSize + 4;
+            const watch = watchAtoms(shown.table, () =>
+                Ui.find(shown.table.itemAtIndex(0), "atomSite.label.0", true)?.font.pixelSize === bigger);
+            const frame = frames.count;
+            Work.begin();
+            const started = Date.now();
+            largerFont = bigger;
+            tryCompare(EaStyle.Sizes, "fontPixelSize", bigger, 1000, "The test changes the real table font size");
+            const atNewSize = atomLayout(oracle, project, authored);
+            verify(!matchesAtoms([expected], atNewSize), "The font change requires different exact column geometry");
+            finishAtomLayout(shown.table, watch, frame, started, atNewSize, "Changing the table font");
+            assertAtomTypeInk(shown.table);
+            shown.shell.destroy();
+        }
+
+        function test_atom_width_store_work() {
+            skip("Waiting for the pilot's native widths-store counts of texts measured and rows read");
         }
 
         function test_widest_value_data() { return tableCases(); }
