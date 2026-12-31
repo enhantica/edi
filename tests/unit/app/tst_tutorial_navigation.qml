@@ -1575,6 +1575,10 @@ TestCase {
             item.verticalAlignment === Text.AlignVCenter ? spareHeight / 2 : 0);
         return item.mapToItem(app.contentItem, x, y, item.contentWidth, item.contentHeight);
     }
+    function iconOnlyButton(item) {
+        return item instanceof Templates.AbstractButton && item.fontIcon && !item.text
+            && !(item.background instanceof Rectangle);
+    }
     function sidebarDrawnParts(item) {
         if (item instanceof TypeTagsCell) {
             const chips = Render.descendants(item).filter(child => child instanceof TagChip && child.visible);
@@ -1583,7 +1587,7 @@ TestCase {
             return [...chips.map(chip => ({item: chip, box: Geometry.rect(chip, app.contentItem)})),
                 ...caret.map(text => ({item: text, box: textInk(text)}))];
         }
-        if (item.objectName.startsWith("constraint.remove.")) {
+        if (iconOnlyButton(item)) {
             const icons = Render.texts(item);
             verify(icons.length === 1, "The remove button draws one icon in its table row: " + item.objectName);
             return [{item: icons[0], box: textInk(icons[0])}];
@@ -1630,7 +1634,7 @@ TestCase {
         }
         const footprints = parts.map(part => part.box);
         // An icon-only table control keeps its row height; only painted content sets its horizontal extent.
-        const row = item instanceof TypeTagsCell || item.objectName.startsWith("constraint.remove.")
+        const row = item instanceof TypeTagsCell || iconOnlyButton(item)
             ? Geometry.rect(item, app.contentItem) : null;
         return {
             left: Math.min(...footprints.map(box => box.left)),
