@@ -192,10 +192,11 @@ TestCase {
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
-             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346"},
+             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
+             popupWithSu: "3.89079035"},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346"}
+             key: "_instrument.setup_wavelength", full: "1.540790346", popupWithSu: "1.54079035"}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -250,10 +251,12 @@ TestCase {
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
         Ui.focusParameter(test, editor);
+        // The owner's 10 December digits table uses the .edi spelling when an s.u. is present.
+        const popupText = data.hasSu ? data.popupWithSu : data.full;
         const openedText = editor.text;
-        if (openedText !== data.full)
-            differences.push("Original Analysis popup: " + openedText + ", expected all digits " + data.full);
-        popup.close();
+        if (openedText !== popupText)
+            differences.push("Original Analysis popup: " + openedText + ", expected " + popupText);
+        keyClick(Qt.Key_Escape);
         tryCompare(popup, "visible", false, 2000, "Closing leaves the popup without editing");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
         const editPopup = Ui.parameterPopup(test, cell);
@@ -266,6 +269,6 @@ TestCase {
             editPopup.close();
         tryCompare(editPopup, "visible", false, 2000, "The edit popup closes before checking the idle table cell");
         checkAfterEdit(cell, edited, true);
-        compare(differences, [], "Original values follow the resting-text and full editor precision rules");
+        compare(differences, [], "The fields and popup use the prescribed display precision");
     }
 }
