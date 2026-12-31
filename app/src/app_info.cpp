@@ -12608,9 +12608,13 @@ QJSValue ApplicationInfo::workflowPageTurn(const QJSValue& loader) const {
     return panelUsageMemberCall(f, earlier, "every", {panelUsageClosure(f, 383, {}, 1)});
 }
 void ApplicationInfo::workflowProjectChanging() const {
-    const auto f = panelUsageEngine(this); projectWrite(f, "window", "pagesStarted", QJSValue(false));
+    const auto f = panelUsageEngine(this);
+    const bool replaces = !assistantContextField(f, "Session", "project").isNull();
+    // The Structure page built ahead on Home goes only once the opened project is drawn (ADR-0052).
+    if (!replaces && !panelUsageTruth(assistantContextField(f, "structureLoader", "kept"))) edi_app::retire_page_after_frame(assistantContextField(f, "structureLoader", "item").toQObject());
+    projectWrite(f, "window", "pagesStarted", QJSValue(false));
     // With no project to let go, the page stays: untitled work starts on Structure (ADR-0017 §13).
-    if (assistantContextField(f, "Session", "project").isNull()) return;
+    if (!replaces) return;
     if (assistantRelation(f, panelUsageRead(f, assistantContextField(f, "window", "appBarCentralTabs"), "currentIndex"), QJSValue(1), 1)) panelUsageMemberCall(f, assistantContextField(f, "window", "appBarCentralTabs"), "setCurrentIndex", {QJSValue(1)});
 }
 QJSValue ApplicationInfo::workflowPreparingTab() const {
