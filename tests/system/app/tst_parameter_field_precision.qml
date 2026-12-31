@@ -203,8 +203,11 @@ TestCase {
         tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
 
         const cell = tableCell(item);
-        tryCompare(cell, "text", idleText(cell, data.full, data.hasSu, true), 2000,
-                   "The Analysis table uses its own width and precision limit");
+        verify(waitForPolish(app) && waitForRendering(cell), "The Analysis table settles before observing its starting text");
+        const startingText = idleText(cell, data.full, data.hasSu, true);
+        if (cell.text !== startingText)
+            failures.push(cell.objectName + ": starting idle " + JSON.stringify(cell.text) +
+                          ", expected " + JSON.stringify(startingText));
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
         const popupText = data.hasSu ? data.popupSu : data.full;
