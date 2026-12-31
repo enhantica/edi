@@ -1,7 +1,7 @@
 # 0134. Experiments hold datasets
 
 - **Status:** Accepted
-- **Date:** 2026-12-07
+- **Date:** 2026-12-07, amended 2026-12-31 (the Experiments table in a narrow window)
 - **Implementation:** The model, reader, writer, Python and app use the file's block grouping.
 - **Priority:** High
 - **Forward constraint (binding on new features):** an experiment is its file `experiments/<experiment>.edi`.
@@ -72,6 +72,9 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
   takes its icon from the group's fitting mode. Selecting Single to fit one scan dataset leaves the group's
   last scan mode on the chip. An experiment without measured data has no count chip anywhere: its Datasets cell offers
   Load ▾.
+- In a window too narrow for its columns the Experiments table keeps them all and its remove button whole: Fitted gives
+  way down to its mark and Instrument file down to its arrow, each under an icon whose tooltip has the title, then the
+  name is cut in its middle (the owner, 2026-12-31).
 
 ## Alternatives considered
 

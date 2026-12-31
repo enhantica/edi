@@ -17,6 +17,7 @@ Item {
     property string toolTip: ""
     property string labelObjectName: ""
     property bool caretVisible: true
+    // Without its text, where the column holds only the arrow: under the column's title, over the cell's whole width.
     property bool arrowOnly: false
     property int elide: Text.ElideNone
     readonly property real buttonWidth: button.implicitWidth
@@ -51,7 +52,7 @@ Item {
             id: caret
             visible: cell.caretVisible
             anchors.right: parent.right
-            anchors.rightMargin: cell.arrowOnly ? (parent.width - width) / 2 : EaStyle.Sizes.fontPixelSize * 0.75
+            anchors.rightMargin: cell.arrowOnly ? parent.width - width : EaStyle.Sizes.fontPixelSize * 0.75
             anchors.verticalCenter: parent.verticalCenter
             // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
             readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")

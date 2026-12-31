@@ -40,6 +40,8 @@ EaComponents.ApplicationWindow {
     function setUpAppBar() {
         for (const row of [appBar.children[0], appBar.children[2]]) {
             row.anchors.verticalCenterOffset = Qt.binding(() => window.mergedTitleBar ? 4 : 0);
+            for (const button of row.children)
+                button.width = Qt.binding(() => EaStyle.Sizes.mediumIconPixelSize + AppSizes.barButtonGap);
         }
         // The tabs are in the middle of the window, or as near to it as the buttons at either side leave them.
         appBar.children[1].anchors.horizontalCenterOffset = Qt.binding(() => {
@@ -47,17 +49,11 @@ EaComponents.ApplicationWindow {
             const middle = Math.min(Math.max(appBar.width / 2, window.appBarRoomStart + half), window.appBarRoomStart + AppSizes.appBarRoom - half);
             return Math.round(middle - appBar.width / 2);
         });
-        for (const row of [appBar.children[0], appBar.children[2]]) {
-            for (const button of row.children)
-                button.width = Qt.binding(() => homeTab.iconOnly ? EaStyle.Sizes.mediumIconPixelSize + AppSizes.barButtonGap : button.implicitWidth);
-        }
-        appBar.children[0].anchors.leftMargin = Qt.binding(() => homeTab.iconOnly ? AppSizes.barMargin - AppSizes.barButtonGap / 2 : EaStyle.Sizes.fontPixelSize);
-        appBar.children[2].anchors.rightMargin = Qt.binding(() => homeTab.iconOnly ? AppSizes.barMargin - AppSizes.barButtonGap / 2 : EaStyle.Sizes.fontPixelSize);
-        if (!mergedTitleBar || Qt.platform.os !== "osx")
-            return;
-        const left = appBar.children[0];
-        const base = left.anchors.leftMargin;
-        left.anchors.leftMargin = Qt.binding(() => trafficLightsLeft >= 0 ? trafficLightsLeft : base);
+        // The first icon's place at either side of the bar.
+        const margin = () => AppSizes.barMargin - AppSizes.barButtonGap / 2;
+        appBar.children[2].anchors.rightMargin = Qt.binding(margin);
+        const lights = mergedTitleBar && Qt.platform.os === "osx";
+        appBar.children[0].anchors.leftMargin = Qt.binding(() => lights && trafficLightsLeft >= 0 ? trafficLightsLeft : margin());
     }
     // The line under the current page slides when the page changes, never when the window does: there it would be left
     // behind its icon.
@@ -77,7 +73,7 @@ EaComponents.ApplicationWindow {
         value: barResized.running ? 0 : 250
     }
     // The room for the tabs, clear of the buttons at both sides.
-    readonly property real appBarGap: homeTab.iconOnly ? AppSizes.barPartGap - (AppSizes.barPageGap + AppSizes.barButtonGap) / 2 : Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
+    readonly property real appBarGap: AppSizes.barPartGap - (AppSizes.barPageGap + AppSizes.barButtonGap) / 2
     readonly property real appBarRoomStart: appBar.children[0].x + appBar.children[0].width + appBarGap
     Binding {
         target: AppSizes

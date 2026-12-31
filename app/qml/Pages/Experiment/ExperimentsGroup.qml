@@ -182,23 +182,26 @@ SideBarGroup {
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
             autoColumnPadding: 0
-            // Where the columns do not fit (a window of 360 px), Fitted shows only its mark and Instrument file only its
-            // arrow, each under an icon; the name takes what is left and is cut last, so the remove button stays.
+            // Where the columns do not fit (a window of 360 px), Fitted gives way down to its mark and Instrument file down to
+            // its arrow, evenly, then the name; so the remove button stays (edi ADR-0134).
             readonly property var narrowed: {
-                if (!showsInstrument)
-                    return null;
-                const all = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), typeColumnWidth, datasetsWidth, EaStyle.Sizes.fontPixelSize * 5, controlColumnWidth];
-                const room = width - 2 * rowPadding - (all.length - 1) * EaStyle.Sizes.tableColumnSpacing;
-                const sum = () => all.reduce((total, column) => total + column, 0);
-                if (sum() <= room)
+                const fit = group.fitColumnWidth;
+                const file = showsInstrument ? EaStyle.Sizes.fontPixelSize * 5 : 0;
+                const name = widestRole("name", qsTr("Name"), 0, true);
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, typeColumnWidth, datasetsWidth, controlColumnWidth];
+                const spaces = (others.length + (showsInstrument ? 2 : 1)) * EaStyle.Sizes.tableColumnSpacing;
+                const over = others.reduce((sum, column) => sum + column, fit + file + name + spaces + 2 * rowPadding) - width;
+                if (over <= 0)
                     return null;
                 const margins = 2 * AppSizes.tableCellMargin;
-                all[2] = Math.ceil(EaStyle.Sizes.mediumIconPixelSize) + margins;
-                all[6] = Math.ceil(EaStyle.Sizes.smallIconPixelSize) + margins;
-                all[3] = 0;
-                all[3] = Math.max(Math.ceil(advance(qsTr("Name"))) + margins, Math.floor(room - sum()));
-                return all;
+                const fitGives = fit - Math.ceil(EaStyle.Sizes.mediumIconPixelSize) - margins;
+                const fileGives = showsInstrument ? file - Math.ceil(EaStyle.Sizes.smallIconPixelSize) - margins : 0;
+                const share = Math.min(1, over / (fitGives + fileGives));
+                const nameLeft = name - Math.max(0, over - fitGives - fileGives);
+                return [numberColumnWidth, AppSizes.tableControlWidth, fit - share * fitGives, Math.max(advance(qsTr("Name")) + margins, nameLeft), typeColumnWidth, datasetsWidth, showsInstrument ? file - share * fileGives : 0.001, controlColumnWidth];
             }
+            // Whether the instrument column no longer holds "Load ▾".
+            readonly property bool fileArrowOnly: narrowed !== null && showsInstrument && narrowed[6] < loadWidth(qsTr("Load")) + 2 * AppSizes.tableCellMargin
             columns: narrowed ?? [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
@@ -226,6 +229,7 @@ SideBarGroup {
                     font.family: drawn ? glyph.family : EaStyle.Fonts.fontFamily
                     font.styleName: drawn ? glyph.style : ""
                     fullText: qsTr("Fitted")
+                    Accessible.name: qsTr("Fitted")
                     shortened: drawn || truncated
                 }
                 EaComponents.ListViewLabel {
@@ -251,12 +255,13 @@ SideBarGroup {
                     visible: table.showsInstrument
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    readonly property bool drawn: table.narrowed !== null
+                    readonly property bool drawn: table.fileArrowOnly
                     readonly property var glyph: EaStyle.Fonts.icon("ed:settings-file")
                     text: drawn ? glyph.text : qsTr("Instrument file")
                     font.family: drawn ? glyph.family : EaStyle.Fonts.fontFamily
                     font.styleName: drawn ? glyph.style : ""
                     fullText: qsTr("Instrument file")
+                    Accessible.name: qsTr("Instrument file")
                     shortened: drawn || truncated
                 }
                 EaComponents.ListViewLabel {
@@ -380,7 +385,7 @@ SideBarGroup {
                     rowIndex: row.index
                     experiment: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
                     holds: group.holdsInstrument(experiment)
-                    arrowOnly: table.narrowed !== null
+                    arrowOnly: table.fileArrowOnly
                     onMenuRequested: anchor => {
                         group.project.selectExperimentGroup(row.index);
                         group.openInstrumentMenu(instrumentCell.experiment, anchor, group.project.instrumentBlocks(row.index));
