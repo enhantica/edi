@@ -181,6 +181,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
     calls = []
     # The command reads only the warnings of a result; each result equals itself alone.
     outcome = type('Outcome', (), {'warnings': []})()
+    omitted_project = object()
     destination = None
 
     def dry_run_into(directory):
@@ -216,7 +217,11 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
             calls.append('release')
 
         @staticmethod
-        def write(given):
+        def write(given, saved=omitted_project):
+            assert saved is (omitted_project if dry else project), (
+                'A saved fit passes the project it saved to the record writer; '
+                'a dry fit omits the project argument'
+            )
             calls.append(('results', given))
 
     def load(path):
