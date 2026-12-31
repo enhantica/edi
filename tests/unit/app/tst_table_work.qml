@@ -368,6 +368,18 @@ Item {
             return edited;
         }
 
+        function leaveAndReturn(table, action) {
+            const frame = frames.count;
+            Work.begin();
+            const started = Date.now();
+            pages.currentIndex = 1;
+            frames.target.update();
+            verify(waitForRendering(frames.target.contentItem) && !table.onScreen,
+                "A real frame shows the other page before returning");
+            pages.currentIndex = 0;
+            return settled(table, frame, started, action);
+        }
+
         function observe(data, count) {
             const shown = openTable(data, count);
             const table = shown.table;
@@ -378,15 +390,7 @@ Item {
                     compare(table.sourceModel.sourceModel.count, count, "The native registry has the same authored inventory");
                 let back = null, edit = null;
                 if (!opening.unsettled) {
-                    const frame = frames.count;
-                    Work.begin();
-                    const started = Date.now();
-                    pages.currentIndex = 1;
-                    frames.target.update();
-                    verify(waitForRendering(frames.target.contentItem) && !table.onScreen,
-                        "A real frame shows the other page before returning");
-                    pages.currentIndex = 0;
-                    back = settled(table, frame, started, "Leaving and returning to " + data.tag);
+                    back = leaveAndReturn(table, "Leaving and returning to " + data.tag);
                     if (!back.unsettled && data.tag === "parameters")
                         edit = editRelation(table, count);
                     if (!back.unsettled && data.tag === "atoms")
@@ -684,8 +688,81 @@ Item {
             shown.shell.destroy();
         }
 
-        function test_atom_width_store_work() {
-            skip("Waiting for the pilot's native widths-store counts of texts measured and rows read");
+        function test_atom_width_store_work_data() {
+            return [{tag: "120 sites", count: 120}, {tag: "600 sites", count: 600}];
+        }
+
+        function test_atom_width_store_work(data) {
+            // The row number and Remove have no site text to measure.
+            const columns = ["label", "typeSymbol", "fractX", "fractY", "fractZ", "wyckoffName", "occupancy"];
+            const count = data.count;
+            const project = openProject("atoms", count);
+            const sites = project.currentStructure.atomSites;
+            const widths = sites.widths;
+            verify(widths && typeof widths.rowsRead === "function" && typeof widths.textsMeasured === "function",
+                "The Atom sites model exposes its width-store counts");
+            const sample = () => ({reads: widths.rowsRead(), measured: widths.textsMeasured(), revision: widths.revision});
+            let before = sample();
+            compare(before.reads, 0, "Loading the project does not read site texts for the table");
+            compare(before.measured, 0, "Loading the project does not measure site texts for the table");
+            const check = (result, action, reads, changesRows, leastMeasured = reads) => {
+                const after = sample();
+                const measured = after.measured - before.measured;
+                console.log("ATOM_WIDTH_STORE " + JSON.stringify({count, action, before, after}));
+                verify(!result.unsettled, action + " reaches a settled usable frame");
+                compare(after.reads - before.reads, reads, action + " reads only the needed site-column texts");
+                verify(measured >= leastMeasured && measured <= reads,
+                    action + " measures between " + leastMeasured + " and " + reads + " texts, got " + measured);
+                if (changesRows)
+                    verify(after.revision > before.revision, action + " publishes the row change to the width store");
+                else
+                    compare(after.revision, before.revision, action + " leaves the row revision alone");
+                before = after;
+            };
+
+            const shown = openTable({tag: "atoms", component: atoms, table: "atomSites.list"}, count, project);
+            const table = shown.table;
+            try {
+                compare(table.sourceModel.widths, widths, "The drawn table uses the same store sampled before opening");
+                // Every label is unique. The other columns can reuse a measurement for equal texts.
+                const allTexts = count * columns.length;
+                const leastMeasured = count + columns.length - 1;
+                check(settled(table, shown.frame, shown.started, "Opening Atom sites", () => table.count === count),
+                    "Opening Atom sites", allTexts, false, leastMeasured);
+
+                const cell = column => Ui.find(table.itemAtIndex(0), "atomSite." + column + ".0", true);
+                compare(cell("fractX")?.text, "0", "The first authored site starts at x = 0");
+                const letter = sites.text(0, "wyckoffLetter");
+                compare(letter, "a", "The authored P1 structure has a single Wyckoff position");
+                check(editValue(table, cell("fractX"), "0.125", "Editing one site's x", () =>
+                    cell("fractX")?.text === "0.125" && table.count === count), "Editing one site's x", 1, true);
+                compare(sites.text(0, "wyckoffLetter"), letter, "Editing x leaves the site's Wyckoff position unchanged");
+
+                const act = (action, change, ready, reads, changesRows, minimum = reads) => {
+                    const frame = frames.count;
+                    Work.begin();
+                    const started = Date.now();
+                    change();
+                    check(settled(table, frame, started, action, ready), action, reads, changesRows, minimum);
+                };
+                act("Renaming one site", () => verify(sites.setText(0, "label", "La_renamed"), "The site accepts its new label"),
+                    () => cell("label")?.value === "La_renamed", 1, true);
+                act("Adding one site", () => compare(sites.append(), "", "The structure accepts another site"),
+                    () => table.count === count + 1, columns.length, true);
+                compare(sites.text(count / 2, "label"), largestAtomName, "The deletion targets the widest site name");
+                act("Deleting the widest site", () => compare(sites.remove(count / 2), "", "The structure removes the site"),
+                    () => table.count === count, 0, true);
+                check(leaveAndReturn(table, "Leaving and returning to Atom sites"), "Leaving and returning to Atom sites", 0, false);
+
+                const original = EaStyle.Sizes.fontPixelSize;
+                const bigger = original + 4;
+                act("Using a new font size", () => { largerFont = bigger; },
+                    () => cell("label")?.font.pixelSize === bigger, allTexts, false, leastMeasured);
+                act("Returning to the previous font size", () => { largerFont = 0; },
+                    () => cell("label")?.font.pixelSize === original, 0, false);
+            } finally {
+                shown.shell.destroy();
+            }
         }
 
         function test_widest_value_data() { return tableCases(); }
