@@ -49,6 +49,7 @@ Item {
     readonly property int shown: count <= places ? count : places - 1
 
     readonly property Item foldButton: chevron
+    readonly property Item moreLabel: more
 
     // How far a group's icon stands from the first, the place of a title's icon.
     function slideOf(index: int): real {
@@ -114,6 +115,7 @@ Item {
             }
         }
         EaElements.Label {
+            id: more
             objectName: `${line.objectName}.more`
             visible: line.shown < line.count
             x: line.iconX(line.slideOf(line.shown))

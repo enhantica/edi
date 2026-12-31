@@ -96,8 +96,14 @@ EaElements.GroupBox {
     function belongsElsewhere(item: Item, point: point): bool {
         if (pressedThrough?.contains(pressedThrough.mapFromItem(item, point)))
             return true;
-        const pressed = held && textShown < 1 && !iconOnly ? sideBarColumn.iconAt(sideBarColumn.mapFromItem(item, point)) : null;
-        return pressed !== null && pressed !== group;
+        if (!held || textShown === 1 || iconOnly)
+            return false;
+        const pressed = sideBarColumn.iconAt(sideBarColumn.mapFromItem(item, point));
+        if (pressed !== null)
+            return pressed !== group;
+        // The number of the groups that have no place is the line's.
+        const more = line?.moreLabel ?? null;
+        return more !== null && more.visible && more.contains(more.mapFromItem(item, point));
     }
     enabled: iconFits
     opacity: iconFits ? 1 : textShown
