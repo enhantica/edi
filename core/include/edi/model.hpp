@@ -6424,6 +6424,17 @@ struct SequentialFitConfig {
 // Project::fit_joint), an undo clears it, a load restores it; held while `result_kind` is set. Fields
 // crysta does not compute yet (the profile R factor, the expected R, shift/s.u., the single-crystal R
 // factors) are not carried; each bank's share of a joint fit is on its experiment.
+// What the fit's result depended on when it ended, its points apart: the model without its values and names, and each
+// value it read, in the model's order (know_fit_inputs). Never changed once made.
+struct FittedInputs {
+    struct Value {
+        double value = 0.0;
+        crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
+    };
+    std::string model;
+    std::vector<Value> values;
+};
+
 struct FitResultRecord {
     std::string result_kind;  // `deterministic`; empty: no fit result is held
     bool success = false;
@@ -6465,6 +6476,9 @@ struct FitResultRecord {
     // The model lost something this fit used: a saved row or a correlation of it names what is gone. Set on opening and on
     // Apply, ended by the next fit alone. Not saved.
     bool lost_part = false;
+    // The values and the model of this fit, the fixed ones too, while the project is open (ADR-0152). Not saved: nothing is
+    // said of them after opening.
+    std::shared_ptr<const FittedInputs> inputs;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
@@ -6490,6 +6504,7 @@ struct FitResultRecord {
         rank_deficiency.reset();
         shown_fitted_names.clear();
         lost_part = false;
+        inputs.reset();
     }
     // Ends what the list says about the parameters `gone` names.
     template <typename Gone>

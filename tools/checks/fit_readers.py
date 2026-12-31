@@ -51,7 +51,7 @@ ALLOWED = {
     'core/src/fit_policy.cpp': (8, 'makes the record of an independent fit'),
     'core/src/fit_sequence.cpp': (11, 'the report and the judgement of the stages it just fitted'),
     'core/src/history.cpp': (3, 'Undo compares and restores the record'),
-    'core/src/io.cpp': (66, 'reads, writes, settles and compares the project file'),
+    'core/src/io.cpp': (67, 'reads, writes, settles and compares the project file'),
     'core/src/report.cpp': (3, 'which parameters the fit left undetermined'),
     'core/src/report_model.cpp': (
         6,

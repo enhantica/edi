@@ -245,6 +245,11 @@ NOT_STORAGE = {
     ),
     'FitResultRecord::shown_fitted_names': 'what the fit shown now varied, not saved',
     'FitResultRecord::lost_part': 'whether the model lost something the fit used, not saved',
+    'FitResultRecord::inputs': 'the values and the model the fit used, not saved (ADR-0152)',
+    'FittedInputs::model': "that model's text, not saved",
+    'FittedInputs::values': 'those values, not saved',
+    'Value::value': 'one of them, not saved',
+    'Value::uncertainty': 'its uncertainty, not saved',
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
     'FitResultRecord::rank_without_data': (
         'those of them no used data point depended on, with where each stood, not saved'

@@ -10750,6 +10750,8 @@ Project project_with_file_text(const Project& project, const std::string& given,
     end_typed_uncertainties(read, said);
     // The files the text was read with hold no row of what was gone before.
     if (fit_lost_part(project)) read.fit_result.lost_part = true;
+    // No file holds what else the fit's result depended on.
+    if (read.fit_result.held()) read.fit_result.inputs = project.fit_result.inputs;
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
     const auto keep_order = [](const auto& live, auto& loaded) {
         using Collection = std::remove_reference_t<decltype(loaded)>;

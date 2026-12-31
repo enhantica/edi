@@ -304,6 +304,89 @@ TestCase {
         says("Outdated", "");
     }
 
+    // The result depends on the fixed values and the model too: another wavelength gives another pattern. What changes no
+    // pattern leaves it.
+    function test_fixed_values_and_the_model_count() {
+        const copy = example("pd-neut-cwl_lbco-hrpt");
+        fitted();
+        tryVerify(() => values() !== "");
+        const shown = values();
+        const wavelength = () => project.parameterNamed("hrpt.instrument.setup_wavelength");
+        const sites = () => project.currentStructure.atomSites;
+        function outdates(what, name, change) {
+            says("Success", shown);
+            compare(project.fit.changedSinceFit.length, 0, what);
+            change();
+            says("Outdated", "");
+            verify(project.fit.changedSinceFit.some(text => text.includes(name)), `${what}: ${project.fit.changedSinceFit}`);
+            project.undo();
+            says("Success", shown);
+        }
+        function keeps(what, change) {
+            change();
+            settled();
+            wait(50);
+            compare(project.fit.changedSinceFit.length, 0, `${what}: ${project.fit.changedSinceFit}`);
+            says("Success", shown);
+        }
+        outdates("a fixed wavelength", "avelength", () => wavelength().value = 1.495);
+        outdates("a fixed occupancy", "O occ", () => project.parameterNamed("lbco.atom_site.O.occupancy").value = 0.98);
+        outdates("another atom", "the model", () => compare(sites().append(), ""));
+        outdates("an atom less", "the model", () => compare(sites().remove(1), ""));
+        outdates("the space group", "the model", () => project.currentStructure.spaceGroup.nameHM = "P m -3");
+        outdates("the peak function", "a part the fit used", () => project.currentExperiment.peakType = "cwl_pseudo_voigt");
+        // Two changes and one of them taken back.
+        wavelength().value = 1.495;
+        project.parameterNamed("lbco.atom_site.O.occupancy").value = 0.98;
+        project.undo();
+        says("Outdated", "");
+        project.undo();
+        says("Success", shown);
+
+        keeps("a Free box", () => wavelength().free = true);
+        keeps("a Free box", () => wavelength().free = false);
+        keeps("the project's title", () => project.title = "Another title");
+        keeps("the structure's name", () => project.currentStructure.name = "renamed");
+        keeps("the experiment's name", () => project.currentExperiment.name = "renamed_too");
+        keeps("the other pages", () => {
+            for (const page of [AppState.Page.Structure, AppState.Page.Experiment, AppState.Page.Analysis])
+                AppState.open(page);
+        });
+
+        // The Text tab, which reads the project anew.
+        const text = () => project.currentExperiment.text;
+        keeps("a note in the text", () => compare(project.applyText(text().file, `# a note\n${text().text}`), ""));
+        verify(text().text.includes("_instrument.setup_wavelength 1.494\n"));
+        compare(project.applyText(text().file, text().text.replace("_instrument.setup_wavelength 1.494\n", "_instrument.setup_wavelength 1.495\n")), "");
+        says("Outdated", "");
+        project.undo();
+        says("Success", shown);
+
+        // A save leaves the fit's record and tables as they are; the file does not say which fixed values the fit had.
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        says("Success", shown);
+        const files = () => ["results.csv", "results_experiments.csv", "analysis.edi"].map(name => TestFiles.readText(`${copy}/analysis/${name}`));
+        const written = files();
+        verify(written.every(text => text.includes("\n")), "the fit's files are there");
+        project.parameterNamed("renamed_too.instrument.setup_wavelength").value = 1.495;
+        says("Outdated", "");
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        says("Outdated", "");
+        compare(files(), written);
+        Session.closeProject();
+        open(TestFiles.url(copy));
+        tryVerify(() => values() !== "");
+        says("Success", shown);
+        // From here on changes are counted again only after a new fit.
+        fitted();
+        tryVerify(() => values() !== "");
+        says("Success", values());
+        project.parameterNamed("renamed_too.instrument.setup_wavelength").value = 1.496;
+        says("Outdated", "");
+    }
+
     // The Text tab reads the project anew: which points the fit used comes with it, as in the table.
     function test_text_edit_keeps_the_fits_points() {
         example("pd-neut-cwl_lbco-hrpt");

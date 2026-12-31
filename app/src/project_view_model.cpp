@@ -16498,6 +16498,8 @@ void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
     // An excluded region or reflection changes which points the result is of.
     if (shown.held)
         for (const std::size_t index : edi::fit_points_changed(*project_)) mix(index + 1);
+    // And so does another model, in which no value of the above need move.
+    if (shown.held) mix(edi::fit_inputs_changed(*project_).model ? 1 : 0);
     shown.values = digest;
     // The result itself: a new fit may end on the same values with others varied or with other uncertainties.
     digest = 14695981039346656037ULL;
