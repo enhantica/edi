@@ -120,7 +120,9 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
     needle term and a harmonic one in Å⁻¹, a term of the quadratic form in Å⁻³, the strain a fraction. They used to be
     FullProf's scaled numbers. A file with such a number is of `_edi.schema_version 8`, in the experiment, in
     `analysis.edi` and as the last column of a scan's results. The numbers of an older file are converted
-    as it is opened, its uncertainties, starts, results and constraints too. The file itself changes when you save. A fit
+    as it is opened, its uncertainties, starts, results and constraints too. A value given without an s.u. becomes the
+    exact decimal product with all its digits, 0.0300 as `1.200e-13`
+    ([ADR-0152](0152-a-finished-fit-is-judged-on-its-values.md) point 7). The file itself changes when you save. A fit
     or a scan changes only the results files it writes, which say their own units. An older program refuses the newer
     file. In a file of version 8 a value below 10⁻⁴ is written with a power of ten, `6.52e-9(84)`.
     crysta holds the one table of the factors and units. Every surface asks `units_label` with the coefficient's basis

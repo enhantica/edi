@@ -130,9 +130,11 @@ a value outside its documented range.
    six significant digits, one converted to another type or unit included. So has a number a slider sets: it is
    rounded where it is set, so the open project holds what a save writes. The components of a moment typed in another form
    keep every digit, and typing one leaves the others as they are.
-   A slider's limit is taken as it is. A conversion and a constraint drop the text a value was given with, whatever number
-   they give; a copy of another parameter takes that one's text. An uncertainty comes first: beside one, a value has the
-   digits it gives, typed again or not. In the Text tab a number whose digits are changed is
+   A slider's limit is taken as it is. The change of units of an older file keeps every digit
+   ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). A conversion and a constraint drop the text
+   a value was given with, whatever number they give; a copy of another parameter takes that one's text. An
+   uncertainty comes first: beside one, a value has the digits it gives, typed again or not. In the Text tab a number
+   whose digits are changed is
    taken as typed; one whose digits stay keeps its exact value, also when its uncertainty is changed.
 
 ## Consequences
