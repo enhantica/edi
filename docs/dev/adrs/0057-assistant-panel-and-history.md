@@ -5202,7 +5202,8 @@ work does not count as a control that did not answer.
 
 A text field of a form is typed into character by character, for a few milliseconds at a time, so the window goes on
 answering and these limits hold while a long text is typed: one that takes longer than the 45 s, such as a very long
-project description, is entered without showing it.
+project description, is entered without showing it. A user who closes the shown Create project window, by a press
+outside, Esc or any other way, cancels the request: no project is created and the reply says so.
 
 A shown press waits until a popup that takes the focus, such as the assistant's panel or a list with a search field, has
 finished opening or closing. The focus moves only then, and a button that loses the focus while it is pressed does not click.

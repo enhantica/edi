@@ -5282,6 +5282,113 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(names().contains("Second project"), qPrintable(names().join(", ")), 10000);
         assistant->clearHistory();
     }
+    // While a long description is typed into the shown Create, the user closes the window: nothing
+    // is created and the reply says so. Only a step that takes longer than its limit goes on
+    // without showing.
+    void closingTheShownCreateCreatesNothing_data() {
+        QTest::addColumn<QString>("way");
+        for (const auto* way :
+             {"press outside", "Escape", "closed without a rejection", "time limit"})
+            QTest::newRow(way) << QString::fromLatin1(way);
+    }
+    void closingTheShownCreateCreatesNothing() {
+        QFETCH(QString, way);
+        const bool limit = way == "time limit";
+        const QString name = QStringLiteral("assistant-create-%1")
+                                 .arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
+        const QString created =
+            QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + name;
+        const auto removeCreated = qScopeGuard([&] { QDir(created).removeRecursively(); });
+        const QString description =
+            QStringLiteral("A description of many words. ").repeated(120).trimmed();
+        QTemporaryDir folder;
+        const QString receipt = folder.filePath("peer");
+        const QString saved = folder.filePath("first");
+        std::error_code copied;
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                              saved.toStdString(), std::filesystem::copy_options::recursive,
+                              copied);
+        QVERIFY2(!copied, copied.message().c_str());
+        const auto restore = offlinePeer(QJsonArray{QJsonObject {
+                                             {"tool", "create_project"},
+                                             { "arguments",
+                                               QJsonObject {
+                                                   {"purpose", "Start a project"},
+                                                   {"name", name},
+                                                   {"title", "Long"},
+                                                   { "description",
+                                                     description }
+                                               } }
+                                         }},
+                                         receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto silent = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }",
+                          QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)),
+                 qPrintable(session->lastError()));
+        const QPointer<edi_app::ProjectViewModel> first(session->project());
+        QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
+        QVERIFY(openWorkflowTab(*window, "project", true));
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(),
+                                  qPrintable(assistant->lastError()), 10000);
+        assistant->send("Create a new project.");
+        const auto form = [window]() -> QObject* {
+            for (auto* dialog : window->findChildren<QObject*>("createProject.dialog"))
+                if (dialog->property("opened").toBool()) return dialog;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(form(), 30000);
+        const QPointer<QObject> dialog(form());
+        // Every character takes a while here, so the text is long in coming on any computer.
+        SignalTap slow;
+        slow.onHit = [] { QThread::msleep(25); };
+        QVERIFY(connect(dialog, SIGNAL(projectDescriptionChanged()), &slow, SLOT(hit())));
+        const auto typed = [&] {
+            return dialog ? dialog->property("projectDescription").toString().size()
+                          : qsizetype{0};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(typed() > 50, 30000);
+        QVERIFY(typed() < description.size() / 2);
+        if (way == "press outside")
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(20, 500));
+        else if (way == "Escape")
+            QTest::keyClick(window, Qt::Key_Escape);
+        else if (!limit)
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        const auto result = [&] { return fileText(receipt + ".results"); };
+        QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), limit ? 90000 : 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 20000);
+        QCOMPARE(session->project() == first.data(), !limit);  // the open project stays
+        QCOMPARE(QFileInfo::exists(created), limit);
+        if (limit) {
+            QCOMPARE(session->project()->name(), name);
+            QCOMPARE(session->project()->description(), description);
+            QVERIFY2(result().contains("\"complete\":true"), qPrintable(result()));
+        } else {
+            QVERIFY2(
+                result().contains("closed the Create project window, so no project was created"),
+                qPrintable(result()));
+            QVERIFY(!form());
+        }
+        assistant->clearHistory();
+    }
     // One turn of several calls, each answered for its own target. The expected values are the ones the calls ask
     // for, and the words the assistant is told to act on: the reason of a refusal and the argument it is about.
     void appActionsAnswerForTheirTarget_data() {
