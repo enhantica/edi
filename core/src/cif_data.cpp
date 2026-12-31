@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <format>
 #include <istream>
 #include <optional>
 #include <set>
@@ -267,9 +268,11 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
                 split_su(list.values[row * columns + list.sigma].text).value;
             if (std::abs(*su - *bracket) >
                 std::max(crysta::half_last_digit(column), crysta::half_last_digit(in_brackets)))
-                throw IoError(file_name + ", line " + std::to_string(file.line(intensity)) + ": " +
-                              intensity.text + " gives another uncertainty in its brackets than " +
-                              column + " in the column " + list.tags[list.sigma]);
+                throw IoError(
+                    std::format("{}, line {}: {} gives another uncertainty in its brackets than "
+                                "{} in the column {}",
+                                file_name, file.line(intensity), intensity.text, column,
+                                list.tags[list.sigma]));
         }
         const std::optional<crysta::StatedUncertainty> sigma =
             scan.supplied ? crysta::stated_uncertainty(su, bracket, weight)
