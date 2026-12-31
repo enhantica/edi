@@ -63,6 +63,7 @@ edi::Project reopen_fixture(const edi::Project& project) {
 
 void constant_background(edi::ExperimentBase& bank, double value) {
     bank.background_type = "polynomial";
+    bank.background_origin = 1.0;
     bank.background.clear();
     bank.background_terms.clear();
     edi::PolynomialTerm constant;
@@ -119,6 +120,7 @@ struct CheckedFit {
     std::shared_ptr<edi::Project> project;
     edi::FitSequenceReport report;
     std::set<std::string> free;
+    long long calculations_at_first_fit = 0;
 };
 
 CheckedFit check_first_fit(edi::FitSequenceRun& run, edi::Project& project) {
@@ -127,7 +129,7 @@ CheckedFit check_first_fit(edi::FitSequenceRun& run, edi::Project& project) {
     callbacks.on_counts = [&](const edi::FitSequenceCounts&) {
         const auto inputs = run.next_inputs();
         REQUIRE(inputs.has_value());
-        checked = {inputs->project, run.report(), inputs->free};
+        checked = {inputs->project, run.report(), inputs->free, edi::engine_calculations().load()};
     };
     callbacks.should_cancel = [&] { return checked.project != nullptr; };
     run.run_fit(project, callbacks);
@@ -532,13 +534,33 @@ TEST_CASE("Show actions lists the full WISH example within half a second and lea
         check_unchecked(run, *listed, options.subset[i], entered, "Ho2BaCuO5", bank.name.value(), "parent");
     }
     CHECK_MESSAGE(seconds < 0.5, "Show actions must finish within 0.5 s, took " << seconds << " s");
+    auto control = project;
     const auto checked = check_first_fit(run, project);
+    const auto with_ties = edi::engine_calculations().load() - calculations;
     REQUIRE_MESSAGE(checked.report.relations_added.size() == 4, "First Fit checks and sets all four ties");
-    CHECK_MESSAGE(edi::engine_calculations().load() - calculations == 4,
-                  "First Fit checks all ties with one calculation per affected WISH bank");
-    std::cout << "WISH First Fit check calculations: " << edi::engine_calculations().load() - calculations << '\n';
     for (auto& bank : checked.project->experiments)
         CHECK(scale_of(*bank, "Ho2BaCuO5").dependence == edi::Dependence::Constrained);
+
+    auto control_options = options;
+    control_options.subset = {options.subset.back()};
+    const auto control_start = edi::engine_calculations().load();
+    edi::FitSequenceRun control_run(control, control_options);
+    control_run.begin();
+    REQUIRE_MESSAGE(edi::engine_calculations().load() == control_start, "The control also lists actions without calculating");
+    const auto unchecked = check_first_fit(control_run, control);
+    const auto without_ties = edi::engine_calculations().load() - control_start;
+    CHECK_MESSAGE(unchecked.report.relations_added.empty(), "The background-only control adds no ties");
+    CHECK_MESSAGE(unchecked.free == std::set<std::string>{options.subset.back()},
+                  "The control offers only the selected background term to the solver");
+    CHECK_MESSAGE(checked.free == unchecked.free, "Both First Fit calls present the same free terms to the solver");
+    // The preliminary fit also publishes its pattern, even when the fit is stopped at the first count.
+    const auto added = with_ties - without_ties;
+    CHECK_MESSAGE(added == 4, "The rule adds one calculation per checked WISH bank");
+    CHECK_MESSAGE(checked.calculations_at_first_fit - calculations -
+                  (unchecked.calculations_at_first_fit - control_start) == added,
+                  "All additional calculations are before the solver, during the tie checks");
+    std::cout << "WISH First Fit calculations with/without tie checks: " << with_ties << '/' << without_ties
+              << " (" << added << " added)\n";
 }
 
 TEST_CASE("With extinction, First Fit keeps only the bank within the magnetic tie allowance") {
@@ -1067,48 +1089,68 @@ TEST_CASE("A refused final pattern calculation gives back a shown fit with its o
 }
 
 TEST_CASE("Stopping during the magnetic scale check leaves the opening project intact") {
+    std::size_t banks = 1;
+    SUBCASE("Stop during the only dataset's check") {}
+    SUBCASE("Stop after the first dataset and before the second") { banks = 2; }
     auto project = ceb6_with_parent();
     constant_background(project.experiment(), 5.0);
+    if (banks == 2) {
+        auto second = std::make_shared<edi::BraggPdExperiment>(project.experiment());
+        second->name = "second";
+        project.experiments.push_back(second);
+        project.fitting_mode = "joint";
+    }
     project = reopen_fixture(project);
-    auto& bank = project.experiment();
-    auto& scale = scale_of(bank, "ceb6_55_360");
-    const double tied = tied_scale(*project.structures.front(), *project.structures.back(), scale_of(bank, "ceb6").value.get());
-    scale.value = tied;
+    REQUIRE_MESSAGE(project.experiments.size() == banks, "All Stop fixture banks survive a save and reopen");
+    for (auto& bank : project.experiments) {
+        const double nuclear = scale_of(*bank, "ceb6").value.get();
+        scale_of(*bank, "ceb6_55_360").value = tied_scale(*project.structures.front(), *project.structures.back(), nuclear);
+    }
     observed_profile(project);
-    scale.value = tied / 3.0;
-    scale.free = true;
-    scale.uncertainty = edi::Uncertainty::known(0.004);
-    REQUIRE_MESSAGE(bank.background_terms.size() == 1, "The reopened Stop fixture retains its constant background");
-    auto& coef = bank.background_terms.front()->coef;
+    edi::FitSequenceOptions options;
+    options.shown = true;
+    for (auto& bank : project.experiments) {
+        auto& scale = scale_of(*bank, "ceb6_55_360");
+        scale.value = scale.value.get() / 3.0;
+        scale.free = true;
+        scale.uncertainty = edi::Uncertainty::known(0.004);
+        options.subset.push_back(path_of(project, scale));
+    }
+    auto& terms = project.experiment().background_terms;
+    REQUIRE_MESSAGE(terms.size() == 1, "The reopened Stop fixture retains its constant background");
+    auto& coef = terms.front()->coef;
     const double observed_level = coef.value.get();
     const double entered = observed_level + 0.05;
     coef.value = entered;
-    edi::FitSequenceOptions options;
-    options.shown = true;
-    options.subset = {path_of(project, scale), path_of(project, coef)};
+    options.subset.push_back(path_of(project, coef));
     auto stopped = project;
     const auto before = edi::project_edi_files(stopped);
     const auto unstopped = edi::run_fit_sequence(project, options);
-    REQUIRE_MESSAGE((unstopped.relations_added.size() == 1 && unstopped.result), "Without Stop these data approve the tie and fit");
+    REQUIRE_MESSAGE((unstopped.relations_added.size() == banks && unstopped.result), "Without Stop these data approve every tie and fit");
     REQUIRE_MESSAGE(unstopped.n_free == 1, "The unstopped fit keeps the single constant background coefficient");
     const auto& fitted_terms = project.experiment().background_terms;
     REQUIRE_MESSAGE(fitted_terms.size() == 1, "The unstopped fit keeps the constant background basis");
     const double fitted_level = fitted_terms.front()->coef.value.get();
     REQUIRE_MESSAGE(std::abs(fitted_level - observed_level) < std::abs(entered - observed_level),
                     "The fitted constant moves toward the level used to make the observations");
-    auto calculations = edi::engine_calculations().load();
+    const auto calculations = edi::engine_calculations().load();
     edi::FitSequenceRun run(stopped, options);
     run.begin();
     const auto listed = run.next_inputs();
     REQUIRE(listed.has_value());
-    check_unchecked(run, *listed, options.subset.front(), tied / 3.0, "ceb6_55_360", bank.name.value(), "ceb6");
+    for (std::size_t i = 0; i < banks; ++i) {
+        auto& bank = *stopped.experiments[i];
+        check_unchecked(run, *listed, options.subset[i], scale_of(bank, "ceb6_55_360").value.get(),
+                        "ceb6_55_360", bank.name.value(), "ceb6");
+    }
     REQUIRE(edi::engine_calculations().load() == calculations);
     edi::FitSequenceCallbacks callbacks;
     callbacks.should_cancel = [&] { return edi::engine_calculations().load() > calculations; };
     callbacks.on_start = [](const edi::FitPreamble&) { FAIL("Stop must precede any solver call"); };
     run.run_fit(stopped, callbacks);
     const auto& report = run.finish(stopped, callbacks);
-    CHECK(edi::engine_calculations().load() - calculations == 1);
+    CHECK_MESSAGE(edi::engine_calculations().load() - calculations == 1,
+                  "Stop is observed after the first check, before any second bank's calculation");
     CHECK_MESSAGE((report.status == "cancelled" && report.project_restored && report.relations_added.empty()),
                   "A stopped check publishes neither a fit nor its relation");
     CHECK_MESSAGE(edi::project_edi_files(stopped) == before,
