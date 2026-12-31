@@ -4,6 +4,7 @@
 import csv
 import math
 import os
+import re
 import subprocess
 import sys
 from decimal import Decimal
@@ -440,7 +441,11 @@ def test_ordinary_fit_preserves_existing_scan_results(tmp_path):
 
     analysis.write_text(ordinary, encoding='utf-8')
     model = engine.Project.load(root)
-    with pytest.warns(UserWarning, match=r'(?i)(?=.*results)(?=.*scan)(?=.*fit)(?=.*replace)'):
+    notice = (
+        'The results of the earlier scan in the analysis folder were kept; '
+        'this fit did not replace them.'
+    )
+    with pytest.warns(UserWarning, match=rf'^{re.escape(notice)}$'):
         fit = model.fit()
     assert fit.success, 'The new ordinary fit stands after protecting the finished scan results'
     model.save()

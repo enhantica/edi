@@ -17,7 +17,7 @@
     "model_limits": {
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
-      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 10 iterations instead of 19. Reduced chi-square was 3.615888599 before."
+      "reason": "The current fit reaches the model limit in 10 iterations. Its pooled residual sum is 93404.33846769 across 26002 observations and 29 free parameters. The observation norm is 14362775. Both sums use the measurement uncertainties and no joint bank weights. The archived 19-iteration comparison has a reduced chi-square of 3.615888599."
     }
   },
   "quantities": {
