@@ -152,7 +152,8 @@ find_package(doctest CONFIG QUIET)
 set(EDI_TEST_SOURCES "")
 if(doctest_FOUND)
     file(GLOB EDI_TEST_SOURCES CONFIGURE_DEPENDS
-        ${CMAKE_SOURCE_DIR}/tests/unit/cpp/test_*.cpp)
+        ${CMAKE_SOURCE_DIR}/tests/unit/cpp/test_*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)  # those written with the code
 endif()
 if(EDI_TEST_SOURCES)
     add_executable(edi_tests EXCLUDE_FROM_ALL
