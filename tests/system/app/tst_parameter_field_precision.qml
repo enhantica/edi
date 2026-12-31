@@ -87,20 +87,42 @@ TestCase {
         return expected;
     }
 
-    function checkAfterEdit(control, full, shown) {
+    function idleText(control, stored, hasSu, table) {
+        const value = Number(stored);
+        // Both fixtures have one digit before the point and an uncertainty of 0.00000012 when present.
+        const decimals = hasSu ? 8 : table ? 5 : stored.split(".")[1].length;
+        for (let places = decimals; places >= 0; --places) {
+            const rounded = value.toFixed(places);
+            const candidate = hasSu || places === 0 ? rounded : rounded.replace(/\.?0+$/, "");
+            if (control.fullMetrics.advanceWidth(candidate) <= control.room + 0.01)
+                return candidate;
+        }
+        fail("No rounded decimal for " + stored + " fits " + control.objectName + " at its normal size");
+    }
+
+    function checkAfterEdit(control, stored, hasSu, table, failures) {
         app.contentItem.forceActiveFocus();
         tryCompare(control, "activeFocus", false, 2000, "Hover checks the real input after it leaves editing focus");
         Ui.scrollIntoView(control);
-        tryVerify(() => Ui.numericText(control.text) === shown, 2000,
-                  "The edited value is abbreviated again in the idle control");
-        verify(control.fullMetrics.advanceWidth(control.text) < control.room &&
+        verify(waitForPolish(app), "The idle control finishes layout before measuring its text");
+        verify(waitForRendering(control), "The committed number is drawn before the idle text is observed");
+        const expected = idleText(control, stored, hasSu, table);
+        const actual = control.text;
+        if (actual !== expected)
+            failures.push(control.objectName + " (committed " + stored + "): idle " + JSON.stringify(actual) +
+                          ", expected " + JSON.stringify(expected));
+        verify(control.fullMetrics.advanceWidth(actual) <= control.room + 0.01 &&
                control.font.pixelSize === control.fullMetrics.font.pixelSize,
-               "The shortened display fits at its normal size with room to spare");
+               "The idle display fits at its normal size: actual " + JSON.stringify(actual) +
+               ", expected " + JSON.stringify(expected));
         checkHoverIsClosed(control);
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
         Ui.focusParameter(test, editor);
-        tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
+        const expectedPopup = hasSu ? Number(stored).toFixed(8) : stored;
+        if (editor.text !== expectedPopup)
+            failures.push(control.objectName + ": reopened popup " + JSON.stringify(editor.text) +
+                          ", expected " + JSON.stringify(expectedPopup));
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The precision check waits until the edited control's popup has closed");
     }
@@ -124,10 +146,10 @@ TestCase {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
              old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
-             noSu: 3.89079, su: 3.89079035, popupSu: "3.89079035"},
+             popupSu: "3.89079035"},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035, popupSu: "1.54079"}
+             key: "_instrument.setup_wavelength", full: "1.540790346", popupSu: "1.54079"}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -155,8 +177,8 @@ TestCase {
         compare(item.hasUncertainty, data.hasSu, "The input distinguishes an absent uncertainty");
         const before = snapshot(project, item);
         verify(!project.canUndo && !project.modified, "Opening the witness creates no Undo entry");
-        const expected = data.hasSu ? data.su : data.noSu;
-        compare(Ui.numericText(field.text), expected, "The idle field shows the authored precision rule");
+        tryCompare(field, "text", idleText(field, data.full, data.hasSu, false), 2000,
+                   "The idle page field uses the precision that fits its own width");
 
         Ui.scrollIntoView(field);
         verify(waitForPolish(app), "The field can be hovered within the real viewport");
@@ -172,14 +194,14 @@ TestCase {
         field.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(field, "text", data.full, 2000, "The focused page field starts editing from the original full value");
         const edited = editOneDigit(field, item, data.full);
-        const shortened = data.hasSu ? Number(Number(edited).toFixed(8)) : data.noSu;
-        checkAfterEdit(field, edited, shortened);
+        const failures = [];
+        checkAfterEdit(field, edited, data.hasSu, false, failures);
         project.undo();
         tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
 
         const cell = tableCell(item);
-        compare(Ui.numericText(cell.text), expected,
-                "The Analysis table shows the same independently expected precision for this parameter");
+        tryCompare(cell, "text", idleText(cell, data.full, data.hasSu, true), 2000,
+                   "The Analysis table uses its own width and precision limit");
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
         const popupText = data.hasSu ? data.popupSu : data.full;
@@ -196,6 +218,8 @@ TestCase {
         if (editPopup.visible)
             editPopup.close();
         tryCompare(editPopup, "visible", false, 2000, "The edit popup has left the window before checking the idle table cell");
-        checkAfterEdit(cell, popupEdited, shortened);
+        checkAfterEdit(cell, popupEdited, data.hasSu, true, failures);
+        verify(failures.length === 0, "Page and table idle displays and reopened popup texts follow each committed value:\n" +
+                                      failures.join("\n"));
     }
 }

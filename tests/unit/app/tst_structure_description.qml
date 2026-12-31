@@ -158,6 +158,13 @@ Item {
             compare(Session.project.currentStructure, current, "Inspecting a row does not replace its structure");
             compare(Session.project.modified, false, "Opening and dismissing menus makes no project edit");
             compare(SettingsProof.projectBytes(scratch), before, "Inspecting menus changes no on-disk project member");
+            verify(Session.save(), "The compact project saves through the ordinary Save operation after inspecting the menus");
+            tryCompare(Session.project, "saving", false, 10000, "The compact project finishes saving before checking its bytes");
+            const reference = SettingsProof.projectBytes(surface.uiReference);
+            const saved = SettingsProof.projectBytes(scratch);
+            verify(!reference.error && !saved.error && Object.keys(reference).length > 0,
+                "The compact project witness reads every reference and saved member");
+            compare(saved, reference, "Ordinary Save preserves every compact project member outside the two clock fields");
         }
         function test_create_structure_is_atom_based() {
             expand("group.structures");
