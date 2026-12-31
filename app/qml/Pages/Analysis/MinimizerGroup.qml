@@ -51,6 +51,7 @@ Grid {
         visible: row.analysis !== null && row.analysis.stopRule.indexOf("chi_square_change") >= 0
         width: row.fieldWidth
         uid: "minimizer.chi_square_tolerance"
+        allDigits: true
         fieldValue: !row.analysis ? "" : row.analysis.hasChiSquareTolerance ? row.analysis.chiSquareTolerance : row.analysis.defaultChiSquareTolerance
         accepts: "number"
         onCommitted: text => row.analysis.chiSquareTolerance = Number(text)
@@ -60,6 +61,7 @@ Grid {
         visible: row.analysis !== null && row.analysis.stopRule.indexOf("shift_su") >= 0
         width: row.fieldWidth
         uid: "minimizer.shift_tolerance"
+        allDigits: true
         fieldValue: !row.analysis ? "" : row.analysis.hasShiftTolerance ? row.analysis.shiftTolerance : row.analysis.defaultShiftTolerance
         accepts: "number"
         onCommitted: text => row.analysis.shiftTolerance = Number(text)
