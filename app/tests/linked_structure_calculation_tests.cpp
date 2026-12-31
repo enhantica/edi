@@ -276,7 +276,8 @@ private slots:
         QVERIFY(right());
         const qulonglong every = count("reflectionsAll");
         QVERIFY(every > 0);
-        QVERIFY(rows->setMode(0, QStringLiteral("manual")) && settled());
+        QVERIFY2(rows->setMode(0, QStringLiteral("manual")), qPrintable(model.lastError()));
+        QVERIFY(settled());
         QVERIFY(rows->setMinD(0, 2.0) && settled());
         // The rest of the row is told at once, the counts are not, and a reader gets the new one.
         QVERIFY(modes > 0);

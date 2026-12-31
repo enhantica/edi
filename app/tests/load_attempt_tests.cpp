@@ -1335,7 +1335,7 @@ Item {
     void aNameGetsItsRoomAtRest() {
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ho2bacuo5-wish/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
