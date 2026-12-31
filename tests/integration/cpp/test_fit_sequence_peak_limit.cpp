@@ -18,6 +18,7 @@
 #include <tuple>
 #include <vector>
 
+#include "crysta/su_format.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -578,9 +579,43 @@ TEST_CASE("Independent Gaussian fits retain unrelated pairs whose local numbers 
     CHECK_MESSAGE(std::ranges::any_of(published_ids["edge"], [&](const auto& id) {
         return published_ids["centre"].contains(id);
     }), "The returned fits keep unrelated pairs with the same local ID in both banks");
-    for (const auto* name : result_names)
-        CHECK_MESSAGE(!fs::exists(live.path / "analysis" / name),
-                      "Independent continues to publish no Single or Joint CSV: " << name);
+
+    const auto summary = csv_rows(live.path / "analysis/results.csv");
+    CHECK_MESSAGE(summary.size() == 1, "Independent Auto fit publishes one combined fit summary");
+    const auto banks = csv_rows(live.path / "analysis/results_experiments.csv");
+    REQUIRE_MESSAGE(banks.size() == 2, "Independent Auto fit publishes one row per fitted bank");
+    const auto edge_row = std::ranges::find_if(
+        banks, [](const auto& row) { return row.at("experiment") == "edge"; });
+    const auto centre_row = std::ranges::find_if(
+        banks, [](const auto& row) { return row.at("experiment") == "centre"; });
+    REQUIRE_MESSAGE((edge_row != banks.end() && centre_row != banks.end()),
+                    "The bank rows identify the held edge and the unaffected centre");
+    for (const auto& field : {gauss_u, gauss_v}) {
+        const auto uncertainty = field + ".uncertainty";
+        REQUIRE_MESSAGE((edge_row->contains(field) && edge_row->contains(uncertainty) &&
+                         centre_row->contains(field) && centre_row->contains(uncertainty)),
+                        "Both CSV rows carry the width and uncertainty columns: " << field);
+        const auto& cell = edge_row->at(field);
+        double value = 0.0;
+        const auto [end, error] = std::from_chars(cell.data(), cell.data() + cell.size(), value);
+        REQUIRE_MESSAGE((error == std::errc{} && end == cell.data() + cell.size()),
+                        "The held edge width has a numeric CSV value: " << field);
+        CHECK_MESSAGE(
+            value == rounded_without_su(parameter(project, bank_path("edge", field)).value.get()),
+            "The edge CSV gives the held width at saved precision: " << field);
+        CHECK_MESSAGE(edge_row->at(uncertainty) == "0",
+                      "The edge CSV marks the held width's uncertainty as absent: " << field);
+
+        const auto& control_width = parameter(*control.before_hold, bank_path("centre", field));
+        const auto control_su = control_width.uncertainty.get().number();
+        REQUIRE_MESSAGE((control_su && *control_su > 0),
+                        "The unaffected centre bank has an estimated uncertainty: " << field);
+        const auto expected =
+            crysta::round_value_su(control_width.value.get(), *control_su, crysta::SuRule::Iucr99);
+        CHECK_MESSAGE((centre_row->at(field) == expected.value &&
+                       centre_row->at(uncertainty) == expected.su),
+                      "The centre CSV preserves its own width value and uncertainty: " << field);
+    }
 }
 
 TEST_CASE("Plain Fit respects the mixing terms held by Auto fit") {
