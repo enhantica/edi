@@ -104,6 +104,52 @@ Item {
         function cleanup() {
             Session.closeProject();
         }
+        function test_wyckoff_heading_and_values_share_the_right_inset_data() {
+            return [{tag: "narrow", width: 400}, {tag: "roomy", width: 800}];
+        }
+        function test_wyckoff_heading_and_values_share_the_right_inset(data) {
+            const group = createTemporaryObject(atoms, surface, {
+                width: data.width, structure: Session.project.currentStructure
+            });
+            verify(group !== null, "The fixture uses the real Atom sites group");
+            const table = Ui.find(group, "atomSites.list");
+            verify(table !== null, "The real Atom sites table is present");
+            table.width = data.width;
+            table.roomHeight = table.heightFor(2);
+            tryVerify(() => table.headerItem && table.itemAtIndex(0) && table.itemAtIndex(1), 2000,
+                      "The heading and both authored sites are drawn");
+            settleGeometry(table);
+            if (table.scrollsSideways)
+                scrollFrame(table, table.contentWidth - table.width);
+            const heading = geometryCells(table.headerItem, "atoms")[6];
+            compare(heading.text, "WP", "The whole Wyckoff heading is drawn");
+            verify(!heading.truncated, "The Wyckoff heading is readable in full");
+            compare(heading.horizontalAlignment, Text.AlignRight, "The Wyckoff heading is right-aligned");
+            const labelRight = label => label.mapToItem(table, label.width - label.rightPadding, 0).x;
+            const positions = ["4a", "4b"]; // F m -3 m, Li1 at 0 and F1 at 1/2.
+            const titleEdge = labelRight(heading);
+            verify(titleEdge <= table.width && titleEdge - advance("WP", heading.font) >= 0,
+                   "The whole Wyckoff heading lies inside the viewport");
+            const errors = [];
+            for (const [index, position] of positions.entries()) {
+                const selector = Ui.find(table.itemAtIndex(index), "atomSite.wyckoffLetter." + index);
+                verify(selector !== null, "Each site has its actual Wyckoff selector");
+                const value = selector.contentItemLabel;
+                verify(value && value.visible && !value.truncated, "Each complete position is drawn");
+                compare(value.text, position, "The visible position belongs to the authored site");
+                compare(value.horizontalAlignment, Text.AlignRight, "The position is right-aligned");
+                const valueEdge = labelRight(value);
+                verify(valueEdge <= table.width && valueEdge - advance(position, value.font) >= 0,
+                       "The whole position lies inside the viewport");
+                console.info(`Wyckoff edges in px: WP ${titleEdge}, ${position} ${valueEdge}`);
+                if (Math.abs(valueEdge - titleEdge) > 1)
+                    errors.push(`WP ends at ${titleEdge} px, ${position} ends at ${valueEdge} px`);
+                verify(selector.indicator.visible
+                       && selector.indicator.mapToItem(table, 0, 0).x >= valueEdge - 1,
+                       "The selector caret follows its right-aligned position");
+            }
+            compare(errors.join("; "), "", "The heading and every position share the right inset (ADR-0103 T9)");
+        }
         function parameter() {
             const supplied = Probe.rows(Session.project.parameters);
             const found = supplied.find(row => row.parameter && row.parameter.name === "intensity");
