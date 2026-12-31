@@ -166,8 +166,9 @@ struct FileText {
 /// std::invalid_argument for a parameter without a spec.
 FileText file_text(const Parameter& parameter, const std::string& su_rule, bool exact = false);
 /// The same for a value of item `uid` without an s.u. (a setting, a range limit, a table cell): the value as a save
-/// writes it. Throws std::invalid_argument for a uid the dictionary does not hold.
-std::string file_text(std::string_view uid, double value);
+/// writes it, a setting with all its digits (`exact`). Throws std::invalid_argument for a uid the dictionary does not
+/// hold.
+std::string file_text(std::string_view uid, double value, bool exact = false);
 
 /// A fitted value and its s.u. as a table shows them apart: the value rounded by its s.u. under `su_rule`, the s.u.
 /// as a decimal (`3.89087` and `0.00013`), as file_text spells a free parameter.
