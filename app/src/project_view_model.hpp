@@ -1905,8 +1905,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<const edi::assistant::SelectedFile> source;
         bool consumed = false;
         EditOutcome outcome;
-        // The load popup's boxes for these data, off when the user names the points or regions (edi ADR-0126).
-        bool background = true, excluded_regions = true;
+        // The load popup's boxes for these data, off for what a project set-up gives itself (edi ADR-0126).
+        bool background = true, excluded_regions = true, scale = true;
     };
     std::shared_ptr<WidgetFileInput> widget_file_input_;
     std::shared_ptr<WidgetFileInput> prepareWidgetStructureFile(const QUrl&, std::shared_ptr<const edi::assistant::SelectedFile>);
@@ -3199,7 +3199,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The Undo step a slider drag is making, trimmed to what the drag changed when it is let go (edi ADR-0070).
     std::unique_ptr<StepRecorder> drag_undo_;
     void closeDragUndo() noexcept;
-    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce=false);
+    // `measured_only`: from the measured pattern alone, whether or not its calculation is through (a set-up's estimate).
+    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce=false,bool measured_only=false);
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);

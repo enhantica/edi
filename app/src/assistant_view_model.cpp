@@ -4921,7 +4921,7 @@ struct AssistantViewModel::State {
         QVector<Input> inputs;
         std::vector<const edi::AtomSite*> setup_sites; // Pinned actual Create/append results, never guessed IDs.
         bool complete_setup = false, normal_project_only = false;
-        bool names_background = false, names_regions = false;  // what the set-up's recipe gives itself, not the load
+        bool names_regions = false;  // the set-up's recipe names the excluded regions itself, not the load
         std::vector<std::pair<double, double>> detected_left_in;
         std::shared_ptr<const edi::assistant::SelectedFile> structure_source, measurement_source;
         std::shared_ptr<LocalInputSource> structure_origin, measurement_origin;
@@ -13732,7 +13732,7 @@ struct AssistantViewModel::State {
         std::optional<ProjectViewModel::EditOutcome> estimated;
         if(adopted && creation->estimate_default && effect_current(created_target)) {
             const auto scope=begin_own_edit();
-            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get(),false,true);
             if(receiver && receiver->state_.get()==this) {
                 end_own_edit(scope);
                 if(effect_current(created_target) && native_call)native_refresh(*native_call);
@@ -13790,7 +13790,7 @@ struct AssistantViewModel::State {
         creation->adopted = creation->population->committed();
         std::optional<ProjectViewModel::EditOutcome> estimated;
         if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
-            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get(),false,true);
         }
         if (!recipient || recipient->state_.get()!=this) return;
         end_own_edit(edit_scope);
@@ -16091,7 +16091,9 @@ struct AssistantViewModel::State {
                     if(run->project)run->project->finishWidgetFile(input);
                 });
                 run->file_input->bounded_result=!run->individual_tool.isEmpty();
-                run->file_input->background=!run->names_background;
+                // A set-up writes its own scale and the points it names, or estimates once at its end: what the load
+                // worked out here would stay when that estimate is refused.
+                run->file_input->background=run->file_input->scale=!run->complete_setup;
                 run->file_input->excluded_regions=!run->names_regions;
                 run->file_input->source_current=[origin] { return origin->content_current(); };
                 run->file_input->reader_path=run->measurement_reader_path;
@@ -16651,7 +16653,7 @@ struct AssistantViewModel::State {
                     const auto receipt=run->call.record->estimate_receipt;
                     if(!receipt)throw std::runtime_error("The original required Estimate outcome is unavailable");
                     if(!estimateMember)throw std::runtime_error("The original setup Estimate experiment is unavailable");
-                    const auto estimated=run->project->estimateBackgroundFor(estimateMember,receipt.get());
+                    const auto estimated=run->project->estimateBackgroundFor(estimateMember,receipt.get(),false,true);
                     if(!receiver || receiver->state_.get()!=this)return;
                     end_own_edit(scope);
                     if(!create_widget_owned(run))return;
@@ -16894,7 +16896,6 @@ struct AssistantViewModel::State {
                 if(category->id=="background") {
                     for(std::size_t i=0;i<experiment.background.size();++i)add(Kind::Navigate,QString("$background.%1").arg(i),number(experiment.background[i]->intensity.value.get()),-1,std::nullopt,number(experiment.background[i]->position.get()));
                     if(recipe.contains("background"))add(Kind::Navigate,"$background_names");
-                    else add(Kind::FileLoadCue,"background.estimate");
                 } else if(category->id=="excluded_region") {
                     for(std::size_t i=0;i<experiment.excluded_regions.size();++i) {
                         add(Kind::Navigate,"excludedRegions.append");
@@ -16909,10 +16910,12 @@ struct AssistantViewModel::State {
                     for(const auto& field:category->asymmetry)if(field.parameter && field.used_by_profile)value(field.parameter);
                 }
             }
+            // Last, as without shown actions: from every value of the recipe, which all stay when it is refused.
+            if(!recipe.contains("background"))add(Kind::FileLoadCue,"background.estimate");
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
-        run->names_background=recipe.contains("background");run->names_regions=recipe.contains("exclusions");
+        run->names_regions=recipe.contains("exclusions");
         run->detected_left_in=creation->candidate->detected_left_in;
         for(const auto& file:creation->selected)
             if(QString::fromStdString(file.id)==generic_id(args.value("data_file_id")))data_name=file.relative_name;

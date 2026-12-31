@@ -334,6 +334,9 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     edi::DatasetBanks banks;
     banks.made_for_file = true;
     auto measured = edi::experiment_with_plain_data(experiment, data, data, false, banks);
+    if (!measured.more.empty())
+        throw edi::IoError("The measured file holds several detector banks or datasets, and this set-up makes one "
+                           "experiment. Nothing was created. Load the file by hand with Load data on the Experiment page.");
     candidate.points = measured.points; candidate.skipped = measured.skipped;
     candidate.nonpositive = measured.nonpositive; candidate.duplicates = measured.duplicates;
     candidate.reordered = measured.reordered; candidate.derived_sigma = measured.derived;

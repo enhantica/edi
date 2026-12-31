@@ -110,9 +110,13 @@ background and the scale belong to the loaded data, in the order regions, backgr
    default) is off; a missing essential value is asked whatever the switch says. A route that applies in the same
    call — the assistant's admitted input, a non-local file — applies the defaults without asking: the assistant asks
    essential values beforehand through its own question cards (ADR-0058), and its admitted file is one the user
-   already confirmed. A project set-up that names background points loads its data without the estimate. It excludes
-   exactly the regions it names, none when it names none, and its answer lists the detected regions left in; both hold
-   whether its actions are shown or not.
+   already confirmed. A project set-up loads its data without the estimate and without the scale: it writes its own
+   scale and the background points it names, or else estimates once, after all its other values and from the
+   measured pattern alone, so its points do not depend on whether a calculation is through. When that estimate is
+   refused, the background stays empty and the set-up's scale stays. It makes one experiment, so a file with several
+   detector banks or datasets is refused before anything is written. A set-up
+   excludes exactly the regions it names, none when it names none, and its answer lists the detected regions left in.
+   All this holds whether its actions are shown or not.
 
 3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web,
    several files as separate experiments or a scan, a data file for a new experiment, a series of
