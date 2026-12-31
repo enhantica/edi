@@ -4906,8 +4906,7 @@ private slots:
         QVERIFY2(missing.starts_with("missing_prerequisite: experiment 'hrpt' holds no measured data"), missing.c_str());
     }
 
-    // The fit's two result files follow a save after the desktop's own fit, which fits a copy and adopts it: a single
-    // fit and a shown sequence alike. An undone fit leaves nothing to write.
+    // ADR-0026: the desktop's accepted fit writes its reports once, whether it was single or shown in stages.
     void savedProjectWritesTheAdoptedFitsResults_data() {
         QTest::addColumn<bool>("sequence");
         QTest::newRow("single fit") << false;
@@ -4928,8 +4927,16 @@ private slots:
         std::optional<edi::FitReport> done;
         edi::FitJob::Hooks hooks;
         hooks.finished = [&done](const edi::FitReport& report) { done = report; };
-        bool recorded = false;
-        hooks.record_written = [&recorded] { recorded = true; };
+        int records = 0;
+        hooks.record_written = [&records] { ++records; };
+        const QString fit_file = project_dir.filePath("analysis/results.csv");
+        const QString experiment_file = project_dir.filePath("analysis/results_experiments.csv");
+        const auto missing = [&] { return !QFile::exists(fit_file) && !QFile::exists(experiment_file); };
+        const auto read = [](const QString& name) {
+            QFile file(name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QVERIFY2(missing(), "The fixture has no reports before a fit is accepted");
         edi::FitJob job(live, worker, std::move(hooks));
         if (sequence) {
             QVERIFY(job.begin_sequence(byStages(live)));
@@ -4938,29 +4945,49 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
             QVERIFY(job.show_sequence_stage());
             QVERIFY(job.rebase_sequence({}, false));
+            QVERIFY2(missing(), "A shown stage has published no reports of its own");
             QVERIFY(job.finish_sequence());
         } else {
             QVERIFY(job.start());
         }
         QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
         QVERIFY2(present(done).adopted(), present(done).refusal.c_str());
-        const QDir analysis(project_dir.filePath("analysis"));
-        const auto clear = [&analysis] {
-            for (const char* name : {"results.csv", "results_experiments.csv"}) QFile::remove(analysis.filePath(name));
-        };
-        if (!sequence) QTRY_VERIFY_WITH_TIMEOUT(recorded, 30000);  // the fit writes its own files after it is shown
-        const auto save = [&live] {  // the two steps of the app's save
+        QTRY_COMPARE_WITH_TIMEOUT(records, 1, 30000);
+        const QByteArray fit = read(fit_file);
+        const QByteArray experiment = read(experiment_file);
+        const auto fit_lines = fit.split('\n');
+        const auto experiment_lines = experiment.split('\n');
+        QCOMPARE(fit_lines.size(), 3);  // header, one report, terminating line break
+        QCOMPARE(experiment_lines.size(), 3);
+        QVERIFY2(fit_lines.last().isEmpty() && experiment_lines.last().isEmpty(), "Both accepted rows end with a newline");
+        QVERIFY2(fit_lines.front().startsWith("point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,"),
+                 fit.constData());
+        QVERIFY2(experiment_lines.front().startsWith("point,experiment,file_path,"), experiment.constData());
+        const auto fit_columns = fit_lines[1].split(',');
+        const auto experiment_columns = experiment_lines[1].split(',');
+        QCOMPARE(fit_columns.size(), fit_lines.front().count(',') + 1);
+        QCOMPARE(experiment_columns.size(), experiment_lines.front().count(',') + 1);
+        QVERIFY2(fit_columns.size() >= 4, "The fit row contains its identity and outcome");
+        QCOMPARE(fit_columns[0], QByteArray("fit"));
+        QCOMPARE(fit_columns[2], QByteArray(present(done->result).converged ? "True" : "False"));
+        QCOMPARE(fit_columns[3], QByteArray::number(present(done->result).iterations));
+        QVERIFY2(experiment_lines[1].startsWith("fit,heidi,experiments/heidi.edi,"), experiment.constData());
+
+        const auto save = [&live] {
             edi::save_project(live, live.path);
             edi::adopt_saved_project(live, live.path);
         };
-        clear();
         save();
-        for (const char* name : {"results.csv", "results_experiments.csv"})
-            QVERIFY2(QFileInfo(analysis.filePath(name)).size() > 0, name);
+        QCOMPARE(read(fit_file), fit);
+        QCOMPARE(read(experiment_file), experiment);
+        QVERIFY2(QFile::remove(fit_file), "The control removes the accepted fit report");
+        QVERIFY2(QFile::remove(experiment_file), "The control removes the accepted experiment report");
+        save();
+        QVERIFY2(missing(), "Save leaves both removed reports missing while the accepted fit is still held");
         edi::Edit::undo_fit(live)();
-        clear();
         save();
-        QVERIFY(!QFile::exists(analysis.filePath("results.csv")));
+        QVERIFY2(missing(), "Undo Fit and Save leave both reports missing");
+        QCOMPARE(records, 1);
     }
 
     // Stop pressed after a shown stage's fit has ended, while its result is still being prepared: the stage ends
