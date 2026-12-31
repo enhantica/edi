@@ -1086,6 +1086,10 @@ EaComponents.ListView {
     function advance(text: string): real {
         return ApplicationInfo.tableAdvance(text);
     }
+    // The same with a long text cut to its first and last six characters, the narrowest a name gets.
+    function advanceCut(text: string): real {
+        return text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
+    }
     function textColumnWidth(role: string, title: string): real {
         return ApplicationInfo.tableTextColumnWidth(role, title, false);
     }

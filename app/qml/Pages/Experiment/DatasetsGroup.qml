@@ -135,7 +135,7 @@ SideBarGroup {
                     // A project that closes loses its datasets before its table.
                     const text = group.project && group.project.datasets ? group.project.datasets.text(row, role === "file" ? "fileLabel" : role) : "";
                     const whole = advance(text);
-                    const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
+                    const shown = cut && !(role === "file" && text.startsWith(".")) ? advanceCut(text) : whole;
                     // A file's ▾ after it as LoadCellButton places it (the caret and its 1.25 em), or the button that
                     // loads one.
                     const tail = role === "name" ? 0 : caretMetrics.advanceWidth(caretShape.text) + EaStyle.Sizes.fontPixelSize * 1.25;
@@ -235,8 +235,7 @@ SideBarGroup {
                 let gap = contentGap;
                 const room = () => sharedRoom - (values > 0 ? 2 * AppSizes.tableCellMargin + (values - 1) * gap : 0);
                 const seen = width - 2 * rowPadding - numberColumnWidth - EaStyle.Sizes.tableColumnSpacing - 2 * AppSizes.tableCellMargin;
-                const cutTitle = text => text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
-                const number = Math.min(seen, Math.max(valueNeed, ...group.scanColumns.map(text => Math.ceil(cutTitle(text)))));
+                const number = Math.min(seen, Math.max(valueNeed, ...group.scanColumns.map(text => Math.ceil(advanceCut(text)))));
                 const most = Math.min(seen, Math.max(number, ...group.scanColumns.map(text => Math.ceil(advance(text)))));
                 const names = nameNatural;
                 const value = values > 0 ? Math.min(most, Math.max(number, Math.floor((room() - names - fileNatural) / values))) : 0;

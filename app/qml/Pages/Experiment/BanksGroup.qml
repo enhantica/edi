@@ -48,7 +48,7 @@ SideBarGroup {
                 let widest = advance(qsTr("Name"));
                 for (let row = 0; group.project && modelRevision >= 0 && row < count; ++row) {
                     const name = group.project.banks.text(row, "name");
-                    widest = Math.max(widest, name.length > 12 ? Math.min(advance(name), advance(name.slice(0, 6) + "…" + name.slice(-6))) : advance(name));
+                    widest = Math.max(widest, advanceCut(name));
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
