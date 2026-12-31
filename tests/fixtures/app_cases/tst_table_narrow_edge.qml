@@ -192,6 +192,33 @@ Item {
     }
 
     NumberLabel {
+        id: bracketCell
+
+        y: table.height
+        x: 200
+        width: 40
+        number: "295.1234(12) K"
+    }
+
+    NumberLabel {
+        id: nameCell
+
+        y: table.height
+        x: 260
+        width: 50
+        number: "0x01A2B3C4D5"
+    }
+
+    NumberLabel {
+        id: spacedCell
+
+        y: table.height
+        x: 330
+        width: 50
+        number: "sample holder K"
+    }
+
+    NumberLabel {
         id: wordCell
 
         y: table.height
@@ -387,11 +414,30 @@ Item {
             verify(temperatureCell.contentWidth <= temperatureCell.width);
             compare(temperatureCell.fullText, "295.1234 K");
             verify(temperatureCell.shortened);
-            verify(wordCell.implicitWidth > wordCell.width);
-            verify(wordCell.contentWidth <= wordCell.width + 0.5, `${wordCell.contentWidth} px drawn in ${wordCell.width}`);
-            verify(wordCell.truncated);
-            compare(wordCell.fullText, "sample holder");
-            verify(wordCell.shortened);
+            // With an s.u. too: the bracket goes first, then digits, never the unit.
+            compare(bracketCell.text, "295 K");
+            verify(bracketCell.contentWidth <= bracketCell.width);
+            verify(!bracketCell.truncated);
+            compare(bracketCell.fullText, "295.1234(12) K");
+            for (const [cell, given] of [[wordCell, "sample holder"], [nameCell, "0x01A2B3C4D5"], [spacedCell, "sample holder K"]]) {
+                compare(cell.text, given);
+                verify(cell.implicitWidth > cell.width, given);
+                verify(cell.contentWidth <= cell.width + 0.5, `${given}: ${cell.contentWidth} px drawn in ${cell.width}`);
+                verify(cell.truncated, given);
+                compare(cell.fullText, given);
+                verify(cell.shortened, given);
+            }
+        }
+        function test_one_rule_says_what_a_number_is() {
+            for (const [text, value] of [["295.1234(12) K", 295.1234], ["295 K", 295], ["−78.6%", -78.6], ["+3.4 %", 3.4], ["109.5(2)°", 109.5], ["1.23(4)×10⁻⁶", 1.23e-6], ["1.5e3", 1500]]) {
+                verify(NumberText.isNumber(text), text);
+                fuzzyCompare(NumberText.numberOf(text), value, Math.abs(value) * 1e-12, text);
+            }
+            for (const text of ["0x01A2B3C4D5", "sample K", "K", " K", "", "—", "Infinity", "1/3", "field (T)"]) {
+                verify(!NumberText.isNumber(text), text);
+                verify(isNaN(NumberText.numberOf(text)), text);
+                compare(NumberText.rowValue(5, text, 1, displayedNumber), text);
+            }
         }
 
         function test_signed_exponent_fits_a_narrow_cell() {

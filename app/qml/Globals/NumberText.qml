@@ -30,15 +30,24 @@ QtObject {
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
     }
 
-    // `text` without its uncertainty: digits, with or without a point, in brackets directly behind a number, which may
-    // have a power of ten behind them. Any other text, a title with its unit as `field (T)`, is returned as it is.
-    function withoutUncertainty(text) {
-        return text.replace(/^([-−+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))\((?:[0-9]+\.?[0-9]*|\.[0-9]+)\)(?=(?:×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?(?: ?[%°])?$)/, "$1");
+    // The unit written behind a shown number, with its space: a percent or degree sign, or a temperature's K. Empty: none.
+    function unitOf(text) {
+        const unit = /( ?[%°]| K)$/.exec(text);
+        return unit === null ? "" : unit[1];
     }
 
-    // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a degree or percent sign.
+    // `text` without its uncertainty: digits, with or without a point, in brackets directly behind a number, which may
+    // have a power of ten and a unit behind them. Any other text, a title with its unit as `field (T)`, is returned as it is.
+    function withoutUncertainty(text) {
+        const unit = unitOf(text);
+        return text.slice(0, text.length - unit.length).replace(/^([-−+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))\((?:[0-9]+\.?[0-9]*|\.[0-9]+)\)(?=(?:×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$)/, "$1") + unit;
+    }
+
+    // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a unit (unitOf). The one
+    // rule for it: only such a text loses digits (rowValue) and has a value (numberOf); any other stays as it is written.
     function isNumber(text) {
-        return /^[-−+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(withoutUncertainty(text));
+        const bare = withoutUncertainty(text);
+        return /^[-−+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$/.test(bare.slice(0, bare.length - unitOf(bare).length));
     }
 
     // Whether `value` is written in scientific notation.
@@ -96,14 +105,16 @@ QtObject {
     // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
+        if (!isNumber(popup))
+            return popup;
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
-        const sign = /( ?[%°]| K)$/.exec(popup);
-        if (sign !== null) {
-            const digits = popup.slice(0, -sign[1].length);
+        const sign = unitOf(popup);
+        if (sign !== "") {
+            const digits = popup.slice(0, -sign.length);
             const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
-            const spaced = withUnit(sign[1]);
+            const spaced = withUnit(sign);
             // The space before the unit goes before a digit is cut.
-            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
+            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign.trim());
         }
         // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
         const lead = /^[+−]/.exec(popup);
@@ -202,7 +213,7 @@ QtObject {
                 if (widthOf(short) <= widest || widthOf(bare) <= widest)
                     continue;
                 let least = Math.min(widthOf(short), widthOf(bare));
-                if (value !== 0 && isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
+                if (value !== 0 && isFinite(value) && isNumber(bare) && unitOf(bare) === "")
                     least = Math.min(least, widthOf(poweredDigits(value, 1)));
                 widest = Math.max(widest, least);
             }
@@ -262,10 +273,14 @@ QtObject {
         return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));
     }
 
-    // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
+    // The number a shown text stands for: without its s.u. and its unit, its power of ten read. NaN for any other text.
     function numberOf(text) {
+        const shown = String(text).trim();
+        if (!isNumber(shown))
+            return NaN;
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-        return Number(withoutUncertainty(String(text).trim()).replace(/( ?[%°]| K)$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+        const bare = withoutUncertainty(shown);
+        return Number(bare.slice(0, bare.length - unitOf(bare).length).replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and

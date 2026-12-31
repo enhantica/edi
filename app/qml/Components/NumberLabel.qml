@@ -10,9 +10,9 @@ import edi.app
 // number in full (ADR-0017 §21).
 CellLabel {
     id: label
-    // A number is never cut with an ellipsis (the owner, 2026-11-22). A word a file gave has no digits to lose: it is cut
-    // in its middle (ADR-0103 T10), never painted over the next column.
-    elide: number !== "" && wrapMode === Text.NoWrap && isNaN(NumberText.numberOf(number)) ? Text.ElideMiddle : Text.ElideNone
+    // A number is never cut with an ellipsis (the owner, 2026-11-22). Any other text a file gave has no digits to lose:
+    // it is cut in its middle (ADR-0103 T10), never painted over the next column.
+    elide: number !== "" && wrapMode === Text.NoWrap && !NumberText.isNumber(number) ? Text.ElideMiddle : Text.ElideNone
 
     // The number as written by its rule (NumberText).
     property string number: ""
