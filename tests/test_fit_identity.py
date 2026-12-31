@@ -230,7 +230,7 @@ def test_a_fixed_value_changed_in_its_seventh_digit_is_a_change(tmp_path: Path) 
     project.save()
     assert not _changed(project)
     wavelength.value = 1.494124
-    assert 'wavelength' in _changed(project)
+    assert _changed(project) == 'Wavelength (hrpt)'
 
 
 def test_a_digest_that_is_none_is_refused_by_name(tmp_path: Path) -> None:
