@@ -12843,9 +12843,15 @@ private slots:
         QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), before + count);
-        QCOMPARE(experiments[before]->instrument.calib_d_to_tof_linear.value.get(), 1600.0);
-        QCOMPARE(experiments[before + 1]->instrument.calib_d_to_tof_linear.value.get(), edi::kStartDtofLinear);
-        QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+        // The larger DIFC first (ADR-0134): the two typed ones are the smallest, the first file's
+        // the smaller of them.
+        for (std::size_t i = 0; i < count - 2; ++i)
+            QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(),
+                     edi::kStartDtofLinear);
+        QCOMPARE(experiments[before + count - 2]->instrument.calib_d_to_tof_linear.value.get(),
+                 2500.0);
+        QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(),
+                 1600.0);
     }
 
     // A copied series of joint fits asks for the DIFC of each of its experiments, and saves both.
