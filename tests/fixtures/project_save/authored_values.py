@@ -1,0 +1,253 @@
+"""Identify fixed numeric inputs by their declared field and row identity."""
+
+import math
+import re
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+from tests.fixtures import experiment_blocks
+from tests.fixtures.project_categories.historical_bytes import units
+from tests.fixtures.project_categories.profile_spelling import ARCHIVED_INSTRUMENT_FIELDS
+
+PLAIN = re.compile(rb'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?')
+SCALAR = re.compile(rb'([^\s]+)([ \t]+)([^\s]+)([ \t]*\r?\n?)')
+ROW_IDS = {
+    'atom_site': ('id',),
+    'atom_site_aniso': ('id',),
+    'background': ('id',),
+    'linked_structure': ('structure_id',),
+}
+FIELDS = {
+    'atom_site': {'fract_x', 'fract_y', 'fract_z', 'occupancy', 'adp_iso'},
+    'atom_site_aniso': {'adp_' + key for key in ('11', '22', '33', '12', '13', '23')},
+    'background': {'coef', 'intensity'},
+    'linked_structure': {'scale', 'extinction'},
+}
+SCALARS = (
+    'cell',
+    'instrument',
+    'instrument_profile',
+    'peak_profile',
+    'extinction',
+    'absorption',
+    'surface_roughness',
+    'microstructure',
+    'peak',
+)
+
+
+def tag_key(tag):
+    return tag.decode().lower().replace('.', '_', 1)
+
+
+def historical_key(key):
+    if key.startswith('_instrument_profile_'):
+        field = key.removeprefix('_instrument_profile_')
+        return '_peak_' + ARCHIVED_INSTRUMENT_FIELDS.get(field, field)
+    if key.startswith('_peak_profile_'):
+        return '_peak_' + key.removeprefix('_peak_profile_')
+    return key
+
+
+def earlier_spelling(token):
+    number = Decimal(token)
+    quantum = Decimal(1).scaleb(number.copy_abs().adjusted() - 5)
+    old = format(number.quantize(quantum, rounding=ROUND_HALF_UP), 'f')
+    return old.rstrip('0').rstrip('.') if '.' in old else old
+
+
+def field_tag(category, field):
+    if category == 'instrument_profile':
+        return (
+            f'_{category}_{field}',
+            '_peak_' + ARCHIVED_INSTRUMENT_FIELDS.get(field, field),
+        )
+    if category == 'peak_profile':
+        return f'_{category}_{field}', f'_peak_{field}'
+    return (f'_{category}_{field}',)
+
+
+def row_fields(tags):
+    for category, keys in ROW_IDS.items():
+        ids = tuple(f'_{category}_{key}' for key in keys)
+        if all(key in tags for key in ids):
+            for field in FIELDS[category]:
+                slot = f'_{category}_{field}'
+                if slot in tags:
+                    yield tags.index(slot), [tags.index(key) for key in ids], slot
+
+
+def number_cells(data):
+    """Yield the tokens of authored scalars and keyed loop cells."""
+    _, fields, _, _ = units(data)
+    for _, raw in fields:
+        lines = raw.splitlines(keepends=True)
+        if lines[0].strip() != b'loop_':
+            match = SCALAR.fullmatch(lines[0])
+            if match:
+                key = tag_key(match[1])
+                if any(key.startswith(f'_{category}_') for category in SCALARS):
+                    yield key, (), match[3]
+            continue
+        tags = []
+        for line in lines[1:]:
+            tag = line.strip()
+            if not tag.startswith(b'_'):
+                break
+            tags.append(tag_key(tag))
+        columns = list(row_fields(tags))
+        if not columns:
+            continue
+        for line in lines[len(tags) + 1 :]:
+            row = line.split()
+            if len(row) == len(tags):
+                for position, ids, key in columns:
+                    yield key, tuple(row[i].decode() for i in ids), row[position]
+
+
+def fixed_tokens(data):
+    """Only unadorned finite input numbers count as fixed given spellings."""
+    if re.search(rb'(?m)^_background_estimate\.mode\s+auto\b', data):
+        excluded = '_background_'
+    else:
+        excluded = None
+    result = {}
+    repeated = set()
+    for key, row, token in number_cells(data):
+        if (excluded is not None and key.startswith(excluded)) or not PLAIN.fullmatch(token):
+            continue
+        cell = historical_key(key), row
+        if cell in result:
+            repeated.add(cell)
+        result[cell] = token.decode()
+    return {cell: token for cell, token in result.items() if cell not in repeated}
+
+
+def fixed_input_banks(source):
+    banks = {}
+    for folder in ('structures', 'experiments'):
+        for file in sorted((source / folder).glob('*.edi')):
+            data = file.read_bytes().lstrip()
+            blocks = (
+                experiment_blocks.unpack(data) if data.startswith(b'data_') else {file.stem: data}
+            )
+            for owner, block in blocks.items():
+                banks.setdefault(owner.casefold(), {}).update(fixed_tokens(block))
+    return banks
+
+
+def model_fixed_inputs(project, slots, values):
+    """Map unchanged fixed file values to their owning model slots."""
+    location = getattr(project, 'location', None)
+    if not location or not Path(location).is_dir():
+        return set()
+    banks = fixed_input_banks(Path(location))
+    result = set()
+    for path, index in slots.items():
+        owner, category, *parts = path.split('.')
+        field = parts[-1]
+        tokens = banks.get(owner.casefold(), {})
+        row = tuple(parts[:-1])
+        token = next(
+            (tokens[tag, row] for tag in field_tag(category, field) if (tag, row) in tokens),
+            None,
+        )
+        value, _, free = values[index]
+        if (
+            token is not None
+            and not free
+            and math.isfinite(value)
+            and float(Decimal(token)) == value
+        ):
+            result.add(index)
+    return result
+
+
+def project_reader_values(source, expected, actual):
+    """Update an older reader pin only at a fixed source cell with a matching old value."""
+    authored = fixed_tokens(source)
+    result = dict(expected)
+    for tag, values in expected.items():
+        key = historical_key(tag)
+        category = next((name for name in ROW_IDS if tag.startswith(f'_{name}_')), None)
+        if category and tag.removeprefix(f'_{category}_') not in FIELDS[category]:
+            continue
+        ids = tuple(f'_{category}_{field}' for field in ROW_IDS[category]) if category else ()
+        if ids and not all(len(expected.get(field, ())) == len(values) for field in ids):
+            continue
+        if not ids and len(values) != 1:
+            continue
+        projected = list(values)
+        for index, old in enumerate(values):
+            row = tuple(expected[field][index] for field in ids)
+            given = authored.get((key, row))
+            if given is None or given == old or earlier_spelling(given) != old:
+                continue
+            assert len(actual.get(tag, ())) == len(values), (
+                'The given field retains all of its rows'
+            )
+            assert tuple(actual[field][index] for field in ids) == row, (
+                'The fixed value stays with its original row identity'
+            )
+            assert actual[tag][index] == given, f'{tag}: the fixed value keeps its authored digits'
+            projected[index] = given
+        result[tag] = projected
+    return result
+
+
+def _rewind_row(line, replacements):
+    for cell, before in sorted(replacements, key=lambda row: row[0].start(), reverse=True):
+        line = line[: cell.start()] + before + line[cell.end() :]
+    return line
+
+
+def _rewind_unit(raw, transitions):
+    lines = raw.splitlines(keepends=True)
+    if lines[0].strip() != b'loop_':
+        cell = SCALAR.fullmatch(lines[0])
+        if cell:
+            earlier = transitions.get((historical_key(tag_key(cell[1])), (), cell[3]))
+            if earlier is not None:
+                lines[0] = cell[1] + cell[2] + earlier + cell[4]
+        return b''.join(lines)
+    tags = []
+    for line in lines[1:]:
+        if not line.startswith(b'_'):
+            break
+        tags.append(tag_key(line.strip()))
+    columns = list(row_fields(tags))
+    if not columns:
+        return raw
+    for index in range(len(tags) + 1, len(lines)):
+        tokens = list(re.finditer(rb'\S+', lines[index]))
+        if len(tokens) != len(tags):
+            continue
+        replacements = []
+        for position, ids, key in columns:
+            row = tuple(tokens[i][0].decode() for i in ids)
+            cell = tokens[position]
+            earlier = transitions.get((historical_key(key), row, cell[0]))
+            if earlier is not None:
+                replacements.append((cell, earlier))
+        lines[index] = _rewind_row(lines[index], replacements)
+    return b''.join(lines)
+
+
+def restore_frozen_spelling(saved, source):
+    """Project exact authored tokens back to six digits for the immutable byte pin."""
+    transitions = {
+        (key, row, token.encode()): earlier_spelling(token).encode()
+        for (key, row), token in fixed_tokens(source).items()
+        if earlier_spelling(token) != token
+    }
+    if not transitions:
+        return saved
+    head, fields, blanks, tail = units(saved)
+    return (
+        head
+        + b''.join(
+            prefix + _rewind_unit(raw, transitions)
+            for (_, raw), prefix in zip(fields, blanks, strict=True)
+        )
+        + tail
+    )

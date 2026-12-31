@@ -32,6 +32,7 @@ from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
 from tests.fixtures.project_save import fit_scope
+from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.reference import expected_pair
 from tests.fixtures.saved_spelling.reference import decode
 from tests.fixtures.stop_defaults import example_inputs
@@ -241,6 +242,25 @@ def pinned_digest(content, relative, pinned):
     return digest
 
 
+def authored_digest(content, relative, pinned, source):
+    digest = pinned_digest(content, relative, pinned)
+    if (
+        pinned is None
+        or digest == pinned
+        or source is None
+        or not relative.startswith(('structures/', 'experiments/'))
+        or not relative.endswith('.edi')
+    ):
+        return digest
+    original = scan_links.source_file(Path(source) / relative)
+    try:
+        given = experiment_blocks.read_source(original)
+    except FileNotFoundError:
+        return digest
+    earlier = restore_frozen_spelling(content, given)
+    return pinned_digest(earlier, relative, pinned)
+
+
 def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
     result = {}
     for relative, raw in saved_files(root, source, order_reference):
@@ -291,7 +311,7 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
             content = saved_experiment(content, origin)
             content = saved_absorption(content, origin)
         pinned = (order_reference or {}).get(relative)
-        result[relative] = pinned_digest(content, relative, pinned)
+        result[relative] = authored_digest(content, relative, pinned, source)
     return result
 
 

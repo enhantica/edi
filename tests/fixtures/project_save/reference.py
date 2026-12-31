@@ -8,6 +8,7 @@ from pathlib import Path
 import gemmi
 
 from tests.fixtures.adp_site_symmetry.model import equivalent
+from tests.fixtures.project_save.authored_values import model_fixed_inputs
 from tests.fixtures.project_save.completion import (
     ANISOTROPIC,
     CELL,
@@ -49,11 +50,15 @@ def declared_rule(folder):
     return match[1].strip('"') if match else 'iucr_99'
 
 
-def saved_triplet(value, uncertainty, free, rule='iucr_99'):
+def saved_triplet(value, uncertainty, free, rule='iucr_99', *, authored=False):
     """Independent Edi persisted state; a fixed value has no s.u. (ADR-0152)."""
     if free and uncertainty is not None and math.isfinite(uncertainty) and uncertainty > 0:
         return (*expected_pair(value, uncertainty, rule), free)
     su = 0.0 if free and uncertainty == 0 else None
+    if authored and not free:
+        if uncertainty is not None and math.isfinite(uncertainty) and uncertainty > 0:
+            return expected_pair(value, uncertainty, rule)[0], su, free
+        return value, su, free
     return six_digits(value), su, free
 
 
@@ -124,7 +129,7 @@ def optional_written(optional, values, original, constrained):
     return tuple(records)
 
 
-def scalar_write(values, rule, graph, optional, slots):
+def scalar_write(values, rule, graph, optional, slots, *, authored=frozenset()):
     """One independent scalar write and its native/token readback projections."""
     written = []
     for index, (value, su, free) in enumerate(values):
@@ -133,7 +138,7 @@ def scalar_write(values, rule, graph, optional, slots):
             # its declaration clears the flag when the file is read.
             written.append((*expected_pair(value, su, rule), False))
         else:
-            written.append(saved_triplet(value, su, free, rule))
+            written.append(saved_triplet(value, su, free, rule, authored=index in authored))
     tokens = optional_written(
         optional, written, {'slots': slots, 'completed_input': values}, graph
     )
@@ -168,19 +173,24 @@ def saved_parameters(project, rule):
     assert not (set(fixed) & set(graph)), (
         'A declared expression cannot replace a fixed symmetry target'
     )
+    authored = model_fixed_inputs(project, slots, original) - set(fixed) - set(graph)
+    _, derived = loaded_values(project, exact_input, slots)
+    authored.difference_update(derived)
     for index, value in fixed.items():
         exact_input[index] = (value, exact_input[index][1], exact_input[index][2])
     apply_declared(exact_input, indices, graph)
     stages = {}
     stages['first_written'], stages['first_tokens'] = scalar_write(
-        exact_input, rule, graph, optional, slots
+        exact_input, rule, graph, optional, slots, authored=authored
     )
     stages['first_loaded'], derived = loaded_values(project, stages['first_written'], slots)
     stages['adopted'] = completed_values(
         project, stages['first_loaded'], slots, fixed, indices, graph
     )
     stages['parameter_rewrite_required'] = original != stages['adopted']
-    stages['final_written'], tokens = scalar_write(stages['adopted'], rule, graph, optional, slots)
+    stages['final_written'], tokens = scalar_write(
+        stages['adopted'], rule, graph, optional, slots, authored=authored
+    )
     if not stages['parameter_rewrite_required']:
         assert (
             stages['final_written'] == stages['first_written'] and tokens == stages['first_tokens']
@@ -240,5 +250,5 @@ def require_saved_parameters(parameters, reference, *, model, phase):
             )
         else:
             assert got[0] == wanted[0], (
-                'Persisted parameters follow exact independent decimal rounding'
+                'Persisted parameters follow the given values or independent rounding'
             )

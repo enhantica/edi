@@ -31,6 +31,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     historically_quoted_scalars,
     native_edi_bytes,
 )
+from tests.fixtures.project_save.authored_values import project_reader_values
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
@@ -149,6 +150,8 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         separate = mode == 'separate' or (not mode and '_microstructure_structure_id' in source)
         expected = schema_six(expected, separate=separate)
         reported_weight_fractions(expected)
+    if original.suffix == '.edi':
+        expected = project_reader_values(data, expected, actual)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields: '

@@ -16,6 +16,7 @@ from tests.fixtures.magnetic_pnma import operator_contract as inputs
 @pytest.mark.parametrize('route', ['project', 'factory'])
 def test_identity_family_does_not_take_pnma_cell_or_position_ties(tmp_path, syntax, route, capfd):
     source = inputs.identity()
+    authored_y = reference.columns(source)['_atom_site.fract_y']
     if syntax == 'magcif':
         source = inputs.cif(source)
     capfd.readouterr()
@@ -62,7 +63,7 @@ def test_identity_family_does_not_take_pnma_cell_or_position_ties(tmp_path, synt
         assert columns['_space_group_symop_magn_operation.xyz'] == ['x,y,z,+1'], (
             'The authored identity operation remains the symmetry used across both saves'
         )
-        assert columns['_atom_site.fract_y'] == reference.columns(source)['_atom_site.fract_y'], (
+        assert columns['_atom_site.fract_y'] == authored_y, (
             'The legacy declaration keeps the authored untied coordinate and its spelling'
         )
         assert not any('operator_defined' in key for key in columns), (
