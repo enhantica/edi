@@ -429,6 +429,8 @@ TestCase {
     }
     function test_stop_answers_while_the_card_changes(data) {
         duration = EaStyle.Times.translationChange;
+        window.requestActivate();
+        tryVerify(() => window.active);
         AppState.movingLimit = 60000;
         startsMoving("tutorial");
         const step = panel.step;
