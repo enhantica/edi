@@ -216,3 +216,31 @@ def test_packed_intensities_that_rise_keep_their_start_step_and_end(tmp_path: Pa
         )
     assert list(experiment.data.intensity_meas) == list(range(100, 180))
     assert list(experiment.data.two_theta) == pytest.approx([0.5 + 0.01 * i for i in range(80)])
+
+
+@pytest.mark.parametrize('remark', ['', ' weak'])
+def test_a_row_one_place_off_its_columns_is_refused(tmp_path: Path, remark: str) -> None:
+    row = f'{-10:4d}{-12:4d}{14:4d}{12345.67:8.2f}{1234.56:8.2f}{1:4d}{remark}\n'
+    header = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n'
+    path = _write(tmp_path / 'list.int', header + row)
+    assert list(_crystal(path).refln.intensity_meas) == [12345.67]
+    for moved in (' ' + row, row[1:]):
+        path = _write(tmp_path / 'moved.int', header + row + moved)
+        with pytest.raises(edi.IoError, match='line 5'):
+            _crystal(path)
+
+
+def test_a_remark_after_numbers_written_free_of_their_columns(tmp_path: Path) -> None:
+    text = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n1 0 0 523.1 4.2 1 seen twice\n'
+    refln = _crystal(_write(tmp_path / 'list.int', text)).refln
+    assert (list(refln.intensity_meas), list(refln.intensity_meas_su)) == ([523.1], [4.2])
+
+
+@pytest.mark.parametrize('first', ['0.5 0.01 0.89', '10 0.1 12.9'])
+def test_a_table_of_four_columns_is_no_packed_stream(tmp_path: Path, first: str) -> None:
+    rows = ''.join(f'{11.5 + i} {100 + i} 1.25 {7 + i}\n' for i in range(30))
+    path = _write(tmp_path / 'table.xye', f'{first}\n{rows}')
+    with pytest.raises(edi.IoError, match='30 lines of more than three numbers'):
+        edi.ExperimentFactory.from_data_path(
+            name='x', data_path=path, beam_mode='constant wavelength', radiation_probe='neutron'
+        )
