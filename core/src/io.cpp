@@ -6090,8 +6090,8 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
     }
     // Files of one experiment each are one measurement.
     if (loaded.size() == paths.size()) measurements.assign(loaded.size(), {});
-    std::vector<const BraggPdExperiment*> banks;
-    for (const BraggPdExperiment& bank : loaded) banks.push_back(&bank);
+    std::vector<const BraggPdExperiment*> banks(loaded.size());
+    std::ranges::transform(loaded, banks.begin(), [](const auto& bank) { return &bank; });
     std::vector<BraggPdExperiment> ordered;
     ordered.reserve(loaded.size());
     for (const std::size_t at : loaded_bank_order(banks, measurements))
