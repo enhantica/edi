@@ -26,16 +26,15 @@ Item {
                 contentHeight: 3 * height
                 contentWidth: width
                 clip: true
-                SideBarGroup {
+                CategoryGroup {
                     id: shell
-                    title: "Test group"
                     width: viewport.width
                     y: viewport.height + 16
-                    collapsed: true
-                    Loader {
-                        id: group
-                        width: viewport.width
-                    }
+                    model: ({categoryId: test.countMagnetic ? "magnetic_reflections" : "linked_structure",
+                                tier: shownTier, title: "Test group", isLoop: false, needsData: false,
+                                icon: "", toolTip: ""})
+                    shownTier: test.countMagnetic ? "Extras" : "Basic"
+                    contents: ({linked_structure: fractions, magnetic_reflections: magnetic})
                 }
             }
         }
@@ -66,7 +65,6 @@ Item {
         name: "HiddenEditWork"
         when: windowShown
         property bool countMagnetic: false
-        readonly property bool magneticGateEnabled: false
         readonly property string workKind: countMagnetic ? "magnetic" : "fraction"
 
         function init() {
@@ -76,7 +74,8 @@ Item {
         function cleanup() {
             SettingsProof.releaseWorker();
             EditWork.stop();
-            group.sourceComponent = null;
+            shell.collapsed = true;
+            shell.made = false;
             Session.closeProject();
             Probe.releaseScratchProjects();
         }
@@ -86,7 +85,9 @@ Item {
             shell.collapsed = true;
             pages.currentIndex = 0;
             viewport.contentY = shell.y;
-            group.sourceComponent = which ? magnetic : fractions;
+            // Instantiate the real category content even while folded, as when
+            // returning to a group that the user has already opened once.
+            shell.made = true;
             const source = which ? "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"
                 : "tests/fixtures/analysis_filters/project";
             const copy = SettingsProof.copyProject(Probe.repoUrl(source));
@@ -124,7 +125,7 @@ Item {
 
         function table() {
             const id = countMagnetic ? "magneticReflections.list" : "linkedStructure.list";
-            return Render.descendants(group.item).find(item => item.objectName === id);
+            return Render.descendants(shell).find(item => item.objectName === id);
         }
 
         function wholeInk(label) {
@@ -291,7 +292,6 @@ Item {
 
         function test_hidden_magnetic_counts_regression_pin_data() { return scenarios(); }
         function test_hidden_magnetic_counts_regression_pin(data) {
-            if (!magneticGateEnabled) skip("Waiting for agreement on deferring magnetic reflection counts");
             hiddenEdit(data, true);
         }
 
@@ -336,7 +336,6 @@ Item {
 
         function test_magnetic_count_edit_controls_regression_pin_data() { return controls(); }
         function test_magnetic_count_edit_controls_regression_pin(data) {
-            if (!magneticGateEnabled) skip("Waiting for agreement on deferring magnetic reflection counts");
             editControl(data, true);
         }
 
@@ -345,7 +344,6 @@ Item {
         }
 
         function test_magnetic_count_modes_regression_pin(data) {
-            if (!magneticGateEnabled) skip("Waiting for agreement on deferring magnetic reflection counts");
             open(true);
             const project = Session.project;
             const model = project.currentExperiment.magneticReflections;
