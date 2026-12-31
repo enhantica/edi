@@ -639,9 +639,13 @@ GsasBankHeader read_bank_heading(const std::string& path) {
     static const std::regex form("^#*\\s*(?:Total flight path\\s+" EDI_GSAS_NUMBER
                                  "\\s*m\\s*,\\s*)?(?:tth\\s+" EDI_GSAS_NUMBER
                                  "\\s*(?:deg)?)?\\s*,?\\s*(?:DIFC\\s+" EDI_GSAS_NUMBER ")?\\s*$");
-    std::ifstream file = opened(path);
+    // The points are read already: a file that no longer opens has no known heading.
+    std::ifstream file(path, std::ios::binary);
     GsasBankHeader found;
-    for (std::string line; std::getline(file, line) && !first_row(line);) {
+    for (std::string line; std::getline(file, line);) {
+        // crysta's reader takes a byte-order mark away at the start of any line.
+        while (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
+        if (first_row(line)) break;
         if (line.size() > 400) continue;
         if (const auto angle = matched(line, form, 2); angle && *angle > 0.)
             found.twotheta = angle;

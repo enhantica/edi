@@ -17193,6 +17193,11 @@ private slots:
         QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
     }
 
+    // A heading that cannot be opened once the points are read is not known, and refuses nothing.
+    static void aMissingHeadingRefusesNothing() {
+        const edi::GsasBankHeader heading = edi::read_bank_heading("/no/such/file.xye");
+        QVERIFY(!heading.twotheta && !heading.d_to_tof_linear);
+    }
     // The banks of one measurement loaded together start with the highest detector angle; without
     // the angles, with the larger DIFC; without either, by name. A bank added later goes to the
     // end.
@@ -17216,6 +17221,15 @@ private slots:
         QTest::newRow("indented rows")
             << QList<QByteArray>{"# tth 58.3\n", "# tth 150\n", "# tth 100\n"}
             << QList<int>{1, 2, 0};
+        // A byte-order mark hides neither the heading nor the first row.
+        QTest::newRow("a marked heading")
+            << QList<QByteArray>{"# tth 58.3\n", "\xEF\xBB\xBF# tth 150\n", "# tth 90\n"}
+            << QList<int>{1, 2, 0};
+        QTest::newRow("a marked row") << QList<QByteArray>{"# tth 58.3\n",
+                                                           "# tth 150\n\xEF\xBB\xBF"
+                                                           "4999 200 1\n# tth 90\n",
+                                                           "# tth 100\n"}
+                                      << QList<int>{1, 2, 0};
         QTest::newRow("nothing known") << QList<QByteArray>{{}, {}, {}} << QList<int>{0, 1, 2};
     }
     static void banksLoadedTogetherAreInOrder() {
