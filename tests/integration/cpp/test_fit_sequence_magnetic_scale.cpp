@@ -93,7 +93,7 @@ double tied_scale(const edi::Structure& parent, const edi::Structure& child, dou
     return leader * ratio * ratio;
 }
 
-void observed_profile(edi::Project& project) {
+void observed_profile(edi::Project& project, double residual = 0.0) {
     project.calculate(edi::DueEstimates::Defer);
     for (auto& bank : project.experiments) {
         auto& pattern = bank->data.value();
@@ -101,7 +101,8 @@ void observed_profile(edi::Project& project) {
         auto measured = pattern.intensity_meas.get();
         REQUIRE_MESSAGE((calculated.size() == measured.size() && !measured.empty()), "The fixture calculates the measured grid");
         for (std::size_t i = 0; i < measured.size(); ++i)
-            if (pattern.calc_status[i] == "incl") measured[i] = calculated[i];
+            if (pattern.calc_status[i] == "incl")
+                measured[i] = residual == 0.0 ? calculated[i] : calculated[i] + (i % 2 == 0 ? residual : -residual);
         pattern.intensity_meas = std::move(measured);
     }
 }
@@ -1018,7 +1019,8 @@ TEST_CASE("A refused final pattern calculation gives back a shown fit with its o
     auto project = ceb6_with_parent();
     project.experiment().name = "measured";
     constant_background(project.experiment(), 5.0);
-    observed_profile(project);
+    // A small residual gives the synthetic fit a positive uncertainty before the rollback is tested.
+    observed_profile(project, 0.01);
     auto outside = std::make_shared<edi::BraggPdExperiment>(project.experiment());
     outside->name = "outside";
     outside->peak.broad_gauss_u->value = 0.0;
@@ -1112,7 +1114,8 @@ TEST_CASE("Stopping during the magnetic scale check leaves the opening project i
         const double nuclear = scale_of(*bank, "ceb6").value.get();
         scale_of(*bank, "ceb6_55_360").value = tied_scale(*project.structures.front(), *project.structures.back(), nuclear);
     }
-    observed_profile(project);
+    // A small residual gives the synthetic fit a positive uncertainty before the rollback is tested.
+    observed_profile(project, 0.01);
     edi::FitSequenceOptions options;
     options.shown = true;
     for (auto& bank : project.experiments) {
