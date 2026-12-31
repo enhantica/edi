@@ -211,6 +211,57 @@ def range_notices(messages):
     ]
 
 
+@pytest.mark.parametrize('reference', ['alias', 'constraint'])
+def test_automatic_background_keeps_a_referenced_term(tmp_path, capfd, reference):
+    project, _, _, _, typed, _ = configure(
+        tmp_path, 'hump', 'chebyshev', 5, gap=False, calculate=False
+    )
+    experiment = project.experiment
+    aliases = project.analysis.aliases
+    constraints = project.analysis.constraints
+    target = 'bank.background.linear.coef'
+    term = next(term for term in experiment.background_terms if term.id == 'linear')
+    assert (term.order, term.coef.value) == (1, 3.25), 'The fixture authors the linear term'
+    aliases.create(id='held_line', param=term.coef)
+    assert aliases['held_line'].parameter_unique_name == target
+    assert aliases['held_line'].param.value == 3.25
+    if reference == 'constraint':
+        constraints.create(expression='held_line = 6.5')
+    capfd.readouterr()
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        experiment.background_estimate.mode = 'auto'
+        project.analysis.calculate()
+    assert basis(experiment) == typed, 'A referenced term keeps its original background basis'
+    assert aliases['held_line'].parameter_unique_name == target, (
+        'A background refresh preserves the reference to the same term'
+    )
+    assert aliases['held_line'].param is not None, (
+        'The preserved background reference still resolves to a real parameter'
+    )
+    kept = next((term for term in experiment.background_terms if term.id == 'linear'), None)
+    expected_value = 6.5 if reference == 'constraint' else 3.25
+    assert kept is not None and (kept.order, kept.coef.value) == (1, expected_value), (
+        'Automatic estimation preserves the named coefficient and its governing value'
+    )
+    assert aliases['held_line'].param.value == expected_value
+    if reference == 'constraint':
+        assert constraints['held_line'].enabled and constraints['held_line'].expression == (
+            'held_line = 6.5'
+        ), 'The saved constraint still governs its original coefficient'
+    messages = background_messages(seen, capfd.readouterr())
+    kept_range = (
+        f'range {typed[0]:g} to {typed[1]:g} does not suit the data and was kept, '
+        'because a relation names one of its terms'
+    )
+    assert any(kept_range in message for message in messages), (
+        'The notice explains why the authored range was kept'
+    )
+    assert not range_notices(messages), (
+        'Preserving a referenced basis emits no notice claiming a range change'
+    )
+
+
 def test_automatic_background_reports_replacing_an_oversized_domain(tmp_path, capfd):
     normal, _, _, noise, _, _ = configure(tmp_path / 'measured', 'hump', 'chebyshev', 1, gap=False)
     capfd.readouterr()
