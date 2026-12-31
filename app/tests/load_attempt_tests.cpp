@@ -3324,6 +3324,47 @@ Item {
         QTest::newRow("calculation-new-count") << QStringLiteral("calculation") << false;
     }
 
+    // A shorter pattern loaded with Estimate: the Chebyshev range follows it, unless a parametric
+    // fit shares a term, whose number means something only over the declared range.
+    void aSharedBackgroundTermKeepsItsRangeInALoad_data() {
+        QTest::addColumn<bool>("shared");
+        QTest::newRow("shared") << true;
+        QTest::newRow("not shared") << false;
+    }
+    void aSharedBackgroundTermKeepsItsRangeInALoad() {
+        QFETCH(bool, shared);
+        auto project = edi::load_project(EDI_SOURCE_DIR
+                                         "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        const auto lab = std::ranges::find_if(
+            project.experiments, [](const auto& one) { return one->name.value() == "lab"; });
+        QVERIFY(lab != project.experiments.end());
+        std::vector<double> two_theta, intensity;
+        for (int i = 0; i <= 1600; ++i) {
+            const double x = 20. + 0.05 * i, t = (x - 60.) / 40.;
+            two_theta.push_back(x);
+            intensity.push_back(200. + 50. * t + 40. * t * t + 40. * std::sin(6. * t) +
+                                14. * std::sin(7919. * i));
+        }
+        edi::PdDataBase measured;
+        measured.two_theta = two_theta;
+        measured.intensity_meas = intensity;
+        measured.intensity_meas_su = std::vector<double>(intensity.size(), 14.);
+        (*lab)->data = measured;
+        if (shared) {
+            edi::ParametricSharedParameter row;
+            row.parameter_unique_name =
+                "lab.background." + (*lab)->background_terms.front()->id.value() + ".coef";
+            project.sequential_fit.shared.push_back(row);
+        }
+        edi::DataLoadOptions options;
+        options.excluded_regions = options.scale = false;
+        const auto done = edi::apply_load_options(
+            project, static_cast<std::size_t>(lab - project.experiments.begin()), options);
+        QVERIFY2(done.background_estimated, done.background_note.c_str());
+        QCOMPARE((*lab)->background_x_min.value_or(0.), shared ? 15. : 20.);
+        QCOMPARE((*lab)->background_x_max.value_or(0.), shared ? 160. : 100.);
+    }
+
     void stagedSinglePublishesOnlyItsOwnAutomaticBackground() {
         QFETCH(QString, entry);
         QFETCH(bool, sameCount);
