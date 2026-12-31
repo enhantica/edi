@@ -21,21 +21,37 @@ Item {
     }
     Component {
         id: scrollComponent
-        DataTable {
+        EaComponents.SideBarColumn {
+            id: sidebar
             width: 800
-            maxRowCountShow: 4
-            sourceModel: scrollRows
-            columnWidths: [-1]
-            header: EaComponents.ListViewHeader {
-                TextCell {
-                    text: "Value"
-                }
-            }
-            delegate: EaComponents.ListViewDelegate {
-                required property int index
-                required property string label
-                TextCell {
-                    text: label
+            height: 700
+            property alias testTable: scrollTable
+            property alias testGroup: scrollGroup
+
+            SideBarGroup {
+                id: scrollGroup
+                width: sidebar.width
+                title: "Values"
+                collapsible: false
+                collapsed: false
+
+                Column {
+                    width: sidebar.width
+                    DataTable {
+                        id: scrollTable
+                        width: sidebar.width
+                        sourceModel: scrollRows
+                        columnKinds: ["name"]
+                        columnWidths: [-1]
+                        header: EaComponents.ListViewHeader {
+                            TextCell { text: "Value" }
+                        }
+                        delegate: EaComponents.ListViewDelegate {
+                            required property int index
+                            required property string label
+                            TextCell { text: label }
+                        }
+                    }
                 }
             }
         }
@@ -87,21 +103,38 @@ Item {
             compare(cell.ring, true, "An unfitted experiment retains the fit-family hollow circle");
             verify(!Ui.text(cell).includes("Not fitted"), "The Fit column keeps the status word in the tooltip");
         }
-        function test_scrollable_tables_expose_half_of_the_next_live_row() {
+        function test_scrollable_tables_use_the_sidebar_height_to_the_pixel() {
             scrollRows.clear();
             for (let i = 0; i < 12; ++i)
-                scrollRows.append({
-                    label: "row " + i
-                });
-            const table = createTemporaryObject(scrollComponent, surface);
-            verify(table !== null, "The actual scrollable table is instantiated");
-            verify(waitForPolish(table), "The scrollable table completes layout");
-            let next = null;
-            tryVerify(() => {
-                next = table.itemAtIndex(4);
-                return next !== null;
-            }, 2000, "The next delegate exists in the actual viewport");
-            Boundary.check(test, table, next, surface);
+                scrollRows.append({label: "row " + i});
+            const sidebar = createTemporaryObject(scrollComponent, surface);
+            verify(sidebar !== null, "The real sidebar and its table are instantiated");
+            const table = sidebar.testTable;
+            tryVerify(() => table.drawn && table.itemAtIndex(0) !== null
+                      && table.roomColumn === sidebar && sidebar.testGroup.height >= table.height,
+                      2000, "The roomy sidebar lays out the real first row and its surrounding group");
+            verify(waitForPolish(sidebar), "The sidebar finishes its initial layout");
+            const chrome = sidebar.testGroup.height - table.height;
+            const rowHeight = table.itemAtIndex(0).height;
+            const headerHeight = table.headerItem.height;
+            // Keep the title and margins fixed. Neither choice ends in half a row.
+            for (const fraction of [0.25, 0.75]) {
+                const budget = Math.round(headerHeight + rowHeight * (4 + fraction));
+                sidebar.height = chrome + budget;
+                const fitsBudget = () => Math.abs(table.height - budget) < 0.5;
+                tryVerify(fitsBudget, 2000, "ADR-0103 T7: the table uses its available " + budget + " pixels");
+                verify(!sidebar.scrolls, "The sidebar stays in place while the table scrolls");
+                let next;
+                tryVerify(() => (next = table.itemAtIndex(4)) !== null, 2000,
+                          "The actual next delegate intersects the viewport");
+                Boundary.check(test, table, next, surface, true);
+            }
+            tryVerify(() => table.ScrollBar.vertical.visible, 2000, "The real scroll bar shows more rows are available");
+            const before = table.contentY;
+            const sidebarBefore = sidebar.contentY;
+            mouseWheel(table, table.width / 2, table.height / 2, 0, -240);
+            tryVerify(() => table.contentY > before, 2000, "The visible table scrolls on wheel input");
+            compare(sidebar.contentY, sidebarBefore, "The wheel leaves the sidebar itself in place");
         }
         function test_template_marker_follows_its_filename() {
             const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
