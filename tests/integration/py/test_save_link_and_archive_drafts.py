@@ -231,38 +231,83 @@ def test_core_save_as_carries_only_the_opened_run_after_a_parent_link_switch(
     current.symlink_to(other.parent, target_is_directory=True)
     destination = tmp_path / ('copied.zip' if route == 'zip' else 'copied')
 
+    aside = original.with_name('parked')
     if missing_source:
-        aside = original.with_name('parked')
         original.rename(aside)
-        with pytest.raises(edi.IoError, match=re.escape(str(original.resolve()))) as failure:
-            project.save_as(destination)
-        assert str(other.resolve()) in str(failure.value), 'The refusal also names the new run'
-        assert not destination.exists(), 'A missing original must not publish a copy of B'
-        assert not original.exists(), 'The refused copy does not recreate the missing source'
-        assert members(aside) == original_bytes, (
-            'The refused copy leaves the moved original intact'
-        )
-    else:
-        project.save_as(destination)
-        if route == 'zip':
-            with ZipFile(destination) as archive:
-                files = [item for item in archive.infolist() if not item.is_dir()]
-                saved = {Path(item.filename): archive.read(item) for item in files}
-                assert len(saved) == len(files), 'The copied archive contains each file only once'
-        else:
-            saved = members(destination)
-        expected = {name: data for name, data in original_bytes.items() if name.suffix != '.edi'}
-        assert {name: data for name, data in saved.items() if name.suffix != '.edi'} == expected, (
-            'The copy carries only scan and side files from the opened run'
-        )
-        assert edi.Project.load(destination).metadata.title == AFTER, (
-            'The new project reopens with the edit to the originally opened model'
-        )
-        assert members(original) == original_bytes, 'Save As leaves the opened source intact'
 
-    assert members(other) == other_bytes, 'Save As leaves every file in the other run untouched'
+    with pytest.raises(edi.IoError, match=re.escape(str(original.resolve()))) as failure:
+        project.save_as(destination)
+
+    assert str(other.resolve()) in str(failure.value), 'The refusal also names the new run'
+    assert not destination.exists(), 'A refused Save As creates no destination'
+    if missing_source:
+        assert not original.exists(), 'The refused copy does not recreate the missing source'
+    assert members(aside if missing_source else original) == original_bytes, (
+        'The refused copy leaves the opened project intact'
+    )
+    assert members(other) == other_bytes, 'The refused copy leaves every file in B untouched'
     assert current.is_symlink() and current.readlink() == other.parent, (
         'Save As leaves the parent link pointing to B'
+    )
+
+    if missing_source:
+        aside.rename(original)
+    current.unlink()
+    current.symlink_to(original.parent, target_is_directory=True)
+    project.save_as(destination)
+
+    if route == 'zip':
+        with ZipFile(destination) as archive:
+            files = [item for item in archive.infolist() if not item.is_dir()]
+            saved = {Path(item.filename): archive.read(item) for item in files}
+            assert len(saved) == len(files), 'The copied archive contains each file only once'
+    else:
+        saved = members(destination)
+    expected = {name: data for name, data in original_bytes.items() if name.suffix != '.edi'}
+    assert {name: data for name, data in saved.items() if name.suffix != '.edi'} == expected, (
+        'With the link restored, only scan and side files from A are copied'
+    )
+    assert edi.Project.load(destination).metadata.title == AFTER, (
+        'The retried Save As reopens with the edit to the originally opened model'
+    )
+    assert members(original) == original_bytes, 'The successful retry leaves A intact'
+    assert members(other) == other_bytes, 'The successful retry leaves B intact'
+
+
+def test_core_save_as_from_readonly_archive(tmp_path, monkeypatch):
+    monkeypatch.setenv('EDI_WORK_DIR', str(tmp_path / 'work'))
+    source = scan_project(tmp_path / 'source')
+    original = tmp_path / 'read-only.zip'
+    edi.Project.load(source).save_as(original)
+    original.chmod(0o444)
+    before = original.read_bytes()
+
+    project = edi.Project.load(original)
+    project.metadata.title = AFTER
+    destination = tmp_path / 'copied.zip'
+    project.save_as(destination)
+
+    assert original.read_bytes() == before, 'Save As leaves the read-only archive byte for byte'
+    assert original.stat().st_mode & 0o222 == 0, 'Save As does not alter the archive permissions'
+    check_reopen(destination, tmp_path, members(source / SCAN))
+
+
+def test_core_never_saved_project_can_save_as(tmp_path):
+    source = materialize(tmp_path / 'fixture')
+    (structure,) = (source / 'structures').glob('*.edi')
+    (experiment,) = (source / 'experiments').glob('*.edi')
+    project = edi.Project()
+    project.structures.clear()
+    project.structures.add_from_edi_path(structure)
+    project.experiments.clear()
+    project.experiments.add_from_edi_path(experiment)
+    project.metadata.title = AFTER
+    destination = tmp_path / 'first-save'
+
+    project.save_as(destination)
+
+    assert edi.Project.load(destination).metadata.title == AFTER, (
+        "Save As publishes a never-saved project's edit"
     )
 
 

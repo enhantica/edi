@@ -243155,10 +243155,12 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.p
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_scan_tutorial_follows_a_changed_name[d20]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_taken_name_is_refused_with_the_ways_on[export_zip]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_taken_name_is_refused_with_the_ways_on[save_as]
+0.290	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_never_saved_project_can_save_as
 UNMEASURED:requires-the-parent-link-save-as-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_as_carries_only_the_opened_run_after_a_parent_link_switch[original-folder]
 UNMEASURED:requires-the-parent-link-save-as-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_as_carries_only_the_opened_run_after_a_parent_link_switch[original-missing-folder]
 UNMEASURED:requires-the-parent-link-save-as-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_as_carries_only_the_opened_run_after_a_parent_link_switch[original-missing-zip]
 UNMEASURED:requires-the-parent-link-save-as-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_as_carries_only_the_opened_run_after_a_parent_link_switch[original-zip]
+5.730	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_as_from_readonly_archive
 UNMEASURED:requires-the-parent-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_refuses_a_retargeted_parent_link_before_recovery[complete]
 UNMEASURED:requires-the-parent-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_refuses_a_retargeted_parent_link_before_recovery[stopped-save]
 1.120	tests/integration/py/test_save_link_and_archive_drafts.py::test_first_archive_save_leaves_its_only_copy_if_stopped[h5]
