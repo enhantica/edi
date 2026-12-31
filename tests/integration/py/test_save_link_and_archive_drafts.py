@@ -16,6 +16,7 @@ from zipfile import ZipFile
 import edi
 import pytest
 
+from tests.conftest import corpus_case_dir
 from tests.fixtures.constraint_expressions.project import materialize
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -51,6 +52,14 @@ def scan_project(directory):
             ''.join(f'{angle} {i * angle + 1} 1\n' for angle in range(20, 101, 2))
         )
     return source
+
+
+CORPUS_SCAN = 'cosio-d20-scan-3f'
+CORPUS_DATA = Path('experiments/d20_scan')
+
+
+def linked_scan_project(directory):
+    return shutil.copytree(corpus_case_dir(CORPUS_SCAN) / 'project', directory)
 
 
 def members(folder):
@@ -313,18 +322,18 @@ def test_core_never_saved_project_can_save_as(tmp_path):
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
 def test_parent_relative_scan_data_belongs_to_the_real_project_folder(tmp_path):
-    actual = scan_project(tmp_path / 'store' / 'source')
+    actual = linked_scan_project(tmp_path / 'store' / 'source')
     scans = actual.parent / 'observations'
-    (actual / SCAN).rename(scans)
+    (actual / CORPUS_DATA).rename(scans)
     original = members(scans)
     analysis = actual / 'analysis/analysis.edi'
-    analysis.write_text(analysis.read_text().replace(str(SCAN), '../observations'))
+    analysis.write_text(analysis.read_text().replace(CORPUS_DATA.as_posix(), '../observations'))
     (tmp_path / 'links').mkdir()
     link = tmp_path / 'links' / 'project-link'
     link.symlink_to(actual, target_is_directory=True)
     wrong = tmp_path / 'links' / 'observations'
     wrong.mkdir()
-    (wrong / 'wrong.xy').write_text('20 100 1\n')
+    shutil.copyfile(scans / min(original), wrong / 'wrong.dat')
     wrong_bytes = members(wrong)
 
     project = edi.Project.load(link)
@@ -359,24 +368,21 @@ def test_parent_relative_scan_data_belongs_to_the_real_project_folder(tmp_path):
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
 def test_parent_link_preserves_the_typed_project_base_for_parent_relative_data(tmp_path):
-    actual = scan_project(tmp_path / 'physical' / 'anchor' / 'project')
+    actual = linked_scan_project(tmp_path / 'physical' / 'anchor' / 'project')
     physical_data = actual.parents[1] / 'shared'
     typed_parent = tmp_path / 'typed' / 'anchor'
     typed_parent.mkdir(parents=True)
     typed_data = typed_parent / 'shared'
-    alias = typed_parent / 'view'
-    alias.symlink_to(actual.parent, target_is_directory=True)
-    opened_at = alias / actual.name
-    (actual / SCAN).rename(typed_data)
-    (typed_data / '01.xy').rename(typed_data / 'typed.xy')
-    (typed_data / '02.xy').unlink()
-    (typed_data / '03.xy').unlink()
+    opened_at = typed_parent / 'view' / actual.name
+    opened_at.parent.symlink_to(actual.parent, target_is_directory=True)
+    (actual / CORPUS_DATA).rename(typed_data)
+    first, second, third = sorted(typed_data.glob('*.dat'))
     physical_data.mkdir()
-    (physical_data / 'other.xy').write_text(
-        ''.join(f'{angle} {angle * 7} 1\n' for angle in range(20, 101, 2))
-    )
+    second.rename(physical_data / 'other.dat')
+    first.rename(typed_data / 'typed.dat')
+    third.unlink()
     analysis = actual / 'analysis/analysis.edi'
-    analysis.write_text(analysis.read_text().replace(str(SCAN), '../../shared'))
+    analysis.write_text(analysis.read_text().replace(CORPUS_DATA.as_posix(), '../../shared'))
     expected_data, other_data = members(typed_data), members(physical_data)
 
     project = edi.Project.load(opened_at)
@@ -388,7 +394,7 @@ def test_parent_link_preserves_the_typed_project_base_for_parent_relative_data(t
     result = actual / 'analysis/results.csv'
     with result.open(newline='') as stream:
         measured = [row['file_path'] for row in csv.DictReader(stream)]
-    assert measured == ['../../shared/other.xy'], (
+    assert measured == ['../../shared/other.dat'], (
         'The parent-relative declaration reads the same file through a parent alias as 26.20'
     )
     project.metadata.title = AFTER

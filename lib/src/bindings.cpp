@@ -175,6 +175,17 @@ static void warn_of_old_results(const edi::FitResultBase& outcome) {
     if (!outcome.results_problem.empty()) warn_text(edi::results_problem_text(outcome.results_problem));
 }
 
+// Of a site added while displacive or occupancy modes are on: they keep the sites they were made for.
+static void warn_left_out_of_modes(const edi::Structure& structure, const std::string& site) {
+    std::string modes;
+    for (const auto& [token, name] : {std::pair{"displ", "displacive"}, std::pair{"occ", "occupancy"}})
+        if (std::ranges::find(structure.mode_families, token) != structure.mode_families.end())
+            modes += (modes.empty() ? "" : " and ") + std::string(name);
+    if (!modes.empty())
+        warn_text(site + " is outside the current " + modes + " modes. Rebuilding those modes resets their fitted "
+                         "amplitudes and removes constraints that use them.");
+}
+
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached
 // a spec to has no metadata to report, and answering with a placeholder would hide exactly the
 // defect the substrate gate exists to catch.
@@ -2183,6 +2194,7 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
             "add",
             [](View& self, std::shared_ptr<ItemT> item) {
                 const std::string name = self.key_of(*item);
+                const bool added = self.find_first(name) < 0;
                 change_collection_membership(self, [&](View& target, auto trial) {
                     if constexpr (decltype(trial)::value) {
                         target.set_item(name, std::make_shared<ItemT>(*item));
@@ -2190,6 +2202,8 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                         target.set_item(name, std::move(item));
                     }
                 });
+                if constexpr (std::is_same_v<ItemT, edi::AtomSite>)
+                    if (added) warn_left_out_of_modes(*self.owner, name);
             },
             "item"_a,
             "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
@@ -2463,7 +2477,9 @@ static void def_collection_views(nb::module_& m) {
             // The key is copied BEFORE the move: argument evaluation order is unspecified, so
             // `set_item(built->id, std::move(built))` may null `built` first.
             const std::string key = built->id;
+            const bool added = self.find_first(key) < 0;
             self.set_item(key, std::move(built));
+            if (added) warn_left_out_of_modes(*self.owner, key);
         },
         "Create a new atom site from keyword attributes and add it (upstream "
         "CategoryCollection.create).");

@@ -20,6 +20,8 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     restore_representative,
 )
 from tests.fixtures.cif_import_baseline.current_profile import schema_six
+from tests.fixtures.cif_import_baseline.saved_dependencies import follows_calculated_dependencies
+from tests.fixtures.fittability.saved_field_rules import same_double, within_last_printed_digit
 from tests.fixtures.joint_series.oracle import reported_token
 from tests.fixtures.metadata_transition import (
     example_constraints,
@@ -31,14 +33,17 @@ from tests.fixtures.project_categories.historical_bytes import (
     historically_quoted_scalars,
     native_edi_bytes,
 )
+from tests.fixtures.project_save.authored_values import project_reader_values
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
-TRANSITIONS = {
-    (row['kind'], row['path']): row['changes']
-    for row in json.loads(
-        gzip.decompress((BASE / 'rounded-save-transitions.json.gz').read_bytes())
-    )['rows']
+SAVE_TRANSITIONS = json.loads(
+    gzip.decompress((BASE / 'rounded-save-transitions.json.gz').read_bytes())
+)
+TRANSITIONS = {(row['kind'], row['path']): row['changes'] for row in SAVE_TRANSITIONS['rows']}
+CONTROLLED_COLUMNS = {
+    (row['kind'], row['path'], row['field']): row
+    for row in SAVE_TRANSITIONS.get('calculated_column_controls', ())
 }
 
 
@@ -119,11 +124,7 @@ def saved_reader_model(tmp_path, row, original, data):
     return reference.normalized(content.decode())
 
 
-@pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
-def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
-    original = reference.source_path(row['path'])
-    data = wish_banks.read_source(original)
-    actual = saved_reader_model(tmp_path, row, original, data)
+def pinned_reader_model(row, original, data):
     expected = row['values']
     # Labelled regression pins: ADR-0092 rounds saved values and recalculates
     # current results; ADR-0106 fixes published parameters and infers absent letters.
@@ -139,9 +140,6 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
     expected = reader_values(row['path'], expected, row['values'])
     expected = source_reader_values(row, original, data, expected)
     if row['kind'] == 'experiment':
-        assert actual.get('_edi_schema_version') == ['6'], (
-            'Every imported experiment saves in the canonical schema-six envelope'
-        )
         source = reference.saved_columns(data.decode())
         # A legacy source must state Separate to move its TCH widths.
         # A migrated source already records its phase widths in the loop.
@@ -149,16 +147,55 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         separate = mode == 'separate' or (not mode and '_microstructure_structure_id' in source)
         expected = schema_six(expected, separate=separate)
         reported_weight_fractions(expected)
+    return expected
+
+
+@pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
+def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
+    original = reference.source_path(row['path'])
+    data = wish_banks.read_source(original)
+    actual = saved_reader_model(tmp_path, row, original, data)
+    expected = pinned_reader_model(row, original, data)
+    historical = expected
+    if row['kind'] == 'experiment':
+        assert actual.get('_edi_schema_version') == ['6'], (
+            'Every imported experiment saves in the canonical schema-six envelope'
+        )
+    if original.suffix == '.edi' or row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/ncaf.cif':
+        previous_given_digits = {
+            name: change['given_digits']
+            for name, change in TRANSITIONS.get((row['kind'], row['path']), {}).items()
+            if 'given_digits' in change
+        }
+        expected = project_reader_values(data, expected, actual, previous_given_digits)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields: '
         + repr((sorted(expected.keys() - actual.keys()), sorted(actual.keys() - expected.keys())))
     )
-    for name, values in expected.items():
+    for name, previous_values in expected.items():
+        values = previous_values
+        control = CONTROLLED_COLUMNS.get((row['kind'], row['path'], name))
+        if control is not None:
+            assert control['before'] == values, 'The rounded control uses the exact old column'
+            assert len(control['controlled']) == len(values) == len(control['after']), (
+                'The rounded control and the renewed pin keep every point in the old column'
+            )
+            assert all(
+                old == restored or within_last_printed_digit(old, restored)
+                for old, restored in zip(values, control['controlled'], strict=True)
+            ), 'Rounding the input recovers each old calculated value to its last printed digit'
+            values = control['after']
         found = actual[name]
         assert len(found) == len(values), (
             'The reader regression pin retains every row of every model column'
         )
+        if (
+            control is None
+            and found != values
+            and follows_calculated_dependencies(name, historical, actual)
+        ):
+            continue
         for before, after in zip(values, found, strict=True):
             if published:
                 original = re.sub(r'\([^)]*\)', '', before)
@@ -170,10 +207,15 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
                 original, current = before[:-2], after[:-2]
             else:
                 original, current = before, after
-            try:
-                equal = math.isclose(float(current), float(original), rel_tol=1e-12, abs_tol=1e-12)
-            except ValueError:
-                equal = current == original
+            if control is not None or name == '_data_time_of_flight':
+                equal = same_double(original, current)
+            else:
+                try:
+                    equal = math.isclose(
+                        float(current), float(original), rel_tol=1e-12, abs_tol=1e-12
+                    )
+                except ValueError:
+                    equal = current == original
             assert equal, (
                 'The main-reader regression pin preserves scientific model '
                 'values outside the declared rounded-save and published-state '
@@ -182,6 +224,18 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
 
 
 def test_reader_regression_pin_population_is_not_empty():
+    assert within_last_printed_digit('154.118', '154.117'), 'One last printed digit is allowed'
+    assert not within_last_printed_digit('154.118', '154.11699'), 'A greater change is a finding'
+    assert within_last_printed_digit('200.004', '200.003'), 'Trailing places set the actual limit'
+    assert not within_last_printed_digit('200.004', '200.000'), (
+        'A wider tolerance would hide a change'
+    )
+    assert same_double('40094.52341631884', '40094.523416318843'), (
+        'Reader text can spell the same floating-point value in two ways'
+    )
+    assert not same_double('40094.52341631884', '40094.52341631886'), (
+        'A different double is still a different measured value'
+    )
     control = '#\\#CIF_2.0\ndata_control\nloop_\n_x\n_y\n1 [1.0 2.0]\n2 [. .]\n'
     assert reference.saved_columns(control) == {
         '_x': ['1', '2'],

@@ -12672,8 +12672,8 @@ struct AssistantViewModel::State {
             native_start_fit_undo();
             return;  // settles in visible_sequence_step
         }
-        // Stopped: nothing is adopted, and the last cleanup takes back what the playback wrote.
-        if (!run->target && !(finished && fit->stagedSequenceCancelled())) {
+        // Stopped or given back: nothing is adopted, and the last cleanup takes back what the playback wrote.
+        if (!run->target && !(finished && fit->stagedSequenceRestored())) {
             if (finished) {
                 if (const auto* accepted = fit->stagedAccepted()) run->target = std::make_shared<edi::Project>(*accepted);
                 const auto* kept = fit->stagedFree();
@@ -12684,6 +12684,12 @@ struct AssistantViewModel::State {
                 qCInfo(lcApp, "fit sequence: next fit: %s (%s)", inputs->name.c_str(), inputs->kind.c_str());
                 fit->announceStagedFit(*inputs);
                 visible_sequence_show_fitted(inputs->experiments);
+                for (const auto& note : inputs->notes) {
+                    if (run->conversation != conversation) break;
+                    const auto line = QString::fromStdString(note);
+                    (void)generic_present(public_row(QStringLiteral("activity"), line,
+                        {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
+                }
                 run->target = std::move(inputs->project);
                 run->target_free = std::move(inputs->free);
             }

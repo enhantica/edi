@@ -49,6 +49,10 @@ def test_success_removes_maintenance_tool_update_debris(tmp_path, driver, access
         assert digest == '308d1b5dd51051da6a2720a2be6005501af55b0da96d51628fa97aeaec36086b', (
             'The legacy run must load the controller shipped in 2026.11.27'
         )
+    controller_source = controller.read_text(encoding='utf-8')
+    if driver == 'current':
+        # The packaged controller receives the shared update preference (ADR-0106).
+        controller_source = package.with_update_channel_settings(controller_source)
     target = tmp_path / 'install with spaces'
     staging = target / 'maintenance-update'
     legacy_staging = target / 'maintenancetool'
@@ -65,11 +69,11 @@ def test_success_removes_maintenance_tool_update_debris(tmp_path, driver, access
             str(node),
             str(FIXTURES / 'ifw_update.mjs'),
             str(target),
-            str(controller),
             str(meta / 'maintenancescript.qs'),
             str(payload),
             access,
         ],
+        input=controller_source,
         capture_output=True,
         text=True,
         check=False,

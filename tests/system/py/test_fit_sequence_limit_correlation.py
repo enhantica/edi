@@ -4,10 +4,9 @@ Above a correlation of 0.99 one of a pair is held, but only where a model may do
 fit stays as good: F of the fit without it is at most 4. A correlation that a limit of the model
 makes is not counted.
 
-A fit of the terms alone may end where a peak has no Gaussian width. Auto fit then ties the
-constant term to the others so that the smallest width is just above zero, and V as well where two
-places would have none. The end is compared with a fit under the same condition that was made
-without Auto fit.
+If a fitted Gaussian width reaches zero, Auto fit fits along that limit and then fixes the
+related width terms at the kept values without another fit. The end is compared with an
+independent fit at the same physical limit.
 """
 
 import edi
@@ -49,16 +48,25 @@ def check_ends_above_zero(name, project, report, plain):
         'With every term fitted, the fit is as good as a plain fit of the same terms'
     )
     held = {row['path']: row for row in report['held']}
-    assert WIDTHS[2] in held and set(held) <= set(WIDTHS[1:]), (
-        'The constant term follows the others, and V too where two places would have no width'
+    assert set(held) == set(WIDTHS), 'The run names each of the three held Gaussian width terms'
+    assert set(WIDTHS).isdisjoint(row['path'] for row in report['parameters']), (
+        'The final fitted-parameter table excludes the fixed widths'
     )
-    assert WIDTHS[0] in {row['path'] for row in report['parameters']}, 'U stays fitted'
     profile = project.experiments[0].instrument_profile
     for path, row in held.items():
-        ended = getattr(profile, path.rpartition('.')[2]).value
-        assert (row['rule'], row['value']) == (WIDTH_CHECK, pytest.approx(ended, rel=1e-6)), (
-            'The report says why a term is held, and gives the value the project ends with'
+        ended = getattr(profile, path.rpartition('.')[2])
+        assert (ended.free, ended.uncertainty) == (False, None), (
+            'Each width at the kept limit is now fixed without uncertainty'
         )
+        assert (row['rule'], row['value']) == (
+            WIDTH_CHECK,
+            pytest.approx(ended.value, rel=1e-6),
+        ), 'The report says why a term is held, and gives the value the project ends with'
+    notices = [line for line in report['hints'] if line.startswith('Fixed to keep the peak shape')]
+    assert len(notices) == 1 and 'broad_gauss_u' in notices[0], (
+        'One message explains the terms fixed after the fit at the limit'
+    )
+    assert ' follows ' not in report['table'], 'The final report describes fixed values'
     assert 0 < smallest_variance(name, profile) < 0.01, (
         'The smallest peak width is above zero, and only just'
     )

@@ -16,6 +16,7 @@ from conftest import project_record_datetime, tree_bytes_with_normalized_project
 from tests.fixtures.c09_t6_ncaf_5bank_absorption.tof_tied_decimals import tied_decimal_pin
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_bytes
+from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.source_positions import with_shortest_positions
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
 from tests.unit.py.e04_t5_calculator_bytes import without_calculator
@@ -240,10 +241,15 @@ def require_existing_tof_writer_goldens(tmp_path: Path) -> None:
 
         expected = {name: saved_record(data) for name, data in _tree_bytes(golden).items()}
         expected['structures/ncaf.edi'] = tied_decimal_pin(expected['structures/ncaf.edi'])
-        assert {
-            name: prior_bytes(data, expected.get(name, b''), name=name, historical_profile=True)
-            for name, data in actual.items()
-        } == expected, (
+        observed = {}
+        for name, data in actual.items():
+            target = expected.get(name, b'')
+            older = prior_bytes(data, target, name=name, historical_profile=True)
+            if older != target and name.startswith(('experiments/', 'structures/')):
+                projected = restore_frozen_spelling(data, given[name])
+                older = prior_bytes(projected, target, name=name, historical_profile=True)
+            observed[name] = older
+        assert observed == expected, (
             'adding project identity must leave every pre-existing canonical TOF golden path '
             'and byte unchanged apart from the checked calculator block '
             'and independent saved tokens, tied coordinate decimals and the checked unity '

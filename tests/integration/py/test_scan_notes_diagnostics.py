@@ -242,11 +242,8 @@ def test_results_state_readers_prove_the_supported_kind(
             timeout=2,
             check=False,
         )
-        assert modern_result.returncode == 0, (
-            'Combined CSV conditions remain authoritative over an obsolete sidecar: '
-            + modern_result.stderr
-        )
-        check_obsolete_sidecar(modern, modern_state, modern_before, surface, modern_result)
+        check_combined_admission(modern_result, surface)
+        check_unchanged_sidecar(modern, modern_state, modern_before)
         if surface == 'dry-events':
             fresh = phase_scan.materialize(tmp_path / 'fresh-source', mode)
             destination = tmp_path / 'bad-dry'
@@ -269,18 +266,34 @@ def test_results_state_readers_prove_the_supported_kind(
             )
 
 
-def check_obsolete_sidecar(modern, modern_state, modern_before, surface, modern_result):
+def check_combined_admission(modern_result, surface):
+    if surface in {'events', 'dry-events'}:
+        assert modern_result.returncode != 0, (
+            'Opening the scan refuses a non-regular provenance path before appending'
+        )
+        diagnostic = 'analysis/results-provenance.csv: it is there but is not a regular file'
+        assert sum(diagnostic in line for line in modern_result.stderr.splitlines()) == 1, (
+            'Admission names the non-regular provenance file once: ' + modern_result.stderr
+        )
+        assert 'PREAMBLE' not in modern_result.stdout, (
+            'The refusal comes before the scan announces its preamble'
+        )
+    else:
+        assert modern_result.returncode == 0, (
+            'Reading the combined table does not open its obsolete sidecar: '
+            + modern_result.stderr
+        )
+
+
+def check_unchanged_sidecar(modern, modern_state, modern_before):
     current = phase_scan.scan_state_fingerprint(modern)
     key = str(modern_state.relative_to(modern))
     assert current.get(key) == modern_before[key], (
-        'Ignoring an obsolete sidecar preserves its identity, file type and bytes'
+        'Reading or refusing the sidecar preserves its identity, file type and bytes'
     )
-    if surface in {'core', 'report'}:
-        assert current == modern_before, 'Reading the modern scan state leaves it unchanged'
-    else:
-        assert 'PREAMBLE' in modern_result.stdout, (
-            'A completed scan with authoritative combined rows starts a fresh fit'
-        )
+    assert current == modern_before, (
+        'Reading the modern state or refusing it leaves the whole analysis directory unchanged'
+    )
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])

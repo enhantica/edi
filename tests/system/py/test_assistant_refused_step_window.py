@@ -11,8 +11,10 @@ from tests.system.py.test_e11_t5_dev_native_integration import (  # noqa: F401 -
     control_expression,
     frozen_actor_probe,
     main_actor,
+    point_rows,
     qml,
     tool_call,
+    wait_positive_tab,
 )
 
 FIXTURES = ROOT / 'tests/fixtures'
@@ -51,11 +53,29 @@ def step(actor, count, tool, **arguments):
 def refused(main_actor):  # noqa: F811 - the pytest fixture
     actor = main_actor([[]], show_actions=False)
     actor.connect()
-    token = qml(actor, 'Session.assistant.beginFileSelection(true)')
-    paths = [str(STRUCTURE), str(PATTERN)]
-    assert actor.command('selected_add', token=token, paths=paths)['reply']['added'], (
-        'Both files must be attached'
+    wait_positive_tab(actor, 'assistant.files.add')
+    actor.command('click', name='assistant.files.add')
+    chooser = 'testAppObjects.snapshot().find(o => o.objectName === "assistant.files.dialog")'
+    token_expression = (
+        f'(function(){{const dialog={chooser};'
+        'return dialog?.visible && dialog.original === Session.assistant'
+        ' && dialog.original.connected'
+        ' ? dialog.requestId : "";})()'
     )
+    actor.until(lambda _row: bool(qml(actor, token_expression)))
+    token = qml(actor, token_expression)
+    assert token, 'The open Add Files chooser still owns a live selection for this conversation'
+    answer = actor.command('selected_add', token=token, paths=[str(STRUCTURE), str(PATTERN)])[
+        'reply'
+    ]
+    assert answer['added'], (
+        f'Both files must be attached. Chooser token={token!r}, '
+        f'error={qml(actor, "Session.assistant.lastError")!r}, answer={answer!r}'
+    )
+    actor.until(lambda _row: not qml(actor, f'({chooser})?.visible ?? false'))
+    # The native chooser returns to the application. Synthetic actor clicks do not raise a window.
+    qml(actor, '(function(){raise();requestActivate();return true;})()')
+    actor.until(lambda _row: qml(actor, 'active'))
     files = {row['name']: row['id'] for row in actor.last['ui']['selected_files']}
     for count, (tool, arguments) in enumerate(
         (
@@ -85,11 +105,14 @@ def test_the_next_message_goes_out_after_a_refused_step(refused, way):
     box = control_expression('assistant.composer')
     actor.append_turn([])
     qml(actor, f'(function(){{{box}.text = "go on"; return true;}})()')
+    wait_positive_tab(actor, 'assistant.send')
     if way == 'press':
         actor.command('click', name='assistant.send')
     else:
         actor.command('click', name='assistant.composer')
+        actor.until(lambda _row: qml(actor, f'{box}.activeFocus'))
         actor.command('manual_key', key='return')
+    actor.until(lambda row: sum(m.get('kind') == 'user' for m in row['ui']['messages']) > before)
     assert users(actor) == before + 1, 'The first attempt must send the message'
     assert not qml(actor, f'{box}.text'), 'A sent message leaves the box'
 
@@ -122,4 +145,102 @@ def test_a_step_taken_back_after_its_answer_still_opens_the_window(main_actor, t
     actor.until(lambda _row: qml(actor, WINDOWS) == 1)
     assert 'The change was undone' in qml(actor, 'Session.lastError'), (
         'The window must say that the change went back, as the answer did not'
+    )
+
+
+def refused_load_inputs(tmp_path):
+    project = tmp_path / 'project'
+    shutil.copytree(FIXTURES / 'excluded_display/cw', project)
+    experiment = project / 'experiments/pattern.edi'
+    text = experiment.read_text(encoding='ascii')
+    header, data = text.split('loop_\n_data.two_theta\n', 1)
+    original_offset = '_instrument.calib_twotheta_offset 0.29'
+    assert data and original_offset in header, 'The fixture has measured rows and a known offset'
+    experiment.write_text(
+        header.replace(original_offset, '_instrument.calib_twotheta_offset 5')
+        + '_data_range.two_theta_min 10\n'
+        '_data_range.two_theta_max 90\n'
+        '_data_range.two_theta_step 0.5\n',
+        encoding='ascii',
+    )
+    source = tmp_path / 'low-angle.xye'
+    source.write_text('1.5 60 1\n2.25 90 2\n4.125 110 3\n', encoding='ascii')
+    return project, source
+
+
+def load_notices(actor):
+    return qml(
+        actor,
+        """(function() {
+            const model = Session.loadWarnings;
+            return Array.from({length: model.count}, (_, i) => model.text(i, "message"));
+        })()""",
+    )
+
+
+def test_assistant_load_rollback_is_visible(main_actor, tmp_path):  # noqa: F811
+    actor = main_actor([[]], show_actions=False)
+    project, source = refused_load_inputs(tmp_path)
+    assert actor.command('open', path=str(project))['reply']['opened'], (
+        'The valid simulation opens before the assistant acts'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    assert qml(actor, 'Session.project.currentExperiment.calculationOnly'), (
+        'The valid opening simulation has no measured data'
+    )
+    original_background = point_rows(actor)
+    assert [(row['position'], row['intensity']) for row in original_background] == [
+        (10, 40),
+        (90, 80),
+    ], 'The open simulation contains the two old background anchors from the input'
+    message_count = len(load_notices(actor))
+    offset = (
+        'Session.project.currentExperiment.instrument'
+        '.parameterNamed("calib_twotheta_offset").value'
+    )
+    assert qml(actor, offset) == 5, 'The offset shifts all chosen observations below zero'
+    actor.connect()
+    token = qml(actor, 'Session.assistant.beginFileSelection(true)')
+    assert actor.command('selected_add', token=token, paths=[str(source)])['reply']['added'], (
+        'The assistant takes the genuine, syntactically valid selected file'
+    )
+    (file,) = actor.last['ui']['selected_files']
+    (dataset,) = json.loads(actor.last['ui']['context'])['datasets']
+    undo = qml(actor, '[Session.project.canUndo, Session.project.undoLabel]')
+    step(actor, 1, 'load_data', experiment=dataset['id'], file_id=file['id'])
+
+    expected = (
+        'The data were not loaded, as the pattern cannot be calculated with them: '
+        "experiment 'pattern': no point remains to calculate after the excluded regions "
+        'and the points the 2theta offset moves outside 0 to 180 degrees'
+    )
+
+    def shown(row):
+        dialogs = [
+            text['display']
+            for text in row['ui']['texts']
+            if text['visible']
+            and text['name'] in {'refusal.dialog.message', 'change.error.message'}
+        ]
+        latest_message = load_notices(actor)[message_count:][-1:]
+        return expected in dialogs or latest_message == [expected]
+
+    actor.until(shown)
+    assert shown(actor.command('inspect')), (
+        'The visible refusal or the latest Messages entry identifies the exact load rollback'
+    )
+    assert qml(actor, 'Session.lastError') == expected, (
+        'The notice gives the reason from the first calculation for taking back this load'
+    )
+    assert point_rows(actor) == original_background, (
+        'The calculation refusal restores the old background anchors and their flags'
+    )
+    assert qml(actor, 'Session.project.currentExperiment.calculationOnly'), (
+        'The calculation refusal restores the original simulation'
+    )
+    assert not qml(actor, 'Session.project.currentExperiment.dataFile'), (
+        'The unsuccessful load leaves no input file on the original experiment'
+    )
+    assert qml(actor, '[Session.project.canUndo, Session.project.undoLabel]') == undo, (
+        'The reversed load leaves no step in the Undo history'
     )

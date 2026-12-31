@@ -561,8 +561,8 @@ class LoadAttemptTests : public QObject {
 
 private slots:
     void initTestCase() {
-        Session::trashFile = [](const QString&) { return false; };
         edi_app::use_neutral_formats();
+        Session::trashFile = [](const QString&) { return false; };
         finish_each_garbage_collection();
         use_fresh_settings();
         // A private collection: one bundled example whose download is not there, one whose project cannot be read, and
@@ -9816,6 +9816,54 @@ private slots:
                      qPrintable(QStringLiteral("step %1 shows %2 and %3, typed or fitted were %4 and %5")
                                     .arg(at + 1).arg(now[0]).arg(now[1]).arg(steps[at].second[0]).arg(steps[at].second[1])));
         }
+    }
+
+    void savingAfterAnOrdinaryFitInOldUnitsNeedsNoOverwrite() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto place = std::filesystem::path(root.path().toStdString()) / "project";
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project", place,
+                              std::filesystem::copy_options::recursive);
+        const auto folder = QString::fromStdString(place.string());
+        const auto pattern = folder + QStringLiteral("/experiments/pattern.edi");
+        const auto read = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QByteArray before = read(pattern);
+        QVERIFY(before.contains("_edi.schema_version 8"));
+        QVERIFY(before.contains("LaMnO3 S040 6.624712e-9()"));
+        before.replace("_edi.schema_version 8", "_edi.schema_version 6");
+        before.replace("LaMnO3 S040 6.624712e-9()", "LaMnO3 S040 1656.178()");
+        QVERIFY(write(pattern, before));
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        auto* fit = project->fit();
+        const auto settled = [&] {
+            return !fit->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QSignalSpy fitRefused(fit, &FitViewModel::refused);
+        fit->start();
+        QVERIFY2(fit->running(), qPrintable(fit->unavailableReason()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(fitRefused.count(), 0);
+        QVERIFY(project->project().fit_result.held());
+        QCOMPARE(read(pattern), before);
+
+        QSignalSpy prompts(&session, &Session::saveOverwriteNeeded);
+        QSignalSpy refused(&session, &Session::refused);
+        QSignalSpy saved(&session, &Session::localProjectSaved);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 1, 15000);
+        QCOMPARE(prompts.count(), 0);
+        QCOMPARE(refused.count(), 0);
+        const QByteArray converted = read(pattern);
+        QVERIFY(converted.contains("_edi.schema_version 8"));
+        QVERIFY(converted.contains("LaMnO3 S040 "));
+        QVERIFY(!converted.contains("LaMnO3 S040 1656.178"));
     }
 
     // A save rounds the values, so what Undo then shows is no longer taken for the fit's own.

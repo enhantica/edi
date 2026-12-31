@@ -1,6 +1,5 @@
 """Owner records 7836b4a78, e1f08e42b and 9a3e5e7bc at native docs seams."""
 
-import copy
 import importlib
 import json
 import re
@@ -17,8 +16,8 @@ from tests.fixtures.tutorial_cases.presentation import (
     assert_overview_tag,
     assert_tag_cell,
     chips,
-    notebook,
     overview_glyph,
+    prepared_notebook,
     text,
 )
 from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS
@@ -35,7 +34,7 @@ def test_native_page_has_docs_buttons_and_the_one_visible_notebook_tag_cell(
     case, tmp_path, monkeypatch
 ):
     record = record_for(case)
-    document = copy.deepcopy(notebook(case))
+    document = prepared_notebook(case)
     tags = [cell for cell in document['cells'] if chips(text(cell))]
     assert len(tags) == 1, 'Gate 3: each source notebook has one tags cell to publish'
     assert_tag_cell(tags[0], record)

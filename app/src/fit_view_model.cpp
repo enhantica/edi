@@ -3251,8 +3251,11 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
                                  : not_physical ? outcome_word(outcome)
                                                 : status_text(shown_status(report.status, result.stopping_rule));
     // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
-    const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
-    setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
+    // Where a magnetic scale was tied it is the report's figure, or none.
+    const bool opened = report.sequence && report.sequence->start_as_opened;
+    const double before = opened ? report.sequence->reduced_chi_square_start
+                          : report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+    setProgress(steps, opened && !std::isfinite(before) ? chi(result.reduced_chi_square) : QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
                 outcome_text, outcome);
     if (owner_.retired_) return;
     // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.

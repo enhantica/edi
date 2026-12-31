@@ -56,13 +56,15 @@ def _reflections(data):
     return body, lines, headers, rows
 
 
-def restore_calculated_reflections(actual, reference):
+def restore_calculated_reflections(actual, reference, *, transitions=None):
+    transitions = dict(transitions or ())
     body, lines, headers, rows = _reflections(actual)
     _, _, expected_headers, expected_rows = _reflections(reference)
     assert headers == expected_headers and len(rows) == len(expected_rows), (
         'Calculated-output comparison preserves the exact original columns and sample population'
     )
     column = headers.index(b'_refln.intensity_calc')
+    row_id = headers.index(b'_refln.id')
     for (line_index, fields), (_, expected) in zip(rows, expected_rows, strict=True):
         assert all(
             a.group() == b.group()
@@ -76,16 +78,24 @@ def restore_calculated_reflections(actual, reference):
         assert math.isfinite(value) and math.isfinite(pin), (
             'Calculated reflection intensities are finite'
         )
-        assert math.isclose(value, pin, rel_tol=5e-9, abs_tol=5e-10), (
-            'Derived reflection intensity retains ADR-0057 '
-            'max(relative 5e-9, absolute 5e-10) at every sample'
-        )
+        change = transitions.pop(fields[row_id].group(), None)
+        if change is not None:
+            before, after = change
+            assert expected[column].group() == before and fields[column].group() == after, (
+                'The named input-precision transition keeps its exact reflection values'
+            )
+        else:
+            assert math.isclose(value, pin, rel_tol=5e-9, abs_tol=5e-10), (
+                'Derived reflection intensity retains ADR-0057 '
+                'max(relative 5e-9, absolute 5e-10) at every sample'
+            )
         token = fields[column]
         lines[line_index] = (
             lines[line_index][: token.start()]
             + expected[column].group()
             + lines[line_index][token.end() :]
         )
+    assert not transitions, 'Every changed reflection must occur in the saved experiment'
     assert actual.count(body) == 1, (
         'The original reflection loop has one unambiguous saved location'
     )

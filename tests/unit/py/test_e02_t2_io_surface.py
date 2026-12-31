@@ -10,6 +10,7 @@ self-contained structural invariant, not a pinned physics value.
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import edi
@@ -207,3 +208,48 @@ def test_malformed_input_fails_closed_with_structured_diagnostics(tmp_path: Path
     assert issubclass(edi.IoError, ValueError)
     diagnostics = excinfo.value.diagnostics
     assert diagnostics and diagnostics[0]['code'] and diagnostics[0]['message']
+
+
+@pytest.mark.parametrize('route', ['add', 'create'])
+@pytest.mark.parametrize(
+    ('families', 'caption'),
+    [
+        (['displ'], 'displacive'),
+        (['occ'], 'occupancy'),
+        (['displ', 'occ'], 'displacive and occupancy'),
+    ],
+)
+@pytest.mark.parametrize('enabled', [True, False], ids=['on', 'off'])
+def test_new_atom_site_warns_only_for_selected_modes(route, families, caption, enabled):
+    source = (
+        Path(__file__).resolve().parents[2]
+        / 'fixtures/symmetry_mode_fitting/crysta-spherical-fit/structures/cosio.edi'
+    )
+    structure = edi.StructureFactory.from_cif_path(source)
+    structure.mode_families = families
+    if not enabled:
+        structure.mode_families = []
+    selected = families if enabled else []
+    assert structure.mode_families == selected, 'The fixture selects the requested mode families'
+    original = [site.id for site in structure.atom_sites]
+
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        if route == 'add':
+            site = edi.AtomSite()
+            site.id = 'NewO'
+            site.type_symbol = 'O'
+            structure.atom_sites.add(site)
+        else:
+            structure.atom_sites.create(id='NewO', type_symbol='O')
+    expected = (
+        f'NewO is outside the current {caption} modes. Rebuilding those modes resets their '
+        'fitted amplitudes and removes constraints that use them.'
+    )
+    assert [(notice.category, str(notice.message)) for notice in seen] == (
+        [(UserWarning, expected)] if enabled else []
+    ), 'Adding a site warns once for the enabled modes and stays quiet when they are off'
+    assert [site.id for site in structure.atom_sites] == [*original, 'NewO'], (
+        'The new site is added alongside every original site'
+    )
+    assert structure.mode_families == selected, 'Adding the site preserves the mode selection'

@@ -13,7 +13,7 @@ def test_header_observer_rejects_disconnected_model_and_displayed_labels(monkeyp
     contract.test_scan_explorer_header_has_declared_columns_in_order()
     old, new = {
         'model': ('model: group.scanColumns\n', 'model: []\n'),
-        'labels': ('number: column.modelData', 'number: "unused"'),
+        'labels': ('text: column.modelData', 'text: "unused"'),
         'table': (
             'sourceModel: group.project ? group.project.datasets : null',
             'sourceModel: null',

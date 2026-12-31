@@ -1174,6 +1174,18 @@ std::optional<std::string> modes_refuse(const Structure& structure) {
     }
 }
 
+bool moments_admissible(const Structure& structure) {
+    try {
+        for (const auto& row : structure.atom_site_moment)
+            for (const auto* component : row->parameters()) check_moment_component(component->spec, component->value.get());
+        for (const auto& row : structure.mode_amplitudes) check_finite_mode_amplitude(row->value.spec, row->value.value.get());
+        crysta::require_moment_bounds(to_crysta_structure(structure));
+        return true;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+}
+
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
 // crysta structure: the one route by which a completion reaches the host after an edit.
 void adopt_completed_structure(Structure& structure, const crysta::Structure& engine);
@@ -7794,8 +7806,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
                              has_detector_settings(experiment);
     const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
+        const auto own = pattern.bank.empty() || !read.gsas ? banks.blocks.end() : banks.blocks.find(pattern.bank);
+        load.continued.push_back(rows.banks.empty() || own != banks.blocks.end() || &pattern == matched);
         if (!read.gsas) return;
-        const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
         if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
             forget_old_data(into);
@@ -15069,10 +15082,13 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     if (!measured.has_value() || measured->index_h.get().empty()) {
         return std::nullopt;
     }
-    const BuiltExperiments banks = calculation_banks(project.experiments);
+    // The rules read this experiment and its structure only: the app asks for each experiment in turn, and building all
+    // of them each time held up the first picture of a project with several crystals' data.
+    BuiltExperiments banks;
+    build_on_heap(banks, *project.experiments[experiment]);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
-    return admission_of(crysta::reduce_reflections(engine, experiment));
+    return admission_of(crysta::reduce_reflections(engine, 0));
 }
 
 std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment) {
@@ -18097,6 +18113,14 @@ void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& resul
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): not calculated, the fit's own copy is written
             }
             if (problem) return *problem;
+        }
+        // What Auto fit fixed after the fit has no uncertainty in its cell. All else stays as the fit had it: its columns
+        // and the uncertainties derived from its covariance.
+        for (const std::string& name : outcome.fixed_at_end) {
+            try {
+                crysta::resolve_unique_name(kept->first, name).set_uncertainty(std::nullopt);
+            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): of an experiment not in this fit
+            }
         }
         return crysta::write_fit_record(kept->first, kept->second);
     });

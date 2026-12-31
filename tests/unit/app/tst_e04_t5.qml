@@ -87,7 +87,10 @@ TestCase {
         const precision = (row, field) => {
             const uncertainty = /\((0\.\d+)\)$/.exec(field);
             // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
-            return uncertainty ? Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(uncertainty[1])))}) : row;
+            return uncertainty ? Object.assign({}, row, {
+                decimals: 1 - Math.floor(Math.log10(Number(uncertainty[1]))),
+                requireRoundedDisplay: row.category === "atom_site"
+            }) : row;
         };
         return sourceStructures(data.path).map(block => ({
             name: block.name,
@@ -105,6 +108,13 @@ TestCase {
                                "The fixture declares each reference atom coordinate");
                         return precision(row, atom[2 + coordinate]);
                     }
+                }
+                if (data.tag === "pd-neut-cwl_yap-spodi_3k" && block.name === "Al2O3" &&
+                    row.category === "cell" && row.name === "length_c") {
+                    const input = Probe.readFile(data.path + "/structures/Al2O3.edi");
+                    const token = /^_cell\.length_c\s+\d+\.(\d+)\(\)/m.exec(input);
+                    verify(token !== null, "The authored cell length has no uncertainty and keeps its given digits");
+                    return Object.assign({}, row, {decimals: token[1].length});
                 }
                 // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
                 if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
@@ -212,7 +222,7 @@ TestCase {
                    "The displayed field owns the full independently implied value: " + key(row));
             const shown = field.text.trim().replace(/ ?[%°]$/, "");
             const fraction = /^(-?\d+)\/(\d+)$/.exec(shown);
-            if (fraction) {
+            if (fraction && !row.requireRoundedDisplay) {
                 verify(Math.abs(Number(fraction[1]) / Number(fraction[2]) - row.value) < 1e-10,
                     " gate 3 the displayed fraction is the exact crysta-implied value: " + key(row));
             } else {
@@ -240,9 +250,9 @@ TestCase {
                         break;
                     }
                 }
-                verify(exact || Math.abs(value - expected) < 1e-10,
+                verify((!row.requireRoundedDisplay && exact) || Math.abs(value - expected) < 1e-10,
                        "The field shows the implied number at a permitted precision: " + key(row) +
-                       " shows " + shown + ", expected " + expected + " or " + row.value);
+                       " shows " + shown + ", expected " + expected + (row.requireRoundedDisplay ? "" : " or " + row.value));
             }
             reached.push(key(row));
         }

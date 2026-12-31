@@ -12,6 +12,7 @@ from pathlib import Path
 import edi as engine
 import pytest
 from edi import __main__ as cli
+
 from tests.fixtures.constraint_expressions.freeze_unconstrained import legacy_writer_copy, snapshot
 from tests.fixtures.magnetic_pnma.reference import columns
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
@@ -382,8 +383,9 @@ def test_loaded_brackets_warn_and_save_dependents_bare(tmp_path, source):
         'cell': saved['_cell.length_b'][0],
         'position': saved['_atom_site.fract_y'][0],
     }[source]
-    assert token == {'user': '1.6()', 'cell': '4.1', 'position': '0.25193'}[source], (
-        'a declared dependent saves its unknown uncertainty; a symmetry follower is bare'
+    assert token == {'user': '1.6()', 'cell': '4.1', 'position': '.25193'}[source], (
+        'a declared dependent saves its unknown uncertainty; a symmetry follower keeps its '
+        'fixed source spelling without brackets'
     )
 
 

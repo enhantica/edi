@@ -25,8 +25,10 @@ from tests.fixtures.background_estimate.lifecycle import (
     persisted_points,
     prime,
 )
+from tests.fixtures.background_estimate.review3 import calculated, calculation_inputs
 from tests.fixtures.background_estimate.settings import points, read_settings
 from tests.fixtures.metadata_transition.source_bytes import previous_content
+from tests.fixtures.project_save.reference import six_digits
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = corpus_case_dir('lbco-hrpt-s2') / 'project'
@@ -272,20 +274,47 @@ def test_digestless_auto_input_estimates_once_then_retains_its_saved_baseline(tm
     seed = ROOT / 'tests/fixtures/background_estimate/projects/lifecycle-auto'
     source = tmp_path / 'digestless'
     shutil.copytree(seed, source)
-    before = persisted_points(source)
+    # ADR-0040 §§5 and 6: calc estimates in memory and publishes only the curve.
+    # An explicit project save establishes the retained points and provenance.
+    before = calculation_inputs(source, 'hrpt')
+    with pytest.raises(ValueError, match='nonzero inputs_digest'):
+        saved_digests(source)
+    project = engine.Project.load(source)
+    old_points = points(project)
+    project.analysis.calculate()
+    estimated = points(project)
+    assert estimated != old_points, 'Digestless input must require a model-guided estimate'
     calculate_with_consumer(source, consumer)
-    after = persisted_points(source)
-    assert after != before, (
-        'A file without provenance digests must execute its first model-guided estimate'
+    assert calculation_inputs(source, 'hrpt') == before, (
+        'The first calculation must leave all authored data and missing saved digests intact'
     )
-    provenance = saved_digests(source)
-    calculate_with_consumer(source, consumer)
-    assert persisted_points(source) == after, (
-        'The first persisted digest baseline must prevent another unchanged-input estimate'
+    assert calculated(source, 'hrpt') == [
+        six_digits(y) for y in project.experiment.data.intensity_calc
+    ], 'The first CLI curve must use the model-guided estimate'
+
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    before = calculation_inputs(saved, 'hrpt')
+    provenance = saved_digests(saved)
+    assert persisted_points(saved) == [(six_digits(x), six_digits(y)) for x, y, _ in estimated], (
+        'The explicit save must establish the newly estimated point baseline'
     )
-    assert saved_digests(source) == provenance, (
-        'A second unchanged calculation must retain the first saved provenance exactly'
+    stable = engine.Project.load(saved)
+    saved_points = points(stable)
+    stable.analysis.calculate()
+    assert points(stable) == saved_points, (
+        'The first saved digest baseline must prevent another unchanged-input estimate'
     )
+    calculate_with_consumer(saved, consumer)
+    assert calculation_inputs(saved, 'hrpt') == before, (
+        'Recalculating the saved baseline must preserve its background and authored inputs'
+    )
+    assert saved_digests(saved) == provenance, (
+        'Recalculating the saved baseline must retain its exact provenance'
+    )
+    assert calculated(saved, 'hrpt') == [
+        six_digits(y) for y in stable.experiment.data.intensity_calc
+    ], 'The recalculated CLI curve must use the saved point baseline'
 
 
 @pytest.mark.parametrize('dry', [False, True], ids=['save', 'dry-publication'])
@@ -298,7 +327,9 @@ def test_warm_cli_calculation_publishes_the_live_model_guided_background(
     # Supply a real already-calculated project to isolate the CLI calculation boundary
     # from the separately gated loss of model availability in the loader.
     monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda _path: project))
-    command = ['calc', str(tmp_path / 'input')] + (['--dry'] if dry else [])
+    source = tmp_path / 'input'
+    before = calculation_inputs(source, 'hrpt')
+    command = ['calc', str(source)] + (['--dry'] if dry else [])
     assert cli.main(command) == 0, (
         'The public CLI dispatcher must calculate and save the real warm model'
     )
@@ -314,12 +345,13 @@ def test_warm_cli_calculation_publishes_the_live_model_guided_background(
         'estimating in the converted engine'
     )
     if not dry:
-        assert persisted_points(tmp_path / 'input', experiment='hrpt') == [
-            row[:2] for row in points(project)
-        ], (
-            'CLI delegated saving must persist the same guided points that '
-            'the live facade publishes'
+        # ADR-0040 §5 publishes only the calculated series from the live model.
+        assert calculation_inputs(source, 'hrpt') == before, (
+            'CLI publication must preserve the authored background and every other input byte'
         )
+        assert calculated(source, 'hrpt') == [
+            six_digits(y) for y in np.asarray(data.intensity_calc)[included]
+        ], 'The published curve must use the exact live guided background, at file precision'
 
 
 @pytest.mark.parametrize(

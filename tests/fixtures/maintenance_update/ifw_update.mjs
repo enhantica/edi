@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 
-const [target, controller, componentScript, payload, access] = process.argv.slice(2);
+const [target, componentScript, payload, access] = process.argv.slice(2);
 const protectedTarget = access === "protected";
 let admin = protectedTarget;
 
@@ -38,12 +38,15 @@ const operations = [];
 const installer = {
     installationFinished: signal(),
     updateFinished: signal(),
+    finishUpdaterComponentsReset: signal(),
     uninstallationFinished: signal(),
     statusChanged: signal(),
     titleMessageChanged: signal(),
     environmentVariable: () => "",
     execute,
     fileExists: existsSync,
+    isCommandLineInstance: () => true,
+    readFile: path => existsSync(path) ? readFileSync(path, "utf8") : "",
     isInstaller: () => false,
     isUninstaller: () => false,
     isUpdater: () => true,
@@ -75,7 +78,7 @@ const globals = {
     },
 };
 const controllerContext = createContext({ ...globals });
-runInContext(readFileSync(controller, "utf8"), controllerContext);
+runInContext(readFileSync(0, "utf8"), controllerContext);
 runInContext("new Controller()", controllerContext);
 
 const componentContext = createContext({ ...globals });

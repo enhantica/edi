@@ -36,9 +36,26 @@ squares, χ²ᵣ is χ² / (N − P).
    cell and atoms, named, and asked again at the end. Of several phases, a fit of the scales and background first
    tells which the data show; the groups begin from its scales. Shown, it has its own click and Undo.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
-   ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its parent
-   space group. User ties stay. With only the magnetic tie left, the run completes without a fit. A magnetic scale
-   neither tied nor fitted is named: the moments depend on it.
+   ticked S/L is fitted. The scale of a magnetic-only phase follows a nuclear one above zero: scale_mag = scale_nuc
+   (V_nuc / V_mag)², set once before the first fit. It is the only nuclear phase of the pattern with the parent space
+   group the magnetic one names, or the only one there if it names none. Without such a phase there is no tie: the
+   scale is fitted, or held when the moments are fitted. On a pattern with no nuclear phase it is fitted only when
+   ticked with the moments held and not all 0. Magnetic peaks go with the scale times the moments squared. When all
+   patterns that see a phase change its scale by the same factor k, its moments start at 1/√k of their value. The
+   pattern then stays, unless the phase has an extinction in a dataset: that goes with the size of F. This needs that
+   all moments that are not 0 are to be fitted, that no constraint of the user, on or off, names one, and that all
+   stay within their limits. Of modes the amplitudes start so, of a moment in spherical form its modulus. Any other
+   tie, and one with extinction, is checked before the first fit, with the moments as the tie leaves them: the scale
+   follows if χ² after setting the tie is no more than 2 % higher in any dataset, else it stays. Compared is χ² of each
+   dataset, calculated with all ties so far, with that of the project as opened, beside 10⁻⁹ per point for rounding.
+   The last calculation of each pattern serves all ties, or a new one where it is not current, as a phase's curve goes
+   with its scale. A phase with an extinction whose moments start at 1/√k is calculated alone for that pattern, with
+   those moments, and so is one whose scale is 0. If the tie of a phase in several datasets fails,
+   each dataset is asked by itself with the moments as they are, and the result names each that stays and why. The list
+   of a shown run calculates no pattern: it says this before the click, and the box is clear either way. The scale on
+   an X-ray pattern is not tied. User ties, on or off, go first: a scale or a moment such a constraint names, by any
+   name of the parameter, is left to it. A magnetic scale neither tied nor fitted is named: the moments depend on it.
+   With nothing else to fit, nothing is tied and nothing runs.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
@@ -58,12 +75,14 @@ squares, χ²ᵣ is χ² / (N − P).
     leaving a width or mixing outside is undone. What stays outside, or a tensor not positive definite, is
     named: not physical.
 14. A width is judged where reflections reach a fitted point. A mixing outside 0 to 1 or a squared Gaussian width below
-    0 first touches its limit there, by its constant term. A mixing over 0.25 outside replaces a physical end only below
-    half its χ².
+    0 first touches its limit there, by its constant term. The terms that moved with it are then fixed, without an s.u.;
+    all others keep those of the fit at the limit. A mixing over 0.25 outside replaces a physical end only below half
+    its χ².
 15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with why. So does Stop; one Undo reverts a run.
+    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8. A
+    background the project lacks is estimated before it, which the report says.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
 18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
 19. Before a release every single example runs with and without boxes, beside plain fit and last version.
