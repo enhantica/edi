@@ -13,6 +13,7 @@ Rectangle {
     id: indicatorItem
 
     property Item control
+    readonly property bool allowed: box().allowed ?? control.enabled
     property int checkState: box().checkState
 
     // The control as a check box or a menu item: an Item has none of their properties.
@@ -47,13 +48,13 @@ Rectangle {
         EaAnimations.ThemeChange {}
     }
 
-    border.color: !control.enabled ? EaStyle.Colors.checkBoxBorderDisabled : box().checked ? box().color : box().hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.checkBoxBorder
+    border.color: !allowed ? EaStyle.Colors.checkBoxBorderDisabled : box().checked ? box().color : box().hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.checkBoxBorder
     Behavior on border.color {
         EaAnimations.ThemeChange {}
     }
 
     // A checked box is filled while enabled; a disabled one keeps its border and shows the mark in the border colour.
-    border.width: control.enabled && checkState !== Qt.Unchecked ? width / 2 : 1
+    border.width: allowed && checkState !== Qt.Unchecked ? width / 2 : 1
     Behavior on border.width {
         enabled: indicatorItem.animates
         NumberAnimation {
@@ -81,7 +82,7 @@ Rectangle {
             }
         }
 
-        color: indicatorItem.control.enabled ? EaStyle.Colors.textOnAccent ://EaStyle.Colors.checkSymbol :
+        color: indicatorItem.allowed ? EaStyle.Colors.textOnAccent ://EaStyle.Colors.checkSymbol :
         EaStyle.Colors.checkBoxBorderDisabled
         Behavior on color {
             EaAnimations.ThemeChange {}
@@ -94,7 +95,7 @@ Rectangle {
         width: 12
         height: 3
 
-        color: indicatorItem.control.enabled ? EaStyle.Colors.textOnAccent : EaStyle.Colors.checkBoxBorderDisabled
+        color: indicatorItem.allowed ? EaStyle.Colors.textOnAccent : EaStyle.Colors.checkBoxBorderDisabled
 
         scale: indicatorItem.checkState === Qt.PartiallyChecked ? 1 : 0
         Behavior on scale {

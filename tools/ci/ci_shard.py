@@ -19,7 +19,10 @@ that restores the producer's executable set. On a pull request a platform may ru
 last part alone (`pr_apart`): that part runs no core tests, which split over the other parts.
 On push and night the remaining Linux and macOS parts also share the app Python group.
 The units of `full_apart` (push) and `night_apart` (night) have their own parts with no core,
-Python app or Qt Quick slice.
+Python app or Qt Quick slice. `night_more` adds general parts at night.
+A file of `night_together` builds one shared set-up, so all its tests run in one part, which
+takes no core tests and fewer others for it. `night_start` is what a part needs before its first
+test.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run. The release candidate gives
@@ -72,7 +75,8 @@ def count(data: dict, platform: str, cadence: str = 'pr') -> int:
         return int(data['platform_shards'][platform])
     long_parts = len(long_app_nodes(platform, cadence))
     if cadence == 'night' and platform in data.get('night_shards', {}):
-        return int(data['night_shards'][platform]) + long_parts
+        more = data.get('night_more', {}).get(platform, 0)
+        return int(data['night_shards'][platform]) + int(more) + long_parts
     if cadence != 'pr':
         return int(data.get('full_shards', {}).get(platform, shards[platform])) + long_parts
     return int(shards[platform])
@@ -103,6 +107,11 @@ def unit_seconds(unit: dict, cadence: str) -> dict:
     return unit['seconds']
 
 
+def night_table(data: dict, key: str, platform: str, cadence: str) -> dict:
+    """The platform's entry of a table that only the night uses."""
+    return data.get(key, {}).get(platform, {}) if cadence == 'night' else {}
+
+
 def runs(unit: dict, cadence: str) -> bool:
     """Whether a unit declared for unit['when'] runs at this cadence."""
     when = unit.get('when', 'pr')
@@ -123,22 +132,41 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
         platform not in data['units'].get(unit, {}).get('seconds', {}) for unit in apart
     ):
         raise SystemExit(f'ci_shard: {platform} cannot run {apart!r} in dedicated parts')
-    core = float(data.get('core_tests', {}).get(platform, 0)) / cores
+    start = night_table(data, 'night_start', platform, cadence)
+    ready = float(start.get('part', 0))
+    together = night_table(data, 'night_together', platform, cadence)
+    # The first parts take a file with a long set-up each, and no core tests beside it.
+    sharing = cores - len(together)
+    core = float(data.get('core_tests', {}).get(platform, 0)) / sharing + start.get('core', 0)
     app_seconds = app_total(data, platform, cadence)
     app_python = bool(app_seconds)
+    app_seconds = max(app_seconds - sum(together.values()), 0)
     shards = [
         {
             'units': [],
             'app': app_python,
             'app_python': app_python,
-            'seconds': core + app_seconds / cores,
-            'core_shard': f'{k}/{cores}',
+            'seconds': ready + core + app_seconds / sharing,
+            'app_share': app_seconds / sharing,
+            'app_files': [],
+            'core_shard': f'{k}/{sharing}',
         }
-        for k in range(1, cores + 1)
+        for k in range(1, sharing + 1)
+    ]
+    shards[:0] = [
+        {
+            'units': [],
+            'app': app_python,
+            'app_python': app_python,
+            'seconds': ready + seconds,
+            'app_files': [path],
+            'core_shard': 'none',
+        }
+        for path, seconds in sorted(together.items(), key=lambda item: (-item[1], item[0]))
     ]
     for name in apart:
         unit = data['units'][name]
-        seconds = float(unit_seconds(unit, cadence)[platform])
+        seconds = ready + float(unit_seconds(unit, cadence)[platform])
         shards.append({
             'units': [name],
             'app': bool(unit.get('app')),
@@ -153,7 +181,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
                 'units': [],
                 'app': True,
                 'app_python': False,
-                'seconds': group['seconds_per_node'],
+                'seconds': ready + group['seconds_per_node'],
                 'core_shard': 'none',
                 'long_app_node': node,
                 'long_app_minutes': group['timeout_minutes'],
@@ -208,22 +236,26 @@ def app_parts(
     seed_parts: bool = False,
     spread: list[str | None] | None = None,
 ) -> list[int]:
-    """Seed eligible parts, then balance their load, spreading pieces of each named file."""
+    """Balance the parts' load, spreading pieces of each named file.
+
+    With `seed_parts` no part stays empty: the last units go to the parts that have none yet.
+    """
     loads = list(start)
     eligible = [index for index in range(len(loads)) if math.isfinite(loads[index])]
     seed_parts = seed_parts or len(eligible) != len(loads)
-    unassigned = iter(sorted(eligible, key=loads.__getitem__) if seed_parts else ())
+    empty = set(eligible) if seed_parts else set()
     groups = spread if spread is not None else [None] * len(seconds)
     assignments: dict[str, Counter[int]] = defaultdict(Counter)
     parts = []
-    for took, group in zip(seconds, groups, strict=True):
+    for left, took, group in zip(range(len(seconds), 0, -1), seconds, groups, strict=True):
         placed = assignments[group] if group is not None else None
-        index = next(unassigned, None)
-        if index is None:
-            if placed is None:
-                index = min(eligible, key=loads.__getitem__)
-            else:
-                _, _, index = min((placed[part], loads[part], part) for part in eligible)
+        if empty and left <= len(empty):
+            index = min(empty, key=lambda part: (loads[part], part))
+        elif placed is None:
+            index = min(eligible, key=loads.__getitem__)
+        else:
+            _, _, index = min((placed[part], loads[part], part) for part in eligible)
+        empty.discard(index)
         if placed is not None:
             placed[index] += 1
         loads[index] += took

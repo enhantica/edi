@@ -190,12 +190,27 @@ def test_declared_scan_native_joint_preserves_the_cancellation_contract(tmp_path
             return True
         raise KeyboardInterrupt
 
-    kwargs = {'should_cancel': interrupt} if cancel == 'predicate' else {cancel: interrupt}
+    scan_preambles = []
+    ordinary_preambles = []
+    if cancel == 'predicate':
+        kwargs = {'should_cancel': interrupt}
+    elif cancel == 'on_start':
+        # The single-fit preamble is silent during a scan (review 1 F6, retained
+        # by the joint-scan entry). The scan reports its own starting state.
+        kwargs = {'on_start': ordinary_preambles.append, 'on_scan_start': interrupt}
+    else:
+        # Scan iteration delivery requires a subscriber to the whole-scan preamble.
+        kwargs = {'on_scan_start': scan_preambles.append, 'on_iteration': interrupt}
     try:
         result = edi.Project.load(target).analysis.fit(**kwargs)
     except KeyboardInterrupt:
         pytest.fail(
             'Native joint admission: every callback translates interruption to cancellation'
+        )
+    assert not ordinary_preambles, 'Native joint admission must not send a single-fit preamble'
+    if cancel == 'on_iteration':
+        assert len(scan_preambles) == 1, (
+            'Native joint admission sends the scan preamble once before iteration cancellation'
         )
     assert calls, 'Native joint admission: the declared-scan control reaches its selected callback'
     assert result.status == edi.FitStatus.CANCELLED, (

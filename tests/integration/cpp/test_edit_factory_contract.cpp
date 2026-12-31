@@ -613,8 +613,8 @@ EDIT_OVERLOAD(assign, recorded_text, edi::detail::WrittenText&, std::string) {
     auto& site = *project.structure().atom_sites[2];
     check_recorded_edit(project, outputs, assign_recorded_text(site.type_symbol, "Fe"),
                         {{structure, Section::Sites}}, [&](SavedFiles& expected) {
-        expect_change(expected, structure_file, "\nCo Co 0.5 0.5 0.5 b 1 1 0.5() Biso\n",
-                      "\nCo Fe 0.5 0.5 0.5 b 1 1 0.5() Biso\n");
+        expect_change(expected, structure_file, "\nCo Co 0.5 0.5 0.5 b 1 1. 0.5() Biso\n",
+                      "\nCo Fe 0.5 0.5 0.5 b 1 1. 0.5() Biso\n");
     });
 }
 
@@ -1137,7 +1137,7 @@ EDIT_WITNESS(texture_axis_component, change_march_axis) {
     auto& texture = *project.experiment().preferred_orientation[0];
     check_recorded_edit(project, outputs, Edit::texture_axis_component(texture, &edi::PrefOrient::index_h, 1),
                         {{experiment, Section::Links}}, [&](SavedFiles& expected) {
-        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0\n", "\nlbco 0.8() 1 0 1 0\n");
+        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0.\n", "\nlbco 0.8() 1 0 1 0.\n");
     });
 }
 
@@ -1171,8 +1171,8 @@ EDIT_WITNESS(duplicate_atom_site, duplicate_co_row) {
     check_recorded_edit(project, outputs,
                         Edit::duplicate_atom_site(project.structure(), *project.structure().atom_sites[2], "CoCopy"),
                         {{structure, Section::Sites}}, [&](SavedFiles& expected) {
-        expect_change(expected, structure_file, "\nO O 0 0.5 0.5 c 3 1 0.5() Biso\n",
-                      "\nO O 0 0.5 0.5 c 3 1 0.5() Biso\nCoCopy Co 0.5 0.5 0.5 b 1 1 0.5() Biso\n");
+        expect_change(expected, structure_file, "\nO O 0. 0.5 0.5 c 3 1. 0.5() Biso\n",
+                      "\nO O 0. 0.5 0.5 c 3 1. 0.5() Biso\nCoCopy Co 0.5 0.5 0.5 b 1 1. 0.5() Biso\n");
     });
 }
 
@@ -1181,22 +1181,22 @@ EDIT_OVERLOAD(append, site_collection, edi::ItemVec<edi::AtomSite>&, const edi::
     site.id = "CoCopy";
     check_recorded_edit(project, outputs, append_site_collection(project.structure().atom_sites, site),
                         {{structure, Section::Sites}}, [&](SavedFiles& expected) {
-        expect_change(expected, structure_file, "\nO O 0 0.5 0.5 c 3 1 0.5() Biso\n",
-                      "\nO O 0 0.5 0.5 c 3 1 0.5() Biso\nCoCopy Co 0.5 0.5 0.5 b 1 1 0.5() Biso\n");
+        expect_change(expected, structure_file, "\nO O 0. 0.5 0.5 c 3 1. 0.5() Biso\n",
+                      "\nO O 0. 0.5 0.5 c 3 1. 0.5() Biso\nCoCopy Co 0.5 0.5 0.5 b 1 1. 0.5() Biso\n");
     });
 }
 
 EDIT_WITNESS(erase_atom_site, delete_middle_co_row) {
     check_recorded_edit(project, outputs, Edit::erase_atom_site(project.structure(), 2),
                         {{structure, Section::Sites}}, [&](SavedFiles& expected) {
-        expect_change(expected, structure_file, "\nCo Co 0.5 0.5 0.5 b 1 1 0.5() Biso\n", "\n");
+        expect_change(expected, structure_file, "\nCo Co 0.5 0.5 0.5 b 1 1. 0.5() Biso\n", "\n");
     });
 }
 
 EDIT_OVERLOAD(erase, site_collection, edi::ItemVec<edi::AtomSite>&, std::size_t) {
     check_recorded_edit(project, outputs, erase_site_collection(project.structure().atom_sites, 2),
                         {{structure, Section::Sites}}, [&](SavedFiles& expected) {
-        expect_change(expected, structure_file, "\nCo Co 0.5 0.5 0.5 b 1 1 0.5() Biso\n", "\n");
+        expect_change(expected, structure_file, "\nCo Co 0.5 0.5 0.5 b 1 1. 0.5() Biso\n", "\n");
     });
 }
 
@@ -1222,8 +1222,8 @@ EDIT_WITNESS(background_point_ids, ordered_line_labels) {
     check_recorded_edit(project, outputs, Edit::background_point_ids(project.experiment(), {"a", "b", "c", "d", "e"}),
                         {{experiment, Section::Background}}, [&](SavedFiles& expected) {
         expect_change(expected, experiment_file,
-                      "\n1 10 169()\n2 30 164.1()\n3 50 166.91()\n4 110 175.27()\n5 165 174.56()\n",
-                      "\na 10 169()\nb 30 164.1()\nc 50 166.91()\nd 110 175.27()\ne 165 174.56()\n");
+                      "\n1 10 169.0()\n2 30 164.1()\n3 50 166.91()\n4 110 175.27()\n5 165 174.56()\n",
+                      "\na 10 169.0()\nb 30 164.1()\nc 50 166.91()\nd 110 175.27()\ne 165 174.56()\n");
     });
 }
 
@@ -1410,7 +1410,7 @@ EDIT_WITNESS(absorption, drop_cylinder_correction) {
     check_recorded_edit(project, outputs, Edit::absorption(project.experiment(), "none"),
                         {{experiment, Section::Absorption}}, [&](SavedFiles& expected) {
         expect_item(expected, experiment_file, "_absorption.type", "cylinder-hewat", "none");
-        expect_change(expected, experiment_file, "_absorption.mu_r 0\n", "");
+        expect_change(expected, experiment_file, "_absorption.mu_r 0.\n", "");
     });
 }
 
@@ -1550,8 +1550,8 @@ EDIT_WITNESS(wyckoff_letter, declare_second_cubic_site_letter) {
     auto& site = *project.structure().atom_sites[0];
     check_recorded_edit(project, outputs, Edit::wyckoff_letter(project.structure(), site, "b"),
                         {{structure, Section::Sites}}, [&](SavedFiles& expected) {
-        expect_change(expected, structure_file, "\nLa La 0 0 0 a 1 0.5 0.5() Biso\n",
-                      "\nLa La 0 0 0 b 1 0.5 0.5() Biso\n");
+        expect_change(expected, structure_file, "\nLa La 0. 0. 0. a 1 0.5 0.5() Biso\n",
+                      "\nLa La 0. 0. 0. b 1 0.5 0.5() Biso\n");
     });
 }
 
@@ -1596,8 +1596,8 @@ EDIT_OVERLOAD(append, texture_collection, edi::ItemVec<edi::PrefOrient>&, const 
     row.structure_id = "second_phase";
     check_recorded_edit(project, outputs, append_texture_collection(bank.preferred_orientation, row),
                         {{experiment, Section::Links}}, [&](SavedFiles& expected) {
-        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0\n",
-                      "\nlbco 0.8() 0 0 1 0\nsecond_phase 0.8() 0 0 1 0\n");
+        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0.\n",
+                      "\nlbco 0.8() 0 0 1 0.\nsecond_phase 0.8() 0 0 1 0.\n");
     });
 }
 
@@ -1609,7 +1609,7 @@ EDIT_OVERLOAD(erase, texture_collection, edi::ItemVec<edi::PrefOrient>&, std::si
     bank.preferred_orientation.push_back(row);
     check_recorded_edit(project, outputs, erase_texture_collection(bank.preferred_orientation, 0),
                         {{experiment, Section::Links}}, [&](SavedFiles& expected) {
-        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0\n", "\n");
+        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0.\n", "\n");
     });
 }
 
@@ -1618,7 +1618,7 @@ EDIT_WITNESS(texture_structure, retarget_preferred_orientation) {
     auto& row = *project.experiment().preferred_orientation[0];
     check_recorded_edit(project, outputs, Edit::texture_structure(row, "second_phase"),
                         {{experiment, Section::Links}}, [&](SavedFiles& expected) {
-        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0\n", "\nsecond_phase 0.8() 0 0 1 0\n");
+        expect_change(expected, experiment_file, "\nlbco 0.8() 0 0 1 0.\n", "\nsecond_phase 0.8() 0 0 1 0.\n");
     });
 }
 
@@ -1888,8 +1888,8 @@ EDIT_WITNESS(background_point, prepare_then_insert_one_anchor) {
     const auto prepared = edi::prepare_background_point(project, bank, input, 10, 100, 4000, 10, true);
     check_recorded_edit(project, outputs, Edit::background_point(project, prepared),
                         {{experiment, Section::Background}}, [&](SavedFiles& expected) {
-        expect_change(expected, experiment_file, "\n1 10 169()\n2 30 164.1()\n",
-                      "\n1 10 169()\nextra 25 155\n2 30 164.1()\n");
+        expect_change(expected, experiment_file, "\n1 10 169.0()\n2 30 164.1()\n",
+                      "\n1 10 169.0()\nextra 25 155\n2 30 164.1()\n");
     });
 }
 
@@ -1904,7 +1904,7 @@ EDIT_WITNESS(background_estimate, apply_independently_specified_anchors) {
     check_recorded_edit(project, outputs, Edit::background_estimate(bank, std::move(estimate), {}),
                         {{experiment, Section::Background}}, [&](SavedFiles& expected) {
         expect_change(expected, experiment_file,
-                      "\n1 10 169()\n2 30 164.1()\n3 50 166.91()\n4 110 175.27()\n5 165 174.56()\n",
+                      "\n1 10 169.0()\n2 30 164.1()\n3 50 166.91()\n4 110 175.27()\n5 165 174.56()\n",
                       "\n1 10 140()\n5 165 150()\n");
     });
 }
@@ -1929,7 +1929,7 @@ EDIT_WITNESS(structure_name, rename_block_and_its_references) {
         body.key() = "structures/relabelled.edi";
         expected.insert(std::move(body));
         expect_change(expected, "structures/relabelled.edi", "data_lbco\n", "data_relabelled\n");
-        expect_change(expected, experiment_file, "\nlbco 10()", "\nrelabelled 10()");
+        expect_change(expected, experiment_file, "\nlbco 10.0()", "\nrelabelled 10.0()");
         expect_change(expected, experiment_file, "\nlbco 0.8()", "\nrelabelled 0.8()");
     });
 }
@@ -2046,7 +2046,7 @@ EDIT_WITNESS(link_structure, replace_link_target_only) {
     bank.preferred_orientation.clear();
     check_recorded_edit(project, outputs, Edit::link_structure(*bank.linked_structures[0], "second_phase"),
                         {{experiment, Section::Links}}, [&](SavedFiles& expected) {
-        expect_change(expected, experiment_file, "\nlbco 10()", "\nsecond_phase 10()");
+        expect_change(expected, experiment_file, "\nlbco 10.0()", "\nsecond_phase 10.0()");
     });
 }
 

@@ -50,10 +50,10 @@ def test_final_save_write_contains_the_adopted_complement_and_optional_dependent
     reference = saved_parameters(project, 'iucr_99')
     # These are input-derived decimal and binary-arithmetic literals, not a
     # copy of the reference's vector or of a current saved-file observation.
-    adopted = 1 - 0.912346
+    adopted = 1 - 0.91234567
     destination = tmp_path / 'saved'
     project.save_as(destination)
-    assert project.structure.atom_sites[0].fract_x.value == 0.912346, (
+    assert project.structure.atom_sites[0].fract_x.value == 0.91234567, (
         'Required: final save write contains the adopted complement and optional dependent.'
     )
     assert project.structure.atom_sites[1].occupancy.value == adopted, (
@@ -70,16 +70,16 @@ def test_final_save_write_contains_the_adopted_complement_and_optional_dependent
     assert re.findall(
         r'(?m)^_instrument\.setup_monochromator_twotheta[ \t]+(\S+)[ \t]*$',
         final_experiment,
-    ) == ['0.087654'], (
+    ) == ['0.0876543'], (
         'Required: final save write contains the adopted complement and optional dependent.'
     )
     reopened = engine.Project.load(destination)
-    assert reopened.structure.atom_sites[1].occupancy.value == 0.087654, (
+    assert reopened.structure.atom_sites[1].occupancy.value == 0.0876543, (
         'Required: final save write contains the adopted complement and optional dependent.'
     )
     optional = reopened.experiment.instrument.setup_monochromator_twotheta
     assert (optional.value, optional.uncertainty, optional.free) == (
-        0.087654,
+        0.0876543,
         None,
         False,
     ), 'Required: final save write contains the adopted complement and optional dependent.'

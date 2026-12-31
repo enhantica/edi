@@ -108,8 +108,8 @@ steps:
     page: structure
     target: cell.length_a
     tab: basic
-  explain: Cell length a is 5.4105 Å, the known value of the standard, and it is fixed. The fit then moves the calibration
-    instead. The case file stores 5.410495, which edi shows and saves as 5.4105.
+  explain: The fixed cell length is 5.410495 Å in the project file and appears as 5.4105 Å in the App. The fit moves the
+    calibration instead.
 - id: step-03
   action: Check the instrument calibration parameters.
   interfaces:
@@ -276,11 +276,11 @@ steps:
       ends. Next: lesson **3.10. X-ray data**, in **Home › Tutorials**.'
     page: project
     target: project.location
-  explain: The saved folder keeps the fixed cell, written as 5.4105 Å, and the three fitted coefficients. Read them back from
+  explain: The saved folder keeps the fixed cell, written as 5.410495 Å, and the three fitted coefficients. Read them back from
     the saved files to check.
 results:
 - The saved project is the folder `ceo2_calibrated`.
-- 'The held standard cell: `_cell.length_a 5.4105` (Å) in `ceo2_calibrated/structures/ceo2.edi`.'
+- 'The held standard cell: `_cell.length_a 5.410495` (Å) in `ceo2_calibrated/structures/ceo2.edi`.'
 - 'The saved calibration in `ceo2_calibrated/experiments/pearl.edi`: `_instrument.calib_d_to_tof_offset 3.05(22)` (µs), `_instrument.calib_d_to_tof_linear
   4677.88(56)` (µs/Å) and `_instrument.calib_d_to_tof_quadratic 1.76(16)` (µs/Å²).'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.

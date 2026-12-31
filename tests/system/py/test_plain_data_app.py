@@ -507,8 +507,9 @@ def require_load_lines(record, case):
         'Load data messages: one line counts the removed excluded regions'
     )
     assert after['excluded'] == [], 'Load data messages: the regions named as removed are gone'
-    assert len(take(rf'Background of {name} estimated automatically(?:: .+)?')) == 1, (
-        'Load data messages: one line names the estimated background'
+    replacement = rf'Loading new data replaced the background for {re.escape(name)}(?: \(.+\))?\.'
+    assert len(take(replacement)) == 1, (
+        'Load data messages: one line names the replaced background of the continuing dataset'
     )
     require_estimates(after, case['rows'], 'messages')
     assert after['background'] != before['background'] and after['scale'] != before['scale'], (
@@ -535,6 +536,7 @@ def require_load_lines(record, case):
         'region-kept',
         'unknown-line',
         'count-not-last',
+        'estimate-instead-of-replacement',
     ],
 )
 def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
@@ -554,7 +556,7 @@ def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
     lines = [
         'Wavelength of pattern set to 1.50000 Å',
         region,
-        'Background of pattern estimated automatically',
+        'Loading new data replaced the background for pattern.',
         count,
     ]
     record = {
@@ -575,6 +577,8 @@ def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
         after['excluded'] = [[60, 61]]
     elif damage == 'count-not-last':
         lines.reverse()
+    elif damage == 'estimate-instead-of-replacement':
+        lines[2] = 'Background of pattern estimated automatically'
     else:
         lines.append('Something else happened to pattern')
     with pytest.raises(AssertionError, match='Load data messages'):

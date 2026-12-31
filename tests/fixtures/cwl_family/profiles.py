@@ -130,10 +130,10 @@ def migration_hits(paths, root):
     # Only their complete recorded content is historical; an edit is scanned normally.
     captures = {
         'tests/fixtures/fittability/saved-before-rounded.json': (
-            '8fb45669c3061015a089fd17a85137a49b3a7cdda7fafa11d2ce4ea4824c8685'
+            '525fbf23cc06e638b1ded8f331384328b5747bd6860b6a225f26c2e67d566a55'
         ),
         'tests/fixtures/fittability/saved-main.json': (
-            '5497635b565cd0c881e9f3361344bd1b5c079e52447799cf902f90d6a23b961c'
+            'b8025d611ffae6db978adbf3a9ee07d95b1264c51238bbd4b5cbe38b050d7cf9'
         ),
     }
     allowed = {historical: hashes['fcj/experiments/bank.edi']}

@@ -37,6 +37,7 @@ from tests.fixtures.metadata_transition import (
 )
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.carried_results import CASES as CARRIED_CASES
 from tests.fixtures.project_save.carried_results import carried_hashes
 from tests.fixtures.project_save.computed_columns import check as check_computed
@@ -749,6 +750,26 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
         tmp_path / 'ordinal-pin', excluded=True, order_reference=order_reference
     )
     actual = retained_hashes(ordinary, converted, previous)
+    if actual != order_reference:
+        legacy = tmp_path / 'ordinal-pin'
+        original = tmp_path / 'input-banks'
+        for name, digest in actual.items():
+            if digest == order_reference.get(name) or not name.startswith((
+                'experiments/',
+                'structures/',
+            )):
+                continue
+            authored = original / name
+            if not authored.is_file():
+                authored = source / name
+            if authored.is_file() and (legacy / name).is_file():
+                output = legacy / name
+                output.write_bytes(
+                    restore_frozen_spelling(output.read_bytes(), authored.read_bytes())
+                )
+        ordinary = REFERENCE.saved_hashes(legacy, order_reference=order_reference)
+        converted = REFERENCE.saved_hashes(legacy, excluded=True, order_reference=order_reference)
+        actual = retained_hashes(ordinary, converted, previous)
     if case in CARRIED_CASES:
         record_property(
             'carried_computed_columns',

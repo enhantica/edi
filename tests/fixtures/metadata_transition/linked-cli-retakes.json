@@ -1,0 +1,59 @@
+{
+  "files": {
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/expected.json": {
+      "after_sha256": "5522f6330e0052b8afb169da257509f15b7dfed78952a52a4f3d21f35d21321a",
+      "before_sha256": "49d473a5d7d7f9839e6fa5d097d81cb6f144da78309ffe22a92b79b1523fd30b",
+      "spans": [
+        [
+          15,
+          16,
+          "      \"value\": 14.65981576,\n"
+        ],
+        [
+          21,
+          22,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/expected.json": {
+      "after_sha256": "399d42ed5899b08f94c5c0a88eaa856ae7391d6e0f0e2124e2f98436e0584c84",
+      "before_sha256": "a63d5b524f45b6a6edcf838654171346cb0499d275b1fe540c59bf2081af4f28",
+      "spans": [
+        [
+          26,
+          27,
+          "      \"value\": 4.32250325,\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 9.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/expected.json": {
+      "after_sha256": "e1cbf3a71134f624cc751d8303a2508d98e0e20d5f414a011b02a7f951afeaec",
+      "before_sha256": "5bea5a161dd170be53c5c7d4ae7d5b63425a7881213faecf6e49419079ca9a68",
+      "spans": [
+        [
+          21,
+          22,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_web/expected.json": {
+      "after_sha256": "aaefebb42387c83ceb63521700ee74fc028e688926e74236cebabf2c58f381ed",
+      "before_sha256": "2809b2893dd5137fc721fe50c01958a903fd9dd852a50d579090735bad88032c",
+      "spans": [
+        [
+          50,
+          51,
+          "      \"value\": 4.0,\n"
+        ]
+      ]
+    }
+  },
+  "source_commit": "c03a00d27f2e3708a8ed95f65bf47b8f29b4633e"
+}

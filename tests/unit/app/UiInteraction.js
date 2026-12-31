@@ -220,11 +220,10 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null)
         return tab && tab.visible && tab.enabled;
     }, timeLeft(5000), "The real sidebar exposes " + name + " after its page arrives");
     if (!tab.checked) {
-        const point = window ? pointerAfterFrame(testCase, window, tab, null, timeLeft) : {x: tab.width / 2, y: tab.height / 2};
+        const point = window ? pointerAfterFrame(testCase, window, tab, null, timeLeft, true) : {x: tab.width / 2, y: tab.height / 2};
         testCase.mouseClick(tab, point.x, point.y);
     }
     testCase.tryCompare(tab, "checked", true, 2000, "Pointer input selects " + name);
-    testCase.tryVerify(() => !moving(page), 2000, "The selected sidebar pane finishes sliding");
     let owner = sidebar;
     for (let item = tab.parent; !owner && item; item = item.parent) {
         if (item.tabs !== undefined && Array.from(item.tabs).includes(tab))
@@ -234,6 +233,9 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null)
     const index = Array.from(owner.tabs).indexOf(tab);
     testCase.verify(index >= 0, "The clicked tab is one of that sidebar's declared tabs: " + name);
     const pane = owner.items[index];
+    testCase.tryVerify(() => !moving(page) &&
+        (!window || (pane && Math.abs(pane.mapToItem(owner, 0, 0).x) < 1)),
+        2000, "The selected sidebar pane finishes sliding: " + name);
     testCase.verify(pane && pane.opacity === 1, "The selected sidebar pane is drawn: " + name);
     return pane;
 }
@@ -588,33 +590,81 @@ function pointerCover(window, item, point, paintOnly = false) {
     return path.join(" in ");
 }
 
-// A newly enabled item can already have geometry before its viewport paints it.
-function pointerAfterFrame(testCase, window, item, at = null, timeLeft = ms => ms) {
-    const ready = () => {
-        if (!visiblePointerPoint(window, item, at))
+function fullPointerTarget(window, item) {
+    const fits = viewport => {
+        const rect = item.mapToItem(viewport, 0, 0, item.width, item.height);
+        return rect.x >= 0 && rect.y >= 0 &&
+            rect.x + rect.width <= viewport.width && rect.y + rect.height <= viewport.height;
+    };
+    if (!fits(window.contentItem))
+        return false;
+    for (let ancestor = item.parent; ancestor; ancestor = ancestor.parent) {
+        if (ancestor.clip && !fits(ancestor))
             return false;
+    }
+    return true;
+}
+
+// A single frame can look stationary in the middle of a slide.
+function pointerAfterFrame(testCase, window, item, at = null, timeLeft = ms => ms, whole = false) {
+    const position = () => {
+        const point = visiblePointerPoint(window, item, at);
+        if (!point || (whole && !fullPointerTarget(window, item)))
+            return null;
         for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
             if (ancestor.opacity < 0.99 || ancestor.moving === true || ancestor.folding === true || ancestor.underway === true
                 || testCase.isPolishScheduled(ancestor))
-                return false;
+                return null;
         }
-        return true;
+        return {point, scene: item.mapToItem(window.contentItem, point.x, point.y),
+                bounds: item.mapToItem(window.contentItem, 0, 0, item.width, item.height)};
     };
     const name = pointerName(item);
-    let drawn;
-    testCase.tryVerify(() => {
-        if (!ready()) return false;
-        const point = visiblePointerPoint(window, item, at);
-        const scene = item.mapToItem(window.contentItem, point.x, point.y);
+    const deadline = Date.now() + timeLeft(2000);
+    const distance = (first, last) => Math.max(
+        Math.hypot(last.scene.x - first.scene.x, last.scene.y - first.scene.y),
+        Math.hypot(last.bounds.x - first.bounds.x, last.bounds.y - first.bounds.y),
+        Math.abs(last.bounds.width - first.bounds.width),
+        Math.abs(last.bounds.height - first.bounds.height));
+    let previous = null;
+    let first = null;
+    let still = 0;
+    let drewFrame = false;
+    let lastMovement = "none observed";
+    let state = "waiting for a drawn frame";
+    while (Date.now() < deadline) {
         window.update();
-        if (!testCase.waitForRendering(item, timeLeft(100)) || !ready()) return false;
-        drawn = visiblePointerPoint(window, item, at);
-        const drawnScene = item.mapToItem(window.contentItem, drawn.x, drawn.y);
-        return Math.hypot(drawnScene.x - scene.x, drawnScene.y - scene.y) <= 0.5;
-    }, timeLeft(2000), "The pointer target is drawn at a settled click position: " + name);
-    timeLeft(2000);
-    testCase.compare(pointerCover(window, item, drawn), "", "The click on " + name + " is covered by");
-    return drawn;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0 || !testCase.waitForRendering(window.contentItem, remaining)) {
+            state = drewFrame ? "no further frame was drawn before the deadline" : "no frame was drawn before the deadline";
+            break;
+        }
+        drewFrame = true;
+        const next = position();
+        if (previous && next) {
+            // Check the whole run of frames as well as each step. A gradual slide can otherwise pass.
+            const movement = Math.max(distance(previous, next), distance(first, next));
+            if (movement > 0.5) {
+                lastMovement = movement.toFixed(2) + " px";
+                first = next;
+                still = 0;
+            } else {
+                ++still;
+            }
+            state = "only " + still + " consecutive stationary frames";
+            if (still >= 2 && Date.now() <= deadline) {
+                testCase.compare(pointerCover(window, item, next.point), "", "The click on " + name + " is covered by");
+                return next.point;
+            }
+        } else {
+            first = next;
+            still = 0;
+            state = next ? "first drawn position" : "target clipped, hidden, disabled or unsettled";
+        }
+        previous = next;
+    }
+    testCase.fail("The pointer target is drawn at a settled click position: " + name +
+        " (" + state + ", last movement: " + lastMovement + ")");
 }
 
 function clickDrawn(testCase, window, item, button = Qt.LeftButton, timeLeft = ms => ms) {

@@ -64,10 +64,10 @@ class Setup : public QObject {
    public slots:
     // Before any engine exists: the application font the host uses (engine_setup.hpp).
     void applicationAvailable() {
+        edi_app::use_neutral_formats();
         if (qgetenv("QT_QPA_PLATFORM") == "offscreen" && QGuiApplication::platformName() == QStringLiteral("offscreen")) {
             useDesktopTestScreen();
         }
-        edi_app::use_neutral_formats();
         edi_app::use_design_font();
         edi_app::use_fresh_settings();  // never the machine's saved settings
         if (qEnvironmentVariableIsEmpty("EDI_WORK_DIR")) {

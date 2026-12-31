@@ -621,7 +621,7 @@ EaComponents.ListView {
             EaElements.MenuItem {
                 objectName: "table.copyValue"
                 text: copyMenu.hidden ? qsTr("Copy value %1").arg(copyMenu.value) : qsTr("Copy value")
-                enabled: copyMenu.value !== ""
+                allowed: copyMenu.value !== ""
                 onTriggered: ApplicationInfo.copyText(copyMenu.value)
             }
             EaElements.MenuItem {

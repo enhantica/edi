@@ -174,7 +174,8 @@ def test_written_correlations_follow_significant_digits(coefficient, expected, t
 def test_fixed_absent_zero_and_nonfinite_uncertainty_keep_their_distinctions(free, su, tmp_path):
     loaded = engine.Project.load(project(tmp_path, '4()', 'iucr_19'))
     parameter = loaded.experiments['bank'].background[0].intensity
-    parameter.value = 0.10000000000000002
+    entered = 0.10000000000000002
+    parameter.value = entered
     if su is not None and math.isnan(su):
         before = parameter.uncertainty_state
         with pytest.raises(ValueError, match='finite'):
@@ -192,9 +193,10 @@ def test_fixed_absent_zero_and_nonfinite_uncertainty_keep_their_distinctions(fre
             'The open project keeps the uncertainty a fixed value cannot save'
         )
     restored = engine.Project.load(destination).experiments['bank'].background[0].intensity
-    assert struct.pack('>d', restored.value) == struct.pack(
-        '>d', six_digits(0.10000000000000002)
-    ), 'Fixed, absent, zero and nonfinite uncertainty use the independent six-digit saved value'
+    expected = entered if free and (su is None or math.isnan(su)) else six_digits(entered)
+    assert struct.pack('>d', restored.value) == struct.pack('>d', expected), (
+        'An unfitted value without an uncertainty keeps each entered digit'
+    )
     assert restored.free == free, 'Uncertainty spelling must retain the parameter free state'
     wanted = ('known', 0.0) if su == 0 else ('none', None)
     assert restored.uncertainty_state == wanted, (

@@ -114,6 +114,7 @@ TestCase {
         form.transport = function () {
             fail("Home feedback routing never invokes a network transport");
         };
+        return form;
     }
     function test_about_feedback_stays_in_app() {
         stubFeedback();
@@ -129,9 +130,13 @@ TestCase {
         compare(OnboardingProbe.urls().length, 0, "About and Home feedback stay in the app");
     }
     function test_feedback_opens_one_form_with_default_attachment() {
-        stubFeedback();
+        const root = stubFeedback();
+        verify(!root.opened && !Probe.visiblePopups(app).some(item => item.objectName === "feedback.form"),
+               "No feedback form is open before the Help and feedback click");
         click(button("Help and feedback"));
-        const root = openedHomePopup("feedback.form");
+        compare(openedHomePopup("feedback.form"), root, "Help and feedback opens the named form");
+        compare(Probe.visiblePopups(app).filter(item => item.objectName === "feedback.form").length,
+                1, "Exactly one feedback form is open");
         const texts = Probe.objectsWithProperty(root, "text").map(item => item.text);
         for (const label of ["Include system details and log", "Show what will be sent", "Cancel", "Send"])
             verify(texts.includes(label), "The feedback form includes the agreed control: " + label);

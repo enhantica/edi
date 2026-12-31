@@ -255,6 +255,7 @@ def setup_cases():
         source + 'Polariz.:0.64\n',
         # GSAS-II states P in P + (1-P) cos²(2θ). Edi stores the complement.
         expected=expected | {banks.POLARIZATION: 1 - 0.64},
+        converted=(*gsas.converted, banks.POLARIZATION),
     )
 
     for lexical, value in (('unknown', '?'), ('inapplicable', '.')):
@@ -302,6 +303,11 @@ def setup_cases():
                 expected_cw,
                 bank=chosen,
                 banks=('1',),
+                converted=(
+                    (*banks.GSAS_CW_WIDTH_CONVERSIONS, native.CW_ZERO)
+                    if raw
+                    else banks.GSAS_CW_WIDTH_CONVERSIONS
+                ),
             )
 
 

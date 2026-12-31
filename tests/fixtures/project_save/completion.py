@@ -191,6 +191,44 @@ def fixed_declaration(key, letter):
     return representative, orbit
 
 
+def bind_experiment_inputs(experiment, bind):
+    instrument_fields = (
+        'setup_wavelength',
+        'setup_twotheta_bank',
+        'calib_twotheta_offset',
+        'calib_d_to_tof_offset',
+        'calib_d_to_tof_linear',
+        'calib_d_to_tof_quadratic',
+        'calib_d_to_tof_reciprocal',
+    )
+    for field in instrument_fields:
+        parameter = getattr(experiment.instrument, field, None)
+        if parameter is not None:
+            bind(f'{experiment.name}.instrument.{field}', parameter)
+    for row in getattr(experiment, 'microstructure', ()):
+        for field in (
+            'size_gauss',
+            'size_lorentz',
+            'strain_gauss',
+            'strain_lorentz',
+            'size_mixing',
+            'strain_mixing',
+        ):
+            parameter = getattr(row, field)
+            if parameter is not None:
+                bind(f'{experiment.name}.microstructure.{row.structure_id}.{field}', parameter)
+    for category in ('microstructure_size_coefficient', 'microstructure_strain_coefficient'):
+        for row in getattr(experiment, category + 's', ()):
+            bind(
+                f'{experiment.name}.{category}.{row.structure_id}.{row.basis_label}.value',
+                row.value,
+            )
+    for row in getattr(experiment, 'background', ()):
+        bind(f'{experiment.name}.background.{row.id}.intensity', row.intensity)
+    for row in getattr(experiment, 'background_terms', ()):
+        bind(f'{experiment.name}.background.{row.id}.coef', row.coef)
+
+
 def owned_experiment_shape(experiment, bind):
     # The historical declarations supply the field inventory for both current owners.
     renamed = {'asym_fcj_1': 'asym_fcj_sl', 'asym_fcj_2': 'asym_fcj_dl'}
@@ -206,6 +244,7 @@ def owned_experiment_shape(experiment, bind):
         parameter = getattr(getattr(experiment, category), field, None)
         if parameter is not None:
             bind(f'{experiment.name}.{category}.{field}', parameter)
+    bind_experiment_inputs(experiment, bind)
     links = list(experiment.linked_structures)
     assert len({row.structure_id for row in links}) == len(links), (
         'Linked-scale rows retain unique ids within their actual bank'

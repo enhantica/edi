@@ -7,6 +7,7 @@ import EdiAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "CurrentRowColumns.js" as Columns
 import "../../fixtures/current_row_style/reference.js" as RowStyle
 
 TestCase {
@@ -73,10 +74,18 @@ TestCase {
         table.positionViewAtIndex(0, ListView.Beginning);
         table.forceLayout();
         verify(waitForPolish(table), "The actual page's row delegates materialize before input");
+        for (const index of [0, 1]) {
+            const row = table.itemAtIndex(index);
+            verify(row !== null, "Each live sidebar row is laid out before checking its numeric cells");
+            compare(Columns.numericErrors(table, row).join("; "), "",
+                "Every visible numeric cell is under its own column in the active page");
+        }
         const first = Render.cells(table.itemAtIndex(0))[0];
         const second = Render.cells(table.itemAtIndex(1))[0];
         const editor = Ui.find(table.itemAtIndex(1), atoms ? "atomSite.label.1" : "parameters.value.1", true);
         verify(editor !== null && editor.enabled, "The reported editable cell belongs to the actual second row");
+        compare(Columns.namedError(table, editor, atoms ? "atom_site.id" : "Value"), "",
+            "The live editor appears under its own heading before real input");
         if (data.mode === "selection") {
             click(first);
             compare(table.markerRow, 0, "A non-editable cell click moves the actual page's line without Tab");

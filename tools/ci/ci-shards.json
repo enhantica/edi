@@ -51,7 +51,7 @@
   "static_shards": {"Linux": 7, "macOS": 2, "WebAssembly": 1},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
   "app_python": {"Linux": 8588, "macOS": 4488},
-  "night_app_python": {"Linux": 11240},
+  "night_app_python": {"Linux": 12700},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
@@ -69,7 +69,7 @@
     "replay_lessons": {"app": true, "when": "night", "seconds": {"Linux": 1000}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
     "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
-    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}},
+    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}, "night_seconds": {"Linux": 460}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}},
     "browser_app": {"seconds": {"WebAssembly": 270}, "night_seconds": {"WebAssembly": 1090}},
     "browser_timing": {"when": "night", "seconds": {"WebAssembly": 105}},
@@ -80,6 +80,10 @@
     "tst_tutorial_navigation.qml": {
       "limit": 30,
       "functions": 77,
+      "estimates": {
+        "test_field_has_an_explicit_group_and_tab_predecessor": 400,
+        "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 145
+      },
       "long_functions": {
         "test_all_lesson_pointers_keep_one_size_and_touch_the_target": 240,
         "test_back_never_replays_an_already_satisfied_action": 400,
@@ -103,5 +107,14 @@
   "qt_file_pieces": {
     "tst_report_deferred_save.qml": 4,
     "tst_scan_axis_sync.qml": 13
+  },
+  "night_about": "The Linux night parts from the times of run 52799493175. A part needs about 445 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in that run. The estimates of qt_function_limits are the seconds planned for functions that no run has finished. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
+  "night_start": {"Linux": {"part": 445, "core": 100}},
+  "night_more": {"Linux": 8},
+  "night_together": {
+    "Linux": {
+      "tests/integration/app/test_e04_t1_runtime_escapes.py": 790,
+      "tests/integration/app/test_e04_t1_projects.py": 645
+    }
   }
 }

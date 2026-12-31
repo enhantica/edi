@@ -79,26 +79,30 @@ because Auto fit frees B iso before a and b: from 0 the B iso of Ce goes negativ
 
 ## Expected values
 
-The fitting mode is independent: each experiment is fitted alone, and the first three pins are over both.
+Each experiment is fitted independently. The whole-run reduced χ² divides the sum of squared residuals in
+units of the measurement uncertainty by 26,002 − 29. Rwp takes the square root of that same residual sum
+divided by the sum of squared observations in those units. Both sums give each experiment its own measured
+uncertainties, with no joint bank weights.
 
 | quantity | kind | value | source |
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 26002 | the points of `lebailsh.xy` and `lebailbr.xy` |
 | `n_free` | reference | 29 | this project's declaration, 14 and 15 |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 19, 3.615888599, 0.08086291634 | `python -m edi fit --dry --report machine --verbosity full`, crysta d97908ca4, 2026-12-24 |
-| `bank.standard.chi_square`, `bank.standard.rwp` | regression pin | 60950.75037, 0.09270844154 | the same run |
-| `bank.sample.chi_square`, `bank.sample.rwp` | regression pin | 32964.72421, 0.06733185865 | the same run |
-| `param.sample.microstructure.size_lorentz.value`, `param.sample.microstructure.size_gauss.value` | regression pin | 0.1578431467°, 0.03890683172°² | the same run |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 10, 3.596209081, 0.08064256741 | Pooled residual sum 93404.33846769 and observation norm 14362775 |
+| `bank.standard.chi_square`, `bank.standard.rwp` | regression pin | 60439.61426, 0.09231889426 | standard profile, observation norm 7091539 |
+| `bank.sample.chi_square`, `bank.sample.rwp` | regression pin | 32964.72421, 0.06733185865 | sample profile, observation norm 7271236 |
+| `param.sample.microstructure.size_lorentz.value`, `param.sample.microstructure.size_gauss.value` | regression pin | 0.1578431467°, 0.03890683172°² | unchanged sample pins from the original run |
 | `param.sample.Ce.adp_iso.value`, `param.sample.O.adp_iso.value` | regression pin | 0.1911388685, 0.256795159 Å² | the same run |
 | `param.sample.pitschke_a.value`, `param.sample.pitschke_b.value` | regression pin | 0.1677879476, 0.1147844967 | the same run |
 
-The pins gate drift only.
+The original comparison run (`python -m edi fit --dry --report machine --verbosity full`, crysta d97908ca4,
+2026-12-24) took 19 iterations, with pooled reduced χ² 3.615888599 and Rwp 0.08086291634. The pins gate drift only.
 
 **The two examples before.** The same program fits the two projects this one replaces to:
 
 | Experiment | Free | Reduced χ² before | here | Rwp before | here |
 | --- | --- | --- | --- | --- | --- |
-| standard | 14 | 4.690886 | 4.653850 | 9.269 % | 9.232 % |
+| standard | 14 | 4.690886 | 4.653855 | 9.269 % | 9.232 % |
 | sample | 15 | 2.538482 | 2.538482 | 6.733 % | 6.733 % |
 
 Every parameter of the sample is the same within 0.001 s.u. The Gaussian peak width of the standard now ends at its limit

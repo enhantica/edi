@@ -1,0 +1,113 @@
+{
+  "final_text": "Offline table fixture",
+  "fixture_models": [
+    {
+      "id": "gpt-6-luna",
+      "model": "gpt-6-luna",
+      "displayName": "Offline first model",
+      "description": "Independent table fixture",
+      "hidden": false,
+      "isDefault": true,
+      "defaultReasoningEffort": "medium",
+      "supportedReasoningEfforts": [
+        {
+          "reasoningEffort": "medium",
+          "description": "Fixture"
+        },
+        {
+          "reasoningEffort": "high",
+          "description": "Fixture"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "model": "gpt-6.1-sol",
+      "displayName": "Offline second model",
+      "description": "Independent table fixture",
+      "hidden": false,
+      "isDefault": false,
+      "defaultReasoningEffort": "medium",
+      "supportedReasoningEfforts": [
+        {
+          "reasoningEffort": "medium",
+          "description": "Fixture"
+        },
+        {
+          "reasoningEffort": "high",
+          "description": "Fixture"
+        }
+      ]
+    }
+  ],
+  "session_fixture": {
+    "threads": [
+      {
+        "id": "019a0290-0000-7000-9000-000000000001",
+        "cliVersion": "0.162.1",
+        "createdAt": 1,
+        "updatedAt": 1792837860,
+        "cwd": "{CURRENT_WORKSPACE}",
+        "ephemeral": false,
+        "modelProvider": "openai",
+        "preview": "",
+        "projectId": null,
+        "sessionId": "offline-table-session",
+        "source": "appServer",
+        "forkedFromId": null,
+        "parentThreadId": null,
+        "section": null,
+        "sectionEnteredAt": null,
+        "historyMode": "legacy",
+        "recencyAt": null,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "medium",
+        "path": null,
+        "originator": "edi",
+        "threadSource": null,
+        "agentNickname": null,
+        "agentRole": null,
+        "gitInfo": null,
+        "name": "Offline earlier session",
+        "status": {
+          "type": "idle"
+        },
+        "turns": []
+      },
+      {
+        "id": "019a0290-0000-7000-9000-000000000002",
+        "cliVersion": "0.162.1",
+        "createdAt": 2,
+        "updatedAt": 1792924260,
+        "cwd": "{CURRENT_WORKSPACE}",
+        "ephemeral": false,
+        "modelProvider": "openai",
+        "preview": "",
+        "projectId": null,
+        "sessionId": "offline-table-session",
+        "source": "appServer",
+        "forkedFromId": null,
+        "parentThreadId": null,
+        "section": null,
+        "sectionEnteredAt": null,
+        "historyMode": "legacy",
+        "recencyAt": null,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "medium",
+        "path": null,
+        "originator": "edi",
+        "threadSource": null,
+        "agentNickname": null,
+        "agentRole": null,
+        "gitInfo": null,
+        "name": "Offline later session",
+        "status": {
+          "type": "idle"
+        },
+        "turns": []
+      }
+    ],
+    "list_only_fixture_threads": true,
+    "page_size": 2
+  }
+}

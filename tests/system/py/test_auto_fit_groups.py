@@ -521,7 +521,13 @@ def test_a_lower_end_with_an_impossible_mixing_is_not_kept_below_twice(tmp_path)
     # The last row of the fit from the start gives its end.
     row = [row for row in rows_of(report, 'everything') if row.get('part')][-1]
     assert 1.01 < end / row['chi_square_after'] < 2, 'The other end is lower, but not twice'
-    assert (row['status'], row['reason']) == ('undone', 'mixing_outside'), 'It is not kept'
+    assert row['status'] == 'undone', 'The lower end is not kept'
+    # The scalar fit can reach the refusal after retrying with these two weak terms held.
+    weak = ('experiment.instrument_profile.asym_bb_b0', 'experiment.peak_profile.mixing_eta_1')
+    assert (row['reason'], tuple(row['retry_removed'])) in {
+        ('mixing_outside', ()),
+        (f'undetermined:{" ".join(weak)}; mixing_outside', weak),
+    }, 'The mixing is outside, with exactly the weak terms held in the retry, if any'
     assert (report['status'], report['reason']) == ('completed', 'everything'), (
         'The run gives the possible peak shape'
     )

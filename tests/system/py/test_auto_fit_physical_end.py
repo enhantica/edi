@@ -2,9 +2,9 @@
 """Auto fit ends with values a specimen and an instrument can have (ADR-0171).
 
 During the run a value may leave its limits, so that the corrections can cure it. One that is
-still outside after the last fit is held at its limit, everything else is fitted once more, and
-the report says what it would have been and what the limit costs. A plain fit shows what comes
-out. The patterns and their best fits come from textbook formulas (tests/fixtures).
+still outside is held at its limit, and the report gives the result and cost of fitting there.
+Terms varied along a peak-shape relation are then fixed at their fitted values. The patterns and
+their best fits come from textbook formulas (tests/fixtures).
 """
 
 import math
@@ -115,9 +115,15 @@ def test_a_value_outside_its_limits_ends_at_the_limit(tmp_path, name):
     assert case.sum_at(**ended) <= ONE_PERCENT * total, (
         'The rest is where the best fit with this value held has it'
     )
-    # A constant tied to the slope of the mixing has no uncertainty of its own.
     for term in fitted:
-        share = parameter_of(project, term).uncertainty
+        if case.touches and term == 'eta_1':
+            slope = parameter_of(project, term)
+            assert (slope.free, slope.uncertainty) == (False, None), (
+                'The slope fitted along the limit is then held without uncertainty'
+            )
+            share = fitted[term]  # The independent constrained least-squares fit varied the slope.
+        else:
+            share = parameter_of(project, term).uncertainty
         assert abs(ended[term] - values[term]) <= 2 * share, (
             f'{term} is that of a fit with the value held'
         )
@@ -174,18 +180,32 @@ def test_the_report_names_a_mixing_that_touches_its_limit(tmp_path, name):
     plain = load(tmp_path / 'plain', name)
     fitted = plain.analysis.fit(verbosity='off')
     report = load(tmp_path / 'auto', name).fit_sequence()
-    paths = {PATHS[term]: term for term in ('eta_0', 'eta_1')}
-    rows = [row for row in report['held'] if row['path'] in paths]
-    assert rows, 'The report names a term of the mixing among what is held'
-    for row in rows:
-        own = parameter_of(plain, paths[row['path']])
-        check_told(report, row, own.value, own.uncertainty)
-        assert row['chi_square_fitted'] == pytest.approx(fitted.reduced_chi_square, rel=1e-3), (
-            'It gives the chi-square without the limit'
-        )
-        assert row['chi_square_held'] == pytest.approx(report['reduced_chi_square'], rel=1e-3), (
-            'It gives the chi-square of the end'
-        )
+    level = held_row(report, PATHS['eta_0'])
+    own = parameter_of(plain, 'eta_0')
+    check_told(report, level, own.value, own.uncertainty)
+    assert level['chi_square_fitted'] == pytest.approx(fitted.reduced_chi_square, rel=1e-3), (
+        'The physical correction gives the chi-square without the limit'
+    )
+    # Fit the ordinary model with the closed-form endpoint relation declared
+    # explicitly. There is no terminal hold on the slope in this reference fit.
+    angle, limit = CASES[name].touches
+    plain.analysis.aliases.create(id='mix_level', param=own)
+    plain.analysis.aliases.create(id='mix_slope', param=parameter_of(plain, 'eta_1'))
+    own.free = False
+    plain.analysis.constraints.create(expression=f'mix_level = {limit} - {angle} * mix_slope')
+    limited = plain.analysis.fit(verbosity='off')
+    assert level['chi_square_held'] == pytest.approx(limited.reduced_chi_square, rel=1e-3), (
+        'The level gives the chi-square of the independent fit at the limit'
+    )
+    slopes = [row for row in report['held'] if row['path'] == PATHS['eta_1']]
+    assert len(slopes) == 1, 'The final held slope is reported exactly once'
+    (slope,) = slopes
+    assert slope['value'] == pytest.approx(parameter_of(plain, 'eta_1').value, abs=1e-7), (
+        'The stated held slope is where the independent fit along the limit put it'
+    )
+    assert slope['rule'] == 'mixing_outside' and 'chi_square_held' not in slope, (
+        'Fixing the slope at the solved value adds no second fit or cost'
+    )
 
 
 @pytest.mark.parametrize('name', TOUCHING)

@@ -762,6 +762,7 @@ private slots:
         QFETCH(bool, size);
         QFETCH(bool, reopened);
         QFETCH(int, bank);
+        const auto bankIndex = static_cast<std::size_t>(bank);
         // A fit writes its results beside the project, so it runs on a copy.
         const QTemporaryDir directory;
         const std::string source = directory.filePath("source").toStdString();
@@ -769,7 +770,7 @@ private slots:
         edi::Project project = edi::load_project(source);
         const std::string item = size ? "size_model" : "strain_model";
         const auto member = size ? &edi::SampleBroadening::broad_lorentz_size : &edi::SampleBroadening::broad_lorentz_strain;
-        const auto term = [&](int at, std::size_t phase) -> edi::Parameter& {
+        const auto term = [&](std::size_t at, std::size_t phase) -> edi::Parameter& {
             return (*edi::phase_row(project.experiments[at]->sample_broadening, project.structures[phase]->name)).*member;
         };
         const auto name_of = [&](const edi::Parameter& parameter) {
@@ -778,40 +779,40 @@ private slots:
             return std::string();
         };
         const auto choose = [&](const char* token) {
-            edi::select_sample_broadening(*project.experiments[bank], *project.structures[0], item, token, edi::LeftTerms::SetToZero);
+            edi::select_sample_broadening(*project.experiments[bankIndex], *project.structures[0], item, token, edi::LeftTerms::SetToZero);
         };
-        for (const int at : {0, 1}) {
+        for (const std::size_t at : {0U, 1U}) {
             for (std::size_t phase : {0U, 1U}) {
                 edi::select_sample_broadening(*project.experiments[at], *project.structures[phase], item, "isotropic");
-                term(at, phase).value = at == bank ? 0.5 : 0.25;
-                term(at, phase).free = at == bank;
+                term(at, phase).value = at == bankIndex ? 0.5 : 0.25;
+                term(at, phase).free = at == bankIndex;
             }
         }
         const auto listed = std::make_shared<edi::ParametricSharedParameter>();
-        listed->parameter_unique_name = name_of(term(bank, 0));
+        listed->parameter_unique_name = name_of(term(bankIndex, 0));
         project.sequential_fit.shared.push_back(listed);
         choose("none");
-        term(bank, 1).value = 0.75;
+        term(bankIndex, 1).value = 0.75;
         if (reopened) {
             const std::string saved = directory.filePath("saved").toStdString();
             edi::save_project(project, saved);
             project = edi::load_project(saved);
         }
         choose("isotropic");
-        QCOMPARE(term(bank, 0).value.get(), 0.75);
-        QVERIFY(term(bank, 0).free.get());
-        QCOMPARE(term(bank, 1).value.get(), 0.75);
-        QVERIFY(term(bank, 1).free.get());
-        const std::vector<std::vector<std::string>> led{{name_of(term(bank, 1)), name_of(term(bank, 0))}};
+        QCOMPARE(term(bankIndex, 0).value.get(), 0.75);
+        QVERIFY(term(bankIndex, 0).free.get());
+        QCOMPARE(term(bankIndex, 1).value.get(), 0.75);
+        QVERIFY(term(bankIndex, 1).free.get());
+        const std::vector<std::vector<std::string>> led{{name_of(term(bankIndex, 1)), name_of(term(bankIndex, 0))}};
         QVERIFY(edi::phase_ties(project) == led);
         project.minimizer_max_iterations = 1;
         (void)project.fit_joint();
-        QVERIFY(term(bank, 1).value.get() != 0.75);
-        QCOMPARE(term(bank, 0).value.get(), term(bank, 1).value.get());
-        for (std::size_t phase : {0U, 1U}) QCOMPARE(term(1 - bank, phase).value.get(), 0.25);
+        QVERIFY(term(bankIndex, 1).value.get() != 0.75);
+        QCOMPARE(term(bankIndex, 0).value.get(), term(bankIndex, 1).value.get());
+        for (std::size_t phase : {0U, 1U}) QCOMPARE(term(1U - bankIndex, phase).value.get(), 0.25);
         // When the last phase that uses the term leaves, no group is left to come back to, as after a save.
         choose("none");
-        edi::select_sample_broadening(*project.experiments[bank], *project.structures[1], item, "none", edi::LeftTerms::SetToZero);
+        edi::select_sample_broadening(*project.experiments[bankIndex], *project.structures[1], item, "none", edi::LeftTerms::SetToZero);
         QVERIFY(project.sequential_fit.shared.empty());
     }
     // A size or strain model that cannot take the Isotropic terms over sets them to 0 and fixed as it is chosen; one Undo
@@ -924,7 +925,7 @@ private slots:
             for (const auto& structure : project.structures) {
                 edi::select_sample_broadening(bank, *structure, model, "isotropic");
                 edi::Parameter& parameter = term(bank, structure->name);
-                parameter.value = (size ? 0.5 : 0.03) * (index + 1);
+                parameter.value = (size ? 0.5 : 0.03) * static_cast<double>(index + 1U);
                 parameter.free = true;
             }
             const auto named = edi::named_slots(project);
@@ -961,6 +962,17 @@ private slots:
             QVERIFY2(other.value.get() == before && other.free.get(), "Choosing None preserves the surviving phase's width and Free state");
             other.value = before * 0.9;
             surviving.push_back(other.value.get());
+        }
+        QCOMPARE(project.sequential_fit.shared.size(), std::size_t(2));
+        for (const auto& bank : project.experiments) {
+            const auto named = edi::named_slots(project);
+            const auto survivor = std::ranges::find_if(named, [&](const edi::NamedSlot& slot) {
+                return slot.parameter == &term(*bank, second);
+            });
+            QVERIFY(survivor != named.end());
+            QVERIFY(std::ranges::any_of(project.sequential_fit.shared, [&](const auto& shared) {
+                return shared->parameter_unique_name.value() == survivor->unique_name;
+            }));
         }
         QVERIFY2(edi::phase_ties(project).empty(), "The fit excludes both inactive terms from their phase ties");
         edi::equalize_phase_groups(project);

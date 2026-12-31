@@ -205,6 +205,12 @@ def _calculate_gsas_profile(oracle, axis):
     project.structures.clear()
     project.experiments.clear()
     project.structures.add_from_cif_path(FIXTURES / 'ceria.cif')
+    cell = project.structures[0].cell
+    assert (cell.length_a.value, cell.length_b.value, cell.length_c.value) == (
+        5.411858,
+        5.411858,
+        5.411858,
+    ), 'Both programs must calculate the reference cell at its full authored precision.'
     project.experiments.add(_experiment('bank', tof=tof))
     experiment = project.experiments['bank']
     phase = project.structures[0].name
@@ -275,11 +281,13 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
 
 @pytest.mark.parametrize(
     ('oracle', 'recorded'),
-    zip(REFERENCE['profiles'], (0.0359, 0.0494, 0.0347), strict=True),
+    list(zip(REFERENCE['profiles'], (0.0360, 0.0497, 0.0347), strict=True)),
     ids=['hb2a-fcj-quadrature', 'hrpd1-tof-rise-sign', 'hrpd2-tof-rise-sign-and-edge'],
 )
 def test_raw_gsas_profile_defect_regression_pin(oracle, recorded):
-    # Regression values from the raw-ycalc replay, measured against this Edi implementation.
+    # Regression values from the raw GSAS-II profile at the cell the generator was given.
+    # Rounding Edi's cell alone to 5.41186 recovers the old 3.59% and 4.94% residuals.
+    # Keep the instrument values from the same raw reference in both comparisons.
     axis = _gsas_array(oracle, 'x.npy', 'x_sha256')
     raw = _gsas_array(oracle, 'ycalc.npy', 'ycalc_sha256')
     _, mismatch = _scaled_profile_error(_calculate_gsas_profile(oracle, axis), raw)
@@ -541,15 +549,9 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
     assert (
         gemmi.cif.as_string(block.find_value('_instrument.calib_d_to_tof_law')) == 'crossover'
     ), 'The saved experiment must keep the thermal and epithermal crossover selector.'
-    saved = {
-        **expected,
-        '_instrument.calib_d_to_tof_linear': 7478.33,
-        '_instrument.calib_d_to_tof_thermal_offset': -0.371948,
-        '_instrument.calib_d_to_tof_thermal_linear': 7459.78,
-    }
-    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
-        'Native TOF must retain both crossover branches at documented save precision.'
-    )
+    assert {tag: block.find_value(tag) for tag in expected} == {
+        tag: repr(value) for tag, value in expected.items()
+    }, 'Native TOF retains all the given digits in both fixed crossover branches.'
 
 
 def _analytic_gaussian_project(name, fwhm):

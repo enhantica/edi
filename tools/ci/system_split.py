@@ -8,7 +8,8 @@ With no EDI_SYSTEM_SECONDS file, only the committed timing estimates are used.
 Split test by test, every part built the same observers of the app again. Here a file stays in one
 part. The files of a list in ci-shards.json `system_together` share an observer, so they run in one
 part, in the list's order. Another file that takes longer than an average part is cut into runs of
-neighbouring tests; one that builds an app of its own (the `nightly-only` group) never is.
+neighbouring tests, never inside the walk of one tutorial lesson; one that builds an app of its own
+(the `nightly-only` group) is not cut.
 
 Both variables are read once and removed, so a pytest that a test starts runs all it collects.
 """
@@ -18,15 +19,24 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
-# Seconds from three nights of December 2026, for tests no run has recorded since: slow tests by
-# name, and for the others of a file one typical time under the file's name. A recorded time
-# replaces them. The times of the tutorial walks are calculated from single walks and not measured
-# on CI yet.
+# Seconds of the Linux parts of run 52799493175, and of earlier nights for tests it did not reach:
+# slow tests by name, and for the others of a file one typical time under the file's name. A
+# recorded time replaces them. Tutorial walks that no run has timed have a time calculated from
+# single walks.
 FIRST = ROOT / 'tools/ci/system-seconds.json'
+# A test's name up to the lesson it walks: the steps of that walk follow the lesson's number.
+WALK = re.compile(r'.*\[(?:\w+:)?lesson-\d+\.\d+(?=[-\]])')
+
+
+def walk(test: str) -> str:
+    """The lesson walk a test belongs to, or the test itself."""
+    found = WALK.match(test)
+    return found[0] if found else test
 
 
 def whole_files() -> tuple[list[list[str]], set[str]]:
@@ -62,10 +72,10 @@ def split(
         total = sum(cost[test] for test in own)
         pieces = 1 if path in whole else max(1, math.ceil(total / limit)) if limit else 1
         unit, filled = [], 0.0
-        for test in own:
+        for test, after in zip(own, [*own[1:], ''], strict=True):
             unit.append(test)
             filled += cost[test]
-            if pieces > 1 and filled >= total / pieces:
+            if pieces > 1 and filled >= total / pieces and walk(test) != walk(after):
                 units.append(unit)
                 unit, filled = [], 0.0
         units.append(unit)

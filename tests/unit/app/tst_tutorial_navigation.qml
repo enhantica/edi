@@ -392,7 +392,9 @@ TestCase {
         }
         const item = target(step.target);
         const bodyBox = test.bodyBox(), targetBox = Geometry.rect(item, app.contentItem);
-        const gap = Geometry.distance(bodyBox, calloutAnchor(step.target, targetBox));
+        const anchor = calloutAnchor(step.target, targetBox);
+        const reference = calloutReference(step, targetBox);
+        const gap = Math.max(Geometry.distance(bodyBox, anchor), Geometry.distance(bodyBox, reference));
         verify(Geometry.overlap(bodyBox, targetBox) <= 0.05 * Math.min(bodyBox.width * bodyBox.height, targetBox.width * targetBox.height), "An adjacent callout does not obscure the control it explains");
         verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "A callout is within two text heights of its anchor: " + step.target + " gap=" + gap);
     }
@@ -407,6 +409,48 @@ TestCase {
             width: panel.width,
             height: panel.height
         };
+    }
+    function wholeViewStep(step) {
+        return ["structure.view.plot", "chart.view.main", "measCalc.points", "correlations.grid",
+                "scanView.stacked", "scanView.map", "evolution.view"].includes(step.target);
+    }
+    function calloutReference(step, controlBox) {
+        // ADR-0120 frames the entire view when the step describes the view itself.
+        // Read the tab strip and main content edges independently of the callout locator.
+        if (!wholeViewStep(step))
+            return controlBox;
+        const main = Ui.page(app)?.item?.pageViewItem;
+        verify(main && main.bar, "The whole-view step has its visible main view and tab strip: " + step.target);
+        const content = Geometry.rect(main, app.contentItem), tabs = Geometry.rect(main.bar, app.contentItem);
+        const top = tabs.y + tabs.height, bottom = content.y + content.height;
+        verify(content.width > 0 && bottom > top, "The framed view has room below its tabs");
+        const view = Qt.rect(content.x, top, content.width, bottom - top);
+        const frame = targetFrame();
+        for (const edge of ["left", "right", "top", "bottom"])
+            fuzzyCompare(frame[edge], view[edge], 1, "The outline follows the whole view at its " + edge + " edge");
+        compare(Geometry.overlap(bodyBox(), view), 0, "The callout leaves the whole framed view clear");
+        return view;
+    }
+    function verifyPointerTarget(step, pointer, rect) {
+        const card = bodyBox();
+        if (!wholeViewStep(step)) {
+            verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+                   "The painted pointer reaches the visible named control: " + JSON.stringify({step: step.target, tip: pointer.tip, card: card, target: rect}));
+            return;
+        }
+        // ADR-0120: the arrow reaches the middle of the facing edge, within 2 px.
+        const midpoint = Geometry.center(rect);
+        if (pointer.horizontal) {
+            const left = card.x + card.width <= rect.x;
+            verify(left || card.x >= rect.right, "The horizontal arrow comes from beside the framed view: " + step.target);
+            midpoint.x = left ? rect.x : rect.right;
+        } else {
+            const above = card.y + card.height <= rect.y;
+            verify(above || card.y >= rect.bottom, "The vertical arrow comes from above or below the framed view: " + step.target);
+            midpoint.y = above ? rect.y : rect.bottom;
+        }
+        verify(Math.hypot(pointer.tip.x - midpoint.x, pointer.tip.y - midpoint.y) <= 2,
+               "The painted tip is within 2 px of the facing view edge midpoint: " + JSON.stringify({step: step.target, tip: pointer.tip, midpoint: midpoint, card: card, view: rect}));
     }
     function outline() {
         const shapes = Render.descendants(panel.background).filter(item => OnboardingProbe.inheritsType(item, "QQuickShape"));
@@ -534,9 +578,12 @@ TestCase {
             pageAreaCallout(step);
             return;
         }
-        const pointer = paintedPointer(), targetBox = calloutAnchor(step.target, Geometry.rect(target(step.target), app.contentItem), pointer);
+        const pointer = paintedPointer();
+        const control = Geometry.rect(target(step.target), app.contentItem);
+        calloutAnchor(step.target, control, pointer);
+        const targetBox = calloutReference(step, control);
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
-        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches the callout anchor: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
+        verifyPointerTarget(step, pointer, targetBox);
     }
     function test_callout_is_one_opaque_curve_outline() {
         reach(1);
@@ -1055,7 +1102,7 @@ TestCase {
                 + rows.join("\n") + "\n"), "The fitted joint point has a saved row for every real bank");
         }
     }
-    function preparePlacementTutorial(id, example = "", scanned = false, unmeasured = false) {
+    function preparePlacementTutorial(id, example = "", scanned = false, unmeasured = false, fittedAgreement = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
         const first = !placementHomeEntered;
@@ -1078,8 +1125,9 @@ TestCase {
         const caseId = unmeasured ? "" : measuredPlacement || example || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
-        if (caseId) {
-            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"));
+        if (caseId || fittedAgreement) {
+            const path = fittedAgreement ? "tests/fixtures/fit_tables/five" : "docs/user/cli/" + caseId + "/project";
+            const location = SettingsProof.copyProject(Probe.repoUrl(path));
             if (scanned)
                 seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
             verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
@@ -1100,7 +1148,7 @@ TestCase {
         panel.open();
         OnboardingProbe.advanceClock(1000);
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
-        placementTutorial = id;
+        placementTutorial = fittedAgreement ? "" : id;
         placementExample = example;
         placementScanned = scanned;
         placementUnmeasured = unmeasured;
@@ -1193,10 +1241,11 @@ TestCase {
         const unmeasured = loadRow !== null;
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
-        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
+        const fittedAgreement = data.tutorial === "lesson-6.3" && step.target === "fit.results.agreement";
+        if (fittedAgreement || !placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
                 placementScanned !== scanned || placementUnmeasured !== unmeasured ||
                 Session.project === null || step.target === "entry.question.ok")
-            preparePlacementTutorial(data.tutorial, example, scanned, unmeasured);
+            preparePlacementTutorial(data.tutorial, example, scanned, unmeasured, fittedAgreement);
         if (unmeasured) {
             // The authored Load button lives in the empty dataset cell of this experiment row.
             const project = Session.project, row = Number(loadRow[1]);
@@ -1412,7 +1461,8 @@ TestCase {
             }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: ""};
         }
-        if (step.target === "fit.results.ok" || step.target === "fit.results.list") {
+        const fittedAgreement = panel.tutorial.id === "lesson-6.3" && step.target === "fit.results.agreement";
+        if (step.target === "fit.results.ok" || step.target === "fit.results.list" || fittedAgreement) {
             // Placement uses the actual dialog and the project's results model.
             // The complete replay starts each fit and checks its numerical result.
             const dialogs = Array.from(Probe.objectsNamed(app, "fit.results"));
@@ -1427,6 +1477,10 @@ TestCase {
             const item = requiredTargetItems(step.target)[0];
             if (step.target === "fit.results.list")
                 compare(item.sourceModel, Session.project.fit.results, "The isolated results table uses the live project's fit results model");
+            if (fittedAgreement) {
+                compare(item.sourceModel, Session.project.fit.results.agreement, "The agreement table uses the actual saved fit");
+                compare(item.count, 6, "The saved NCAF fit exposes the overall row and all five bank rows");
+            }
             return {item: item, tab: ""};
         }
         if (step.target.startsWith("singleCrystal.reflections.fitUse:")) {
@@ -2924,10 +2978,13 @@ TestCase {
             return selectedContext();
         }
         // A group's card stands beside its open box, not only its header.
+        const control = Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem);
         const pointer = paintedPointer();
-        const rect = calloutAnchor(step.target, Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem), pointer);
-        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
-        verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted tip reaches the current-tab target");
+        const anchor = calloutAnchor(step.target, control, pointer);
+        const rect = calloutReference(step, control);
+        const gap = Math.max(Geometry.distance(bodyBox(), anchor), Geometry.distance(bodyBox(), rect));
+        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
+        verifyPointerTarget(step, pointer, rect);
         return selectedContext();
     }
     function test_tour_table_lifecycle_emits_no_qml_runtime_errors() {

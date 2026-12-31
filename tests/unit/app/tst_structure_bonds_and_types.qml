@@ -266,7 +266,7 @@ Item {
             } else {
                 edit();
                 tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
-                const point = Ui.pointerAfterFrame(test, window, apply);
+                const point = Ui.pointerAfterFrame(test, window, apply, null, ms => ms, true);
                 mouseClick(apply, point.x, point.y);
             }
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
