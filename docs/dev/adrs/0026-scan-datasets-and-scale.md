@@ -235,7 +235,8 @@ calculates from the rounded values (ADR-0052). The fit commands write it after t
 `edi fit` writes the same tables as `crysta fit`.
 
 The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
-edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit
+edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. Undo
+and Redo of a fit put the files back that were beside it, or remove them where no fit is held (ADR-0149). The fit
 commands save the project first and write the record after it, so a save that is refused changes no file. The rows of a
 scan are its resume point and are kept as each dataset ends, whatever happens to the save after them.
 

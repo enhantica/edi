@@ -414,6 +414,10 @@ struct FitJob::State {
         if (!unchanged_since(self->live, outcome.stamps) || inputs_of(self->live) != outcome.inputs) return false;
         // A standard fit's result carries an id a save keeps, which its card's Report link names.
         if (outcome.sequence && outcome.sequence->result) outcome.fitted->fit_result.message += new_result_id();
+        const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
+        const bool writes = outcome.write_record && result;
+        // Its own files are read once they are written; a fit that writes none leaves those of the fit before.
+        outcome.fitted->fit_result.tables = writes ? std::make_shared<FitTables>() : self->live.fit_result.tables;
         try {
             // A single or joint fit may leave an experiment that cannot be calculated yet, such as one without its data.
             adopt_fit_sequence(self->live, *outcome.fitted, true, outcome.sequence != nullptr, outcome.start.get());
@@ -421,8 +425,7 @@ struct FitJob::State {
             return false;
         }
         if (outcome.widths) outcome.widths->stamps = work_stamps(self->live);
-        const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
-        if (outcome.write_record && result) {
+        if (writes) {
             write_record(self,
                          [write = std::move(outcome.write_record), ended = *result] { return write(ended, nullptr); });
         }
@@ -440,15 +443,21 @@ struct FitJob::State {
             void run() noexcept {
                 try {
                     if (const auto pending = std::exchange(write, {})) problem = pending();
+                    if (read) tables = read();
                 } catch (...) {  // NOLINT(bugprone-empty-catch): files that cannot be written never undo the fit
                 }
             }
             std::function<std::string()> write;
+            std::function<FitTables()> read;
+            FitTables tables;
             std::string problem;
         };
         const auto files = std::make_shared<Files>(std::move(write));
+        const std::shared_ptr<FitTables> held = self->live.fit_result.tables;
+        files->read = [root = fit_tables_root(self->live)] { return read_fit_tables(root); };
         if (self->hooks.record_writing) self->hooks.record_writing();
-        const auto written = [self, files] {
+        const auto written = [self, files, held] {
+            if (held) *held = files->tables;
             if (self->open && self->hooks.record_problem && !files->problem.empty())
                 self->hooks.record_problem(files->problem);
             if (self->open && self->hooks.record_written) self->hooks.record_written();

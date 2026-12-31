@@ -1921,6 +1921,9 @@ def run_undo(args: argparse.Namespace) -> int:
     verbosity = _VERBOSITY[args.verbosity]
     if not args.dry and not was_no_op:
         project._save_silent(args.overwrite)
+        # The undone fit's results files go with it.
+        if problem := project._put_fit_tables():
+            sys.stderr.write(f'The results tables of the undone fit were not removed: {problem}\n')
         if args.report == 'human':
             print(f"Saving project to '{project.location}'")
     if verbosity == edi.VerbosityEnum.OFF:

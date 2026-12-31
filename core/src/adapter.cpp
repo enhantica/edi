@@ -18309,6 +18309,49 @@ std::string results_problem_text(const std::string& problem) {
     return problem == crysta::kScanResultsKept ? problem : "The results table was not replaced: " + problem;
 }
 
+std::string fit_tables_root(const Project& project) {
+    return project.sequential_fit.declared() ? std::string() : record_root(project);
+}
+
+FitTables read_fit_tables(const std::string& root) {
+    FitTables out;
+    if (root.empty()) return out;
+    try {
+        const std::filesystem::path analysis = std::filesystem::path(root) / "analysis";
+        if (crysta::results_kind(analysis) == crysta::ResultsKind::FitRecord) {
+            const crysta::PublicationReadLock reading(analysis);
+            const auto text = [&analysis](const char* name) -> std::optional<std::string> {
+                if (!std::filesystem::exists(analysis / name)) return std::nullopt;
+                return crysta::output::read_whole((analysis / name).string());
+            };
+            out.results = text("results.csv");
+            out.experiments = text("results_experiments.csv");
+        }
+        out.known = true;
+    } catch (const std::exception&) {  // left alone, as files that are not known are
+        return {};
+    }
+    return out;
+}
+
+std::string put_fit_tables(const Project& project) {
+    const std::string root = fit_tables_root(project);
+    if (root.empty()) return {};
+    const std::shared_ptr<FitTables>& held = project.fit_result.tables;
+    if (held ? !held->known : recorded_fit(project).held()) return {};
+    const FitTables wanted = held ? *held : FitTables{true, {}, {}};
+    if (read_fit_tables(root) == wanted) return {};
+    try {
+        std::vector<std::pair<std::string, std::string>> files;
+        if (wanted.results) files.emplace_back("results.csv", *wanted.results);
+        if (wanted.experiments) files.emplace_back("results_experiments.csv", *wanted.experiments);
+        crysta::publish_result_files(root, files);
+    } catch (const std::exception& error) {
+        return error.what();
+    }
+    return {};
+}
+
 std::string detail::write_independent_record(const Project& project, const FitResultBase& outcome) {
     if (record_root(project).empty() || WithoutFitRecord::active()) return {};
     // The fit stands: files that cannot be written are a warning.

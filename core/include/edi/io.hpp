@@ -639,6 +639,14 @@ std::string scan_file_text(const Project& project, const std::string& text, Save
 void refresh_agreement_records(Project& project);
 // The sentence that tells FitResultBase::results_problem: the scan's results that were kept, or why the table is old.
 std::string results_problem_text(const std::string& problem);
+/// The folder a single or joint fit of `project` writes its results files under; empty when it has none or has a scan.
+std::string fit_tables_root(const Project& project);
+/// Those files as they are now. Not `known` for no `root` or files that cannot be read; none are read of a scan.
+FitTables read_fit_tables(const std::string& root);
+/// Makes those files the ones of the fit the project holds, after an Undo or Redo: its record's texts, or none when no
+/// fit is held or it had none. A scan's results stay, and so does everything where the held fit's files are not known.
+/// The reason when they cannot be written, else empty.
+std::string put_fit_tables(const Project& project);
 /// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
 /// results gave, for a save that calculates its rounded values again.
 std::shared_ptr<void> hold_known_warnings(const Project& project);

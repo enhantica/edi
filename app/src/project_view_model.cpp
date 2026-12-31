@@ -13802,6 +13802,7 @@ void ProjectViewModel::noteDataPlace(const edi::ExperimentBase& experiment, edi:
 }
 
 void ProjectViewModel::noteFitStart() {
+    holdFitTables();
     fit_start_ = captureRecorded(edi::Footprint::document());
     fit_shown_start_.reset();
     fit_template_before_.reset();
@@ -14327,7 +14328,22 @@ void ProjectViewModel::showRunRecord(const StepExtra& extra, edi::Side side) {
     if (!retired_) showScanResults();
 }
 
+void ProjectViewModel::holdFitTables() {
+    edi::FitResultRecord& record = project_->fit_result;
+    if (scan_ || record.tables || !edi::recorded_fit(*project_).held()) return;
+    record.tables = std::make_shared<edi::FitTables>(edi::read_fit_tables(edi::fit_tables_root(*project_)));
+}
+
+void ProjectViewModel::putFitTables() {
+    if (scan_ || (fit_ != nullptr && fit_->writesRecord())) return;
+    const std::string refusal = edi::put_fit_tables(*project_);
+    if (!refusal.empty())
+        emit message(tr("The results tables in the analysis folder are still those of another fit: %1")
+                         .arg(QString::fromStdString(refusal)));
+}
+
 void ProjectViewModel::recordOpenedFit() {
+    holdFitTables();
     // The file keeps the start of its last fit: one step, worked out on a copy. Nothing older is known.
     if (!fit_->canUndo()) return syncUndo();
     const edi::Project& held = scanTemplateOrModel();
@@ -14887,6 +14903,7 @@ bool ProjectViewModel::undoStep(edi::History::Id going, const std::shared_ptr<ed
         fit_record = true;
     }
     if (undone && fit_record) {
+        putFitTables();
         // A step with a run record shows the rows once that record is back (showRunRecord).
         if (!showFitRecordPutBack(extra == nullptr || !extra->run)) return false;
     }
@@ -15750,6 +15767,7 @@ void ProjectViewModel::redo() {
     }
     if (!self || retired_) return;
     if (redone && fit_record) {
+        putFitTables();
         // A step with a run record shows the rows once that record is back (showRunRecord).
         if (!showFitRecordPutBack(extra == nullptr || !extra->run)) return;
     }

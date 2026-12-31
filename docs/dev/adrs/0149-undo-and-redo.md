@@ -55,6 +55,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest example. A project's file
    keeps the start of its last fit, so an opened project has that one step. Its Undo brings back the values and
    uncertainties; Free boxes and relations stay as the file has them, because the file does not keep the earlier ones.
+   The fit's results files (ADR-0026) follow Undo, Redo and a rejected trial: each fit keeps the texts of its two files
+   for the session, and they are written back at once, as a fit writes them. Where no fit is held they are removed. A
+   scan's results stay.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.

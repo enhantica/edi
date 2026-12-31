@@ -2268,6 +2268,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool putRunRecord(StepExtra& extra, const std::vector<edi::Slot>& changes, edi::Side side,
                       const std::string& folder);
     void showRunRecord(const StepExtra& extra, edi::Side side);
+    // The held fit's results files, read before another fit replaces them, and put back after an Undo or Redo. A scan's
+    // are not touched.
+    void holdFitTables();
+    void putFitTables();
     // Writes the run record; `settled` runs once a write that had to be settled later came to `wanted`.
     bool writeRunRecord(const std::optional<std::string>& wanted, std::optional<std::string>& earlier,
                         std::function<void()> settled);

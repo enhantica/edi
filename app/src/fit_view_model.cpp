@@ -670,6 +670,7 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     };
     hooks.record_written = [this] {
         if (std::exchange(record_writing_, false)) --finishing_;
+        if (!owner_.retired_) owner_.putFitTables();  // an Undo meanwhile left them to this
     };
     hooks.sequence_counted = [this](const edi::FitSequenceCounts& counts) {
         if (!owner_.retired_ && running_) owner_.parameters()->setFitCounts(std::make_pair(counts.free, counts.fixed));
@@ -2079,6 +2080,7 @@ bool FitViewModel::undo() {
         replaced_backgrounds_.clear();
         candidate_ = manual_since_accepted_ = false;
         trial_files_.clear();
+        owner_.putFitTables();
         showRestoredRecord();
         return true;
     }
@@ -2147,6 +2149,7 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
+    owner_.putFitTables();
     showRestoredRecord();
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self || owner_.retired_) return true;

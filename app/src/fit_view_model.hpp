@@ -610,6 +610,7 @@ class FitViewModel : public QObject {
     // A fit's terminal continuation is running: its results, the assistant's completion and any rollback are still
     // being published although `running` is already false (edi ADR-0069: no save starts until it is done).
     bool finishing() const noexcept { return finishing_ > 0; }
+    bool writesRecord() const noexcept { return record_writing_; }  // the results files of a fit already shown
 
    signals:
     void runningChanged();

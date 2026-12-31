@@ -3728,6 +3728,104 @@ Item {
         QVERIFY2(files() == kept, "The results files stay the adopted fit's");
     }
 
+    // The results files follow Undo and Redo of a fit, also of the one fit an opened project
+    // knows; with no fit held there are none. A Save keeps them.
+    void fitTablesFollowUndo() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString place = directory.filePath(QStringLiteral("project"));
+        const QDir analysis(place + QStringLiteral("/analysis"));
+        const auto files = [&analysis] {
+            QMap<QString, QByteArray> out;
+            for (const QString& name : analysis.entryList({QStringLiteral("results*")}, QDir::Files))
+                out[name] = bytes(analysis.filePath(name));
+            return out;
+        };
+        const auto ready = [](ProjectViewModel* model) {
+            return !model->calculating() && !model->fit()->running() && !model->fit()->finishing() && model->readyForEdit();
+        };
+        const auto scale = [](ProjectViewModel* model) -> edi::Parameter& {
+            return model->project().experiments[0]->linked_structure().scale;
+        };
+        const auto fits = [&](ProjectViewModel* model) {
+            for (const edi::NamedSlot& slot : edi::named_slots(*model->project_))
+                if (slot.parameter == &scale(model))
+                    model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(0.8 * scale(model).value.get());
+            if (!QTest::qWaitFor([&] { return ready(model); }, 60000)) return false;
+            std::optional<edi::FitStatus> ended;
+            model->fit()->startNative([&](const edi::FitReport& report, bool) { ended = report.status; });
+            return QTest::qWaitFor([&] { return ended.has_value() && ready(model); }, 60000) && ended == edi::FitStatus::DONE;
+        };
+        {
+            auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
+            for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+            project.experiment().linked_structure().scale.free = true;
+            edi::clear_fit_result(project);
+            edi::save_project(project, place.toStdString());
+        }
+        for (const QString& name : files().keys()) QVERIFY(QFile::remove(analysis.filePath(name)));
+        QMap<QString, QByteArray> first, second;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+            QVERIFY(fits(model));
+            first = files();
+            QCOMPARE(first.size(), 2);
+            QVERIFY(fits(model));
+            second = files();
+            QCOMPARE(second.size(), 2);
+            QVERIFY(second != first);
+            const auto step = [&](bool redo) {
+                if (redo) model->redo();
+                else model->undo();
+                return QTest::qWaitFor([&] { return ready(model); }, 60000);
+            };
+            QVERIFY(step(false));  // the second fit
+            QVERIFY2(files() == first, "Undo puts the first fit's files back");
+            QVERIFY(step(false));  // the edit between the fits
+            QVERIFY(files() == first);
+            QVERIFY(step(false));
+            QVERIFY2(files().isEmpty(), "No fit is held, so there are no files");
+            for (int count = 0; count < 2; ++count) QVERIFY(step(true));
+            QVERIFY(files() == first);
+            QVERIFY(step(true));
+            QVERIFY2(files() == second, "Redo puts the second fit's files back");
+            QVERIFY(step(false));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(model) && !model->modified(), 60000);
+            QCOMPARE(files(), first);
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* model = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QCOMPARE(files(), first);
+        QVERIFY(model->canUndo());
+        model->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QVERIFY(files().isEmpty());
+        model->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QCOMPARE(files(), first);
+        // A fit after opening knows the files of the one the project came with.
+        QVERIFY(fits(model));
+        QVERIFY(files() != first);
+        model->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QCOMPARE(files(), first);
+        // Files that cannot be replaced: Undo goes through and says so.
+        QVERIFY(fits(model));
+        const auto third = files();
+        QSignalSpy told(model, &ProjectViewModel::message);
+        QVERIFY(write(analysis.filePath(QStringLiteral("scan-notes.csv")), "file_path,negative_points,skipped_dataset,refusal\n"));
+        model->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QCOMPARE(files(), third);
+        QVERIFY(std::ranges::any_of(told, [](const auto& each) { return each.at(0).toString().contains(QStringLiteral("another fit")); }));
+    }
+
     // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
     // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
     // values; with a parameter free there is no offer, and Fit fits the free parameters only.

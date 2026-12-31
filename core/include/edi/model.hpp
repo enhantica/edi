@@ -6424,6 +6424,13 @@ struct SequentialFitConfig {
 // Project::fit_joint), an undo clears it, a load restores it; held while `result_kind` is set. Fields
 // crysta does not compute yet (the profile R factor, the expected R, shift/s.u., the single-crystal R
 // factors) are not carried; each bank's share of a joint fit is on its experiment.
+/// The texts of the two results files a single or joint fit writes, `analysis/results.csv` and
+/// `analysis/results_experiments.csv`: none of a file that is not there. `known` once they were read.
+struct FitTables {
+    bool known = false;
+    std::optional<std::string> results, experiments;
+    bool operator==(const FitTables&) const = default;
+};
 struct FitResultRecord {
     std::string result_kind;  // `deterministic`; empty: no fit result is held
     bool success = false;
@@ -6465,6 +6472,9 @@ struct FitResultRecord {
     // The model lost something this fit used: a saved row or a correlation of it names what is gone. Set on opening and on
     // Apply, ended by the next fit alone. Not saved.
     bool lost_part = false;
+    // The results files as they were beside this record, which Undo and Redo put back (put_fit_tables). Filled once the
+    // fit has written them, so every copy of the record shares it. Not saved.
+    std::shared_ptr<FitTables> tables;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
