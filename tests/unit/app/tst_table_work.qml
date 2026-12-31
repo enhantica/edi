@@ -496,10 +496,19 @@ Item {
             return Array.from(holder?.children ?? []);
         }
 
-        function atomColumns(table) {
-            const header = atomColumnItems(table.headerItem, cell => cell.uid === "atom_site.id");
-            const row = atomColumnItems(table.itemAtIndex(0), cell => cell.objectName === "atomSite.label.0");
-            return [header, row].map(cells => cells.map(cell => ({x: cell.mapToItem(table, 0, 0).x, width: cell.width})));
+        function drawnAtomColumns(item, table, firstDataCell) {
+            if (!Ui.rendered(item))
+                return null;
+            const viewport = frames.target.contentItem;
+            const box = item.mapToItem(viewport, 0, 0, item.width, item.height);
+            const clip = Render.clippedBounds(item, viewport, box);
+            // The folding group's clip must expose the item's full height. In a compact
+            // table the logical columns past its right edge still have places to compare.
+            if (!clip.shown || clip.right <= clip.left || clip.top > box.y + 0.01
+                || clip.bottom < box.y + box.height - 0.01)
+                return null;
+            return atomColumnItems(item, firstDataCell).map(cell =>
+                ({x: cell.mapToItem(table, 0, 0).x, width: cell.width}));
         }
 
         function assertAtomTypeInk(table) {
@@ -521,32 +530,50 @@ Item {
 
         function matchesAtoms(drawn, expected) {
             return drawn.every(row => row.length === expected.length && row.every((cell, index) =>
-                Math.abs(cell.x - expected[index].x) <= 1 && Math.abs(cell.width - expected[index].width) <= 1));
+                Math.abs(cell.x - expected[index].x) < 1 && Math.abs(cell.width - expected[index].width) < 1));
         }
 
         function assertAtomColumns(drawn, expected, action, earlier = expected) {
-            verify(matchesAtoms(drawn, expected) || matchesAtoms(drawn, earlier),
-                action + " places every heading and cell within one pixel of exact text geometry. Drawn "
+            verify(drawn.every(row => matchesAtoms([row], expected) || matchesAtoms([row], earlier)),
+                action + " places every heading and cell less than one pixel from exact text geometry. Drawn "
                 + JSON.stringify(drawn) + " expected " + JSON.stringify(expected));
         }
 
         function watchAtoms(table, changed) {
-            let first = null;
+            const first = [null, null];
+            let captureRest = false;
+            let rest = null;
             const read = () => {
-                if (first === null && table.onScreen && table.drawn && table.opacity > 0 && changed())
-                    first = atomColumns(table);
+                if (!table.onScreen || !table.drawn || !changed() || (!captureRest && first.every(Boolean)))
+                    return;
+                const header = drawnAtomColumns(table.headerItem, table, cell => cell.uid === "atom_site.id");
+                const row = drawnAtomColumns(table.itemAtIndex(0), table, cell => cell.objectName === "atomSite.label.0");
+                first[0] = first[0] ?? header;
+                first[1] = first[1] ?? row;
+                if (captureRest && rest === null && header && row && table.laidOut && idle(table) && !Session.project.calculating)
+                    rest = [header, row];
             };
             frames.target.frameSwapped.connect(read);
-            return {first: () => first, close: () => frames.target.frameSwapped.disconnect(read)};
+            return {
+                first: () => first.every(Boolean) ? first : null,
+                captureRest: () => { captureRest = true; },
+                rest: () => rest,
+                close: () => frames.target.frameSwapped.disconnect(read)
+            };
         }
 
         function finishAtomLayout(table, watch, frame, started, expected, action, earlier = expected) {
             try {
                 const finished = settled(table, frame, started, action, () => watch.first() !== null);
-                verify(watch.first() !== null, action + " draws a frame for the authored state");
-                assertAtomColumns(watch.first(), expected, action + " on the first frame", earlier);
+                verify(watch.first() !== null, action + " draws the header and first row for the authored state");
+                assertAtomColumns(watch.first(), expected, action + " at each item's first exposed frame", earlier);
                 verify(!finished.unsettled, action + " reaches a resting frame");
-                assertAtomColumns(atomColumns(table), expected, action + " at rest");
+                watch.captureRest();
+                tryVerify(() => {
+                    frames.target.update();
+                    return watch.rest() !== null;
+                }, 2000, action + " draws a resting frame showing both the header and the first row");
+                assertAtomColumns(watch.rest(), expected, action + " at rest");
             } finally {
                 watch.close();
             }
