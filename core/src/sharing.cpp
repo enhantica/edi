@@ -1367,9 +1367,10 @@ void plan_phase_removal(const Project& project, const ExperimentBase& experiment
     std::map<std::string, std::string> out;
     if (going != nullptr && !others.empty()) {
         for (Parameter SampleBroadening::*term : kIsotropicTerms) {
-            // The first phase that uses the term takes the group over; the first of all while none does.
+            // The first phase that uses the term takes the group over; without one the group ends.
             const auto user = std::ranges::find_if(others, [&](const SampleBroadening* row) { return uses_isotropic_term(*row, term); });
-            SampleBroadening* const next = user != others.end() ? *user : others.front();
+            if (user == others.end()) continue;
+            SampleBroadening* const next = *user;
             const auto from = names.find(&((*going).*term));
             const auto to = names.find(&((*next).*term));
             if (from != names.end() && to != names.end() && in_listed_group(project, from->second)) {
@@ -1668,29 +1669,21 @@ void leave_phase_groups(Project& project, const std::set<const Parameter*>& left
     }
 }
 
-void join_phase_groups(Project& project, const std::set<const Parameter*>& joined) {
+const Parameter* phase_group_leader(const Project& project, const ExperimentBase& experiment, const std::string& structure,
+                                    Parameter SampleBroadening::*term) {
     for (const auto& row : project.sequential_fit.shared) {
         const auto members = phase_group(project, row->parameter_unique_name.value());
         if (!members) continue;
-        const auto own = std::ranges::find_if(*members, [&](const PhaseMember& member) { return joined.contains(member.parameter); });
-        if (own == members->end() || own->dependent) continue;
         std::vector<PhaseMember> others;
-        for (const PhaseMember& member : *members)
-            if (!member.dependent && !joined.contains(member.parameter)) others.push_back(member);
-        const PhaseMember* source = leading_member(others, row->parameter_unique_name.value());
-        if (source == nullptr && !others.empty()) {
-            const auto listed = std::ranges::find(others, row->parameter_unique_name.value(), &PhaseMember::name);
-            source = listed != others.end() ? &*listed : &others.front();
+        for (const auto& phase : experiment.sample_broadening) {
+            const auto member = std::ranges::find(*members, &((*phase).*term), &PhaseMember::parameter);
+            if (member != members->end() && phase_key(phase->structure_id.value()) != phase_key(structure)) others.push_back(*member);
         }
-        if (source == nullptr) source = &*own;  // the only phase that uses the term: the group is its own
-        if (source != &*own) {
-            auto& term = const_cast<Parameter&>(*own->parameter);  // one of the project's own parameters
-            join_value(term, *source->parameter);
-            term.free = source->parameter->free.get();
-        }
-        if (std::ranges::find(*members, row->parameter_unique_name.value(), &PhaseMember::name) == members->end())
-            row->parameter_unique_name = source->name;
+        if (others.empty()) continue;
+        const PhaseMember* leader = leading_member(others, row->parameter_unique_name.value());
+        return leader != nullptr ? leader->parameter : others.front().parameter;
     }
+    return nullptr;
 }
 
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {

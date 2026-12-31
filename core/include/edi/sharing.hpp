@@ -125,9 +125,10 @@ std::function<void()> admit_parameter_removal(Project& project, const std::set<c
 /// After a phase's model stopped using the isotropic terms `left`: a shared group listed under one of them is listed
 /// under the first phase that still uses the term, so those phases keep sharing it. A group no phase uses any more goes.
 void leave_phase_groups(Project& project, const std::set<const Parameter*>& left);
-/// After a phase's model started to use the isotropic terms `joined`: each takes the value and the Free state of the
-/// shared group of its term, if there is one, and the group stays listed under the phase it was.
-void join_phase_groups(Project& project, const std::set<const Parameter*>& joined);
+/// The parameter that leads the shared group of the isotropic `term` among the experiment's phases other than
+/// `structure`: a phase whose model starts to use the term takes its value and Free state. Null without such a group.
+const Parameter* phase_group_leader(const Project& project, const ExperimentBase& experiment, const std::string& structure,
+                                    Parameter SampleBroadening::*term);
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);
