@@ -246,7 +246,13 @@ TestCase {
     function test_input_gaps_match_the_actual_chart_button_group() {
         open();
         const expected = chartButtonGap();
-        const cases = [["project", "basic", "examples", ["examples.search", "examples.clearFilters"]], ["project", "basic", "examples", ["examples.filter.purpose", "examples.filter.calculation"]], ["experiment", "basic", "data_range", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
+        const cases = [
+            ["project", "basic", "examples", ["examples.search", "examples.clearFilters"]],
+            ["project", "basic", "examples", ["examples.filter.purpose", "examples.filter.calculation"]],
+            ["experiment", "info", "data_range", ["range.minimum", "range.maximum", "range.step", "range.points"]],
+            ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]],
+            ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]
+        ];
         for (const data of cases) {
             pane(data[0], data[1]);
             const root = Ui.page(appWindow);

@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ProjectTextAcceptance 1.0
+import ReportAcceptance 1.0
 import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
