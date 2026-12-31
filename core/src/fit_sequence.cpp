@@ -837,17 +837,20 @@ std::vector<std::string> relate_magnetic_scales(Project& project, const std::vec
         alias.id = free_id("scale_" + scale.bank + "_" + entry.row_label);
         alias.parameter_unique_name = names.at(entry.parameter);
         std::string id(alias.id.value());
-        project.aliases.push_back(std::move(alias));
+        project.aliases.push_back(alias);
         return id;
     };
     std::vector<std::string> expressions;
+    expressions.reserve(scales.size());
     for (const auto* scale : scales) {
         const std::string leader = alias_of(*scale, entry_of(scale->leader_path)), follower = alias_of(*scale, entry_of(scale->path));
         ParameterConstraint constraint;
-        constraint.expression = expressions.emplace_back(follower + " = " + leader + " * " + detail::relation_number(scale->factor));
+        auto& expression = expressions.emplace_back(follower);
+        expression.append(" = ").append(leader).append(" * ").append(detail::relation_number(scale->factor));
+        constraint.expression = expression;
         const bool named = std::ranges::any_of(project.constraints, [&](const auto& row) { return row->id.value() == follower; });
         constraint.id = named ? free_id(follower) : follower;
-        project.constraints.push_back(std::move(constraint));
+        project.constraints.push_back(constraint);
     }
     complete_relations(project);
     for (const auto* scale : scales) {
@@ -6141,6 +6144,7 @@ std::string FitSequenceRun::State::check_ties(const std::vector<MagneticScale*>&
     };
     const auto agreement = [](const std::vector<detail::PhaseCurves>& all) {
         std::vector<BankMetric> banks;
+        banks.reserve(all.size());
         for (const auto& bank : all) banks.push_back(bank.agreement());
         return banks;
     };
@@ -6215,6 +6219,7 @@ std::string FitSequenceRun::State::check_ties(const std::vector<MagneticScale*>&
         }
     }
     std::vector<std::string> seen_by;  // no other dataset changes
+    seen_by.reserve(scales.size());
     for (const auto* scale : scales) seen_by.push_back(scale->bank);
     auto failed = component_check(seen_by, opened_banks, agreement(trial));
     if (failed.empty()) curves = std::move(trial);
