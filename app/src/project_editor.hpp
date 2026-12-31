@@ -8,8 +8,10 @@
 #include <QVariant>
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <variant>
 
 #include "edi/background_estimate.hpp"
@@ -82,6 +84,23 @@ inline int missing_parts(const edi::Project& project) {
     for (const auto& experiment : project.experiments)
         if (experiment->linked_structures.empty()) ++missing;
     return missing;
+}
+
+// Every atom's displacement type, by its structure and label.
+using DisplacementTypes = std::map<std::pair<std::string, std::string>, std::string>;
+inline DisplacementTypes displacement_types(const edi::Project& project) {
+    DisplacementTypes types;
+    for (const auto& structure : project.structures)
+        for (const auto& site : structure->atom_sites)
+            types[{structure->name.value(), site->id.value()}] = site->adp_type.value();
+    return types;
+}
+// Whether an atom of both has another type now: one added, removed or renamed has not.
+inline bool changed_type(const DisplacementTypes& before, const DisplacementTypes& now) {
+    return std::ranges::any_of(before, [&now](const auto& atom) {
+        const auto same = now.find(atom.first);
+        return same != now.end() && same->second != atom.second;
+    });
 }
 
 // Whether a calculation was refused only for what the project still lacks: the experiments that link a structure, and

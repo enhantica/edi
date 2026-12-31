@@ -901,6 +901,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_op
 0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
 0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
 0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
+UNMEASURED:waiting-for-crysta-pin	tests/integration/app/test_mixed_displacement_undo.py::test_assistant_refuses_undo_of_the_saved_mixed_constraint
 UNMEASURED:awaiting-ci	tests/integration/app/test_native_actor.py::test_a_late_row_and_a_dead_host_fail_alone
 0.385	tests/integration/app/test_nexus_from_file.py::test_from_file_hint_includes_the_dialog_formats
 0.340	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[first]
@@ -233280,6 +233281,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_loaded_expression_matches_closed_form[b___log_a____2-0.7960271956740639]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_loaded_expression_matches_closed_form[b___sin_a_-0.29552020666133955]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_loaded_expression_matches_closed_form[b___sqrt_a_a___.16_-0.5]
+UNMEASURED:waiting-for-crysta-pin	tests/integration/py/test_constraint_contract.py::test_mixed_displacement_projects_are_refused_at_strict_entrances[cli]
+UNMEASURED:waiting-for-crysta-pin	tests/integration/py/test_constraint_contract.py::test_mixed_displacement_projects_are_refused_at_strict_entrances[python]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_nonfinite_value_or_slope_refuses_the_strict_load[1_0]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_nonfinite_value_or_slope_refuses_the_strict_load[acos_1_]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_nonfinite_value_or_slope_refuses_the_strict_load[exp_1000_]
@@ -343183,6 +343186,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[outbound-shape]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-ellipsoid]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-shape]
+UNMEASURED:waiting-for-crysta-pin	tests/system/py/test_mixed_displacement_cli.py::test_native_cli_refuses_the_saved_mixed_constraint
 1.050	tests/system/py/test_motif_sync_overlap.py::test_overlapping_motif_syncs_leave_one_complete_revision
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_disabled_link_is_retained_but_excluded_from_calculation_and_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_phase_sum_is_linear_and_warm_edits_reach_only_their_phase
