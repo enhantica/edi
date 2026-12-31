@@ -296,6 +296,11 @@ PULL_REQUEST_CACHES = {
     ): PYTHON_FULL_CACHE_PREFIX,
     ('crysta.yml', 'python-full-cache', STOPPED): PYTHON_FULL_CACHE_PREFIX,
 }
+MAIN_RELEASE_WRITERS = {
+    ('installers.yml', 'installers', 'Save installer compiler objects'),
+    ('pages.yml', 'wasm', 'Save the WebAssembly toolchain'),
+    ('pages.yml', 'wasm', 'Save the WebAssembly compiler cache'),
+}
 COMPILER_CACHE = '${{ runner.temp }}/crysta-ccache'
 # With these a pull request's run has the ref of its own merge, and so has every cache it saves. A
 # closed one runs on its base branch, and any other trigger on dev or main.
@@ -393,8 +398,11 @@ def pull_request_cache_faults(trees):
 def test_pr_cache_save_is_guarded_on_each_cache_writer():
     _, trees = workflows()
     saves = cache_saves(trees)
-    assert saves, 'The workflows must still populate compiler caches on trusted dev runs'
-    assert {(w, j, s.get('name')) for w, j, _, s in saves} >= PULL_REQUEST_CACHES.keys(), (
+    places = {(workflow, job, step.get('name')) for workflow, job, _, step in saves}
+    assert places >= MAIN_RELEASE_WRITERS, (
+        'Installers and WebAssembly must keep their own release caches on main'
+    )
+    assert places >= PULL_REQUEST_CACHES.keys(), (
         'Each cache a pull request may keep names a step that exists'
     )
     for workflow, job_id, job, step in saves:
@@ -402,7 +410,7 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
         place = (workflow, job_id, step.get('name'))
         own = place in PULL_REQUEST_CACHES
         on_dev = step.get('name') != STOPPED
-        on_main = place == ('pages.yml', 'wasm', 'Save the WebAssembly compiler cache')
+        on_main = place in MAIN_RELEASE_WRITERS
         name = f'{workflow} / {job_id} / {step.get("name", step.get("uses"))}'
         for event, ref, writes in (
             ('push', 'refs/heads/dev', on_dev),
@@ -417,9 +425,9 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
                 f'{name} must {"save" if writes else "skip"} its cache for {event} on {ref}'
             )
         if on_main:
-            pages = trees[workflow]
-            assert 'schedule' not in pages.get('on', pages.get(True)), (
-                'The Pages WebAssembly release cache on main must have no scheduled writer'
+            triggers = trees[workflow].get('on', trees[workflow].get(True))
+            assert 'schedule' not in triggers, (
+                f'{name} must have no scheduled writer on main'
             )
         else:
             assert not active(step, 'schedule', ref='refs/heads/main', **state), (
