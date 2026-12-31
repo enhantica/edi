@@ -3424,7 +3424,12 @@ NB_MODULE(_edi, m) {
         "experiment"_a, "path"_a);
     m.def("_is_gsas_data_file", [](const std::string& path) { return edi::is_gsas_data_file(core_path_text(path)); }, "path"_a);
     m.def("_is_bruker_data_file", [](const std::string& path) { return edi::is_bruker_data_file(core_path_text(path)); }, "path"_a);
-    m.def("_instrument_data_maker", [](const std::string& path) { return edi::instrument_data_maker(core_path_text(path)); }, "path"_a);
+    m.def(
+        "_instrument_data_maker",
+        [](const std::string& path) {
+            return edi::maker_name(edi::instrument_data_maker(core_path_text(path)));
+        },
+        "path"_a);
     // Every pattern of a NeXus or GSAS file, one experiment per bank (`<name>_bank<k>`), or the one pattern it holds.
     m.def(
         "_experiments_with_data_file",

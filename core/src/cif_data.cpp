@@ -305,7 +305,7 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
             std::to_string(file.line(list.values[0])));
     if (unknown > 0) say(std::to_string(unknown) + (unknown == 1 ? " row" : " rows") + " with an unknown value (? or .) skipped");
     InstrumentData data;
-    data.header.format = "CIF";
+    data.header.format = maker_name(DataMaker::Cif);
     data.scans.push_back(std::move(scan));
     return data;
 }
