@@ -353744,6 +353744,7 @@ UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_the_wi
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_the_width_model_round_trips_when_the_file_would_not_say_it[separate]
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_tof_fold_adds_size_and_strain_to_sigma_and_gamma
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_saved_scan.py::test_a_scan_saved_before_the_width_model_reopens_with_its_widths
+UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_a_26_20_scan_converts_its_existing_results_only_once
 0.047	tests/test_plain_units.py::test_a_changed_constraint_is_told_with_the_name_the_user_knows[empty-archive]
 0.025	tests/test_plain_units.py::test_a_changed_constraint_is_told_with_the_name_the_user_knows[empty-folder]
 0.025	tests/test_plain_units.py::test_a_changed_constraint_is_told_with_the_name_the_user_knows[empty-record]
@@ -353767,8 +353768,8 @@ UNMEASURED:not-completed-in-this-run	tests/test_peak_width_saved_scan.py::test_a
 0.397	tests/test_plain_units.py::test_a_constraint_of_before_keeps_its_form_value_and_curve[s004 = s040/10 + sqrt(400)-s004 = s040/10 + 4e-12*sqrt(400)-<lambda>]
 0.419	tests/test_plain_units.py::test_a_fit_table_names_the_unit_without_its_project
 0.049	tests/test_plain_units.py::test_a_report_keeps_the_unit_of_a_coefficient_its_model_no_longer_has
-UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_a_scan_changes_old_units_only_at_its_first_row[after-row]
-UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_a_scan_changes_old_units_only_at_its_first_row[before-row]
+UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_a_scan_leaves_the_project_in_its_saved_units[after-row]
+UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_a_scan_leaves_the_project_in_its_saved_units[before-row]
 0.007	tests/test_plain_units.py::test_an_analysis_file_of_a_newer_version_is_refused
 0.548	tests/test_plain_units.py::test_an_outside_edit_during_an_old_units_fit_still_refuses_save
 1.405	tests/test_plain_units.py::test_ordinary_fit_leaves_old_units_on_disk_until_save[independent]

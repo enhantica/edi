@@ -174,6 +174,9 @@ def scan_in_old_units(tmp_path: Path) -> Path:
     folder = tmp_path / 'project'
     old_units_fit_project(folder, 'single')
     pattern = folder / 'experiments/pattern.edi'
+    text = pattern.read_text('utf-8')
+    assert 'LaMnO3 S400 0\n' in text
+    pattern.write_text(text.replace('LaMnO3 S400 0\n', 'LaMnO3 S400 0.0300\n'), 'utf-8')
     bank = gemmi.cif.read_file(str(pattern)).sole_block()
     measured = bank.find(['_data.two_theta', '_data.intensity_meas', '_data.intensity_meas_su'])
     assert len(measured) > 100, 'The fixture has a real measured powder pattern'
@@ -199,38 +202,39 @@ def scan_in_old_units(tmp_path: Path) -> Path:
     return folder
 
 
-def check_first_scan_row(
-    folder: Path,
-    record: edi.ScanFileRecord,
-    at_first_row: dict[Path, bytes],
-    before: dict[Path, bytes],
-) -> None:
-    assert Path(record.file_name).name == '01.xye' and record.converged
-    experiment = at_first_row[Path('experiments/pattern.edi')]
-    assert b'_edi.schema_version 8\n' in experiment
-    exact_start = Decimal('1656.1781234') * Decimal('4e-12')
-    assert f'LaMnO3 S040 {exact_start:e}()'.encode() in experiment
-    analysis = at_first_row[Path('analysis/analysis.edi')]
-    assert b'_edi.schema_version 8\n' in analysis
-    assert (
-        f'pattern.LaMnO3.microstructure_strain_coefficient.S040 {exact_start:e} . .'.encode()
-        in analysis
-    )
-    results = Path('analysis/results.csv')
-    (row,) = csv.DictReader(at_first_row[results].decode('utf-8').splitlines())
-    assert Path(row['file_path']).name == '01.xye' and row['fit_result.success'] == 'True'
-    assert list(row)[-1] == '_edi.schema_version' and row['_edi.schema_version'] == '8'
-    assert Decimal(row['start.pattern.microstructure_strain_coefficient.LaMnO3.S040.value']) == (
-        exact_start
-    )
-    assert (folder / results).read_bytes() == at_first_row[results], 'Stop retains the first row'
-    for name in ('01.xye', '02.xye'):
-        path = Path('experiments/scan') / name
-        assert at_first_row[path] == before[path], 'Conversion preserves the measured scan files'
+def scan_result_rows(table: bytes) -> list[dict[str, str]]:
+    return list(csv.DictReader(table.decode('utf-8').splitlines()))
+
+
+SCAN_RESULTS = Path('analysis/results.csv')
+SCAN_NOTES = Path('analysis/scan-notes.csv')
+SCAN_TABLES = {
+    SCAN_RESULTS,
+    SCAN_NOTES,
+    Path('analysis/results_experiments.csv'),
+    Path('analysis/results-provenance.csv'),
+}
+SCAN_START = 'start.pattern.microstructure_strain_coefficient.LaMnO3.S040.value'
+
+
+def unchanged_scan_inputs(files: dict[Path, bytes], before: dict[Path, bytes]) -> None:
+    changed = [
+        str(path)
+        for path in sorted(before.keys() | files.keys())
+        if path not in SCAN_TABLES and before.get(path) != files.get(path)
+    ]
+    assert not changed, f'The scan changed saved project files: {changed}'
+
+
+def check_saved_scan_template(folder: Path) -> None:
+    experiment = (folder / 'experiments/pattern.edi').read_text('utf-8')
+    expected = Decimal('0.0300') * Decimal('4e-12')
+    assert '_edi.schema_version 8\n' in experiment
+    assert f'LaMnO3 S400 {expected:e}' in experiment.splitlines()
 
 
 @pytest.mark.parametrize('stop_before_first_row', [True, False], ids=['before-row', 'after-row'])
-def test_a_scan_changes_old_units_only_at_its_first_row(
+def test_a_scan_leaves_the_project_in_its_saved_units(
     scan_in_old_units: Path, *, stop_before_first_row: bool
 ) -> None:
     folder = scan_in_old_units
@@ -238,23 +242,9 @@ def test_a_scan_changes_old_units_only_at_its_first_row(
     before = project_file_bytes(folder)
     started = []
     first_result = []
-    observations = {}
-
-    def record_files(when: str) -> None:
-        files = project_file_bytes(folder)
-        observations[when] = [
-            str(path)
-            for path in sorted(before.keys() | files.keys())
-            if before.get(path) != files.get(path)
-        ]
 
     def starting(preamble: edi.ScanPreamble) -> None:
-        started.append(preamble.total_files)
-        record_files('preamble')
-
-    def iteration(step: edi.IterationRecord) -> None:
-        if not first_result:
-            record_files(f'iteration {step.iteration}')
+        started.append((preamble.total_files, preamble.completed_rows, project_file_bytes(folder)))
 
     def published(row: edi.ScanFileRecord) -> None:
         first_result.append((row, project_file_bytes(folder)))
@@ -263,22 +253,118 @@ def test_a_scan_changes_old_units_only_at_its_first_row(
         return bool(started if stop_before_first_row else first_result)
 
     outcome = project.analysis.fit(
-        on_scan_start=starting,
-        on_iteration=iteration,
-        on_file_complete=published,
-        should_cancel=stop,
+        on_scan_start=starting, on_file_complete=published, should_cancel=stop
     )
     assert outcome.status == edi.FitStatus.CANCELLED, 'Stop takes effect before the scan ends'
-    assert started == [2], 'The scan reaches its two-point preamble'
+    ((num_files, completed_rows, at_start),) = started
+    assert num_files == 2 and not completed_rows, 'The scan reaches its fresh two-point preamble'
+    unchanged_scan_inputs(at_start, before)
+    assert at_start.keys() == before.keys(), 'Starting a fresh scan creates no table'
     if stop_before_first_row:
         assert not first_result, 'No point writes a row before Stop'
-        record_files('after Stop')
-    else:
-        assert any(when.startswith('iteration ') for when in observations)
-        ((row, files),) = first_result
-        check_first_scan_row(folder, row, files, before)
-    changes = {when: paths for when, paths in observations.items() if paths}
-    assert not changes, f'Before the first row the saved project is unchanged: {changes}'
+        assert project_file_bytes(folder) == before, 'Stop leaves the whole project byte-identical'
+        return
+
+    ((record, published_files),) = first_result
+    unchanged_scan_inputs(published_files, before)
+    first_table = published_files[SCAN_RESULTS]
+    assert Path(record.file_name).name == '01.xye' and record.converged
+    (row,) = scan_result_rows(first_table)
+    assert row['file_path'] == 'experiments/scan/01.xye' and row['fit_result.success'] == 'True'
+    assert list(row)[-1] == '_edi.schema_version' and row['_edi.schema_version'] == '8'
+    assert Decimal(row[SCAN_START]) == Decimal('1656.1781234') * Decimal('4e-12')
+    assert (folder / SCAN_RESULTS).read_bytes() == first_table, 'Stop retains the first row'
+    unchanged_scan_inputs(project_file_bytes(folder), before)
+
+    project.save()
+    check_saved_scan_template(folder)
+    assert (folder / SCAN_RESULTS).read_bytes() == first_table, 'Save retains the marked results'
+    continue_after_saving(folder, first_table)
+
+
+def continue_after_saving(folder: Path, first_table: bytes) -> None:
+    opened = edi.Project.load(folder)
+    seen, newly_fitted = [], []
+    result = opened.analysis.fit(
+        on_scan_start=lambda info: seen.append([row.file_name for row in info.completed_rows]),
+        on_file_complete=lambda row: newly_fitted.append(row.file_name),
+    )
+    assert result.converged
+    assert [[Path(name).name for name in prior] for prior in seen] == [['01.xye']]
+    assert [Path(name).name for name in newly_fitted] == ['02.xye'], (
+        'Continue recognizes the saved scan and fits only the remaining file'
+    )
+    completed = (folder / SCAN_RESULTS).read_bytes()
+    assert completed.startswith(first_table), 'Continue keeps the first result byte for byte'
+    assert [row['_edi.schema_version'] for row in scan_result_rows(completed)] == ['8', '8']
+
+
+def check_converted_prefix(legacy: dict[str, str], converted: dict[str, str]) -> None:
+    assert '_edi.schema_version' not in legacy
+    assert list(converted)[-1] == '_edi.schema_version' and converted['_edi.schema_version'] == '8'
+    for name, old in legacy.items():
+        new = converted[name]
+        if '.microstructure_strain_coefficient.' in name:
+            assert Decimal(new) == Decimal(old) * Decimal('4e-12'), name
+        elif new != old:
+            assert re.fullmatch(r'-?\d+(?:\.\d+)?', old), name
+            assert 'e-' in new and abs(Decimal(old)) < Decimal('1e-4'), name
+            assert Decimal(new) == Decimal(old), name
+
+
+def test_a_26_20_scan_converts_its_existing_results_only_once(scan_in_old_units: Path) -> None:
+    folder = scan_in_old_units
+    fixture = ROOT / 'tests/fixtures/plain_strain/scan-26-20'
+    source = folder / 'experiments/scan/01.xye'
+    shutil.copyfile(source, source.with_name('03.xye'))
+    grid = source.read_text('utf-8').splitlines()
+    source.with_name('00-negative.xye').write_text(
+        ''.join(f'{line.split()[0]} -1 1\n' for line in grid), 'utf-8'
+    )
+    for table in (SCAN_RESULTS, SCAN_NOTES):
+        shutil.copyfile(fixture / table.name, folder / table)
+    (legacy,) = scan_result_rows((folder / SCAN_RESULTS).read_bytes())
+    before = project_file_bytes(folder)
+    project = edi.Project.load(folder)
+    seen, newly_fitted = [], []
+
+    def starting(info: edi.ScanPreamble) -> None:
+        seen.append((
+            [Path(row.file_name).name for row in info.completed_rows],
+            (folder / SCAN_RESULTS).read_bytes(),
+        ))
+
+    project.analysis.fit(
+        on_scan_start=starting,
+        on_file_complete=lambda row: newly_fitted.append(row.file_name),
+        should_cancel=lambda: bool(newly_fitted),
+    )
+    assert seen == [(['01.xye'], before[SCAN_RESULTS])], (
+        'Continue recognizes the completed point before it migrates the old table'
+    )
+    assert [Path(name).name for name in newly_fitted] == ['02.xye']
+    unchanged_scan_inputs(project_file_bytes(folder), before)
+    converted_table = (folder / SCAN_RESULTS).read_bytes()
+    first, added = scan_result_rows(converted_table)
+    check_converted_prefix(legacy, first)
+    assert added['file_path'] == 'experiments/scan/02.xye' and added['_edi.schema_version'] == '8'
+    notes = (folder / SCAN_NOTES).read_bytes()
+    assert scan_result_rows(notes) == scan_result_rows(before[SCAN_NOTES])
+    assert project._scan_notes() == {'skipped': 1, 'negative_points': len(grid), 'refused': []}
+
+    project.save()
+    check_saved_scan_template(folder)
+    assert (folder / SCAN_RESULTS).read_bytes() == converted_table
+    finished = []
+    reopened = edi.Project.load(folder)
+    reopened.analysis.fit(on_file_complete=finished.append)
+    assert [Path(row.file_name).name for row in finished] == ['03.xye'], (
+        'Continue fits just the pending point after Save'
+    )
+    assert (folder / SCAN_RESULTS).read_bytes().startswith(converted_table), (
+        'No old cell converts twice'
+    )
+    assert (folder / SCAN_NOTES).read_bytes() == notes, 'Continue preserves the skip note'
 
 
 def test_a_report_keeps_the_unit_of_a_coefficient_its_model_no_longer_has(tmp_path: Path) -> None:
