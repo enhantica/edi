@@ -44,13 +44,6 @@ public:
 
     QVariant role(int row, const QString& name) const { return Model::get(row, name); }
 
-    void keepRows(int count) {
-        auto rows = Model::tableRows().sliced(0, std::min(qsizetype(count), Model::tableRows().size()));
-        // Put the authored first block's length a out of view. The remaining rows retain their native items.
-        if (rows.size() > 1) rows.move(0, rows.size() / 2);
-        Model::setTableRows(rows);
-    }
-
 protected:
     QVariant roleValue(int row, int column) const override {
         reads_->read(row);
@@ -141,8 +134,6 @@ public:
         }
         if (kind != "parameters") return false;
         auto* model = new CountedRows<ParameterTableModel>(reads_, *project->registry_, project);
-        model->sync();
-        model->keepRows(size);
         model_ = model;
         project->parameters_ = model;
         // A site's occupancy is independent of the two cell lengths and stays offscreen
@@ -152,8 +143,7 @@ public:
             if (item && item->category() == QStringLiteral("atom_site") && item->name() == QStringLiteral("occupancy"))
                 reads_->unrelated = item->fullName();
         }
-        if (reads_->unrelated.isEmpty()) return false;
-        return model->count() == size;
+        return !reads_->unrelated.isEmpty();
     }
 
     Q_INVOKABLE bool owns(QObject* model) const { return model && model_ == model; }
