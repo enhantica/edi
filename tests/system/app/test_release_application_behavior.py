@@ -65,6 +65,7 @@ CASES = (
     )
     + tuple(('load_dialog_choices', 'LoadDialogChoices', case) for case in LOAD_DIALOG_CASES)
     + (
+        ('fxye_scan', 'FxyeScan', 'test_folder_keeps_both_observed_patterns'),
         ('linked_nexus_axis', 'LinkedNexusAxis', 'test_missing_file_calibration_refuses_link'),
         ('linked_nexus_axis', 'LinkedNexusAxis', 'test_reopen_preserves_first_loaded_axis'),
         ('nexus_series_axis', 'NexusSeriesAxis', 'test_missing_calibration_refuses_series'),
