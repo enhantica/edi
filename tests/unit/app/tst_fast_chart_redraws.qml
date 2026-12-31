@@ -656,6 +656,9 @@ Item {
             });
             compare(new Set(handles.map(item => item.y)).size, 1, "ADR-0090 places the shown controls on one line");
             const left = Math.min(...handles.map(item => item.left)), right = Math.max(...handles.map(item => item.right));
+            const selectorBox = selector.mapToItem(chart, 0, 0, selector.width, selector.height);
+            verify(selectorBox.y + selectorBox.height <= handles[0].y + 1,
+                   "The block selector has its own row above the chart controls at every width");
             if (data.width === 1200)
                 verify(overflow.every(item => item.toolbarInMore === true), "The wide view has room for every control configured for the row");
             if (overflow.length > 0) {
@@ -673,7 +676,7 @@ Item {
                 tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }
             verify(Math.abs((left + right) / 2 - chart.width / 2) <= 1,
-                   "The toolbar is centred in its rendered chart: " + JSON.stringify({left, right, width: chart.width}));
+                   "The independent toolbar row is centred in the actual chart: " + JSON.stringify({left, right, width: chart.width}));
         }
         Component {
             id: delayedViewportWidth
