@@ -43,6 +43,20 @@ def _load(path: Path, beam_mode: str = 'constant wavelength') -> tuple[edi.Bragg
     return experiment, ' '.join(str(w.message) for w in said)
 
 
+def _read(path: Path, way: str) -> list[tuple[float, float, float]]:
+    """The points of a CIF by one of the ways into a project: x, intensity, uncertainty."""
+    if way == 'scan':
+        folder = path.parent / 'copy'
+        folder.mkdir()
+        path = folder / edi._edi._copy_scan_file(str(path), str(folder))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        data = (
+            edi.ExperimentFactory.from_cif_path(path) if way == 'import' else _load(path)[0]
+        ).data
+    return list(zip(data.two_theta, data.intensity_meas, data.intensity_meas_su, strict=True))
+
+
 def _file(tmp_path: Path, text: str, name: str = 'sample.cif') -> Path:
     path = tmp_path / name
     path.write_text(text)
@@ -237,6 +251,79 @@ def test_an_import_and_a_load_choose_the_same_for_each_point(
         ).data
     assert list(data.two_theta) == [20.0 + i for i, su in enumerate(want) if su is not None]
     assert list(data.intensity_meas_su) == [su for su in want if su is not None]
+
+
+MEAS = ('_pd_meas_2theta_scan', '_pd_proc_intensity_total')
+TWELVE = [(f'{20 + i}.0', str(16 + 7 * i)) for i in range(12)]
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+def test_equal_weights_stay_exact_beside_a_column_that_gives_nothing(
+    tmp_path: Path, way: str
+) -> None:
+    rows = [(*row, '?', '0.25') for row in TWELVE]
+    path = _file(tmp_path, IMPORTED + _cif(rows, (*MEAS, SU, WEIGHT)))
+    assert _read(path, way) == [(float(x), float(y), 2.0) for x, y in TWELVE]
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+def test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty(
+    tmp_path: Path, way: str
+) -> None:
+    # Ten equal values of the column were not measured; the weights beside them stay.
+    rows = [(*row, *(('3', '?') if i < 10 else ('?', '0.25'))) for i, row in enumerate(TWELVE)]
+    path = _file(tmp_path, IMPORTED + _cif(rows, (*MEAS, SU, WEIGHT)))
+    want = [(float(x), float(y), float(y) ** 0.5) for x, y in TWELVE[:10]]
+    want += [(float(x), float(y), 2.0) for x, y in TWELVE[10:]]
+    assert _read(path, way) == [pytest.approx(row, rel=1e-9) for row in want]
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+@pytest.mark.parametrize('names', [(), (SU,), (WEIGHT,)], ids=['two columns', 'su', 'weight'])
+def test_a_negative_point_without_any_uncertainty_is_left_out(
+    tmp_path: Path, way: str, names: tuple[str, ...]
+) -> None:
+    counts = ('16', '25', '36', '-3')
+    rows = [(f'{10 + i}.0', y, *('?' for _ in names)) for i, y in enumerate(counts)]
+    path = _file(tmp_path, IMPORTED + _cif(rows, (*MEAS, *names)))
+    assert _read(path, way) == [(10.0, 16.0, 4.0), (11.0, 25.0, 5.0), (12.0, 36.0, 6.0)]
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+def test_a_bracket_that_contradicts_the_column_is_refused_with_its_row(
+    tmp_path: Path, way: str
+) -> None:
+    names = (*MEAS, SU)
+    # 16(4) and 4.1 agree in the digits given; 25(5) and 7 do not.
+    good = [('20.0', '16(4)', '4.1'), ('21.0', '25', '5')]
+    folder = tmp_path / 'good'
+    folder.mkdir()
+    assert [s for _, _, s in _read(_file(folder, IMPORTED + _cif(good, names)), way)] == [4.1, 5.0]
+    path = _file(tmp_path, IMPORTED + _cif([good[0], ('21.0', '25(5)', '7')], names))
+    line = path.read_text().splitlines().index('21.0  25(5)  7') + 1
+    if way == 'import':
+        # An import refuses the pattern, and keeps the rest of the experiment (crysta ADR-0106).
+        with pytest.warns(
+            match=r'point 2: _pd_proc_intensity_total gives the s\.u\. 5 in brackets'
+        ):
+            data = edi.ExperimentFactory.from_cif_path(path).data
+        assert len(data.intensity_meas) == 0
+        return
+    with pytest.raises(edi.IoError, match=rf'line {line}: 25\(5\) gives another uncertainty'):
+        _read(path, way)
+
+
+@pytest.mark.parametrize('way', ['import', 'load', 'scan'])
+@pytest.mark.parametrize(
+    ('names', 'text'),
+    [((), '10 100 11\n121 12 144\n'), ((SU,), '10 100\n10 11 121\n11 12 144\n12\n')],
+    ids=['two columns', 'three columns'],
+)
+def test_a_row_that_goes_over_two_lines_stays_one_point(
+    tmp_path: Path, way: str, names: tuple[str, ...], text: str
+) -> None:
+    path = _file(tmp_path, IMPORTED + _cif([], (*MEAS, *names)) + text)
+    assert _read(path, way) == [(10.0, 100.0, 10.0), (11.0, 121.0, 11.0), (12.0, 144.0, 12.0)]
 
 
 @pytest.mark.parametrize('weight', ['-1', 'none'])

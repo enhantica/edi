@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "crysta/analysis.hpp"
+
 namespace edi {
 
 /// What a diffractometer's data file says beside its points. A value the file does not give is empty.
@@ -28,7 +30,7 @@ struct InstrumentScan {
     std::string axis;             ///< the file's name of x, when it says which of the two it is
     bool time_of_flight = false;  ///< what that name says: time of flight, else 2θ
     bool supplied = false;  ///< the file gives the uncertainties; otherwise they are from the counts
-    bool exact = false;     ///< they come from weights, and equal or odd ones are kept
+    std::vector<crysta::UncertaintyOrigin> origins;  ///< of each row's, when they differ
     std::string note;       ///< what the load says of how the points were read, often empty
     std::optional<double> counting_time;  ///< seconds per point, when every point has the same
     std::optional<double> temperature;    ///< K

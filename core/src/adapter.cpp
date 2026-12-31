@@ -7170,15 +7170,18 @@ struct ReflectionRead {
 
 namespace {
 
-// A pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped, and the rest
-// held, given a weight or left out by crysta::judge_points, by where their sigmas come from. `x_text`, when given, is
-// each x as the file writes it.
-PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path, crysta::UncertaintyOrigin origin,
-                            const std::vector<std::string>& x_text = {}) {
+// A pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row
+// skipped, and the rest held, given a weight or left out by crysta::judge_points, by where their
+// sigmas come from: all, or each its own. `x_text`, when given, is each x as the file writes it.
+PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
+                            crysta::UncertaintyOrigin origin,
+                            const std::vector<std::string>& x_text = {},
+                            const std::vector<crysta::UncertaintyOrigin>& own = {}) {
     PlainDataRows out;
     const bool supplied = !rows.sigma.empty();
     std::vector<std::size_t> lines;
     crysta::ScanPointRows finite;
+    std::vector<crysta::UncertaintyOrigin> origins;
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         if (!std::isfinite(rows.x[i]) || !std::isfinite(rows.y[i]) || (supplied && !std::isfinite(rows.sigma[i]))) {
             ++out.skipped;
@@ -7188,8 +7191,9 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path, crysta::U
         finite.x.push_back(rows.x[i]);
         finite.y.push_back(rows.y[i]);
         finite.sigma.push_back(supplied ? rows.sigma[i] : std::numeric_limits<double>::quiet_NaN());
+        origins.push_back(own.empty() ? origin : own[i]);
     }
-    crysta::JudgedPoints judged = crysta::judge_points(finite.x, finite.y, finite.sigma, origin);
+    crysta::JudgedPoints judged = crysta::judge_points(finite.x, finite.y, finite.sigma, origins);
     // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
     if (std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
     for (const std::size_t i : judged.kept) {
@@ -7213,8 +7217,7 @@ crysta::UncertaintyOrigin origin_of(const GsasPattern& pattern) {
 }
 
 crysta::UncertaintyOrigin origin_of(const InstrumentScan& scan) {
-    return scan.exact ? crysta::UncertaintyOrigin::Exact
-                      : scan.supplied ? crysta::UncertaintyOrigin::Measured : crysta::UncertaintyOrigin::Made;
+    return scan.supplied ? crysta::UncertaintyOrigin::Measured : crysta::UncertaintyOrigin::Made;
 }
 
 // The line of a scan file's copy that keeps its judged points as they are for the scan's reader.
@@ -7299,6 +7302,8 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         const crysta::UncertaintyOrigin origin = origin_of(pattern);
+        // A bin that the reader left out, on its counts, stays out.
+        if (!pattern.derived) std::ranges::replace(pattern.sigma, 0., crysta::kLeftOut);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
                                            several ? where + ": " + bank : where, origin, pattern.x_text);
         read.unweighted = pattern.unweighted;
@@ -7322,8 +7327,9 @@ PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& wh
     std::size_t number = 0;
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
-        PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, origin_of(scan), scan.x_text);
+        PlainDataRows read = plain_rows_of(
+            {std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
+            several ? where + ": " + label : where, origin_of(scan), scan.x_text, scan.origins);
         if (!scan.note.empty()) read.uncertainties = scan.note + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
@@ -7367,7 +7373,9 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
                           " detector banks, and a scan reads one pattern from each file. Load the files as separate experiments.");
         header = file.header;
         comments = std::move(file.comments);
-        comments.push_back(judged_line(origin_of(file.patterns.front())));
+        const bool made = file.patterns.front().derived;  // else a zero leaves its bin out
+        comments.push_back(judged_line(made ? crysta::UncertaintyOrigin::Made
+                                            : crysta::UncertaintyOrigin::Exact));
         rows = read_gsas_pattern(std::move(file), name);
     } else {
         if (beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))

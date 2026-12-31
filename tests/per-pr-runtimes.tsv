@@ -357313,6 +357313,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 0.130	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[no uncertainties]
 0.119	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[two rows of one x, unsorted]
 0.123	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[uncertainties]
+0.000	tests/test_points_at_or_below_zero.py::test_a_gsas_bin_left_out_of_an_unmeasured_column_stays_out
 0.032	tests/test_stepped_data_files.py::test_a_scan_refuses_such_a_file_with_its_line
 0.001	tests/test_stepped_data_files.py::test_points_between_other_lines_stay_points
 0.003	tests/test_stepped_data_files.py::test_too_few_intensities_are_no_such_file
@@ -357333,6 +357334,30 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else bracket-load]
 0.003	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else weight-import]
 0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else weight-load]
+0.000	tests/test_weight_column_data.py::test_equal_weights_stay_exact_beside_a_column_that_gives_nothing[import]
+0.000	tests/test_weight_column_data.py::test_equal_weights_stay_exact_beside_a_column_that_gives_nothing[load]
+0.000	tests/test_weight_column_data.py::test_equal_weights_stay_exact_beside_a_column_that_gives_nothing[scan]
+0.000	tests/test_weight_column_data.py::test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty[import]
+0.000	tests/test_weight_column_data.py::test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty[load]
+0.000	tests/test_weight_column_data.py::test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty[scan]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[two columns-import]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[two columns-load]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[two columns-scan]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[su-import]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[su-load]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[su-scan]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[weight-import]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[weight-load]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[weight-scan]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_contradicts_the_column_is_refused_with_its_row[import]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_contradicts_the_column_is_refused_with_its_row[load]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_contradicts_the_column_is_refused_with_its_row[scan]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[two columns-import]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[two columns-load]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[two columns-scan]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[three columns-import]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[three columns-load]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[three columns-scan]
 # module-cost: 2.648	tests/unit/py/test_browser_iteration_domains.py
 # module-cost: 4.542	tests/unit/py/test_browser_solver_vehicles.py
 # module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py

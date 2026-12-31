@@ -6,12 +6,14 @@
 #include <cmath>
 #include <istream>
 #include <optional>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string_view>
 
 #include "cif_lexer.hpp"
 #include "crysta/analysis.hpp"
+#include "crysta/constraints.hpp"
 #include "edi/ascii_text.hpp"
 #include "instrument_data_detail.hpp"
 #include "number_token.hpp"
@@ -158,6 +160,7 @@ bool cif_rows_are_columns(std::istream& file) {
     file.clear();
     file.seekg(0);
     const std::string text = whole_text(file);
+    std::set<std::size_t> widths;   // of these lines: a row can go over two of them
     std::vector<std::string> rows;  // the pieces of every line of two or three numbers, as the reader of columns takes them
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);) {
@@ -168,13 +171,20 @@ bool cif_rows_are_columns(std::istream& file) {
             if (read_number(piece, value) != NumberToken::ok) row.resize(4);
             row.push_back(piece);
         }
-        if (row.size() == 2 || row.size() == 3) rows.insert(rows.end(), row.begin(), row.end());
+        if (row.size() != 2 && row.size() != 3) continue;
+        rows.insert(rows.end(), row.begin(), row.end());
+        widths.insert(row.size());
     }
     try {
         const Text read = read_lists(text, {});
         const auto list = std::ranges::find_if(read.lists, &List::measured);
-        return list != read.lists.end() && list->x == 0 && list->y == 1 && (list->tags.size() == 2 || (list->tags.size() == 3 && list->sigma == 2)) &&
-               std::ranges::equal(list->values, rows, [](const Token& token, const std::string& piece) { return !token.quoted && token.text == piece; });
+        return list != read.lists.end() && list->x == 0 && list->y == 1 &&
+               (list->tags.size() == 2 || (list->tags.size() == 3 && list->sigma == 2)) &&
+               widths == std::set{list->tags.size()} &&
+               std::ranges::equal(list->values, rows,
+                                  [](const Token& token, const std::string& piece) {
+                                      return !token.quoted && token.text == piece;
+                                  });
     } catch (const std::exception&) {
         return false;
     }
@@ -188,16 +198,26 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
                                   "measured or processed intensity, such as _pd_proc.intensity_total");
     const List& list = *chosen;
     const std::size_t columns = list.tags.size();
-    const bool with_su = list.sigma != kNone;
-    const bool with_weight = list.weight != kNone;
     const std::string at = file_name + ", line " + (list.values.empty() ? std::string("?") : std::to_string(file.line(list.values[0])));
     if (list.values.empty() || list.values.size() % columns != 0)
         throw IoError(at + ": the list of " + list.tags[list.y] + " holds " + std::to_string(list.values.size()) + " values, which do not fill rows of " +
                       std::to_string(columns) + " columns");
     const std::size_t rows = list.values.size() / columns;
+    const auto unknown_at = [&](std::size_t row, std::size_t i) {
+        const Token& token = list.values[row * columns + i];
+        return !token.quoted && (token.text == "?" || token.text == ".");
+    };
+    // A column that gives nothing is no column.
+    const auto given = [&](std::size_t i) {
+        for (std::size_t row = 0; row < rows && i != kNone; ++row)
+            if (!unknown_at(row, i)) return true;
+        return false;
+    };
+    const bool with_su = given(list.sigma);
+    const bool with_weight = given(list.weight);
     bool bracketed = false;
     for (std::size_t row = 0; row < rows && !bracketed; ++row) bracketed = !split_su(list.values[row * columns + list.y].text).su.empty();
-    if (!with_su && !with_weight && !bracketed && columns > 2) {
+    if (list.sigma == kNone && list.weight == kNone && !bracketed && columns > 2) {
         std::string others;
         for (std::size_t i = 0; i < columns; ++i)
             if (i != list.x && i != list.y) others += (others.empty() ? "" : ", ") + list.tags[i];
@@ -213,8 +233,8 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
     std::size_t unknown = 0, left_out = 0, by_weight = 0;
     // A value of CIF, or none for `?` and `.`.
     const auto value = [&](std::size_t row, std::size_t i) -> std::optional<double> {
+        if (unknown_at(row, i)) return std::nullopt;
         const Token& token = list.values[row * columns + i];
-        if (!token.quoted && (token.text == "?" || token.text == ".")) return std::nullopt;
         double read = 0.;
         if (read_number(split_su(token.text).value, read) != NumberToken::ok || !std::isfinite(read))
             throw IoError(file_name + ", line " + std::to_string(file.line(token)) + ": '" + token.text + "' in the column " + list.tags[i] +
@@ -226,7 +246,6 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
     scan.time_of_flight = list.names[list.x] == kPositions[kTimeOfFlight];
     const bool weighted = !with_su && !bracketed && with_weight;
     scan.supplied = with_su || bracketed || with_weight;
-    scan.exact = weighted;
     for (std::size_t row = 0; row < rows; ++row) {
         const std::optional<double> x = value(row, list.x);
         const std::optional<double> y = value(row, list.y);
@@ -239,9 +258,23 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         left_out += weight == 0. ? 1U : 0U;
         double read = 0.;
         std::optional<double> bracket;
-        if (read_number(split_su(list.values[row * columns + list.y].text).su, read) == NumberToken::ok) bracket = read;
+        const Token& intensity = list.values[row * columns + list.y];
+        const std::string in_brackets = split_su(intensity.text).su;
+        if (read_number(in_brackets, read) == NumberToken::ok) bracket = read;
         const std::optional<double> su = with_su ? value(row, list.sigma) : std::nullopt;
-        const std::optional<double> sigma = scan.supplied ? crysta::stated_uncertainty(su, bracket, weight) : 0.;
+        if (su && bracket) {
+            const std::string column =
+                split_su(list.values[row * columns + list.sigma].text).value;
+            if (std::abs(*su - *bracket) >
+                std::max(crysta::half_last_digit(column), crysta::half_last_digit(in_brackets)))
+                throw IoError(file_name + ", line " + std::to_string(file.line(intensity)) + ": " +
+                              intensity.text + " gives another uncertainty in its brackets than " +
+                              column + " in the column " + list.tags[list.sigma]);
+        }
+        const std::optional<crysta::StatedUncertainty> sigma =
+            scan.supplied ? crysta::stated_uncertainty(su, bracket, weight)
+                          : crysta::StatedUncertainty{std::sqrt(std::max(y.value_or(0.), 0.)),
+                                                      crysta::UncertaintyOrigin::Made};
         by_weight += !su && !bracket && weight > 0. ? 1U : 0U;
         if (!x || !y || !sigma) {
             ++unknown;
@@ -249,7 +282,8 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         }
         scan.x.push_back(*x);
         scan.y.push_back(*y);
-        scan.sigma.push_back(scan.supplied ? *sigma : std::sqrt(std::max(*y, 0.)));
+        scan.sigma.push_back(sigma->value);
+        scan.origins.push_back(sigma->origin);
         scan.x_text.push_back(split_su(list.values[row * columns + list.x].text).value);
     }
     if (left_out > 0 && left_out == rows)

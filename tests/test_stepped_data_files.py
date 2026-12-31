@@ -62,7 +62,8 @@ def test_values_after_the_last_point_are_said_and_not_read(
     tmp_path: Path, more: int, said: str
 ) -> None:
     path = _file(tmp_path, FIRST + _rows([*COUNTS, *[5.0] * more], 10))
-    with pytest.warns(match=f"the file's last {said} after them and w[a-z]+ not read"):
+    note = f"read as start, step and end; the file's last {said} after them and w[a-z]+ not read"
+    with pytest.warns(match=note):
         data = _load(path).data
     assert list(data.two_theta) == X
     assert list(data.intensity_meas) == COUNTS

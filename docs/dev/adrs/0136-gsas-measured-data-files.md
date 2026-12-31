@@ -59,7 +59,7 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    stays as it is, however small. A column with one value for every row, or without a usable one, counts as missing, and the
    square roots of the counts take its place (ADR-0126). This is judged on the numbers of the file, before the division by
    the bin width: afterwards one value for every row would no longer be one, and the square root would not be that of the
-   counts.
+   counts. A bin that this leaves out stays out, also where counts replace the uncertainties of the others.
 8. **Banks.** Each bank is a dataset block of one experiment (ADR-0134), named `<name>_bank<n>`. Bank 0, the incident beam
    monitor, is left out. Two banks of one number are refused.
 9. **Header values.** The angle and DIFC from Mantid's comment fill the instrument of an experiment without a calibration. They
