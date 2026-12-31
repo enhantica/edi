@@ -244443,6 +244443,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_nexus_start_angles_do_not_replace_missing_angles[all-difc]
 0.010	tests/integration/py/test_tof_bank_order.py::test_nexus_start_angles_do_not_replace_missing_angles[missing-difc]
 0.270	tests/integration/py/test_tof_bank_order.py::test_saved_project_bank_positions_survive_edits_and_replacement
+0.000	tests/integration/py/test_tof_bank_order.py::test_xye_bank_order_and_points_survive_a_utf8_mark[first-row]
+0.000	tests/integration/py/test_tof_bank_order.py::test_xye_bank_order_and_points_survive_a_utf8_mark[heading]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_xye_headings_order_the_banks_of_one_fresh_measurement
 0.159	tests/integration/py/test_tof_ikeda_carpenter.py::test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation
 0.020	tests/integration/py/test_tof_ikeda_carpenter.py::test_ikeda_carpenter_cli_project_is_in_the_ci_registry

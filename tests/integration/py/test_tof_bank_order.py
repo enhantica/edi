@@ -127,16 +127,22 @@ def document(path):
     return path
 
 
-def test_xye_headings_order_the_banks_of_one_fresh_measurement(tmp_path):
+def assert_xye_heading_order(tmp_path, marked_line=None):
     blocks = []
     for name, heading, counts in (
         (B, 'tth 42deg, DIFC 25000', 102),
         (A, 'tth 152.911deg, DIFC 20752.1', 110),
     ):
         data = tmp_path / f'{name}.xye'
-        data.write_text(
-            f'# {heading}\n2000 {counts} 2\n2040 130 3\n2080 121 4\n', encoding='ascii'
-        )
+        header = f'# {heading}\n'
+        first = f'2000 {counts} 2\n'
+        tail = '2040 130 3\n2080 121 4\n'
+        if name == A and marked_line == 'heading':
+            header = '\ufeff' + header
+        if name == A and marked_line == 'first-row':
+            first = '\ufeff' + first
+            tail = '# tth 20deg, DIFC 3000\n' + tail
+        data.write_text(header + first + tail, encoding='utf-8')
         # The container has the same nominal instrument in both banks. Only
         # the two measured-file headings distinguish their detector angles.
         blocks.append(block(name, 90, 17000, data=f'_data_source.path {data.name}\n'))
@@ -145,11 +151,24 @@ def test_xye_headings_order_the_banks_of_one_fresh_measurement(tmp_path):
     project = edi.Project(name='new')
     project.experiments.add_from_edi_path(source)
     banks = project.experiments['det'].datasets[0].banks
-    markers = {bank.name: float(bank.data.intensity_meas[0]) for bank in banks}
-    assert markers == {A: 110, B: 102}, 'The two bank identities still own their measured points'
+    markers = {bank.name: list(bank.data.intensity_meas) for bank in banks}
+    assert markers == {A: [110, 130, 121], B: [102, 130, 121]}, (
+        'Both named banks keep all three independently authored observations'
+    )
     assert bank_names(banks) == [A, B], (
         'The higher XYE heading angle goes first even though DIFC and names indicate the reverse'
     )
+
+
+def test_xye_headings_order_the_banks_of_one_fresh_measurement(tmp_path):
+    assert_xye_heading_order(tmp_path)
+
+
+@pytest.mark.parametrize('marked_line', ['heading', 'first-row'])
+def test_xye_bank_order_and_points_survive_a_utf8_mark(tmp_path, marked_line):
+    # The second comment in the first-row case is after a real measured point.
+    # It must never displace the earlier heading, even when the point starts with a mark.
+    assert_xye_heading_order(tmp_path, marked_line)
 
 
 def test_first_import_of_one_grouped_measurement_orders_its_banks(tmp_path):
