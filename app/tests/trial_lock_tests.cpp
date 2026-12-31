@@ -596,6 +596,7 @@ private slots:
             row->value.free = true;
         }
         edi::save_project(fitted, saved);
+        edi::adopt_saved_project(fitted, saved);  // as the app's save: the open project takes what its files hold
         std::ifstream file(saved + "/experiments/pattern.edi");
         const std::string text((std::istreambuf_iterator<char>(file)), {});
         QVERIFY(text.find("LaMnO3 S040 6.624e-9(") != std::string::npos);
