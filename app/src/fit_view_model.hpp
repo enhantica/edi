@@ -316,7 +316,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
-    Q_PROPERTY(bool reasonLost READ reasonLost NOTIFY scanSummaryChanged)
+    Q_PROPERTY(bool reasonLost READ reasonLost NOTIFY reasonLostChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
     Q_PROPERTY(bool scanRefused READ scanRefused NOTIFY scanRefusedChanged)
     Q_PROPERTY(QString scanFiles READ scanFiles NOTIFY scanFilesChanged)
@@ -636,6 +636,7 @@ class FitViewModel : public QObject {
     void recordNoteChanged();
     void outcomeChanged();
     void scanSummaryChanged();
+    void reasonLostChanged();
     void scanFilesChanged();
     void scanOkChanged();
     void scanFailedChanged();

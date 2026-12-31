@@ -698,6 +698,7 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
     setScanRefused(false);
     sync();
     emit scanSummaryChanged();
+    emit reasonLostChanged();
     emit scanFilesChanged();
     emit scanOkChanged();
     emit scanFailedChanged();
