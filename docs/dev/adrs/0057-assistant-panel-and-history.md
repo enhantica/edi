@@ -5200,6 +5200,10 @@ back and made anew, also when the dialog closed before its release. Only a close
 one the user answers with Cancel does not touch it. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
 
+A text field of a form is typed into character by character, for a few milliseconds at a time, so the window goes on
+answering and these limits hold while a long text is typed: one that takes longer than the 45 s, such as a very long
+project description, is entered without showing it.
+
 A shown press waits until a popup that takes the focus, such as the assistant's panel or a list with a search field, has
 finished opening or closing. The focus moves only then, and a button that loses the focus while it is pressed does not click.
 
