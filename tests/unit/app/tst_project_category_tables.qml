@@ -453,7 +453,7 @@ TestCase {
         click("appBar.tab.project");
         Ui.waitForWorkflowPage(test, appWindow);
         const minimum = AppSizes.minimumAppWidth;
-        const height = AppSizes.minimumAppHeight(minimum);
+        const height = AppSizes.minimumAppHeight;
         verify(appWindow.width > minimum, "The same visible production window starts wider than the minimum");
         compactRestoreSize = Qt.size(appWindow.width, appWindow.height);
         appWindow.height = height;
