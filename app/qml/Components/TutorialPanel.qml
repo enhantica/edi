@@ -844,7 +844,7 @@ Popup {
         case "results-open":
             {
                 const outcome = panel.locate("statusBar.fit.outcome") as FitStatusItem;
-                if (outcome !== null && outcome.clickable && project !== null && !project.fit.outOfDate)
+                if (outcome !== null && outcome.clickable && project !== null && !project.fit.outdated)
                     outcome.clicked();
                 return;
             }
@@ -1517,7 +1517,7 @@ Popup {
         case "results-open":
             {
                 const outcome = panel.locate("statusBar.fit.outcome") as FitStatusItem;
-                return AppState.fitResultsOpen && outcome !== null && project !== null && !project.fit.outOfDate;
+                return AppState.fitResultsOpen && outcome !== null && project !== null && !project.fit.outdated;
             }
         case "results-closed":
             return panel.resultsClosed();

@@ -115,6 +115,12 @@ a value outside its documented range.
    bar shows that fit's result: not when it says Outdated, nor after a fit that was refused or stopped. The mark is
    worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
    opening too; Undo ends it, and so does the fit's number typed back.
+   The same holds for the points the fit used (`fit_points_changed`): the result is outdated after a region or a
+   reflection was excluded or taken back, or the measured data are others, in one experiment of a joint fit too. The
+   session remembers the fitted points. The file does not: an opened project compares the number of points in the
+   fit's record with that of its data, so a region moved over as many points is not noticed there. A save then leaves
+   the record as the fit wrote it, instead of working its R-factors out again over the points of now. The tutorials'
+   "open the saved result" and the assistant's `fit_result_current` ask the same condition.
 6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
    parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that

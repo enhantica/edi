@@ -125,7 +125,7 @@ auto members(ExperimentBase& e, Part<Section::Data> /*part*/) {
 }
 auto members(ExperimentBase& e, Part<Section::FitShare> /*part*/) {
     return std::tie(e.fit_n_data_points, e.fit_prof_r_factor, e.fit_prof_wr_factor, e.fit_prof_wr_expected,
-                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.fit_exit_reason, e.extracted_intensities,
+                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.fit_points, e.fit_exit_reason, e.extracted_intensities,
                     e.extracted_intensities_before_fit, e.admission);
 }
 

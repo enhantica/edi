@@ -8212,6 +8212,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // unfittable marks are cleared from the flags the groups end with, and a group stays one flag (the group rule).
     source.clear();
     settle_read_uncertainties(project);
+    know_saved_fit_points(project);
     for (const std::string& note : settle_parametric_shared(project)) {
         warn("crysta.domain.shared_ignored: " + note);
     }
@@ -8824,6 +8825,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.fit_points = from.fit_points;
     to.fit_exit_reason = from.fit_exit_reason;
     to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
@@ -8842,6 +8844,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
+    experiment.fit_points.reset();
     experiment.admission.reset();
     experiment.fit_exit_reason.clear();
     for (std::optional<double>* field :

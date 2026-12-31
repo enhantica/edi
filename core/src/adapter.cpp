@@ -10807,7 +10807,8 @@ void leave_out_unfitted(const Project& project, crysta::Project& engine) {
 }  // namespace
 
 void refresh_agreement_records(Project& project) {
-    if (!project.fit_result.held()) {
+    // Over other points the numbers would be no fit's: the record keeps the fit's own (ADR-0152).
+    if (!project.fit_result.held() || !fit_points_changed(project).empty()) {
         return;
     }
     with_saved_project(project, [&project](crysta::Project& engine) {
@@ -14018,6 +14019,104 @@ std::vector<std::string> changed_since_fit(const Project& project) {
             names.push_back(slot.unique_name);
     }
     return names;
+}
+
+namespace {
+struct FittedPoints {
+    std::uint64_t digest = 14695981039346656037ULL;
+    std::size_t used = 0;  // of a powder pattern
+    void take(std::uint64_t word) { digest = (digest ^ word) * 1099511628211ULL ^ (digest >> 32U); }
+    void take(double value) { take(std::bit_cast<std::uint64_t>(value + 0.0)); }
+};
+
+// The measured rows a fit uses, by crysta's rule (point_exclusions). A single crystal's reflections depend on the cell
+// too, which a fit moves, so theirs are the measured ones and what the user chooses among them by.
+std::optional<FittedPoints> fitted_points(const Project& project, const ExperimentBase& experiment) {
+    FittedPoints points;
+    if (experiment.reflections && !experiment.reflections->index_h.get().empty()) {
+        const ReflnDataBase& measured = *experiment.reflections;
+        for (const auto* index : {&measured.index_h, &measured.index_k, &measured.index_l})
+            for (const std::int32_t value : index->get()) points.take(static_cast<double>(value));
+        for (const auto* column : {&measured.intensity_meas, &measured.intensity_meas_su})
+            for (const double value : column->get()) points.take(value);
+        for (const auto& region : experiment.excluded_regions) {
+            points.take(region->first.get());
+            points.take(region->second.get());
+            points.take(static_cast<double>(crysta::read_region_axis(region->axis.value()).size()));
+        }
+        for (const auto& row : experiment.excluded_reflections)
+            for (const int index : {row->index_h.get(), row->index_k.get(), row->index_l.get()})
+                points.take(static_cast<double>(index));
+        for (const std::string& choice : {experiment.reflns_merge.value_or("none"), experiment.reflns_absences.value_or("include")})
+            for (const char letter : choice) points.take(static_cast<double>(letter));
+        points.take(project.refine_ls_threshold_sigma.value_or(-1.0));
+        return points;
+    }
+    if (!experiment.data || experiment.calculation_only) return std::nullopt;
+    const std::vector<double>& x = experiment.data->axis();
+    const std::vector<double>& measured = experiment.data->intensity_meas.get();
+    const std::vector<double>& uncertainty = experiment.data->intensity_meas_su.get();
+    if (x.empty() || measured.size() != x.size() || uncertainty.size() != x.size()) return std::nullopt;
+    const std::vector<PointExclusion> rows = point_exclusions(experiment);
+    const bool angles = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    const double offset = angles && experiment.instrument.calib_twotheta_offset ? experiment.instrument.calib_twotheta_offset->value.get() : 0.0;
+    for (std::size_t row = 0; row < x.size(); ++row) {
+        if (rows[row].out() || !(uncertainty[row] > 0.0)) continue;
+        // An angle the offset moves out of (0, 180) deg is no point of the calculation.
+        if (!angles || (x[row] - offset > 0.0 && x[row] - offset < 180.0)) ++points.used;
+        for (const double value : {x[row], measured[row], uncertainty[row]}) points.take(value);
+    }
+    return points;
+}
+}  // namespace
+
+void know_fitted_points(const Project& project, ExperimentBase& experiment) {
+    const std::optional<FittedPoints> points = fitted_points(project, experiment);
+    experiment.fit_points = points ? std::optional(points->digest) : std::nullopt;
+}
+
+namespace {
+// Whether a saved fit's number of points is that of the data now; also where the record has none, or the data are not
+// here to be counted.
+bool saved_count_holds(const Project& project, std::size_t index) {
+    const ExperimentBase& experiment = *project.experiments[index];
+    if (!experiment.fit_n_data_points) return true;
+    const std::optional<FittedPoints> points = fitted_points(project, experiment);
+    if (!points) return true;
+    std::size_t used = points->used;
+    if (experiment.reflections) {
+        try {
+            const std::optional<ReflectionAdmission> admitted = reflection_admission(project, index);
+            if (!admitted) return true;
+            used = admitted->used;
+        } catch (const std::invalid_argument&) {  // cannot be calculated, so not counted
+            return true;
+        }
+    }
+    return used == static_cast<std::size_t>(*experiment.fit_n_data_points);
+}
+}  // namespace
+
+void know_saved_fit_points(Project& project) {
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        ExperimentBase& experiment = *project.experiments[index];
+        if (experiment.fit_n_data_points && saved_count_holds(project, index)) know_fitted_points(project, experiment);
+    }
+}
+
+std::vector<std::size_t> fit_points_changed(const Project& project) {
+    std::vector<std::size_t> changed;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        const ExperimentBase& experiment = *project.experiments[index];
+        if (!experiment_fit(project, index).of_experiment) continue;
+        if (experiment.fit_points) {
+            const std::optional<FittedPoints> now = fitted_points(project, experiment);
+            if (now && now->digest != *experiment.fit_points) changed.push_back(index);
+        } else if (!saved_count_holds(project, index)) {
+            changed.push_back(index);
+        }
+    }
+    return changed;
 }
 
 bool fit_lost_part(const Project& project) {
@@ -17405,6 +17504,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
                 experiment.fit_chi_square = factor_over(bank.n_points, bank.chi_square);
             }
         }
+        if (experiment.fit_share_held()) know_fitted_points(project, experiment);
         for (const auto& link : experiment.linked_structures) {
             const std::string& linked = link->structure_id.value();
             const std::string structure = KeyTraits<Structure>::canonical(

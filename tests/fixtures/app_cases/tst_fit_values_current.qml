@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 
 import edi.app
+import edi.app.test
 
 // The line above the chart gives the last fit's Rwp and χ² only while the status bar shows that fit's result: not
 // beside values changed since, nor after a fit that was refused or stopped. The record keeps them all the time.
@@ -104,7 +105,7 @@ TestCase {
         cell.value = cell.value * 1.001;
         compare(cell.lastError, "");
         says("Outdated", "");
-        verify(project.fit.results.count > 0, "the record stays");
+        verify(project.fit.results.rowCount() > 0, "the record stays");
         project.undo();
         says("Success", shown);
 
@@ -127,5 +128,143 @@ TestCase {
         says("Stopped", "");
         project.undo();
         says("Success", shown);
+    }
+
+    function open(path) {
+        verify(Session.openProject(path), Session.lastError);
+        AppState.open(AppState.Page.Analysis);
+        tryVerify(() => find(window.contentItem, "mainArea.blocks.line") !== null, 30000);
+        settled();
+        tryVerify(() => project.fit.available, 30000);
+    }
+    function exclude(start, end) {
+        const regions = project.currentExperiment.excludedRegions;
+        regions.append();
+        const row = regions.rowCount() - 1;
+        regions.setEnd(row, end);
+        regions.setStart(row, start);
+        compare(regions.rowCount(), row + 1);
+    }
+
+    // A fit is of the points it used: with others, its result is outdated as with other values.
+    function test_values_go_with_their_points_data() {
+        return [
+            {
+                tag: "one experiment",
+                example: "pd-neut-cwl_lbco-hrpt",
+                experiment: 0
+            },
+            {
+                tag: "one of a joint fit",
+                example: "pd-neut-xray-cwl_pbso4-d1a-lab",
+                experiment: 1
+            }
+        ];
+    }
+    function test_values_go_with_their_points(data) {
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${data.example}/project`));
+        verify(copy !== "");
+        open(TestFiles.url(copy));
+        project.currentExperimentIndex = data.experiment;
+        tryCompare(project, "currentExperimentIndex", data.experiment);
+        fitted();
+        tryVerify(() => values() !== "");
+        const shown = values();
+        says("Success", shown);
+        const regions = project.currentExperiment.excludedRegions;
+        const before = regions.rowCount();
+        function takenBack() {
+            while (regions.rowCount() > before)
+                project.undo();
+            says("Success", shown);
+        }
+
+        exclude(60, 70);
+        says("Outdated", "");
+        verify(project.fit.results.rowCount() > 0, "the record stays");
+        takenBack();
+
+        // Changed and removed, not only added.
+        exclude(60, 70);
+        fitted();
+        tryVerify(() => values() !== "");
+        const fewer = values();
+        says("Success", fewer);
+        regions.setEnd(before, 75);
+        says("Outdated", "");
+        project.undo();
+        says("Success", fewer);
+        regions.remove(before);
+        says("Outdated", "");
+        project.undo();
+        says("Success", fewer);
+        project.undo();
+        takenBack();
+
+        // Without a point no fit starts: refused, and still outdated.
+        if (data.experiment === 0) {
+            exclude(-1000, 1000);
+            says("Outdated", "");
+            const refusals = refused.count;
+            project.fit.start();
+            tryVerify(() => !project.fit.running, 60000);
+            compare(refused.count, refusals + 1);
+            says("Outdated", "");
+            takenBack();
+        }
+
+        // Saved and opened again: known by the number of points the record holds.
+        const panel = findChild(window, "tutorialPanel");
+        exclude(60, 70);
+        says("Outdated", "");
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        says("Outdated", "");
+        Session.closeProject();
+        open(TestFiles.url(copy));
+        says("Outdated", "");
+        // Lesson 3.4 opens the saved result: its Next and its check know the result is outdated too.
+        panel.begin({
+            id: "test-saved-result",
+            title: "Open a saved result",
+            completion: [],
+            steps: [
+                {
+                    title: "Open the saved fit result",
+                    text: "Click Success.",
+                    page: "analysis",
+                    target: "statusBar.fit.outcome",
+                    check: "results-open"
+                },
+                {
+                    title: "Read reduced χ²",
+                    text: "Read it.",
+                    page: "analysis",
+                    target: "statusBar.fit.outcome"
+                }
+            ]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling);
+        panel.closeResults();
+        tryVerify(() => !AppState.fitResultsOpen);
+        panel.next();
+        verify(!AppState.fitResultsOpen, "Next opens no outdated result");
+        compare(panel.step, 0);
+        find(window.contentItem, "statusBar.fit.outcome").clicked();
+        tryVerify(() => AppState.fitResultsOpen);
+        verify(!panel.holds("results-open"), "an outdated result is not the lesson's");
+        panel.closeResults();
+        tryVerify(() => !AppState.fitResultsOpen);
+        panel.stop();
+
+        fitted();
+        tryVerify(() => values() !== "");
+        says("Success", values());
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        Session.closeProject();
+        open(TestFiles.url(copy));
+        tryVerify(() => values() !== "");
+        says("Success", values());
     }
 }

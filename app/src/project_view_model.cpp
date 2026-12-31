@@ -16340,7 +16340,11 @@ void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
     for (const auto& experiment : project_->experiments) {
         take(*experiment);
         shown.data.push_back(experiment->data ? experiment->data->written.value() : 0);
+        if (experiment->reflections) shown.data.push_back(experiment->reflections->intensity_meas.written());
     }
+    // An excluded region or reflection changes which points the result is of.
+    if (shown.held)
+        for (const std::size_t index : edi::fit_points_changed(*project_)) mix(index + 1);
     shown.values = digest;
     // The result itself: a new fit may end on the same values with others varied or with other uncertainties.
     digest = 14695981039346656037ULL;

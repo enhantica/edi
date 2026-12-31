@@ -5249,6 +5249,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
+    // What the fit's points were (fitted_points): the measured rows it used, or a single crystal's reflections and what
+    // chooses among them. None for a saved fit whose number of points is not that of the data. Never saved.
+    std::optional<std::uint64_t> fit_points;
     // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
     // where nothing of it was free.
     std::string fit_exit_reason;
