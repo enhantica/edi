@@ -14323,6 +14323,10 @@ private slots:
             usable ? std::vector<double>{100, 121, 144, 169} : std::vector<double>{100, 144, 169};
         for (std::size_t i = 0; i < points; ++i)
             QCOMPARE(loaded.data->intensity_meas[i], counts[i]);
+        // No notice says that the counts column itself is not read.
+        const QStringList column = said.filter(QStringLiteral("_pd_meas_counts_total"))
+                                       .filter(QStringLiteral("not read"));
+        QVERIFY2(column.isEmpty(), qPrintable(column.join(QLatin1Char('\n'))));
         const QStringList notes = said.filter(QStringLiteral("points not read"));
         QVERIFY2(notes.size() == (usable ? 0 : 1), qPrintable(QStringLiteral("said at the load: ") + said.join(QLatin1Char('\n'))));
         if (!usable)
