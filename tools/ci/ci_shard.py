@@ -18,8 +18,8 @@ shard whose load after taking it is least, the lowest shard on a tie. An app uni
 that restores the producer's executable set. On a pull request a platform may run one unit in the
 last part alone (`pr_apart`): that part runs no core tests, which split over the other parts.
 On push and night the remaining Linux and macOS parts also share the app Python group.
-The units of `full_apart` (push) and `night_apart` and `night_alone` (night) have their own parts
-with no core, Python app or Qt Quick slice. `night_more` adds general parts at night.
+The units of `full_apart` (push) and `night_apart` (night) have their own parts with no core,
+Python app or Qt Quick slice. `night_more` adds general parts at night.
 A file of `night_together` builds one shared set-up, so all its tests run in one part, which takes
 fewer other tests for it. `night_start` is what a part needs before its first test.
 
@@ -135,7 +135,6 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
     ready = float(start.get('part', 0))
     core = float(data.get('core_tests', {}).get(platform, 0)) / cores + start.get('core', 0)
     together = night_table(data, 'night_together', platform, cadence)
-    measured = night_table(data, 'night_measured', platform, cadence)
     app_seconds = app_total(data, platform, cadence)
     app_python = bool(app_seconds)
     app_seconds = max(app_seconds - sum(together.values()), 0)
@@ -152,7 +151,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
     ]
     for name in apart:
         unit = data['units'][name]
-        seconds = ready + float(measured.get(name, unit_seconds(unit, cadence)[platform]))
+        seconds = ready + float(unit_seconds(unit, cadence)[platform])
         shards.append({
             'units': [name],
             'app': bool(unit.get('app')),
@@ -179,7 +178,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
         shards[best]['seconds'] += seconds
         shards[best]['app_files'].append(path)
     units = [
-        (float(measured.get(name, unit_seconds(unit, cadence)[platform])), name, unit)
+        (float(unit_seconds(unit, cadence)[platform]), name, unit)
         for name, unit in data['units'].items()
         if platform in unit['seconds'] and runs(unit, cadence) and name not in apart
     ]
@@ -199,8 +198,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
 
 def dedicated_units(data: dict, platform: str, cadence: str) -> tuple[str, ...]:
     if cadence == 'night':
-        apart = data.get('night_apart', {}).get(platform, ())
-        return (*apart, *data.get('night_alone', {}).get(platform, ()))
+        return tuple(data.get('night_apart', {}).get(platform, ()))
     if cadence == 'push':
         return tuple(data.get('full_apart', {}).get(platform, ()))
     if cadence == 'pr' and (unit := data.get('pr_apart', {}).get(platform)):

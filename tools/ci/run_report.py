@@ -296,6 +296,35 @@ def final_problem(row: dict) -> str:
     return ''
 
 
+def with_not_run(expected: list[dict], parts: list[dict]) -> list[dict]:
+    """The newest records, with the outcome `not run` for every listed test that has none.
+
+    The list is the one the part wrote before it ran anything. A part that wrote none, such as a
+    step that never started, is covered by the build job's list. No known red excuses it.
+    """
+    latest = newest(parts)[0]
+    held = {(part['platform'], row['id']) for part in latest for row in part['outcomes']}
+    held |= {(part['platform'], test) for part in latest for test in part.get('plan', ())}
+    absent: dict[tuple[str, str], list[str]] = {}
+    for want in expected:
+        if want['applicable'] and (want['platform'], want['id']) not in held:
+            absent.setdefault((want['platform'], want['part']), []).append(want['id'])
+    never = [
+        {'platform': platform, 'part': part, 'plan': tests, 'outcomes': []}
+        for (platform, part), tests in absent.items()
+    ]
+    found = []
+    for part in [*latest, *never]:
+        ended = {row['id'] for row in part['outcomes']}
+        rows = [
+            {'id': test, 'outcome': 'not run', 'duration': None, 'message': 'not run'}
+            for test in part.get('plan', ())
+            if test not in ended
+        ]
+        found.append({**part, 'outcomes': [*part['outcomes'], *rows]})
+    return found
+
+
 def cut_failures(part: dict) -> list[str]:
     """The failures a part recorded before it was cut short, which its own log never sums up."""
     if all(row['outcome'] in FINAL for row in part['outcomes']):
@@ -455,7 +484,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
     problems[:0] = unbound
     rows = [
         {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
-        for part in newest(parts)[0]
+        for part in with_not_run(expected, parts)
         for row in part['outcomes']
     ]
     if args.save:  # the release check tells a listed red from any other
