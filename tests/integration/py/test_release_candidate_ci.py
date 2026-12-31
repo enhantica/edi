@@ -285,6 +285,70 @@ def test_report_counts_an_incomplete_part_from_its_recorded_plan(
         )
 
 
+@pytest.mark.parametrize('torn_attempt', [1, 2], ids=['torn-earlier', 'torn-newest'])
+def test_report_judges_only_the_newest_attempt_of_each_part(monkeypatch, tmp_path, torn_attempt):
+    module = load(REPORT, monkeypatch)
+    write_report_rows(
+        tmp_path / 'tests-Linux-1/Linux.jsonl',
+        [{'id': RECEIPTED, 'platform': 'Linux', 'part': 'core', 'applicable': True}],
+    )
+    executions = []
+    for attempt in (1, 2):
+        started = f'2026-12-12T1{attempt}:00:00Z'
+        executions.append({
+            'id': attempt + 1,
+            'name': 'test · Linux · 3/63',
+            'run_attempt': attempt,
+            'conclusion': 'success',
+            'runner_name': 'fixture-test',
+            'started_at': started,
+            'completed_at': f'2026-12-12T1{attempt}:02:00Z',
+        })
+        record = tmp_path / f'outcomes-Linux-test-3-{attempt}/core-1-54.jsonl'
+        write_report_rows(
+            record,
+            [
+                {
+                    'platform': 'Linux',
+                    'part': 'core 1/54',
+                    'attempt': attempt,
+                    'runner': 'fixture-test',
+                    'written': f'2026-12-12T1{attempt}:01:00Z',
+                },
+                {'plan': [RECEIPTED]},
+                outcome(RECEIPTED),
+            ],
+        )
+        if attempt == torn_attempt:
+            record.write_text('{"platform":"Linux","part":', encoding='utf-8')
+    build = {'id': 1, 'name': 'build · Linux', 'run_attempt': 1, 'conclusion': 'success'}
+    args = SimpleNamespace(
+        outcomes=tmp_path,
+        one_platform=True,
+        previous='',
+        save=tmp_path / 'saved.json',
+        summary=tmp_path / 'summary.md',
+    )
+    monkeypatch.setattr(module.known_reds, 'read', dict)
+
+    newest_torn = torn_attempt == 2
+    status = module.report_outcomes(args, [build, executions[-1]], [build, *executions])
+    assert status == int(newest_torn), 'Only a tear in the newest attempt fails qualification'
+    saved = json.loads(args.save.read_text(encoding='utf-8'))
+    assert [(row['id'], row['outcome']) for row in saved] == [
+        (RECEIPTED, 'not run' if newest_torn else 'passed')
+    ], 'The newest attempt supplies the only counted outcome for the test'
+    summary = args.summary.read_text(encoding='utf-8')
+    if newest_torn:
+        assert 'outcomes-Linux-test-3-2/core-1-54.jsonl: empty or cut short' in summary, (
+            'The report names the torn newest artifact'
+        )
+    else:
+        assert 'Every test counted' in summary and 'empty or cut short' not in summary, (
+            'A clean retry clears the torn artifact from the previous attempt'
+        )
+
+
 FAILED_AT = 'AssertionError tests/system/py/test_windows_files.py:12'
 
 
