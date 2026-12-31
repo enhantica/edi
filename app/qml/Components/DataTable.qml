@@ -454,15 +454,14 @@ EaComponents.ListView {
             visible: width > 0
             hoverEnabled: true
             cursorShape: undefined
-            onClicked: mouse => table.pressRow(row, mouse.modifiers)
+            onClicked: mouse => table.pressRow(row, mouse)
         }
     }
-    function pressRow(row: Item, modifiers: int): void {
-        if (row === null || row.index < 0)
-            return;
-        currentIndex = row.index;
-        endEditing();
-        selectWithModifiers(row.index, modifiers);
+    // By the row's own click area, which lies in its tint.
+    function pressRow(row: Item, mouse: var): void {
+        for (const area of (row as TableRow)?.tint?.children ?? [])
+            if (area instanceof MouseArea)
+                area.clicked(mouse);
     }
     Component {
         id: pinShift
@@ -491,7 +490,7 @@ EaComponents.ListView {
                 visible: table.contentX > table.originX
                 hoverEnabled: true
                 cursorShape: undefined
-                onClicked: mouse => table.pressRow(parent.row, mouse.modifiers)
+                onClicked: mouse => table.pressRow(parent.row, mouse)
             }
         }
     }
@@ -585,7 +584,7 @@ EaComponents.ListView {
     // The titles of a table whose text columns drop. Each column keeps at least its whole title and five characters, which
     // the titles alone give, so the columns shown are known before any row is measured (T6).
     property var columnTitles: []
-    readonly property var columnMinimums: columnTitles.map(title => title === "" ? 0 : Math.max(5 * EaStyle.Sizes.fontPixelSize, Math.ceil(metrics.advanceWidth(title))))
+    property var columnMinimums: columnTitles.map(title => title === "" ? 0 : Math.max(5 * EaStyle.Sizes.fontPixelSize, Math.ceil(metrics.advanceWidth(title))))
     property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
     // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
     property bool pitchedButtons: false

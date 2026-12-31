@@ -43,6 +43,16 @@ SideBarGroup {
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
+            // A name down to ten characters, as in Experiments; a file's name to its ends, and the angle whole.
+            readonly property real nameLeast: {
+                let widest = advance(qsTr("Name"));
+                for (let row = 0; group.project && modelRevision >= 0 && row < count; ++row) {
+                    const name = group.project.banks.text(row, "name");
+                    widest = Math.max(widest, name.length > 12 ? Math.min(advance(name), advance(name.slice(0, 6) + "…" + name.slice(-6))) : advance(name));
+                }
+                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
+            columnMinimums: [0, 0, nameLeast, width, 5 * EaStyle.Sizes.fontPixelSize, 0]
             columnKinds: ["index", "mark", "name", "number", "text", instrumentWidth]
             columnTexts: ["", "", "name", "angle", "file", ""]
 
