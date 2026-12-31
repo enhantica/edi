@@ -344,13 +344,11 @@ class FitViewModel : public QObject {
     const edi::FitSequencePlan* beginStagedSequence(edi::FitSequenceOptions options, std::uint64_t attempt,
                                                     std::function<void(const std::vector<edi::FitSequenceStageOutcome>&)> fit_ended);
     bool stagedSequenceOpen() const noexcept { return job_ && job_->sequence_begun(); }
-    // Why the begun sequence was refused before any stage, or empty.
+    // Why the begun sequence was refused before any stage, with what it has to say of that, or empty.
     QString stagedRefusal() const {
         const auto* report = job_ ? job_->sequence_report() : nullptr;
         if (!report || report->status != "refused") return {};
-        QString said = QString::fromStdString(report->reason);
-        for (const auto& warning : report->scale_warnings) said += QLatin1Char('\n') + QString::fromStdString(warning);
-        return said;
+        return QString::fromStdString(edi::fit_sequence_refusal(*report));
     }
     // Nothing of it is left to run, its closing fits included; and it ended stopped, which adopts nothing.
     bool stagedSequenceFinished() const noexcept { return job_ && job_->sequence_finished(); }

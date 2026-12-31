@@ -840,6 +840,22 @@ void write_parameters_back(One& one, const std::map<ParameterKey, const Paramete
 
 }  // namespace
 
+std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names) {
+    std::vector<BankMetric> banks;
+    for (std::size_t at = 0; at < project.experiments.size(); ++at) {
+        if (std::ranges::find(names, project.experiments[at]->name.value()) == names.end()) continue;
+        try {
+            One one(project, at);
+            one.copy.constraints.assign({});  // the values are set, and one may name another experiment
+            one.copy.aliases.assign({});
+            const auto held = present_agreement(one.copy);
+            if (held.chi_square) banks.push_back(held_bank(one, held));
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it is missing from the list
+        }
+    }
+    return banks;
+}
+
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
 // and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
 // fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled

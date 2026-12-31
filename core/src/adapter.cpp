@@ -1174,6 +1174,18 @@ std::optional<std::string> modes_refuse(const Structure& structure) {
     }
 }
 
+bool moments_admissible(const Structure& structure) {
+    try {
+        for (const auto& row : structure.atom_site_moment)
+            for (const auto* component : row->parameters()) check_moment_component(component->spec, component->value.get());
+        for (const auto& row : structure.mode_amplitudes) check_finite_mode_amplitude(row->value.spec, row->value.value.get());
+        crysta::require_moment_bounds(to_crysta_structure(structure));
+        return true;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+}
+
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
 // crysta structure: the one route by which a completion reaches the host after an edit.
 void adopt_completed_structure(Structure& structure, const crysta::Structure& engine);
@@ -18094,6 +18106,14 @@ void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& resul
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): not calculated, the fit's own copy is written
             }
             if (problem) return *problem;
+        }
+        // What Auto fit fixed after the fit has no uncertainty in its cell. All else stays as the fit had it: its columns
+        // and the uncertainties derived from its covariance.
+        for (const std::string& name : outcome.fixed_at_end) {
+            try {
+                crysta::resolve_unique_name(kept->first, name).set_uncertainty(std::nullopt);
+            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): of an experiment not in this fit
+            }
         }
         return crysta::write_fit_record(kept->first, kept->second);
     });

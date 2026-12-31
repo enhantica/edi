@@ -145,6 +145,9 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"mixed_site_relation_refused", "the constraint of the shared site could not be set"},
         {"fcj_relation_refused", "the constraint of the peak asymmetry could not be set"},
         {"magnetic_scale_relation_refused", "the constraint of the magnetic scale could not be set"},
+        {"magnetic_scale_relation_leader", "held: the scale of its nuclear phase is not above zero"},
+        {"magnetic_scale_relation_dearer", "held: following the nuclear phase makes the agreement worse by more than 2 %"},
+        {"magnetic_scale_relation_unknown", "held: the agreement with and without following the nuclear phase could not be compared"},
         {"no_tie", "no constraint to release"},
         {"relation_only", "set by constraints alone"},
         {"same_selection", "the same parameters as before"},
@@ -152,6 +155,7 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"no_anchor", "needs a fixed cell or another dataset"},
         {"user_apertures", "both apertures are given"},
         {"difference_pattern", "not fitted with a difference pattern"},
+        {"no_parent_phase", "held with its moments: no single nuclear phase has its parent space group"},
         {"no_data", "not fitted: no data in the fitted range"},
         {"dense_background", "not fitted: more than one background point for ten data points"},
         {"not_planned", "not part of Auto fit"},
@@ -586,8 +590,8 @@ void add_held(Notes& at) {
         const auto* one = at.entry(row.path);
         const std::string name = at.words.in_sentence(row.path), would_be = value_text(at.project, *row.fitted, row.fitted_su);
         if (row.rule == "physical_check:width_gauss" && row.value != 0) {
-            // Tied to the other width terms, so not at 0.
-            at.add(kHeld, name + ", so that every peak width stays above zero. It follows the other width terms.", {row.path}, "Held just above its limit");
+            // Held where the smallest width is just above zero, so not at 0.
+            at.add(kHeld, name + ", so that every peak width stays above zero.", {row.path}, "Held just above its limit");
             continue;
         }
         if (row.value != 0 && row.value != 1) continue;

@@ -150,6 +150,8 @@ struct PresentAgreement {
     std::size_t n_points = 0;
 };
 PresentAgreement present_agreement(const Project& alone);
+// The same of each named experiment of a project, but for those that cannot be calculated.
+std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names);
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits

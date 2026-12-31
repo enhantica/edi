@@ -195,6 +195,7 @@ struct FitSequenceReport {
     /// The weighted sum of squares the sequence started from over the final N − P (ADR-0124): the start and the end
     /// compared on one parameter count.
     double reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
+    bool start_as_opened = false;  ///< the start is the project's before a magnetic scale was tied
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
     double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> experiments;
@@ -404,6 +405,8 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted, const std::
 std::string fit_sequence_report_json(const FitSequenceReport& report);
 /// Whether `path` is the 2θ or the time offset of an instrument. Auto fit never holds one for being small.
 bool zero_offset_path(std::string_view path);
+/// The reason of a sequence that was refused and what it says of the magnetic scales, in one line.
+std::string fit_sequence_refusal(const FitSequenceReport& report);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 
 namespace fit_sequence_rules {
