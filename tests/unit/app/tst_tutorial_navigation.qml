@@ -4482,7 +4482,7 @@ TestCase {
         }, 6000, "The requested card is fully drawn at step index " + step);
         transitionFrame();
     }
-    function transitionLesson(steps, lesson = null, temporary = false, finishSetup = null) {
+    function transitionLesson(steps, lesson = null, temporary = false) {
         OnboardingProbe.startClock();
         beating = true;
         tryVerify(() => {
@@ -4492,8 +4492,6 @@ TestCase {
         }, 3000, "The previous tutorial has fully closed before the next case");
         panel.begin(Object.assign({id: "fixture-card-transition", title: "Card transition"},
             lesson || {}, {steps}), temporary);
-        if (finishSetup)
-            finishSetup();
         transitionCard(panel.firstStep);
     }
     function transitionFrame() {
@@ -4537,7 +4535,8 @@ TestCase {
             "Stopping preserves the original project's unsaved edit");
     }
     function test_transition_navigation_keeps_the_seen_step_data() {
-        return ["card-next", "card-back", "strip-next", "strip-back", "right", "left", "stop"]
+        return ["card-next", "card-back", "strip-next", "strip-back", "right", "left",
+            "strip-stop", "card-stop", "escape"]
             .map(tag => ({tag}));
     }
     function test_transition_navigation_keeps_the_seen_step(data) {
@@ -4551,14 +4550,14 @@ TestCase {
         compare(status.text, "Step 1 of 3", "The strip continues to name the outgoing card during fade-out");
         if (data.tag === "right" || data.tag === "left")
             keyClick(data.tag === "right" ? Qt.Key_Right : Qt.Key_Left, Qt.NoModifier, 0);
-        else if (data.tag === "stop")
-            clickTransitionControl(app, "statusBar.tutorial.stop");
+        else if (data.tag === "escape")
+            keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
         else {
             const [where, action] = data.tag.split("-");
             clickTransitionControl(where === "card" ? panel : app,
                 (where === "card" ? "tutorial." : "statusBar.tutorial.") + action);
         }
-        if (data.tag === "stop") {
+        if (data.tag.endsWith("-stop") || data.tag === "escape") {
             tryVerify(() => !panel.opened, 3000, "Stop remains available while the outgoing card fades");
             return;
         }
@@ -4582,17 +4581,15 @@ TestCase {
         }
     }
     function test_a_late_choice_is_not_a_learner_action() {
-        let choice;
         verify(!Ui.find(app.contentItem, "test.lateChoice"), "There is no choice control when the step starts");
         transitionLesson([
             {page: "home", target: "home.about", text: "Read first."},
             {page: "home", target: "test.lateChoice", check: "pick:test.lateChoice=Everything",
                 text: "Choose Everything."},
             {page: "home", target: "home.about", text: "Read the result."}
-        ], null, false, () => {
-            choice = createTemporaryObject(lateTransitionChoice, app.contentItem);
-        });
+        ]);
         const from = panel.shownStep;
+        const choice = createTemporaryObject(lateTransitionChoice, app.contentItem);
         verify(choice && Ui.rendered(choice) && choice.currentText === "Everything",
             "The delayed selector appears with an already-selected value before any user input");
         tryVerify(() => panel.locate(choice.objectName, false) === choice, 1500,
