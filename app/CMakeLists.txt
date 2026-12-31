@@ -489,6 +489,7 @@ if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP)
     set(EDI_UI_INSTRUMENTATION OFF CACHE BOOL "Build the UI observation trace the GUI watchdog reads" FORCE)
 endif()
 target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)
+target_compile_definitions(edi_core PRIVATE EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)
 target_link_libraries(edi_app_module
     PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Graphs Qt6::Quick3D Qt6::Concurrent Qt6::Network edi::core
     PRIVATE ${EDI_GUI_BASE_TARGETS} Qt6::CorePrivate Qt6::QuickPrivate Qt6::QmlModelsPrivate)

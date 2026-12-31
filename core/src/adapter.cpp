@@ -13539,11 +13539,25 @@ std::optional<double> measured_d_min(const LinkedStructure& link) {
     });
 }
 
+#if EDI_UI_INSTRUMENTATION
+namespace {
+std::atomic<detail::DerivedWorkObserver> derived_work_observer{nullptr};
+}
+
+void detail::set_derived_work_observer(DerivedWorkObserver observer) {
+    derived_work_observer.store(observer, std::memory_order_release);
+}
+#endif
+
 std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link) {
     const ExperimentBase* experiment = experiment_of(link);
     if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
         return std::nullopt;
     }
+#if EDI_UI_INSTRUMENTATION
+    if (const auto observe = derived_work_observer.load(std::memory_order_acquire))
+        observe(detail::DerivedWork::MagneticReflections, experiment->name.value(), link.structure_id.value());
+#endif
     try {
         crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
         converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
@@ -13649,6 +13663,10 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
 
 std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model, std::size_t experiment) {
     if (experiment >= model.experiments.size()) throw std::invalid_argument("the project has no such experiment");
+#if EDI_UI_INSTRUMENTATION
+    if (const auto observe = derived_work_observer.load(std::memory_order_acquire))
+        observe(detail::DerivedWork::WeightFractions, model.experiments[experiment]->name.value(), {});
+#endif
     const auto& links = model.experiments[experiment]->linked_structures;
     std::vector<std::optional<WeightFraction>> out(links.size());
     RelationProject converted = relation_project_with_fit(model);
