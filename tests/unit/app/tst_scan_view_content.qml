@@ -5135,11 +5135,14 @@ Rectangle {
                 choose(selector, 1);
                 tryCompare(scan, "dShown", true, 1000, "Real x-axis input selects the measured pattern's falling d coordinates");
             }
-            function zoomTo(x, y = []) {
-                chart.setZoom(x, y);
+            function waitForRange(x, y) {
                 tryVerify(() => (x.length === 0 || (Math.abs(layer.xMin - x[0]) < 1e-8 && Math.abs(layer.xMax - x[1]) < 1e-8)) &&
                     (y.length === 0 || (Math.abs(layer.yMin - y[0]) < 1e-8 && Math.abs(layer.yMax - y[1]) < 1e-8)),
                     3000, "The layer finishes its range animation before a pixel comparison");
+            }
+            function zoomTo(x, y = []) {
+                chart.setZoom(x, y);
+                waitForRange(x, y);
             }
             const paddedY = data.mode === "stacked" && data.kind === "subpixel" ? [-.05, 1.05] : [];
             function observeRange() {
@@ -5149,13 +5152,15 @@ Rectangle {
                 verify(waitForRendering(chart),
                     "Each included-range choice and fine zoom reach the completed production frame");
             }
-            function setIncluded(on) {
+            function setIncluded(on, restored = null) {
                 clickScanToggle(button, on);
                 tryCompare(scan, "includedOnly", on, 1000, "Real toolbar input changes the included-only drawing choice");
                 if (data.kind === "sparse")
                     zoomTo([shown(12), shown(18)].sort((a, b) => a - b));
                 else if (paddedY.length)
                     zoomTo([], paddedY);
+                if (restored)
+                    waitForRange(restored.x, restored.y);
                 observeRange();
             }
             function pixel(image, x, y) {
@@ -5170,10 +5175,12 @@ Rectangle {
             }
             setIncluded(false);
             const full = logicalImage(chart);
+            const fullRange = {x: [layer.xMin, layer.xMax], y: [layer.yMin, layer.yMax]};
             const gapX = shown(data.kind === "subpixel" ? 14.125 : 15);
             const x = Math.floor((gapX - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width);
             function verifyRestored() {
-                setIncluded(false);
+                // The input resets the zoom, but the drawn range is still animating.
+                setIncluded(false, fullRange);
                 const restored = logicalImage(chart);
                 for (const y of [.2, .4, .6, .8])
                     compare(String(pixel(restored, x, Math.floor(layer.height * y))), String(pixel(full, x, Math.floor(layer.height * y))), "Switching back to full range restores the same measured drawing");
