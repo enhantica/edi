@@ -12918,17 +12918,29 @@ QString ProjectViewModel::assign_parameter_free(edi::Parameter& parameter, bool 
 }
 
 bool ProjectViewModel::parameter_shared(const edi::Parameter& parameter) const {
+    if (shared_marks_) return shared_marks_->contains(&parameter);
     return edi::parametric_shared(*project_, parameter);
 }
 
 const edi::Parameter* ProjectViewModel::parameter_shared_leader(const edi::Parameter& parameter) const {
+    if (shared_marks_) {
+        const auto found = shared_marks_->find(&parameter);
+        return found != shared_marks_->end() ? found->second.leader : nullptr;
+    }
     return edi::shared_leader(*project_, parameter);
 }
 
 int ProjectViewModel::parameter_share_count(const edi::Parameter& parameter) const {
-    if (!edi::parametric_shared(*project_, parameter)) return 0;
-    // shared_group only lists the copies; nothing is written.
-    const auto copies = edi::shared_group(const_cast<edi::Project&>(*project_), const_cast<edi::Parameter&>(parameter)).size();
+    std::size_t copies = 0;
+    if (shared_marks_) {
+        const auto found = shared_marks_->find(&parameter);
+        if (found == shared_marks_->end()) return 0;
+        copies = found->second.copies;
+    } else {
+        if (!edi::parametric_shared(*project_, parameter)) return 0;
+        // shared_group only lists the copies; nothing is written.
+        copies = edi::shared_group(const_cast<edi::Project&>(*project_), const_cast<edi::Parameter&>(parameter)).size();
+    }
     // A scan's shared value is one value for every dataset of the scan.
     if (copies <= 1 && scan_session_ != nullptr) return static_cast<int>(scan_session_->datasets().files.size());
     return static_cast<int>(copies);
@@ -17126,9 +17138,14 @@ void ProjectViewModel::reverseRefusedEdit() {
 void ProjectViewModel::publishRegistry() {
     // A release publishes the edit and the calculation together: the fields are formatted once.
     if (releasing_ && std::exchange(released_registry_, true)) return;
-    // Every field asks why its parameter cannot be shared: answered from one walk of the project, not one per field.
+    // Every field asks whether its parameter is shared and why it cannot be: answered from one walk of the project, not
+    // one per field.
     share_refusals_ = edi::share_refusals(*project_);
-    const auto forget = qScopeGuard([this] { share_refusals_.reset(); });
+    shared_marks_ = edi::shared_marks(*project_);
+    const auto forget = qScopeGuard([this] {
+        share_refusals_.reset();
+        shared_marks_.reset();
+    });
     registry_->publish(*project_);
 }
 
@@ -17448,9 +17465,14 @@ void ProjectViewModel::makeSpellingLater() {
                         !edi::unchanged_since(*self->project_, stamps)) {
                         return;
                     }
-                    // As publishRegistry: why a field cannot be shared is answered from one walk, not one per field.
+                    // As publishRegistry: what is shared is answered from one walk, not one per field.
                     self->share_refusals_ = edi::share_refusals(*self->project_);
-                    const auto forget = qScopeGuard([self] { if (self) self->share_refusals_.reset(); });
+                    self->shared_marks_ = edi::shared_marks(*self->project_);
+                    const auto forget = qScopeGuard([self] {
+                        if (!self) return;
+                        self->share_refusals_.reset();
+                        self->shared_marks_.reset();
+                    });
                     self->registry_->applySpelling(*self->project_, *spelling);
                 } catch (...) {
                 }
