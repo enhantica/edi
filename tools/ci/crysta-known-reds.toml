@@ -444,7 +444,7 @@ owner = "crysta"
 reason = "A nightly contract no longer matches the current code."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t26_publication_fault.py:140"
+error = "AssertionError tests/system/py/test_c34_t26_publication_fault.py:143"
 issue = "356"
 
 [[test]]
@@ -570,7 +570,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -579,7 +579,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -588,7 +588,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -606,7 +606,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -615,7 +615,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -624,7 +624,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -633,7 +633,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -642,7 +642,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:479"
 issue = "355"
 
 [[test]]
@@ -651,7 +651,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -660,7 +660,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -669,7 +669,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -678,7 +678,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -687,7 +687,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -696,7 +696,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -705,7 +705,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:350"
 issue = "355"
 
 [[test]]
@@ -714,7 +714,7 @@ owner = "crysta"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:158"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:166"
 issue = "355"
 
 [[test]]
