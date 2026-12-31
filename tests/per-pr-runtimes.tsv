@@ -353783,6 +353783,8 @@ UNMEASURED:not-completed-in-this-run	tests/test_peak_width_saved_scan.py::test_a
 0.961	tests/test_plain_units.py::test_ordinary_fit_leaves_old_units_on_disk_until_save[single]
 0.060	tests/test_plain_units.py::test_python_shows_a_coefficient_with_its_power_of_ten_and_unit
 0.523	tests/test_plain_units.py::test_python_shows_every_digit_that_a_save_keeps
+UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_save_keeps_all_digits_of_a_converted_fixed_coefficient[save]
+UNMEASURED:failed-in-this-run	tests/test_plain_units.py::test_save_keeps_all_digits_of_a_converted_fixed_coefficient[scan-then-save]
 0.000	tests/test_points_at_or_below_zero.py::test_a_gsas_file_keeps_them_with_its_own_uncertainties
 0.260	tests/test_points_at_or_below_zero.py::test_a_scan_skips_only_those_without_an_uncertainty[-1-5]
 0.260	tests/test_points_at_or_below_zero.py::test_a_scan_skips_only_those_without_an_uncertainty[50-0]

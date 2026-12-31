@@ -226,14 +226,14 @@ def unchanged_scan_inputs(files: dict[Path, bytes], before: dict[Path, bytes]) -
     assert not changed, f'The scan changed saved project files: {changed}'
 
 
-def saved_scan_coefficient(folder: Path) -> str:
+def saved_scan_coefficient(folder: Path, given: str = '0.0300') -> str:
     experiment = (folder / 'experiments/pattern.edi').read_text('utf-8')
-    expected = Decimal('0.0300') * Decimal('4e-12')
+    expected = Decimal(given) * Decimal('4e-12')
     assert '_edi.schema_version 8\n' in experiment, 'Save marks the converted experiment'
     (line,) = [row for row in experiment.splitlines() if row.startswith('LaMnO3 S400 ')]
     token = line.split()[-1]
     assert '(' not in token, 'The converted coefficient stays fixed'
-    assert Decimal(token) == expected, 'The saved fixed coefficient has the converted value'
+    assert token == f'{expected:e}', 'Save keeps the exact decimal product and all given digits'
     return token
 
 
@@ -244,6 +244,30 @@ def save_scan_twice(project: edi.Project, folder: Path, table: bytes) -> None:
     project.save()
     assert saved_scan_coefficient(folder) == spelling, 'A second Save keeps the converted text'
     assert (folder / SCAN_RESULTS).read_bytes() == table, 'A second Save retains the results'
+
+
+@pytest.mark.parametrize('scan_first', [False, True], ids=['save', 'scan-then-save'])
+def test_save_keeps_all_digits_of_a_converted_fixed_coefficient(
+    scan_in_old_units: Path, *, scan_first: bool
+) -> None:
+    folder = scan_in_old_units
+    path = folder / 'experiments/pattern.edi'
+    given = '0.123456789'
+    original = path.read_text('utf-8')
+    previous_row = 'LaMnO3 S400 0.0300\n'
+    assert original.count(previous_row) == 1, 'The fixture has one fixed strain coefficient'
+    authored = original.replace(previous_row, f'LaMnO3 S400 {given}\n')
+    path.write_text(authored, 'utf-8')
+    project = edi.Project.load(folder)
+    if scan_first:
+        fitted = project.analysis.fit()
+        assert fitted.converged, 'Both scan points finish before Save'
+        assert path.read_text('utf-8') == authored, 'The scan keeps the original fixed digits'
+    project.save()
+    first = saved_scan_coefficient(folder, given)
+    reopened = edi.Project.load(folder)
+    reopened.save()
+    assert saved_scan_coefficient(folder, given) == first, 'Reopening and saving keeps the product'
 
 
 @pytest.mark.parametrize('stop_before_first_row', [True, False], ids=['before-row', 'after-row'])

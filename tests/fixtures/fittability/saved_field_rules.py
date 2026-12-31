@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import re
 from collections import Counter
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import NamedTuple
 
 import gemmi
@@ -116,16 +116,31 @@ def _number(text: str | None):
     return magnitude, su, uncertainty is not None, digit
 
 
-def _rounded_conversion(old, new, factor: Decimal) -> bool:
+def _unit_conversion(old, new, given, factor: Decimal) -> bool:
     if old is None or new is None or old[2] != new[2] or (old[1] is None) != (new[1] is None):
         return False
 
-    converted = old[0] * factor
     if not old[2]:
-        # A fixed number that changes unit is computed. Its stored value has six
-        # significant digits, and it keeps the fixed flag. Trailing zeros are
-        # not part of this comparison.
-        return new[0] == six_digits(converted)
+        authored = _number(given) if given is not None else old
+        if (
+            authored is None
+            or authored[2]
+            or (old[0] != authored[0] and old[0] != six_digits(authored[0]))
+        ):
+            return False
+        with localcontext() as context:
+            context.prec = max(
+                context.prec, len(authored[0].as_tuple().digits) + len(factor.as_tuple().digits)
+            )
+            converted = authored[0] * factor
+        # The exact decimal product retains the authored precision, including
+        # trailing zeros. For a plain integer the units place ends the spelling.
+        place = converted.as_tuple().exponent
+        if not converted or abs(converted) >= Decimal('1e-4'):
+            place = min(place, 0)
+        return new[0] == converted and new[3] == Decimal(1).scaleb(place)
+
+    converted = old[0] * factor
     if abs(converted - new[0]) > new[3] / 2:
         return False
     # IUCr rounds a represented s.u. upward at its written last place.
@@ -205,7 +220,7 @@ def compare(
         candidates = []
         factor = unit_factor(cell)
         changed_units = _has_current_units(after, cell) and not _has_current_units(before, cell)
-        if changed_units and factor is not None and _rounded_conversion(a, b, factor):
+        if changed_units and factor is not None and _unit_conversion(a, b, given, factor):
             candidates.append(UNITS)
         if not (factor is not None and changed_units) and _plain_pair(a, b):
             if cell in fixed and given == new and a[0] in {b[0], six_digits(b[0])}:
