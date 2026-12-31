@@ -327,8 +327,8 @@ void write_fit_before_hold(Project& reference, const edi::FitSequenceOptions& op
     auto write = pending.take();
     REQUIRE_MESSAGE(write, "The fit captured its own CSV writer");
     // Its engine snapshot is still the actual solve along the limit. The empty
-    // outcome applies no terminal overrides; no value comes from the final report.
-    CHECK_MESSAGE(write(edi::FitResultBase{}).empty(),
+    // outcome applies no terminal overrides, and no saved project replaces the snapshot.
+    CHECK_MESSAGE(write(edi::FitResultBase{}, nullptr).empty(),
                   "The unchanged fit snapshot publishes the reference tables");
 }
 
