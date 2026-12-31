@@ -296,6 +296,7 @@ void ParameterItem::refreshFileText() {
     if (value != file_value_ || edit != file_edit_value_) {
         file_value_ = value;
         file_edit_value_ = edit;
+        text_changed_ = true;
         emit fileValueChanged();
         emit fileEditValueChanged();
     }
@@ -305,6 +306,7 @@ void ParameterItem::refreshFileText() {
     }
     if (su != file_su_) {
         file_su_ = su;
+        text_changed_ = true;
         emit fileSuChanged();
     }
     refreshStart();
@@ -569,6 +571,7 @@ int ParameterItem::readNumbers() {
 
 void ParameterItem::announceNumbers(int changed, bool was_outside, bool had_uncertainty) {
     if ((changed & ValueField) != 0) {
+        text_changed_ = true;
         emit valueChanged();
         emit sliderStepChanged();
         if (outsideRange() != was_outside) {
@@ -576,6 +579,7 @@ void ParameterItem::announceNumbers(int changed, bool was_outside, bool had_unce
         }
     }
     if ((changed & UncertaintyField) != 0) {
+        text_changed_ = true;
         emit uncertaintyChanged();
         if (had_uncertainty != uncertainty_.has_value()) {
             emit hasUncertaintyChanged();

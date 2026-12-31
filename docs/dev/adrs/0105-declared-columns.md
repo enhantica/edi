@@ -38,6 +38,24 @@ width that the sidebar learned only then (Structure 605 to 615 px on the moments
 5. Kinds say what a column holds: a user's id or label is a `name`, a fitted parameter a `value`, an icon-only column a
    `mark`, a long fixed text such as h k l a `text`.
 
+6. Atom sites keeps the width of each row's text beside the model (`ColumnWidths`, `keepsWidths`). The model reads each
+   row once for a column, and after that only the texts it says have changed. Every row counts, also in a table over 1000
+   rows. Each text is measured as it is drawn: digits of equal width are not assumed. The other tables follow once this
+   has proved itself.
+   - The model's `rowTextsChanged` names the rows of each role with another text, whatever changed it: an edit, a fit, or
+     the spelling that follows both later. The kept widths tell the table once for each change that puts
+     one out of date (`ColumnWidths.revision`), and the table takes them all together (`DataTable.readNumbers`): texts,
+     numbers, and by `widthsTaken` the type with its icon.
+   - It takes them a second after the last of these changes, whoever asks, so also a longer name comes at rest here,
+     and showing the table again takes nothing sooner. A calculation, a fit or a text still being typed holds them back;
+     a focused field alone does not, since Return leaves the focus in it. In the other tables it does (ADR-0103). Only
+     the first layout, another structure and another font take the widths at once.
+   - The widest text is kept with its width, so asking for the type's column reads no row when no type changed.
+   - A column only gains; it gets narrower when the table is laid out anew, for another structure or font.
+   - Some passes still go over all rows, without reading or measuring a text: the model compares its rows with the new
+     ones at each edit, looks for the rows of the changed parameters, and moves the kept numbers when a row comes or goes.
+     The kept numbers of a column are searched for the widest only when the widest row went or has another text.
+
 ## Consequences
 
 - Most kind tables make no row to size themselves, so opening their group costs only the rows it shows. Atom sites

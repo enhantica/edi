@@ -77,11 +77,25 @@ Column {
         id: widestType
         visible: false
         icon: ParameterNames.categoryIcon("atom_site", "")
+        readonly property string listed: widestOf(group.structure?.atomTypes ?? [])
+        // A typed type the list does not hold is shown too. The column keeps its room until another structure or font.
+        readonly property var held: ({
+                structure: null,
+                font: "",
+                type: ""
+            })
         type: {
-            const types = group.structure ? group.structure.atomTypes.slice() : [];
-            // A typed type the list does not hold is shown too.
-            for (let row = 0; group.sites && table.modelRevision >= 0 && row < group.sites.count; ++row)
-                types.push(group.sites.text(row, "typeSymbol"));
+            const widths = group.sites?.widths ?? null;
+            const font = typeMetrics.font.toString();
+            if (held.structure !== group.structure || held.font !== font) {
+                held.structure = group.structure;
+                held.font = font;
+                held.type = "";
+            }
+            held.type = widestOf([held.type, listed, widths !== null && table.widthsTaken >= 0 ? widths.widestText("typeSymbol", typeMetrics.font) : ""]);
+            return held.type;
+        }
+        function widestOf(types) {
             return types.reduce((widest, type) => typeMetrics.advanceWidth(type) > typeMetrics.advanceWidth(widest) ? type : widest, "");
         }
     }
@@ -100,20 +114,19 @@ Column {
         readonly property real typeWidth: Math.ceil(widestType.implicitWidth + 2 * AppSizes.tableCellMargin)
         columnKinds: ["index", "name", typeWidth, "value", "value", "value", "code", "value", "control"]
         // The label, an input unless the modes set it, and the Wyckoff position as its list shows it.
-        columnTexts: {
-            const names = group.sites?.wyckoffNames ?? [];
-            const letters = group.sites?.wyckoffLetters ?? [];
-            const position = row => {
-                const letter = group.sites.text(row, "wyckoffLetter");
-                return names[letters.indexOf(letter)] ?? letter;
-            };
-            return ["",
-                {
-                    role: "label",
-                    edited: !group.hasModeRows
-                },
-                "", "", "", "", position];
-        }
+        columnTexts: ["",
+            {
+                role: "label",
+                edited: !group.hasModeRows
+            },
+            "", "", "", "", "wyckoffName"]
+        keepsWidths: true
+        numberRoles: ({
+                3: "fractX",
+                4: "fractY",
+                5: "fractZ",
+                7: "occupancy"
+            })
         codeArrowRoom: group.sites !== null && group.sites.wyckoffLabels.length > 0 && !group.hasModeRows ? AppSizes.listArrowRoom : 0
         // Narrowed to a small number's shortest whole form, it scrolls sideways, the row number and the label kept in view
         // (edi ADR-0103, as Atomic displacement).

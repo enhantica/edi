@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "edi/parameter_walk.hpp"
 
@@ -269,6 +270,8 @@ class ParameterItem : public QObject {
     // Emit a signal for each field whose core value differs from the last published one; returns
     // the changed fields (ParameterItem::Field bits).
     int publish();
+    // Whether a number or a text of it that a table shows changed since the last call.
+    bool takeTextChanged() { return std::exchange(text_changed_, false); }
     // The value and its uncertainty alone, with their text: a step of a slider drag (edi ADR-0070).
     void publishValue();
 
@@ -324,6 +327,7 @@ class ParameterItem : public QObject {
     void refreshStart();
 
     ProjectEditor& editor_;
+    bool text_changed_ = false;
     std::string given_;  // the parameter's given text when the item's own texts were last read
     std::unique_ptr<edi::Parameter> own_;  // a descriptor row's value; parameter_ points at it
     edi::Parameter* parameter_;

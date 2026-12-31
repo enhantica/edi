@@ -2,8 +2,12 @@
 #ifndef EDI_APP_ROW_TABLE_MODEL_HPP
 #define EDI_APP_ROW_TABLE_MODEL_HPP
 
+#include "column_widths.hpp"
+
 #include <QAbstractListModel>
+#include <QHash>
 #include <QList>
+#include <QSet>
 #include <QStringList>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
@@ -20,6 +24,7 @@ class RowTableModel : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(edi_app::ColumnWidths* widths READ widths CONSTANT)
 
    public:
     struct Row {
@@ -45,8 +50,14 @@ class RowTableModel : public QAbstractListModel {
     // A role's object (a ParameterItem), or null, for QML that measures what a column shows.
     Q_INVOKABLE QObject* item(int row, const QString& role) const { return get(row, role).value<QObject*>(); }
 
+    // The widths of its columns' texts (edi ADR-0105). Made with the model, so that it hears of a change before any view
+    // does; it reads nothing until a table asks.
+    ColumnWidths* widths() const { return widths_; }
+
    signals:
     void countChanged();
+    // These rows show another text for a role, now that all of it can be read; not sent for a row that is new.
+    void rowTextsChanged(const QHash<int, QList<int>>& rows_by_role);
 
    protected:
     // Write one role of one row; false when the role is not writable or the core refused.
@@ -59,6 +70,8 @@ class RowTableModel : public QAbstractListModel {
     // A row's values as data() and get() read them: those the row holds, unless a model builds them on demand.
     virtual QList<QVariant> rowValues(int row) const { return rows_.at(row).values; }
     virtual QVariant roleValue(int row, int column) const { return rowValues(row).value(column); }
+    // The parameters of `items` show another text (ParameterRegistry::textsChanged).
+    void announceItems(const QSet<const QObject*>& items);
     // Every role of rows first..last changed (a model that builds its values on demand announces them so).
     void announceRows(int first, int last) {
         if (first <= last) {
@@ -71,6 +84,7 @@ class RowTableModel : public QAbstractListModel {
     QStringList roles_;
     QHash<int, QByteArray> role_names_;
     QList<Row> rows_;
+    ColumnWidths* widths_ = nullptr;
 };
 
 }  // namespace edi_app
