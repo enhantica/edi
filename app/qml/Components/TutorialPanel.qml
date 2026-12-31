@@ -67,7 +67,8 @@ Popup {
     property var doneOnArrival: []
     // Reached by going on (Next, or a step done by itself), not by Back or the start.
     property bool arrivedForward: false
-    // Whether the following step's state already held when this step showed: done before, not done ahead now.
+    // Whether the following step's state already held when this step showed and has held since: done before, not done
+    // ahead now.
     property bool followingHeld: true
     // The step's action was done while the step before it showed, the user a step ahead of the callout (Start, then
     // Create at once): it goes on as if done after it showed. A state that already held then, or one found on Back,
@@ -562,6 +563,7 @@ Popup {
     function perform(check) {
         if (!check)
             return;
+        panel.askedAt = Date.now();
         if (check.includes(";")) {
             for (const clause of panel.checkClauses(check)) {
                 if (!panel.holds(clause))
@@ -1912,6 +1914,8 @@ Popup {
     function back() {
         if (panel.step > panel.firstStep) {
             --panel.step;
+            // The dialogs of the steps ahead stay open and keep their cards.
+            panel.askedDialogs = AppState.openDialogs.slice();
             panel.show();
         }
     }
@@ -2003,6 +2007,25 @@ Popup {
                 // The user may have left the page or closed the popup. Keep this card and its pending check.
             }
         }
+        const following = panel.steps[panel.step + 1];
+        if (!panel.current || !following)
+            return panel.nextWhenDone();
+        // A step that only explains, and the user already does what the next one asks: on past that one (the owner,
+        // 2026-12-31).
+        const done = panel.holds(following.check);
+        if (!done)
+            panel.followingHeld = false;
+        if (!panel.current.check && !panel.introducing && following.check && done && !panel.followingHeld && panel.step + 2 < panel.steps.length) {
+            RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 2 - panel.firstStep} done ahead`);
+            panel.askedDialogs = AppState.openDialogs.slice();
+            panel.step += 2;
+            panel.arrivedForward = true;
+            panel.show();
+            return;
+        }
+        panel.nextWhenDone();
+    }
+    function nextWhenDone() {
         if (panel.current && panel.current.check && !panel.heldAtStart && panel.holds(panel.current.check))
             panel.next();
     }
@@ -4009,7 +4032,7 @@ Popup {
         panel.outlineBox.topRightRadius = frame.topRight;
         panel.outlineBox.bottomLeftRadius = frame.bottomLeft;
         panel.outlineBox.bottomRightRadius = frame.bottomRight;
-        panel.outlineBox.visible = true;
+        panel.outlineBox.visible = !panel.covered;
     }
 
     function yieldsAt(entry, level) {
@@ -4097,8 +4120,44 @@ Popup {
     objectName: "tutorial"
     x: panel.cardOrigin.x
     y: panel.cardOrigin.y
-    // The card stays above menus and below modal dialogs.
-    z: 1000
+    // The card stays above menus and below modal dialogs, and gives way to a dialog that covers its control.
+    z: panel.uncovered > 0 ? 1000 : -1
+    // A dialog the step did not ask for, opened over its control: the card and the outline go until it is closed, and
+    // the status bar keeps the step. A control in that dialog keeps its card.
+    property var askedDialogs: []
+    property double askedAt: 0
+    readonly property bool covered: panel.opened && panel.current !== null && !panel.settling && !panel.introducing && panel.stepTarget() !== "" && AppState.openDialogs.some(dialog => dialog && dialog.visible && !panel.askedDialogs.includes(dialog) && panel.covers(dialog))
+    property real uncovered: panel.covered ? 0 : 1
+    Behavior on uncovered {
+        NumberAnimation {
+            duration: 150
+        }
+    }
+    onCoveredChanged: panel.covered ? panel.hideOutline() : Qt.callLater(panel.place)
+    function covers(dialog) {
+        if (panel.placedTarget === null)
+            return panel.targetMissing;
+        const holder = panel.popupOf(panel.placedTarget);
+        return (holder === null || panel.dialogOwner(holder) !== dialog) && panel.intersects(panel.placedTargetRect, Qt.rect(dialog.x, dialog.y, dialog.width, dialog.height));
+    }
+    // The step's own action opens a dialog at once: its control clicked, or Next doing it.
+    Connections {
+        target: panel.revealed
+        ignoreUnknownSignals: true
+        function onClicked() {
+            panel.askedAt = Date.now();
+            // Its own handler may have opened the dialog already.
+            panel.askedDialogs = AppState.openDialogs.slice();
+        }
+    }
+    Connections {
+        target: AppState
+        function onOpenDialogsChanged() {
+            const dialog = AppState.openDialogs[AppState.openDialogs.length - 1];
+            const asked = panel.opened && panel.current?.check && (Date.now() - panel.askedAt < 1000 || panel.revealed?.hovered === true || panel.revealed?.activeFocus === true);
+            panel.askedDialogs = panel.askedDialogs.filter(other => other && other !== dialog && other.visible).concat(asked ? [dialog] : []);
+        }
+    }
     // Inspect the page after the step's setup and again after the card is placed.
     property bool inspectLayout: false
     property bool inspectionCardHidden: false
@@ -4110,7 +4169,7 @@ Popup {
         if (!inspectionCardHidden)
             panel.place();
     }
-    opacity: anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? fade : 0
+    opacity: anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? fade * uncovered : 0
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -4118,8 +4177,21 @@ Popup {
     modal: introducing
     dim: introducing
     closePolicy: Popup.NoAutoClose
-    // The style's own fade would show the card before it has its place: `fade` alone decides.
+    // The style's own fades would show the card before it has its place, and leave it half seen for the next tutorial:
+    // `fade` alone decides.
     enter: null
+    exit: Transition {
+        NumberAnimation {
+            target: panel
+            property: "fade"
+            to: 0
+            duration: 150
+        }
+    }
+    onAboutToHide: {
+        fadeOut.stop();
+        fadeIn.stop();
+    }
     width: panel.placedWidth || EaStyle.Sizes.fontPixelSize * 26
     padding: EaStyle.Sizes.fontPixelSize
     // Measure the top padding from the heading's ink.
@@ -4581,13 +4653,15 @@ Popup {
         }
     }
     // The new step's card works from its first frame on: nothing waits for the end of this.
-    NumberAnimation {
+    FrameAnimation {
         id: fadeIn
 
-        target: panel
-        property: "fade"
-        to: 1
-        duration: 150
+        onTriggered: {
+            if (currentFrame > 1)
+                panel.fade = Math.min(1, panel.fade + Math.min(frameTime, 0.03) / 0.15);
+            if (panel.fade === 1)
+                stop();
+        }
     }
     // Watches the step's control until it stays put: twice in the same place, at least a quarter of a second after
     // the reveal, so a group that has just started unfolding counts as moving; at most three seconds.
@@ -4620,7 +4694,12 @@ Popup {
             panel.rowPlace = last;
             panel.noteRow();
             panel.settling = false;
+            // What the step's own setup made true (its page, a group it unfolded) the user has not done.
+            const following = panel.steps[panel.step + 1];
+            if (following && /(^|;)\s*(page|open|shown):/.test(following.check ?? ""))
+                panel.followingHeld = panel.holds(following.check);
             panel.place();
+            fadeIn.reset();
             fadeIn.restart();
         }
     }
