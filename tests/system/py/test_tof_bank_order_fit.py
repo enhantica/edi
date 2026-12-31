@@ -45,7 +45,7 @@ def fit_record(path, route):
     for name in ('bank2', 'bank10'):
         bank = project.experiments[name]
         values[f'{name}.scale'] = bank.linked_structures[0].scale.value
-        values[f'{name}.background'] = bank.background[0].intensity.value
+        values[f'{name}.background'] = bank.background_terms[0].coef.value
     assert all(map(math.isfinite, values.values())), 'Both named banks have finite fitted values'
     assert values['bank2.scale'] > 0, 'The independently fitted scale is measurably positive'
     assert values['bank10.scale'] == pytest.approx(2 * values['bank2.scale'], rel=1e-6), (

@@ -38,18 +38,16 @@ _peak.cutoff_fwhm 8
 """
 
 
-def block(name, angle, difc, *, dataset='pulse', data=None):
-    text = f'data_{name}\n{SCHEMA}_edi.dataset_id {dataset}\n{TYPE}{WIDTHS}'
-    if angle is not None:
-        text += f'_instrument.setup_twotheta_bank {angle}\n'
-    if difc is not None:
-        text += f'_instrument.calib_d_to_tof_linear {difc}\n'
-    text += '_instrument.calib_d_to_tof_offset 0\n'
-    text += '_background.type polynomial\n_background.origin 3000\n'
-    text += 'loop_\n_background.id\n_background.order\n_background.coef\nconstant 0 5()\n'
-    if data is None:
-        data = inline([(2000, 90, 2), (2040, 100, 3), (2080, 110, 4)])
-    return text + data + '\n'
+def block(name, angle, difc, *, data, free_background=False):
+    coefficient = '5()' if free_background else '5'
+    return (
+        f'data_{name}\n{SCHEMA}_edi.dataset_id pulse\n{TYPE}{WIDTHS}'
+        f'_instrument.setup_twotheta_bank {angle}\n_instrument.calib_d_to_tof_linear {difc}\n'
+        '_instrument.calib_d_to_tof_offset 0\n_instrument.calib_d_to_tof_quadratic 0\n'
+        '_background.type polynomial\n_background.origin 3000\n'
+        'loop_\n_background.id\n_background.order\n_background.coef\n'
+        f'constant 0 {coefficient}\n{data}\n'
+    )
 
 
 def inline(rows):
@@ -69,7 +67,7 @@ def fit_bank(name, *, high):
         (3 * difc + (i - 7) * 10, mean + (2 if high else 1) * y, 2 + i % 3)
         for i, y in enumerate(peak)
     ]
-    text = block(name, 150 if high else 50, difc, data=inline(rows))
+    text = block(name, 150 if high else 50, difc, data=inline(rows), free_background=True)
     return text + (
         'loop_\n_linked_structure.structure_id\n_linked_structure.scale\n'
         f'silicon {"0.8()" if high else "0.4()"}\n'

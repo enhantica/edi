@@ -81,25 +81,33 @@ def test_fresh_constant_wavelength_banks_keep_the_file_order(tmp_path):
 )
 def test_fresh_nexus_banks_order_by_the_calibration_the_file_gives(file, numbers, angles_or_difc):
     banks = load_banks(FIXTURES / file)
-    assert [float(bank.data.intensity_meas[0]) for bank in banks] == [100 + n for n in numbers], (
-        'Detector intensity markers follow the descending measured angle or the descending DIFC'
-    )
+    markers = [float(bank.data.intensity_meas[0]) for bank in banks]
     actual = [
         angle(bank) if file == 'angles.h5' else bank.instrument.calib_d_to_tof_linear.value
         for bank in banks
     ]
-    assert actual == angles_or_difc, 'The sorted detector still carries its own calibration'
+    assert dict(zip(markers, actual, strict=True)) == dict(
+        zip([100 + n for n in numbers], angles_or_difc, strict=True)
+    ), 'Each detector carries the calibration authored with its measured counts'
+    assert markers == [100 + n for n in numbers], (
+        'Detector intensity markers follow the descending measured angle or the descending DIFC'
+    )
 
 
 def test_nexus_start_angles_do_not_replace_missing_angles():
     banks = load_banks(FIXTURES / 'partial.h5')
     markers = [float(bank.data.intensity_meas[0]) for bank in banks]
     assert sorted(markers) == [102, 103, 107, 110], 'All four partially calibrated detectors load'
-    assert [value for value in markers if value in {102, 107}] == [107, 102], (
-        'The two known angles sort by angle even when their DIFC values suggest the opposite'
-    )
-    assert [value for value in markers if value in {103, 110}] == [110, 103], (
-        'An initial angle cannot tie uncalibrated detectors with different known DIFC values'
+    calibration = dict(zip(markers, banks, strict=True))
+    assert (
+        [angle(calibration[mark]) for mark in (102, 107)],
+        [calibration[mark].instrument.calib_d_to_tof_linear.value for mark in (103, 110)],
+    ) == ([25, 61], [3200, 8100]), 'Every compared detector carries its authored calibration'
+    assert (
+        [value for value in markers if value in {102, 107}],
+        [value for value in markers if value in {103, 110}],
+    ) == ([107, 102], [110, 103]), (
+        'Known angles sort by angle, and generated start angles cannot tie distinct measured DIFC'
     )
 
 
@@ -147,6 +155,53 @@ def test_first_import_of_one_grouped_measurement_orders_its_banks(tmp_path):
     )
     assert float(experiment.data.intensity_meas[0]) == 102, (
         'The experiment shows the measured observations of the first ordered bank'
+    )
+
+
+def test_instrument_file_supplies_the_angle_before_the_group_is_added(tmp_path):
+    phase = tmp_path / 'silicon.edi'
+    phase.write_text(PHASE, encoding='ascii')
+    blocks = []
+    for number, degrees, difc in ((2, 42, 6400), (10, 151, 3200)):
+        name = f'det_bank{number}'
+        data = tmp_path / f'{name}.xye'
+        data.write_text(f'2000 {100 + number} 2\n2040 130 3\n2080 121 4\n', encoding='ascii')
+        bank = edi.ExperimentFactory.from_data_path(
+            name=name, data_path=data, beam_mode=TOF, sample_form='powder', **KINDS
+        )
+        instrument = tmp_path / f'{name}.prm'
+        instrument.write_text(
+            'INS   BANK  1\nINS   HTYPE   PNTR\nINS   FPATH1    95.0\n'
+            f'INS  1 ICONS   {difc} 0 0\nINS  1BNKPAR     1.0      {degrees}.0\n'
+            'INS  1PRCF      1    7   0.001000\n'
+            'INS  1PRCF 1   0.31   0.16   0.23   0.1\nINS  1PRCF 2   26   3.5   5\n',
+            encoding='ascii',
+        )
+        bank.load_instrument_file(str(instrument))
+        assert (angle(bank), bank.instrument.calib_d_to_tof_linear.value) == (degrees, difc), (
+            'The instrument file provides the geometry to this measured bank'
+        )
+        holder = edi.Project(name='stage')
+        holder.structures.add_from_edi_path(phase)
+        holder.experiments.add(bank)
+        staged = tmp_path / name
+        holder.save_as(staged)
+        text = (staged / 'experiments' / f'{name}.edi').read_text(encoding='utf-8')
+        head, body = text.split('\n', 1)
+        blocks.append(f'{head}\n_edi.dataset_id pulse\n{body}')
+    source = tmp_path / 'calibrated.edi'
+    source.write_text('\n'.join(blocks), encoding='utf-8')
+    project = edi.Project(name='new')
+    project.experiments.add_from_edi_path(source)
+    group = project.experiments['calibrated']
+    assert {bank.name: angle(bank) for bank in group.datasets[0].banks} == {B: 42, A: 151}, (
+        'A fresh group retains the two bank calibrations supplied by the instrument reader'
+    )
+    assert bank_names(group.datasets[0].banks) == [A, B], (
+        'The instrument angle decides before either detector is placed in the new group'
+    )
+    assert float(group.data.intensity_meas[0]) == 110, (
+        'The high-angle bank supplies the first trace'
     )
 
 

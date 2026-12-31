@@ -244431,6 +244431,18 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_tied_patterns.py::te
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_tied_patterns.py::test_joint_fit_of_tied_patterns_is_the_least_squares_solution[none]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_tied_patterns.py::test_joint_fit_of_tied_patterns_is_the_least_squares_solution[scale-in-shared-list]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_tied_patterns.py::test_joint_fit_of_tied_patterns_is_the_least_squares_solution[scale]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_first_import_of_one_grouped_measurement_orders_its_banks
+0.000	tests/integration/py/test_tof_bank_order.py::test_fresh_constant_wavelength_banks_keep_the_file_order
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_fresh_gsas_banks_follow_their_measurement_metadata[equal-angle-10-first]
+0.000	tests/integration/py/test_tof_bank_order.py::test_fresh_gsas_banks_follow_their_measurement_metadata[equal-angle-2-first]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_fresh_gsas_banks_follow_their_measurement_metadata[measured-angle]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_fresh_gsas_banks_follow_their_measurement_metadata[natural-name]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_fresh_nexus_banks_order_by_the_calibration_the_file_gives[difc-without-angle]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_fresh_nexus_banks_order_by_the_calibration_the_file_gives[measured-angle]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_instrument_file_supplies_the_angle_before_the_group_is_added
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_nexus_start_angles_do_not_replace_missing_angles
+0.270	tests/integration/py/test_tof_bank_order.py::test_saved_project_bank_positions_survive_edits_and_replacement
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tof_bank_order.py::test_xye_load_takes_bank_angle_and_difc_from_its_own_header
 0.159	tests/integration/py/test_tof_ikeda_carpenter.py::test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation
 0.020	tests/integration/py/test_tof_ikeda_carpenter.py::test_ikeda_carpenter_cli_project_is_in_the_ci_registry
 0.408	tests/integration/py/test_tof_ikeda_carpenter.py::test_ikeda_carpenter_matches_fullprof_on_the_sepd_grid
@@ -349075,6 +349087,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_thread_selector.py::test_sele
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[serial-fill-desktop]
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[thread-local-browser]
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[thread-local-desktop]
+0.700	tests/system/py/test_tof_bank_order_fit.py::test_bank_angle_order_does_not_change_scan_file_order
+3.240	tests/system/py/test_tof_bank_order_fit.py::test_joint_fit_and_tied_bank_keep_their_identity_in_either_order[cli]
+2.040	tests/system/py/test_tof_bank_order_fit.py::test_joint_fit_and_tied_bank_keep_their_identity_in_either_order[library]
 UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_published_topas_neutron_peak_agrees_with_the_closed_form
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_rietx_hand_job_matches_the_native_pattern
 UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_fixed_cli_matches_the_python_copy[native]
