@@ -23,13 +23,13 @@ from tests.fixtures.auto_fit_groups import mixing, pulsed
 from tests.fixtures.auto_fit_groups.projects import (
     CASES,
     PATHS,
-    ROOT,
     TENSOR,
     TERMS,
     WIDTHS,
 )
 from tests.fixtures.auto_fit_groups.written import project_files
 from tests.fixtures.auto_fit_negative.projects import CASES as NEGATIVE
+from tools.testing.project_fixtures import fixture_project
 
 ABSORBED = NEGATIVE['angle-corrected']
 POOR = ['cell-0.05', 'cell-0.1', 'cell-0.2', 'narrow', 'wide', 'all-poor']
@@ -722,7 +722,7 @@ def test_without_a_structure_only_the_profile_is_fitted(tmp_path):
 
 def _beside_an_instrument_file(folder, *, broadened):
     """Run the measured powder with nothing marked; return the rows of its report."""
-    example = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+    example = fixture_project('pd-xray-cwl_ceo2-round-robin_sample')
     shutil.copytree(example, folder / 'sample')
     project = edi.Project.load(str(folder / 'sample'))
     if not broadened:
@@ -820,7 +820,7 @@ def test_absorption_by_time_of_flight_that_is_not_there_leaves_nothing_behind(tm
 
 
 def crystal_run(folder, name):
-    shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', folder / name)
+    shutil.copytree(fixture_project(name), folder / name)
     project = edi.Project.load(str(folder / name))
     for parameter in project.free_parameters:
         parameter.free = False

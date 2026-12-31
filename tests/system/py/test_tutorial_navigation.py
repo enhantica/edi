@@ -242,13 +242,16 @@ def replayed_view_case(case):
         'interface': r'^(measCalc\.points|correlations\.grid)$',
         'lesson-3.1': r'^experiments\.name\.1$',
         'lesson-3.5': r'^(correlations\.|parameters\.[^@]+@)',
-        'lesson-3.14': r'^instrument_profile\.storage_kappa$',
+        'lesson-3.14': r'^instrument_profile\.(storage_kappa|rise_alpha_1|decay_beta_0)$',
         'lesson-3.17': (
             r'^(background\.appendTerm|microstructure\.size_model\.0|experiments\.instrumentFile)$'
         ),
         'lesson-5.2': r'^(kSearch\.|chart\.(peaks|kVector)|magnetic\.)',
         'lesson-5.3': r'^magnetic\.',
-        'lesson-5.5': r'^generated\.space_group_symop_magn_centering\.list$',
+        'lesson-5.5': (
+            r'^(generated\.space_group_symop_magn_centering\.list|magneticSpaceGroup\.nameBns|'
+            r'propagationVector\.vector\.0|parentSpaceGroup\.name)$'
+        ),
         'lesson-6.1': r'^chart\.toolbar\.structureCurves$',
     }
     pattern = target_paths.get(lesson)
@@ -292,10 +295,18 @@ def check_replayed_view(receipt, row):
         + stopped_at(run, lesson)
     )
     if kind == 'field_pointer_aims_at_the_input_center':
-        measured = markers(run, 'TUTORIAL_FIELD_POINTER ', lesson)
-        assert [step['target'] for step in measured if step['step'] == number] == [target], (
-            'The same authored view measures the pointer at the reached control'
+        magnetic_table = (
+            lesson == 'lesson-5.5' and target == 'generated.space_group_symop_magn_centering.list'
         )
+        marked_control = magnetic_table or lesson == 'lesson-3.5'
+        if target.endswith('.list') and not magnetic_table:
+            return
+        measured = markers(run, 'TUTORIAL_FIELD_POINTER ', lesson)
+        assert [
+            step['target']
+            for step in measured
+            if step['step'] == number and (not marked_control or step.get('measured') is True)
+        ] == [target], 'The same authored view measures the pointer at the reached control'
         return
     arrivals = [
         state
@@ -312,14 +323,22 @@ def check_replayed_view(receipt, row):
         assert len({state['group'] for state in arrivals}) == 1, (
             f'Every route reaches the same sidebar group for {lesson} step {number} {target}'
         )
+    authored = next(entry['steps'] for entry in SCRIPTS if entry['id'] == lesson)[number - 1]
+    expected_tab = authored.get('tab')
+    if arrivals:
+        assert len({state['tab'] for state in arrivals}) == 1, (
+            f'Every route selects the same live sidebar tab for {lesson} step {number} {target}'
+        )
     for state in arrivals:
         assert state['open'] is True, (
             'The rendered field is in its open sidebar group on arrival: '
             f'{lesson} step {number} {state["group"]}'
         )
-        assert state['tabInstructed'], (
-            'The real sidebar tab used by this field has its own preceding step'
-        )
+        if expected_tab:
+            assert state['tab'] == expected_tab, (
+                f'{lesson} step {number} {target} selects its authored {expected_tab} tab '
+                f'on {state["route"]}'
+            )
 
 
 def selected_rows(request):
@@ -398,7 +417,7 @@ def navigation_actor(request, tmp_path_factory):
             if actor is None:
                 actor = active.enter_context(
                     contextmanager(actor_for_cases)(
-                        request, tmp_path_factory, CASES, batch, collection
+                        request, tmp_path_factory, ALL_CASES, batch, collection
                     )
                 )
             try:

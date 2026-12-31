@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = ROOT / 'docs/user/cli'
+CLI = ROOT / 'tests/fixtures/projects'
 
 
 def lif_fast_descent(tmp_path, mu_r):

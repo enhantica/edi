@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "2474232e166c49cf1175a05e4a59736482b803a6c05a49af89dbc60212f13ea6",
+  "chi_square": "9.49965",
+  "points": {
+    "fit": {"ncaf.atom_site.Ca1.fract_x":["0.46646","0.00017"],"ncaf.atom_site.Ca1.adp_iso":["1.016","0.046"],"ncaf.atom_site.Al1.fract_x":["0.25195","0.00029"],"ncaf.atom_site.Al1.adp_iso":["0.913","0.047"],"ncaf.atom_site.Na1.fract_x":["0.08517","0.00016"],"ncaf.atom_site.Na1.adp_iso":["2.353","0.096"],"ncaf.atom_site.F1.fract_x":["0.13758","0.00012"],"ncaf.atom_site.F1.fract_y":["0.30553","0.00011"],"ncaf.atom_site.F1.fract_z":["0.11961","0.00013"],"ncaf.atom_site.F1.adp_iso":["1.015","0.034"],"ncaf.atom_site.F2.fract_x":["0.36229","0.00016"],"ncaf.atom_site.F2.fract_y":["0.36316","0.00013"],"ncaf.atom_site.F2.fract_z":["0.18696","0.00013"],"ncaf.atom_site.F2.adp_iso":["1.526","0.040"],"ncaf.atom_site.F3.fract_x":["0.461083","0.000073"],"ncaf.atom_site.F3.adp_iso":["1.026","0.047"]}
+  }
+}

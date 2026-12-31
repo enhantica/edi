@@ -3,12 +3,13 @@
 
 import shutil
 import time
-from pathlib import Path
 
 import edi
 import pytest
 
-PROJECT = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+from tools.testing.project_fixtures import fixture_project
+
+PROJECT = fixture_project('pd-neut-cwl_lbco-hrpt')
 FILE = 'experiments/hrpt.edi'
 HEADING = '#\\#CIF_2.0\n'
 NAME = '_instrument.name HRPT\n'

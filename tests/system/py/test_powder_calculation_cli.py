@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[3]
 METHOD = '_structure.calc_method'
 INTENSITY_FIELDS = ('structure_id', 'index_h', 'index_k', 'index_l', 'f_squared')
 
-SUCROSE = ROOT / 'docs/user/cli' / SUCROSE_PAWLEY
+SUCROSE = ROOT / 'tests/fixtures/projects' / SUCROSE_PAWLEY
 SUCROSE_CELL_BOUNDS = {
     'param.cell_length_a.value': 0.0002,
     'param.cell_length_b.value': 0.0002,
@@ -41,7 +41,7 @@ SUCROSE_CELL_BOUNDS = {
     ],
 )
 def test_example_fits_and_saves_extracted_rows(tmp_path, example, method):
-    source = ROOT / 'docs/user/cli' / example / 'project'
+    source = ROOT / 'tests/fixtures/projects' / example / 'project'
     assert (source / 'project.edi').is_file(), (
         'The documented powder fit supplies a native project'
     )

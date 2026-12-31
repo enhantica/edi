@@ -19,42 +19,42 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 1.5 490.41()
-2 2.25 363.18()
-3 3 340.47()
-4 3.75 353.95()
-5 4.5 431.77()
-6 5.25 510.75()
-7 6 410.29()
-8 7.5 324.14()
-9 9 278.25()
-10 10.5 296.03()
-11 12 290.18()
-12 13.5 268.31()
-13 15 269.8()
-14 16.5 278.44()
-15 18 285()
-16 19.5 322.93()
-17 21 309.73()
-18 22.5 318.62()
-19 23.55 294.61()
+1.5 1.5 490()
+2.2 2.25 490()
+3 3 490()
+3.8 3.75 490()
+4.5 4.5 490()
+5 5.25 490()
+6 6 490()
+8 7.5 490()
+9 9 490()
+10 10.5 490()
+12 12 490()
+14 13.5 490()
+15 15 490()
+16 16.5 490()
+18 18 490()
+20 19.5 490()
+21 21 490()
+22 22.5 490()
+24 23.55 490()
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-sucrose 1 1.0
+sucrose 1 .
 
 _peak_profile.cutoff_widths 30
 _peak_profile.function cwl_tch_pseudo_voigt_fcj
 
-_instrument_profile.broad_gauss_u 0.000644904
-_instrument_profile.broad_gauss_v -0.0000698692
-_instrument_profile.broad_gauss_w 0.0000349346()
+_instrument_profile.broad_gauss_u 0.002()
+_instrument_profile.broad_gauss_v -0.0003()
+_instrument_profile.broad_gauss_w 0.00005()
 _instrument_profile.broad_lorentz_x 0()
-_instrument_profile.broad_lorentz_y 0.00173()
-_instrument_profile.asym_fcj_sl 0.0011()
-_instrument_profile.asym_fcj_dl 0.0011
+_instrument_profile.broad_lorentz_y 0()
+_instrument_profile.asym_fcj_sl 0()
+_instrument_profile.asym_fcj_dl 0
 
 _absorption.type none
 
@@ -621,7 +621,7 @@ sucrose 5 7 0 0.0219()
 sucrose 5 7 1 0.0025()
 sucrose 6 0 -7 0.0011()
 sucrose 6 0 -6 0.012()
-sucrose 6 0 -5 0.0000420()
+sucrose 6 0 -5 0.000042()
 sucrose 6 0 -4 0.0268()
 sucrose 6 0 -3 0.129()
 sucrose 6 0 -2 0.0131()

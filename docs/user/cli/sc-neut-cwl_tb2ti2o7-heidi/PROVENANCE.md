@@ -31,3 +31,16 @@ runs fast descent and the ladder for three iterations each from the start and co
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: rwp 0.02876650792 → 0.02876650832; iterations 10 → 8; reduced_chi_square 1.333279243 → 1.333277374.
 No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 12 | 12 |
+| reduced χ² | 1.333 | 1.333 |
+| R<sub>wp</sub> | 2.88 % | 2.88 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

@@ -8,7 +8,7 @@ _experiment_type.scattering_type "bragg"
 _instrument.name D1B
 _instrument.facility ILL
 _instrument.setup_wavelength 2.524
-_instrument.calib_twotheta_offset 0.08394()
+_instrument.calib_twotheta_offset 0()
 
 loop_
 _excluded_region.id
@@ -24,9 +24,9 @@ loop_
 _background.id
 _background.order
 _background.coef
-1 0 6368.031()
-2 1 -140.9373()
-3 2 414.2151()
+1 0 7100()
+2 1 -150()
+3 2 450()
 4 3 -947.45
 5 4 933.9
 6 5 -293.35
@@ -35,20 +35,7 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-Ho2BaNiO5_14_80 3.14715() 1.0
-
-_peak.broad_gauss_u 2.16937()
-_peak.broad_gauss_v -1.384363()
-_peak.broad_gauss_w 0.474191()
-_peak.mixing_eta_0 0.03867()
-_peak.mixing_eta_1 0
-_peak.asym_beba_a0 -0.06085
-_peak.asym_beba_b0 -0
-_peak.asym_beba_a1 -0
-_peak.asym_beba_b1 -0
-_peak.asym_beba_limit 5
-_peak.cutoff_fwhm 5
-_peak.type cwl-pseudo-voigt-berar-baldinozzi
+Ho2BaNiO5_14_80 4() 1.0
 
 _absorption.type none
 
@@ -56,9 +43,23 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _data_source.file_name hobk.dat
+
+_peak_profile.mixing_eta_0 0.04()
+_peak_profile.mixing_eta_1 0
+_peak_profile.cutoff_widths 5
+_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
+
+_instrument_profile.broad_gauss_u 2()
+_instrument_profile.broad_gauss_v -1.2()
+_instrument_profile.broad_gauss_w 0.3()
+_instrument_profile.asym_bb_a0 -0.06085
+_instrument_profile.asym_bb_b0 -0
+_instrument_profile.asym_bb_a1 -0
+_instrument_profile.asym_bb_b1 -0
+_instrument_profile.asym_bb_limit 5
 
 loop_
 _data.two_theta

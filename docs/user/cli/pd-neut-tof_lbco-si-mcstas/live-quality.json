@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "9722ec56b660f621943bd27fd54261ae8f64d37e006cf07c478c3871e0476e4c",
+  "chi_square": "3.42533",
+  "points": {
+    "fit": {"lbco.cell.length_a":["3.89029","0.00013"],"lbco.atom_site.Co.adp_iso":["0.297","0.088"],"lbco.atom_site.O.adp_iso":["2.168","0.029"],"si.cell.length_a":["5.43263","0.00059"]}
+  }
+}

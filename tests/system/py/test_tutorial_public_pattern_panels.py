@@ -11,7 +11,7 @@ from tests.integration.py.test_tutorial_report_basis import html, model
 
 def test_public_report_pattern_supplies_three_domains_to_the_shared_drawing_code(tmp_path):
 
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    project = api().Project.load(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project')
     delivered = html(project.report.as_html(offline=False, excluded=[]))
     report = model(delivered)
     assert report['experiments'], (

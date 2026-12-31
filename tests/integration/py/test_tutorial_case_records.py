@@ -20,6 +20,10 @@ from tests.fixtures.tutorial_cases.contract import (
     read_records,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'Published case records must agree with the tutorial registry and released inputs.'
+)
+
 
 def test_owner_inventory_has_every_public_case_once_in_order():
     actual = [row['id'] for row in read_records()]

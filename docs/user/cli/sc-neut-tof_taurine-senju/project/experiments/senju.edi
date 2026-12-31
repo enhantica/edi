@@ -16,9 +16,9 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _extinction.type larson-anisotropic
-_extinction.coefficient_11 0()
-_extinction.coefficient_22 0()
-_extinction.coefficient_33 0()
+_extinction.coefficient_11 0.058()
+_extinction.coefficient_22 0.014()
+_extinction.coefficient_33 0.0076()
 _extinction.coefficient_12 0
 _extinction.coefficient_13 0
 _extinction.coefficient_23 0
@@ -26,7 +26,7 @@ _extinction.coefficient_23 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-taurine 2.762()
+taurine 3()
 
 loop_
 _refln.id
@@ -341,9 +341,9 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _extinction.type larson-anisotropic
-_extinction.coefficient_11 0()
-_extinction.coefficient_22 0()
-_extinction.coefficient_33 0()
+_extinction.coefficient_11 0.058()
+_extinction.coefficient_22 0.014()
+_extinction.coefficient_33 0.0076()
 _extinction.coefficient_12 0
 _extinction.coefficient_13 0
 _extinction.coefficient_23 0
@@ -351,7 +351,7 @@ _extinction.coefficient_23 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-taurine 3.829()
+taurine 4.6()
 
 loop_
 _refln.id
@@ -635,9 +635,9 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _extinction.type larson-anisotropic
-_extinction.coefficient_11 0()
-_extinction.coefficient_22 0()
-_extinction.coefficient_33 0()
+_extinction.coefficient_11 0.058()
+_extinction.coefficient_22 0.014()
+_extinction.coefficient_33 0.0076()
 _extinction.coefficient_12 0
 _extinction.coefficient_13 0
 _extinction.coefficient_23 0
@@ -645,7 +645,7 @@ _extinction.coefficient_23 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-taurine 3.211()
+taurine 3()
 
 loop_
 _refln.id
@@ -950,9 +950,9 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _extinction.type larson-anisotropic
-_extinction.coefficient_11 0()
-_extinction.coefficient_22 0()
-_extinction.coefficient_33 0()
+_extinction.coefficient_11 0.058()
+_extinction.coefficient_22 0.014()
+_extinction.coefficient_33 0.0076()
 _extinction.coefficient_12 0
 _extinction.coefficient_13 0
 _extinction.coefficient_23 0
@@ -960,7 +960,7 @@ _extinction.coefficient_23 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-taurine 2.809()
+taurine 3()
 
 loop_
 _refln.id
@@ -1210,9 +1210,9 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _extinction.type larson-anisotropic
-_extinction.coefficient_11 0()
-_extinction.coefficient_22 0()
-_extinction.coefficient_33 0()
+_extinction.coefficient_11 0.058()
+_extinction.coefficient_22 0.014()
+_extinction.coefficient_33 0.0076()
 _extinction.coefficient_12 0
 _extinction.coefficient_13 0
 _extinction.coefficient_23 0
@@ -1220,7 +1220,7 @@ _extinction.coefficient_23 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-taurine 2.739()
+taurine 3()
 
 loop_
 _refln.id
@@ -1491,9 +1491,9 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _extinction.type larson-anisotropic
-_extinction.coefficient_11 0()
-_extinction.coefficient_22 0()
-_extinction.coefficient_33 0()
+_extinction.coefficient_11 0.058()
+_extinction.coefficient_22 0.014()
+_extinction.coefficient_33 0.0076()
 _extinction.coefficient_12 0
 _extinction.coefficient_13 0
 _extinction.coefficient_23 0
@@ -1501,7 +1501,7 @@ _extinction.coefficient_23 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-taurine 2.936()
+taurine 3.6()
 
 loop_
 _refln.id

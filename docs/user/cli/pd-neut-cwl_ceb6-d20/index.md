@@ -26,13 +26,14 @@ The app lists it as **CeB₆ [P_abam] · D20 @ ILL**.
   back; drop `--dry` to save the result into the project).
 - **App:** open it from the Examples on the Home page. The structure view draws each cerium moment as an arrow.
 
-Both read the same files, in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
+The app loads the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The fit refines two mode amplitudes, which start with My = 0.2 μB on each Ce orbit, and the pseudo-Voigt
-mixing η, starting at 0.3. The instrument values are FullProf's: the wavelength, the zero shift, the
-Gaussian widths U, V and W, the Bérar–Baldinozzi asymmetry and the cylinder absorption μR 0.581. The background is
+The fit refines two mode amplitudes, the zero shift, which starts at 0, the Gaussian widths U, V and W, and
+the pseudo-Voigt mixing η, all from rounded values. The other instrument values are FullProf's: the wavelength,
+the Bérar–Baldinozzi asymmetry and the cylinder absorption μR 0.581. The background is
 FullProf's 17 points.
 
 The scale is fixed. In a pattern of magnetic peaks only, the scale and the size of the moments change the
@@ -41,8 +42,8 @@ scales per magnetic cell and FullProf per cubic cell. The moments then come out 
 
 ## The result
 
-The amplitude fit reaches R<sub>wp</sub> 3.95% and reduced χ² 2.39. The refined amplitudes are about
-−0.85 and −1.08 μB, giving My of about 0.30 μB on Ce_2 and 0.38 μB on Ce_1. FullProf's
+The amplitude fit reaches R<sub>wp</sub> 3.95% and reduced χ² 2.40. The refined amplitudes are
+−0.851(12) and −1.078(14) μB, giving My of about 0.30 μB on Ce_2 and 0.38 μB on Ce_1. FullProf's
 Fourier fit gives My of 0.302(4) and 0.383(4) μB on the same representatives, R<sub>wp</sub> 3.97%
 and reduced χ² 2.41.
 

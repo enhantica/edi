@@ -7,7 +7,7 @@ from tests.system.py.test_tutorial_navigation import (
     analysis_field_case,
     authored_view_receipts,  # noqa: F401 - shared real tutorial replay fixture
     check_replayed_view,
-    navigation_actor,
+    navigation_actor,  # noqa: F401 - shared native tutorial fixture
     replay_host,  # noqa: F401 - fixture used by authored_view_receipts
     replayed_view_case,
 )
@@ -21,4 +21,4 @@ def test_written_tutorial_navigation(case, request):
     if path:
         check_replayed_view(request.getfixturevalue('authored_view_receipts'), path)
     else:
-        navigation_actor(case)
+        request.getfixturevalue('navigation_actor')(case)

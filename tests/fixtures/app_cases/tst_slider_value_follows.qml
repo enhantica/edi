@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -75,7 +77,7 @@ Item {
             ];
         }
         function test_the_drag(row) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${row.example}/project`)), Session.lastError);
+            verify(Session.openProject(ExampleRoots.fixedUrl(`${row.example}/project`)), Session.lastError);
             settled();
             const project = Session.project;
             const item = project.parameterNamed(row.name);
@@ -144,7 +146,7 @@ Item {
             return item;
         }
         function openLbco() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), Session.lastError);
             settled();
         }
         // La moves Ba, and Ba moves O: both follow each step.

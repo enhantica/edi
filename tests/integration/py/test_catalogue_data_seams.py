@@ -12,9 +12,10 @@ import numpy as np
 import pytest
 
 from tests.fixtures.metadata_transition import latp_scan
+from tools.testing.project_fixtures import FIXTURES, fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = ROOT / 'docs/user/cli'
+CLI = ROOT / FIXTURES
 
 
 def loop(path, category):
@@ -141,8 +142,8 @@ def test_scan_template_names_the_file_whose_observations_are_embedded(case, expe
 
 
 def test_latp_scan_link_names_the_collection_and_selected_template():
-    project = ROOT / latp_scan.CASE / 'project'
-    data = (ROOT / latp_scan.EXPERIMENT).read_bytes()
+    project = ROOT / fixed_source_path(latp_scan.CASE) / 'project'
+    data = (ROOT / fixed_source_path(latp_scan.EXPERIMENT)).read_bytes()
     latp_scan.archived_experiment(data)
     descriptor = dict(
         shlex.split(line)
@@ -176,8 +177,8 @@ def test_latp_scan_link_names_the_collection_and_selected_template():
         'The linked experiment and scan settings must select the same template member'
     )
     np.testing.assert_array_equal(
-        raw_points(ROOT / latp_scan.TEMPLATE),
-        raw_points(ROOT / latp_scan.CASE / 'scan' / filename),
+        raw_points(ROOT / fixed_source_path(latp_scan.TEMPLATE)),
+        raw_points(ROOT / fixed_source_path(latp_scan.CASE) / 'scan' / filename),
         err_msg='The selected collection member preserves every template observation and sigma',
     )
 

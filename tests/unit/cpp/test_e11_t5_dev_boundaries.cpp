@@ -1,3 +1,5 @@
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -306,7 +308,7 @@ TEST_CASE("E11 dev context preserves actual published CW and TOF single crystal 
         SUBCASE(name.c_str()) {
             CAPTURE(name);
             auto project =
-                edi::load_project((repo() / "docs/user/cli" / name / "project").string());
+                edi::load_project((repo() / EDI_TEST_FIXED_EXAMPLES_DIR / name / "project").string());
             REQUIRE_FALSE_MESSAGE(project.experiments.empty(),
                                   "The gate requires false for project.experiments.empty()");
             ControllerHost host(project);
@@ -495,7 +497,7 @@ TEST_CASE("E11 dev context retains manual and automatic point and series backgro
 
 TEST_CASE("E11 dev larger native context preserves actual input without a cumulative work quota") {
     auto project = edi::load_project(
-        (repo() / "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project").string());
+        (repo() / EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi_basic/project").string());
     ControllerHost host(project);
     const auto original = host.controller.context();
     REQUIRE_MESSAGE(edi::json::parse(original).get("error").is_null(),

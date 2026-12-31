@@ -235,7 +235,7 @@ ACTOR_STARTUP = {
     'tst_post_release_stability.qml': (
         'direct',
         'gateTurnSelector',
-        '55a4772b8fc6c45245c609aeb64094e18a7a614d721deb41bedb68b686c039a3',
+        'f7e1a48cb174ef4eb59a1d1e68a89b73062563c8dc2badee0a4d06936a0db4f7',
     ),
     'tst_shown_press_hits.qml': (
         'default',

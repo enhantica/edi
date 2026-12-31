@@ -85,3 +85,16 @@ the number of fitted points and the number of free parameters.
 - `fullprof/fit.pcr` `d4ff5c067e38b3deced74dde869e73cf2fc9857d0191b439b3d7b0fbef48d2d5`
 - `fullprof/fit.sum` `1bf0269f1db30183a9375b4c6e5c5841a0bb9e23c911ba0840658d4ebc89cefd`
 - `fullprof/fit.out` `c4ee8367ed7f7dcbe3a3c5f01846b46c5e8349a6e3a10121755f58231efe2461`
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 3 | 7 |
+| reduced χ² | 2.387 | 2.399 |
+| R<sub>wp</sub> | 3.95 % | 3.94 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

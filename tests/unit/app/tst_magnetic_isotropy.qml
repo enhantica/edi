@@ -186,7 +186,8 @@ TestCase {
         compare(candidates.length, 1, "An odd P1 fifth-cell has one translation-kernel card");
         const card = candidates[0];
         compare(dialog.found.nodes[card.index].bns, "1.1", "The P1 fifth-cell kernel is the unprimed translation group");
-        verify(Render.texts(card).some(label => /m\S*\s*\(a\s*,\s*b\)/.test(label.text)), "The idle card displays the irrep and both real order parameter coordinates");
+        // ADR-0078 uses the explicit fallback for a k point without a published ISO-IR label.
+        tryVerify(() => Render.texts(card).some(label => /^Label unavailable\s*\(a\s*,\s*b\)$/.test(Probe.plainText(label.text))), 1000, "The P1 fifth-cell card reports its unpublished label and both real order parameter coordinates");
         compare(visibleEdges(graph).length, 0, "Idle magnetic cards have no permanent connecting lines");
         Ui.scrollIntoView(card);
         movePointer(card);

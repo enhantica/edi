@@ -1,4 +1,6 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 import edi.app
@@ -119,7 +121,7 @@ TestCase {
     }
     function test_extra_groups_are_single_ordered_and_human_readable() {
         Session.closeProject();
-        scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        scratch = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k"));
         verify(Session.openProject(scratch), "The published 2.3 K example opens for the Extra sidebar check");
         tryCompare(Session.project, "calculating", false, 15000, "The example's computed Extra groups finish calculating");
         const titles = tier => groups("structure", tier)
@@ -127,12 +129,29 @@ TestCase {
             .sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
                             b.mapToItem(appWindow.contentItem, 0, 0).y)
             .map(item => item.title.replace(/\s*\(\d+\)$/, ""));
-        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors", "Parent space group"],
+        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors"],
                 "The 2.3 K Extra pane lists its crystal and magnetic inputs");
-        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Magnetic operators",
+        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Parent space group", "Magnetic operators",
             "Moments in the cell", "Magnetic group symbols"],
                 "The 2.3 K Info pane keeps calculated bonds and magnetic symbols with its other readouts");
 
+    }
+    function test_stored_magnetic_setting_transforms_are_on_info() {
+        Session.closeProject();
+        scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+        verify(Session.openProject(scratch), "The NiO example supplies real BNS and OG setting transforms");
+        tryCompare(Session.project, "calculating", false, 15000, "The magnetic setting witness finishes calculation");
+        const recorded = ["parent_space_group", "space_group_magn_transforms"];
+        const groupsOn = (tier, shownTier) => groups("structure", tier).filter(owner =>
+            owner.visible && owner.shownTier === shownTier && Ui.inPane(Ui.target(owner)));
+        for (const [tier, shownTier] of [["basic", "Basic"], ["extras", "Extras"]]) {
+            const duplicates = groupsOn(tier, shownTier).filter(owner => recorded.includes(owner.categoryId));
+            compare(duplicates.map(owner => owner.categoryId), [], shownTier + " does not duplicate the recorded groups");
+        }
+        const info = groupsOn("info", "Info");
+        for (const category of recorded)
+            compare(info.filter(owner => owner.categoryId === category).length, 1,
+                    "Info exposes each saved magnetic record once: " + category);
     }
     function test_magnetic_operators_are_read_only() {
         const operators = group("space_group_symop_magn_operation", "structure", "info");
@@ -1343,7 +1362,7 @@ TestCase {
         checkMagneticTicksWithDisabledAlternates();
     }
     function checkMagneticTicksWithDisabledAlternates() {
-        const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k"));
         const frozen = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
         const alternates = ["alt_a", "alt_b", "alt_c", "alt_d"];
         const activeLengths = {"cosio": 10.30806, "zz_magnetic": 12.6};
@@ -1448,7 +1467,7 @@ TestCase {
     }
     function test_magnetic_extraction_draws_one_complete_tick_row(data) {
         const example = "pd-neut-cwl_cosio-d20_2k";
-        const project = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + example + "/project"));
+        const project = SettingsProof.copyProject(ExampleRoots.fixedUrl(example + "/project"));
         const reference = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
         verify(reference.length > 0 && SettingsProof.write(project, "structures/cosio.edi", reference + "\n_structure.calc_method " + data.token + "\n"),
                "The extraction test preserves the fixed geometry of the independently enumerated reflections");
@@ -1594,7 +1613,7 @@ TestCase {
         chart.destroy();
     }
     function openCobaltProject(example, fixedMoments = false) {
-        const project = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + example + "/project"));
+        const project = SettingsProof.copyProject(ExampleRoots.fixedUrl(example + "/project"));
         if (fixedMoments) {
             const frozen = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
             verify(frozen.length > 0 && SettingsProof.write(project, "structures/cosio.edi", frozen),
@@ -1608,7 +1627,7 @@ TestCase {
         return openCobaltProject("pd-neut-cwl_cosio-d20_2k");
     }
     function openMagneticReferenceExample() {
-        const path = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        const path = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k"));
         const original = SettingsProof.text(path, "structures/cosio.edi");
         verify(original.includes("Co Co2+ dipole 0()"), "The independent FullProf comparison starts from the declared dipole input before selecting its j0 variant");
         verify(SettingsProof.write(path, "structures/cosio.edi", original.replace("Co Co2+ dipole 0()", "Co Co2+ j0 0")), "The private reference copy uses FullProf's j0 form factor with C2 fixed");
@@ -1722,7 +1741,7 @@ TestCase {
         }
     }
     function test_reflection_table_reads_the_stored_total() {
-        const project = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        const project = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k"));
         const file = "experiments/d20.edi";
         const original = SettingsProof.text(project, file);
         const data = original.indexOf("loop_\n_data.two_theta");
@@ -1993,7 +2012,7 @@ TestCase {
         const result = Probe.rows(fit.results.agreement).find(row => row.place >= 0);
         verify(result, "The fit publishes the observed bank's agreement");
         const rwp = Number(result.values[1]);
-        const path = Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k");
+        const path = ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_2k");
         const reference = JSON.parse(SettingsProof.text(path, "expected.json")).variants["form-factor-j0"].quantities.rwp;
         verify(Number.isFinite(rwp) && Math.abs(rwp / 100 - reference.value) <= reference.value * reference.tol_rel,
                "The continuous FCJ fit reaches the independent FullProf Rwp interval: Rwp=" + rwp);

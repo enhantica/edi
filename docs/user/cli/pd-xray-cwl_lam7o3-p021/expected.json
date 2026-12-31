@@ -14,12 +14,17 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "Refresh the pins after the example start moved its strain Lorentzian width from the sample to the instrument X, the same width."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
     "n_free": {
       "value": 39.0,
-      "kind": "reference",
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -108,13 +113,13 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 19.0,
+      "value": 17.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 0.1867427849,
+      "value": 0.1459707268,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -124,15 +129,15 @@
     "ladder": {
       "quantities": {
         "rwp": {
-          "value": 0.01643576284,
+          "value": 0.01453117821,
           "kind": "regression-pin",
           "tol_abs": null,
           "tol_rel": 0.02
         },
         "param.O1.fract_x.value": {
-          "value": 0.5077727265,
+          "value": 0.5072318954,
           "kind": "regression-pin",
-          "tol_abs": 0.002004230956,
+          "tol_abs": 0.0018067562,
           "tol_rel": null
         }
       }

@@ -18,7 +18,7 @@ ROOT = next(
     for p in (Path.cwd(), *Path(__file__).resolve().parents)
     if (p / 'app/data/labels.tsv').is_file()
 )
-EXAMPLE = ROOT / 'docs/user/cli/pd-xray-cwl_lif_single/project'
+EXAMPLE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_lif_single/project'
 THREE = ['fast_descent', 'ladder', 'combined']
 FORMER = ('auto', 'fast_descent_and_ladder', 'multistart_prune')
 
@@ -86,7 +86,7 @@ def test_a_fit_under_combined_gives_the_numbers_of_auto(tmp_path):
     # The example named `auto` until the rename; its expected.json (not changed with it) holds
     # the reduced chi-square that `auto` gave, a regression pin as that file says. The number of
     # steps is not compared: another processor may take one step more to the same end.
-    example = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab'
+    example = ROOT / 'tests/fixtures/projects/pd-xray-cwl_pbso4-lab'
     pinned = json.loads((example / 'expected.json').read_text(encoding='utf-8'))['quantities']
     # A copy: the fit writes its result tables beside the project.
     copied = shutil.copytree(example / 'project', tmp_path / 'project')

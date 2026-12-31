@@ -18,11 +18,8 @@ TestCase {
     function init() {
         Session.closeProject();
         appWindow = application.createObject(null);
+        appWindow.width = 1440;
         verify(Session.openProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment")), "Legend parity must use independently committed element data");
-        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
-        Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
-        Ui.expandGroup(test, Probe, appWindow, "group.atom_site");
-        verify(waitForRendering(appWindow.contentItem), "Legend and table must both render before comparison");
     }
     function cleanup() {
         Session.closeProject();
@@ -30,6 +27,7 @@ TestCase {
     }
     function test_pattern_marks_are_drawn_with_series_widths() {
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.click(test, Probe, appWindow, "mainArea.tab.pattern");
         let toggle;
         tryVerify(() => {
             toggle = Ui.control(Probe, appWindow, "chart.toolbar.legend");
@@ -110,6 +108,10 @@ TestCase {
         ];
     }
     function test_element_icon_and_colour_match_table(row) {
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
+        Ui.expandGroup(test, Probe, appWindow, "group.atom_site");
+        verify(waitForRendering(appWindow.contentItem), "Legend and table must both render before comparison");
         Session.project.structureViewOptions.colorScheme = row.tag;
         const tableIcon = Ui.control(Probe, appWindow, "atomSite.icon.0");
         const legend = Ui.control(Probe, appWindow, "structure.view.legend");

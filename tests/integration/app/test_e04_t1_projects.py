@@ -49,11 +49,17 @@ def existing_projects_run(acceptance_reference, request):
     return run_projects(request.session, str(runner()), acceptance_reference)
 
 
+@pytest.mark.live_examples(
+    'The app opening gate opens the entries from the actual published collection.'
+)
 def test_existing_projects_open_and_populate_pages(existing_projects_run):
     for case in COMMON_CASES:
         assert_case_passed(existing_projects_run, case)
 
 
+@pytest.mark.live_examples(
+    'The app opening gate opens the entries from the actual published collection.'
+)
 @pytest.mark.parametrize('example_id', APP_IDS)
 def test_each_registered_example_executes_in_the_production_host(
     existing_projects_run, example_id

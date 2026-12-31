@@ -17,11 +17,12 @@ The app lists it as **Y₂O₃ [Ia-3] · SPODI @ FRM II**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-cwl_y2o3-spodi](../../tutorials/pd-neut-cwl_y2o3-spodi.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_y2o3-spodi/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_y2o3-spodi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The β tensors start at the isotropic equivalent of B<sub>iso</sub> 0.5.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, one small isotropic value, U 0.002 Å², for every displacement tensor, coordinates to two decimals, a flat background and the scale to one significant figure.
 
 ## Sources
 

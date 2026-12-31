@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 
@@ -13,7 +14,7 @@ Item {
     width: 900
     height: 700
 
-    readonly property url twoPhases: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project")
+    readonly property url twoPhases: FixedExamples.fixtureSource("pd-neut-cwl_yalo3-al2o3-spodi")
 
     MicrostructureTable {
         id: table

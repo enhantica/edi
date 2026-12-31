@@ -9,7 +9,7 @@ instrument file it fits on the first.
 | --- | --- | --- |
 | `lebailsh.xy` | the annealed standard measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b` |
 | `lebailbr.xy` | the broadened sample measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
-| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the sample loads | `f3bac7b33960c67828f257a6c67a3aa0943db7b8c78341c072f6a4fc4d3a62cb` |
+| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the sample loads | `f22732b3d220c9051fc5808d5bc47c1ca358c40f54a28fd1d54e4ea6a0c8f11f` |
 
 Both patterns are "representative" patterns of the round robin, published with D. Balzar et al., J. Appl. Cryst. 37,
 911 (2004). Each uncertainty is the square root of its count.
@@ -30,7 +30,8 @@ The instrument is the paper's Table 1: Cu Kα1 and Kα2 at the ratio 0.5 and a g
 diffracted beam (2θ_M 26.57°). The profile is the TCH pseudo-Voigt with the Finger-Cox-Jephcoat asymmetry; the
 background a 6-term Chebyshev polynomial.
 
-The zero shift, the sample displacement, U, V, W, X, Y, the asymmetry S/L and the background are free: 14 parameters.
+The zero shift, the sample displacement, W, X, Y, the asymmetry S/L and the background are free: 12 parameters. U and V
+are fixed at 0.
 D/L is tied to S/L: the Finger-Cox-Jephcoat profile is the same with the two exchanged, so a fit that starts them equal
 cannot tell them apart and gives neither an uncertainty. The scale is fixed, since it and the extracted intensities are
 one and the same. With the wavelengths known and the cell fixed, the zero and the displacement carry the angle
@@ -54,8 +55,8 @@ backgrounds flat:
 | --- | --- | --- |
 | zero shift | −0.03° | 0.05° |
 | sample displacement | 0.03° | – |
-| U, V, W | 0.001, −0.001, 0.001°² | the file's, fixed |
-| X, Y | 0.01, 0.01° | the file's, fixed |
+| U, V, W | 0 and 0, fixed, 0.002°² | the file's, fixed |
+| X, Y | 0.05, 0.02° | the file's, fixed |
 | cell | 5.41153 Å, fixed | 5.41 Å |
 | scale | fixed | 0.007 |
 | Size L, Size G | – | 0.1°, 0.03°² |
@@ -162,3 +163,18 @@ radians at cos θ = 1 and λ = 1.54056 Å. This fit gives 227 Å. The paper's Ta
 with the strain set to the standard's (this project's model) and 235 (2) Å with a strain term free. The 1 % difference
 is within the spread of the instruments in that table (216 Å to 227 Å for the same model). Derived from the pinned
 values above by the paper's equations; nothing here is a reference value the check compares.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 29 | 27 |
+| reduced χ² | 3.596 | 3.636 |
+| R<sub>wp</sub> | 8.06 % | 8.11 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+U and V of the standard are fixed at 0, in the instrument file and in the sample too, because free they brought the Gaussian width to zero inside the range. `data/lemans.irf` is made anew from this fit. The standard ends at reduced χ² 4.744 and the sample at 2.528, with a size of 226 Å. The sections on the width check, on the file held against the standard and on the roughness trials describe the fits with U and V free. Two of the trials were repeated: without roughness χ² is 3.006 and the B iso are −0.239(3) and −0.313(20) Å²; fitted from 38° it is 1.965, with B iso 0.03(4) and 0.14(5) Å² and b undetermined.

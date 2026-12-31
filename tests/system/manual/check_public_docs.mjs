@@ -37,6 +37,7 @@ const records = JSON.parse(stdout);
 assert(records.length > 0, 'Lesson coverage requires the checked-in records');
 
 const readJson = async path => JSON.parse(await readFile(resolve(root, path), 'utf8'));
+// live_examples: This manual release check verifies the shipped vocabulary.
 const registry = await readJson('app/examples/tags.json');
 const icons = await readJson('website/icons.json');
 const media = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript'};

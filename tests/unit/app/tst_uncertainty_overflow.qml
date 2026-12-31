@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -144,8 +145,8 @@ TestCase {
     function chosen(ref, column) {
         if (column === "value" && ref.su === null && ref.value !== 0 &&
             (Math.abs(ref.value) < 0.001 || Math.abs(ref.value) >= 1000))
-            return Ui.shorterThreeDigitNumber(ref.value);
-        return Ui.shorterRoundedNumber(ref[column + "_text"], ref[column + "_scientific"]);
+            return Ui.threeDigitDisplay(ref.value);
+        return Ui.roundedDisplay(ref[column + "_text"], ref[column + "_scientific"]);
     }
     function columnPixelSize(column) {
         return column === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize;
@@ -424,18 +425,18 @@ TestCase {
             compare(found.length, 1, "Each independent bank and asymmetry identity addresses exactly one Report parameter");
             const row = found[0];
             compare(row.value, ref.value, "The Report model retains the independently authored number");
-            // Value cells use file precision. The unsplit text uses the item's five-significant-digit
-            // display format for a value without an uncertainty.
+            // The unsplit text uses the item's precision inside the decimal range.
             if (ref.su === null) {
                 compare(row.su, null, "A parameter without a saved uncertainty has no uncertainty in the Report model");
-                compare(row.text, String(Number(ref.value.toPrecision(5))), "The unsplit Report text uses display precision without an uncertainty");
+                const shown = chosen(ref, "value");
+                compare(row.text, shown, "The unsplit Report text uses display precision and the fixed notation boundary");
             } else {
                 const bracket = ref.saved.slice(ref.value_text.length);
                 const exponentForm = ref.value_scientific.replace("e", bracket + "e");
-                compare(row.text, Ui.shorterRoundedNumber(ref.saved, exponentForm),
+                compare(row.text, Ui.roundedDisplay(ref.saved, exponentForm),
                         "The unsplit Report text keeps the independently rounded bracketed uncertainty");
             }
-            compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in its shorter form");
+            compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in the required notation");
             compare(row.su_cell ?? "", chosen(ref, "su"), "The Report shows the independently rounded uncertainty or leaves it blank");
             texts.push([row.text, row.value_cell, row.su_cell ?? ""]);
         }
@@ -473,7 +474,7 @@ TestCase {
         savedTexts(data.rule);
     }
     function openLatp(rule) {
-        location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-xray-cwl_latp_scan-4f/project"));
+        location = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project"));
         const experimentFile = "experiments/bm01.edi";
         let text = SettingsProof.text(location, experimentFile);
         for (const ref of expected.latp[rule]) {
@@ -657,8 +658,14 @@ TestCase {
         const order = ["", "Name", "Start", "Value", "Unit", "s.u.", "Change", "Min", "Max", "Shared", "Free"];
         const base = ["", "Name", "Value", "s.u.", "Shared", "Free"]; // The row number heading is blank.
         const priority = ["Unit", "Start", "Min", "Max", "Change"];
-        const smallestLandscape = Math.ceil(AppSizes.sideBarBelowWidth);
-        verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable landscape transition");
+        const smallestLandscape = Math.ceil(AppSizes.switchWidth);
+        verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable split-view transition");
+        settleWindowWidth(smallestLandscape);
+        const analysis = Ui.page(appWindow);
+        const main = findChild(analysis, "workflow.analysis.mainContent");
+        const side = findChild(analysis, "workflow.analysis.sidebarHost");
+        tryVerify(() => Ui.exposed(main) && Ui.exposed(side) && side.width < appWindow.width, 2000,
+                  "The column sequence starts at the first side-by-side width rather than in the full-width narrow sidebar");
         let step = 0;
         for (let width = smallestLandscape; width <= 1800; width += 10) {
             settleWindowWidth(width);

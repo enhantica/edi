@@ -648,7 +648,9 @@ def test_gsas_refuses_antitranslation_magnetic_symmetry(tmp_path):
 
 def cosio_magnetic_source(directory, *, free_j2):
     root = Path(__file__).resolve().parents[3]
-    control = root / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+    control = (
+        root / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+    )
     structure = control.read_text().replace('data_cosio', 'data_salt', 1)
     if not free_j2:
         structure = structure.replace('Co Co2+ dipole 0()', 'Co Co2+ dipole 0', 1)

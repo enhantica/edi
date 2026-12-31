@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -843,8 +844,8 @@ TestCase {
         Style.Colors.theme = Style.Colors.LightTheme;
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
-        Session.openExample("sc-neut-tof_taurine-senju");
-        tryVerify(() => Session.hasProject && Session.openedExample === "sc-neut-tof_taurine-senju", 10000, "The taurine example must open");
+        verify(Session.openProject(SettingsProof.copyProject(ExampleRoots.fixedUrl("sc-neut-tof_taurine-senju/project"))),
+               "The fixed taurine project must open");
         const project = Session.project;
         tryVerify(() => !project.calculating && project.currentExperiment.singleCrystalReflections.calculatedShown, 20000, "The taurine example must calculate after it opens");
         // A start well away from the solution: a fit of a few steps can end before its first picture is drawn.
@@ -1349,7 +1350,7 @@ TestCase {
                 const magnitude = Math.abs(number);
                 const shown = row[j + 3];
                 if (magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000))
-                    compare(shown, Ui.shorterThreeDigitNumber(number), "Reflection values keep three significant digits in the shorter spelling at row " + i + ", column " + (j + 3));
+                    compare(shown, Ui.threeDigitDisplay(number, true), "Reflection values keep three significant digits in the required notation at row " + i + ", column " + (j + 3));
                 else
                     verify(/^[−-]?\d+\.\d{3}$/.test(shown) && matchesDisplayed(shown, number), "Reflection values retain three decimal places at row " + i + ", column " + (j + 3));
             }

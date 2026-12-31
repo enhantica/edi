@@ -30,6 +30,7 @@ from pathlib import Path
 from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import ci_shard  # noqa: E402 - beside this script; it imports this module too
@@ -386,12 +387,17 @@ def stop_case(process: subprocess.Popen, *, isolated: bool) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
-def run_case(command: list[str], case: Path, timeout: float | None) -> int:
+def run_case(
+    command: list[str],
+    case: Path,
+    timeout: float | None,
+    environment: dict[str, str] | None = None,
+) -> int:
     command, isolated = native_command(command, case)
     if not isolated:
-        return subprocess.run(command, check=False, timeout=timeout).returncode
+        return subprocess.run(command, check=False, env=environment, timeout=timeout).returncode
     # The OpenGL pixel suite owns a private display server as well as a Qt process.
-    with subprocess.Popen(command, start_new_session=True) as process:
+    with subprocess.Popen(command, env=environment, start_new_session=True) as process:
         try:
             return process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -421,6 +427,7 @@ def execute_with_row_progress(
     function: str,
     limit: float,
     left: float | None,
+    environment: dict[str, str] | None = None,
     *,
     case: Path | None = None,
 ) -> tuple[int | None, bool]:
@@ -431,7 +438,7 @@ def execute_with_row_progress(
     job_deadline = math.inf if left is None else began + left
     seen: set[str] = set()
     offset = 0
-    with subprocess.Popen(command, start_new_session=isolated) as process:
+    with subprocess.Popen(command, env=environment, start_new_session=isolated) as process:
         while process.poll() is None:
             offset, rows = completed_rows(log, offset, function)
             if rows - seen:
@@ -447,6 +454,20 @@ def execute_with_row_progress(
             except subprocess.TimeoutExpired:
                 continue
         return process.returncode, False
+
+
+def native_environment(case: Path, folder: Path) -> dict[str, str]:
+    environment = os.environ.copy()
+    if case.name == 'tst_post_release_stability.qml':
+        if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
+            from tests.fixtures.post_release_stability.inputs import (  # noqa: PLC0415 - only the stability case needs these fixtures
+                generate,
+            )
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
+        source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
+        environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
+    return environment
 
 
 def execute(
@@ -470,11 +491,22 @@ def execute(
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         if limit is not None and aggregate:
             status, out_of_time = execute_with_row_progress(
-                command, log, batch[0], limit, left, case=case
+                command,
+                log,
+                batch[0],
+                limit,
+                left,
+                native_environment(case, Path(folder)),
+                case=case,
             )
         else:
             try:
-                status = run_case(command, case, None if stop is None else max(stop, 1))
+                status = run_case(
+                    command,
+                    case,
+                    None if stop is None else max(stop, 1),
+                    native_environment(case, Path(folder)),
+                )
             except subprocess.TimeoutExpired:
                 status = None
                 out_of_time = stop == left

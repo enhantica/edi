@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 
@@ -18,7 +19,7 @@ Item {
     width: 900
     height: 800
 
-    readonly property url project: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
+    readonly property url project: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
     readonly property var datasets: ["0.xy", "1.xy"].map(name => Qt.resolvedUrl("../excluded_display/cw-scan/experiments/scan/" + name))
     readonly property var imported: ["lab6.pcr", "lab6.dat"].map(name => Qt.resolvedUrl("../c13_t6_background/" + name))
     readonly property url badStructure: Qt.resolvedUrl("load_failure/bad.xye")

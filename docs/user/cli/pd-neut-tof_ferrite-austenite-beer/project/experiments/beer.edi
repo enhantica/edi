@@ -16,12 +16,16 @@ _scattering_source.neutron_scattering_length sears1992
 
 _peak_profile.function tof_pseudo_voigt
 _peak_profile.cutoff_widths 12
-_instrument_profile.broad_gauss_sigma_0 900()
+_instrument_profile.broad_gauss_sigma_0 1100()
 _instrument_profile.broad_gauss_sigma_1 1000()
 _instrument_profile.broad_gauss_sigma_2 300()
-_instrument_profile.broad_lorentz_gamma_0 5()
+_instrument_profile.broad_lorentz_gamma_0 6()
 _instrument_profile.broad_lorentz_gamma_1 0
 _instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 0
+_instrument_profile.decay_beta_0 0
+_instrument_profile.decay_beta_1 0
 
 _instrument.setup_twotheta_bank 90.0
 _instrument.calib_d_to_tof_offset 0()
@@ -41,8 +45,8 @@ _excluded_region.end
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-ferrite 400
-austenite 100
+ferrite 480()
+austenite 120()
 
 _background.type line-segment
 
@@ -3104,12 +3108,16 @@ _scattering_source.neutron_scattering_length sears1992
 
 _peak_profile.function tof_pseudo_voigt
 _peak_profile.cutoff_widths 12
-_instrument_profile.broad_gauss_sigma_0 900()
+_instrument_profile.broad_gauss_sigma_0 1100()
 _instrument_profile.broad_gauss_sigma_1 1000()
-_instrument_profile.broad_gauss_sigma_2 300()
-_instrument_profile.broad_lorentz_gamma_0 5()
+_instrument_profile.broad_gauss_sigma_2 370()
+_instrument_profile.broad_lorentz_gamma_0 6()
 _instrument_profile.broad_lorentz_gamma_1 0
 _instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 0
+_instrument_profile.decay_beta_0 0
+_instrument_profile.decay_beta_1 0
 
 _instrument.setup_twotheta_bank 90.0
 _instrument.calib_d_to_tof_offset 0()
@@ -3129,8 +3137,8 @@ _excluded_region.end
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-ferrite 400()
-austenite 100()
+ferrite 480()
+austenite 120()
 
 _background.type line-segment
 

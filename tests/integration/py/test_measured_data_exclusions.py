@@ -10,7 +10,7 @@ from edi.verification import restrict_to_included
 from tests.fixtures.unmeasured_powder import BEAM_MODES, observations
 
 ROOT = Path(__file__).resolve().parents[3]
-D20_DATA = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+D20_DATA = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
 
 
 def load_powder(tmp_path, rows, beam_mode='constant wavelength'):

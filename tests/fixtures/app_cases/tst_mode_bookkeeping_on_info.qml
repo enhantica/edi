@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -33,7 +34,7 @@ Item {
         }
 
         function modeStructure() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_ho2banio5-d1b"), Session.lastError);
             const project = Session.project;
             for (let i = 0; i < project.structures.count; ++i) {
                 project.currentStructureIndex = i;

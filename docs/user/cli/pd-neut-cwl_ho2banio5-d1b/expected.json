@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "source": {
+    "reference_exceptions": {
+      "param.iso_magneticmode.1.value.value": "fixed in this start",
+      "param.iso_magneticmode.2.value.value": "fixed in this start",
+      "param.iso_magneticmode.4.value.value": "fixed in this start"
+    },
     "pins": {
       "commit": "66d91235f46467bd2b419bd4243f4463e41f487c",
       "reason": "Edi first fit of this case, linked against crysta 553225746. See PROVENANCE.md.",
@@ -8,11 +13,16 @@
     },
     "engine": "FullProf 8.50 (reference); edi (regression pins)",
     "artifact": "fullprof/fit.out",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
+    }
   },
   "quantities": {
     "n_free": {
-      "value": 16,
+      "value": 13.0,
       "kind": "regression-pin",
       "tol_abs": 0,
       "tol_rel": null
@@ -30,7 +40,7 @@
       "tol_rel": 0.05
     },
     "reduced_chi_square": {
-      "value": 45.61875654,
+      "value": 45.77999261,
       "kind": "regression-pin",
       "tol_abs": 0.02,
       "tol_rel": null
@@ -41,28 +51,10 @@
       "tol_abs": 0.081218875,
       "tol_rel": null
     },
-    "param.iso_magneticmode.1.value.value": {
-      "value": -0.26228725693845517,
-      "kind": "reference",
-      "tol_abs": 2.575691010831236,
-      "tol_rel": null
-    },
-    "param.iso_magneticmode.2.value.value": {
-      "value": -0.43943677004283205,
-      "kind": "reference",
-      "tol_abs": 0.23460956734373925,
-      "tol_rel": null
-    },
     "param.iso_magneticmode.3.value.value": {
       "value": 25.510784622557633,
       "kind": "reference",
       "tol_abs": 0.20886332295127158,
-      "tol_rel": null
-    },
-    "param.iso_magneticmode.4.value.value": {
-      "value": -1.00497996,
-      "kind": "reference",
-      "tol_abs": 2.5125242,
       "tol_rel": null
     },
     "param.iso_magneticmode.5.value.value": {

@@ -3,6 +3,8 @@
 // failed on. Each route is tried against an earlier attempt's file (a later refusal that read nothing), an attempt
 // started while another is being reported, and an example whose download answers after another open failed.
 // Before Qt, which defines slots as a macro.
+#include "../../tests/fixtures/projects/example_roots.hpp"
+
 #include "crysta/analysis.hpp"
 
 #include <QCryptographicHash>
@@ -337,7 +339,7 @@ bool startStorageLoad(ProjectViewModel& project, const StorageSource& source, co
 }
 // The Y2O3 example, saved in `folder`; null when it could not be.
 ProjectViewModel* savedExample(Session& session, const QString& folder) {
-    if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))) ||
+    if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))) ||
         !session.saveProjectAs(QUrl::fromLocalFile(folder), false, false) ||
         !QTest::qWaitFor([&session] { return session.project()->readyForEdit(); }, 15000))
         return nullptr;
@@ -950,7 +952,7 @@ private:
     // follow 12, each with its mark.
     static QString smallDisplacements(const QTemporaryDir& root, const QString& tied) {
         QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QFile file(folder + QStringLiteral("/structures/y2o3.edi"));
         if (!file.open(QIODevice::ReadOnly)) return {};
@@ -1128,7 +1130,7 @@ Item {
     void anotherStructureSetsTheRoomAfresh() {
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ho2bacuo5-wish/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1318,7 +1320,7 @@ Item {
     void aScrollingTableFitsItsOwnNumbers() {
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1468,7 +1470,7 @@ Item {
         QFETCH(const QString, list);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1657,7 +1659,7 @@ Item {
         QFETCH(const bool, comparison);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1738,7 +1740,7 @@ Item {
     void aHiddenReflectionActionTakesNoPress() {
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1829,7 +1831,7 @@ Item {
         QFETCH(const bool, exactSave);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
         const bool stephens = project.contains("lamn-3t2");
         // The exact-save constraint reads S040, which the model-selection checks need to remove.
         if (exactSave) {
@@ -1837,8 +1839,10 @@ Item {
             QVERIFY2(bank.open(QIODevice::ReadOnly), "Read the Stephens experiment fixture");
             auto text = bank.readAll();
             bank.close();
-            QVERIFY2(text.contains("LaMnO3 S040 6.624712e-9()"), "The fixture has one free S040 coefficient");
-            text.replace("LaMnO3 S040 6.624712e-9()", "LaMnO3 S040 6.518e-9(837)");
+            QVERIFY2(text.contains("LaMnO3 S040 1656.178()"), "The fixture has one free S040 coefficient");
+            // The fixed example is in the units of its release, the witness in today's.
+            text.replace("LaMnO3 S040 1656.178()", "LaMnO3 S040 6.518e-9(837)");
+            text.replace("_edi.schema_version 6", "_edi.schema_version 8");
             QVERIFY2(bank.open(QIODevice::WriteOnly), "Open the copy for the fitted strain witness");
             QCOMPARE(bank.write(text), text.size());
             const QString analysis = folder + QStringLiteral("/analysis/analysis.edi");
@@ -2048,7 +2052,7 @@ Item {
         QFETCH(const bool, chosen);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/%1/project").arg(project).toStdString(), folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -2192,7 +2196,7 @@ Item {
         QFETCH(const bool, dark);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
@@ -2275,7 +2279,7 @@ Item {
         QFETCH(const QString, list);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
@@ -2313,7 +2317,7 @@ Item {
     void theLastMagneticSiteStaysReachable() {
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(), std::filesystem::copy_options::recursive);
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(), std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
@@ -2363,7 +2367,7 @@ Item {
         QFETCH(const int, column);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         std::filesystem::remove_all((folder + QStringLiteral("/experiments")).toStdString());
         std::filesystem::remove_all((folder + QStringLiteral("/analysis")).toStdString());
@@ -2492,7 +2496,7 @@ Item {
     void aFitMovesNoColumnOfAScrollingTable() {
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project", folder.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -2787,7 +2791,7 @@ Item {
         QFETCH(bool, drops);
         QTemporaryDir root;
         const QString copy = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", copy.toStdString(), std::filesystem::copy_options::recursive);
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", copy.toStdString(), std::filesystem::copy_options::recursive);
         // The dialog reads its sources when it opens: here from a closed port of this computer, never from the network.
         const QByteArray sources = qgetenv("EDI_ONLINE_SOURCES");
         const auto restore = qScopeGuard([&] { sources.isEmpty() ? qunsetenv("EDI_ONLINE_SOURCES") : qputenv("EDI_ONLINE_SOURCES", sources); });
@@ -2864,7 +2868,7 @@ Item {
         window->resize(1440, 900);
         window->show();
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
         const auto every = [window] {
             QList<QQuickItem*> all{window->contentItem()};
@@ -2958,7 +2962,7 @@ Item {
         QVERIFY(!input.isEmpty());
         RangeServer host(input);
         host.serves_whole = true;
-        auto project = edi::load_project(linked ? EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project"
+        auto project = edi::load_project(linked ? EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_web/project"
                                                 : EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-line-segment");
         project.path = directory.path().toStdString();
         project.metadata.path = project.path;
@@ -3105,7 +3109,7 @@ Item {
         QVERIFY(!input.isEmpty());
         RangeServer host(input);
         host.serves_whole = true;
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_web/project");
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
         auto& experiment = project.experiment();
@@ -3116,7 +3120,7 @@ Item {
         if (entry != QStringLiteral("staged")) project.minimizer_max_iterations = 1;
         const bool changedSelection = entry != QStringLiteral("control");
         if (changedSelection) {
-            const auto measured = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            const auto measured = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
             auto other = measured.experiment();
             other.name = "visible-later";
             project.experiments.push_back(other);
@@ -3224,7 +3228,7 @@ Item {
     // A new project has nothing free. Fit waits for a freed parameter, but the assistant's staged fit frees its own
     // stages, so it starts.
     void stagedFitStartsWithNothingFree() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         project.path = project_dir.path().toStdString();
@@ -3569,7 +3573,7 @@ Item {
         QFETCH(bool, same_count);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         project.path = directory.path().toStdString();
         project.metadata.path = project.path;
         project.fitting_mode = "single";
@@ -3682,7 +3686,7 @@ Item {
         QFETCH(bool, cancelled);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         project.path = directory.path().toStdString();
         project.metadata.path = project.path;
         for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
@@ -3850,7 +3854,7 @@ Item {
         QVERIFY(write(dir.filePath(QStringLiteral("project.edi")), "_edi.schema_version 3\n"));
         QVERIFY(write(dir.filePath(QStringLiteral("analysis/analysis.edi")),
                       "_edi.schema_version 3\n_fitting_mode.type independent\n"));
-        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         const QByteArray crystal = bytes(example + QStringLiteral("/structures/lbco.edi"));
         const QByteArray bank = bytes(example + QStringLiteral("/experiments/hrpt.edi"));
         // Independent banks with different cell, width and scale starts use the fit limit in retries.
@@ -3923,7 +3927,7 @@ Item {
 
     // A fit clears the uncertainty a fixed parameter kept from an earlier fit; its Undo brings it back.
     void fitUndoBringsBackAClearedUncertainty() {
-        auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto held = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         held.path = folder.path().toStdString();
@@ -3967,7 +3971,7 @@ Item {
         }
         Session session(nullptr);
         QVERIFY(session.openProject(QUrl::fromLocalFile(
-            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))));
+            QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))));
         ProjectViewModel* project = session.project();
         ExperimentViewModel* target = project->experimentModels().constFirst();
         for (const bool joining : {true, false}) {
@@ -3994,7 +3998,7 @@ Item {
             order.append(loaded ? QStringLiteral("loaded") : QStringLiteral("settled"));
         });
         QVERIFY(project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(QStringLiteral(
-                    EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/data/heidi_2k5.hkl"))));
+                    EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_cosio-heidi/data/heidi_2k5.hkl"))));
         QVERIFY(project->setExperimentType(0, QStringLiteral("sampleForm"), QStringLiteral("powder")));
         QTRY_VERIFY_WITH_TIMEOUT(order.contains(QStringLiteral("settled")), 15000);
         QCOMPARE(order.size(), 2);
@@ -4042,7 +4046,7 @@ Item {
     // Single in a project of several experiments fits the one shown, with the result a project of it alone gives, and
     // leaves the others as they were (the owner, 2026-12-19).
     void singleFitsTheShownExperiment() {
-        const char* const example = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project";
+        const char* const example = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project";
         const auto prepared = [example](const QTemporaryDir& folder) {
             edi::Project project = edi::load_project(example);
             project.path = folder.path().toStdString();
@@ -4102,7 +4106,7 @@ Item {
 
     // A shown experiment without measured data is named, and no other experiment is fitted in its place.
     void singleRefusesAShownExperimentWithoutData() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         project.path = folder.path().toStdString();
@@ -4155,7 +4159,7 @@ Item {
         QVERIFY(cache.isValid() && folder.isValid());
         edi::online::set_cache_root(cache.path().toStdString());
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         project.path = folder.path().toStdString();
         project.metadata.path = project.path;
         project.fitting_mode = "single";
@@ -4302,7 +4306,7 @@ private slots:
     }
     void intensitiesAloneOfferAutoFit() {
         QFETCH(QString, method);
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         project.path = folder.path().toStdString();
@@ -4335,7 +4339,7 @@ private slots:
         QVERIFY(!plain.fit()->autoFitOffered());
     }
     void autoFitWithNothingFree() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         project.path = project_dir.path().toStdString();
@@ -4381,7 +4385,7 @@ private slots:
         QVERIFY2(moved > 0, "the standard fit sequence moved no value");
 
         // A parameter free: no offer, and Fit fits only the free parameters, leaving the free set as it is.
-        auto freed = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto freed = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir freed_dir;
         QVERIFY(freed_dir.isValid());
         freed.path = freed_dir.path().toStdString();
@@ -4402,7 +4406,7 @@ private slots:
         // The D1A neutron and Cu Kα laboratory profiles of PbSO4 start together (ADR-0171 rules 3–7).
         // P n m a has three independent cell lengths. Each bank has its own scale, zero and U, V, W
         // without an instrument file. The eight D1A points and six laboratory coefficients cover measured data.
-        auto pbso4 = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        auto pbso4 = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         QTemporaryDir pbso4_dir;
         QVERIFY(pbso4_dir.isValid());
         pbso4.path = pbso4_dir.path().toStdString();
@@ -4457,7 +4461,7 @@ private slots:
         // Independent fitting without a scan (the shipped HEiDi example): the sequence fits each experiment alone
         // (ADR-0124), so it is offered, and its before and current are pooled over all of them. The start expected is
         // summed here from the reflections shown before the fit, the first stage fitting each crystal's scale alone.
-        auto heidi = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project");
+        auto heidi = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_cosio-heidi/project");
         QTemporaryDir heidi_dir;
         QVERIFY(heidi_dir.isValid());
         heidi.path = heidi_dir.path().toStdString();
@@ -4595,7 +4599,7 @@ private slots:
     // again once the fit ends or is cancelled. The time recorded covers that estimate and leaves out a caller's own
     // work between two stages.
     void autoFitCountsAGeneratedBackground() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         project.path = dir.path().toStdString();
@@ -4700,7 +4704,7 @@ private slots:
     // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a
     // refused staged fit answers the assistant only: the user sees no "The fit did not run" dialog.
     void stagedFitGivensAndRefusals() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         project.path = project_dir.path().toStdString();
@@ -4759,7 +4763,7 @@ private slots:
         edi::online::set_cache_root(cache.path().toStdString());
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
 
-        const QString examples = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        const QString examples = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/");
         const QDir linkedExample(examples +
                                  QStringLiteral("pd-xray-cwl_latp-bm01_scan/project"));
         const QByteArray pattern =
@@ -4932,7 +4936,7 @@ private slots:
         edi::online::set_cache_root(cache.path().toStdString());
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
 
-        const QString examples = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        const QString examples = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/");
         const QDir linkedExample(examples + QStringLiteral("pd-xray-cwl_latp-bm01_scan/project"));
         const QByteArray pattern = bytes(
             examples + QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/all594687.dat"));
@@ -5061,7 +5065,7 @@ private slots:
         Session session(nullptr);
         // A saved project of one constant-wavelength experiment, which becomes the series' template.
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
@@ -5179,7 +5183,7 @@ private slots:
         {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
             ProjectViewModel* project = session.project();
@@ -5275,7 +5279,7 @@ private slots:
         };
 
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false), qPrintable(session.lastError()));
@@ -5285,7 +5289,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->project().sequential_fit.declared(), scan);
         const std::size_t structures = project->project().structures.size();
-        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QStringList linked = links(project->project());
@@ -5396,7 +5400,7 @@ private slots:
         };
 
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         const auto saveAs = [&](const QString& place, const QString& data) {
@@ -5495,7 +5499,7 @@ private slots:
         QVERIFY(root.isValid());
         const QDir places(QFileInfo(root.path()).canonicalFilePath());
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         session.project()->setTitle(QStringLiteral("OldTitle"));
@@ -5633,7 +5637,7 @@ private slots:
         ProjectViewModel* project = nullptr;
         if (scan) {
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             project = session.project();
         } else {
@@ -5694,7 +5698,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved"))), false, false),
@@ -5726,7 +5730,7 @@ private slots:
         const QString series = root.filePath(QStringLiteral("source/series.h5"));
         QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), series));
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         const auto saveAs = [&](const char* place) {
@@ -5816,7 +5820,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         QVERIFY2(project->undoBlocked().isEmpty(), qPrintable(project->undoBlocked()));
 
-        auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto held = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         held.path = folder.path().toStdString();
@@ -5846,7 +5850,7 @@ private slots:
         };
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(folder, false, false), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
@@ -6317,7 +6321,7 @@ private slots:
         QVERIFY(root.isValid());
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("project"))), false, false),
                  qPrintable(session.lastError()));
@@ -6421,7 +6425,7 @@ private slots:
         project->openNewExperiment();
         QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
         const std::size_t structures = project->project().structures.size();
-        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->project().structures.size() > structures, 60000);
         QVERIFY(project->calculating());
@@ -6442,7 +6446,7 @@ private slots:
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY(session);
-        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project"))));
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project"))));
         QQmlComponent component(&engine);
         component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { property alias walkthrough: panel; TutorialPanel { id: panel } }", QUrl());
         const std::unique_ptr<QObject> holder(component.create());
@@ -6704,7 +6708,7 @@ private slots:
         QFETCH(const QString, lesson);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/%1/project").arg(project).toStdString(), folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         const bool cell = target.contains(QLatin1Char('@'));
         if (cell) {
@@ -7003,7 +7007,7 @@ private slots:
             });
         };
         const std::size_t structures = project->project().structures.size();
-        QFile given(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"));
+        QFile given(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"));
         QVERIFY(given.open(QIODevice::ReadOnly));
         const QByteArray lbco = given.readAll();
         QVERIFY(lbco.contains("\nLa La "));
@@ -7099,7 +7103,7 @@ private slots:
 
     // Redo puts an undone step back and names it as Undo did; a new edit drops it (edi ADR-0149).
     void redoPutsAnUndoneStepBack() {
-        auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto held = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         held.path = folder.path().toStdString();
@@ -7174,7 +7178,7 @@ private slots:
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         const QString place = folder.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
                               std::filesystem::copy_options::recursive);
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
@@ -7283,7 +7287,7 @@ private slots:
             file = QString::fromStdString(edi::experiment_file(fresh->project(), fresh->project().experiments.back()->name.value()));
         } else {
             const QString place = root.filePath(QStringLiteral("project"));
-            std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+            std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
                                   std::filesystem::copy_options::recursive);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         }
@@ -7342,7 +7346,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY2(root.isValid(), "a folder for the project is made");
         const QString place = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
                               std::filesystem::copy_options::recursive);
         const QString instrument = root.filePath(QStringLiteral("hrpt.instprm"));
         QVERIFY2(write(instrument, "#GSAS-II instrument parameter file; do not add/delete items!\nType:PNC\nBank:1.0\nLam:1.494\nZero:0.0\n"
@@ -7421,7 +7425,7 @@ private slots:
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         const QString place = folder.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
                               std::filesystem::copy_options::recursive);
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
@@ -7519,7 +7523,7 @@ private slots:
     }
     void anAutoFitIsUndoneAndRedone() {
         QFETCH(bool, fitted);
-        auto example = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto example = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         example.path = folder.path().toStdString();
@@ -7621,7 +7625,7 @@ private slots:
         const QString pattern = root.filePath(QStringLiteral("pattern.xye"));
         QVERIFY(write(pattern, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
         const QString experiment = root.filePath(QStringLiteral("hrpt.edi"));
-        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/");
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project/");
         QVERIFY(QFile::copy(example + QStringLiteral("experiments/hrpt.edi"), experiment));
         Session session(nullptr);
         ProjectViewModel* project = freshProject(session);
@@ -7716,7 +7720,7 @@ private slots:
 
     static QString copiedScan(const QTemporaryDir& root) {
         const std::filesystem::path copy = std::filesystem::path(root.path().toStdString()) / "scan";
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_scan-3f", copy,
                               std::filesystem::copy_options::recursive);
         return QString::fromStdString((copy / "project").string());
     }
@@ -8114,7 +8118,7 @@ private slots:
     // A save tells only of correlations it would have written. In a scan of joint fits those are of a declared start
     // point: without one no point's are saved, whatever its files are called.
     void aJointScansSaveTellsWhatItLeftOut() {
-        const std::filesystem::path wish = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
+        const std::filesystem::path wish = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
         for (const std::string name : {"plain", "\u00e9"}) {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -9061,7 +9065,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::string place = root.filePath(QStringLiteral("project")).toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project", place,
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project", place,
                               std::filesystem::copy_options::recursive);
         std::string notes = "file_path,negative_points,skipped_dataset,refusal\n";
         {
@@ -9504,7 +9508,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const fs::path root = fs::path(dir.path().toStdString()) / "project";
-        fs::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project", root,
+        fs::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-xray-cwl_ceo2-round-robin_sample/project", root,
                  fs::copy_options::recursive);
         const std::string tag = "_instrument.setup_monochromator_twotheta";
         const fs::path file = root / "experiments" / "sample.edi";
@@ -9854,7 +9858,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto place = std::filesystem::path(root.path().toStdString()) / "project";
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project", place,
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project", place,
                               std::filesystem::copy_options::recursive);
         const auto folder = QString::fromStdString(place.string());
         const auto pattern = folder + QStringLiteral("/experiments/pattern.edi");
@@ -9862,12 +9866,9 @@ private slots:
             QFile file(path);
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
         };
-        QByteArray before = read(pattern);
-        QVERIFY(before.contains("_edi.schema_version 8"));
-        QVERIFY(before.contains("LaMnO3 S040 6.624712e-9()"));
-        before.replace("_edi.schema_version 8", "_edi.schema_version 6");
-        before.replace("LaMnO3 S040 6.624712e-9()", "LaMnO3 S040 1656.178()");
-        QVERIFY(write(pattern, before));
+        const QByteArray before = read(pattern);
+        QVERIFY(before.contains("_edi.schema_version 6"));
+        QVERIFY(before.contains("LaMnO3 S040 1656.178()"));
 
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
@@ -9996,7 +9997,7 @@ private slots:
     void anEarlierSizeModelStaysOutAfterAOneWayEdit() {
         QFETCH(bool, same);
         QFETCH(bool, later);
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_2k/project");
         edi::BraggPdExperiment& experiment = project.experiment();
         edi::LinkedStructure& link = *experiment.linked_structures[0];
         const auto step = [&project](const auto& edit) {
@@ -10059,7 +10060,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::filesystem::path copy = std::filesystem::path(root.path().toStdString()) / "joint";
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project", copy,
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project", copy,
                               std::filesystem::copy_options::recursive);
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromStdString(copy.string()))),
@@ -10357,7 +10358,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY2(root.isValid(), "a folder for the project is made");
         const QString place = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
                               std::filesystem::copy_options::recursive);
         {
             edi::Project held = edi::load_project(place.toStdString());
@@ -10517,7 +10518,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY2(root.isValid(), "a folder for the project is made");
         const QString place = root.filePath(QStringLiteral("project"));
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
                               std::filesystem::copy_options::recursive);
         QFile analysis(place + QStringLiteral("/analysis/analysis.edi"));
         QVERIFY2(analysis.open(QIODevice::ReadOnly), "the project has an analysis file");
@@ -10998,7 +10999,7 @@ private slots:
         QVERIFY(root.isValid());
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -11037,7 +11038,7 @@ private slots:
         QVERIFY(root.isValid());
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -11155,7 +11156,7 @@ private slots:
         const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         const QString saved = root.filePath(QStringLiteral("copied"));
@@ -11181,7 +11182,7 @@ private slots:
     // A GSAS file has a BANK record, whatever its name: the readers of plain columns, of a scan's folder and of
     // reflections refuse it. The word bank in a plain file's comments is no such record.
     void gsasDataFilesAreNotPlainColumns() {
-        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/fullprof");
+        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ho2bacuo5-wish/fullprof");
         const QString name = QStringLiteral("44565-2_9raw.gss");
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -11318,7 +11319,7 @@ private slots:
         const QString folder = root.filePath(QStringLiteral("project"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
@@ -11386,7 +11387,7 @@ private slots:
         }
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -12053,7 +12054,7 @@ private slots:
         }
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -12077,7 +12078,7 @@ private slots:
                           "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -12096,7 +12097,7 @@ private slots:
     // template holds its copy's rows, and the regions its load excludes come from them too.
     void aCopiedTemplateIsReadFromItsCopy() {
         const edi::Project measured =
-            edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project", [](const std::string&) {});
+            edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_2k/project", [](const std::string&) {});
         const edi::BraggPdExperiment& other = *measured.experiments.front();
         const std::vector<edi::DetectedRegion> beam = edi::detect_excluded_regions(other);
         QCOMPARE(beam.size(), std::size_t{1});
@@ -12119,7 +12120,7 @@ private slots:
         const QString folder = root.filePath(QStringLiteral("project"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
@@ -12172,7 +12173,7 @@ private slots:
         {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
             ProjectViewModel* project = session.project();
@@ -12283,7 +12284,7 @@ private slots:
         {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
                      qPrintable(session.lastError()));
@@ -12367,7 +12368,7 @@ private slots:
         {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
                      qPrintable(session.lastError()));
@@ -12414,7 +12415,7 @@ private slots:
         {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
                      qPrintable(session.lastError()));
@@ -12583,7 +12584,7 @@ private slots:
         {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                      qPrintable(session.lastError()));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
                      qPrintable(session.lastError()));
@@ -12795,7 +12796,7 @@ private slots:
         for (const QString& link : links) {
             const QString folder = root.filePath(QStringLiteral("project"));
             QDir(folder).removeRecursively();
-            const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"));
+            const QDir example(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"));
             QDirIterator files(example.path(), QDir::Files, QDirIterator::Subdirectories);
             while (files.hasNext()) {
                 const QString file = files.next();
@@ -12876,7 +12877,7 @@ private slots:
 
         Session simulation(nullptr);
         QVERIFY2(simulation.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project"))),
                  qPrintable(simulation.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(simulation.project()->readyForEdit(), 15000);
         QCOMPARE(messages(simulation), QStringList{});
@@ -12886,7 +12887,7 @@ private slots:
         const QString folder = root.filePath(QStringLiteral("project"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
         const QDir experiments(folder + QStringLiteral("/experiments"));
@@ -12934,7 +12935,7 @@ private slots:
         const auto without_rows = [&](const QString& example, const QString& name, const QByteArray& link, bool every = false) {
             QString folder = root.filePath(name);
             Session session(nullptr);
-            if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example)) ||
+            if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/") + example)) ||
                 !session.saveProjectAs(QUrl::fromLocalFile(folder), false, false))
                 return QString();
             const QDir experiments(folder + QStringLiteral("/experiments"));
@@ -12967,7 +12968,7 @@ private slots:
         QCOMPARE(refusals(joint), (QStringList{named, waits}));
         Session both(nullptr);
         QVERIFY(both.openProject(QUrl::fromLocalFile(
-            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))));
+            QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project"))));
 
         // With no data at all, each file loaded stays while the next ones are still missing; with the last one all are
         // calculated. A file without data in it is refused as ever.
@@ -13023,7 +13024,7 @@ private slots:
 
         Session web(nullptr);
         QVERIFY2(web.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_web/project"))),
                  qPrintable(web.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(web.project()->readyForEdit(), 15000);
         if (web.project()->pendingCollectionData().isEmpty()) QSKIP("the web file is in this machine's data cache");
@@ -13039,10 +13040,10 @@ private slots:
         const QString folder = root.filePath(QStringLiteral("project"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi_simulation/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
-        const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/experiments"));
+        const QDir example(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project/experiments"));
         QByteArray text = bytes(example.filePath(example.entryList({QStringLiteral("*.edi")}).constFirst()));
         text.truncate(text.indexOf("loop_\n_data."));
         text.replace("\ny2o3 ", "\ntb2ti2o7 ");
@@ -13076,7 +13077,7 @@ private slots:
         const QString folder = root.filePath(QStringLiteral("project"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
                  qPrintable(session.lastError()));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
         const QString lab = folder + QStringLiteral("/experiments/lab.edi");
@@ -14089,7 +14090,7 @@ private slots:
         QVERIFY(write(file, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -15095,7 +15096,7 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(ready(project), "the opened project is ready", 20000);
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         QVERIFY2(project->project().experiments.front()->linked_structures.empty(), "no structure is linked");
-        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
                  qPrintable(project->lastError()));
         QTRY_VERIFY2_WITH_TIMEOUT(ready(project), "the project is ready after the structure", 20000);
         if (project->project().experiments.front()->linked_structures.empty()) project->currentExperiment()->linkedStructures()->append();
@@ -15542,7 +15543,7 @@ private slots:
         }
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("start"))), false, false),
@@ -15664,7 +15665,7 @@ private slots:
     // An experiment opened by the address of an index brings the structures the index lists with it; one that is missing
     // there refuses the experiment.
     void anIndexAddressBringsTheStructures() {
-        const QString source = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/");
+        const QString source = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project/");
         for (const bool listed : {true, false}) {
             QTemporaryDir cache;
             QVERIFY(cache.isValid());
@@ -15763,7 +15764,7 @@ private slots:
     // A structure the project holds stays in use for an experiment that lists one of the same name; the user is told when the
     // two differ, and only then.
     void theProjectsOwnStructureStaysInUse() {
-        const QString source = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/");
+        const QString source = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project/");
         const QUrl structure = QUrl::fromLocalFile(source + QStringLiteral("structures/y2o3.edi"));
         const QUrl experiment = QUrl::fromLocalFile(source + QStringLiteral("experiments/spodi.edi"));
         for (const double change : {0.0, 0.25, 1e-7}) {  // the last is lost in the digits a save writes
@@ -15868,7 +15869,7 @@ private slots:
             QVERIFY2(text(file, place).isEmpty(), qPrintable(file + u' ' + text(file, place)));
 
         // On this computer an .edi file is told by its contents.
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project");
         const QString structure = project + QStringLiteral("/structures/y2o3.edi"), experiment = project + QStringLiteral("/experiments/spodi.edi");
         QCOMPARE(text(structure, LoadPlace::Experiments, FileAt::Disk),
                  QString::fromUtf8("y2o3.edi holds a structure. On the Structure page, choose From file… under Load structure."));
@@ -15901,7 +15902,7 @@ private slots:
         QVERIFY(folder.isValid());
         const QString pattern = folder.filePath(QStringLiteral("pattern.xye"));
         QVERIFY(write(pattern, "10 10 1\n11 12 1\n"));
-        const QString cli = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QString cli = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project");
         const QString measured = QStringLiteral("pattern.xye holds measured data. Create an experiment on the Experiment page, then load "
                                                 "the file under Datasets.");
 
@@ -15945,7 +15946,7 @@ private slots:
     void structuresAreComparedByTheirStoredNumbers() {
         const auto read = [](const char* file) { return edi::load_structure_file(std::string(EDI_SOURCE_DIR "/") + file); };
         const auto nudge = [](edi::Parameter& parameter) { parameter.value = parameter.value.get() * (1.0 + 1e-8); };
-        const edi::Structure cubic = read("docs/user/cli/pd-neut-cwl_y2o3-spodi/project/structures/y2o3.edi");
+        const edi::Structure cubic = read(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project/structures/y2o3.edi");
         edi::Structure same = cubic;
         same.name = std::string("other");
         for (edi::Parameter* parameter : same.parameters()) parameter->free = !parameter->free.get();
@@ -15980,7 +15981,7 @@ private slots:
 
     // A web folder with good and bad structures: the good ones load, and each of the others is named to the window.
     void refusedStructuresOfAFolderAreNamed() {
-        const QByteArray good = bytes(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/structures/y2o3.edi"));
+        const QByteArray good = bytes(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project/structures/y2o3.edi"));
         FolderServer host;
         host.files = {{QStringLiteral("/s/a.edi"), good}, {QStringLiteral("/s/bad.cif"), "data_bad\n_cell_length_a x\n"}, {QStringLiteral("/s/worse.cif"), "no structure\n"}};
         Session session(nullptr);
@@ -16019,7 +16020,7 @@ private slots:
         const QUrl series = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5"));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -16060,7 +16061,7 @@ private slots:
 
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
@@ -16126,7 +16127,7 @@ private slots:
 
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         const QString linked = root.filePath(QStringLiteral("linked"));
@@ -16229,7 +16230,7 @@ private slots:
 
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         const QString linked = root.filePath(QStringLiteral("linked"));
@@ -16416,7 +16417,7 @@ private slots:
         QFETCH(const QString, refusal);
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
@@ -16453,7 +16454,7 @@ private slots:
         QVERIFY(write(path, refused ? QByteArray("# no measurements\n") : QByteArray("20 25 5\n35 36 6\n50 49 7\n")));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(
-                     EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))), qPrintable(session.lastError()));
+                     EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project"))), qPrintable(session.lastError()));
         auto* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->project().experiments.size(), std::size_t{2});
@@ -16514,7 +16515,7 @@ private slots:
     void replacesTheDatasetOfTheSelectedBank() {
         Session session(nullptr);
         const QUrl example = QUrl::fromLocalFile(QStringLiteral(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"));
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project"));
         QVERIFY2(session.openProject(example), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         const edi::Project& model = project->project();
@@ -16564,7 +16565,7 @@ private slots:
     void replacesAScanFromALaterBank() {
         Session session(nullptr);
         const QUrl example = QUrl::fromLocalFile(QStringLiteral(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
         QVERIFY2(session.openProject(example), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         const edi::Project& model = project->project();
@@ -16589,7 +16590,7 @@ private slots:
     void oneBankLeftStaysABankGroup() {
         Session session(nullptr);
         const QUrl example = QUrl::fromLocalFile(QStringLiteral(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"));
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project"));
         QVERIFY2(session.openProject(example), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         const edi::Project& model = project->project();
@@ -16615,7 +16616,7 @@ private slots:
     // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
     // other name gets the .zip (ADR-0130).
     void browserArchiveFollowsThePlaceName() {
-        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project");
         const QByteArray h5 = WebFiles::packAs(folder, QStringLiteral("kept.H5"));
         QCOMPARE(h5.left(4), QByteArray("\x89HDF", 4));
         QCOMPARE(WebFiles::packAs(folder, QStringLiteral("kept.zip")).left(2), QByteArray("PK"));
@@ -16650,7 +16651,7 @@ private slots:
 
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
@@ -16704,7 +16705,7 @@ private slots:
     void anUpdateOfEdiLeavesSavedReportsCurrent() {
         const QTemporaryDir root;
         QVERIFY(root.isValid());
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lab6-11b-echidna_basic/project");
         project.calculate();
         const edi::ReportModel written =
             edi::build_report(project, edi::report_file_options(edi::effective_report_options(project)));
@@ -16765,7 +16766,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::string folder = root.filePath(QStringLiteral("project")).toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", folder,
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", folder,
                               std::filesystem::copy_options::recursive);
         const QString file = root.filePath(QStringLiteral("project/analysis/analysis.edi"));
         const QByteArray loop = "\n\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n"
@@ -16788,7 +16789,7 @@ private slots:
         QVERIFY(root.isValid());
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
@@ -16934,7 +16935,7 @@ private slots:
     void shownFitEndsWithAMovedBackgroundPoint() {
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
@@ -16986,7 +16987,7 @@ private slots:
         QFETCH(const bool, table);
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
@@ -17157,7 +17158,7 @@ private slots:
         QVERIFY(!loaders.contains(nullptr));
         const auto finished = [](const QQuickItem* loader) { return loader->property("item").value<QObject*>() != nullptr; };
         const auto open = [session] {
-            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project")));
         };
         // The Project page stays while projects change; the Structure page is the first one let go.
         QQuickItem* const structure = loaders.at(1);
@@ -17278,7 +17279,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
         QCOMPARE(built(1), structure.data());
 
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))),
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project"))),
                  qPrintable(session->lastError()));
         QTRY_VERIFY(structure.isNull());
         QCOMPARE(built(0), project.data());
@@ -17325,7 +17326,7 @@ private slots:
             if (way == QStringLiteral("archive")) return session->openProject(QUrl::fromLocalFile(kSmallArchive));
             if (way == QStringLiteral("untitled"))  // as a tutorial's step to Structure
                 return QMetaObject::invokeMethod(state, "open", Q_ARG(QVariant, 2));
-            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project")));
         };
         QQuickItem* const loader = loaders.at(page);
         QVERIFY(window->setProperty("pagesAhead", true));  // the intro is over
@@ -17439,7 +17440,7 @@ private slots:
         QVERIFY(session && state);
         const auto open = [session](const char* name) {
             return session->openProject(
-                QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + name + QStringLiteral("/project")));
+                QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/") + name + QStringLiteral("/project")));
         };
         QVERIFY2(open("pd-neut-cwl_lbco-hrpt"), qPrintable(session->lastError()));
         QVERIFY(state->setProperty("reached", 1));  // Project: the page stays without a project
@@ -17534,7 +17535,7 @@ private slots:
     void shownFitRefusesBeforeAnyWork() {
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
@@ -17754,7 +17755,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::string copy = root.filePath(QStringLiteral("series")).toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_scan-3f", copy,
                               std::filesystem::copy_options::recursive);
         ProjectViewModel model(edi::load_project(copy + "/project"), nullptr);
         ReportViewModel* report = model.report();
@@ -17927,7 +17928,7 @@ private slots:
             files.append(QUrl::fromLocalFile(file.fileName()));
         }
         edi::Project project =
-            edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_si-sepd/project");
+            edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_si-sepd/project");
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
         const auto load = [&](const QList<QUrl>& chosen) {
@@ -17987,7 +17988,7 @@ private slots:
         const QTemporaryDir dir;
         const QString place = dir.filePath(QStringLiteral("wish.edi"));
         edi::Project project = edi::load_project(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project");
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-3bank_start-5/project");
         const auto difcs = [](const edi::Project& of) {
             std::map<std::string, double> all;
             for (const auto& bank : of.experiments)

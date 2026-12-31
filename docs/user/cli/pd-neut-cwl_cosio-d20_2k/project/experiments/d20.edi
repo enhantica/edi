@@ -12,11 +12,11 @@ _instrument.name D20
 _instrument.facility ILL
 
 _peak_profile.function cwl_tch_pseudo_voigt_fcj
-_instrument_profile.broad_gauss_u 0.273527()
-_instrument_profile.broad_gauss_v -0.589718()
-_instrument_profile.broad_gauss_w 0.413007()
+_instrument_profile.broad_gauss_u 0.27()
+_instrument_profile.broad_gauss_v -0.59()
+_instrument_profile.broad_gauss_w 0.41()
 _instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0.017548()
+_instrument_profile.broad_lorentz_y 0.01()
 _instrument_profile.asym_fcj_sl 0()
 _instrument_profile.asym_fcj_dl 0
 _peak_profile.cutoff_widths 8
@@ -25,7 +25,7 @@ _absorption.type cylinder-hewat
 _absorption.mu_r 0.230
 
 _instrument.setup_wavelength 1.87
-_instrument.calib_twotheta_offset 0.29433()
+_instrument.calib_twotheta_offset 0.2()
 
 loop_
 _excluded_region.id
@@ -38,31 +38,32 @@ _excluded_region.end
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-cosio 1.817226()
+cosio 1.8()
 
 _background.type line-segment
-_background_estimate.mode auto
+_background_estimate.mode manual
 
 loop_
 _background.id
 _background.position
 _background.intensity
-1 6 603.5()
-2 6.5 585.0()
-3 7 568.5()
-4 7.6 528.8()
-5 12.6 418.9()
-6 13 420.2()
-7 13.5 416.5()
-8 15 416.0542()
-9 25 394.7747()
-10 30 373.1628()
-11 50 406.3737()
-12 70 408.5056()
-13 90 395.9971()
-14 110 345.9223()
-15 130 279.0409()
-16 150 230.6987()
+6 6.0953 597.279()
+12 11.9953 430.68()
+15 14.7953 394.974()
+19 19.3953 388.646()
+22 21.7953 418.885()
+23 23.4953 376.102()
+27 26.6953 378.88()
+34 33.6953 368.033()
+41 40.8953 390.647()
+47 46.8953 392.663()
+52 51.8953 418.076()
+63 63.4953 389.217()
+98 97.9953 406.721()
+122 121.6953 294.335()
+131 130.5953 298.212()
+136 135.7953 276.131()
+150 149.9953 257.02()
 
 loop_
 _data.two_theta

@@ -32,9 +32,9 @@ def document(view):
 def fitted_display_case(tmp_path_factory):
     from conftest import corpus_case_dir  # noqa: PLC0415 - real pinned corpus admission
 
-    source = tmp_path_factory.mktemp('fitted-tutorial-display') / 'project'
-    shutil.copytree(corpus_case_dir('cosio-d20-s1') / 'project', source)
-    project = api().Project.load(source)
+    source = corpus_case_dir('cosio-d20-s1') / 'project'
+    staged = shutil.copytree(source, tmp_path_factory.mktemp('fitted-display') / 'project')
+    project = api().Project.load(staged)
     project.analysis.fit()
     return source, project
 
@@ -173,9 +173,10 @@ def test_notebook_fit_streams_the_same_real_progress_rows_as_the_cli(
     tmp_path, fitted_display_case
 ):
     source, _project = fitted_display_case
+    notebook_start = shutil.copytree(source, tmp_path / 'notebook-start')
     code = (
         'import easydiffraction as edi\nproject = edi.Project.load('
-        + repr(str(source))
+        + repr(str(notebook_start))
         + ')\nproject.analysis.fit()'
     )
     notebook = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(code)])

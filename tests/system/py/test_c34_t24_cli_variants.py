@@ -26,7 +26,7 @@ from tests.fixtures.powder_calculation import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = ROOT / 'docs/user/cli'
+CLI = ROOT / 'tests/fixtures/projects'
 SEEDS = (
     'pd-neut-tof_si-sepd_start-2',
     'pd-neut-tof_si-sepd_start-5',

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -13,10 +14,10 @@ TestCase {
     name: "MagneticReflections"
     when: windowShown
 
-    readonly property url example: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project")
+    readonly property url example: FixedExamples.fixtureSource("pd-neut-cwl_nio-d20_synthetic")
     // Co2+ with a free dipole coefficient: Auto derives no d.
-    readonly property url dipole: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_2k/project")
-    readonly property url singleCrystal: Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_cosio-heidi/project")
+    readonly property url dipole: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k")
+    readonly property url singleCrystal: FixedExamples.fixtureSource("sc-neut-cwl_cosio-heidi")
 
     function init() {
         verify(Session.openProject(example), Session.lastError);

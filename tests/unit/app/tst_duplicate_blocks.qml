@@ -47,6 +47,14 @@ TestCase {
     }
     function clickDuplicate(kind) {
         clickTab(kind);
+        Ui.waitForWorkflowPage(test, appWindow);
+        const sidebar = Ui.control(Probe, appWindow, "appBar.button.sideBar");
+        verify(sidebar && sidebar.enabled, "The actual project window offers its sidebar toggle");
+        if (!sidebar.shows)
+            Ui.click(test, Probe, appWindow, "appBar.button.sideBar");
+        tryCompare(sidebar, "shows", true, 2000, "The sidebar is open before selecting its Main tab");
+        tryCompare(AppState, "sideMoving", false, 2000, "The actual sidebar transition releases its input shield");
+        Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
         Ui.expandGroup(test, Probe, appWindow, "group." + kind + "s");
         Ui.click(test, Probe, appWindow, kind + "s.duplicate");
     }
@@ -87,6 +95,7 @@ TestCase {
             Session.project.currentExperiment.backgroundTerms.append();
             Probe.rows(Session.project.currentExperiment.backgroundTerms)[0].coef.value = 13.125;
         }
+        tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 10000, "The authored edit and derived block rows settle before comparing the whole duplicate");
         const source = current(kind);
         const name = source.name;
         const before = source.text.text;
@@ -97,7 +106,10 @@ TestCase {
         const copy = current(kind);
         compare(copy.name, name + "_copy", "The first duplicate must become current under the source-name copy suffix");
         verify(copy !== source, "The duplicate must own an independent view and model object");
-        compare(categories(copy.text.text), categories(before), "Every saved category of the duplicate must equal its source before edits");
+        tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 10000, "The duplicate publishes its own calculated rows before copying bytes is judged");
+        const original = categories(before).split("\n"), duplicate = categories(copy.text.text).split("\n");
+        const difference = duplicate.findIndex((line, i) => line !== original[i]);
+        verify(difference < 0 && duplicate.length === original.length, "Every saved category of the duplicate equals its source before edits; first difference at line " + difference + ": " + duplicate[difference] + " versus " + original[difference] + ", line counts " + duplicate.length + " and " + original.length);
         if (kind === "structure") {
             compare(Session.project.currentExperiment.text.text, experimentBefore, "A structure copy must add no experiment link or texture row");
             verify(copy.cell.lengthA !== source.cell.lengthA, "The duplicate cell must have independent parameter objects");
@@ -143,8 +155,7 @@ TestCase {
         tryVerify(() => (action = Ui.find(Ui.page(appWindow), "experiments.duplicate", true)) !== null,
                   3000, "The laid-out Experiment group has the scan's Duplicate action");
         Ui.scrollIntoView(action);
-        tryVerify(() => Ui.control(Probe, appWindow, "experiments.duplicate") === action,
-                  3000, "The scan's Duplicate action is visible after scrolling");
+        tryVerify(() => Ui.control(Probe, appWindow, "experiments.duplicate") === action, 3000, "The scan's Duplicate action is visible after scrolling");
         verify(!action.enabled, "A scan project must show its experiment Duplicate action disabled");
         const before = Session.project.experiments.count;
         verify(!Session.project.duplicateExperiment(), "Direct invocation must also refuse a scan experiment duplicate");

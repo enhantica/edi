@@ -12,7 +12,7 @@ from pathlib import Path
 import edi
 import pytest
 
-EXAMPLE = 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project'
+EXAMPLE = 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project'
 ROOT = next(p for p in (*Path(__file__).resolve().parents, Path.cwd()) if (p / EXAMPLE).is_dir())
 PATTERNS = ['all594687.dat', 'all594791.dat', 'all594842.dat']
 

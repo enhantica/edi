@@ -23,6 +23,10 @@ from tests.fixtures.tutorial_cases.presentation import (
 from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS
 from tests.integration.py.test_tutorial_notebook_contract import record_for
 
+pytestmark = pytest.mark.live_examples(
+    'The published tutorial prose must use the current released example vocabulary.'
+)
+
 
 def site_module(name, monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / 'website'))

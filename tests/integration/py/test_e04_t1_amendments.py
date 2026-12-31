@@ -37,7 +37,7 @@ def test_no_web_view_is_imported_or_linked():
     sources = [ROOT / 'CMakeLists.txt', ROOT / 'pixi.toml']
     sources += [
         p
-        for directory in ('app', 'cmake')
+        for directory in ('app/src', 'app/qml', 'app/tests', 'cmake')
         for p in (ROOT / directory).rglob('*')
         if p.suffix in {'.qml', '.cmake', '.cpp', '.hpp', '.h'} or p.name == 'CMakeLists.txt'
     ]
@@ -56,7 +56,7 @@ def test_no_web_view_is_imported_or_linked():
     [
         ('tests/fixtures/e04_t1/xray-project', ''),
         ('tests/fixtures/e04_t1/warning-project', 'legacy-e04-warning-witness'),
-        ('docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project', 'crysta (lm)'),
+        ('tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project', 'crysta (lm)'),
     ],
 )
 def test_independent_project_inputs_observe_actual_library_warning_channel(path, warning, capfd):

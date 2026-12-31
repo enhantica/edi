@@ -17,11 +17,12 @@ The app lists it as **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-cwl_lbco-hrpt](../../tutorials/pd-neut-cwl_lbco-hrpt.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_lbco-hrpt/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_lbco-hrpt/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. One exception: the 2θ zero starts at 0.3°. From 0 the low-angle peaks sit more than a peak width away and the fit settles in a wrong minimum; the case's `PROVENANCE.md` has the measurements.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
 
 ## Sources
 

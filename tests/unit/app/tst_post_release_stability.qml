@@ -35,10 +35,6 @@ TestCase {
         named("feedback.form").transport = function () {
             fail("Stability cases never send a network request");
         };
-        if (Qt.application.arguments.includes("PostReleaseStability::test_a_series_survive_hover_and_analysis_switch"))
-            prepareHoverInput();
-        if (Qt.application.arguments.includes("PostReleaseStability::test_c_typing_with_attachment_remains_responsive"))
-            prepareTypingInput();
     }
     function prepareHoverInput() {
         const folder = SettingsProof.copyProject(Probe.referenceUrl("hover"));
@@ -75,6 +71,7 @@ TestCase {
         return view;
     }
     function test_a_series_survive_hover_and_analysis_switch() {
+        prepareHoverInput();
         let chart;
         tryVerify(() => {
             chart = Render.descendants(app.contentItem).find(item => item.objectName === "chart" && item.shown && Ui.rendered(item));
@@ -160,6 +157,7 @@ TestCase {
         tryCompare(field, "activeFocus", true, 1000, "The opened feedback editor owns real keyboard focus before timing");
     }
     function test_c_typing_with_attachment_remains_responsive() {
+        prepareTypingInput();
         const form = named("feedback.form");
         const field = named("feedback.text");
         console.info("Attachment typing stage: keyboard");

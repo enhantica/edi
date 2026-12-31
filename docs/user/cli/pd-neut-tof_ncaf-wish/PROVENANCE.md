@@ -62,3 +62,16 @@ Measured with `python -m edi fit --report machine --verbosity full` linked again
 The WISH experiment is stored in `project/experiments/wish.edi`. Its bank blocks are
 `wish_1_10`, `wish_2_9`, `wish_3_8`, `wish_4_7`, `wish_5_6`. Their block IDs still identify the bank-specific settings
 and parameters in the analysis and fit results.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 193 | 193 |
+| reduced χ² | 9.497 | 9.497 |
+| R<sub>wp</sub> | 7.69 % | 7.69 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

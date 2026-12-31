@@ -4222,9 +4222,9 @@ Popup {
     property var openingDialogs: []
     function ask(step) {
         panel.asked = panel.asked.concat(panel.openingDialogs.map(dialog => ({
-                        dialog,
-                        step
-                    })));
+                    dialog,
+                    step
+                })));
     }
     function forgetOpening() {
         panel.openingDialogs = [];

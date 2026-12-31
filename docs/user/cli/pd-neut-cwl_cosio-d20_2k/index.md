@@ -22,13 +22,14 @@ The app lists it as **Co₂SiO₄ [Pnma.1] · D20 @ ILL**.
   toolbar shows or hides them, and the arrow length per Bohr magneton is set in the Structure page's Appearance group.
 - **Python:** `edi.Project.load("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project")`.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_cosio-d20_2k/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_cosio-d20_2k/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The model
 
 The moments start at Co1 (2, 2, 2) μB and Co2 (0, 2, 0) μB along a, b and c, so the magnetic structure shows clearly
-before the fit, and the fit finds their size and direction. The displacements start from a fit of the paramagnetic pattern at
-56.8 K and are fitted too, Co1 and Co2 sharing one value. One dead detector cell at 64.6953° is excluded.
+before the fit, and the fit finds their size and direction. The coordinates and displacements start from a fit of the paramagnetic pattern at
+56.8 K, the cell, the zero shift and the peak widths from rounded values, and all are fitted; Co1 and Co2 share one displacement. One dead detector cell at 64.6953° is excluded.
 
 ## Sources
 

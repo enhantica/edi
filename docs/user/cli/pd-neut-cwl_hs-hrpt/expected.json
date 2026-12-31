@@ -14,12 +14,17 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 32.0,
-      "kind": "reference",
+      "value": 31.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -30,13 +35,13 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 7.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 2.15190561,
+      "value": 1.984138239,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -47,20 +52,20 @@
       "quantities": {
         "n_free": {
           "value": 28.0,
-          "kind": "reference",
+          "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "param.Zn.adp_iso.value": {
-          "value": 0.32759193,
-          "kind": "reference",
-          "tol_abs": 0.12716252924,
+          "value": 0.1443286725,
+          "kind": "regression-pin",
+          "tol_abs": 0.12879324402,
           "tol_rel": null
         },
         "param.Cu.adp_iso.value": {
-          "value": 1.5562768,
-          "kind": "reference",
-          "tol_abs": 0.08342322018,
+          "value": 1.386024754,
+          "kind": "regression-pin",
+          "tol_abs": 0.08787092842,
           "tol_rel": null
         },
         "param.O.fract_x.value": {
@@ -76,9 +81,9 @@
           "tol_rel": null
         },
         "param.O.adp_iso.value": {
-          "value": 1.1324029,
-          "kind": "reference",
-          "tol_abs": 0.08003207502,
+          "value": 0.9158604343,
+          "kind": "regression-pin",
+          "tol_abs": 0.08903201236,
           "tol_rel": null
         },
         "param.Cl.fract_z.value": {
@@ -88,9 +93,9 @@
           "tol_rel": null
         },
         "param.Cl.adp_iso.value": {
-          "value": 1.460644,
-          "kind": "reference",
-          "tol_abs": 0.08085672892,
+          "value": 1.200519651,
+          "kind": "regression-pin",
+          "tol_abs": 0.0892383383,
           "tol_rel": null
         },
         "param.H.fract_x.value": {
@@ -106,9 +111,9 @@
           "tol_rel": null
         },
         "param.H.adp_iso.value": {
-          "value": 2.560813,
-          "kind": "reference",
-          "tol_abs": 0.08704979336,
+          "value": 2.347752251,
+          "kind": "regression-pin",
+          "tol_abs": 0.09225323288,
           "tol_rel": null
         },
         "param.cell_length_a.value": {
@@ -130,7 +135,7 @@
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 2.270151952,
+          "value": 2.098182084,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null

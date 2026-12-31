@@ -11,7 +11,7 @@ _joint_fit.weight
 wish_1_10 1.0
 wish_2_9 1.0
 
-_sequential_fit.data_dir ../../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data
+_sequential_fit.data_dir ../../../../tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data
 _sequential_fit.reverse false
 
 loop_

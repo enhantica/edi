@@ -18,11 +18,12 @@ The app lists it as **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)**.
 - **Python:** the tutorial [sc-neut-cwl_tb2ti2o7-heidi](../../tutorials/sc-neut-cwl_tb2ti2o7-heidi.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project`.
+The command line reads the files in `docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts from rough values: anisotropic displacements at a small isotropic-equivalent value, the free O1 x moved off its refined value, mixed Becker-Coppens extinction with a crystal radius of 3 mm and the domain radius (from 25 μm) and mosaic spread (from 0) free, and the scale to one significant figure.
+The project starts from rough values: anisotropic displacements at a small isotropic-equivalent value, the free O1 x at 0.33, mixed Becker-Coppens extinction with a crystal radius of 3 mm and the domain radius (from 2.9 μm) and mosaic spread (from 3000) free, and a rounded scale.
 
 ## Sources
 

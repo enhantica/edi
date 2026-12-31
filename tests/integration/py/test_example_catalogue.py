@@ -2,10 +2,12 @@
 
 import copy
 import hashlib
+import importlib.util
 import json
 import operator
 import re
 import shlex
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -27,6 +29,12 @@ from tests.fixtures.example_catalogue.fullprof_hold_references import retained_e
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
+from tools.testing import project_fixtures
+from tools.testing.project_fixtures import published_example_ids
+
+pytestmark = pytest.mark.live_examples(
+    'The published catalogues must match the independent case, source and tag declarations.'
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
@@ -75,11 +83,13 @@ def page_cases(path):
 
 
 @pytest.mark.parametrize('surface', ['registry', 'metadata', 'cli-page', 'tutorial-page'])
-def test_selected_cases_and_order_match_the_independent_owner_selection(surface):
+def test_selected_cases_and_order_match_the_independent_owner_selection(
+    surface, tmp_path, monkeypatch, request
+):
     if surface == 'registry':
         actual = selected()
     elif surface == 'metadata':
-        actual = list(json.loads((ROOT / 'app/examples/metadata.json').read_text())['examples'])
+        actual = list(published_example_ids())
     else:
         actual = page_cases((CLI if surface == 'cli-page' else TUTORIALS) / 'index.md')
     expected = {
@@ -89,6 +99,34 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
     }.get(surface, public_case_ids)()
     assert actual == expected, (
         'Every catalogue and the app retain the same owner-selected cases in order'
+    )
+    if surface == 'metadata':
+        check_live_quality_collection(tmp_path, actual[0], monkeypatch, request.session)
+
+
+def check_live_quality_collection(tmp_path, removed, monkeypatch, session):
+    source = ROOT / 'app/examples/metadata.json'
+    catalogue = json.loads(source.read_text(encoding='utf-8'))
+    added = 'pd-neut-cwl_collection-control'
+    catalogue['examples'][added] = catalogue['examples'].pop(removed)
+    copy_path = tmp_path / source.relative_to(ROOT)
+    copy_path.parent.mkdir(parents=True)
+    copy_path.write_text(json.dumps(catalogue), encoding='utf-8')
+    gate = ROOT / 'tests/system/slow/test_live_example_quality.py'
+    collector = pytest.Module.from_parent(session, path=gate)
+    monkeypatch.setattr(
+        project_fixtures, 'published_example_ids', partial(published_example_ids, tmp_path)
+    )
+    spec = importlib.util.spec_from_file_location('live_quality_collection_control', gate)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    collector.obj = module
+    names = {item.name for item in collector.collect()}
+    assert f'test_live_example_quality[{added}]' in names, (
+        'A newly published example gains a live quality case'
+    )
+    assert f'test_live_example_quality[{removed}]' not in names, (
+        'A removed publication stops being collected for live quality'
     )
 
 

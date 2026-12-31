@@ -6,6 +6,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from tools.testing.project_fixtures import fixed_source_path
+
 CASE = Path('docs/user/cli/pd-xray-cwl_latp-bm01_scan')
 EXPERIMENT = CASE / 'project/experiments/bm01.edi'
 TEMPLATE = CASE / 'data/bm01.xye'
@@ -39,7 +41,7 @@ def measured_loop(observations):
 
 
 def archived_loop():
-    data = (ROOT / TEMPLATE).read_bytes()
+    data = (ROOT / fixed_source_path(TEMPLATE)).read_bytes()
     assert digest(data) == receipt()['template_sha256'], (
         'The LATP template retains the entire committed observation receipt'
     )
@@ -78,7 +80,7 @@ def saved_experiment(data):
 
 
 def members():
-    return sorted((ROOT / CASE / 'scan').iterdir())
+    return sorted((ROOT / fixed_source_path(CASE) / 'scan').iterdir())
 
 
 def generate():

@@ -273,7 +273,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_maintenance_update_macos.py:123"
+setup_error = "AssertionError tests/system/py/test_maintenance_update_macos.py:127"
 issue = "533"
 
 [[test]]
@@ -282,7 +282,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_maintenance_update_macos.py:123"
+setup_error = "AssertionError tests/system/py/test_maintenance_update_macos.py:127"
 issue = "533"
 
 [[test]]
@@ -407,7 +407,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The joint scan does not reach the callback the test selects; the cause is not known."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c11_t62_scan_contract.py:200"
+error = "AssertionError tests/system/py/test_c11_t62_scan_contract.py:215"
 issue = "529"
 
 [[test]]
@@ -416,7 +416,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The joint scan does not reach the callback the test selects; the cause is not known."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c11_t62_scan_contract.py:200"
+error = "AssertionError tests/system/py/test_c11_t62_scan_contract.py:215"
 issue = "529"
 
 [[test]]
@@ -1279,7 +1279,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The app refuses a folder that holds other .gss files too, or the dialog does not open after the file check."
 expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_gsas_measured_app.py:192"
+error = "AssertionError tests/integration/app/test_gsas_measured_app.py:212"
 issue = "533"
 
 [[test]]
@@ -1288,7 +1288,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The app refuses a folder that holds other .gss files too, or the dialog does not open after the file check."
 expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_gsas_measured_app.py:192"
+error = "AssertionError tests/integration/app/test_gsas_measured_app.py:212"
 issue = "533"
 
 [[test]]
@@ -1364,15 +1364,6 @@ error = "AssertionError tests/system/app/test_magnetic_k_set.py:47"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The message on a project that cannot be opened does not show its details before Send is pressed."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_stability_feedback.py:45"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1395,7 +1386,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "edi calc and Python keep different background points after an estimate; likely one cause, not checked for these cases."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_relation_order.py:112"
+error = "AssertionError tests/system/py/test_background_estimate_relation_order.py:131"
 issue = "532"
 
 [[test]]
@@ -1404,7 +1395,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "edi calc and Python keep different background points after an estimate; likely one cause, not checked for these cases."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_relation_order.py:112"
+error = "AssertionError tests/system/py/test_background_estimate_relation_order.py:131"
 issue = "532"
 
 [[test]]
@@ -1651,15 +1642,6 @@ expires = 2027-01-15
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_native_surface.py::test_every_preserved_public_declaration_keeps_its_compiler_type"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Public declarations changed their type since the frozen list was made."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_native_surface.py:307"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t28_python_scan_freshness.py::test_scan_keeps_the_pre_move_freshness_regression_pin"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1683,7 +1665,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
 issue = "532"
 
 [[test]]
@@ -1692,7 +1674,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
 issue = "532"
 
 [[test]]
@@ -1701,7 +1683,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
 issue = "532"
 
 [[test]]
@@ -1833,7 +1815,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The test's stand-in for the update controller stops before the update ends; the cause is not known."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_maintenance_update_macos.py:78"
+error = "AssertionError tests/system/py/test_maintenance_update_macos.py:82"
 issue = "533"
 
 [[test]]
@@ -1842,7 +1824,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The test's stand-in for the update controller stops before the update ends; the cause is not known."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_maintenance_update_macos.py:78"
+error = "AssertionError tests/system/py/test_maintenance_update_macos.py:82"
 issue = "533"
 
 [[test]]
@@ -13867,7 +13849,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13876,7 +13858,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13885,7 +13867,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13894,7 +13876,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13903,7 +13885,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13912,7 +13894,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13921,7 +13903,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -13930,7 +13912,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_visibility.py:41"
+error = "AssertionError tests/system/py/test_legend_visibility.py:33"
 issue = "495"
 
 [[test]]
@@ -16697,7 +16679,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Reopening a project drops the trailing Return in its saved Description."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4650"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4655"
 message_contains = "Reopening the saved Description dropped exactly one trailing Return"
 issue = "pending-description-trailing-return"
 
@@ -16717,7 +16699,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Refreshing diagnostics after the first real read-only inspection loses the original invalid-settings first cause."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4774"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4779"
 message_contains = "The successful first read erased the original invalid-settings first cause"
 issue = "pending-prework-settings-first-cause"
 
@@ -16961,7 +16943,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
+error = "AssertionError tests/system/py/test_profile_schema_history.py:211"
 issue = "498"
 
 [[test]]
@@ -16970,7 +16952,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
+error = "AssertionError tests/system/py/test_profile_schema_history.py:211"
 issue = "498"
 
 [[test]]
@@ -16979,7 +16961,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
+error = "AssertionError tests/system/py/test_profile_schema_history.py:211"
 issue = "498"
 
 [[test]]
@@ -16988,7 +16970,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
+error = "AssertionError tests/system/py/test_profile_schema_history.py:211"
 issue = "498"
 
 [[test]]
@@ -16997,7 +16979,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
+error = "AssertionError tests/system/py/test_profile_schema_history.py:211"
 issue = "498"
 
 [[test]]
@@ -17033,7 +17015,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:121"
+error = "AssertionError tests/system/py/test_case_examples.py:125"
 issue = "500"
 
 [[test]]
@@ -17042,7 +17024,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:121"
+error = "AssertionError tests/system/py/test_case_examples.py:125"
 issue = "500"
 
 [[test]]
@@ -17051,7 +17033,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:146"
+error = "AssertionError tests/system/py/test_case_examples.py:150"
 issue = "500"
 
 [[test]]
@@ -17750,7 +17732,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17759,7 +17741,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17768,7 +17750,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17777,7 +17759,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17786,7 +17768,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17795,7 +17777,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17804,7 +17786,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17813,7 +17795,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
 issue = "505"
 
 [[test]]
@@ -17822,7 +17804,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "25 older tables have no test with real input yet; for 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:52"
+error = "AssertionError tests/system/py/test_current_row_input.py:95"
 issue = "505"
 
 [[test]]
@@ -18957,7 +18939,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The direct Qt tier uses the offscreen software renderer, which cannot satisfy the actual GPU API check."
 expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(132) () 'The real chart capture runs on an actual GPU rendering API' returned FALSE. ()"
+error = "tests/unit/app/tst_fast_chart_redraws.qml(133) () 'The real chart capture runs on an actual GPU rendering API' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -18966,7 +18948,7 @@ platforms = ["Linux", "macOS"]
 owner = "edi"
 reason = "Redo restores the dataset names with a Name column too narrow to show them. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(337) () Redo restores the dataset Name columns to their freshly measured widths"
+error = "tests/unit/app/tst_scan_table_widths.qml(328) () Redo restores the dataset Name columns to their freshly measured widths"
 issue = "506"
 
 [[test]]
@@ -18975,7 +18957,7 @@ platforms = ["Linux", "macOS"]
 owner = "edi"
 reason = "Redo leaves the Data file column at 56 pixels. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(351) () Redo restores the dataset Data file columns to their freshly measured widths"
+error = "tests/unit/app/tst_scan_table_widths.qml(342) () Redo restores the dataset Data file columns to their freshly measured widths"
 issue = "506"
 
 [[test]]
@@ -18993,7 +18975,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1523) (evolution-dark) 'One rendered frame composites the indicator core and both borders over the independent underlay' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1525) (evolution-dark) 'One rendered frame composites the indicator core and both borders over the independent underlay' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -19002,7 +18984,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_report_renderer_contract.py:138"
+error = "AssertionError tests/system/py/test_report_renderer_contract.py:132"
 issue = "507"
 
 [[test]]
@@ -19011,7 +18993,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_report_renderer_contract.py:138"
+error = "AssertionError tests/system/py/test_report_renderer_contract.py:132"
 issue = "507"
 
 [[test]]
@@ -19119,7 +19101,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(756) () 'The store controls are reached through preferences.tab.develop"
+error = "tests/unit/app/tst_report_settings.qml(792) () 'The store controls are reached through preferences.tab.develop"
 issue = "507"
 
 [[test]]
@@ -19209,7 +19191,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19218,7 +19200,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19227,7 +19209,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19236,7 +19218,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19245,7 +19227,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19254,7 +19236,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19263,7 +19245,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19272,7 +19254,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19281,88 +19263,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LBCO_basic]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_11B]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_absorption]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_basic]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_fcj-asymmetry]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_PbSO4_basic]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_PbSO4_beba-asymmetry]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_Y2O3_isotropic-adp]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-tof_Fe_pseudo-voigt]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
 issue = "508"
 
 [[test]]
@@ -19451,7 +19352,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:52"
+error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:53"
 issue = "508"
 
 [[test]]
@@ -19460,7 +19361,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:52"
+error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:53"
 issue = "508"
 
 [[test]]
@@ -19469,7 +19370,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:61"
+error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:66"
 issue = "508"
 
 [[test]]
@@ -19559,7 +19460,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_bragg_palette_cardinality.qml(91) (colourBlindSafe-true-true) 'Every per-structure Qt series finishes its actual deferred point upload before its colour is observed' returned FALSE. ()"
+error = "tests/unit/app/tst_bragg_palette_cardinality.qml(95) (colourBlindSafe-true-true) 'Every per-structure Qt series finishes its actual deferred point upload before its colour is observed' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19586,7 +19487,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t10.qml(192) () 'The nuclear asymmetric-unit choice draws a proper subset' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t10.qml(225) () 'The nuclear asymmetric-unit choice draws a proper subset' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19661,7 +19562,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(127) (fitting) 'note #: Analysis retains the requested group content' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t2.qml(142) (fitting) 'note #: Analysis retains the requested group content' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19670,7 +19571,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(104) () ': .edi category has a rendered group: peak' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t2.qml(112) () ': .edi category has a rendered group: peak' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19679,7 +19580,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(200) () note #: absent override uses independent crysta default #e-#"
+error = "tests/unit/app/tst_e04_t2.qml(215) () note #: absent override uses independent crysta default #e-#"
 issue = "508"
 
 [[test]]
@@ -19688,7 +19589,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(271) (docs/user/cli/pd-xray-cwl_pbso#-lab_round-robin/project/experiments/pbsox.edi/data) 'gate #: each fixture loop category appears in Basic or Extras: data' retur"
+error = "tests/unit/app/tst_e04_t2.qml(286) (docs/user/cli/pd-xray-cwl_pbso#-lab_round-robin/project/experiments/pbsox.edi/data) 'gate #: each fixture loop category appears in Basic or Extras: data' retur"
 issue = "508"
 
 [[test]]
@@ -19697,7 +19598,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(82) () idea #: documentation points to the app documentation"
+error = "tests/unit/app/tst_e04_t4.qml(83) () idea #: documentation points to the app documentation"
 issue = "508"
 
 [[test]]
@@ -19715,7 +19616,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(630) () 'final saving feedback: an example's first Save requires Save as' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(631) () 'final saving feedback: an example's first Save requires Save as' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19724,7 +19625,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(74) () ' gate #: required visible item: structures.define' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(75) () ' gate #: required visible item: structures.define' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19733,7 +19634,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(113) () ideas #\u2013#/# final feedback: main tab is the datablock name"
+error = "tests/unit/app/tst_e04_t4.qml(114) () ideas #\u2013#/# final feedback: main tab is the datablock name"
 issue = "508"
 
 [[test]]
@@ -19742,7 +19643,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(224) () idea #: independently defined nontrivial axis steps determine inc"
+error = "tests/unit/app/tst_e04_t4.qml(225) () idea #: independently defined nontrivial axis steps determine inc"
 issue = "508"
 
 [[test]]
@@ -19751,7 +19652,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(637) () idea #: status counter counts not-yet-viewed messages"
+error = "tests/unit/app/tst_e04_t4.qml(638) () idea #: status counter counts not-yet-viewed messages"
 issue = "508"
 
 [[test]]
@@ -19760,7 +19661,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(67) () ' gate #: category is present: peak' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(68) () ' gate #: category is present: peak' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19769,7 +19670,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(527) () The linked row uses the sidebar group icon"
+error = "tests/unit/app/tst_e04_t4.qml(528) () The linked row uses the sidebar group icon"
 issue = "508"
 
 [[test]]
@@ -19778,7 +19679,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(74) () ' gate #: required visible item: sideBar.blocks' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(75) () ' gate #: required visible item: sideBar.blocks' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19787,7 +19688,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(171) () 'idea #: .edi text remains read-only' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(172) () 'idea #: .edi text remains read-only' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19814,7 +19715,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(127) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
+error = "tests/unit/app/tst_e04_t5.qml(147) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
 issue = "508"
 
 [[test]]
@@ -19841,7 +19742,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9.qml(208) (D#-analysis) ' seam # wheel zoom keeps pointer anchor fixed and scales span by point eight' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t9.qml(221) (D#-analysis) ' seam # wheel zoom keeps pointer anchor fixed and scales span by point eight' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19868,7 +19769,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9.qml(320) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t9.qml(348) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20030,7 +19931,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1271) () The magnetic tick row shows the phase name without a magnetic suffix"
+error = "tests/unit/app/tst_magnetic_preview.qml(1348) () The magnetic tick row shows the phase name without a magnetic suffix"
 issue = "508"
 
 [[test]]
@@ -20300,7 +20201,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(274) () 'A nontrivial independent cell-edge constraint is applied through the real project editor' returned FALSE. ()"
+error = "tests/unit/app/tst_measured_data_controls.qml(280) () 'A nontrivial independent cell-edge constraint is applied through the real project editor' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20309,7 +20210,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(134) (dark) The peak cutoff group remains available with and without measured data"
+error = "tests/unit/app/tst_measured_data_controls.qml(133) (dark) The peak cutoff group remains available with and without measured data"
 issue = "508"
 
 [[test]]
@@ -20318,7 +20219,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(134) () The peak cutoff group remains available with and without measured data"
+error = "tests/unit/app/tst_measured_data_controls.qml(133) () The peak cutoff group remains available with and without measured data"
 issue = "508"
 
 [[test]]
@@ -20327,7 +20228,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_message_geometry.qml(66) () Compared values are not the same"
+error = "tests/unit/app/tst_message_geometry.qml(73) () Compared values are not the same"
 issue = "508"
 
 [[test]]
@@ -20345,7 +20246,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_changes.qml(161) (small) The visible footer action really switches to every injected entry"
+error = "tests/unit/app/tst_onboarding_changes.qml(164) (small) The visible footer action really switches to every injected entry"
 issue = "508"
 
 [[test]]
@@ -20354,7 +20255,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_changes.qml(176) () The user dismisses the automatic changes popup"
+error = "tests/unit/app/tst_onboarding_changes.qml(179) () The user dismisses the automatic changes popup"
 issue = "508"
 
 [[test]]
@@ -20363,7 +20264,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_extra_tables.qml(261) (experiment) All spare width goes to the filler, never to the widest content columns"
+error = "tests/unit/app/tst_onboarding_extra_tables.qml(276) (experiment) All spare width goes to the filler, never to the widest content columns"
 issue = "508"
 
 [[test]]
@@ -20372,7 +20273,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_extra_tables.qml(340) () 'LBCO exercises numeric Extra cells and near-zero Cartesian coordinates: numbers"
+error = "tests/unit/app/tst_onboarding_extra_tables.qml(363) () 'LBCO exercises numeric Extra cells and near-zero Cartesian coordinates: numbers"
 issue = "508"
 
 [[test]]
@@ -20390,7 +20291,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_palette_contrast.qml(149) (colourBlindSafe-dark) The unified figure API retains every recorded categorical position and its Oklab overflow shades"
+error = "tests/unit/app/tst_palette_contrast.qml(144) (colourBlindSafe-dark) The unified figure API retains every recorded categorical position and its Oklab overflow shades"
 issue = "508"
 
 [[test]]
@@ -20417,7 +20318,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_palette_contrast.qml(246) (colourBlindSafe) 'The native report gate reads actual GraphsView seriesList consumers after lazy figure loading"
+error = "tests/unit/app/tst_palette_contrast.qml(251) (colourBlindSafe) 'The native report gate reads actual GraphsView seriesList consumers after lazy figure loading"
 issue = "508"
 
 [[test]]
@@ -20498,7 +20399,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_groups.qml(130) () 'verify()' returned FALSE. ()"
+error = "tests/unit/app/tst_parameter_groups.qml(133) () 'verify()' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20515,7 +20416,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_area_layouts.qml(95) () 'show residual reaches its intended UI state' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_area_layouts.qml(96) () 'show residual reaches its intended UI state' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20542,7 +20443,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (tof-analysis) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (tof-analysis) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20551,7 +20452,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (cw-scan-analysis) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (cw-scan-analysis) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20560,7 +20461,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (dark) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (dark) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20569,7 +20470,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(438) () 'The dataset line above the chart renders the Rwp subscript through Qt rich text' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(547) () 'The dataset line above the chart renders the Rwp subscript through Qt rich text' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20578,7 +20479,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (five) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (five) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20587,7 +20488,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) () 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) () 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20596,7 +20497,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (signed) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (signed) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20605,7 +20506,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (cw-scan-analysis) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (cw-scan-analysis) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20614,7 +20515,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) () 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) () 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20623,7 +20524,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) () 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) () 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20632,7 +20533,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (dark) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_polish_drawn.qml(78) (dark) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20641,7 +20542,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_project_category_tables.qml(492) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
+error = "tests/unit/app/tst_project_category_tables.qml(497) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20785,7 +20686,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_status_states.qml(86) () Uncaught exception: Cannot read property 'currentExperiment' of null"
+error = "tests/unit/app/tst_table_status_states.qml(81) () Uncaught exception: Cannot read property 'currentExperiment' of null"
 issue = "508"
 
 [[test]]
@@ -20812,7 +20713,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_tooltip_style.qml(488) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
+error = "tests/unit/app/tst_tooltip_style.qml(506) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21870,7 +21771,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:248"
+error = "AssertionError tests/system/py/test_staging_cleanup.py:254"
 issue = "498"
 
 [[test]]
@@ -21879,7 +21780,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:248"
+error = "AssertionError tests/system/py/test_staging_cleanup.py:254"
 issue = "498"
 
 [[test]]
@@ -21915,7 +21816,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Return types a line break in the Description field on purpose; the test expects it to commit the text."
 expires = 2027-01-15
-error = "tests/unit/app/tst_project_edit_commit.qml(84) (description-return) Leaving a metadata edit by Tab, Return, another field or the page commits and modifies the project"
+error = "tests/unit/app/tst_project_edit_commit.qml(95) (description-return) Leaving a metadata edit by Tab, Return, another field or the page commits and modifies the project"
 issue = "498"
 
 [[test]]
@@ -22173,7 +22074,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The list of functions in the test is older than the program, and a quoted '?' is read as absent where the test wants a refusal."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_magnetic_token_consumer_inventory.py:90"
+error = "AssertionError tests/system/py/test_magnetic_token_consumer_inventory.py:91"
 issue = "499"
 
 [[test]]
@@ -22182,7 +22083,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The list of functions in the test is older than the program, and a quoted '?' is read as absent where the test wants a refusal."
 expires = 2027-01-15
-error = "Failed tests/system/py/test_magnetic_token_consumer_inventory.py:128"
+error = "Failed tests/system/py/test_magnetic_token_consumer_inventory.py:129"
 issue = "499"
 
 [[test]]
@@ -22260,7 +22161,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:113"
+error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:115"
 issue = "500"
 
 [[test]]
@@ -23230,7 +23131,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_sidebar_roles.qml(90) () Every workflow sidebar puts its .edi editors, tools and view settings in their assigned tabs"
+error = "tests/unit/app/tst_sidebar_roles.qml(127) () Every workflow sidebar puts its .edi editors, tools and view settings in their assigned tabs"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_plain_profile_hyphens_in_choice_labels"
@@ -23239,7 +23140,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(92) () 'The requested production sidebar group exists' returned FALSE. ()"
+error = "tests/unit/app/tst_table_owner_behaviours.qml(75) () 'The requested production sidebar group exists' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_analysis_alignment_units_and_available_height"
@@ -23248,7 +23149,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(174) () 'The declared free-title owner retains its right-aligned action caption' returned FALSE. ()"
+error = "tests/unit/app/tst_table_owner_behaviours.qml(157) () 'The declared free-title owner retains its right-aligned action caption' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_input_gaps_match_the_actual_chart_button_group"
@@ -23257,7 +23158,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(243) () 'The real chart buttons expose their within-group gap' returned FALSE. ()"
+error = "tests/unit/app/tst_table_owner_behaviours.qml(226) () 'The real chart buttons expose their within-group gap' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_peak_parameter_grid_gaps_match_actual_chart_buttons"
@@ -23266,7 +23167,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(92) () 'The requested production sidebar group exists' returned FALSE. ()"
+error = "tests/unit/app/tst_table_owner_behaviours.qml(75) () 'The requested production sidebar group exists' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_template_order_in_selector_current_line_and_popup"
@@ -23275,7 +23176,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(323) () The actual selector entry has one rendered template marker"
+error = "tests/unit/app/tst_table_owner_behaviours.qml(311) () The actual selector entry has one rendered template marker"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_example_description_has_visible_identity_facets_and_detail"
@@ -23293,7 +23194,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(472) () The structured notices table retains every independently frozen shipped component"
+error = "tests/unit/app/tst_table_owner_behaviours.qml(461) () The structured notices table retains every independently frozen shipped component"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fittability.qml::Fittability::test_reasons"
@@ -23302,7 +23203,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_fittability.qml(283) (constraint) A blocked input remains listed with fitting disabled"
+error = "tests/unit/app/tst_fittability.qml(284) (constraint) A blocked input remains listed with fitting disabled"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fittability.qml::Fittability::test_readonly_descriptors"
@@ -23311,7 +23212,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_fittability.qml(80) (cutoff) 'Analysis includes the requested numerical input: experiment:bank.peak.cutoff_fwhm' returned FALSE. ()"
+error = "tests/unit/app/tst_fittability.qml(81) (cutoff) 'Analysis includes the requested numerical input: experiment:bank.peak.cutoff_fwhm' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_user_message_level.qml::UserMessageLevel::test_selector_changes_the_actual_message_sink"
@@ -23526,7 +23427,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3383) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3066) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -23535,7 +23436,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3415) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3098) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -23561,7 +23462,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3433) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3235) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -23570,7 +23471,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3647) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3443) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"
@@ -23604,7 +23505,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_notes.qml(85) () 'The actual experiment row exposes its fit status cell' returned FALSE. ()"
+error = "tests/unit/app/tst_table_notes.qml(111) () 'The actual experiment row exposes its fit status cell' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_notes.qml::TableNotes::test_scrollable_tables_expose_half_of_the_next_live_row"
@@ -23649,7 +23550,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_filler_transitions.qml(102) (number) The actual header retains every declared column"
+error = "tests/unit/app/tst_table_filler_transitions.qml(140) (number) The actual header retains every declared column"
 
 [[test]]
 nodeid = "tests/unit/app/tst_report_restored_rows.qml::ReportRestoredRows::test_rows_survive_template_restoration"
@@ -23721,16 +23622,7 @@ owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 issue = "507"
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_d_axis.qml(65) (analysis) 'The native chart really contains the independent #-degree witness' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_stability_feedback.qml::StabilityFeedback::test_e_user_can_open_likes_from_home_despite_timing"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_stability_feedback.qml(220) () '#-#-# Home ruling: the manual action opens the actual likes question' returned FALSE. ()"
+error = "tests/unit/app/tst_report_d_axis.qml(70) (analysis) 'The native chart really contains the independent #-degree witness' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_reset_literal_types_and_boundaries"
@@ -23864,7 +23756,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(412) (experiment) ' idea #: Structure and Experiment share their selector across tabs' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t2.qml(427) (experiment) ' idea #: Structure and Experiment share their selector across tabs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_round_display_preserve_storage"
@@ -23873,7 +23765,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(224) () The idle cell shows at most six significant digits"
+error = "tests/unit/app/tst_e04_t2.qml(239) () The idle cell shows at most six significant digits"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_plain_value_rounding_preserves_storage"
@@ -23882,7 +23774,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(244) () A plain numeric field follows the same value spelling as file/Text"
+error = "tests/unit/app/tst_e04_t2.qml(259) () A plain numeric field follows the same value spelling as file/Text"
 
 [[test]]
 nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_dictionary_field_and_header_capitalisation_census"
@@ -24157,7 +24049,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml(86) (parameter editor control) ' I#: equal GUI input write must stale categories before recalculation: parameter' returned FALSE. ()"
+error = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml(87) (parameter editor control) ' I#: equal GUI input write must stale categories before recalculation: parameter' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_type_column_is_disabled_after_name"
@@ -24184,7 +24076,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(89) () Moments remains present for a structure without magnetic sites"
+error = "tests/unit/app/tst_structure_description.qml(86) () Moments remains present for a structure without magnetic sites"
 
 [[test]]
 nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_magnetic_structure_bytes_survive_save_and_reload"
@@ -24193,7 +24085,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(89) () Moments remains present for a structure without magnetic sites"
+error = "tests/unit/app/tst_structure_description.qml(86) () Moments remains present for a structure without magnetic sites"
 
 [[test]]
 nodeid = "tests/unit/app/tst_structure_description.qml::LegacyStructurePersistence::test_legacy_saved_project_regression_pin_retains_bytes"
@@ -24202,7 +24094,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(272) () 'Legacy save/reload preserves every member byte outside its two clock values"
+error = "tests/unit/app/tst_structure_description.qml(305) () 'Legacy save/reload preserves every member byte outside its two clock values"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_back_never_replays_an_already_satisfied_action"
@@ -24228,7 +24120,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_operator_workflow.qml(2535) () 'The independently constructed ratio below one trillionth shows the note' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_operator_workflow.qml(2538) () 'The independently constructed ratio below one trillionth shows the note' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_datablock_rename.qml::DatablockRename::test_rename"
@@ -24367,7 +24259,7 @@ owner = "slot C"
 reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
 issue = "509"
 expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_e04_t1_projects.py:67"
+error = "AssertionError tests/integration/app/test_e04_t1_projects.py:73"
 
 [[test]]
 nodeid = "tests/unit/app/tst_analysis_filters.qml::AnalysisFilters::test_rebuild_consistency"
@@ -24618,7 +24510,7 @@ owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
 issue = "515"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t12_public_release.py:494"
+error = "AssertionError tests/system/py/test_e04_t12_public_release.py:509"
 
 [[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_frozen_api_gate_survives_one_commit_history"
@@ -24627,7 +24519,7 @@ owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
 issue = "515"
 expires = 2027-01-15
-error = "Failed tests/system/py/test_e04_t12_public_release.py:2078"
+error = "Failed tests/system/py/test_e04_t12_public_release.py:2093"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants"

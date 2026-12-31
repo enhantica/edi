@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "f0581fa638102ea5b295f1e6591dc48a8ef07197f791b57fbb50219e373d847e",
+  "chi_square": "45.7808",
+  "points": {
+    "fit": {"Ho2BaNiO5_14_80.atom_site.BA.adp_iso":["0.77","0.59"],"Ho2BaNiO5_14_80.atom_site_moment.HO.spherical_modulus":["8.984","0.052"],"Ho2BaNiO5_14_80.atom_site_moment.NI.spherical_modulus":["1.385","0.068"],"Ho2BaNiO5_14_80.atom_site_moment.NI.spherical_polar":["27.1","4.6"]}
+  }
+}

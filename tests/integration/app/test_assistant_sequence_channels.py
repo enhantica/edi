@@ -77,7 +77,7 @@ def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path, m
     def prepare(root):
         if mixed_site:
             shutil.rmtree(root)
-            shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', root)
+            shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', root)
             analysis = root / 'analysis/analysis.edi'
             analysis.write_text(
                 analysis.read_text(encoding='utf-8').split('loop_', 1)[0], encoding='utf-8'

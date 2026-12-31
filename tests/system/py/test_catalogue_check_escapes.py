@@ -21,6 +21,10 @@ from tests.fixtures.example_catalogue.current_selection import (
 )
 from tests.integration.py.test_example_catalogue import page_cases, selected
 
+pytestmark = pytest.mark.live_examples(
+    'The release checker and packaging must refuse corrupted published catalogue data.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 CHECKER = 'tools/checks/example_catalogue.py'
 SPECIMEN = 'pd-neut-cwl_lbco-hrpt'

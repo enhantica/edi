@@ -1868,7 +1868,7 @@ def test_actual_native_outgoing_context_keeps_published_single_crystal_measureme
 ):
     actor = main_actor([[]])
     project = tmp_path / 'single-crystal-native'
-    shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects' / name / 'project', project)
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'Required: actual native outgoing context keeps published single crystal measurements.'
     )
@@ -2338,7 +2338,9 @@ def set_up_pattern(name, folder):
         return ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
     data = folder / f'{name}.xye'
     if name == 'd20':
-        example = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        example = (
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        )
         rows = example.read_text(encoding='utf-8').partition('_data.intensity_meas_su\n')[2]
         data.write_text(rows.partition('\n\n')[0] + '\n')
         return data
@@ -3408,9 +3410,9 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'for(const child of item.children||[]){const found=seek(child);'
                 'if(found)return found;}return null;};const tab=seek(page);const '
                 'point=tab?tab.mapToItem(contentItem,0,0):null;o.rows=o.rows.concat([{'
-                'assistant_visible:assistantPanel.visible,logical_selected:assistantTo'
-                'ggle.assistantSelected,formula_correct:assistantToggle.assistantSelec'
-                'ted===(ApplicationInfo.assistantAvailable&&assistantPanel.shown)'
+                'assistant_visible:assistantPanel.visible,formula_correct:'
+                'assistantToggle.fontIcon==="ed:assistant"&&'
+                'assistantToggle.highlighted===assistantPanel.visible'
                 ',normal_exposed:!!page&&page.current&&page.ena'
                 'bled&&!!tab&&tab.visible&&tab.enabled&&point.x>=0&&point.y>=0&&point.'
                 'x+tab.width<=contentItem.width&&point.y+tab.height<=contentItem.heigh'
@@ -3418,8 +3420,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'true;})()'
             ),
         ), (
-            'The same Main observer reads physical normal controls and the original logical '
-            'preference formula at the real Fit cue'
+            'The same Main observer reads the actual normal controls and robot highlight '
+            'at the real Fit cue'
         )
     actor.request(
         'Fit the current independent polynomial background using its existing free parameters.'
@@ -3450,8 +3452,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
             row['normal_exposed'] and not row['assistant_visible'] and row['formula_correct']
             for row in physical
         ), (
-            'Real current normal controls are exposed at every Fit cue while the retained '
-            'selected-bit observation follows its original return/preference formula'
+            'Real normal controls are exposed at every Fit cue and the hidden Assistant '
+            'keeps its unhighlighted robot'
         )
         qml(
             actor,
@@ -3520,7 +3522,9 @@ def test_native_single_crystal_extinction_matches_current_selectors_and_direct_m
 ):
     actor = main_actor([[]], show_actions=show_actions)
     project = tmp_path / 'sc-extinction'
-    shutil.copytree(ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project
+    )
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'The independently published SC fixture opens through the current ordinary owner'
     )
@@ -3681,7 +3685,7 @@ def test_sc_raw_columns_invalidate_only_actual_input_consent_and_cache(main_acto
     for name in ['sc-neut-cwl_tb2ti2o7-heidi_basic', 'sc-neut-tof_taurine-unknown_basic']:
         actor = main_actor([[]])
         path = tmp_path / name
-        shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', path)
+        shutil.copytree(ROOT / 'tests/fixtures/projects' / name / 'project', path)
         assert actor.command('open', path=str(path))['reply']['opened'], (
             'The raw-input scope witness uses genuinely published CW and TOF SC observations'
         )
@@ -4170,7 +4174,8 @@ def test_fresh_native_experiment_selects_real_sample_form_before_reflection_impo
     # The published Tb2Ti2O7 structure and its reflections measured on HEiDi (PROVENANCE.md there).
     supplied = {
         'tbti.cif': ROOT / 'tests/fixtures/dictionary_display/owner_tbti.cif',
-        'heidi.dat': ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/data/tbti-heidi.xye',
+        'heidi.dat': ROOT
+        / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi/data/tbti-heidi.xye',
     }
     retained = tmp_path / 'retained-sc-inputs'
     retained.mkdir()
@@ -4868,7 +4873,9 @@ def test_native_simulation_snapshot_preserves_grid_without_inventing_observation
 def test_snapshot_preserves_unequal_sc_columns_as_invalid_without_padding(main_actor, tmp_path):
     actor = main_actor([[]])
     path = tmp_path / 'unequal-sc'
-    shutil.copytree(ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project', path)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project', path
+    )
     original = {str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*.edi')}
     assert actor.command('open', path=str(path))['reply']['opened'], (
         'The mismatched-column witness starts from genuine published native SC observations'
@@ -5324,7 +5331,9 @@ def test_model_visible_background_ownership_settings_and_terms_match_real_native
 def test_model_visible_sc_choices_follow_actual_applicable_native_family(main_actor, tmp_path):
     actor = main_actor([[]])
     project = tmp_path / 'sc-visible-options'
-    shutil.copytree(ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project
+    )
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'Model-visible SC metadata uses the independently published measured single-crystal '
         'fixture'
@@ -17435,7 +17444,8 @@ def _original_toolbar_pane_state(actor):
     return qml(
         actor,
         '({visible:assistantPanel.visible,opened:assistantPanel.opened,selected:assistantToggle.assistantSelected,'
-        'icon:assistantToggle.fontIcon,project:String(Session.project),showingActions:Session.assistant.showingActions})',
+        'highlighted:assistantToggle.highlighted,icon:assistantToggle.fontIcon,'
+        'project:String(Session.project),showingActions:Session.assistant.showingActions})',
     )
 
 
@@ -17504,9 +17514,8 @@ def test_manual_original_assistant_toolbar_keeps_exact_visible_prefix_then_new_r
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
-        'After the actual manual Open Assistant action, pane and toolbar icon must agree on '
-        'the visible Assistant'
+    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
+        'Manual Open Assistant displays the pane and highlights the unchanged robot in the toolbar'
     )
     actor.until(
         lambda value: bool(actor.responses()) and value['ui']['state'] == 'idle',
@@ -17593,7 +17602,7 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
     )
     project = tmp_path / 'ordinary-original-fit'
     # Five long patterns: their fit runs long enough for a press of the toolbar.
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-tof_ncaf-wish/project', project)
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'The background-Fit toolbar witness opens the unchanged existing native fit fixture'
     )
@@ -17687,8 +17696,8 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
-        'Manual Assistant visibility and its real toolbar icon agree while a native Fit runs'
+    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
+        'The visible Assistant has its highlighted robot while a native Fit runs'
     )
     actor.until(
         lambda _value: bool(actor.responses()) and not qml(actor, 'Session.project.fit.running'),
@@ -23846,7 +23855,7 @@ def test_actual_compact_inspection_uses_original_native_cells_keeps_full_raw_and
         ROOT / 'tests/fixtures/background_estimate/projects/hrpt'
         if kind == 'powder'
         else ROOT
-        / 'docs/user/cli'
+        / 'tests/fixtures/projects'
         / (
             'sc-neut-cwl_tb2ti2o7-heidi_basic'
             if kind == 'single-crystal-cwl'
@@ -25493,7 +25502,9 @@ def test_show_on_two_biso_alias_popups_reach_original_constraints_group_once(mai
     actor = main_actor([[]], show_actions=True)
     try:
         project = tmp_path / 'ordinary-biso-group'
-        shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project', project)
+        shutil.copytree(
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project', project
+        )
         assert actor.command('open', path=str(project))['reply']['opened'], (
             'The group regression starts with the unchanged declared CoSiO project, not a '
             'failed-cell postimage'

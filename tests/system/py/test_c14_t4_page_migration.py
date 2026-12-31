@@ -1,4 +1,4 @@
-"""real migration, preserving pre-task bounds and independent references."""
+"""Run the migrated pages against their independently pinned FullProf references."""
 
 import importlib.util
 import json
@@ -23,17 +23,14 @@ def test_page_migration_executes_unchanged_reference_pins(page):
         timeout=25,
     )
     assert result.returncode == 0, (
-        ' actual page must use its source and satisfy unchanged FullProf pins: '
+        ' actual page must use its source and satisfy its pinned FullProf checks: '
         + result.stdout[-1000:]
         + result.stderr[-2000:]
     )
-    # The removed TCH + BeBa subject's historical bounds stay archived; every
-    # retained model still executes its original unchanged bounds.
-    evidence = (
-        'replacement-model checks'
-        if page == 'pd-neut-cwl_PbSO4_beba-asymmetry'
-        else 'unchanged agreement pins'
-    )
+    evidence = {
+        'pd-neut-cwl_PbSO4_beba-asymmetry': 'replacement-model checks',
+        'pd-neut-cwl_LaB6_fcj-asymmetry': 'Crysta ADR-0110 agreement pins',
+    }.get(page, 'unchanged agreement pins')
     assert 'migration and ' + evidence + ' verified' in result.stdout, (
         ' page execution must reach the post-calculation migration assertions'
     )

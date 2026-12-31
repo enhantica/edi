@@ -10,7 +10,9 @@ import edi
 import pytest
 
 LINE = 2 * math.degrees(math.asin(1.5 / (2 * 3.88)))
-EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+EXAMPLE = (
+    Path(__file__).resolve().parents[3] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+)
 
 
 def opened_again(tmp_path, count, offsets=(-1, 0, 1, 2)):

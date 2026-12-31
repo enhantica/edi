@@ -23,7 +23,7 @@ from tests.fixtures.scan_app.build_probe import (
 from tests.fixtures.scan_template.observations import scan_rows, scan_uncertainties
 
 ROOT = Path(__file__).resolve().parents[3]
-FULL = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project'
+FULL = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-162f/project'
 SMALL = ROOT / 'tests/fixtures/scan_template/project'
 
 

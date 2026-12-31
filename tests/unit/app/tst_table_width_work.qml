@@ -106,54 +106,170 @@ Item {
         }
 
         function source(count, declared, reads, prefix) {
-            return Array.from({length: count}, (_, row) => {
+            return Array.from({
+                length: count
+            }, (_, row) => {
                 const record = {};
                 declared.forEach(role => Object.defineProperty(record, role, {
-                    get: () => {
-                        reads[role].push(row);
-                        return prefix + role + " " + row;
-                    }
-                }));
+                        get: () => {
+                            reads[role].push(row);
+                            return prefix + role + " " + row;
+                        }
+                    }));
                 return record;
             });
         }
 
         function test_production_table_width_work_is_bounded_data() {
             return [
-                {tag: "aliases", component: "AliasesGroup", table: "aliases.list"},
-                {tag: "anisotropic-displacements", component: "AtomSiteAdpGroup", table: "atomSiteAdps.list"},
-                {tag: "atom-sites", component: "AtomSitesGroup", table: "atomSites.list"},
-                {tag: "background-points", component: "BackgroundGroup", table: "background.list"},
-                {tag: "background-terms", component: "BackgroundGroup", table: "background.terms"},
-                {tag: "bonds", component: "BondsGroup", table: "geom.bonds"},
-                {tag: "constraints", component: "ConstraintsGroup", table: "constraints.list"},
-                {tag: "excluded-regions", component: "ExcludedRegionsGroup", table: "excludedRegions.list"},
-                {tag: "fit-start", component: "FitStartGroup", table: "fitStart.list"},
-                {tag: "joint-fit", component: "JointFitGroup", table: "jointFit.list"},
-                {tag: "k-search", component: "KSearchGroup", table: "kSearch.list"},
-                {tag: "linked-structures", component: "LinkedStructureGroup", table: "linkedStructure.list"},
-                {tag: "magnetic-form-factors", component: "MagneticFormFactorsGroup", table: "magneticFormFactors.list"},
-                {tag: "measured-points", component: "MeasuredRangeGroup", table: "data.list"},
-                {tag: "microstructure", component: "MicrostructureTable", table: "width.list", props: {prefix: "width"}},
-                {tag: "mode-amplitudes", component: "ModeTable", table: "width.modes",
-                 props: {tableName: "width.modes", cellPrefix: "width.mode", uid: "iso_magneticmode.value"}},
-                {tag: "moments", component: "AtomSiteMomentGroup", table: "atomSiteMoments.list"},
-                {tag: "moments-converted", component: "AtomSiteMomentGroup", table: "atomSiteMoments.converted"},
-                {tag: "parameters", component: "ParametersGroup", table: "parameters.list"},
-                {tag: "preferred-orientation", component: "PreferredOrientationGroup", table: "preferredOrientation.list"},
-                {tag: "propagation-vectors", component: "PropagationVectorsGroup", table: "propagationVectors.list"},
-                {tag: "reflections", component: "ReflectionsGroup", table: "reflections.list"},
-                {tag: "scattering-lengths", component: "ScatteringLengthsGroup", table: "scatteringLengths.list"},
-                {tag: "single-crystal-reflections", component: "SingleCrystalTable", table: "singleCrystal.reflections"},
-                {tag: "sequential-extract", component: "SequentialExtractGroup", table: "sequentialExtract.list"},
-                {tag: "examples", component: "ExamplesGroup", table: "examples.list"}
+                {
+                    tag: "aliases",
+                    component: "AliasesGroup",
+                    table: "aliases.list"
+                },
+                {
+                    tag: "anisotropic-displacements",
+                    component: "AtomSiteAdpGroup",
+                    table: "atomSiteAdps.list"
+                },
+                {
+                    tag: "atom-sites",
+                    component: "AtomSitesGroup",
+                    table: "atomSites.list"
+                },
+                {
+                    tag: "background-points",
+                    component: "BackgroundGroup",
+                    table: "background.list"
+                },
+                {
+                    tag: "background-terms",
+                    component: "BackgroundGroup",
+                    table: "background.terms"
+                },
+                {
+                    tag: "bonds",
+                    component: "BondsGroup",
+                    table: "geom.bonds"
+                },
+                {
+                    tag: "constraints",
+                    component: "ConstraintsGroup",
+                    table: "constraints.list"
+                },
+                {
+                    tag: "excluded-regions",
+                    component: "ExcludedRegionsGroup",
+                    table: "excludedRegions.list"
+                },
+                {
+                    tag: "fit-start",
+                    component: "FitStartGroup",
+                    table: "fitStart.list"
+                },
+                {
+                    tag: "joint-fit",
+                    component: "JointFitGroup",
+                    table: "jointFit.list"
+                },
+                {
+                    tag: "k-search",
+                    component: "KSearchGroup",
+                    table: "kSearch.list"
+                },
+                {
+                    tag: "linked-structures",
+                    component: "LinkedStructureGroup",
+                    table: "linkedStructure.list"
+                },
+                {
+                    tag: "magnetic-form-factors",
+                    component: "MagneticFormFactorsGroup",
+                    table: "magneticFormFactors.list"
+                },
+                {
+                    tag: "measured-points",
+                    component: "MeasuredRangeGroup",
+                    table: "data.list"
+                },
+                {
+                    tag: "microstructure",
+                    component: "MicrostructureTable",
+                    table: "width.list",
+                    props: {
+                        prefix: "width"
+                    }
+                },
+                {
+                    tag: "mode-amplitudes",
+                    component: "ModeTable",
+                    table: "width.modes",
+                    props: {
+                        tableName: "width.modes",
+                        cellPrefix: "width.mode",
+                        uid: "iso_magneticmode.value"
+                    }
+                },
+                {
+                    tag: "moments",
+                    component: "AtomSiteMomentGroup",
+                    table: "atomSiteMoments.list"
+                },
+                {
+                    tag: "moments-converted",
+                    component: "AtomSiteMomentGroup",
+                    table: "atomSiteMoments.converted"
+                },
+                {
+                    tag: "parameters",
+                    component: "ParametersGroup",
+                    table: "parameters.list"
+                },
+                {
+                    tag: "preferred-orientation",
+                    component: "PreferredOrientationGroup",
+                    table: "preferredOrientation.list"
+                },
+                {
+                    tag: "propagation-vectors",
+                    component: "PropagationVectorsGroup",
+                    table: "propagationVectors.list"
+                },
+                {
+                    tag: "reflections",
+                    component: "ReflectionsGroup",
+                    table: "reflections.list"
+                },
+                {
+                    tag: "scattering-lengths",
+                    component: "ScatteringLengthsGroup",
+                    table: "scatteringLengths.list"
+                },
+                {
+                    tag: "single-crystal-reflections",
+                    component: "SingleCrystalTable",
+                    table: "singleCrystal.reflections"
+                },
+                {
+                    tag: "sequential-extract",
+                    component: "SequentialExtractGroup",
+                    table: "sequentialExtract.list"
+                },
+                {
+                    tag: "examples",
+                    component: "ExamplesGroup",
+                    table: "examples.list"
+                }
             ];
         }
 
         function test_production_table_width_work_is_bounded(data) {
             const component = Qt.createComponent("edi.app", data.component);
             compare(component.status, Component.Ready, component.errorString());
-            const props = Object.assign({width: 800, visible: true}, data.props ?? {});
+            const props = Object.assign({
+                width: 800,
+                visible: true
+            }, data.props ?? {});
             if (["BackgroundGroup", "MeasuredRangeGroup"].includes(data.component)) {
                 verify(Session.createProject("width-probe", "Generated width gate"));
                 verify(Session.project.createExperiment());
@@ -170,8 +286,7 @@ Item {
             table.visible = true;
             table.height = 140;
             table.delegate = inertRow;
-            tryVerify(() => !table.refitting && !table.measureRunning, 5000,
-                      "The production table finishes its initial layout");
+            tryVerify(() => !table.refitting && !table.measureRunning, 5000, "The production table finishes its initial layout");
             // Supply a large model without constructing scientific calculations or interpreting its view delegates.
             // Keep the production column declarations and measure the shared sizing route they actually select.
             const roles = table.columnKinds.map((kind, column) => {
@@ -197,18 +312,15 @@ Item {
                 measuredRows = [];
                 table.sourceModel = source(count, roles, reads, "sample " + count);
                 tryCompare(table, "count", count, 5000, "The view receives the complete synthetic model");
-                tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning,
-                          5000, "The real table completes its width work");
+                tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning, 5000, "The real table completes its width work");
                 compare(passes, 1, data.table + " publishes one width pass per complete model change");
                 const expected = sampledRows(count);
                 const distinct = Array.from(new Set(measuredRows)).sort((a, b) => a - b);
                 if (measuredRows.length) {
                     compare(distinct, expected, data.table + " measures the first 200 delegates and the last row");
                     const lastCreations = measuredRows.filter(row => row === count - 1).length;
-                    verify(lastCreations === 1 || lastCreations === 2,
-                           data.table + " creates the last delegate once, or twice across slices");
-                    compare(measuredRows.length, 200 + lastCreations,
-                            data.table + " creates 201 delegates, or 202 if the last row is measured twice");
+                    verify(lastCreations === 1 || lastCreations === 2, data.table + " creates the last delegate once, or twice across slices");
+                    compare(measuredRows.length, 200 + lastCreations, data.table + " creates 201 delegates, or 202 if the last row is measured twice");
                 }
                 for (const role of roles) {
                     if (reads[role].length)
@@ -221,17 +333,42 @@ Item {
 
         function test_whole_table_changes_fit_one_bounded_sample_data() {
             return [
-                {tag: "name", kinds: ["index", "name", "control"], texts: ["", "name", ""], roles: ["name"]},
-                {tag: "id-file", kinds: ["name", "text", "mark"], texts: ["id", "file", ""], roles: ["id", "file"]},
-                {tag: "editable-identifier", kinds: ["name", "value", "unit"],
-                 texts: [{role: "id", edited: true}], roles: ["id"]},
-                {tag: "numeric-and-controls", kinds: ["index", "number", "value", "uncertainty", "change",
-                    "displacement", "unit", "mark", "control"], texts: [], roles: []}
+                {
+                    tag: "name",
+                    kinds: ["index", "name", "control"],
+                    texts: ["", "name", ""],
+                    roles: ["name"]
+                },
+                {
+                    tag: "id-file",
+                    kinds: ["name", "text", "mark"],
+                    texts: ["id", "file", ""],
+                    roles: ["id", "file"]
+                },
+                {
+                    tag: "editable-identifier",
+                    kinds: ["name", "value", "unit"],
+                    texts: [
+                        {
+                            role: "id",
+                            edited: true
+                        }
+                    ],
+                    roles: ["id"]
+                },
+                {
+                    tag: "numeric-and-controls",
+                    kinds: ["index", "number", "value", "uncertainty", "change", "displacement", "unit", "mark", "control"],
+                    texts: [],
+                    roles: []
+                }
             ];
         }
 
         function test_whole_table_changes_fit_one_bounded_sample(data) {
-            const table = createTemporaryObject(tableComponent, surface, {columnKinds: data.kinds});
+            const table = createTemporaryObject(tableComponent, surface, {
+                columnKinds: data.kinds
+            });
             verify(table !== null, "The shared DataTable instantiates");
             verify(table.columnTexts !== undefined, "The shared table accepts declared text roles");
             tryVerify(() => !table.refitting, 3000, "The empty table's initial layout finishes");
@@ -246,8 +383,7 @@ Item {
                 passes = 0;
                 table.sourceModel = source(count, accessed, observed, prefix);
                 tryCompare(table, "count", count, 5000, "The view receives the complete synthetic model");
-                tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning,
-                          5000, "The entire model change finishes measuring: " + prefix);
+                tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning, 5000, "The entire model change finishes measuring: " + prefix);
                 verify(waitForPolish(table), "The changed width pass completes its layout");
                 compare(passes, 1, "A complete model change publishes one width pass: " + prefix);
                 for (const role of reserved)
@@ -264,8 +400,10 @@ Item {
 
         // A long table samples the first 200 rows and its final row, where a growing label can be widest.
         function sampledRows(count) {
-        return [...Array.from({length: 200}, (_, row) => row), count - 1];
-    }
+            return [...Array.from({
+                    length: 200
+                }, (_, row) => row), count - 1];
+        }
 
         function test_measured_rows_give_the_widest_cell_of_each_column() {
             const table = createTemporaryObject(declaredTable, surface);
@@ -273,7 +411,10 @@ Item {
             tryVerify(() => table.headerItem !== null, 3000, "The table makes its header");
             compare(table.fillerIndex, 2, "The number column holds the spare width");
             const wide = createTemporaryObject(declaredRow, surface);
-            const narrow = createTemporaryObject(declaredRow, surface, {textWidth: 40.25, numberWidth: 70.25});
+            const narrow = createTemporaryObject(declaredRow, surface, {
+                textWidth: 40.25,
+                numberWidth: 70.25
+            });
             const margin = AppSizes.tableCellMargin;
             verify(margin > 1, "A cell margin is wider than the pixel a number's left side gives up");
             // A text has the cell margin on both sides; a number one pixel less on its left; a box only the right one.
@@ -281,8 +422,7 @@ Item {
             const number = Math.ceil(70.25 + 2 * margin - 1);
             const box = Math.ceil(16.25 + margin);
             table.fillerWidth = 7;
-            compare(table.fitColumns([wide, narrow], null), [30, text, number, box, 20],
-                    "Each column is as wide as its widest cell, the spare width left out");
+            compare(table.fitColumns([wide, narrow], null), [30, text, number, box, 20], "Each column is as wide as its widest cell, the spare width left out");
             const [, textCell, numberCell, boxCell, glyphCell] = cellsOf(wide);
             compare(textCell.horizontalAlignment, Text.AlignLeft, "A measured text aligns left");
             compare(numberCell.columnAlignment, Text.AlignRight, "A measured number aligns right");
@@ -294,12 +434,16 @@ Item {
             compare(numberTitle.rightPadding, margin + 7, "The spare width follows the number's title");
             // The widths measured before are the least the next rows give.
             const next = createTemporaryObject(declaredRow, surface);
-            compare(table.fitColumns([next], [0, 300, 0, 0, 0]),
-                    [30, 300, Math.ceil(50.25 + 2 * margin - 1), box, 20], "Earlier widths are kept");
+            compare(table.fitColumns([next], [0, 300, 0, 0, 0]), [30, 300, Math.ceil(50.25 + 2 * margin - 1), box, 20], "Earlier widths are kept");
         }
 
         function test_shown_rows_are_styled_again_only_after_a_change() {
-            const table = createTemporaryObject(declaredTable, surface, {sourceModel: [{}, {}]});
+            const table = createTemporaryObject(declaredTable, surface, {
+                sourceModel: [
+                    {},
+                    {}
+                ]
+            });
             verify(table !== null, "The shared DataTable instantiates");
             tryVerify(() => table.itemAtIndex(1) !== null, 3000, "The table makes both rows");
             const margin = AppSizes.tableCellMargin;
@@ -314,8 +458,7 @@ Item {
                 compare(textCell.horizontalAlignment, Text.AlignLeft, "A shown text aligns left");
                 compare([textCell.leftPadding, textCell.rightPadding], [margin, margin], "A text has both margins");
                 compare(numberCell.columnAlignment, Text.AlignRight, "A shown number aligns right");
-                compare([numberCell.leftPadding, numberCell.rightPadding], [margin - 1, margin + 11],
-                        "The spare width follows the number");
+                compare([numberCell.leftPadding, numberCell.rightPadding], [margin - 1, margin + 11], "The spare width follows the number");
                 compare(boxCell.horizontalAlignment, Text.AlignRight, "A shown check box aligns right");
                 compare(glyphCell.horizontalAlignment, Text.AlignHCenter, "A shown icon is centred");
             }
@@ -326,8 +469,7 @@ Item {
             compare(numbers.map(cell => cell.rightPadding), [99, 99], "Unchanged rows are not styled again");
             table.fillerWidth = 4;
             table.fitColumns();
-            compare(numbers.map(cell => cell.rightPadding), [margin + 4, margin + 4],
-                    "A new spare width styles every shown row again");
+            compare(numbers.map(cell => cell.rightPadding), [margin + 4, margin + 4], "A new spare width styles every shown row again");
         }
     }
 }

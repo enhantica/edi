@@ -33,6 +33,7 @@ from tests.fixtures.metadata_transition.source_bytes import (
 )
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.report_units.iucr_reference import without_default_rule
+from tools.testing.project_fixtures import FIXTURES, recorded_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = 'f3ea7afea400639f2a66d6acb8d922163f1ef128'
@@ -52,8 +53,13 @@ def corpus_root(root=ROOT):
 
 def inputs(root=ROOT):
     sources = {}
-    for path in sorted((root / 'docs/user').rglob('project.edi')):
-        sources['repo:' + path.parent.relative_to(root).as_posix()] = path.parent
+    fixed = root / FIXTURES
+    for path in sorted(fixed.glob('*/project/project.edi')):
+        sources['repo:' + recorded_source_path(path.parent.relative_to(root))] = path.parent
+    for folder in sorted((root / 'docs/user').iterdir()):
+        if folder.name != 'cli' and folder.is_dir():
+            for path in sorted(folder.rglob('project.edi')):
+                sources['repo:' + path.parent.relative_to(root).as_posix()] = path.parent
     for path in sorted(corpus_root(root).glob('*/project')):
         if path.is_dir() and (path / 'structures').is_dir() and (path / 'experiments').is_dir():
             sources['corpus:' + path.relative_to(corpus_root(root)).as_posix()] = path
@@ -77,14 +83,14 @@ def hashes(directory, *, excluded=False, order_reference=None, historical_banks=
         name = path.relative_to(directory).as_posix()
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
             data = retired_source_fields.previous_live_bytes(
-                path.relative_to(ROOT).as_posix(),
+                recorded_source_path(path.relative_to(ROOT)),
                 previous_example_description(experiment_blocks.read_source(path)),
             )
         else:
             data = path.read_bytes()
         if packed is not None:
             data = descent_sources.previous_content(data)
-            data = previous_shared(path.relative_to(ROOT).as_posix(), data)
+            data = previous_shared(recorded_source_path(path.relative_to(ROOT)), data)
         data = previous_content(data)
         data = original_tokens(historical_excluded_bytes(name, data) if excluded else data)
         result[name] = (
@@ -97,7 +103,7 @@ def hashes(directory, *, excluded=False, order_reference=None, historical_banks=
 
 def committed_input(source, destination, revision=None):
     """Materialize retained historical inputs, or an explicit live Git revision."""
-    relative = source.relative_to(ROOT).as_posix()
+    relative = recorded_source_path(source.relative_to(ROOT))
     destination.mkdir(parents=True)
     if revision is None:
         reference = ROOT / 'tests/fixtures/e04_t12_public_release/history'
@@ -276,10 +282,12 @@ def observe(
 
 
 def rebuild_latp_fixed_point():
-    source = ROOT / 'docs/user/cli/pd-xray-cwl_latp_scan-4f/project'
+    source = ROOT / 'tests/fixtures/projects/pd-xray-cwl_latp_scan-4f/project'
     destination = Path(__file__).with_name('saved-bytes.json')
     retained = json.loads(destination.read_text())
-    row = retained['post_feature_fixed_points']['repo:' + source.relative_to(ROOT).as_posix()]
+    row = retained['post_feature_fixed_points'][
+        'repo:' + recorded_source_path(source.relative_to(ROOT))
+    ]
     if 'prior_input_sha256' in row:
         raise ValueError('the rebuilt LATP input was already recorded')
     row['prior_input_sha256'] = row['input_sha256']
@@ -316,7 +324,7 @@ def main():
         destination = Path(__file__).with_name('saved-bytes.json')
         retained = json.loads(destination.read_text())
         case = (
-            ('repo:' + source.relative_to(ROOT).as_posix())
+            ('repo:' + recorded_source_path(source.relative_to(ROOT)))
             if args.add_fixed_point
             else 'corpus:' + source.relative_to(corpus_root()).as_posix()
         )

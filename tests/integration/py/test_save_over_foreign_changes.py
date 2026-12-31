@@ -16,8 +16,8 @@ import pytest
 from edi.__main__ import build_parser, main
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lbco_simulation/project'
-MEASURED = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project'
+MEASURED = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 MINE = 'Saved from this session'
 
 

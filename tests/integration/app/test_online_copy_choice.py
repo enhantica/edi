@@ -82,7 +82,7 @@ def test_app_cold_reopen_keeps_saved_scan_template(online_dataset_host, tmp_path
 
 def stage_series_seed(project, banks):
     series = Path(__file__).resolve().parents[3] / (
-        'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project'
+        'tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project'
     )
     shutil.copytree(series, project, ignore=shutil.ignore_patterns('data', 'results*.csv'))
     experiment = project / 'experiments/wish.edi'

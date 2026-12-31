@@ -47,6 +47,12 @@ sites:
       - pd-neut-cwl_lbco-hrpt
     why: A user fixes two parameters after fitting the published LBCO example.
     assertion_feed: The published LBCO fit's last displayed uncertainty digit.
+  - file: tests/system/py/test_tutorial_delivered_views.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: The delivered report and a converted notebook draw the same fitted-parameter table.
+    assertion_feed: The complete fitted-table headings, measured cell padding and row stripes of both browser surfaces.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:
@@ -205,6 +211,15 @@ sites:
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/py/test_tutorial_display_tables.py
+    case: cosio-d20-s1
+    why: The displayed table and CLI and notebook progress fit separate copies of the same corpus start.
+    assertion_feed: The published table vocabulary and the CLI's actual progress stream.
+  - file: tests/system/slow/test_live_example_quality.py
+    catalogue: true
+    live_examples: true
+    why: Each app example is fitted from a disposable copy of the exact packaged input.
+    assertion_feed: The published example's fit claim, reference quantities and physical bounds.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]

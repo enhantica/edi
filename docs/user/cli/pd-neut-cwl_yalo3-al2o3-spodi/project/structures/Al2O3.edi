@@ -22,5 +22,5 @@ _atom_site.wyckoff_letter
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Al1 Al 0 0 0.33() c 1 0.5() Biso
-O1 O 0.35() 0 0.25 e 1 0.5() Biso
+Al1 Al 0 0 0.34() c 1 0.1 Biso
+O1 O 0.33() 0 0.25 e 1 0.1 Biso

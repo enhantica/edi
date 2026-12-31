@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -45,7 +46,13 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
+        Ui.waitForWorkflowPage(test, app);
+        const toggle = Ui.control(Probe, app, "appBar.button.sideBar");
+        verify(toggle && toggle.enabled, "The actual workflow exposes its sidebar toggle");
+        if (!toggle.shows)
+            Ui.click(test, Probe, app, "appBar.button.sideBar");
+        tryCompare(AppState, "sideMoving", false, 2000, "The sidebar has finished moving before parameter input");
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
         return Ui.page(app);
     }
 
@@ -456,28 +463,31 @@ TestCase {
         let witness = widthControls(folder, names);
         compare(witness.u.item.free, data.fitted, "The first fit starts with the authored Lorentzian Free selection");
         waitForWidthFit(witness.project);
-        verify(["success", "maxIterations", "noStep"].includes(witness.project.fit.outcome),
-               "The first ordinary fit adopts the exact-zero result");
-        saveAfterFit(witness.project, () => fitRecord(folder).includes("_fit_result_parameter.id"),
-                     "The solver's fitted member loop reaches disk independently of the Undo start rows");
-        const membership = fitRecord(folder).split(/\n(?:\s*\n)+/).find(block =>
-            /^_fit_result_parameter\.id$/m.test(block));
+        verify(["success", "maxIterations", "noStep"].includes(witness.project.fit.outcome), "The first ordinary fit adopts the exact-zero result");
+        saveAfterFit(witness.project, () => fitRecord(folder).includes("_fit_result_parameter.id"), "The solver's fitted member loop reaches disk independently of the Undo start rows");
+        const membership = fitRecord(folder).split(/\n(?:\s*\n)+/).find(block => /^_fit_result_parameter\.id$/m.test(block));
         verify(membership, "The ordinary result provides a member loop before the next-fit choice changes");
         const varied = /\bbroad_lorentz_gamma_0\b/.test(membership);
-        compare(varied, data.fitted,
-                "The saved fit proves whether the held fit varied the zero Lorentzian");
+        compare(varied, data.fitted, "The saved fit proves whether the held fit varied the zero Lorentzian");
         checkLorentzFinding(witness, data.fitted, "before changing Free");
+        const result = Probe.visibleDialogs(app).find(dialog => dialog.objectName === "fit.results");
+        if (result) {
+            tryCompare(result, "opened", true, 2000, "The ordinary completion card is ready to dismiss");
+            const ok = Ui.dialogButton(result, "fit.results.ok");
+            verify(ok && ok.enabled, "The real results dialog exposes its OK action");
+            mouseClick(ok, ok.width / 2, ok.height / 2);
+            tryCompare(result, "visible", false, 2000, "The completion card closes before the next parameter edit");
+        }
+        witness = widthControls(folder, names);
         const popup = Ui.parameterPopup(test, witness.u);
         const free = Ui.parameterPopupItem(test, witness.u, popup, "free");
-        verify(free && free.enabled && free.checked === data.fitted,
-               "The ordinary popup exposes the held term's current Free box");
+        verify(free && free.enabled && free.checked === data.fitted, "The ordinary popup exposes the held term's current Free box");
         const point = Ui.clickPoint(free);
         verify(point !== null, "The Free box has a real pointer target");
         mouseClick(free, point.x, point.y);
         if (popup.visible)
             popup.close();
-        tryVerify(() => witness.u.item.free === !data.fitted && witness.project.readyForEdit(), 8000,
-                  "The actual Free option changes for the next fit without starting it");
+        tryVerify(() => witness.u.item.free === !data.fitted && witness.project.readyForEdit(), 8000, "The actual Free option changes for the next fit without starting it");
         checkLorentzFinding(witness, data.fitted, "after changing Free");
         Session.save();
         tryVerify(() => !witness.project.modified && !witness.project.saving, 15000, "The changed Free flag reaches an ordinary Save");
@@ -901,7 +911,7 @@ TestCase {
     }
 
     function test_magnetic_drift_has_the_best_state_status() {
-        const copy = openProject("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project", {cosio: "le_bail"});
+        const copy = openProject(ExampleRoots.fixed("pd-neut-cwl_cosio-d20_2k/project"), {cosio: "le_bail"});
         const file = "experiments/d20.edi";
         const source = SettingsProof.text(copy, file);
         verify(source.includes("_instrument_profile.asym_fcj_sl 0()"), "The owner drift witness starts with the published FCJ input");

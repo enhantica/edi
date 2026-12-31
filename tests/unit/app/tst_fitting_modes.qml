@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -52,7 +53,7 @@ TestCase {
     }
     function test_extras_order_data() {
         const single = "tests/fixtures/e04_t1/editable-project";
-        const several = "docs/user/cli/pd-neut-tof_ncaf-wish/project";
+        const several = ExampleRoots.fixed("pd-neut-tof_ncaf-wish/project");
         const scan = "tests/fixtures/correlations/scan-sequential";
         const scanGroups = ["sequential_fit", "sequential_fit_extract"];
         return [

@@ -97,8 +97,7 @@ TestCase {
         } else {
             // The surface roughness group is offered for X-ray data only, so it names its own example.
             const example = record.example ?? "pd-neut-cwl_lbco_simulation";
-            verify(Session.openExample(example), "Real caller models come from the bundled project " + example);
-            Examples.waitForOpen(test, Session, example);
+            verify(Examples.fixture(Session, example), "Real caller models come from the fixed project " + example);
         }
         if (data.name === "structure.appearance.momentView") {
             appearanceWindow = production.createObject(null, {width: 1280, height: 900, visible: true});

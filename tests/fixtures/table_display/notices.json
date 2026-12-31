@@ -1,8 +1,8 @@
 {
   "source": "THIRD-PARTY-NOTICES",
-  "sha256": "9afebe43195d4c0461cbe55b6c0d8dd8c51a6c2dd9b92cf98be09800e80d62ee",
+  "sha256": "b551f5991efbffb9ee606ced56a92ace3b020073b35ac67fb8cea213065c2eef",
   "catalogue": "DEPENDENCIES.md",
-  "catalogue_sha256": "085bef81c0295a81704562affc95abefabdb661dddeb16e4a144b4246c29f0a8",
+  "catalogue_sha256": "41766ac801d895829315bc654649270c822386b2e0118bb87ded8925c8c9d75b",
   "rows": [
     {
       "component": "crysta",
@@ -45,6 +45,36 @@
       "version": "3.0.2",
       "licence": "MIT",
       "use": "reads and writes project .zip archives, compiled into edi's core"
+    },
+    {
+      "component": "pugixml",
+      "version": "1.15",
+      "licence": "MIT",
+      "use": "reads the XML inside Bruker .brml files, compiled into edi's core"
+    },
+    {
+      "component": "HDF5",
+      "version": "2.2.0",
+      "licence": "BSD-3-Clause",
+      "use": "reads and writes NeXus and HDF5 files, built from source and compiled into edi's core"
+    },
+    {
+      "component": "HighFive",
+      "version": "3.3.0",
+      "licence": "BSL-1.0",
+      "use": "the C++ headers edi reads HDF5 through, compiled into edi's core"
+    },
+    {
+      "component": "zlib",
+      "version": "1.3.2",
+      "licence": "Zlib",
+      "use": "compressed HDF5 datasets, compiled into edi's core with HDF5"
+    },
+    {
+      "component": "GSAS-II",
+      "version": "2.0.0 (46b3d7b5)",
+      "licence": "LicenseRef-GSAS-II",
+      "use": "GSAS-II's space-group, site-symmetry and element records, taken from GSAS-II and compiled into edi's core for the GSAS-II project export"
     },
     {
       "component": "JKQTMathText / JKQTCommon",
@@ -374,7 +404,7 @@
       "component": "Font Awesome Free",
       "version": "",
       "licence": "OFL-1.1 AND CC-BY-4.0",
-      "use": "icons: the font under OFL-1.1, the icon designs under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); seven designs also draw the HTML report's structure view buttons"
+      "use": "icons: the font under OFL-1.1, the icon designs under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); seven designs also draw the HTML report's structure view button; two (link, equals) are cut into the Edi Sans value badgess"
     }
   ],
   "licenceTexts": {

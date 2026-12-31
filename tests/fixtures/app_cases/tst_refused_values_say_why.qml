@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -15,7 +16,7 @@ Item {
     width: 1400
     height: 900
 
-    readonly property string examples: "../../../docs/user/cli/"
+    readonly property string examples: "../../../" + ExampleRoots.fixed("")
     readonly property ProjectViewModel project: Session.project
     readonly property StructureViewOptions options: project ? project.structureViewOptions : null
     readonly property ExperimentViewModel experiment: project ? project.currentExperiment : null

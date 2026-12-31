@@ -1,4 +1,5 @@
 import "TooltipSettings.js" as TooltipSettings
+import "ExampleProjects.js" as FixedExamples
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Templates as T
@@ -296,7 +297,7 @@ TestCase {
         const sizeGuard = findChild(app, "app.tooSmall");
         verify(sizeGuard, "The real workflow exposes its minimum-size cover");
         tryCompare(sizeGuard, "visible", false, 2000, "The app has enough room for the workflow and its status bar");
-        const example = Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const example = FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt");
         verify(Session.openProject(SettingsProof.copyProject(example)), "The fit starts from an isolated measured example: " + Session.lastError);
         Ui.click(test, Probe, app, "appBar.tab.analysis");
         const project = Session.project;

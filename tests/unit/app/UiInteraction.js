@@ -461,15 +461,19 @@ function checkPopupValueMark(test, control, popup, editor, kind) {
     }
 }
 
-function shorterThreeDigitNumber(number) {
+function threeDigitDisplay(number, keepDecimals = false) {
     const [mantissa, exponent] = number.toExponential(2).split("e");
     const power = Number(exponent);
     const decimal = Number(mantissa + "e" + exponent).toFixed(Math.max(0, 2 - power));
-    return shorterRoundedNumber(decimal, mantissa + "e" + power);
+    const text = roundedDisplay(decimal, mantissa + "e" + power);
+    return keepDecimals ? text : text.replace(/(\.\d*?)0+(?=×|$)/, "$1").replace(/\.(?=×|$)/, "");
 }
 
-function shorterRoundedNumber(decimal, exponentForm) {
+function roundedDisplay(decimal, exponentForm) {
     const scientific = scientificText(exponentForm);
+    const power = Number(exponentForm.split("e")[1]);
+    if (power < 0)
+        return power < -4 ? scientific : decimal;
     return scientific && scientific.length < decimal.length ? scientific : decimal;
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -33,7 +34,7 @@ Item {
         property string folder: ""
 
         function copyOf(example) {
-            const folder = TestFiles.copyFolder(String(Qt.resolvedUrl(`../../../docs/user/cli/${example}/project`)).replace("file://", ""));
+            const folder = TestFiles.copyFolder(String(ExampleRoots.fixedUrl(`${example}/project`)).replace("file://", ""));
             verify(folder !== "");
             return folder;
         }

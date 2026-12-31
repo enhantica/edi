@@ -23,6 +23,8 @@ import edi
 import pytest
 from edi import __main__ as cli
 
+from tools.testing.project_fixtures import fixture_project
+
 FIXTURE = Path(__file__).parent / 'fixtures' / 'fit_quality' / 'joint_fit_record_repro.py'
 OBSERVED = {'east': (8, 8, 12, 12), 'west': (17, 17, 23, 23)}
 EXCLUDED = (
@@ -380,7 +382,7 @@ def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:
     assert not any(f'experiments/{bank}.edi' in text for bank in OBSERVED)
 
 
-CERIA = Path(__file__).parents[1] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/project'
+CERIA = fixture_project('pd-xray-cwl_ceo2-round-robin')
 LINKED = '20 100 10\n21 121 11\n22 144 12\n'
 
 
@@ -797,7 +799,6 @@ def test_export_to_a_bare_file_name_writes_it_in_the_working_folder(tmp_path: Pa
 # Every expected value below is the sum of the experiments' own weighted residuals over the sum of
 # their own degrees of freedom: the points each one uses, less the parameters named here that its
 # fit varies.
-CASES = Path(__file__).resolve().parents[1] / 'docs/user/cli'
 
 
 def _all_fixed(root: Path) -> edi.Project:
@@ -841,7 +842,7 @@ def _runs(records: list[tuple[int, float]]) -> list[list[float]]:
 def powders(tmp_path: Path) -> edi.Project:
     """The PbSO4 example, the laboratory pattern with a structure of its own: each fits alone."""
     root = tmp_path / 'project'
-    shutil.copytree(CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project', root)
+    shutil.copytree(fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab'), root)
     structure = (root / 'structures/pbso4.edi').read_text(encoding='utf-8')
     (root / 'structures/pbso4_lab.edi').write_text(
         structure.replace('data_pbso4', 'data_pbso4_lab'), encoding='utf-8'
@@ -1025,8 +1026,8 @@ def test_an_independent_fit_estimates_only_the_background_it_fits(powders):
 def settled(tmp_path: Path) -> edi.Project:
     """A Le Bail pattern whose fit settles intensities after its last iteration, then another."""
     root = tmp_path / 'project'
-    shutil.copytree(CASES / 'pd-neut-cwl_lbco-hrpt_le-bail/project', root)
-    other = CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project'
+    shutil.copytree(fixture_project('pd-neut-cwl_lbco-hrpt_le-bail'), root)
+    other = fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab')
     shutil.copy(other / 'structures/pbso4.edi', root / 'structures')
     shutil.copy(other / 'experiments/lab.edi', root / 'experiments')
     (root / 'analysis').mkdir(exist_ok=True)

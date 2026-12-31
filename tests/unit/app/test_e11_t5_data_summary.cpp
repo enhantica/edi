@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Literal arithmetic and original raw/native/public owners, never a second aggregator.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include "assistant_data.hpp"
 #include "assistant_data_summary.hpp"
 #include "assistant_native_tools.hpp"
@@ -246,7 +248,7 @@ public:
         Checks c;
         try {
             const auto root=QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).absoluteFilePath("../../..");
-            auto project=edi::load_project((root+"/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project").toStdString());
+            auto project=edi::load_project((root+"/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi_basic/project").toStdString());
             project.calculate();
             if(project.experiments.empty())throw std::out_of_range("The original SC fixture has no experiment");
             const auto& member=*project.experiments.front();

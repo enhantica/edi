@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-FIRST = ROOT / 'docs/user/cli/pd-neut-cwl_y2o3-spodi/project'
-SECOND = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+FIRST = ROOT / 'tests/fixtures/projects/pd-neut-cwl_y2o3-spodi/project'
+SECOND = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 
 
 def tree(folder: Path) -> list:

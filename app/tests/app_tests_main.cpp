@@ -2,11 +2,13 @@
 // The edi app's Qt Quick Test runner: runs the tst_*.qml cases of the hidden tier (tests/unit/app,
 // or the directory `-input` names) over the host's own module and engine setup.
 #include <QDir>
+#include <QFileInfo>
 #include <QGraphsTheme>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QQmlEngine>
+#include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
 #include <qpa/qplatformnativeinterface.h>
@@ -72,6 +74,13 @@ class Setup : public QObject {
         edi_app::use_fresh_settings();  // never the machine's saved settings
         if (qEnvironmentVariableIsEmpty("EDI_WORK_DIR")) {
             qputenv("EDI_WORK_DIR", QDir(edi_app::fresh_settings_dir()).filePath(QStringLiteral("archive-work")).toUtf8());
+        }
+        const QString settings = qEnvironmentVariable("EDI_TEST_SETTINGS_DIR");
+        if (!settings.isEmpty()) {
+            const QFileInfo directory(settings);
+            if (!directory.isAbsolute() || !directory.isDir() || !directory.isWritable())
+                qFatal("EDI_TEST_SETTINGS_DIR must name a writable absolute test directory");
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.absoluteFilePath());
         }
         // Qt Graphs looks for OpenGL once per process, at its first theme, and warns where there is none. That is
         // done here, so that the first case with a chart does not fail for a warning that is not its own.

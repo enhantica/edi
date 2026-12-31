@@ -61,9 +61,9 @@ _parent_propagation_vector.id
 _parent_propagation_vector.kxkykz
 1 0,0,0
 
-_cell.length_a 7.329439(28)
-_cell.length_b 7.329439
-_cell.length_c 7.655258(46)
+_cell.length_a 7.33()
+_cell.length_b 7.33
+_cell.length_c 7.66()
 _cell.angle_alpha 90
 _cell.angle_beta 90
 _cell.angle_gamma 90
@@ -79,17 +79,17 @@ _atom_site.multiplicity
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Y Y 0.25 0.25 0.22131 d 4 1 1.748(19) Biso
-Cu1 Cu 0.75 0.25 0.75 a 2 0.76736 1.028(40) Biso
-Cu2 Mn 0.75 0.25 0.75 a 2 0.23264 1.028 Biso
-Ga2T Ga 0.75 0.25 0.25 b 2 0.8148 1.754(42) Biso
-Mn2T Mn 0.75 0.25 0.25 b 2 0.1852 1.754 Biso
-Mn3O Mn 0 0 0 e 8 0.89554 1.485(33) Biso
-Ga3O Ga 0 0 0 e 8 0.0463 1.485 Biso
-Cu3O Cu 0 0 0 e 8 0.05816 1.485 Biso
-O1 O 0.25 0.06828(11) 0.964393(86) g 8 1 1.596(21) Biso
-O2 O 0.25 0.54626(11) 0.593302(84) g 8 1 1.782(19) Biso
-O3 O 0.436542(70) -0.436542 0.25 f 8 1 2.118(21) Biso
+Y Y 0.25 0.25 0.22131 d 4 1 0.5() Biso
+Cu1 Cu 0.75 0.25 0.75 a 2 0.76736 0.5() Biso
+Cu2 Mn 0.75 0.25 0.75 a 2 0.23264 0.5 Biso
+Ga2T Ga 0.75 0.25 0.25 b 2 0.8148 0.5() Biso
+Mn2T Mn 0.75 0.25 0.25 b 2 0.1852 0.5 Biso
+Mn3O Mn 0 0 0 e 8 0.89554 0.5() Biso
+Ga3O Ga 0 0 0 e 8 0.0463 0.5 Biso
+Cu3O Cu 0 0 0 e 8 0.05816 0.5 Biso
+O1 O 0.25 0.07() 0.96() g 8 1 0.5() Biso
+O2 O 0.25 0.55() 0.59() g 8 1 0.5() Biso
+O3 O 0.44() -0.44 0.25 f 8 1 0.5() Biso
 
 loop_
 _scattering_length.type_symbol
@@ -109,9 +109,9 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Cu1 0 0 -1.054(22) 0,0,Mz 1.054(0.021) 180(0) 0
-Mn2T 0 0 -0.106(94) 0,0,Mz 0.106(0.094) 180(0) 0
-Mn3O 0 0 2.5011(71) Mx,My,Mz 2.5011(0.0070) 0(0) 0
+Cu1 0 0 -0.8() 0,0,Mz 0.8 180 0
+Mn2T 0 0 0() 0,0,Mz 0 0 0
+Mn3O 0 0 2() Mx,My,Mz 2 0 0
 
 loop_
 _magnetic_form_factor.type_symbol

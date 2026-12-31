@@ -17,11 +17,12 @@ The app lists it as **YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-cwl_yalo3-al2o3-spodi](../../tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every YAlO₃ site, coordinates to two decimals, a flat background and the scale to one significant figure. The two B<sub>iso</sub> of Al₂O₃ are fixed at 0.1 Å²: this minor phase is too weak in the pattern to give them.
 
 ## Sources
 

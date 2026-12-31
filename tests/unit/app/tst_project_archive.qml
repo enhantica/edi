@@ -1,4 +1,6 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtTest
 import QtQuick.Controls
 import "UiInteraction.js" as Ui
@@ -225,7 +227,7 @@ TestCase {
     function test_open(data) {
         if (data.route === "zip")
             application();
-        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + data.projectName + "/project"));
+        const folder = SettingsProof.copyProject(ExampleRoots.fixedUrl(data.projectName + "/project"));
         verify(Session.openProject(folder), "The folder route loads the independently committed project");
         const expected = Session.project.name;
         const cell = Session.project.currentStructure.cell.lengthA.value;
@@ -267,7 +269,7 @@ TestCase {
         verify(Session.lastError.length > 0, "The rejected archive reports its containment error");
     }
     function test_cancel() {
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project")), "The first opening starts on the real taurine project");
+        verify(FixedExamples.fixture(Session, "sc-neut-tof_taurine-senju"), "The first opening starts on the real taurine project");
         verify(Session.project.calculating, "Opening publishes a usable model while its first calculation is pending");
         const second = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         verify(Session.openProject(second), "A second project replaces an opening project with work pending");
@@ -280,7 +282,7 @@ TestCase {
         verify(rows.length === 9 && rows[0].intensityMeas === 5.0484848484848488, "No taurine reflection result reaches the second project's measured pattern");
     }
     function test_save_pending() {
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project")), "Pending Save starts on the real taurine project");
+        verify(FixedExamples.fixture(Session, "sc-neut-tof_taurine-senju"), "Pending Save starts on the real taurine project");
         verify(Session.project.calculating, "Save is exercised during actual pending opening work");
         const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Save waits for coherent rounded results before publishing");
@@ -292,7 +294,7 @@ TestCase {
         compare(JSON.stringify(Probe.rows(Session.project.currentExperiment.pattern)), before, "Pending Save writes the exact rounded-model pattern that a reopen calculates");
     }
     function routeInput(projectName, route) {
-        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + projectName + "/project"));
+        const folder = SettingsProof.copyProject(ExampleRoots.fixedUrl(projectName + "/project"));
         return route === "zip" ? Probe.repoUrl("tests/fixtures/project_archive/" + projectName + ".zip") : route === "record" ? folder.toString() + "/project.edi" : folder;
     }
     function test_open_dialog_data() {
@@ -326,7 +328,7 @@ TestCase {
         verify(data.route === "folder" ? !facts.systemFile : facts.systemFile, "Open uses the matching folder or ZIP system chooser");
         verify(SettingsProof.chooseProjectLocation(dialogs[0], input, data.route === "folder"), "The actual Open dialog accepts the selected folder or ZIP");
         tryVerify(() => Session.hasProject && Session.lastError === "", 4000, "The deferred Open handler loads the selected project after its signal returns");
-        const metadata = SettingsProof.text(Probe.repoUrl("docs/user/cli/" + data.projectName + "/project"), "project.edi");
+        const metadata = SettingsProof.text(ExampleRoots.fixedUrl(data.projectName + "/project"), "project.edi");
         const name = metadata.match(/_metadata.name\s+(?:"([^"]+)"|(\S+))/).slice(1).find(value => value !== undefined);
         compare(Session.project.name, name, "Unified Open retains the input project's declared name");
     }
@@ -525,7 +527,7 @@ TestCase {
         compare(Session.lastError, "", "The selected Save as operation completes without a refusal");
     }
     function canonicalProject(projectName) {
-        const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + projectName + "/project"));
+        const source = SettingsProof.copyProject(ExampleRoots.fixedUrl(projectName + "/project"));
         verify(SettingsProof.write(source, "reports/opaque.html", "<p>Independent carried report</p>\n"), "The cross-surface archive fixture contains an independent report");
         verify(Session.openProject(source), "The save operation starts on the independently committed real project");
         const folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "canonical-project");

@@ -19,11 +19,12 @@ The app lists it as **Silicon [Fd-3m] · SEPD @ Argonne**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-tof_si-sepd](../../tutorials/pd-neut-tof_si-sepd.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-tof_si-sepd/project`.
+The command line reads the files in `docs/user/cli/pd-neut-tof_si-sepd/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The instrument's d-to-TOF calibration (DIFC, DIFA) is the measured one, fixed.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0, a flat background and a rounded scale. The instrument's d-to-TOF calibration (DIFC, DIFA) is the measured one, fixed.
 
 ## Sources
 

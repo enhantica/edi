@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import QtQuick.Controls
@@ -29,7 +30,7 @@ TestCase {
     }
 
     function openTypes(example) {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/" + example + "/project")),
+        verify(Session.openProject(ExampleRoots.fixedUrl(example + "/project")),
                "Open a real project for the Type dialog: " + example);
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");

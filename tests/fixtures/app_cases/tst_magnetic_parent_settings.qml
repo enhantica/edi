@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -7,7 +8,7 @@ import edi.app
 Item {
     id: root
 
-    readonly property url example: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project")
+    readonly property url example: FixedExamples.fixtureSource("pd-neut-cwl_nio-d20_synthetic")
 
     TestCase {
         id: test

@@ -257,8 +257,8 @@ Item {
             verify(!texts.includes("Colour scheme"), "The opened preferences.tab.projects keeps Colour scheme on Appearance; visible text " + JSON.stringify(texts));
         }
         function test_scheme_and_library_defaults_persist_without_changing_an_open_project() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "A real project supplies the modified-state control");
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "A real project supplies the modified-state control");
+
             const modified = Session.project.modified;
             verify(typeof Approved.getScheme(Preferences) === "string" && typeof Preferences.newReportLibraries === "string", "Preferences exposes the shared figure palette and the declared library default");
             Approved.setScheme(Preferences, "colourBlindSafe");
@@ -699,8 +699,8 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             verify(!restored.error, "A fresh production Preferences singleton carries the old new-project rule");
             compare(restored.rule, "iucr_99", "The old two-digit default carries to Projects without silently resetting it");
             compare(SettingsProof.value(location, "Projects", "newProjectSuRule"), "iucr_99", "The migrated default belongs to Projects in the new store");
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "An existing project's own uncertainty rule supplies the independence control");
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "An existing project's own uncertainty rule supplies the independence control");
+
             const rule = Session.project.suRule;
             const modified = Session.project.modified;
             Preferences.newProjectSuRule = "iucr_99";

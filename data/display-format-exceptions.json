@@ -262,7 +262,7 @@
   },
   {
    "file": "app/src/app_info.cpp",
-   "match": "return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true)));",
+   "match": "return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true, true)));",
    "reason": "the single-crystal normalised residual (measured minus calculated)/s.u., which has no dictionary item; the same two decimals as the report table"
   },
   {
@@ -381,16 +381,6 @@
    "reason": "the layout check, pixels, in the demo summary, not a displayed value"
   },
   {
-   "file": "app/src/demo_driver.cpp",
-   "match": "QString::number(share * 100, 'f', 1)",
-   "reason": "the layout check, a share of the window, in the demo summary"
-  },
-  {
-   "file": "app/src/demo_driver.cpp",
-   "match": "QString::number(100 * height / pageHeight, 'f', 1)",
-   "reason": "the layout check, a share of the page, in the demo summary"
-  },
-  {
    "file": "app/src/scan_view_model.cpp",
    "match": "QString::number(values_[i], 'f', decimals)",
    "reason": "a scan value at the decimals its spacing needs, which no item holds"
@@ -429,6 +419,11 @@
    "file": "app/qml/Globals/NumberText.qml",
    "match": "return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));",
    "reason": "plain-decimal text for a derived value that has no dictionary item and no s.u. (mode bookkeeping, derived moments), to the significant digits the caller passes"
+  },
+  {
+   "file": "app/qml/Globals/NumberText.qml",
+   "match": "return staysPlain(value.toPrecision(digits)) ? plainDigits(value, digits) : poweredDigits(value, digits);",
+   "reason": "chooses between the plain and the power-of-ten form by the size of the rounded number; the text itself comes from the two functions it calls"
   },
   {
    "file": "core/src/gsas_project.cpp",
@@ -479,6 +474,11 @@
    "file": "app/tests/load_attempt_tests.cpp",
    "match": "value.get(), 'g', 12)",
    "reason": "a test's record of what the project holds, compared with itself after an undo, never shown"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "match": "QString::number(taken(), 'g', 17)",
+   "reason": "every digit of the number a failed test received, in its message"
   }
  ],
  "names": [
@@ -761,6 +761,21 @@
    "file": "app/tests/scan_save_tests.cpp",
    "literal": "All",
    "reason": "the tooltip level that shows every tooltip (ADR-0076), not a dictionary name"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "Le Bail",
+   "reason": "the name of a test row, not a label"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "Pawley",
+   "reason": "the name of a test row, not a label"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "instrument file",
+   "reason": "the name of a test row, not a label"
   },
   {
    "file": "app/src/assistant_native_create.cpp",

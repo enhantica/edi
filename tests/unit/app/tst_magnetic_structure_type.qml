@@ -295,9 +295,10 @@ TestCase {
         openInput("magnetic");
         const main = group("space_group_magn");
         verify(!Render.descendants(main).some(item => item.visible && String(item.uid || "").startsWith("parent_space_group.")), "Main has no duplicate parent row below the BNS selector");
-        const parent = group("parent_space_group", "extras");
+        verify(!groups("extras").some(owner => owner.categoryId === "parent_space_group"), "Extra does not repeat the Info parent group");
+        const parent = group("parent_space_group", "info");
         compare(value(field(parent, ".it_number", "IT number")), "62", "An absent parent defaults to the magnetic group's own space group even when both groups agree");
-        verify(/P\s*n\s*m\s*a/.test(value(field(parent, ".name_h_m_alt", "Name H-M alt"))), "The always-present Extra parent heading shows Pnma");
+        verify(/P\s*n\s*m\s*a/.test(value(field(parent, ".name_h_m_alt", "Name H-M alt"))), "The always-present Info parent heading shows Pnma");
     }
     function test_j_sites_show_the_published_wyckoff_positions_and_fit_freedom() {
         openInput("magnetic");

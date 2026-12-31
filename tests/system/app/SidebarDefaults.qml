@@ -9,7 +9,14 @@ import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
 
 Item {
-    Component { id: appFactory; Main { visible: true; width: 1280; height: 800 } }
+    Component {
+        id: appFactory
+        Main {
+            visible: true
+            width: 1280
+            height: 800
+        }
+    }
     TestCase {
         id: test
         name: "SidebarDefaults"
@@ -18,7 +25,10 @@ Item {
         property int sidebarTabCount: 0
         function cleanup() {
             Session.closeProject();
-            if (app) { app.close(); app.destroy(); }
+            if (app) {
+                app.close();
+                app.destroy();
+            }
             app = null;
         }
         function page(name) {
@@ -28,7 +38,8 @@ Item {
         function tab(name) {
             const button = Ui.control(Probe, app, name);
             verify(button !== null && button.enabled, "The sidebar inventory revisits an actual enabled tab");
-            if (!button.checked) Ui.click(test, Probe, app, name);
+            if (!button.checked)
+                Ui.click(test, Probe, app, name);
             tryCompare(button, "checked", true, 2000, "The requested sidebar tab is selected before first-group inventory");
             tryVerify(() => !Ui.moving(app.contentItem), 2000, "The selected sidebar tab settles before group observations");
             verify(waitForPolish(app), "The selected sidebar tab completes its actual group layout");
@@ -49,7 +60,12 @@ Item {
             verify(point !== null, "The real first group's title is exposed for a user fold");
             mouseClick(group.titleArea, point.x, point.y);
         }
-        function test_every_tab_data() { return ["home", "project", "structure", "experiment", "analysis", "report"].map(name => ({tag: name, page: name})); }
+        function test_every_tab_data() {
+            return ["home", "project", "structure", "experiment", "analysis", "report"].map(name => ({
+                        tag: name,
+                        page: name
+                    }));
+        }
         function test_every_tab(data) {
             Preferences.resetToDefaults();
             const location = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/scan_template/project"));
@@ -76,8 +92,7 @@ Item {
             if (JSON.stringify(keys) !== JSON.stringify(order.filter(key => keys.includes(key))))
                 failures.push("Sidebar tabs must follow Main, Extra, Info, Text, Tools, Settings");
             const inventory = {
-                structure: ["space_group_symop", "expanded_atom_site", "space_group_symop_magn_operation",
-                            "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"],
+                structure: ["space_group_symop", "expanded_atom_site", "space_group_symop_magn_operation", "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"],
                 experiment: ["data", "refln", "data_source", "data_calc", "pd_calc"],
                 analysis: ["fit_parameter", "fit_result", "experiment_fit_result", "structure_fit_result"],
                 report: ["report_file"]
@@ -96,7 +111,11 @@ Item {
                 }
                 const first = paneGroups[0];
                 if (first?.collapsible)
-                    remembered.push({tab: button.objectName, name: first.objectName, title: first.title});
+                    remembered.push({
+                        tab: button.objectName,
+                        name: first.objectName,
+                        title: first.title
+                    });
             }
             if (data.page === "experiment" && !(seen.info ?? []).includes("data"))
                 failures.push("The measured project's Measured data belongs in Info");
@@ -111,6 +130,7 @@ Item {
                 let first = groups()[0];
                 verify(first && first.objectName === entry.name && first.title === entry.title, "The remembered-state witness targets the same actual first group");
                 const userFold = !first.collapsed;
+                entry.userFold = userFold;
                 clickHeader(first);
                 tryCompare(first, "collapsed", userFold, 1500, "Actual pointer input changes the first group's fold");
                 page("home");
@@ -127,8 +147,11 @@ Item {
                 tab(entry.tab);
                 const first = groups()[0];
                 verify(first && first.objectName === entry.name && first.title === entry.title, "Reopening restores the same first group for the default check");
-                if (first.collapsed !== (entry.tab !== "sideBar.tab.basic"))
-                    failures.push(entry.tab + "/" + entry.title + " does not reset to the project default");
+                const main = entry.tab === "sideBar.tab.basic";
+                // The shared Project page keeps Main as the user left it (owner, 2026-12-11).
+                const collapsed = data.page === "project" && main ? entry.userFold : !main;
+                if (first.collapsed !== collapsed)
+                    failures.push(entry.tab + "/" + entry.title + " does not follow its fold rule after reopening");
             }
             compare(failures.join("\n"), "", data.page + " follows the sidebar placement and folding rules");
         }

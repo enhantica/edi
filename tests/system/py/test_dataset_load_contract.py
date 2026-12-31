@@ -1,6 +1,7 @@
 """Batch organization and copy defaults use independent synthetic file inputs."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,17 @@ def dataset_host(tmp_path_factory):
     with run_online_host(
         tmp_path_factory.mktemp('dataset-loader'),
         load_groups_only=True,
+        failure_entries=False,
+        offline_http=True,
+        session_type='DatasetLoadSession',
+    ) as host:
+        yield host
+
+
+@pytest.fixture(scope='module')
+def dataset_save_host(tmp_path_factory):
+    with run_online_host(
+        tmp_path_factory.mktemp('dataset-save'),
         failure_entries=False,
         offline_http=True,
         session_type='DatasetLoadSession',
@@ -111,14 +123,36 @@ def test_included_external_scan_reopens_without_the_source_folder(dataset_host, 
 @pytest.mark.parametrize(
     ('count', 'size'), [(20, None), (21, None), (2, 50 * 1024 * 1024), (2, 50 * 1024 * 1024 + 1)]
 )
-def test_include_data_on_save_follows_copy_defaults(dataset_host, tmp_path, count, size):
-    inputs(dataset_host, tmp_path / 'external-data', count, size)
-    dataset_host.check('save_policy')
+def test_include_data_on_save_follows_copy_defaults(dataset_save_host, tmp_path, count, size):
+    inputs(dataset_save_host, tmp_path / 'external-data', count, size)
+    dataset_save_host.check('save_policy')
 
 
 @pytest.mark.parametrize('size', [100 * 1024 * 1024 - 1, 100 * 1024 * 1024, 100 * 1024 * 1024 + 1])
-def test_large_save_warning_boundary_and_choices(dataset_host, tmp_path, size):
-    record = inputs(dataset_host, tmp_path / 'external-data', 2, size)
+def test_large_save_warning_boundary_and_choices(dataset_save_host, tmp_path, size):
+    external = tmp_path / 'external-data'
+    record = inputs(dataset_save_host, external, 2)
     record['warning'] = True
-    (dataset_host.mailbox / 'datasets.json').write_text(json.dumps(record))
-    dataset_host.check('save_policy')
+    (dataset_save_host.mailbox / 'datasets.json').write_text(json.dumps(record))
+    dataset_save_host.check('save_policy')
+    receipt = json.loads((dataset_save_host.mailbox / 'save-plan.json').read_text())
+    project = Path(receipt['path'])
+    linked = shutil.copytree(project, tmp_path / 'original-linked')
+    dataset_save_host.check('save_warning_reference')
+    reference_files = [path for path in project.rglob('*') if path.is_file()]
+    assert (project / 'project.edi').is_file(), 'The real Save wrote the unpadded project'
+    for source in external.iterdir():
+        copies = [path for path in reference_files if path.name == source.name]
+        assert len(copies) == 1 and copies[0].read_bytes() == source.read_bytes(), (
+            'The reference save carries each independently authored measurement exactly once'
+        )
+    baseline = sum(file.stat().st_size for file in reference_files)
+    assert 0 < baseline < size, 'The fixture can reach the limit with one carried file'
+    project.rename(tmp_path / 'included-reference')
+    # Restore the original linked files at the same path for the boundary Save.
+    linked.rename(project)
+    with (project / 'padding.bin').open('xb') as padding:
+        padding.truncate(size - baseline)
+    receipt.update(target=size, files=len(reference_files) + 1)
+    (dataset_save_host.mailbox / 'save-plan.json').write_text(json.dumps(receipt))
+    dataset_save_host.check('save_warning')

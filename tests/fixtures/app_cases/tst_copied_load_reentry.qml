@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -14,8 +16,8 @@ TestCase {
     name: "CopiedLoadReentry"
     when: windowShown
 
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
-    readonly property string d20: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/"
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
+    readonly property string d20: "../../../" + ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/")
     readonly property var files: ["all594687.dat", "all594791.dat", "all594842.dat"].map(name => Qt.resolvedUrl(d20 + name))
 
     property bool armed: false

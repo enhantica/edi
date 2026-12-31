@@ -14,7 +14,7 @@ from tests.fixtures.multiphase.support import stage_delivered_corpus_project
 ROOT = Path(__file__).resolve().parents[3]
 HOME = ROOT / 'tests/fixtures/cwl_family'
 REFERENCE = json.loads((HOME / 'beer-fullprof.json').read_text())
-PROJECT = ROOT / 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project'
+PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project'
 
 
 def test_fullprof_beer_reference_preserves_all_independent_variables():

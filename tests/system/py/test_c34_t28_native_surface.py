@@ -25,7 +25,7 @@ REPO = 'edi'
 PREFIX = 'core/include'
 
 
-def compiler_surface(directory, include, standard_headers):
+def compiler_surface(directory, include, standard_headers, *, calls=''):
     compiler = shutil.which('clang++')
     assert compiler, ' T7 requires Clang to read both public header contracts'
     source = directory / 'surface.cpp'
@@ -36,7 +36,7 @@ def compiler_surface(directory, include, standard_headers):
     )
     source.write_text(
         forward + '\n#include "' + REPO + '/model.hpp"\n'
-        '#include <type_traits>\n#include "crysta/column.hpp"\n' + trait_declarations()
+        '#include <type_traits>\n#include "crysta/column.hpp"\n' + trait_declarations() + calls
     )
     includes = [
         include,
@@ -314,6 +314,19 @@ def test_every_preserved_public_declaration_keeps_its_compiler_type(
     assert fitted_after <= actual, (
         'The fitted-file amendment permits only the exact additional callback after cancellation'
     )
+    approved_before, approved_after = reviewed_declaration_transitions()
+    assert approved_before <= baseline, (
+        'Each approved exception must name an exact declaration in the immutable headers'
+    )
+    assert approved_after <= actual, (
+        'The current headers must expose the exact approved declarations: '
+        + repr(sorted(approved_after - actual))
+    )
+    retired_owners = {'edi::ParameterSpec', 'edi::PeakBase'}
+    relocated = {row[:2] for row in approved_before if row[0] in retired_owners}
+    assert relocated.isdisjoint(row[:2] for row in actual), (
+        'The dictionary and phase migrations remove the original fields from their old owners'
+    )
     missing = sorted(
         row
         for row in baseline - actual
@@ -322,11 +335,75 @@ def test_every_preserved_public_declaration_keeps_its_compiler_type(
         and row not in transitions
         and row not in optional_before
         and row not in fitted_before
+        and row not in approved_before
     )
     assert not missing, (
         ' I20/T7 every preserved field, base, alias, overload, reference return and '
         'noexcept signature must retain its frozen compiler type: ' + repr(missing)
     )
+
+
+def reviewed_declaration_transitions():
+    # Allow exact changes to the frozen list that an ADR explains or that
+    # still let existing calls compile.
+    fields = [
+        # ADR-0051 §2 and the amendment to ADR-0010: the bridge owns these fields.
+        ('edi::ParameterSpec', 'description', 'FieldDecl', 'const char *'),
+        ('edi::ParameterSpec', 'display_name', 'FieldDecl', 'const char *'),
+        ('edi::ParameterSpec', 'display_units', 'FieldDecl', 'const char *'),
+        ('edi::ParameterSpec', 'latex_name', 'FieldDecl', 'const char *'),
+        ('edi::ParameterSpec', 'latex_units', 'FieldDecl', 'const char *'),
+        # ADR-0129 §§1, 5 and 8: the phase owns size and strain.
+        ('edi::PeakBase', 'broad_gauss_size', 'FieldDecl', 'Parameter'),
+        ('edi::PeakBase', 'broad_gauss_strain', 'FieldDecl', 'Parameter'),
+        ('edi::PeakBase', 'broad_lorentz_size', 'FieldDecl', 'Parameter'),
+        ('edi::PeakBase', 'broad_lorentz_strain', 'FieldDecl', 'Parameter'),
+    ]
+    before = set(fields)
+    after = {('edi::SampleBroadening', *row[1:]) for row in fields if row[0] == 'edi::PeakBase'}
+
+    # ADR-0152 §4: a parameter takes Crysta's three-state uncertainty.
+    constructor = ('edi::Parameter', 'Parameter', 'CXXConstructorDecl')
+    before.add((*constructor, 'void (double, std::optional<double>, bool)'))
+    after.add((*constructor, 'void (double, crysta::Uncertainty, bool)'))
+
+    # ADR-0053 and ADR-0054 explain the stored strings, ADR-0026 the fit
+    # outcome, and ADR-0040 §5 the due-estimate mode.
+    for index, frozen, current in [(0, 4094, 3454), (28, 4094, 3454), (33, 4096, 3456)]:
+        trait = ('edi::C34ContractTraits', f'traits_{index}', 'FieldDecl')
+        before.add((*trait, f'char[{frozen}]'))
+        after.add((*trait, f'char[{current}]'))
+    for field, kind in [('converged', 'bool'), ('status', 'FitStatus')]:
+        before.add(('edi::FitResultBase', field, 'FieldDecl', kind))
+        after.add(('edi::FitOutcome', field, 'FieldDecl', kind))
+    for method in ('calculate', 'refresh_calculated_pattern'):
+        declaration = ('edi::Project', method, 'CXXMethodDecl')
+        before.add((*declaration, 'void ()'))
+        after.add((*declaration, 'void (DueEstimates)'))
+    return before, after
+
+
+COMPATIBLE_CALLS = r"""
+void original_calls(edi::Project& project, const edi::FitResultBase& result,
+                    const edi::Parameter& parameter, const edi::Cell& cell,
+                    const edi::ExperimentType& type) {
+    project.calculate();
+    project.refresh_calculated_pattern();
+    [[maybe_unused]] bool converged = result.converged;
+    [[maybe_unused]] edi::FitStatus status = result.status;
+    edi::Parameter parameter_copy = parameter;
+    edi::Cell cell_copy = cell;
+    edi::ExperimentType type_copy = type;
+    parameter_copy = parameter;
+    cell_copy = cell;
+    type_copy = type;
+}
+"""
+
+
+def test_original_calculation_result_and_copy_calls_compile(tmp_path, standard_headers):
+    # Compile the original calls, field reads, and copies against the current headers.
+    compiler_surface(tmp_path, ROOT / PREFIX, standard_headers, calls=COMPATIBLE_CALLS)
 
 
 def fitted_file_declaration_transition():

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -218,7 +219,7 @@ Item {
             tryCompare(app, "active", true, 2000, "The inactive-request actor owns its actual window");
             Ui.click(test, Probe, app, "appBar.tab.home");
             const homeIndex = app.appBarCentralTabs.currentIndex;
-            projectRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            projectRoot = SettingsProof.copyProject(Probe.repoUrl(ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project")));
             Input.joint(SettingsProof, projectRoot, false, "cwl");
             prepareObservations();
             verify(Session.openProject(projectRoot), "Each inactive request starts from an independent saved joint project");
@@ -334,7 +335,7 @@ Item {
             verify(app !== null, "The redraw rule is exercised in the actual Main application");
             app.requestActivate();
             tryCompare(app, "active", true, 2000, "Actual page and tab navigation reaches the active window");
-            projectRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            projectRoot = SettingsProof.copyProject(Probe.repoUrl(ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project")));
             Input.joint(SettingsProof, projectRoot, false, "cwl");
             prepareObservations();
             verify(Session.openProject(projectRoot), "The hidden-redraw gate opens an independent two-experiment joint project");

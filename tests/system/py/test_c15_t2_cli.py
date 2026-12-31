@@ -17,7 +17,7 @@ def test_lif_cli_project_is_in_executing_set_and_reproduces_its_expectations():
     assert len(rows) == 1 and rows[0]['executing'], (
         ' missing capability: pd-xray-cwl_lif_single in the CLI executing set'
     )
-    project = edi.Project.load(ROOT / 'docs/user/cli' / PROJECT / 'project')
+    project = edi.Project.load(ROOT / 'tests/fixtures/projects' / PROJECT / 'project')
     instrument = project.experiment.instrument
     assert instrument.setup_polarization_coefficient.value != 0.0, (
         ' CLI project must exercise nonzero polarization coefficient'

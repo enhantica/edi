@@ -12,7 +12,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / 'docs/user/cli'
+CLI = ROOT / 'tests/fixtures/projects'
 METHODS = ['rietveld', 'le_bail', 'pawley']
 
 

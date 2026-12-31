@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Templates as T
@@ -63,7 +64,7 @@ TestCase {
     }
 
     function project(caseId) {
-        return Probe.repoUrl("docs/user/cli/" + caseId + "/project");
+        return ExampleRoots.fixedUrl(caseId + "/project");
     }
 
     function exposed(root, name) {
@@ -689,7 +690,7 @@ TestCase {
     }
 
     function test_legacy_example_opens_in_app() {
-        const page = open(Probe.repoUrl("app/examples/pd-xray-cwl_lif/project"), "experiment");
+        const page = open(ExampleRoots.fixedUrl("pd-xray-cwl_lif/project"), "experiment");
         const table = exposed(page, "experiments.list");
         compare(table.count, 1, "The pre-dataset LiF example retains its one experiment");
         compare(Session.project.currentExperiment.name, "cu_ka", "The previous project format preserves the experiment name");

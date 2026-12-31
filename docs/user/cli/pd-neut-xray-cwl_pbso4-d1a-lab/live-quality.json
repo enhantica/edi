@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "c9b73758906b079d01328dcbf17a2880324355f9f967b5c69afb51ceb463f582",
+  "chi_square": "2.8054",
+  "points": {
+    "fit": {"pbso4.cell.length_a":["8.482515","0.000066"],"pbso4.cell.length_b":["5.399733","0.000043"],"pbso4.cell.length_c":["6.961682","0.000056"],"pbso4.atom_site.Pb.fract_x":["0.187690","0.000054"],"pbso4.atom_site.Pb.fract_z":["0.167131","0.000076"],"pbso4.atom_site.Pb.adp_iso":["1.441","0.013"],"pbso4.atom_site.S.fract_x":["0.06507","0.00021"],"pbso4.atom_site.S.fract_z":["0.68421","0.00028"],"pbso4.atom_site.S.adp_iso":["0.528","0.032"],"pbso4.atom_site.O1.fract_x":["0.90835","0.00017"],"pbso4.atom_site.O1.fract_z":["0.59538","0.00017"],"pbso4.atom_site.O1.adp_iso":["2.042","0.028"],"pbso4.atom_site.O2.fract_x":["0.19333","0.00016"],"pbso4.atom_site.O2.fract_z":["0.54325","0.00020"],"pbso4.atom_site.O2.adp_iso":["1.516","0.027"],"pbso4.atom_site.O3.fract_x":["0.081161","0.000095"],"pbso4.atom_site.O3.fract_y":["0.02739","0.00014"],"pbso4.atom_site.O3.fract_z":["0.80867","0.00013"],"pbso4.atom_site.O3.adp_iso":["1.343","0.019"]}
+  }
+}
