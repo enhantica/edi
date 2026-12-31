@@ -58,12 +58,12 @@ int integer(double value, const std::string& where) {
     return static_cast<int>(value);
 }
 
-std::ifstream input(const fs::path& path) {
+std::ifstream input(const fs::path& path, std::ios::openmode mode) {
     std::error_code error;
     if (!fs::is_regular_file(path, error)) {
         throw IoError("Missing or unreadable FullProf input " + path.string());
     }
-    std::ifstream file(path);
+    std::ifstream file(path, mode);
     file.imbue(std::locale::classic());
     if (!file) {
         throw IoError("Unable to read FullProf input " + path.string());
