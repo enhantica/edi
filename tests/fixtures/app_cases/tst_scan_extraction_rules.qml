@@ -24,6 +24,15 @@ Item {
         analysis: Session.project ? Session.project.analysis : null
     }
 
+    DatasetsGroup {
+        id: datasets
+        y: 300
+        width: root.width
+        project: Session.project
+        collapsed: false
+        pageShown: true
+    }
+
     SignalSpy {
         id: projectRefusals
         target: Session.project
@@ -157,6 +166,34 @@ Item {
             counts(2, () => findChild(group, "sequentialExtract.duplicate").clicked());
             compare(rules.text(1, "target"), "diffrn.ambient_temperature_1");
             verify(rules.text(1, "id") !== rules.text(0, "id"));
+        }
+        // The Datasets table's headings of the values the rules read stay in their columns, in the titles' size, and show
+        // their whole text on hover.
+        function test_i_headings_of_three_values_stay_apart() {
+            open(root.cosio);
+            for (const [row, name] of [[1, "pressure"], [2, "field"]]) {
+                counts(row + 1, () => findChild(group, "sequentialExtract.append").clicked());
+                edits(row, "id", name);
+            }
+            compare(Array.from(datasets.scanColumns), ["Temperature", "Pressure", "Field"]);
+            const table = findChild(datasets, "datasets.list");
+            const heading = index => findChild(table, `datasets.header.value.${index}`);
+            for (const width of [600, 410, 360, 330, 300]) {
+                table.width = width;
+                tryVerify(() => heading(2) !== null && heading(0).width === table.valueWidth && table.valueWidth > 0, 10000);
+                wait(100);
+                let cut = 0;
+                for (let index = 0; index < 3; ++index) {
+                    const title = heading(index);
+                    verify(title.contentWidth <= title.width + 0.5, `${width}: ${title.text} takes ${title.contentWidth} of ${title.width}`);
+                    compare(title.font.pixelSize, findChild(table, "datasets.header.fitted").font.pixelSize);
+                    compare(title.fullText, datasets.scanColumns[index]);
+                    compare(title.shortened, title.truncated);
+                    cut += title.truncated ? 1 : 0;
+                }
+                if (width === 600 || width === 300)
+                    compare(cut > 0, width === 300, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+            }
         }
         function test_e_saved_and_read_back() {
             open(root.cosio);

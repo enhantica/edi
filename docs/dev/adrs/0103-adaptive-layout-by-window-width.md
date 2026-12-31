@@ -223,7 +223,9 @@ built from it was accepted on 2026-11-21.
      whole and align as their content.
    - T10 applies to text the project holds as given by the user (a datablock, row or alias name, an expression, a file
      name, the project's title, a recent project's folder), wherever it shows; its ten characters are counted in the
-     text as drawn. Any other text, in a table too, is a fixed label and never cut (N1); a table's title never is (T9).
+     text as drawn. Any other text, in a table too, is a fixed label and never cut (N1); a table's title never is (T9),
+     but for the names of a scan's extraction rules above their values: the user gave them, several share a narrow row,
+     and each is cut in its middle to its column, below ten characters too, rather than drawn over the next one.
    - F1 leaves out only a selector alone on its row and as wide as the group (the peak profile): it stands outside the
      grid so its whole name shows (precedence 1), and starts on the grid. Any other selector starts and ends on a grid
      column, spanning whole columns.

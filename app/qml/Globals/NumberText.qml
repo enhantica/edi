@@ -92,12 +92,12 @@ QtObject {
     // font, else fewer significant digits, one only where two would be cut, and never a digit before the decimal point
     // dropped (563 stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and the hover text keeps every digit.
-    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
+    // `item` is the parameter the text stands for, or the number itself; a unit after the digits (°, %, K) stays. A
     // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
-        const sign = /( ?[%°])$/.exec(popup);
+        const sign = /( ?[%°]| K)$/.exec(popup);
         if (sign !== null) {
             const digits = popup.slice(0, -sign[1].length);
             const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
@@ -265,7 +265,7 @@ QtObject {
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
     function numberOf(text) {
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-        return Number(withoutUncertainty(String(text).trim()).replace(/ ?[%°]$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+        return Number(withoutUncertainty(String(text).trim()).replace(/( ?[%°]| K)$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and

@@ -182,6 +182,24 @@ Item {
         number: "-2.6×10⁻⁴"
     }
 
+    NumberLabel {
+        id: temperatureCell
+
+        y: table.height
+        x: 60
+        width: 40
+        number: "295.1234 K"
+    }
+
+    NumberLabel {
+        id: wordCell
+
+        y: table.height
+        x: 130
+        width: 50
+        number: "sample holder"
+    }
+
     FontMetrics {
         id: displayedNumber
         font: exponentCell.font
@@ -361,6 +379,19 @@ Item {
                     verify(shown(cell), `${cell.objectName} shows ${cell.shownValue} of ${cell.valueText}`);
             atoms.structure = null;
             Session.closeProject();
+        }
+
+        // A scan's value stays in its column: a temperature with fewer digits and its unit, a word cut in its middle.
+        function test_a_scan_value_stays_in_its_column() {
+            compare(temperatureCell.text, "295 K");
+            verify(temperatureCell.contentWidth <= temperatureCell.width);
+            compare(temperatureCell.fullText, "295.1234 K");
+            verify(temperatureCell.shortened);
+            verify(wordCell.implicitWidth > wordCell.width);
+            verify(wordCell.contentWidth <= wordCell.width + 0.5, `${wordCell.contentWidth} px drawn in ${wordCell.width}`);
+            verify(wordCell.truncated);
+            compare(wordCell.fullText, "sample holder");
+            verify(wordCell.shortened);
         }
 
         function test_signed_exponent_fits_a_narrow_cell() {
