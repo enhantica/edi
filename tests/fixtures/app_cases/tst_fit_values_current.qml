@@ -334,7 +334,7 @@ TestCase {
         outdates("another atom", "the model", () => compare(sites().append(), ""));
         outdates("an atom less", "the model", () => compare(sites().remove(1), ""));
         outdates("the space group", "the model", () => project.currentStructure.spaceGroup.nameHM = "P m -3");
-        outdates("the peak function", "the model", () => project.currentExperiment.peakType = "cwl_tch_pseudo_voigt");
+        outdates("the peak function", "a part the fit used", () => project.currentExperiment.peakType = "cwl_pseudo_voigt");
         // Two changes and one of them taken back.
         wavelength().value = 1.495;
         project.parameterNamed("lbco.atom_site.O.occupancy").value = 0.98;
