@@ -103,6 +103,10 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
     pending start nor the Shared list makes the results out of date. Undo removes a start. Free, the mode and every
     other edit reach the template with the template's own values kept; the template's values change only where no
     results exist. Reset fits clears the starts with the results.
+14. **Removals**. When an experiment, a structure or a link is removed, a Joint group listed under it goes on under the
+    next experiment's copy while two experiments hold it, and every other Shared declaration of a removed parameter ends.
+    An alias of a removed parameter follows its group, or refuses the removal and is named. Python follows the same rule,
+    and a structure an experiment links is not removed.
 
 ## Consequences
 

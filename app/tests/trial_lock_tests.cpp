@@ -1247,6 +1247,55 @@ private slots:
         QCOMPARE(opened.experiments[0]->linked_structures.size(), std::size_t(3));
         QVERIFY(opened.sequential_fit.shared.empty());
     }
+    // An experiment that goes takes its phases' shared group with it. A joint fit's group goes on under the next bank while
+    // two hold it, with the aliases reading it. Any other alias of the experiment's parameters refuses, and is named.
+    void removingAnExperimentSettlesItsNames() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+        edi::BraggPdExperiment third = *project.experiments[1];
+        third.name = "third";
+        project.experiments.push_back(third);
+        edi::ExperimentBase& first = *project.experiments[0];
+        for (const auto& structure : project.structures) edi::select_sample_broadening(first, *structure, "size_model", "isotropic");
+        const std::string phase = project.structures[0]->name.value(), bank = first.name.value();
+        const std::string next = project.experiments[1]->name.value();
+        const auto share = [&](const std::string& name) {
+            edi::ParametricSharedParameter listed;
+            listed.parameter_unique_name = name;
+            project.sequential_fit.shared.push_back(listed);
+        };
+        const auto name_alias = [&](const char* id, const std::string& name) {
+            edi::ParameterAlias alias;
+            alias.id = std::string(id);
+            alias.parameter_unique_name = name;
+            project.aliases.push_back(alias);
+        };
+        const std::string sigma = ".instrument_profile.broad_gauss_sigma_1", scale = ".linked_structure." + phase + ".scale";
+        share(sizeTermName(first, phase, "lorentz"));
+        share(bank + sigma);
+        QCOMPARE(edi::shared_group_problems(project), std::vector<std::string>{});
+        name_alias("sigma", bank + sigma);
+        name_alias("bank_scale", bank + scale);
+        const auto footprint = edi::Footprint::loaded();
+        const auto before = edi::capture(project, footprint);
+        QString said;
+        try {
+            edi::Edit::erase_experiment(project, 0)();
+        } catch (const std::invalid_argument& refusal) {
+            said = QString::fromUtf8(refusal.what());
+        }
+        QVERIFY2(said.contains(QStringLiteral("the alias 'bank_scale'")), qPrintable(said));
+        QVERIFY(edi::changed_slots(before, edi::capture(project, footprint)).empty());
+
+        project.aliases.erase_at(project.aliases.size() - 1);
+        edi::Edit::erase_experiment(project, 0)();
+        QCOMPARE(project.sequential_fit.shared.size(), std::size_t(1));
+        QCOMPARE(project.sequential_fit.shared[0]->parameter_unique_name.value(), next + sigma);
+        QCOMPARE(project.aliases[project.aliases.size() - 1]->parameter_unique_name.value(), next + sigma);
+        QCOMPARE(edi::shared_group_problems(project), std::vector<std::string>{});
+        edi::Edit::erase_experiments(project, {project.experiments[0].get()})();
+        QVERIFY(project.sequential_fit.shared.empty());
+        QCOMPARE(project.aliases[project.aliases.size() - 1]->parameter_unique_name.value(), "third" + sigma);
+    }
     void aDoubletChecksOnlySizeTermsItCarries_data() {
         QTest::addColumn<bool>("shareGaussian");
         QTest::addColumn<bool>("shareLorentzian");

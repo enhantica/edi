@@ -132,7 +132,15 @@ const Parameter* phase_group_leader(const Project& project, const ExperimentBase
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);
-/// The same for every experiment linking the structure `name`, before the structure is removed with its links.
+/// Before the structure `name` is removed: an alias reading one of its own parameters refuses, naming it, before anything
+/// changes, and a shared declaration of one goes.
+void remove_structure_names(Project& project, const std::string& name);
+/// The project's experiments become `next`, some of them gone or another in one's place. A phase group of a gone
+/// experiment ends; a joint fit's group listed under it goes on under the next experiment's copy while two hold it, with
+/// the aliases reading it. An alias reading any other parameter that goes refuses, naming it, before anything changes.
+void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment>::Ptr> next);
+/// remove_phase for every experiment linking the structure `name`, and remove_structure_names, before the structure is
+/// removed with its links.
 void remove_structure_phases(Project& project, const std::string& name);
 
 /// After a fit: every member of each such group takes its leader's value, a phase whose link took no part included.

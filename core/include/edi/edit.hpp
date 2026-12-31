@@ -2924,7 +2924,9 @@ class Edit {
                 throw std::out_of_range("the project has no experiment " + std::to_string(index));
             }
             require_scan_template(project, project.experiments.size() - 1);
-            project.experiments.erase_at(index);
+            std::vector<ItemVec<BraggPdExperiment>::Ptr> kept(project.experiments.begin(), project.experiments.end());
+            kept.erase(kept.begin() + static_cast<std::ptrdiff_t>(index));
+            replace_experiments(project, std::move(kept));
             settle_experiment_datasets(project);
         });
     }
@@ -2942,7 +2944,7 @@ class Edit {
                 kept.erase(found);
             }
             require_scan_template(project, kept.size());
-            project.experiments.assign(std::move(kept));
+            replace_experiments(project, std::move(kept));
             settle_experiment_datasets(project);
         });
     }

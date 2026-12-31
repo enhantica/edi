@@ -1303,8 +1303,15 @@ Names names_by_parameter(Project& project) {
 
 std::string phase_key(const std::string& structure) { return datablock_key(structure, "structure"); }
 
-// The parameters of the phase `key` in the experiment: its size and strain rows, its shape and its texture.
-std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, const std::string& key, bool texture) {
+// The refusal of a change that takes away the parameter an alias reads.
+std::invalid_argument alias_loses_target(const ParameterAlias& alias) {
+    return std::invalid_argument("the alias '" + alias.id.value() + "' reads '" + alias.parameter_unique_name.value() +
+                                 "', which this change removes; change or remove that alias first");
+}
+
+// The parameters of the phase `key` in the experiment: its size and strain rows and its shape, and with `link` its scale
+// and its texture.
+std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, const std::string& key, bool link) {
     std::set<const Parameter*> out;
     for (const auto& row : experiment.sample_broadening)
         if (phase_key(row->structure_id.value()) == key)
@@ -1316,7 +1323,9 @@ std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, co
     for (const auto& row : experiment.microstructure_shape)
         if (phase_key(row->structure_id.value()) == key)
             for (const Parameter* parameter : row->parameters()) out.insert(parameter);
-    if (!texture) return out;
+    if (!link) return out;
+    for (const auto& row : experiment.linked_structures)
+        if (phase_key(row->structure_id.value()) == key) out.insert(&row->scale);
     for (const auto& row : experiment.preferred_orientation)
         if (phase_key(row->structure_id.value()) == key)
             for (const Parameter* parameter : row->parameters()) out.insert(parameter);
@@ -1354,9 +1363,9 @@ struct PhaseRemoval {
 
 // Adds the phase `key` of the experiment to `removal`: each of its shared isotropic copies' names, mapped to the same
 // term's copy in the next phase with a row, if there is one. An alias reading another of its parameters refuses.
-// Without `texture` its texture stays, as for a link given another structure.
+// Without `link` its scale and its texture stay, as for a link given another structure.
 void plan_phase_removal(const Project& project, const ExperimentBase& experiment, const std::string& key,
-                        const Names& names, PhaseRemoval& removal, bool strict = true, bool texture = true) {
+                        const Names& names, PhaseRemoval& removal, bool strict = true, bool link = true) {
     std::vector<SampleBroadening*> others;
     const SampleBroadening* going = nullptr;
     std::set<std::string> staying;
@@ -1382,7 +1391,7 @@ void plan_phase_removal(const Project& project, const ExperimentBase& experiment
             }
         }
     }
-    const std::set<const Parameter*> goes = phase_parameters(experiment, key, texture);
+    const std::set<const Parameter*> goes = phase_parameters(experiment, key, link);
     const auto reads_going = [&](const std::string& target) {
         return std::any_of(goes.begin(), goes.end(), [&](const Parameter* parameter) {
             const auto name = names.find(parameter);
@@ -1450,10 +1459,8 @@ void plan_phase_removal(const Project& project, const ExperimentBase& experiment
     }
     for (const auto& alias : removal.aliases) {
         const std::string target = alias->parameter_unique_name.value();
-        if (strict && reads_going(target) && !out.contains(target) && !mirrored.contains(alias->id.value())) {
-            throw std::invalid_argument("the alias '" + alias->id.value() + "' reads '" + target +
-                                        "', which this change removes; change or remove that alias first");
-        }
+        if (strict && reads_going(target) && !out.contains(target) && !mirrored.contains(alias->id.value()))
+            throw alias_loses_target(*alias);
     }
     std::erase_if(removal.constraints, [&](const auto& row) { return mirrors.contains(row->id.value()); });
     std::erase_if(removal.aliases, [&](const auto& alias) { return mirrored.contains(alias->id.value()); });
@@ -1564,6 +1571,12 @@ void append_phase(Project& project, ExperimentBase& experiment, const LinkedStru
 
 namespace {
 
+// Ends the shared declarations whose listed name `ends`.
+void drop_shared(Project& project, const std::function<bool(const std::string&)>& ends) {
+    for (std::size_t i = project.sequential_fit.shared.size(); i-- > 0;)
+        if (ends(project.sequential_fit.shared[i]->parameter_unique_name.value())) project.sequential_fit.shared.erase_at(i);
+}
+
 void drop_phase_rows(ExperimentBase& experiment, const std::string& key) {
     const auto keep = [&key](auto& rows) {
         using Ptr = typename std::decay_t<decltype(rows)>::Ptr;
@@ -1588,10 +1601,7 @@ std::function<void()> admit_parameter_removal(Project& project, const std::set<c
         const std::string target = alias->parameter_unique_name.value();
         for (const Parameter* parameter : going) {
             const auto name = before.find(parameter);
-            if (name != before.end() && name->second == target) {
-                throw std::invalid_argument("the alias '" + alias->id.value() + "' reads '" + target +
-                                            "', which this change removes; change or remove that alias first");
-            }
+            if (name != before.end() && name->second == target) throw alias_loses_target(*alias);
         }
     }
     return [&project, before = std::move(before)] { follow_names(project, before, {}); };
@@ -1697,11 +1707,81 @@ void settle_phase_rows(Project& project, ExperimentBase& experiment) {
     follow_names(project, before, removal.successor);
 }
 
+void remove_structure_names(Project& project, const std::string& name) {
+    std::set<std::string> gone;
+    for (const NamedSlot& slot : named_slots(project))
+        if (slot.experiment == nullptr && slot.unique_name.starts_with(phase_key(name) + ".")) gone.insert(slot.unique_name);
+    for (const auto& alias : project.aliases)
+        if (gone.contains(alias->parameter_unique_name.value())) throw alias_loses_target(*alias);
+    drop_shared(project, [&](const std::string& listed) { return gone.contains(listed); });
+}
+
+void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment>::Ptr> next) {
+    using Ptr = ItemVec<BraggPdExperiment>::Ptr;
+    const std::vector<Ptr> held(project.experiments.begin(), project.experiments.end());
+    // The names an experiment put in another's place brings again.
+    std::set<std::string> brought;
+    if (std::ranges::any_of(next, [&](const Ptr& each) { return std::ranges::find(held, each) == held.end(); })) {
+        Project after(project);
+        std::vector<Ptr> copies;
+        for (const Ptr& each : next) copies.push_back(std::make_shared<BraggPdExperiment>(*each));
+        after.experiments.assign(std::move(copies));
+        for (const NamedSlot& slot : named_slots(after)) brought.insert(slot.unique_name);
+    }
+    const auto stays = [&](const NamedSlot& slot) {
+        return slot.experiment == nullptr ||
+               std::ranges::any_of(next, [&](const Ptr& each) { return each.get() == slot.experiment; });
+    };
+    // A joint fit's groups hold one parameter of every experiment. A phase group is its own experiment's.
+    std::set<std::string> joint;
+    const std::vector<NamedParameter> named = named_parameters(project);
+    for (const auto& row : project.sequential_fit.shared) {
+        const std::string& listed = row->parameter_unique_name.value();
+        if (project.sequential_fit.declared() || phase_group(project, listed)) continue;
+        if (const auto part = experiment_part(named, listed)) joint.insert(part->path);
+    }
+    const Names before = names_by_parameter(project);
+    PhaseRemoval removal(project);
+    std::set<std::string> lost;
+    const std::vector<NamedSlot> slots = named_slots(project);
+    for (const NamedSlot& slot : slots) {
+        if (stays(slot)) continue;
+        if (brought.contains(slot.unique_name)) {
+            removal.successor.emplace(slot.unique_name, slot.unique_name);
+            continue;
+        }
+        const std::string path = experiment_part(slot)->path;
+        const auto heir = !joint.contains(path) ? slots.end() : std::ranges::find_if(slots, [&](const NamedSlot& other) {
+            return other.experiment != nullptr && stays(other) && experiment_part(other)->path == path;
+        });
+        if (heir != slots.end()) {
+            removal.successor.emplace(slot.unique_name, heir->unique_name);
+            removal.starts.emplace_back(heir->parameter, slot.parameter);
+        }
+        // Outside a joint fit the copies hold their own values, so an alias does not move to another.
+        if (heir == slots.end() || !active(project)) lost.insert(slot.unique_name);
+    }
+    for (const auto& alias : project.aliases)
+        if (lost.contains(alias->parameter_unique_name.value())) throw alias_loses_target(*alias);
+    project.experiments.assign(std::move(next));
+    write_phase_removal(project, removal);
+    follow_names(project, before, removal.successor);
+    // With one experiment left its parameters are one value already.
+    if (!joint.empty() && project.experiments.size() < 2) {
+        const std::vector<NamedParameter> left = named_parameters(project);
+        drop_shared(project, [&](const std::string& listed) {
+            const auto part = experiment_part(left, listed);
+            return part && joint.contains(part->path);
+        });
+    }
+}
+
 void remove_structure_phases(Project& project, const std::string& name) {
     const std::string key = phase_key(name);
     const Names before = names_by_parameter(project);
     PhaseRemoval removal(project);
     for (const auto& experiment : project.experiments) plan_phase_removal(project, *experiment, key, before, removal);
+    remove_structure_names(project, name);
     write_phase_removal(project, removal);
     for (const auto& experiment : project.experiments) drop_phase_rows(*experiment, key);
     follow_names(project, before, removal.successor, key);

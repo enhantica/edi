@@ -1971,12 +1971,50 @@ static void change_collection_membership(View& view, const Change& change) {
             after_change(candidate);
         }
     }
-    // A dataset change is proven on a copy of the project's rows first: a refused name changes nothing.
+    // A dataset change is proven on a copy of the project's rows first: a refused name changes nothing. The verb gives
+    // the new list, which then takes the old one's place as the app's removal does (edi::replace_experiments).
     if constexpr (std::is_same_v<View, edi::views::ExperimentsView>) {
+        const auto replay = [&change](View& target, auto trial) {
+            auto& experiments = target.owner->experiments;
+            using Ptr = edi::ItemVec<edi::BraggPdExperiment>::Ptr;
+            const std::vector<Ptr> before(experiments.begin(), experiments.end());
+            change(target, trial);
+            std::vector<Ptr> after(experiments.begin(), experiments.end());
+            if (std::ranges::all_of(before, [&after](const Ptr& each) { return std::ranges::find(after, each) != after.end(); }))
+                return after_change(target);
+            experiments.assign(before);
+            edi::replace_experiments(*target.owner, std::move(after));
+            after_change(target);
+        };
+        edi::Project trial = *view.owner;
+        View candidate{&trial, view.member, view.key};
+        replay(candidate, std::true_type{});
+        replay(view, std::false_type{});
+        return;
+    }
+    // A structure an experiment links stays: removing it would leave the link naming nothing. One no experiment links
+    // goes with its shared declarations, or an alias of its parameters refuses.
+    if constexpr (std::is_same_v<View, edi::views::StructuresView>) {
         edi::Project trial = *view.owner;
         View candidate{&trial, view.member, view.key};
         change(candidate, std::true_type{});
-        after_change(candidate);
+        std::vector<std::string> gone;
+        for (const auto& structure : view.owner->structures)
+            if (candidate.find_first(structure->name.value()) < 0) gone.push_back(structure->name.value());
+        for (const std::string& name : gone) {
+            for (const auto& experiment : view.owner->experiments) {
+                for (const auto& link : experiment->linked_structures) {
+                    if (edi::datablock_key(link->structure_id.value(), "structure") == edi::datablock_key(name, "structure"))
+                        throw std::invalid_argument("structure '" + name + "' is linked by experiment '" +
+                                                    experiment->name + "'; remove that link first");
+                }
+            }
+        }
+        if (!gone.empty()) {
+            edi::Project names = *view.owner;  // the last of several may refuse
+            for (const std::string& name : gone) edi::remove_structure_names(names, name);
+        }
+        for (const std::string& name : gone) edi::remove_structure_names(*view.owner, name);
     }
     if constexpr (std::is_same_v<View, edi::views::LinkedStructuresView>) {
         // In a project a link comes and goes as the app's does (edi::append_phase, edi::retarget_phase,
@@ -2161,18 +2199,6 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                 const std::ptrdiff_t at = self.find_first(name);
                 if (at < 0) {
                     throw nb::key_error(name.c_str());
-                }
-                if constexpr (std::is_same_v<View, edi::views::StructuresView>) {
-                    // A structure an experiment links stays: removing it would leave the link naming
-                    // nothing. Remove the link first.
-                    for (const auto& experiment : self.owner->experiments) {
-                        for (const auto& link : experiment->linked_structures) {
-                            if (link->structure_id.value() == name) {
-                                throw std::invalid_argument("structure '" + name + "' is linked by experiment '" +
-                                                            experiment->name + "'; remove that link first");
-                            }
-                        }
-                    }
                 }
                 change_collection_membership(self, [at](View& target, auto) {
                     target.vec().erase_at(static_cast<std::size_t>(at));
