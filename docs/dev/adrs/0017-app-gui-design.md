@@ -1515,7 +1515,8 @@ are required; source repair is not final browser or scientific acceptance.
   No step, Success). The time is recorded in `analysis/scan-run.json`; results no run of the app wrote show none.
   A run that ended early without a fitted dataset leaves that record as it is, also when it changed a file beside the
   rows. The results a new run replaces are set aside until it has fitted a dataset or reached its end; before that they
-  come back. Where the scan holds others by then, both stay and a message says where the earlier ones are.
+  come back. Where the scan holds others by then, both stay and a message says where the earlier ones are. A new pass
+  over fitted datasets starts each from its own row (crysta), so there a copy is set aside and the files stay in place.
 
 ### 20. The Correlations tab's toolbar
 

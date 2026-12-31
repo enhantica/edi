@@ -9638,16 +9638,21 @@ private slots:
         QCOMPARE(text("scan-run.json"), record);
     }
 
-    // A run over outdated results ends without a dataset of its own: they come back, byte for byte. When the files hold
+    // A run over outdated results, or a new pass over complete ones, ends without a dataset of its own: they come back, byte for byte. When the files hold
     // a row it did not report, that stays, and they are kept in their folder.
     void aFreshRunWithoutADatasetKeepsTheResults_data() {
+        QTest::addColumn<bool>("complete");
         QTest::addColumn<bool>("closed");
         QTest::addColumn<QByteArray>("found");
-        for (const bool closed : {false, true})
-            for (const char* found : {"note", "skip", "row"})
-                QTest::addRow("%s, %s", closed ? "closed" : "stopped", found) << closed << QByteArray(found);
+        for (const bool complete : {false, true})
+            for (const bool closed : {false, true})
+                for (const char* found : {"note", "skip", "row"})
+                    QTest::addRow("%s%s, %s", complete ? "complete, " : "",
+                                  closed ? "closed" : "stopped", found)
+                        << complete << closed << QByteArray(found);
     }
     void aFreshRunWithoutADatasetKeepsTheResults() {
+        QFETCH(bool, complete);
         QFETCH(bool, closed);
         QFETCH(QByteArray, found);
         QTemporaryDir root;
@@ -9681,7 +9686,7 @@ private slots:
             QVERIFY2(session.save(), qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(ended(project) && !project->modified(), 60000);
         }
-        {  // recorded for another template
+        if (!complete) {  // recorded for another template
             QJsonObject record = QJsonDocument::fromJson(held().value(QStringLiteral("scan-run.json"))).object();
             QVERIFY(!record.value(QStringLiteral("template")).toString().isEmpty());
             record[QStringLiteral("template")] = QString(64, QLatin1Char('0'));
@@ -9696,7 +9701,7 @@ private slots:
             QVERIFY2(opened(session), qPrintable(session.lastError()));
             ProjectViewModel* project = session.project();
             FitViewModel* fit = project->fit();
-            QVERIFY(fit->outOfDate());
+            QCOMPARE(fit->outOfDate(), !complete);
             QSignalSpy told(project, &ProjectViewModel::message);
             QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
             fit->start();
@@ -9731,6 +9736,77 @@ private slots:
         }
         QCOMPARE(after.keys(), results.keys());
         for (const QString& name : results.keys()) QVERIFY2(after.value(name) == results.value(name), qPrintable(name));
+    }
+
+    // A new pass over a complete scan sets a copy of the results aside, as each dataset starts from its own row. They
+    // stay whole when it does not start or is stopped at once, and go when it has fitted.
+    void aNewPassSetsACopyOfTheResultsAside() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        const QDir analysis(place + QStringLiteral("/analysis"));
+        const auto held = [&] {
+            QMap<QString, QByteArray> out;
+            for (const QString& name : analysis.entryList(QDir::Files | QDir::Hidden)) {
+                QFile file(analysis.filePath(name));
+                if (file.open(QIODevice::ReadOnly)) out[name] = file.readAll();
+            }
+            return out;
+        };
+        const auto copies = [&] {
+            return QDir(analysis.filePath(QStringLiteral(".edi-set-aside")))
+                .entryList({QStringLiteral("results-*")}, QDir::Dirs)
+                .size();
+        };
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        FitViewModel* fit = project->fit();
+        const auto settled = [&] {
+            return !fit->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (fit->canReset()) fit->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+        const auto results = held();
+        QCOMPARE(results.value(QStringLiteral("results.csv")).count('\n'), 4);
+        QCOMPARE(copies(), 0);
+
+        // Prepared, but not started.
+        QCOMPARE(project->prepareScan(false, true), QString());
+        QCOMPARE(copies(), 1);
+        QVERIFY(held() == results);
+        project->scanNotStarted();
+        QCOMPARE(copies(), 0);
+        QVERIFY(held() == results);
+        QVERIFY(!project->modified());
+
+        QSignalSpy told(project, &ProjectViewModel::message);
+        QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
+        const auto again = [&] {
+            fit->start();
+            if (asked.isEmpty()) return false;
+            project->answerOneWay(asked.takeLast().at(0).toInt(), true);
+            return fit->running();
+        };
+        QVERIFY2(again(), qPrintable(project->lastError()));
+        fit->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QCOMPARE(copies(), 0);
+        QVERIFY(held() == results);
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t(3));
+        QCOMPARE(told.count(), 0);
+
+        QVERIFY2(again(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t(3));
+        QCOMPARE(held().value(QStringLiteral("results.csv")).count('\n'), 4);
+        QCOMPARE(copies(), 0);
+        QVERIFY(project->modified());
     }
 
     // An app that ended with results set aside for a run that wrote nothing: the next opening puts them back, unless the
