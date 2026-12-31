@@ -9345,8 +9345,12 @@ struct AssistantViewModel::State {
         else if(!run->partial_alias_left.isEmpty()) {
             result["incomplete_alias_left"]=run->partial_alias_left;
             if(run->taken_over)
-                result["message"]=bounded_error(QObject::tr("The request ended because the row of alias %1 is in use. The row stays and still points at %2.")
-                    .arg(run->partial_alias_left.value("id").toString(),run->partial_alias_left.value("parameter").toString()));
+                result["message"] = unfinished_note(
+                    QObject::tr("The request ended because the row of alias %1 is in use. The row "
+                                "stays and still points at %2.")
+                        .arg(run->partial_alias_left.value("id").toString(),
+                             run->partial_alias_left.value("parameter").toString()),
+                    count > 0 && !complete);
         }
         else if(run->partial_alias_deferred)result["incomplete_alias_removal"]=QStringLiteral("pending");
         if(run->estimate_then_names) {

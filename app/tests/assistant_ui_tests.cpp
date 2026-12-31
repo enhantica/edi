@@ -4713,8 +4713,16 @@ private slots:
         const auto answer = answers.constFirst();
         QCOMPARE(answer.value("complete"), QJsonValue(false));
         QCOMPARE(answer.value("status").toString(), QString("partial"));
-        QCOMPARE(answer.value("message").toString(),
-                 QString("The request ended because the row of alias la_adp is in use. The row stays and still points at %1.").arg(before));
+        // Why it ended, then once that an Undo may follow, and the two steps that were done: the
+        // row added and named.
+        QCOMPARE(
+            answer.value("message").toString(),
+            QString(
+                "The request ended because the row of alias la_adp is in use. The row stays and "
+                "still points at %1. The user may have "
+                "taken the last step back: read the present value before saying what was kept.")
+                .arg(before));
+        QCOMPARE(answer.value("steps_completed").toInt(), 2);
     }
     // The measured HRPT pattern lets the shared displacement improve the fit. Replay its relation on the Constraints
     // page with Show actions, or keep it through the ordinary sequence. The loading sample exercises the hand-back.
