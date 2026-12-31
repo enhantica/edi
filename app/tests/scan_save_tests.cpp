@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <clocale>
 #include <cmath>
 #include <csignal>
@@ -1511,12 +1512,15 @@ private slots:
     }
 
 #if defined(Q_OS_UNIX)
-    // A full disk, or a program stopped in the middle of the new archive, leaves the earlier file.
+    // The earlier archive survives both a reported write failure and a stopped writer. A stopped
+    // draft survives the next save while recent and is cleaned after the retention window.
     void anUnfinishedReplacementKeepsTheFile() {
         const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
         const std::string earlier = EDI_SOURCE_DIR "/tests/fixtures/loop_parameter_ids/line-segment";
-        for (const bool stopped : {false, true}) {
+        static constexpr std::pair<bool, bool> interruptions[]{{false, false}, {true, false}, {true, true}};
+        for (const auto& [stopped, expired] : interruptions) {
             const QTemporaryDir root;
+            QVERIFY(root.isValid());
             const QString target = root.filePath(QStringLiteral("target.zip"));
             edi::write_project_archive(earlier, target.toStdString());
             QFile file(target);
@@ -1549,10 +1553,31 @@ private slots:
                 return input.open(QIODevice::ReadOnly) ? input.readAll() : QByteArray{};
             };
             QCOMPARE(bytes(target), before);
-            if (!stopped)
-                QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
-                                                       QDir::System | QDir::NoDotAndDotDot),
-                         QStringList{QStringLiteral("target.zip")});
+            const QDir folder(root.path());
+            constexpr auto entries = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+            QStringList unexpired;
+            QString draftName;
+            QByteArray partial;
+            if (stopped) {
+                const auto drafts = folder.entryList({QStringLiteral("publish-*")}, QDir::Dirs);
+                QCOMPARE(drafts.size(), 1);
+                draftName = drafts.constFirst();
+                const auto draft = folder.filePath(draftName + "/archive");
+                partial = bytes(draft);
+                QVERIFY2(!partial.isEmpty() && before != partial,
+                         "The stopped writer leaves its partial archive beside the complete one");
+                const auto lock = folder.filePath(draftName + ".lock");
+                QVERIFY2(QFileInfo(lock).isFile(), "The stopped draft has its own marked lock file");
+                unexpired = {draftName, draftName + ".lock"};
+                if (expired) {
+                    const auto old = std::filesystem::file_time_type::clock::now() - std::chrono::days(31);
+                    for (const auto& entry : {draft, folder.filePath(draftName), lock})
+                        std::filesystem::last_write_time(entry.toStdString(), old);
+                }
+            }
+            QStringList beforeReplacement = unexpired;
+            beforeReplacement << QStringLiteral("target.zip");
+            QCOMPARE(folder.entryList(entries), beforeReplacement);
             edi::load_project(target.toStdString());  // the original can still be opened after the stop
             QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), kept));
             const QByteArray alreadyKept = bytes(kept);
@@ -1566,9 +1591,13 @@ private slots:
             QVERIFY(bytes(target) != before);
             QCOMPARE(bytes(kept), before);
             edi::load_project(target.toStdString());  // a whole archive
-            const QStringList remaining = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
-                                                                       QDir::System | QDir::NoDotAndDotDot);
-            QCOMPARE(remaining, (QStringList{QStringLiteral("kept.zip"), QStringLiteral("target.zip")}));
+            QStringList remaining{QStringLiteral("kept.zip")};
+            if (stopped && !expired) {
+                remaining += unexpired;
+                QCOMPARE(bytes(folder.filePath(draftName + "/archive")), partial);
+            }
+            remaining << QStringLiteral("target.zip");
+            QCOMPARE(folder.entryList(entries), remaining);
         }
     }
 #endif
