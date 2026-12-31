@@ -442,6 +442,7 @@ void add_workflow_page(QObject* loader) {
     if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_page(loader);
 }
 void retire_page_after_frame(QObject* page) {
+    if (page == nullptr) return;  // not built yet
     if (auto* pages = page_incubation(qmlEngine(page))) pages->retire_after_frame(qobject_cast<QQuickItem*>(page));
 }
 int page_slices(const QQmlEngine* engine) {
