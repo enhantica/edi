@@ -2761,6 +2761,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string path;  // the project's save location the plan was built against
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
+        // The setup that `produced` were read for when they are new experiments, ordered as they
+        // are published (orderLoadedBanks); null for data put into an experiment the project has.
+        std::shared_ptr<const edi::BraggPdExperiment> base;
         std::vector<Reread> rereads;  // by `produced`: how its file is read again; empty, not known
         // By `produced`, found off the GUI thread before publishPlan; null for a plan completed in its own call.
         std::shared_ptr<std::vector<std::optional<edi::DataPlace>>> places;
@@ -3070,7 +3073,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
     // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
-    bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
+    static void orderLoadedBanks(LoadPlan& plan);
+    bool publishPlan(LoadPlan plan, const LoadNotes& notes);
     void keepLinkedOnSave(edi::History::Id load);
     void followLinkedLoad(edi::History::Id step, bool stands);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.

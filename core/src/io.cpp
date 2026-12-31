@@ -6040,6 +6040,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                           (held ? "in the project" : "in this load"));
         }
     };
+    std::vector<std::string> files;  // of each loaded experiment
     for (const std::string& path : paths) {
         if (going && !going()) return loaded;
         const std::vector<std::string> texts =
@@ -6073,10 +6074,20 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                 members->push_back(member);
             }
             loaded.push_back(std::move(experiment));
+            files.push_back(path);
         }
         if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
-    return loaded;
+    // One file of several datasets keeps the order it was saved in; files loaded together take the
+    // rule's.
+    if (files.size() != paths.size()) return loaded;
+    std::vector<const BraggPdExperiment*> banks;
+    banks.reserve(loaded.size());
+    for (const BraggPdExperiment& each : loaded) banks.push_back(&each);
+    std::vector<BraggPdExperiment> ordered;
+    ordered.reserve(loaded.size());
+    for (const std::size_t at : loaded_bank_order(banks, files)) ordered.push_back(loaded[at]);
+    return ordered;
 }
 
 void add_loaded_structure(Project& project, Structure structure) {

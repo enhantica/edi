@@ -17192,6 +17192,69 @@ private slots:
         QCOMPARE(bytes(html).contains("4.65925"), !banks);
         QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
     }
+
+    // The banks of one measurement loaded together start with the highest detector angle; without
+    // the angles, with the larger DIFC; without either, by name. A bank added later goes to the
+    // end.
+    static void banksLoadedTogetherAreInOrder_data() {
+        QTest::addColumn<QList<QByteArray>>("headings");
+        QTest::addColumn<QList<int>>("kept");
+        const auto place = [](const char* angle, const char* difc) {
+            return QByteArray("# Total flight path 42.2m, tth ") + angle + "deg, DIFC " + difc +
+                   "\n";
+        };
+        QTest::newRow("angles") << QList<QByteArray>{place("58.3", "30000"), place("90", "15000"),
+                                                     place("152.9", "20752.1")}
+                                << QList<int>{2, 1, 0};
+        QTest::newRow("one without an angle")
+            << QList<QByteArray>{place("58.3", "30000"), {}, place("152.9", "20752.1")}
+            << QList<int>{0, 1, 2};
+        QTest::newRow("nothing known") << QList<QByteArray>{{}, {}, {}} << QList<int>{0, 1, 2};
+    }
+    static void banksLoadedTogetherAreInOrder() {
+        QFETCH(QList<QByteArray>, headings);
+        QFETCH(QList<int>, kept);
+        const QTemporaryDir dir;
+        // Given in the order of a file dialog, which puts bank10 before bank2.
+        const QStringList names{QStringLiteral("bank1"), QStringLiteral("bank2"),
+                                QStringLiteral("bank10")};
+        QList<QUrl> files;
+        for (const int i : {0, 2, 1}) {
+            QFile file(dir.filePath(names[i] + QStringLiteral(".xye")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(headings[i] + "5001 10 1\n5002 12 1\n5003 11 1\n5004 10 1\n");
+            files.append(QUrl::fromLocalFile(file.fileName()));
+        }
+        edi::Project project =
+            edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_si-sepd/project");
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        const auto load = [&](const QList<QUrl>& chosen) {
+            return wait_for_load_answered(
+                model, model.loadDatasets(model.experimentModels().at(0), chosen, false, true));
+        };
+        QVERIFY2(load(files), qPrintable(model.lastError()));
+        QStringList expected{QStringLiteral("sepd")};
+        for (const int i : std::as_const(kept)) expected.append(names[i]);
+        const auto held = [&model] {
+            QStringList all;
+            for (const auto& experiment : model.project().experiments)
+                all.append(QString::fromStdString(experiment->name.value()));
+            return all;
+        };
+        QCOMPARE(held().join(' '), expected.join(' '));
+        QCOMPARE(model.currentExperimentIndex(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        QFile later(dir.filePath(QStringLiteral("later.xye")));
+        QVERIFY(later.open(QIODevice::WriteOnly));
+        later.write(
+            "# Total flight path 42.2m, tth 170deg, DIFC 40000\n5001 10 1\n5002 12 1\n5003 11 "
+            "1\n");
+        later.close();
+        QVERIFY2(load({QUrl::fromLocalFile(later.fileName())}), qPrintable(model.lastError()));
+        expected.append(QStringLiteral("later"));
+        QCOMPARE(held().join(' '), expected.join(' '));
+    }
 };
 
 }  // namespace edi_app
