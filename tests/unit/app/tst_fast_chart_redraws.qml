@@ -258,6 +258,32 @@ Item {
             }
         }
 
+        function test_exact_edge_zoom_keeps_every_trace() {
+            const total = 324, first = 264, count = 24;
+            open("stacked", total);
+            choose(named("toolbar.spacing"), "Separate");
+            const layer = named("layer"), axes = named("axes");
+            // ADR-0041: Separate uses equal steps inside the half-em margin.
+            const margin = chart.em / (2 * layer.height), plot = 1 - 2 * margin;
+            const bottom = margin + plot * first / total;
+            const top = margin + plot * (first + count - .5) / total;
+            const span = Array.from({length: count}, (_, i) => first + i);
+            const missing = () => span.filter(row => !Number.isFinite(layer.peakOf(row)));
+            const zoom = (low) => {
+                chart.zoomY = [low, top];
+                tryVerify(() => axes.axisY.min === low && axes.axisY.max === top, 3000,
+                          "The Stacked view publishes the requested zoom without rounding its ends");
+                settled(layer);
+            };
+            zoom(bottom - plot / (2 * total));
+            tryVerify(() => chart.scan.pending === 0 && missing().length === 0, 8000,
+                      "All authored traces in the span are loaded and drawn in its interior");
+            zoom(bottom);
+            tryVerify(() => chart.scan.pending === 0, 8000, "The view finishes any reads at the exact edge");
+            settled(layer);
+            compare(missing(), [], "The first baseline lies on the exact edge and every trace in the span is drawn");
+        }
+
         function test_wheel_reaches_last_dataset_data() {
             return ["experiment", "analysis"].map(page => ({
                         tag: page,
