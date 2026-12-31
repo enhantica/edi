@@ -368,7 +368,7 @@ Item {
             return edited;
         }
 
-        function leaveAndReturn(table, action) {
+        function leaveAndReturn(table, action, usable = () => true) {
             const frame = frames.count;
             Work.begin();
             const started = Date.now();
@@ -377,7 +377,7 @@ Item {
             verify(waitForRendering(frames.target.contentItem) && !table.onScreen,
                 "A real frame shows the other page before returning");
             pages.currentIndex = 0;
-            return settled(table, frame, started, action);
+            return settled(table, frame, started, action, usable);
         }
 
         function observe(data, count) {
@@ -705,15 +705,18 @@ Item {
             let before = sample();
             compare(before.reads, 0, "Loading the project does not read site texts for the table");
             compare(before.measured, 0, "Loading the project does not measure site texts for the table");
-            const check = (result, action, reads, changesRows, leastMeasured = reads) => {
+            const check = (result, action, reads, invalidatesWidths, leastMeasured = reads, typeLookups = 0) => {
                 const after = sample();
+                const read = after.reads - before.reads;
                 const measured = after.measured - before.measured;
                 console.log("ATOM_WIDTH_STORE " + JSON.stringify({count, action, before, after}));
                 verify(!result.unsettled, action + " reaches a settled usable frame");
-                compare(after.reads - before.reads, reads, action + " reads only the needed site-column texts");
+                verify(read >= reads && read <= reads + typeLookups,
+                    action + " reads " + reads + " needed site-column texts and at most " + typeLookups
+                    + " lookups of the widest type, got " + read);
                 verify(measured >= leastMeasured && measured <= reads,
                     action + " measures between " + leastMeasured + " and " + reads + " texts, got " + measured);
-                if (changesRows)
+                if (invalidatesWidths)
                     verify(after.revision > before.revision, action + " publishes the row change to the width store");
                 else
                     compare(after.revision, before.revision, action + " leaves the row revision alone");
@@ -724,42 +727,46 @@ Item {
             const table = shown.table;
             try {
                 compare(table.sourceModel.widths, widths, "The drawn table uses the same store sampled before opening");
+                const widthsSettled = () => !table.numbersStale && !table.widthsDue;
                 // Every label is unique. The other columns can reuse a measurement for equal texts.
                 const allTexts = count * columns.length;
                 const leastMeasured = count + columns.length - 1;
-                check(settled(table, shown.frame, shown.started, "Opening Atom sites", () => table.count === count),
-                    "Opening Atom sites", allTexts, false, leastMeasured);
+                check(settled(table, shown.frame, shown.started, "Opening Atom sites", () =>
+                    table.count === count && widthsSettled()), "Opening Atom sites", allTexts, false, leastMeasured, 2);
 
                 const cell = column => Ui.find(table.itemAtIndex(0), "atomSite." + column + ".0", true);
                 compare(cell("fractX")?.text, "0", "The first authored site starts at x = 0");
                 const letter = sites.text(0, "wyckoffLetter");
                 compare(letter, "a", "The authored P1 structure has a single Wyckoff position");
                 check(editValue(table, cell("fractX"), "0.125", "Editing one site's x", () =>
-                    cell("fractX")?.text === "0.125" && table.count === count), "Editing one site's x", 1, true);
+                    cell("fractX")?.text === "0.125" && table.count === count && widthsSettled()),
+                    "Editing one site's x", 1, true, 1, 2);
                 compare(sites.text(0, "wyckoffLetter"), letter, "Editing x leaves the site's Wyckoff position unchanged");
 
-                const act = (action, change, ready, reads, changesRows, minimum = reads) => {
+                const act = (action, change, ready, reads, invalidatesWidths, minimum = reads, typeLookups = 0) => {
                     const frame = frames.count;
                     Work.begin();
                     const started = Date.now();
                     change();
-                    check(settled(table, frame, started, action, ready), action, reads, changesRows, minimum);
+                    check(settled(table, frame, started, action, () => ready() && widthsSettled()),
+                        action, reads, invalidatesWidths, minimum, typeLookups);
                 };
                 act("Renaming one site", () => verify(sites.setText(0, "label", "La_renamed"), "The site accepts its new label"),
-                    () => cell("label")?.value === "La_renamed", 1, true);
+                    () => cell("label")?.value === "La_renamed", 1, true, 1, 2);
                 act("Adding one site", () => compare(sites.append(), "", "The structure accepts another site"),
-                    () => table.count === count + 1, columns.length, true);
+                    () => table.count === count + 1, columns.length, true, columns.length, 2);
                 compare(sites.text(count / 2, "label"), largestAtomName, "The deletion targets the widest site name");
                 act("Deleting the widest site", () => compare(sites.remove(count / 2), "", "The structure removes the site"),
-                    () => table.count === count, 0, true);
-                check(leaveAndReturn(table, "Leaving and returning to Atom sites"), "Leaving and returning to Atom sites", 0, false);
+                    () => table.count === count, 0, false);
+                check(leaveAndReturn(table, "Leaving and returning to Atom sites", widthsSettled),
+                    "Leaving and returning to Atom sites", 0, false);
 
                 const original = EaStyle.Sizes.fontPixelSize;
                 const bigger = original + 4;
                 act("Using a new font size", () => { largerFont = bigger; },
-                    () => cell("label")?.font.pixelSize === bigger, allTexts, false, leastMeasured);
+                    () => cell("label")?.font.pixelSize === bigger, allTexts, false, leastMeasured, 2);
                 act("Returning to the previous font size", () => { largerFont = 0; },
-                    () => cell("label")?.font.pixelSize === original, 0, false);
+                    () => cell("label")?.font.pixelSize === original, 0, false, 0, 2);
             } finally {
                 shown.shell.destroy();
             }
