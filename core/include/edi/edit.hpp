@@ -1352,6 +1352,7 @@ class Edit {
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
         return Edit(structure_footprint(structure), [&structure, &site, magnetic] {
+            const std::string form = magnetic ? new_moment_form(structure, site) : std::string();
             const auto update = [&](Structure& target) {
                 auto& moments = target.atom_site_moment;
                 const auto found = std::ranges::find_if(moments, [&](const auto& row) {
@@ -1360,6 +1361,7 @@ class Edit {
                 if (magnetic && found == moments.end()) {
                     AtomSiteMoment moment;
                     moment.id = site.id.value();
+                    moment.symmform = form;
                     moments.push_back(moment);
                 } else if (!magnetic && found != moments.end()) {
                     moments.erase_at(static_cast<std::size_t>(found - moments.begin()));
@@ -3330,6 +3332,23 @@ class Edit {
                 rekey_sample_broadening(*structure);
             }
         });
+    }
+
+    // The form a site's symmetry gives a new moment, as opening the saved project would. Empty without a magnetic
+    // group, or for a structure crysta refuses, which its calculation reports.
+    static std::string new_moment_form(const Structure& structure, const AtomSite& site) {
+        if (structure.magnetic->operations.empty()) return {};
+        Structure alone = structure;
+        while (!alone.atom_site_moment.empty()) alone.atom_site_moment.erase_at(0);
+        AtomSiteMoment moment;
+        moment.id = site.id.value();
+        alone.atom_site_moment.push_back(moment);
+        try {
+            complete_atom_site_moments(alone, true);
+        } catch (const std::exception&) {
+            return {};
+        }
+        return alone.atom_site_moment[0]->symmform.value();
     }
 
     template <typename Change>
