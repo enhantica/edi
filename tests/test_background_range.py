@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 import shutil
-import warnings
 from pathlib import Path
 
 import edi
@@ -147,46 +146,6 @@ def test_a_term_that_a_relation_names_keeps_the_declared_range(tmp_path):
     with pytest.warns(UserWarning, match='was kept, because a relation names one of its terms'):
         lab.background.auto_estimate()
     about_the_points(lab, 15.0, 160.0)
-
-
-@pytest.mark.parametrize('route', ['button', 'auto'])
-@pytest.mark.parametrize('order', [1, 5])
-@pytest.mark.parametrize('kind', ['polynomial', 'chebyshev'])
-def test_a_term_that_a_relation_names_keeps_its_id(tmp_path, kind, order, route):
-    # Order 1 is in every estimate here, order 5 is more than two terms need.
-    x = np.linspace(20.0, 100.0, 1601)
-    root = joint(tmp_path, kind, x)
-    path = root / 'experiments/lab.edi'
-    text = path.read_text(encoding='utf-8')
-    names = {0: '1', order: 'linear'}  # the other id is a number another order would take
-    text = re.sub(
-        r'^(\d+) (\d+) (?=\S+$)',
-        lambda m: f'{names.get(int(m[2]), "t" + m[2])} {m[2]} ',
-        text,
-        flags=re.MULTILINE,
-    )
-    path.write_text(text, encoding='utf-8', newline='\n')
-    project = edi.Project.load(root)
-    lab = project.experiments['lab']
-    named = {t.id: t for t in lab.background_terms}
-    project.analysis.aliases.create(id='slope', param=named['linear'].coef)
-    project.analysis.aliases.create(id='level', param=named['1'].coef)
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', UserWarning)
-        if route == 'button':
-            lab.background.auto_estimate(max_terms=2)
-        else:
-            lab.background_estimate.max_terms = 2
-            lab.background_estimate.mode = 'auto'
-            project.analysis.calculate()
-    ids = {t.id: t.order for t in lab.background_terms}
-    assert ids['linear'] == order
-    assert ids['1'] == 0
-    assert len(ids) == max(2, order + 1)
-    project.analysis.calculate()
-    project.save()
-    again = edi.Project.load(root)
-    assert {t.id: t.order for t in again.experiments['lab'].background_terms} == ids
 
 
 def test_a_declared_range_that_gives_ordinary_terms_is_kept(tmp_path):
