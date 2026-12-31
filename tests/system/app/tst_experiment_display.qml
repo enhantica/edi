@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+// live_examples: The WISH check compares the live order against the fixed fixture order.
 import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
@@ -220,14 +221,21 @@ TestCase {
     }
 
     function test_wish_axis_padding_follows_the_drawn_data() {
+        const fixed = ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
+        verifyWishAxis(path(wish), fixed);
+        Session.closeProject();
+        verifyWishAxis(ExampleRoots.liveCli(wish + "/project"), fixed.slice().reverse());
+    }
+
+    function verifyWishAxis(location, names) {
         Preferences.chartHiddenRange = "fit";
         Preferences.patternYScale = "linear";
-        const raw = Probe.readFile(path(wish) + "/experiments/wish.edi");
+        const root = Qt.resolvedUrl("../../../");
+        const raw = SettingsProof.text(root, location + "/experiments/wish.edi");
         const blocks = new Map(raw.split(/^data_/m).slice(1).map(block => [block.split(/\s/, 1)[0], block]));
-        const names = ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
-        compare(Array.from(blocks.keys()), names, "The raw observation file contains each of the five named WISH banks");
+        compare(Array.from(blocks.keys()), names, "The observation file keeps its five WISH banks in the authored order: " + location);
         const styles = ["band", "line", "points", "linePoints"];
-        const project = open(Probe.repoUrl(path(wish)));
+        const project = open(SettingsProof.childUrl(root, location));
         const failures = [];
         for (const [bank, name] of names.entries()) {
             project.currentBank = bank;
@@ -243,9 +251,9 @@ TestCase {
             const padding = span / 10;
             const expected = [low - padding, high + padding];
             const tolerance = span * 1e-6;
-            if (bank === 0)
+            if (name === "wish_1_10")
                 verify(uncertaintyLow < expected[0],
-                       "The first WISH bank has an uncertainty that extends beyond the required lower bound");
+                       "The low-angle WISH bank has an uncertainty that extends beyond the required lower bound");
             for (const [index, style] of styles.entries()) {
                 Preferences.patternMeasuredStyle = style;
                 tryCompare(styleControl, "shownIndex", index, 2500,

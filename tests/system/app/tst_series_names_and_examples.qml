@@ -35,8 +35,8 @@ TestCase {
         compare(project.experimentGroups.count, 1, "The local WISH example has one experiment");
         compare(project.datasets.count, 1, "The local WISH experiment has one banked dataset");
         compare(Array.from(project.bankLabels),
-                ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"],
-                "The local archive exposes the five WISH bank names");
+                ["wish_5_6", "wish_4_7", "wish_3_8", "wish_2_9", "wish_1_10"],
+                "The default local example exposes all five WISH banks from highest to lowest angle");
     }
 
     function test_released_examples() {

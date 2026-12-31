@@ -4,8 +4,10 @@
 import csv
 import json
 import math
+import re
 import shutil
 import warnings
+from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +21,7 @@ from tests.fixtures.auto_fit_rule.release_table import banks_of
 from tests.fixtures.instrument_resolution.ceria_size import volume_weighted_size
 from tests.fixtures.projects.record_live_quality import finite_uncertainty
 from tools.checks.cli_projects import _deviations  # noqa: PLC2701
-from tools.testing.project_fixtures import CLI_DIR, live_examples, published_example_ids
+from tools.testing.project_fixtures import CLI_DIR, FIXTURES, live_examples, published_example_ids
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -45,6 +47,17 @@ PROFILE_WIDTHS = (
     'broad_lorentz_x',
     'broad_lorentz_y',
 )
+PAGE_LIMITS = {
+    'pd-neut-cwl_ceb6-d20': r'The amplitude fit reaches .*?reduced χ² ([0-9.]+)\.',
+    'pd-neut-cwl_nio-d20_synthetic': r'The fit ends with reduced χ² ([0-9.]+),',
+    'pd-neut-cwl_ho2banio5-d1b': r'EasyDiffraction gives .*?reduced χ² ([0-9.]+)\.',
+    'pd-xray-cwl_ceo2-round-robin': r'The reduced χ² of the whole run, ([0-9.]+),',
+}
+REPLACED_D20_PATTERN = (
+    'The project now holds the pattern measured at 300 K, not the one at 100 K that the '
+    'FullProf fit used.'
+)
+SCAN_REPEAT_GAP = 'Immediate repeat of each scan point awaits its fitted model from the program'
 
 
 def _data(bank):
@@ -167,19 +180,45 @@ def _chi_square_finding(value, written, label):
     return []
 
 
-def _reference_findings(route, expected, actual):
+def _quantity_specs(route, expected):
     if route == 'simulation':
         block = expected.get('calc', {})
     elif expected.get('template'):
         block = {}
     else:
         block = expected.get('edi', expected)
+    return block.get('quantities', {})
+
+
+def _reference_findings(case, route, expected, fixed, actual):
+    current = _quantity_specs(route, expected)
+    references = {name: spec for name, spec in current.items() if spec.get('kind') == 'reference'}
     findings = []
-    compared = False
-    for name, spec in block.get('quantities', {}).items():
-        if spec.get('kind') != 'reference':
+    change_reason = expected.get('source', {}).get('new_start', {}).get('reason', '')
+    for name, original in _quantity_specs(route, fixed).items():
+        if original.get('kind') != 'reference':
             continue
-        compared = True
+        declared = current.get(name, {})
+        if declared.get('kind') != 'reference':
+            reason = declared.get('reference_change_reason', '').strip()
+            if (
+                not reason
+                and case == 'pd-neut-cwl_cosio-d20'
+                and REPLACED_D20_PATTERN in change_reason
+            ):
+                reason = REPLACED_D20_PATTERN
+            if reason:
+                print(f'{route}/{name}: reference superseded because {reason}')
+                continue
+            findings.append(
+                f'{route}/{name}: outside reference was removed or relabelled without a reason'
+            )
+        elif any(
+            declared.get(key) != original.get(key) for key in ('value', 'tol_abs', 'tol_rel')
+        ):
+            findings.append(f'{route}/{name}: outside reference value or tolerance was changed')
+        references[name] = original
+    for name, spec in references.items():
         if name not in actual:
             findings.append(f'{route}/{name}: the result omits the declared quantity')
             continue
@@ -193,21 +232,57 @@ def _reference_findings(route, expected, actual):
         }
         value = _at_written_precision(float(actual[name]), spec['value'])
         findings.extend(_deviations(name, numeric, float(value)))
-    if not compared:
+    if not references:
         print(f'{route}: no reference')
     return findings
+
+
+def _page_limits(case, source, quality):
+    recorded = quality.get('chi_square_max', quality.get('chi_square'))
+    banks = quality.get('bank_chi_square', {})
+    if case not in PAGE_LIMITS:
+        return recorded, banks, []
+    page = (source / 'index.md').read_text(encoding='utf-8')
+    matches = re.findall(PAGE_LIMITS[case], page)
+    if len(matches) != 1:
+        return (
+            None,
+            banks,
+            ['The example page must state exactly one reduced chi-square for this fit'],
+        )
+    (limit,) = matches
+    findings = []
+    if recorded is not None and _at_written_precision(float(recorded), limit) != Decimal(limit):
+        findings.append(f'Fit record limit {recorded} disagrees with {limit} on the page')
+    if case == 'pd-xray-cwl_ceo2-round-robin':
+        page_banks = {}
+        for bank in ('standard', 'sample'):
+            row = re.findall(rf'^\| {bank} \| ([0-9.]+) \|', page, re.MULTILINE)
+            if len(row) != 1:
+                findings.append(f'The example page must state exactly one limit for {bank}')
+                continue
+            (page_banks[bank],) = row
+            if bank in banks and _at_written_precision(float(banks[bank]), row[0]) != Decimal(
+                row[0]
+            ):
+                findings.append(
+                    f'{bank} record limit {banks[bank]} disagrees with {row[0]} on the page'
+                )
+        banks = page_banks
+    return limit, banks, findings
 
 
 def _authored_parameters(expected, actual, label):
     findings = []
     for name, (value, su) in expected.items():
         authored_su = finite_uncertainty(su)
-        if authored_su is None and name.endswith('.weight_fraction'):
-            print(f'{label}/{name}: no reference with an uncertainty for the derived fraction')
-            continue
         current = actual.get(name)
         if current in {None, ''}:
             findings.append(f'{label}/{name}: the result omits the declared quantity')
+            continue
+        if authored_su is None and name.endswith('.weight_fraction'):
+            if _at_written_precision(float(current), value) != Decimal(value):
+                findings.append(f'{label}/{name}: {current} differs from the authored {value}')
             continue
         uncertainty_key = name.removesuffix('.value') + '.uncertainty'
         fitted_su = finite_uncertainty(actual.get(uncertainty_key))
@@ -220,14 +295,47 @@ def _authored_parameters(expected, actual, label):
     return findings
 
 
-def _authored_fit_row(path, expected):
+def _authored_column(name):
+    if not name.startswith('param.') or not name.endswith('.value'):
+        return name
+    root, *parts, item = name.removeprefix('param.').removesuffix('.value').split('.')
+    if root == 'sample':
+        if parts == ['microstructure']:
+            return f'sample.microstructure.broadened.{item}'
+        if not parts:
+            return f'sample.surface_roughness.{item}'
+        (atom,) = parts
+        return f'broadened.atom_site.{atom}.{item}'
+    if not parts:
+        category = 'extinction' if item.startswith('coefficient_') else 'experiment'
+        return f'{root}.{category}.{item}'
+    (atom,) = parts
+    category = 'atom_site'
+    if item.startswith('adp_'):
+        category = 'atom_site_aniso'
+    elif item.startswith('crystalaxis_'):
+        category = 'atom_site_moment'
+    return f'cosio_{root.removeprefix("heidi_")}.{category}.{atom}.{item}'
+
+
+def _authored_fit_row(path, quality):
+    expected = quality.get('points', {}).get('fit', {})
+    parameters = quality.get('parameters', {})
+    if not expected and not parameters:
+        return [
+            'Fit has nothing to compare: declare points.fit or parameters in live-quality.json'
+        ]
     if not path.is_file():
         return ['Fit did not publish analysis/results.csv']
     with path.open(encoding='utf-8', newline='') as stream:
         rows = list(csv.DictReader(stream))
     if len(rows) != 1 or rows[0].get('point') != 'fit':
         return ['Fit must publish exactly one results.csv row named fit']
-    return _authored_parameters(expected, rows[0], 'fit')
+    return _authored_parameters(expected, rows[0], 'fit') + _authored_parameters(
+        {_authored_column(name): measurement for name, measurement in parameters.items()},
+        rows[0],
+        'fit',
+    )
 
 
 def _volume_size(project, fit):
@@ -395,50 +503,83 @@ def _same_objective(before, after, objective_rtol):
     return abs(before - after) <= objective_rtol * abs(before)
 
 
-def _scan_findings(project, folder, quality, expected):
+def _named_scan_points(label, names, expected):
+    counts = Counter(names)
+    findings = [
+        f'{label} repeats {name} ({count} times)'
+        for name, count in sorted(counts.items())
+        if count > 1
+    ]
+    for kind, difference in (
+        ('omits', expected - counts.keys()),
+        ('adds', counts.keys() - expected),
+    ):
+        if difference:
+            findings.append(
+                f'{label} {kind} {len(difference)} point(s): {", ".join(sorted(difference))}'
+            )
+    return findings
+
+
+def _scan_findings(case, project, folder, quality, expected, fixed):
     starts, points = [], []
     fit = project.analysis.fit(on_scan_start=starts.append, on_file_complete=points.append)
     findings = _physics(project, fit)
-    if not fit.success or not starts or not (0 < len(points) == starts[0].total_files):
+    if not fit.success or len(starts) != 1 or not (0 < len(points) == starts[0].total_files):
         findings.append('The shipped scan must fit every point in one run')
     limits = quality.get('point_chi_square', {})
-    completed = set()
+    authored = quality.get('points', {})
+    point_names = set(limits) | set(authored)
+    if not point_names:
+        findings.append('Scan has no authored point set or reduced chi-square limits')
+    else:
+        findings.extend(_named_scan_points('Scan limit record', limits, point_names))
+        findings.extend(
+            _named_scan_points(
+                'Completed fits', [Path(point.file_name).name for point in points], point_names
+            )
+        )
     for point in points:
         name = Path(point.file_name).name
-        completed.add(name)
         if not point.converged:
             findings.append(f'{name}: the first fit did not converge')
-        if name in limits:
-            findings.extend(_chi_square_finding(point.reduced_chi_square, limits[name], name))
-    for name in sorted(limits.keys() - completed):
-        findings.append(f'{name}: the scan omits the declared reduced chi-square result')
+        if point_names:
+            findings.extend(_chi_square_finding(point.reduced_chi_square, limits.get(name), name))
     if fit.success:
-        findings.extend(_reference_findings('scan', expected, _print_record(project, fit)))
-    results = folder / 'analysis/results.csv'
+        findings.extend(
+            _reference_findings(case, 'scan', expected, fixed, _print_record(project, fit))
+        )
+    findings.extend(_scan_csv_findings(folder / 'analysis/results.csv', authored, point_names))
+    print(f'Unavailable: {SCAN_REPEAT_GAP}')
+    print('Unavailable: unrounded point and bank objectives, full per-point physics and widths')
+    return findings
+
+
+def _scan_csv_findings(results, authored, point_names):
+    if not results.is_file():
+        return ['The scan did not publish analysis/results.csv']
+    findings = []
     reported = {}
-    if results.is_file():
-        with results.open(encoding='utf-8', newline='') as stream:
-            for row in csv.DictReader(stream):
-                point = Path(row['file_path']).name if 'file_path' in row else row['point']
-                reported[point] = row
-                for name, value in row.items():
-                    if (
-                        value
-                        and f'{name}.uncertainty' in row
-                        and (issue := _quantity_issue(name, float(value)))
-                    ):
-                        findings.append(f'{point}: {issue}')
-    for name, quantities in quality.get('points', {}).items():
-        if name not in reported:
-            findings.append(f'{name}: the scan omits the declared point')
-            continue
-        # Earlier rows identify the background by angle. Current rows use parameter IDs.
-        same = {key: pair for key, pair in quantities.items() if '.background.' not in key}
-        findings.extend(_authored_parameters(same, reported[name], name))
-    print(
-        'Unavailable: unrounded point and bank objectives, full per-point physics and immediate '
-        'repeat from the fitted models, effective widths, and unmapped background angles'
-    )
+    csv_names = []
+    with results.open(encoding='utf-8', newline='') as stream:
+        for row in csv.DictReader(stream):
+            point = Path(row.get('file_path') or row.get('point') or '').name
+            csv_names.append(point)
+            reported.setdefault(point, row)
+            if str(row.get('fit_result.success')).lower() != 'true':
+                findings.append(f'{point}: the CSV does not record a successful fit')
+            for name, value in row.items():
+                if (
+                    value
+                    and f'{name}.uncertainty' in row
+                    and (issue := _quantity_issue(name, float(value)))
+                ):
+                    findings.append(f'{point}: {issue}')
+    if point_names:
+        findings.extend(_named_scan_points('CSV rows', csv_names, point_names))
+    for name, quantities in authored.items():
+        if name in reported:
+            findings.extend(_authored_parameters(quantities, reported[name], name))
     return findings
 
 
@@ -493,6 +634,7 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     """Run the same acceptance checks for a catalogue input or a candidate replacement."""
     folder = shutil.copytree(source / 'project', tmp_path / 'project')
     expected = _document(source / 'expected.json')
+    fixed = _document(ROOT / FIXTURES / case / 'expected.json')
     quality = _document(source / 'live-quality.json')
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
@@ -506,31 +648,30 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
             findings
             + calculation
             + _physics(project)
-            + _reference_findings('simulation', expected, record)
+            + _reference_findings(case, 'simulation', expected, fixed, record)
         )
 
     findings.extend(_declared_physics(case, project, source))
     if project._scan_declared:
-        return findings + _scan_findings(project, folder, quality, expected)
+        return findings + _scan_findings(case, project, folder, quality, expected, fixed)
 
-    parameters = quality.get('points', {}).get('fit')
     results = folder / 'analysis/results.csv'
-    if parameters and results.exists():
+    if results.exists():
         findings.append('The starting project already contains analysis/results.csv')
     first = project.analysis.fit()
     findings.extend(_physics(project, first))
     record = _print_record(project, first)
-    limit = quality.get('chi_square_max', quality.get('chi_square'))
+    limit, banks, limit_findings = _page_limits(case, source, quality)
+    findings.extend(limit_findings)
     findings.extend(_chi_square_finding(first.reduced_chi_square, limit, 'fit'))
     if case == 'pd-xray-cwl_ceo2-round-robin':
-        limits = {
-            bank: quality.get('bank_chi_square', {}).get(bank) for bank in ('standard', 'sample')
-        }
-        findings.extend(_bank_chi_square(project, first, record, limits))
-    findings.extend(_reference_findings('fit', expected, record))
-    if parameters:
-        findings.extend(_authored_fit_row(results, parameters))
-    findings.extend(_authored_parameters(quality.get('parameters', {}), record, 'fit'))
+        findings.extend(
+            _bank_chi_square(
+                project, first, record, {bank: banks.get(bank) for bank in ('standard', 'sample')}
+            )
+        )
+    findings.extend(_reference_findings(case, 'fit', expected, fixed, record))
+    findings.extend(_authored_fit_row(results, quality))
     findings.extend(_publication_findings(project, first, record, quality.get('publications', {})))
     folder.rename(folder.with_name('first-fit'))
     shutil.copytree(source / 'project', folder)
@@ -568,6 +709,8 @@ def test_live_example_quality(case, tmp_path, capfd, record_property):
     for line in capfd.readouterr().out.splitlines():
         if 'no reference' in line:
             record_property('reference', line)
+        elif 'reference superseded because' in line:
+            record_property('reference_change', line)
         elif line.startswith('Unavailable:'):
             record_property('scan_note', line)
     assert not findings, 'Each app example meets its five acceptance requirements:\n' + '\n'.join(
