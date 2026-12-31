@@ -74,6 +74,10 @@ same class kept coming back in lessons not yet looked at.
    other controls its dialog holds or the next step uses, but not where the target's own list opens. A card never lies
    over what its own step asks to read: there the arrow gives way, and the outline still marks the target. In tight
    space, the card can scroll. The walk records a missing arrow as a placement failure.
+   A view that fills the page, as every view does in a small window (ADR-0103 W7), leaves the card no room beside it.
+   The card then lies inside the view's frame, at the bottom or higher where it covers less, without an arrow: the frame
+   marks the view. It never lies over the app bar or the tabs for that, and the learner can move it within the view. One
+   chart that serves several tabs keeps the frame only on the tab the step names.
    A card that points at its unmoved control and covers no more than it did stays where it is. It moves only for a
    place that is strictly better by these rules, never for another as good.
    The **Free** and **Fixed** options are clickable across the popup, with the text inset inside the row.

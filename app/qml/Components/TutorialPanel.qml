@@ -3075,7 +3075,10 @@ Popup {
     }
     function anchorItem(window) {
         const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
-        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
+        // One chart can serve several tabs: opened by hand on another tab, it is not the view the step is about.
+        const tab = panel.current.mainTab ? (AppState.mainView as MainView)?.bar?.currentItem?.objectName : undefined;
+        const elsewhere = item => item.standsForView !== undefined && panel.mainViewOf(item) !== null && tab !== undefined && tab !== panel.current.mainTab;
+        const shown = item => item && !elsewhere(item) && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -3805,6 +3808,35 @@ Popup {
         return best;
     }
 
+    // Where the card goes when its step's view fills the page and leaves it no room but the bars: inside the view's frame, at
+    // the bottom, or higher where it covers less. No arrow fits there; the frame marks the view.
+    function placeInView(rect, keepClear, plots, controls, wantedWidth) {
+        const gap = EaStyle.Sizes.fontPixelSize / 2;
+        const cardWidth = Math.min(wantedWidth, rect.width - 2 * gap);
+        const cardHeight = panel.heightAtWidth(cardWidth);
+        if (cardHeight > rect.height - 2 * gap)
+            return null;
+        const above = Qt.rect(0, 0, Overlay.overlay.width, rect.y + gap);
+        const bottom = Qt.rect(rect.x, rect.y + rect.height - gap, rect.width, gap);
+        let best = null;
+        for (const level of [0, 1, 2, 3]) {
+            const firm = keepClear.filter(entry => !panel.yieldsAt(entry, level)).concat({
+                rect: above
+            });
+            const place = panel.choosePlacement({
+                rect: bottom
+            }, [], firm, plots, panel.yieldingRects(keepClear, controls, level), cardWidth, cardHeight);
+            if (place && (!best || place.covered < best.covered))
+                best = Object.assign(place, {
+                    width: cardWidth,
+                    level
+                });
+            if (best?.covered === 0)
+                break;
+        }
+        return best;
+    }
+
     function fitBesideTarget(rect, width, height, wantedWidth) {
         const areas = [Qt.rect(0, 0, width, rect.y), Qt.rect(0, rect.y + rect.height, width, height - rect.y - rect.height), Qt.rect(0, 0, rect.x, height), Qt.rect(rect.x + rect.width, 0, width - rect.x - rect.width, height)];
         let best = null;
@@ -3837,6 +3869,8 @@ Popup {
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
     property bool yieldedLast: false
+    // It lies inside the frame of its view, which leaves it no other room (placeInView).
+    property bool overView: false
     // The step, the control's rectangle and the window the card was last placed for, and what it covered.
     property var standing: null
     property string inspectedControls: ""
@@ -3938,7 +3972,11 @@ Popup {
         }
         if (panel.placedTarget.objectName !== panel.current.target && panel.placedTarget.collapsible !== undefined)
             problems.push(`the card points at the group ${panel.placedTarget.objectName}, not at its control ${panel.current.target}`);
-        if (!arrow?.tip) {
+        if (panel.overView) {
+            const inside = outer.x >= r.x && outer.y >= r.y && outer.x + outer.width <= r.x + r.width && outer.y + outer.height <= r.y + r.height;
+            if (arrow || !panel.framesView(panel.placedTarget) || !inside)
+                problems.push(`the card does not lie inside the view of ${panel.current.target}`);
+        } else if (!arrow?.tip) {
             problems.push(`no centred arrow is drawn to ${panel.current.target}`);
         } else {
             const inScene = point => cardShape.mapToItem(Overlay.overlay, point);
@@ -3961,7 +3999,7 @@ Popup {
             if (Math.abs(offset) > 0.5)
                 panel.inspectedArrowClamp = `${panel.current.target} ${panel.side} ${offset}`;
         }
-        if (panel.intersects(r, outer))
+        if (!panel.overView && panel.intersects(r, outer))
             problems.push(`the card covers ${panel.current.target}`);
         return [...new Set(problems)].join("; ");
     }
@@ -4027,6 +4065,7 @@ Popup {
         panel.plottedSaid.clear();
         panel.plottedPlots = plots;
         const keepClear = panel.protectedControls(window, item);
+        const clearOfView = keepClear.slice();
         if (item)
             keepClear.push({
                 name: target,
@@ -4082,6 +4121,13 @@ Popup {
             position = stands;
             cardWidth = panel.placedWidth;
             level = stands.level;
+        }
+        const inView = item && !panel.introducing && (!position || position.covered > 0) && panel.framesView(item) ? panel.placeInView(r, clearOfView, plots, controls, preferredWidth) : null;
+        panel.overView = inView !== null;
+        if (inView) {
+            position = inView;
+            cardWidth = inView.width;
+            level = inView.level;
         }
         panel.yielded = level > 0;
         panel.yieldedLast = level > 1;
@@ -4206,7 +4252,7 @@ Popup {
         const margin = EaStyle.Sizes.fontPixelSize;
         const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
         const y = Math.max(margin, Math.min(Overlay.overlay.height - panel.height - margin, placed.y + panel.dragOffset.y));
-        return panel.intersects(panel.placedTargetRect, Qt.rect(x, y, panel.width, panel.height)) ? placed : Qt.point(x, y);
+        return !panel.overView && panel.intersects(panel.placedTargetRect, Qt.rect(x, y, panel.width, panel.height)) ? placed : Qt.point(x, y);
     }
 
     objectName: "tutorial"
@@ -4294,7 +4340,7 @@ Popup {
             panel.place();
     }
     // `fade` is read always: Qt gives a closed card its last opacity back, which the next one's first fade (0) undoes.
-    opacity: fade * uncovered * (anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    opacity: fade * uncovered * (anchored && !starting && !inspectionCardHidden && (panel.overView || !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height))) ? 1 : 0)
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
