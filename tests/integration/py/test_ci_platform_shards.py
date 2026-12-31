@@ -5,10 +5,13 @@ import json
 import os
 import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
-from collections import Counter
+import tomllib
+from collections import Counter, defaultdict
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,7 +20,8 @@ from pytest_split.algorithms import Algorithms
 
 from tests.fixtures.e09_t75_workflow import active, artifact_options, ci_route, load_workflow
 from tests.fixtures.native_process import environment_bash
-from tools.ci import app_test_shard, ci_shard
+from tests.system.py.ci_execution_contract import render
+from tools.ci import app_test_shard, ci_shard, core_durations, qt_tier
 
 ROOT = Path(__file__).resolve().parents[3]
 TABLE = Path('tools/ci/ci-shards.json')
@@ -47,20 +51,20 @@ def _matrix_key(expression):
     return match.groups()
 
 
-def _planned_matrix(jobs, expression, directory, counts, outputs):
+def _planned_matrix(jobs, expression, directory, counts, outputs, *, cadence='pr'):
     producer, output = _matrix_key(expression)
     binding = jobs[producer]['outputs'][output]
     step_id = re.fullmatch(r'\$\{\{\s*steps\.([\w-]+)\.outputs\.([\w-]+)\s*\}\}', binding)
     assert step_id, 'Shard fan-out must receive its output from an executed planner step'
     key = (producer, step_id[1])
     if key not in outputs:
-        outputs[key] = _planner_outputs(jobs[producer], step_id[1], directory, counts)
+        outputs[key] = _planner_outputs(jobs[producer], step_id[1], directory, counts, cadence)
     values = outputs[key]
     assert step_id[2] in values, 'The planner must emit the matrix consumed by the shard job'
     return json.loads(values[step_id[2]])
 
 
-def _planner_outputs(producer, step_id, directory, counts):
+def _planner_outputs(producer, step_id, directory, counts, cadence='pr'):
     step = _first_step(producer, lambda item: item.get('id') == step_id)
     assert step, 'The workflow must declare the step that produces the shard matrix'
 
@@ -96,7 +100,7 @@ def _planner_outputs(producer, step_id, directory, counts):
             key: inputs.get(value, value if '${{' not in value else '')
             for key, value in step.get('env', {}).items()
         },
-        'CADENCE': 'pr',
+        'CADENCE': cadence,
         'MACOS_CADENCE': 'pr',
         'GITHUB_EVENT_NAME': 'push',
         'GITHUB_WORKSPACE': str(directory),
@@ -293,69 +297,431 @@ def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_
             ), f'{platform} must keep its shards out of a run without a build'
 
 
+def _step_environment(step, context):
+    return {key: render(val, context) for key, val in step.get('env', {}).items()}
+
+
+@pytest.fixture(scope='module')
+def linux_selection_jobs(tmp_path_factory):
+    jobs = _workflow('ci.yml')
+    job = jobs['test-linux']
+    shard = _first_step(job, lambda step: step.get('id') == 'shard')
+    root = tmp_path_factory.mktemp('actual_linux_selectors')
+    scenarios = {}
+    for cadence, event, base in [
+        ('night', 'workflow_dispatch', ''),
+        ('pr', 'pull_request', 'dev'),
+    ]:
+        bindings = {'inputs.scheduled': cadence == 'night'}
+        context = ci_route(jobs, event, base, bindings=bindings)['bindings']
+        assert context['needs.changes.outputs.test_cadence'] == cadence, (
+            'The actual workflow must choose the requested Linux cadence'
+        )
+        matrix = _planned_matrix(
+            jobs, job['strategy']['matrix']['shard'], root, _counts(), {}, cadence=cadence
+        )
+        commands = []
+        for outer in matrix:
+            row = context | {'matrix.shard': outer}
+            env = _step_environment(
+                job,
+                row
+                | {
+                    'needs.build-linux.outputs.app_attempt': 1,
+                    'needs.app-inputs-linux.outputs.attempt': 1,
+                    'needs.changes.outputs.crysta_sha': 'a' * 40,
+                    'github.workspace': str(root),
+                },
+            )
+            # Run the actual workflow fragment. Each output set has its own file.
+            receipt = root / ('part-' + outer.replace('/', '-'))
+            commands.extend((
+                'export '
+                + ' '.join(
+                    f'{key}={shlex.quote(val)}'
+                    for key, val in (env | {'GITHUB_OUTPUT': str(receipt)}).items()
+                ),
+                shard['run'],
+            ))
+        result = subprocess.run(
+            [environment_bash(), '-e', '-c', '\n'.join(commands)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f'The Linux workflow step must select its shards: {result.stderr}'
+        )
+        scenarios[cadence] = {
+            outer: context
+            | {
+                'matrix.shard': outer,
+                'runner.os': 'Linux',
+                'env.APP_PLATFORM': 'Linux',
+                'env.CI_CADENCE': cadence,
+                'github.workspace': str(root),
+                'steps.build.outcome': 'success',
+                'steps.onboarding.outcome': 'success',
+                'steps.apphost.outcome': 'success',
+            }
+            | {
+                f'steps.shard.outputs.{key}': val
+                for key, val in (
+                    line.split('=', 1)
+                    for line in (root / ('part-' + outer.replace('/', '-')))
+                    .read_text()
+                    .splitlines()
+                )
+            }
+            for outer in matrix
+        }
+    return job, scenarios
+
+
+@pytest.fixture(scope='module')
+def recorded_python_nodes():
+    config = json.loads((ROOT / 'tools/ci/test-durations.json').read_text(encoding='utf-8'))
+    bank = ROOT / config['bank']
+    nodes = set()
+    with bank.open(encoding='utf-8') as stream:
+        for line in stream:
+            if line.startswith('#'):
+                continue
+            _, tab, node = line.rstrip('\n').partition('\t')
+            if tab and '.py::' in node:
+                nodes.add(node)
+    return bank, sorted(nodes)
+
+
+def _task_command(step):
+    task = shlex.split(step['run'])[-1]
+    with (ROOT / 'pixi.toml').open('rb') as stream:
+        config = tomllib.load(stream)
+    tasks = config.get('tasks', {}) | config.get('feature', {}).get('app', {}).get('tasks', {})
+    return tasks[task]['cmd']
+
+
+CORE_ARGUMENT_RECORDER = r"""
+python() {
+    case "$1" in
+        -c|tools/ci/selector_files.py)
+            # Run the real selector lookup once per argument list for this cadence.
+            local key="$1:${3:-}"
+            key="${key##*/}"
+            if [[ ! -f "lookup-$key" ]]; then "$REAL_PYTHON" "$@" > "lookup-$key"; fi
+            cat "lookup-$key"
+            ;;
+        tools/ci/core_durations.py) printf '%s\0' "$@" > "$RECEIPT.durations" ;;
+        *) echo "Unexpected selector command $1" >&2; return 2 ;;
+    esac
+}
+exec() { printf '%s\0' "$@" > "$RECEIPT"; exit; }
+"""
+
+
+def _core_calls(tmp_path, task, jobs, step):
+    assert task[0] == 'bash', 'The core workflow must enter its shell selector task'
+    script = tmp_path / task[1]
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / task[1], script)
+    for name in (
+        'tools/ci/selector_files.py',
+        'tools/ci/ci-shards.json',
+        'tests/test-groups.json',
+    ):
+        destination = tmp_path / name
+        destination.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(ROOT / name, destination)
+    # The shell needs actual paths for its glob, but the Python test bodies never run.
+    for path in (ROOT / 'tests').glob('test_*.py'):
+        (tmp_path / 'tests' / path.name).touch()
+    run = f'{shlex.quote(Path(environment_bash()).as_posix())} {shlex.quote(script.as_posix())}'
+    commands = [
+        CORE_ARGUMENT_RECORDER,
+        'export -f exec python',
+        f'export REAL_PYTHON={shlex.quote(Path(sys.executable).as_posix())}',
+        'export RUNNER_OS=Linux EDI_CORE_GROUP=',
+    ]
+    for outer, context in jobs.items():
+        env = _step_environment(step, context)
+        name = outer.replace('/', '-')
+        commands.extend((
+            f'export RECEIPT={name} EDI_TEST_LIST=',
+            'export ' + ' '.join(f'{key}={shlex.quote(val)}' for key, val in env.items()),
+            run,
+        ))
+    commands.extend((
+        'export RECEIPT=inventory EDI_TEST_LIST=1 EDI_TEST_SHARD=',
+        run,
+    ))
+    result = subprocess.run(
+        [environment_bash(), '-e', '-c', '\n'.join(commands)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f'The real core selector must produce arguments: {result.stderr}'
+    )
+
+    def arguments(path):
+        return path.read_bytes().decode().rstrip('\0').split('\0')
+
+    inventory = arguments(tmp_path / 'inventory')
+    assert inventory[:5] == ['python', '-m', 'pytest', '-p', 'tools.ci.outcomes'], (
+        'The inventory comes from the same runner command used by the build'
+    )
+    assert inventory[-1] == '--collect-only', 'The build owns a collection-only core inventory'
+    calls = {}
+    for outer in jobs:
+        path = tmp_path / outer.replace('/', '-')
+        if path.is_file():
+            call, durations = arguments(path), arguments(path.with_suffix('.durations'))
+            assert call[: len(inventory) - 1] == inventory[:-1], (
+                'Each part applies the build inventory arguments before splitting'
+            )
+            assert durations[2:] == inventory[5:-1], (
+                'The timing writer sees the same inventory as the actual pytest invocation'
+            )
+            calls[outer] = call[len(inventory) - 1 :]
+    return inventory[5:-1], calls
+
+
+def _core_groups(calls, core_count):
+    sizes = Counter()
+    selections = {}
+    for outer, argv in calls.items():
+        size = int(argv[argv.index('--splits') + 1])
+        group = int(argv[argv.index('--group') + 1])
+        algo = argv[argv.index('--splitting-algorithm') + 1]
+        assert 1 <= group <= size and algo == 'least_duration', (
+            'The actual runner requests a valid balanced group in the selected split'
+        )
+        sizes[size] += 1
+        selections[outer] = group
+    assert sizes == {core_count: core_count}, 'All core jobs use one common group count'
+    return selections
+
+
+def _core_inventory(paths, nodes):
+    includes = [arg for arg in paths if not arg.startswith('-')]
+    ignores = [arg.removeprefix('--ignore=') for arg in paths if arg.startswith('--ignore=')]
+
+    @cache
+    def selected(path):
+        return any(core_durations.covers(path, item) for item in includes) and not any(
+            core_durations.covers(path, item) for item in ignores
+        )
+
+    return [node for node in nodes if selected(node.partition('::')[0])]
+
+
 @pytest.mark.parametrize(
     ('cadence', 'total', 'before', 'core_count'),
     [('night', 63, 2, 54), ('pr', 6, 0, 5)],
     ids=['night', 'pr'],
 )
-def test_linux_core_plan_routes_every_test_to_one_outer_part(cadence, total, before, core_count):
-    plan = ci_shard.plan(ci_shard.table(), 'Linux', cadence, qt=False)
-    assert len(plan) == total, 'The actual Linux plan has its published job count'
-    core_parts = [p['core_shard'] for p in plan]
-    assert core_parts == [
-        *(['none'] * before),
-        *(f'{part}/{core_count}' for part in range(1, core_count + 1)),
-        *(['none'] * (total - before - core_count)),
-    ], 'Each core shard appears once and dedicated parts carry no core shard'
-
-    items = [
-        SimpleNamespace(nodeid=f'tests/integration/py/test_example.py::test_case[{k}]')
-        for k in range(core_count * 2)
-    ]
-    timings = {case.nodeid: float(k % 7 + 1) for k, case in enumerate(items)}
+def test_linux_core_plan_routes_every_test_to_one_outer_part(
+    cadence, total, before, core_count, tmp_path, linux_selection_jobs, recorded_python_nodes
+):
+    job, scenarios = linux_selection_jobs
+    step = _first_step(job, lambda item: item.get('run', '').endswith(' core-tests'))
+    assert step, 'The Linux workflow must invoke the original core task'
+    parts = scenarios[cadence]
+    assert len(parts) == total, 'The actual Linux plan has its published job count'
+    event = 'workflow_dispatch' if cadence == 'night' else 'pull_request'
+    assert all(active(step, event, bindings=context) for context in parts.values()), (
+        'Each healthy Linux job must reach the core selector entry point'
+    )
+    paths, calls = _core_calls(tmp_path, _task_command(step), parts, step)
+    assert list(calls) == list(parts)[before : before + core_count], (
+        'The two setup-heavy night jobs and dedicated jobs run no core tests'
+    )
+    selections = _core_groups(calls, core_count)
+    bank, nodes = recorded_python_nodes
+    inventory = _core_inventory(paths, nodes)
+    assert len(inventory) > core_count, (
+        'The current core inventory must make the partition observable'
+    )
+    timings = core_durations.weights(bank, paths)
+    items = [SimpleNamespace(nodeid=node) for node in inventory]
     splits = Algorithms.least_duration.value(core_count, items, timings)
-    assigned = [
-        case.nodeid
-        for shard in core_parts
-        if shard != 'none'
-        for case in splits[int(shard.partition('/')[0]) - 1].selected
-    ]
-    assert Counter(assigned) == Counter(timings.keys()), (
-        'The workflow numbering sends every collected core case to exactly one test job'
+    assigned = Counter(
+        case.nodeid for group in selections.values() for case in splits[group - 1].selected
+    )
+    assert assigned == Counter(inventory), (
+        'The actual core runner arguments must assign every banked case to exactly one job'
+    )
+    assert list(selections.values()) == list(range(1, core_count + 1)), (
+        'Each outer Linux job must run its own ordered core group'
     )
 
 
-def test_linux_night_app_plan_keeps_each_case_in_one_part():
-    start, pinned = app_test_shard.part_starts(ci_shard.table(), 'Linux', 'night')
-    assert set(pinned.values()) == {0, 1}, 'The first two jobs pin their own setup-heavy app files'
-    weight = 61.0
-    free_file = 'tests/integration/app/test_unpinned_example.py'
-    files = [*pinned, free_file]
-    cases = [
-        SimpleNamespace(nodeid=f'{file}::test_case[{k}]') for file in files for k in range(12)
+def test_linux_night_app_plan_keeps_each_case_in_one_part(  # noqa: PLR0914
+    linux_selection_jobs, recorded_python_nodes, monkeypatch, tmp_path
+):
+    job, scenarios = linux_selection_jobs
+    app = _first_step(job, lambda step: step.get('run', '').endswith(' group-app'))
+    long = _first_step(job, lambda step: 'EDI_LONG_APP_NODE' in step.get('env', {}))
+    qt = _first_step(job, lambda step: step.get('run', '').endswith(' app-test'))
+    assert app and long and qt, 'The workflow declares all three app selection routes'
+    task = _task_command(app)
+    app_dirs = [arg for arg in task if arg.startswith('tests/')]
+    assert app_dirs, 'The app task collects from its configured test directories'
+    _, nodes = recorded_python_nodes
+    inventory = [
+        node
+        for node in nodes
+        if any(core_durations.covers(node.partition('::')[0], path) for path in app_dirs)
     ]
-    assigned = app_test_shard.plan_files(
-        [case.nodeid for case in cases],
-        {case.nodeid: weight for case in cases},
-        len(start),
-        start,
-        pinned,
+    long_nodes = set(
+        json.loads((ROOT / 'tests/test-groups.json').read_text())['groups']['app-long']['nodes']
     )
-    routed = {}
-    for part, selectors in enumerate(assigned):
-        items = list(cases)
-        app_test_shard.keep(items, selectors, set())
-        for item in items:
-            routed.setdefault(item.nodeid, []).append(part)
-    assert routed.keys() == {case.nodeid for case in cases}, 'The app plan covers every case'
-    assert all(len(parts) == 1 for parts in routed.values()), (
-        'Whole files and split app files give each case one job'
+    assert len(inventory) > 100 and long_nodes <= set(inventory), (
+        'The banked app inventory includes its ordinary tests and the dedicated long cases'
     )
-    assert all(
-        routed[case.nodeid] == [pinned[file]]
-        for case in cases
-        if (file := case.nodeid.partition('::')[0]) in pinned
-    ), 'Pinned app cases stay together in their designated jobs'
+    monkeypatch.setattr(app_test_shard, 'app_weights', cache(app_test_shard.app_weights))
+    monkeypatch.setattr(app_test_shard, 'part_starts', _memoize_app_starts())
+    pin_rows = ci_shard.table()['night_together']['Linux']
+    pins = dict(
+        zip(
+            sorted(pin_rows, key=lambda path: (-pin_rows[path], path)),
+            list(scenarios['night'])[: len(pin_rows)],
+            strict=True,
+        )
+    )
+    assert len(pins) == 2, 'The night reserves its first two jobs for setup-heavy files'
+    for cadence, parts in scenarios.items():
+        event = 'workflow_dispatch' if cadence == 'night' else 'pull_request'
+        monkeypatch.setenv('CI_CADENCE', cadence)
+        routed, dedicated = Counter(), Counter()
+        qt_environments = []
+        for outer, context in parts.items():
+            if active(app, event, bindings=context):
+                settings = _step_environment(app, context)
+                assert '-p tools.ci.app_test_shard' in settings['PYTEST_ADDOPTS'], (
+                    'The actual app step must load the collection selector'
+                )
+                for key in ('EDI_APP_TEST_SHARD', 'EDI_APP_TEST_PLATFORM', 'EDI_APP_GROUP'):
+                    monkeypatch.setenv(key, settings[key])
+                items = [SimpleNamespace(nodeid=node) for node in inventory]
+                config = SimpleNamespace(hook=SimpleNamespace(pytest_deselected=lambda **_: None))
+                app_test_shard.pytest_collection_modifyitems(config, items)
+                assert all(
+                    pins.get(item.nodeid.partition('::')[0], outer) == outer for item in items
+                ), 'Each pinned app file stays whole in its designated night part'
+                routed.update(item.nodeid for item in items)
+            if active(long, event, bindings=context):
+                assert shlex.split(long['run'])[-2:] == ['$EDI_LONG_APP_NODE', '-q'], (
+                    'The dedicated app runner receives only the actual long test node'
+                )
+                dedicated[_step_environment(long, context)['EDI_LONG_APP_NODE']] += 1
+            if active(qt, event, bindings=context):
+                qt_environments.append(_step_environment(qt, context))
+        if cadence == 'pr':
+            assert not (routed or dedicated or qt_environments), (
+                'The pull request schedules none of the nightly app selectors'
+            )
+            continue
+        assert dedicated == Counter(long_nodes), 'Each long test gets exactly one dedicated job'
+        assert routed + dedicated == Counter(inventory), (
+            'The real app plugin and dedicated selectors assign each banked case exactly once'
+        )
+        _check_qt_routes(tmp_path, _task_command(qt), qt_environments, monkeypatch)
+
+
+def _qt_entry_parts(root, task, environments):
+    script = root / task[1]
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / task[1], script)
+    files = root / 'tests/unit/app'
+    files.mkdir(parents=True)
+    for case in (ROOT / 'tests/unit/app').glob('tst_*.qml'):
+        (files / case.name).touch()
+    runner = Path(sys.executable).as_posix()
+    assert task[0] == 'bash', 'The Qt task must enter its shell selector'
+    commands = [
+        CORE_ARGUMENT_RECORDER,
+        'export -f exec',
+        f'export EDI_OUTCOMES=unused EDI_APP_TEST_RUNNER={shlex.quote(runner)}',
+    ]
+    for index, env in enumerate(environments):
+        commands.extend((
+            f'export RECEIPT=qt-{index}',
+            'export ' + ' '.join(f'{key}={shlex.quote(val)}' for key, val in env.items()),
+            f'{shlex.quote(Path(environment_bash()).as_posix())} {shlex.quote(script.as_posix())}',
+        ))
+    result = subprocess.run(
+        [environment_bash(), '-e', '-c', '\n'.join(commands)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, f'The Qt task must pass its actual selector: {result.stderr}'
+    parts = []
+    for index in range(len(environments)):
+        call = (root / f'qt-{index}').read_bytes().decode().rstrip('\0').split('\0')
+        assert call[:-1] == ['python3', 'tools/ci/qt_tier.py', runner, '--part'], (
+            'The actual Qt launcher invokes only the requested part'
+        )
+        parts.append(call[-1])
+    return parts
+
+
+def _check_qt_routes(root, task, environments, monkeypatch):
+    parts = _qt_entry_parts(root, task, environments)
+    assert environments and {env['EDI_APP_GROUP'] for env in environments} == {''}, (
+        'The ordinary Linux night selects the complete Qt file inventory'
+    )
+    monkeypatch.setenv('EDI_APP_GROUP', '')
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    files = qt_tier.cases()
+    expected = qt_tier.pieces(
+        files, qt_tier.measured('Linux'), qt_tier.measured_functions('Linux')
+    )
+    selected = defaultdict(list)
+    for part in parts:
+        for unit in qt_tier.part_units(files, 'Linux', part):
+            selected[unit[0]].append(unit)
+    assert Counter(unit for units in selected.values() for unit in units) == Counter(
+        unit for unit, _ in expected
+    ), 'The actual Qt part arguments select every committed file and split piece exactly once'
+    for case, units in selected.items():
+        if len(units) == 1:
+            continue
+        text = case.read_text(encoding='utf-8')
+        suite = re.search(r'(?m)^\s*name\s*:\s*"([^"]+)"', text)
+        functions = [
+            function
+            for function in re.findall(r'(?m)^\s*function\s+(test_\w+)\s*\(', text)
+            if not function.endswith('_data')
+        ]
+        assert suite and functions, 'A split Qt file must expose its real suite and functions'
+        tags = qt_tier.data_rows(case)
+        assert tags.keys() <= set(functions), (
+            'Every declared data row names an existing Qt function'
+        )
+        inventory = [
+            f'{suite[1]}::{fn}{(":" + tag) if tag else ""}'
+            for fn in functions
+            for tag in tags.get(fn, [''])
+        ]
+        found = [function for unit in units for function in qt_tier.members(unit, inventory)]
+        assert Counter(found) == Counter(inventory), (
+            'Splitting a real Qt file schedules all its functions and explicit data rows once'
+        )
+
+
+def _memoize_app_starts():
+    original = app_test_shard.part_starts
+    cached = cache(lambda platform, cadence: original(ci_shard.table(), platform, cadence))
+    return lambda _table, platform, cadence: cached(platform, cadence)
 
 
 def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):
