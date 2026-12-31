@@ -164,6 +164,127 @@ def test_report_reconciles_build_inventory_against_newest_part_attempt(monkeypat
         )
 
 
+RECEIPTED = 'tests/integration/py/test_report_example.py::test_finished'
+INTERRUPTED = 'tests/integration/py/test_report_example.py::test_in_progress'
+UNREACHED = 'tests/integration/py/test_report_example.py::test_waiting'
+LISTED_ERROR = 'AssertionError tests/integration/py/test_report_example.py:12'
+PART_RECORD = 'outcomes-Linux-test-3-1/core-1-54.jsonl'
+
+
+def write_report_rows(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(''.join(f'{json.dumps(row)}\n' for row in rows), encoding='utf-8')
+
+
+def authored_part(folder, damage):
+    listed = [RECEIPTED]
+    plan = [RECEIPTED]
+    if damage == 'cut':
+        listed += [INTERRUPTED, UNREACHED]
+        plan = list(listed)
+    elif damage == 'plan-only':
+        plan.append(UNREACHED)
+    write_report_rows(
+        folder / 'tests-Linux-1/Linux.jsonl',
+        [{'id': node, 'platform': 'Linux', 'part': 'core', 'applicable': True} for node in listed],
+    )
+    record = folder / PART_RECORD
+    header = {
+        'platform': 'Linux',
+        'part': 'core 1/54',
+        'attempt': 1,
+        'runner': 'fixture-test',
+        'written': '2026-12-12T10:01:00Z',
+    }
+    write_report_rows(
+        record,
+        [
+            header,
+            {'plan': plan},
+            {
+                **outcome(RECEIPTED, 'failed'),
+                'phase': 'call',
+                'message': 'fixture assertion',
+                'error': LISTED_ERROR,
+            },
+        ],
+    )
+    if damage == 'torn-header':
+        record.write_text('{"platform":"Linux","part":', encoding='utf-8')
+    elif damage == 'cut':
+        with record.open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps({'start': INTERRUPTED}) + '\n{"id":')
+
+
+@pytest.mark.parametrize(
+    ('damage', 'expected', 'reason'),
+    [
+        (
+            'cut',
+            {RECEIPTED: 'known-red', INTERRUPTED: 'unfinished', UNREACHED: 'not run'},
+            f'{UNREACHED}: has no final outcome (not run)',
+        ),
+        ('torn-header', {RECEIPTED: 'not run'}, f'{PART_RECORD}: empty or cut short'),
+        (
+            'plan-only',
+            {RECEIPTED: 'known-red', UNREACHED: 'not run'},
+            f'{UNREACHED}: planned, and the build did not list it',
+        ),
+        ('complete-listed', {RECEIPTED: 'known-red'}, ''),
+    ],
+    ids=['cut', 'torn-header', 'plan-only', 'complete-listed'],
+)
+def test_report_counts_an_incomplete_part_from_its_recorded_plan(
+    monkeypatch, tmp_path, damage, expected, reason
+):
+    module = load(REPORT, monkeypatch)
+    authored_part(tmp_path, damage)
+    jobs = [
+        {'id': 1, 'name': 'build · Linux', 'run_attempt': 1, 'conclusion': 'success'},
+        {
+            'id': 2,
+            'name': 'test · Linux · 3/63',
+            'run_attempt': 1,
+            'conclusion': 'success',
+            'runner_name': 'fixture-test',
+            'started_at': '2026-12-12T10:00:00Z',
+            'completed_at': '2026-12-12T10:02:00Z',
+        },
+    ]
+    listed = module.known_reds.KnownRed(
+        owner='CI fixture',
+        reason='Authored assertion',
+        expires=date(2026, 12, 31),
+        platforms=('Linux',),
+        error=LISTED_ERROR,
+    )
+    monkeypatch.setattr(module.known_reds, 'read', lambda: {RECEIPTED: listed})
+    args = SimpleNamespace(
+        outcomes=tmp_path,
+        one_platform=True,
+        previous='',
+        save=tmp_path / 'saved.json',
+        summary=tmp_path / 'summary.md',
+    )
+
+    assert module.report_outcomes(args, jobs, jobs) == bool(reason), (
+        'Incomplete receipts fail Report while a complete listed failure counts'
+    )
+    rows = json.loads(args.save.read_text(encoding='utf-8'))
+    assert (
+        len(rows) == len(expected) and {row['id']: row['outcome'] for row in rows} == expected
+    ), 'Report saves one outcome per case and distinguishes incomplete work from a known red'
+    summary = args.summary.read_text(encoding='utf-8')
+    if reason:
+        assert reason in summary and 'Every test counted' not in summary, (
+            'The summary identifies the missing test or unusable receipt'
+        )
+    else:
+        assert 'Every test counted' in summary, (
+            'The complete known red counts as a terminal result'
+        )
+
+
 FAILED_AT = 'AssertionError tests/system/py/test_windows_files.py:12'
 
 
