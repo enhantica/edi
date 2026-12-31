@@ -45,24 +45,30 @@ std::string harmonic(const ExampleCopy& copy) {
     const std::size_t at = pattern.find("LaMnO3 S040 ");
     REQUIRE(at != std::string::npos);
     pattern.replace(at, pattern.find('\n', at) - at, "LaMnO3 S040 1656.178");
-    change(pattern, "LaMnO3 isotropic stephens 0 0 0()\n",
+    const std::size_t row = pattern.find("LaMnO3 isotropic stephens ");
+    REQUIRE(row != std::string::npos);
+    pattern.replace(row, pattern.find('\n', row) + 1 - row,
            "LaMnO3 harmonic stephens 0 . .\n\nloop_\n_microstructure_size_coefficient.structure_id\n"
            "_microstructure_size_coefficient.basis_label\n_microstructure_size_coefficient.value\n"
-           "LaMnO3 Y00 0.1()\nLaMnO3 Y20 0.01()\nLaMnO3 Y22+ 0.002\n");
+           "LaMnO3 Y00 0.03()\nLaMnO3 Y20 0.001()\nLaMnO3 Y22+ 0.0005\n");
     return pattern;
 }
 
-// `pattern` beside a second dataset of a structure of its own: measured, or only calculated.
-edi::Project two_datasets(const ExampleCopy& copy, const std::string& pattern, bool simulated, const std::string& mode) {
+// `pattern` beside a second measured dataset and, if asked for, a third that is only calculated, each of a structure of
+// its own.
+edi::Project datasets_of(const ExampleCopy& copy, const std::string& pattern, bool simulated, const std::string& mode) {
     copy.write("experiments/pattern.edi", pattern);
-    std::string other = replaced(replaced(pattern, "data_pattern", "data_other"), "LaMnO3", "Second");
+    const auto add = [&](const std::string& name, const std::string& structure, const std::string& text) {
+        copy.write("experiments/" + name + ".edi", replaced(replaced(text, "data_pattern", "data_" + name), "LaMnO3", structure));
+        copy.write("structures/" + structure + ".edi", replaced(copy.read("structures/LaMnO3.edi"), "LaMnO3", structure));
+    };
+    add("other", "Second", pattern);
     if (simulated) {
-        const std::size_t data = other.find("_data_source.file_name");
+        const std::size_t data = pattern.find("_data_source.file_name");
         REQUIRE(data != std::string::npos);
-        other = other.substr(0, data) + "_data_range.two_theta_min 10\n_data_range.two_theta_max 120\n_data_range.two_theta_step 0.05\n";
+        add("simulated", "Third",
+            pattern.substr(0, data) + "_data_range.two_theta_min 10\n_data_range.two_theta_max 120\n_data_range.two_theta_step 0.05\n");
     }
-    copy.write("experiments/other.edi", other);
-    copy.write("structures/Second.edi", replaced(copy.read("structures/LaMnO3.edi"), "LaMnO3", "Second"));
     edi::Project project = edi::load_project(copy.root());
     project.fitting_mode = mode;
     if (mode == "single") project.single_fit_experiment = "pattern";
@@ -140,11 +146,10 @@ std::string doubled(edi::Project& project) {
 }
 
 void check_fit(const std::string& mode, bool simulated, const std::string& pattern, const ExampleCopy& copy, std::size_t free) {
-    edi::Project project = two_datasets(copy, pattern, simulated, mode);
+    edi::Project project = datasets_of(copy, pattern, simulated, mode);
     const auto before = coefficients(project);
-    const bool independent = mode == "independent";
-    const edi::FitResultBase result = independent ? project.fit_independent() : mode == "joint" ? project.fit_joint() : project.fit();
-    check_returned(project, before, result, independent ? std::vector<std::string>{"other", "pattern"} : std::vector<std::string>{"pattern"}, free);
+    const edi::FitResultBase result = mode == "independent" ? project.fit_independent() : mode == "joint" ? project.fit_joint() : project.fit();
+    check_returned(project, before, result, mode == "single" ? std::vector<std::string>{"pattern"} : std::vector<std::string>{"other", "pattern"}, free);
 }
 
 }  // namespace
@@ -154,7 +159,7 @@ TEST_CASE("fitted values return: two strain coefficients") {
     const std::string pattern = strained(copy, false);
     SUBCASE("one selected dataset") { check_fit("single", false, pattern, copy, 2); }
     SUBCASE("independent datasets") { check_fit("independent", false, pattern, copy, 2); }
-    SUBCASE("a measured dataset beside a simulated one") { check_fit("joint", true, pattern, copy, 2); }
+    SUBCASE("two measured datasets beside a simulated one") { check_fit("joint", true, pattern, copy, 2); }
 }
 
 TEST_CASE("fitted values return: three strain coefficients") {
@@ -162,7 +167,7 @@ TEST_CASE("fitted values return: three strain coefficients") {
     const std::string pattern = strained(copy, true);
     SUBCASE("one selected dataset") { check_fit("single", false, pattern, copy, 3); }
     SUBCASE("independent datasets") { check_fit("independent", false, pattern, copy, 3); }
-    SUBCASE("a measured dataset beside a simulated one") { check_fit("joint", true, pattern, copy, 3); }
+    SUBCASE("two measured datasets beside a simulated one") { check_fit("joint", true, pattern, copy, 3); }
 }
 
 TEST_CASE("fitted values return: a size in spherical harmonics") {
@@ -170,7 +175,7 @@ TEST_CASE("fitted values return: a size in spherical harmonics") {
     const std::string pattern = harmonic(copy);
     SUBCASE("one selected dataset") { check_fit("single", false, pattern, copy, 2); }
     SUBCASE("independent datasets") { check_fit("independent", false, pattern, copy, 2); }
-    SUBCASE("a measured dataset beside a simulated one") { check_fit("joint", true, pattern, copy, 2); }
+    SUBCASE("two measured datasets beside a simulated one") { check_fit("joint", true, pattern, copy, 2); }
 }
 
 TEST_CASE("every parameter of a shipped project has a place of its own") {
