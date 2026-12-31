@@ -54427,7 +54427,7 @@
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
         "reduced_chi_square": "3.59621",
-        "prof_wr_factor": "0.08064256741",
+        "prof_wr_factor": "0.0806426",
         "bank.standard.rwp": "0.0923189",
         "bank.sample.rwp": "0.0673319"
       }
