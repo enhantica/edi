@@ -17941,6 +17941,28 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
     }
 }
 
+// The first fit of a project kept in older units writes the saved project in the present ones, as the rows it adds are.
+// Done here, before the fit would do it, so that the files it writes are known as edi's own: a later save would take
+// them for another program's changes. A file another program had changed before stays one.
+void store_in_present_units(const Project& project, const crysta::Project& engine) {
+    const auto has_coefficients = [](const auto& experiment) {
+        const auto* powder = dynamic_cast<const BraggPdExperiment*>(experiment.get());
+        return powder != nullptr && (!powder->size_coefficients.empty() || !powder->strain_coefficients.empty());
+    };
+    if (project.path.empty() || !project.scan_data_root.empty() ||
+        std::none_of(project.experiments.begin(), project.experiments.end(), has_coefficients)) {
+        return;
+    }
+    const std::shared_ptr<const ProjectFiles> before = read_project_files(project.path);
+    const std::vector<std::string> foreign = files_changed_elsewhere(project, project.path);
+    crysta::store_in_present_units(engine);
+    for (const std::string& name : changed_files(*before, *read_project_files(project.path))) {
+        if (std::find(foreign.begin(), foreign.end(), name) == foreign.end()) {
+            remember_project_file(project, project.path, name);
+        }
+    }
+}
+
 // A single or Joint fit records itself in the two results files, from the
 // engine project that holds its fitted values and the patterns calculated from them, whose agreement factors the
 // files carry. Nothing reads the record back as the model.
@@ -17954,6 +17976,10 @@ bool prepare_fit_record(const Project& model, crysta::Project& engine, const std
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
+    try {
+        store_in_present_units(model, engine);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record's own write says what is in the way
+    }
     return true;
 }
 
@@ -18859,28 +18885,6 @@ std::optional<ScanPreamble> scan_start_facts(const Project& project, const cryst
     return std::nullopt;
 }
 
-// The first fit of a scan kept in older units writes the saved project in the present ones, as the rows it adds are.
-// Done here, before the fit would do it, so that the files it writes are known as edi's own: a later save would take
-// them for another program's changes. A file another program had changed before stays one.
-void store_scan_in_present_units(const Project& project, const crysta::Project& engine) {
-    const auto has_coefficients = [](const auto& experiment) {
-        const auto* powder = dynamic_cast<const BraggPdExperiment*>(experiment.get());
-        return powder != nullptr && (!powder->size_coefficients.empty() || !powder->strain_coefficients.empty());
-    };
-    if (project.path.empty() || !project.scan_data_root.empty() ||
-        std::none_of(project.experiments.begin(), project.experiments.end(), has_coefficients)) {
-        return;
-    }
-    const std::shared_ptr<const ProjectFiles> before = read_project_files(project.path);
-    const std::vector<std::string> foreign = files_changed_elsewhere(project, project.path);
-    crysta::store_in_present_units(engine);
-    for (const std::string& name : changed_files(*before, *read_project_files(project.path))) {
-        if (std::find(foreign.begin(), foreign.end(), name) == foreign.end()) {
-            remember_project_file(project, project.path, name);
-        }
-    }
-}
-
 // Takes the start values a scan used out of the project when the run ends, however it ends.
 struct ReturnStarts {
     ReturnStarts(Project& model_in, const crysta::Project& engine_in)
@@ -19202,7 +19206,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // remove them from their copy as the point's row is written. Whatever this run leaves pending comes back to
         // this project, however the run ends.
         const ReturnStarts return_starts(*this, cproject);
-        store_scan_in_present_units(*this, cproject);
+        store_in_present_units(*this, cproject);
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result, engine_point_end);
