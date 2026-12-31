@@ -134,6 +134,9 @@ class FitRecordLater {
     Write write_;
 };
 
+// Writes the results files of an independent fit, one record of the whole run, or keeps the writing for later.
+void write_independent_record(const Project& project, const FitResultBase& outcome);
+
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
 // fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
 struct PresentAgreement {

@@ -1182,6 +1182,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
+    write_independent_record(project, combined);
     return combined;
 }
 

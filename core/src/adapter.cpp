@@ -17718,23 +17718,36 @@ bool prepare_fit_record(const Project& model, crysta::Project& engine, const std
     return true;
 }
 
+// Writes the results files of a fit into `root` from `model`'s own values and the patterns calculated from them; none
+// when the project records no fit.
+std::optional<std::string> write_settled_record(const Project& model, const crysta::FitResultBase& result,
+                                                const std::string& root) {
+    std::optional<std::string> problem;
+    with_saved_project(model, [&](crysta::Project& settled) {
+        const crysta::KnownWarnings known(calculation_warned(model));
+        crysta::calculate_project(settled, crysta::DueEstimates::Defer);
+        leave_out_unfitted(model, settled);
+        if (prepare_fit_record(model, settled, root)) problem = crysta::write_fit_record(settled, result);
+    });
+    return problem;
+}
+
+// The rounding of a save can make a painted reflection's roughness factor negative after the fit.
+void take_not_physical(crysta::FitResultBase& result, const FitResultBase& ended) {
+    if (ended.status != FitStatus::NOT_PHYSICAL) return;
+    result.mark_not_physical();
+    result.where = ended.where;
+}
+
 // Leaves the writing of a fit's results files to whoever holds it (FitRecordLater).
 void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& result) {
     auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
     detail::FitRecordLater::keep([kept](const FitResultBase& outcome, const Project* saved) {
-        if (outcome.status == FitStatus::NOT_PHYSICAL) {
-            kept->second.mark_not_physical();
-            kept->second.where = outcome.where;
-        }
+        take_not_physical(kept->second, outcome);
         if (saved != nullptr) {
             std::optional<std::string> problem;
             try {
-                with_saved_project(*saved, [&](crysta::Project& settled) {
-                    const crysta::KnownWarnings known(calculation_warned(*saved));
-                    crysta::calculate_project(settled, crysta::DueEstimates::Defer);
-                    leave_out_unfitted(*saved, settled);
-                    if (prepare_fit_record(*saved, settled, kept->first.path.get())) problem = crysta::write_fit_record(settled, kept->second);
-                });
+                problem = write_settled_record(*saved, kept->second, kept->first.path.get());
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): not calculated, the fit's own copy is written
             }
             if (problem) return *problem;
@@ -17757,7 +17770,54 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     }
     crysta::write_fit_record(engine, result);
 }
+
+// The pooled outcome of independent fits, as the engine's record names it. The reason is told from the status, and
+// for a fit that ended well from its rule.
+crysta::FitResultBase pooled_engine_result(const Project& model, const FitResultBase& outcome) {
+    crysta::FitResultBase result;
+    result.values = outcome.engine_values;
+    result.uncertainty = outcome.engine_uncertainty;
+    result.intensity_columns = outcome.intensity_columns;
+    result.reduced_chi_square = outcome.reduced_chi_square;
+    result.iterations = outcome.iterations;
+    result.descent = outcome.descent;
+    if (model.minimizer_chi_square_tolerance > 0.0) result.chi_square_tolerance = model.minimizer_chi_square_tolerance;
+    result.converged = outcome.converged;
+    result.reason = outcome.status == FitStatus::NO_STEP    ? crysta::TerminationReason::NO_ACCEPTED_STEP
+                    : outcome.status == FitStatus::MAX_ITER ? crysta::TerminationReason::MAX_ITER_EXHAUSTED
+                    : outcome.status == FitStatus::DONE
+                        ? (outcome.stopping_rule == "chi_square_change" ? crysta::TerminationReason::CHI_CONVERGED
+                                                                        : crysta::TerminationReason::STEP_SMALL)
+                        : crysta::TerminationReason::UNAVAILABLE;
+    take_not_physical(result, outcome);
+    return result;
+}
 }  // namespace
+
+void detail::write_independent_record(const Project& project, const FitResultBase& outcome) {
+    const std::string root = project.path.empty() ? project.scan_data_root : project.path;
+    if (root.empty() || WithoutFitRecord::active()) return;
+    // The fit stands: files that cannot be written are a warning.
+    const auto write = [root](const Project& model, const crysta::FitResultBase& result) -> std::string {
+        try {
+            return write_settled_record(model, result, root).value_or(std::string());
+        } catch (const std::exception& error) {
+            return error.what();
+        }
+    };
+    const crysta::FitResultBase result = pooled_engine_result(project, outcome);
+    if (!FitRecordLater::active()) {
+        write(project, result);
+        return;
+    }
+    // The project as the fits left it: a staged fit tries further values before its record is written.
+    FitRecordLater::keep([write, result, kept = std::make_shared<const Project>(project)](
+                             const FitResultBase& ended, const Project* saved) {
+        crysta::FitResultBase told = result;
+        take_not_physical(told, ended);
+        return write(saved != nullptr ? *saved : *kept, told);
+    });
+}
 
 namespace {
 thread_local const std::function<void()>* fit_work_ended = nullptr;
