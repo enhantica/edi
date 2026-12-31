@@ -239521,11 +239521,12 @@ UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusa
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_two_structure_files_with_one_name_are_refused
 UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_all_zero_weights_explains_why_refinement_has_no_points
 UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_equal_weights_are_literal
-UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_quoted_and_wrapped_measured_loop_ignores_later_calculation_and_reflections
+0.002	tests/integration/py/test_loading_one_rule.py::test_cif_wrapped_measured_loop_uses_su_and_zero_weight_excludes_a_point
 UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_unknown_third_column_is_named_in_refusal
 0.000	tests/integration/py/test_loading_one_rule.py::test_first_point_that_looks_like_a_fullprof_header_remains_a_point
-UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_fullprof_grid_has_one_more_value_than_intervals
-UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_fullprof_short_grid_names_declared_and_read_counts
+0.001	tests/integration/py/test_loading_one_rule.py::test_fullprof_grid_requires_twenty_lines_and_includes_both_endpoints[19-lines-use-columns]
+0.029	tests/integration/py/test_loading_one_rule.py::test_fullprof_grid_requires_twenty_lines_and_includes_both_endpoints[20-lines-use-grid]
+0.002	tests/integration/py/test_loading_one_rule.py::test_fullprof_short_grid_keeps_the_column_point_and_names_both_counts
 UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_negative_outlier_cannot_validate_a_positive_placeholder_column
 UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_plain_data_distinguishes_measured_empty_and_missing_signed_rows
 0.010	tests/integration/py/test_loading_one_rule.py::test_plain_data_preserves_positive_admission_and_weights[positive-only]
@@ -241885,7 +241886,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_join
 0.020	tests/integration/py/test_pin_source_metadata.py::test_real_case_checker_refuses_incomplete_pin_provenance[missing]
 0.020	tests/integration/py/test_pin_source_metadata.py::test_real_case_checker_refuses_incomplete_pin_provenance[reason]
 0.020	tests/integration/py/test_pin_source_metadata.py::test_real_case_checker_refuses_incomplete_pin_provenance[values]
-0.000	tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected
+0.001	tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected[zero-cwl]
+0.001	tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected[zero-tof]
+0.001	tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected[negative-cwl]
+0.001	tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected[negative-tof]
 0.000	tests/integration/py/test_plain_data.py::test_plain_data_rows_and_named_upstream_differences[cwl/comma]
 0.000	tests/integration/py/test_plain_data.py::test_plain_data_rows_and_named_upstream_differences[cwl/headers_malformed]
 0.000	tests/integration/py/test_plain_data.py::test_plain_data_rows_and_named_upstream_differences[cwl/nonpositive]
@@ -241953,7 +241957,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_join
 0.020	tests/integration/py/test_platform_fixture_runtime.py::test_windows_native_consumer_uses_release_executable_and_honours_exact_override
 0.000	tests/integration/py/test_platform_fixture_runtime.py::test_windows_node_uses_the_interpreter_environment_root
 0.000	tests/integration/py/test_platform_fixture_runtime.py::test_windows_shell_selects_git_bash_and_never_the_wsl_launcher
-UNMEASURED:awaiting-ci	tests/integration/py/test_powder_cif_opened_again.py::test_a_cif_with_an_unknown_count_is_opened_and_calculated_on_a_grid
+0.381	tests/integration/py/test_powder_cif_opened_again.py::test_a_cif_with_an_unknown_count_keeps_and_calculates_at_its_three_known_points
 UNMEASURED:awaiting-ci	tests/integration/py/test_powder_cif_opened_again.py::test_a_cif_without_a_phase_is_opened_and_calculated_at_its_points
 0.010	tests/integration/py/test_preferences_and_survey.py::test_boolean_preferences_use_aligned_selectors[ai.copyTechnicalDetails]
 0.000	tests/integration/py/test_preferences_and_survey.py::test_boolean_preferences_use_aligned_selectors[autoCollapse]

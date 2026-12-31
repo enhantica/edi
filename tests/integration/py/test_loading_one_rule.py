@@ -118,7 +118,7 @@ def test_cif_all_zero_weights_explains_why_refinement_has_no_points(tmp_path):
     ), 'The refusal explains that every point is excluded from fitting'
 
 
-def test_cif_quoted_and_wrapped_measured_loop_ignores_later_calculation_and_reflections(tmp_path):
+def test_cif_wrapped_measured_loop_uses_su_and_zero_weight_excludes_a_point(tmp_path):
     # Distinct coordinates and values in each loop make taking or mixing one conspicuous.
     source = write(
         tmp_path / 'mixed.cif',
@@ -129,6 +129,7 @@ def test_cif_quoted_and_wrapped_measured_loop_ignores_later_calculation_and_refl
         '2 16\n'
         '21.5 121 3 25 # 1/sqrt(25) must give way to the measured 3\n'
         '22.5 160\n4 36\n'
+        '23.5 169 4.5 0\n'
         'loop_\n_pd_proc_2theta_corrected\n_pd_calc_intensity_total\n_pd_proc_ls_weight\n'
         '50 900 100\n51 901 144\n'
         'loop_\n_refln_index_h\n_refln_index_k\n_refln_index_l\n_refln_intensity_meas\n'
@@ -139,12 +140,19 @@ def test_cif_quoted_and_wrapped_measured_loop_ignores_later_calculation_and_refl
         data = load(source)
     assert_points(
         data,
-        [(20.5, 80, 2), (21.5, 121, 3), (22.5, 160, 4)],
-        'Only the measured loop supplies x, y and s.u.',
+        [(20.5, 80, 2), (21.5, 121, 3), (22.5, 160, 4), (23.5, 169, 0)],
+        'Only the measured loop supplies x and y, and the zero-weight bin stays out of the fit',
     )
-    assert any(
-        re.search(r'(?is)(?=.*\bweights?\b)(?=.*(?:ignor|not used))', str(w.message)) for w in seen
-    ), 'The load says that the weights in the measured loop were ignored in favour of its s.u.'
+    messages = '\n'.join(str(item.message) for item in seen)
+    assert re.search(
+        r'uncertainties[^\n]*_pd_meas_intensity_total_su[^\n]*'
+        r'weights[^\n]*_pd_proc_ls_weight[^\n]*leave points out',
+        messages,
+        re.IGNORECASE,
+    ), 'The import names which column gives uncertainties and which excludes points'
+    assert re.search(
+        r'\b1 point\b[^\n]*\bweight of 0\b[^\n]*left out of the fit', messages, re.IGNORECASE
+    ), 'The import counts the point excluded by zero weight'
 
 
 def test_cif_unknown_third_column_is_named_in_refusal(tmp_path):
@@ -154,22 +162,31 @@ def test_cif_unknown_third_column_is_named_in_refusal(tmp_path):
         load(source)
 
 
-def test_fullprof_grid_has_one_more_value_than_intervals(tmp_path):
-    # FullProf manual, Ins=0: N = (end - start)/step + 1 and x_i = start + i*step.
-    source = write(tmp_path / 'grid.dat', '20 0.5 24\n100 121 144 169 196\n225 256 289 324\n')
-    expected = [(20 + i / 2, (10 + i) ** 2, 10 + i) for i in range(9)]
-    assert_points(
-        load(source), expected, 'The inclusive FullProf axis has exactly nine intensities'
+@pytest.mark.parametrize('count', [18, 19], ids=['19-lines-use-columns', '20-lines-use-grid'])
+def test_fullprof_grid_requires_twenty_lines_and_includes_both_endpoints(tmp_path, count):
+    # FullProf Ins=0: N = (end - start)/step + 1 and x_i = start + i*step.
+    # ADR-0081 tries this format only from 20 physical lines, including the header.
+    end = 20 + (count - 1) / 2
+    source = write(
+        tmp_path / 'grid.dat',
+        f'20 0.5 {end}\n' + ''.join(f'{(10 + i) ** 2}\n' for i in range(count)),
     )
+    if count == 18:
+        assert_points(load(source), [(20, 0.5, end)], 'A short file keeps its one column point')
+    else:
+        with pytest.warns(UserWarning, match='read as start, step and end'):
+            data = load(source)
+        expected = [(20 + i / 2, (10 + i) ** 2, 10 + i) for i in range(count)]
+        assert_points(data, expected, 'The inclusive FullProf axis has all nineteen intensities')
 
 
-def test_fullprof_short_grid_names_declared_and_read_counts(tmp_path):
-    source = write(tmp_path / 'short.dat', '20 0.5 24\n100 121 144 169\n196 225 256 289\n')
-    with pytest.raises((ValueError, RuntimeError)) as caught:
-        load(source)
-    assert all(re.search(rf'\b{n}\b', str(caught.value)) for n in (9, 8)), (
-        'A short FullProf profile names the nine expected and eight supplied values'
+def test_fullprof_short_grid_keeps_the_column_point_and_names_both_counts(tmp_path):
+    source = write(
+        tmp_path / 'short.dat', '20 0.5 29.5\n' + ''.join(f'{(10 + i) ** 2}\n' for i in range(19))
     )
+    with pytest.warns(UserWarning, match=r'\b20 lines, 1 point read\b'):
+        data = load(source)
+    assert_points(data, [(20, 0.5, 29.5)], 'Nineteen intensities cannot fill twenty grid points')
 
 
 def test_first_point_that_looks_like_a_fullprof_header_remains_a_point(tmp_path):

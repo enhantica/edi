@@ -6,6 +6,7 @@ from pathlib import Path
 
 import edi
 import pytest
+from edi.verification import restrict_to_included
 
 from tests.fixtures.gsas_measured.patterns import (
     CENTRED,
@@ -164,9 +165,13 @@ def test_measured_zero_retains_its_uncertainty_without_changing_other_bins(tmp_p
         + 'BANK 3 5 5 RALF 32000 640 32000 0.02000 FXYE\n'
         '1010 160 10\n1030 0 3\n1050 220 0\n1070 100 0.001\n1090 140 5\n',
     )
+    loaded = experiment(file, TOF)
     assert_rows(
-        rows(experiment(file, TOF)),
+        rows(loaded),
         ((1010, 8, 0.5), (1030, 0, 0.15), (1050, 11, 0), (1070, 5, 0.00005), (1090, 7, 0.25)),
+    )
+    assert restrict_to_included(loaded, loaded.data.axis()).tolist() == [1010, 1030, 1070, 1090], (
+        'The measured zero enters the fit and the bin with zero uncertainty stays out'
     )
 
 
