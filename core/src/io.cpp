@@ -6316,26 +6316,36 @@ bool same_structure(const Structure& one, const Structure& other, bool with_stat
            a.space_group.it_number == b.space_group.it_number && a.calc_method == b.calc_method &&
            a.mode_families == b.mode_families && magnetic(a) == magnetic(b) &&
            std::ranges::equal(a.scattering_lengths_fm.get(), b.scattering_lengths_fm.get(),
-                              [&near](const auto& p, const auto& q) { return p.first == q.first && near(p.second, q.second); }) &&
+                              [&near](const auto& p, const auto& q) {
+                                  return p.first == q.first && near(p.second, q.second);
+                              }) &&
            same_numbers(a.cell, b.cell) &&
            same_rows(a.atom_sites, b.atom_sites, &AtomSite::type_symbol, &AtomSite::wyckoff_letter,
                      &AtomSite::signed_site_symmetry, &AtomSite::adp_type) &&
            same_rows(a.atom_site_aniso, b.atom_site_aniso) &&
            same_rows(a.atom_site_moment, b.atom_site_moment, &AtomSiteMoment::symmform) &&
-           std::ranges::equal(a.atom_site_moment, b.atom_site_moment, [&](const auto& p, const auto& q) {
-               // A spherical form has its own numbers; the components follow them.
-               if (!p->spherical_form.get() || !q->spherical_form.get()) return true;
-               const auto same = [&](const Parameter& x, const Parameter& y) {
-                   return near(x.value.get(), y.value.get()) && (!with_state || same_state(x, y));
-               };
-               return same(p->spherical_modulus, q->spherical_modulus) && same(p->spherical_polar, q->spherical_polar) &&
-                      same(p->spherical_azimuthal, q->spherical_azimuthal);
-           }) &&
+           std::ranges::equal(a.atom_site_moment, b.atom_site_moment,
+                              [&](const auto& p, const auto& q) {
+                                  // The form decides which numbers are fitted. A spherical one has
+                                  // its own; the components follow them.
+                                  if (p->spherical_form.get() != q->spherical_form.get())
+                                      return false;
+                                  if (!p->spherical_form.get()) return true;
+                                  const auto same = [&](const Parameter& x, const Parameter& y) {
+                                      return near(x.value.get(), y.value.get()) &&
+                                             (!with_state || same_state(x, y));
+                                  };
+                                  return same(p->spherical_modulus, q->spherical_modulus) &&
+                                         same(p->spherical_polar, q->spherical_polar) &&
+                                         same(p->spherical_azimuthal, q->spherical_azimuthal);
+                              }) &&
            same_rows(a.magnetic_form_factors, b.magnetic_form_factors, &MagneticFormFactor::ion,
                      &MagneticFormFactor::approximation) &&
            same_rows(a.mode_amplitudes, b.mode_amplitudes) &&
            (!with_state ||
-            (a.view.get() == b.view.get() &&
+            (a.fixed_target_uncertainty_companions == b.fixed_target_uncertainty_companions &&
+             a.preserve_crystal_identity == b.preserve_crystal_identity &&
+             a.view.get() == b.view.get() &&
              a.geom.min_bond_distance_cutoff.get() == b.geom.min_bond_distance_cutoff.get() &&
              a.geom.bond_distance_inc.get() == b.geom.bond_distance_inc.get() &&
              a.geom.bond_rules.get() == b.geom.bond_rules.get()));

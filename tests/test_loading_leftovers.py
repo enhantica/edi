@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import warnings
+from math import cos, radians, sin
 from pathlib import Path
 
 import edi
@@ -97,6 +98,114 @@ def test_a_reloaded_structure_says_what_goes_with_the_old_one(tmp_path: Path, lo
         project.structures.add_from_cif_path(nickel)
     assert project.structures['same'].cell.length_a.free is False
     assert len(project.structures) == count
+
+
+MAGNET = """data_magnet
+_space_group.name_h_m "P 1"
+_space_group.it_number 1
+_parent_space_group.name_H-M_alt "P 1"
+_parent_space_group.IT_number 1
+_parent_space_group.transform_Pp_abc a,b,c;0,0,0
+_parent_space_group.child_transform_Pp_abc 1a,b,c;0,0,0
+_parent_space_group.reference_setting standard
+_parent_space_group.derived false
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+1 0,0,0
+_cell.length_a 5
+_cell.length_b 6
+_cell.length_c 7
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+{extra}loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+{column}A Co 0 0 0 a 1 1 0 Biso{cell}
+loop_
+_scattering_length.type_symbol
+_scattering_length.length_fm
+Co 0
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+_atom_site_moment.symmform
+{moment}
+loop_
+_magnetic_form_factor.type_symbol
+_magnetic_form_factor.ion
+_magnetic_form_factor.approximation
+_magnetic_form_factor.j2_coefficient
+Co Co2+ dipole 0
+_edi.schema_version 4
+"""
+SPHERICAL = """_atom_site_moment.spherical_modulus
+_atom_site_moment.spherical_polar
+_atom_site_moment.spherical_azimuthal
+A . . . Mx,My,Mz 1.2 50 33"""
+
+
+def _magnet(path: Path, moment: str = SPHERICAL, **parts: str) -> Path:
+    given = {'extra': '', 'column': '', 'cell': ''} | parts
+    return _write(path, MAGNET.format(moment=moment, **given))
+
+
+@pytest.mark.parametrize('first', ['spherical', 'along the axes'])
+def test_the_same_moment_in_the_other_form_is_another_structure(
+    tmp_path: Path, first: str
+) -> None:
+    spherical = _magnet(tmp_path / 'spherical.edi')
+    project = edi.Project()
+    project.structures.add_from_edi_path(spherical)
+    moment = project.structures['magnet'].atom_site_moment['A']
+    vector = [getattr(moment, f'crystalaxis_{axis}').value for axis in 'xyz']
+    # Right angles, so 1.2 at 50 degrees from c and 33 from a has these components.
+    polar, azimuthal = radians(50), radians(33)
+    direction = [sin(polar) * cos(azimuthal), sin(polar) * sin(azimuthal), cos(polar)]
+    assert vector == pytest.approx([1.2 * part for part in direction], abs=1e-12)
+    axes = _magnet(tmp_path / 'axes.edi', 'A {!r} {!r} {!r} Mx,My,Mz'.format(*vector))
+    one, other = (spherical, axes) if first == 'spherical' else (axes, spherical)
+    project = edi.Project()
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        project.structures.add_from_edi_path(one)
+        project.structures.add_from_edi_path(one)
+        held = project.structures['magnet']
+        with pytest.raises(UserWarning, match="another structure named 'magnet'"):
+            project.structures.add_from_edi_path(other)
+    assert project.structures['magnet'] is held
+
+
+@pytest.mark.parametrize(
+    'parts',
+    [
+        {'extra': '_edi_crystal_identity.preserve yes\n'},
+        {'column': '_edi_atom_site.fract_x_uncertainty\n', 'cell': ' .'},
+    ],
+    ids=['crystal identity', 'declared uncertainty'],
+)
+def test_a_saved_mark_that_goes_is_said(tmp_path: Path, parts: dict[str, str]) -> None:
+    plain = _magnet(tmp_path / 'plain.edi')
+    marked = _magnet(tmp_path / 'marked.edi', **parts)
+    for one, other in ((plain, marked), (marked, plain)):
+        project = edi.Project()
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            project.structures.add_from_edi_path(one)
+            project.structures.add_from_edi_path(one)
+            with pytest.raises(UserWarning, match="another structure named 'magnet'"):
+                project.structures.add_from_edi_path(other)
 
 
 def test_an_empty_name_is_the_default_name(tmp_path: Path) -> None:
