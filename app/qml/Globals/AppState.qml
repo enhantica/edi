@@ -285,16 +285,18 @@ QtObject {
         const withAssistant = assistantInFront !== assistantWasInFront;
         assistantWasInFront = assistantInFront;
         const turned = sideShown !== slidesIn;
-        slidesIn = sideShown;
-        if (still || withAssistant && (!turned || !slidesIn)) {
+        if (still || withAssistant && (!turned || !sideShown)) {
+            slidesIn = sideShown;
             // Under a sheet that comes or goes the sidebar is there already, or gone already.
             if (still || turned || sideShown)
                 placeSide();
         } else if (turned) {
             behindAssistant = withAssistant;
-            if (!slidesIn)
+            if (!sideShown)
                 sideStands = false;
+            // Before `slidesIn`, or for a moment nothing moves and the pause that knows its button ends.
             slide.restart();
+            slidesIn = sideShown;
         }
     }
     function placeSide(): void {
