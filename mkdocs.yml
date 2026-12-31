@@ -293,6 +293,7 @@ nav:
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md
               - "The assistant during a fit": user/guides/the-assistant-during-a-fit.md
+          - "What changed, in detail": user/guides/what-changed-in-detail.md
           - user/guides/test-builds.md
       - Lessons: user/lessons/index.md
       - Tutorials:
