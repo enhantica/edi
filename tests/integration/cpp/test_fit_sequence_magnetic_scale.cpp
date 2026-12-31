@@ -1015,9 +1015,9 @@ TEST_CASE("A shown First Fit preserves the engine refusal and gives the opening 
 }
 
 TEST_CASE("A refused final pattern calculation gives back a shown fit with its own reason") {
-    auto project = nio_with_parent();
+    auto project = ceb6_with_parent();
     project.experiment().name = "measured";
-    constant_background(project.experiment(), 300.0);
+    constant_background(project.experiment(), 5.0);
     observed_profile(project);
     auto outside = std::make_shared<edi::BraggPdExperiment>(project.experiment());
     outside->name = "outside";
@@ -1034,20 +1034,23 @@ TEST_CASE("A refused final pattern calculation gives back a shown fit with its o
                     "Both reopened banks have their data and their authored order");
     auto& terms = project.experiment().background_terms;
     REQUIRE_MESSAGE(terms.size() == 1, "The reopened measured bank retains its constant background");
-    auto& coef = terms.front()->coef;
-    coef.value = coef.value.get() + 0.25;
-    const double entered = coef.value.get();
+    auto& scale = scale_of(project.experiment(), "ceb6");
+    const double observed_scale = scale.value.get();
+    const double entered = 0.9 * observed_scale;
+    scale.value = entered;
     edi::FitSequenceOptions options;
     options.shown = true;
     options.experiments = {"measured"};
-    options.subset = {path_of(project, coef)};
+    options.subset = {path_of(project, scale)};
     const auto before = edi::project_edi_files(project);
 
     auto solver_only = project;
     const auto fitted = edi::run_fit_sequence(solver_only, options);
     REQUIRE_MESSAGE((fitted.status == "completed" && fitted.result), fitted.status << ": " << fitted.reason);
     CHECK(fitted.n_free == 1);
-    CHECK(solver_only.experiment().background_terms.front()->coef.value.get() < entered);
+    const double fitted_scale = scale_of(solver_only.experiment(), "ceb6").value.get();
+    REQUIRE_MESSAGE(std::abs(fitted_scale - observed_scale) < std::abs(entered - observed_scale),
+                    "The measured bank's fit moves its nuclear scale toward the observations");
     std::string calculation_reason;
     try {
         solver_only.calculate(edi::DueEstimates::Defer);
@@ -1064,16 +1067,19 @@ TEST_CASE("A refused final pattern calculation gives back a shown fit with its o
     hooks.finished = [&](const edi::FitReport& ended) { completion = ended; };
     edi::FitJob job(project, worker, std::move(hooks));
     REQUIRE(job.begin_sequence(options));
-    REQUIRE(job.sequence_inputs().has_value());
     std::string pattern_refusal;
-    bool ended = false;
-    REQUIRE(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>& outcomes) {
-        const auto failure = std::ranges::find(outcomes, std::string("error"), &edi::FitSequenceStageOutcome::status);
-        if (failure != outcomes.end()) pattern_refusal = failure->reason;
-        ended = true;
-    }));
-    while (!ended) queue.one();
-    CHECK(pattern_refusal == "internal_error: " + calculation_reason);
+    while (!job.sequence_finished()) {
+        REQUIRE(job.sequence_inputs().has_value());
+        bool ended = false;
+        REQUIRE(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>& outcomes) {
+            const auto failure = std::ranges::find(outcomes, std::string("error"), &edi::FitSequenceStageOutcome::status);
+            if (failure != outcomes.end()) pattern_refusal = failure->reason;
+            ended = true;
+        }));
+        while (!ended) queue.one();
+    }
+    REQUIRE_MESSAGE(pattern_refusal == "internal_error: " + calculation_reason,
+                    "The kept trial's final pattern reports the out-of-scope bank's width failure: " << pattern_refusal);
     check_given_back(job);
     CHECK(edi::project_edi_files(project) == before);
     REQUIRE(job.finish_sequence());
@@ -1116,23 +1122,22 @@ TEST_CASE("Stopping during the magnetic scale check leaves the opening project i
         scale.uncertainty = edi::Uncertainty::known(0.004);
         options.subset.push_back(path_of(project, scale));
     }
-    auto& terms = project.experiment().background_terms;
-    REQUIRE_MESSAGE(terms.size() == 1, "The reopened Stop fixture retains its constant background");
-    auto& coef = terms.front()->coef;
-    const double observed_level = coef.value.get();
-    const double entered = observed_level + 0.05;
-    coef.value = entered;
-    options.subset.push_back(path_of(project, coef));
+    REQUIRE_MESSAGE(project.experiment().background_terms.size() == 1,
+                    "The reopened Stop fixture retains its constant background");
+    auto& nuclear = scale_of(project.experiment(), "ceb6");
+    const double observed_scale = nuclear.value.get();
+    const double entered = 0.9 * observed_scale;
+    nuclear.value = entered;
+    options.subset.push_back(path_of(project, nuclear));
     auto stopped = project;
     const auto before = edi::project_edi_files(stopped);
     const auto unstopped = edi::run_fit_sequence(project, options);
-    REQUIRE_MESSAGE((unstopped.relations_added.size() == banks && unstopped.result), "Without Stop these data approve every tie and fit");
-    REQUIRE_MESSAGE(unstopped.n_free == 1, "The unstopped fit keeps the single constant background coefficient");
-    const auto& fitted_terms = project.experiment().background_terms;
-    REQUIRE_MESSAGE(fitted_terms.size() == 1, "The unstopped fit keeps the constant background basis");
-    const double fitted_level = fitted_terms.front()->coef.value.get();
-    REQUIRE_MESSAGE(std::abs(fitted_level - observed_level) < std::abs(entered - observed_level),
-                    "The fitted constant moves toward the level used to make the observations");
+    REQUIRE_MESSAGE((unstopped.relations_added.size() == banks && unstopped.result),
+                    "Without Stop these data approve every tie and fit: " << unstopped.status << ": " << unstopped.reason);
+    REQUIRE_MESSAGE(unstopped.n_free == 1, "The unstopped fit keeps one independent scale");
+    const double fitted_scale = scale_of(project.experiment(), "ceb6").value.get();
+    REQUIRE_MESSAGE(std::abs(fitted_scale - observed_scale) < std::abs(entered - observed_scale),
+                    "The fitted nuclear scale moves toward the scale used to make the observations");
     const auto calculations = edi::engine_calculations().load();
     edi::FitSequenceRun run(stopped, options);
     run.begin();
