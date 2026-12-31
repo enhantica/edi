@@ -202,9 +202,7 @@ void ScanSession::migrateRunIdentity(const edi::Project& project, std::string cu
         return;
     }
     try {
-        // A run from before the plain units of size and strain names the template as the program of its time wrote it.
-        if (edi::saved_scan_template_identity(project) == run_.identity ||
-            edi::older_scan_template_identity(project) == run_.identity) {
+        if (edi::saved_scan_template_identity(project) == run_.identity) {
             migrated_run_.emplace(MigratedRunIdentity{run_.identity, std::move(current)});
             run_.identity = migrated_run_->after;
         }
