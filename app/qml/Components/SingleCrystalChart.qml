@@ -63,6 +63,8 @@ Item {
     // The report's input (edi ADR-0036): an experiment's `single_crystal` from the report model's JSON.
     property var reportData: null
     readonly property bool reportMode: reportData !== null
+    // The PDF writes the title as text over the figure.
+    property bool titleInText: false
     // Which of a report's reflections the fit uses, by their reasons (empty for a used one); null for a report
     // without them, whose reflections are all used.
     readonly property var reportUsed: reportMode && reportData.reason ? reportData.reason.map(reason => reason === "") : null
@@ -263,7 +265,7 @@ Item {
         x: Math.max(chart.sideMargin, Math.min(view.x + view.plotArea.x, chart.width - chart.sideMargin - width))
         y: chart.topMargin
         color: chart.colors.chartLabels
-        text: chart.reportMode ? [chart.reportData.title, chart.reportData.statistics || ""].filter(line => line !== "").join("\n") : ""
+        text: chart.reportMode && !chart.titleInText ? [chart.reportData.title, chart.reportData.statistics || ""].filter(line => line !== "").join("\n") : ""
     }
 
     // The controls row (ToolbarLines), as the pattern chart's: what both axes plot, then the pattern chart's buttons.

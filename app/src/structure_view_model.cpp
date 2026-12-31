@@ -95,7 +95,7 @@ bool has_mode_family(const edi::Structure& structure, std::string_view token) {
 std::vector<edi::Category> shown_categories(edi::Structure& structure, const std::vector<std::string>& hidden) {
     std::vector<edi::Category> categories = edi::structure_categories(structure);
     // Crystal or Magnetic (edi ADR-0078): a Crystal structure shows no magnetic group, the moments included; a Magnetic
-    // one shows its Magnetic space group in place of Space group, its derived symbols and parent group on Extra.
+    // one shows its Magnetic space group in place of Space group, its derived symbols and parent group on Info.
     static const std::set<std::string> magnetic_ids{"space_group_magn", "parent_space_group", "parent_propagation_vector",
                                                     "space_group_symop_magn_operation", "space_group_symop_magn_centering",
                                                     "atom_site_moment", "magnetic_form_factor"};

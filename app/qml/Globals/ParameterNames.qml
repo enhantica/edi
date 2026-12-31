@@ -59,7 +59,7 @@ QtObject {
             "instrument": "ed:instrument",
             "instrument_correction": "ed:instrument",
             "instrument_file": "ed:settings-file",
-            "instrument_file_item": "ed:parameters-in-this-fit",
+            "instrument_file_item": "ed:instrument",
             "instrument_profile_table": "ed:peak-width",
             "irrep": "ed:order-parameters",
             "iso_deltamoment": "ed:magnetic-moments",
@@ -106,7 +106,7 @@ QtObject {
             "space_group": "ed:space-group",
             "space_group_magn": "ed:magnetic-form-factors",
             "space_group_magn_symbols": "ed:magnetic-group-symbols",
-            "space_group_magn_transforms": "ed:horizontal-resize",
+            "space_group_magn_transforms": "ed:coordinate-axes-shown",
             "space_group_symop": "ed:horizontal-resize",
             "space_group_symop_magn_centering": "ed:magnetic-centring-vectors",
             "space_group_symop_magn_operation": "ed:horizontal-resize",
@@ -187,6 +187,21 @@ QtObject {
         return pieces.map(piece => piece.elides ? Object.assign({}, piece, {
                 color: EaStyle.Colors.sideBarButtonForeground
             }) : piece);
+    }
+
+    // The same pieces for a column's width alone (DataTable.columnTexts), handed out again from `lines`, the table's own
+    // map, by all that a width hangs on: an edit, a filter or a new width of the sidebar makes none of 1000 again. Names
+    // that differ in their row's label alone take one line's other pieces.
+    function widthLine(item, lines) {
+        const kind = [EaStyle.Sizes.fontPixelSize, item.blockKind, item.category, item.phaseIndex, item.name, item.tableName, item.rowLabel === ""].join("|");
+        const key = `${kind}|${item.rowLabel}`;
+        if (!lines.has(kind))
+            lines.set(kind, names.segments(item));
+        if (!lines.has(key))
+            lines.set(key, lines.get(kind).map(piece => piece.elides ? Object.assign({}, piece, {
+                    "text": item.rowLabel
+                }) : piece));
+        return lines.get(key);
     }
 
     // A picker's line: the name's pieces, a dot and the full name in the greyed text, which alone may be cut. The pieces

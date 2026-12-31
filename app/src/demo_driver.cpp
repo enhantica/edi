@@ -117,7 +117,7 @@ bool is_selector_arrow(const QString& action) {
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
 constexpr double kContractFontPx = 14.0;
-// W3 and W4: the sidebar goes to the bottom below 913 px, and at 913 px it is at the side.
+// W3 and W4: below 913 px the window shows the main view or the sidebar, and at 913 px both.
 constexpr int kSwitchWidthPx = 913;
 // W4: Auto stops at all columns plus at most one column gap, 681 px.
 constexpr double kAutoStopPx = 681.0;
@@ -428,10 +428,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"magnetic-07-space-group",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, basic, "expand:group.space_group_magn"}});
-    // Extra's parent space group and atoms in the cell, each alone: dictionary labels, units only in the tooltips.
+    // Info's parent space group and atoms in the cell, each alone: dictionary labels, units only in the tooltips.
     steps_.push_back({"magnetic-08-parent-group",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
-                          + QStringList{"wait-fit", structure, extras, "expand:group.parent_space_group"}});
+                          + QStringList{"wait-fit", structure, info, "expand:group.parent_space_group"}});
     steps_.push_back({"magnetic-09-atoms-in-cell",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
@@ -2023,7 +2023,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only == QLatin1String("e58-evolution")) {
         steps_.push_back({"e58-evolution-0", {"preference:loggingLevel=Info", "resize:1496x900", "open-cli-project:pd-neut-cwl_cosio-d20_scan-213f", "appBar.tab.analysis", "wait-settled", "mainArea.tab.evolution", "wait-settled", "evolution-row"}});
         steps_.back().capture = true;
-        // The sidebar at the bottom too.
+        // In small windows too.
         for (const QString& size : {QStringLiteral("900x1000"), QStringLiteral("700x900")})
             steps_.push_back({"e58-evolution-" + size, {"resize:" + size, "wait-settled", "wait-settled", "evolution-row"}});
     }
@@ -2079,28 +2079,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                                         "scroll-column-x:parameters.list:parameters.free.", "scroll-column-x:parameters.list:parameters.su."}});
                 steps_.back().capture = false;
             }
-    }
-    // `e58-bottomchart`: the bottom layout's sidebar from page to page, before and after a fit, with one Bragg row and
-    // with two, and before one for a scan with three, at five windows; its height moves with the window and the project
-    // alone (W7).
-    if (only == QLatin1String("e58-bottomchart")) {
-        steps_.push_back({"e58-bottomchart-0", {"preference:loggingLevel=Info", "resize:860x1000"}});
-        steps_.back().capture = false;
-        const QString scanned = QStringLiteral("pd-xray-cwl_latp_scan-4f");
-        for (const QString& project : {QStringLiteral("pd-neut-cwl_lbco-hrpt"), QStringLiteral("pd-neut-cwl_cosio-d20_2k"), scanned}) {
-            const QString tag = project.section(QLatin1Char('-'), 2, 2);
-            steps_.push_back({"e58-bottomchart-" + tag + "-open", {"resize:860x1000", "open-cli-project:" + project, "wait-settled"}});
-            for (const QString& when : {QStringLiteral("before"), QStringLiteral("after")}) {
-                if (when == QLatin1String("after")) {
-                    if (project == scanned) break;
-                    steps_.push_back({"e58-bottomchart-" + tag + "-fit", {"resize:860x1000", "appBar.tab.analysis", "wait-settled", "statusBar.fit.button", "wait-fit", "choose:OK", "wait-settled"}});
-                    steps_.back().capture = false;
-                }
-                for (const QString& size : {QStringLiteral("860x1000"), QStringLiteral("860x800"), QStringLiteral("700x900"), QStringLiteral("860x760"), QStringLiteral("900x1200")})
-                    for (const QString& page : {QStringLiteral("project"), QStringLiteral("structure"), QStringLiteral("experiment"), QStringLiteral("analysis"), QStringLiteral("report")})
-                        steps_.push_back({"e58-bottomchart-" + tag + "-" + when + "-" + size + "-" + page, {"resize:" + size, "appBar.tab." + page, "wait-settled", "wait-settled", "check-layout"}});
-            }
-        }
     }
     // `e58-moments`: the magnetic moments table of the cosio example at three windows, the layout check, and a derived
     // cell's popup (|M|: value only in the cell, full value and s.u. in the popup, Free disabled; the owner, 2026-11-23).
@@ -2438,12 +2416,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({"e58-side-" + width + "-4-analysis", {"appBar.tab.analysis", "wait-settled"}});
         }
     }
-    // `e58-bottom`: the Experiment page's tabs in the bottom-sidebar layout, where Stacked showed the Pattern chart.
+    // `e58-bottom`: the Experiment page's tabs in a small window, where Stacked showed the Pattern chart.
     if (only == QLatin1String("e58-bottom")) {
         steps_.push_back({"e58-bottom-1", {"resize:700x900", "open-cli-project:pd-neut-cwl_cosio-d20_scan-3f", "appBar.tab.experiment", "wait-settled", "check-layout"}});
-        // The Analysis sidebar below at two portrait sizes (the owner, 2026-11-23: no name filter, the reset in the
-        // pickers' row, about half the height).
-        steps_.push_back({"e58-bottom-1b-analysis-700", {"appBar.tab.analysis", "wait-settled", "check-layout"}});
+        // The Analysis sidebar at two portrait sizes.
+        steps_.push_back({"e58-bottom-1b-analysis-700", {"appBar.tab.analysis", "sideBar.tab.basic", "wait-settled", "check-layout"}});
         steps_.push_back({"e58-bottom-1c-analysis-600", {"resize:600x1000", "wait-settled", "check-layout"}});
         steps_.push_back({"e58-bottom-1d-back", {"resize:700x900", "appBar.tab.experiment", "wait-settled"}});
         steps_.back().capture = false;
@@ -6549,7 +6526,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     const bool check_results = qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS");
     if (check_results && waited_ms < 30000 &&
         (panel->property("settling").toBool() || panel->property("revealing").toBool() ||
-         panel->property("starting").toBool())) {
+         panel->property("starting").toBool() || panel->property("fadingIn").toBool())) {
         QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
             tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
         });
@@ -6560,7 +6537,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     // and checks the result without the additional time spent capturing every card.
     if (!check_results && coverage_checked_ != card) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
-                            panel->property("starting").toBool();
+                            panel->property("starting").toBool() || panel->property("fadingIn").toBool();
         if (moving && waited_ms < 30000) {
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
                 tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
@@ -6648,7 +6625,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     // as NNN.png, with steps.txt listing each step's number, title and text (the owner's capture-and-review loop,
     // 2026-11-11). Taken before Next is pressed; the step waits for it.
     if (const QString shots = qEnvironmentVariable("EDI_DEMO_STEP_SHOTS"); !shots.isEmpty() && shot_step_ != now) {
-        bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool();
+        bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
+                      panel->property("fadingIn").toBool();
         // A page still being built (the app bar's "Preparing this page…") is not the step's view yet.
         for (const char* tab : {"appBar.tab.project", "appBar.tab.structure", "appBar.tab.experiment", "appBar.tab.analysis", "appBar.tab.report"})
             if (QQuickItem* item = find(QString::fromLatin1(tab), false); item != nullptr && item->property("preparing").toBool()) moving = true;
@@ -7672,22 +7650,23 @@ bool DemoDriver::perform(const QString& action) {
         if (!summary.open(QIODevice::Append) || sizes == nullptr) return true;
         QTextStream line(&summary);
         const QString frame = steps_[current_].image;
-        const bool below = sizes->property("sideBarBelow").toBool();
+        QObject* app_sizes = engine->singletonInstance<QObject*>("edi.app", "AppSizes");
+        const bool alone = app_sizes != nullptr && app_sizes->property("oneSide").toBool();
         const double width = sizes->property("sideBarWidth").toDouble();
         const double em = sizes->property("fontPixelSize").toDouble();
         const int window = window_.width();
-        line << frame << "\tW:series\t" << window << '\t' << (below ? "below " : "side ") << width << " columns " << shown.join(QLatin1Char(','))
+        line << frame << "\tW:series\t" << window << '\t' << (alone ? "alone " : "side ") << width << " columns " << shown.join(QLatin1Char(','))
              << " spare " << (parameters != nullptr ? parameters->property("spareWidth").toDouble() : -1) << " gap " << em << '\n';
         if (std::abs(em - kContractFontPx) > 0.01) return true;
         const auto has = [&](int column) { return shown.contains(QString::number(column)); };
-        // W3 at the switch width itself, against the ADR's 913 px: at the side there, at the bottom one pixel below.
+        // W3 at the switch width itself, against the ADR's 913 px: at the side there, alone one pixel below.
         if (window == kSwitchWidthPx || window == kSwitchWidthPx - 1) {
-            line << frame << "\tW3:checked\tswitch\twindow " << window << ", sidebar " << (below ? "below " : "side ") << width << " px, columns " << shown.join(QLatin1Char(',')) << '\n';
-            if (window == kSwitchWidthPx - 1 && !below) line << frame << "\tW3:switch\tswitch\tat the side at " << window << " px, the bottom below " << kSwitchWidthPx << '\n';
-            if (window == kSwitchWidthPx && (below || width > window / 2.0 + 0.5 || !(has(1) && has(3) && has(5))))
-                line << frame << "\tW3:switch\tswitch\t" << (below ? "below" : "side") << ' ' << width << " px at " << window << ", at most half, columns " << shown.join(QLatin1Char(',')) << '\n';
+            line << frame << "\tW3:checked\tswitch\twindow " << window << ", sidebar " << (alone ? "alone " : "side ") << width << " px, columns " << shown.join(QLatin1Char(',')) << '\n';
+            if (window == kSwitchWidthPx - 1 && !alone) line << frame << "\tW3:switch\tswitch\tat the side at " << window << " px, alone below " << kSwitchWidthPx << '\n';
+            if (window == kSwitchWidthPx && (alone || width > window / 2.0 + 0.5 || !(has(1) && has(3) && has(5))))
+                line << frame << "\tW3:switch\tswitch\t" << (alone ? "alone" : "side") << ' ' << width << " px at " << window << ", at most half, columns " << shown.join(QLatin1Char(',')) << '\n';
         }
-        if (!below) {
+        if (!alone) {
             // W4: Start, Min, Max and Change join in that order, each as soon as it fits, and with all of them Auto is at
             // most 681 px. The width never shrinks as the window grows (the series runs from narrow to wide).
             QString order;
@@ -8437,6 +8416,20 @@ QQuickItem* DemoDriver::find(const QString& object_name, bool must_be_usable) {
 #endif
 }
 
+void DemoDriver::show_side_of(const QList<QQuickItem*>& items) const {
+    QQmlEngine* engine = qmlEngine(window_.contentItem());
+    QObject* sizes = engine != nullptr ? engine->singletonInstance<QObject*>("edi.app", "AppSizes") : nullptr;
+    QObject* state = engine != nullptr ? engine->singletonInstance<QObject*>("edi.app", "AppState") : nullptr;
+    if (sizes == nullptr || state == nullptr || !sizes->property("oneSide").toBool()) return;
+    for (const QQuickItem* item : items)
+        for (const QQuickItem* up = item; up != nullptr; up = up->parentItem()) {
+            const bool side = up->objectName().endsWith(QLatin1String(".sidebarHost"));
+            if (!side && !up->objectName().endsWith(QLatin1String(".mainContent"))) continue;
+            QMetaObject::invokeMethod(state, "reveal", Q_ARG(QString, side ? QStringLiteral("side") : QStringLiteral("main")));
+            return;
+        }
+}
+
 QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) {
     // Every page stays loaded, side by side in the content area's SwipeView, so a name can match on a
     // page not shown, and such an item still counts as visible: the visible, enabled one on screen
@@ -8471,6 +8464,9 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
             if (!on_page.isEmpty()) matches = on_page;
         }
     }
+    // A small window shows one side: a control to be used brings its own, as for a tutorial's step.
+    if (must_be_usable && std::none_of(matches.begin(), matches.end(), [](const QQuickItem* match) { return match->isVisible(); }))
+        show_side_of(matches);
     QQuickItem* off_screen = nullptr;
     for (QQuickItem* match : matches) {
         if (match->isVisible() && (!must_be_usable || match->isEnabled())) {
@@ -9222,7 +9218,7 @@ QString contract_rule(const QString& kind, const QString& path, const QString& t
     if (kind == QLatin1String("icon-colour") || kind == QLatin1String("icon-size") || kind == QLatin1String("width-icon")) return QStringLiteral("I1");
     if (kind == QLatin1String("legend-cut") || kind == QLatin1String("legend-name")) return QStringLiteral("C1");
     if (kind == QLatin1String("resid-title")) return QStringLiteral("C3");
-    if (kind == QLatin1String("below-border") || kind == QLatin1String("side-border") || kind == QLatin1String("below-filters")) return QStringLiteral("W7");
+    if (kind == QLatin1String("side-border")) return QStringLiteral("W7");
     if (kind == QLatin1String("table-rule")) {
         if (text.contains(QLatin1String(" px after '"))) return QStringLiteral("T1");
         if (text.startsWith(QLatin1String("unit font"))) return text.contains(QLatin1String("bold")) ? QStringLiteral("N9") : QStringLiteral("T2");
@@ -9529,42 +9525,17 @@ void DemoDriver::check_layout(const QString& frame) {
                 note("resid-title", item, QStringLiteral("'%1' at %2 px (standard %3)%4").arg(plain).arg(item->property("font").value<QFont>().pixelSize())
                                                .arg(standard).arg(item->property("truncated").toBool() ? ", cut" : ""));
         }
-        // The sidebar below the main view is parted from it by a border along its top, full width (the owner,
-        // 2026-11-23).
-        if (item->objectName().endsWith(QLatin1String(".manualSidebar")) && inner.intersects(box)) {
+        // Beside the main view the sidebar has its border.
+        if (item->objectName().endsWith(QLatin1String(".manualSidebar")) && inner.intersects(box) && item->parentItem() != nullptr) {
             QQmlEngine* borderEngine = qmlEngine(item);
             QObject* borderSizes = borderEngine != nullptr ? borderEngine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Sizes") : nullptr;
-            if (borderSizes != nullptr && borderSizes->property("sideBarBelow").toBool()) {
-                const QString page = item->objectName().section(QLatin1Char('.'), 1, 1);
-                QQuickItem* border = itemNamed(window_.contentItem(), QStringLiteral("workflow.%1.belowBorder").arg(page));
-                const QRectF line = border != nullptr ? border->mapRectToScene(QRectF(0, 0, border->width(), border->height())) : QRectF();
-                const QRectF host = item->parentItem() != nullptr ? item->parentItem()->mapRectToScene(QRectF(0, 0, item->parentItem()->width(), 1)) : box;
-                if (border == nullptr || !border->isVisible() || line.height() < 0.5 || line.height() > 1.5 || line.width() < host.width() - 1.0 || std::abs(line.top() - host.top()) > 1.0)
-                    note("below-border", item, QStringLiteral("border %1").arg(border == nullptr ? QStringLiteral("missing") : QStringLiteral("%1x%2 at %3").arg(line.width()).arg(line.height()).arg(line.top())));
-            } else if (borderSizes != nullptr && item->parentItem() != nullptr) {
-                // At the side, the base's border beside the sidebar shows.
+            QObject* sides = borderEngine != nullptr ? borderEngine->singletonInstance<QObject*>("edi.app", "AppSizes") : nullptr;
+            if (borderSizes != nullptr && sides != nullptr && !sides->property("oneSide").toBool()) {
                 const double thickness = borderSizes->property("borderThickness").toDouble();
                 bool shown = false;
                 for (QQuickItem* child : item->parentItem()->childItems())
                     shown = shown || (child != item && child->isVisible() && std::abs(child->width() - thickness) < 0.5 && child->height() > 1);
                 if (!shown) note("side-border", item, QStringLiteral("no border beside the sidebar"));
-            }
-        }
-        // The bottom layout's Analysis sidebar: no name filter, the reset at the end of the pickers' row, and at most
-        // about half the window's height (the owner, 2026-11-23; less where the chart needs it, W7).
-        if (item->objectName() == QLatin1String("workflow.analysis.manualSidebar") && inner.intersects(box)) {
-            QQmlEngine* belowEngine = qmlEngine(item);
-            QObject* belowSizes = belowEngine != nullptr ? belowEngine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Sizes") : nullptr;
-            if (belowSizes != nullptr && belowSizes->property("sideBarBelow").toBool()) {
-                QQuickItem* nameFilter = itemNamed(window_.contentItem(), QStringLiteral("parameters.nameFilter"));
-                QQuickItem* reset = itemNamed(window_.contentItem(), QStringLiteral("parameters.clearFiltersBelow"));
-                QQuickItem* picker = itemNamed(window_.contentItem(), QStringLiteral("parameters.datablock"));
-                if (nameFilter != nullptr && nameFilter->isVisible()) note("below-filters", nameFilter, QStringLiteral("name filter shown"));
-                if (reset == nullptr || !reset->isVisible() ||
-                    (picker != nullptr && std::abs(reset->mapRectToScene(QRectF(0, 0, 1, 1)).top() - picker->mapRectToScene(QRectF(0, 0, 1, 1)).top()) > 1.0))
-                    note("below-filters", item, QStringLiteral("reset not in the pickers' row"));
-                const double share = (item->parentItem() != nullptr ? item->parentItem()->height() : box.height()) / window_.height();
-                if (share > 0.6) note("below-filters", item, QStringLiteral("sidebar %1 % of the window's height").arg(qRound(share * 100)));
             }
         }
         // D1: a dialog is at most its content's width plus 2 em; its rows and values are read as every text is (N1, T8).
@@ -10273,79 +10244,26 @@ void DemoDriver::check_layout(const QString& frame) {
     for (const char* rule : {"T8", "T9", "T10", "T12", "N1", "N2", "N3", "N4", "F4", "I1", "C1", "C3", "D1"})
         out << frame << '\t' << rule << ":checked\tframe\tevery shown item\n";
     // The sidebar rules measured once per frame (ADR-0103 decision 3): its width for W1/W2 (the report compares the
-    // pages of one state), W5 the spare before Free at the Auto stop, W6 Compact's columns and filter combos, W7 the
-    // bottom layout's height. Each writes its measurement, so a pass shows its number.
+    // pages of one state), W5 the spare before Free at the Auto stop, W6 Compact's columns and filter combos. Each writes its measurement, so a pass shows its number.
     if (QQmlEngine* sizesEngine = qmlEngine(window_.contentItem()); sizesEngine != nullptr) {
         QObject* sizes = sizesEngine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Sizes");
         QObject* preferences = sizesEngine->singletonInstance<QObject*>("edi.app", "Preferences");
         QObject* appSizes = sizesEngine->singletonInstance<QObject*>("edi.app", "AppSizes");
         if (sizes != nullptr && preferences != nullptr && appSizes != nullptr) {
             const QString mode = preferences->property("sideBarWidthMode").toString();
-            const bool below = sizes->property("sideBarBelow").toBool();
+            const bool alone = appSizes->property("oneSide").toBool();
             const double width = sizes->property("sideBarWidth").toDouble();
             // One column gap is 1 em (T1).
             const double gap = sizes->property("fontPixelSize").toDouble();
-            out << frame << "\tW:width\t" << mode << '\t' << (below ? "below " : "side ") << width << " window " << window_.width() << 'x' << window_.height() << '\n';
+            out << frame << "\tW:width\t" << mode << '\t' << (alone ? "alone " : "side ") << width << " window " << window_.width() << 'x' << window_.height() << '\n';
             // W2: Full is edi main's distance, from the window's right edge to the Experiment button's centre, now.
-            if (mode == QLatin1String("full") && !below) {
+            if (mode == QLatin1String("full") && !alone) {
                 const double main = appSizes->property("sideBarMainWidth").toDouble();
                 out << frame << "\tW2:checked\tfull\t" << width << " px, edi main's rule " << main << " px\n";
                 if (main > 0 && std::abs(main - width) > 0.5) out << frame << "\tW2:rule\tfull\t" << width << " px, edi main's rule " << main << " px\n";
             }
-            if (below) {
-                // The page shown: a workflow page that is current, else Home, the one page without a sidebar.
-                QQuickItem* page = nullptr;
-                for (QQuickItem* at : visual_items(window_.contentItem()))
-                    if (!at->property("pageName").toString().isEmpty() && at->property("sideBarBelow").isValid() && at->property("current").toBool() && at->isVisible()) page = at;
-                QQuickItem* home = itemNamed(window_.contentItem(), QStringLiteral("workflow.home.mainContent"));
-                if (page == nullptr) {
-                    if (home == nullptr || !on_screen(home)) out << frame << "\tW7:no-page\tsidebar\tno page is shown\n";
-                } else {
-                    const QString name = QStringLiteral("workflow.%1.sidebarHost").arg(page->property("pageName").toString());
-                    QQuickItem* side = itemNamed(page, name);
-                    const bool there = side != nullptr && side->isVisible() && side->height() > 1 && on_screen(side);
-                    const double height = there ? side->height() : 0;
-                    const double share = window_.height() > 0 ? height / window_.height() : 0;
-                    out << frame << "\tW7:checked\t" << name << '\t' << QString::number(share * 100, 'f', 1) << " % of the window\n";
-                    if (!there) {
-                        out << frame << "\tW7:no-sidebar\t" << name << "\tthe page shows no sidebar\n";
-                    } else {
-                        // At most 70 % of its page.
-                        if (const double pageHeight = side->parentItem()->height(); pageHeight > 0 && height > pageHeight * 0.7 + 0.5)
-                            out << frame << "\tW7:page\t" << name << '\t' << QString::number(100 * height / pageHeight, 'f', 1) << " % of its page, at most 70 %\n";
-                        if (share > 0.52)
-                            out << frame << "\tW7:height\t" << name << '\t' << QString::number(share * 100, 'f', 1) << " % of the window, at most 50 % +- 2 %\n";
-                        // Below half it gives way to the chart: the main pane's 120 px and the residual's 40 px, with the
-                        // project's most Bragg rows (1.5 em each and half an em, a gap on both sides), and no more.
-                        const ProjectViewModel* project = open_project(window_);
-                        const int rows = project != nullptr ? project->patternBraggRows() : 0;
-                        const double em = sizes->property("fontPixelSize").toDouble();
-                        const double panes = 160 + em * (rows > 0 ? 0.5 + 1.5 * rows + 2 : 1);
-                        // Around the panes: the tab bar 3 em, the selector 3.5, the toolbar and its gaps 5.5, the axis and its title 5.
-                        const double need = panes + em * 17;
-                        const double pageHeight = side->parentItem()->height(), left = pageHeight - need;
-                        const double wanted = left >= em * 14 ? std::min({pageHeight * 0.7, window_.height() * 0.5, left}) : std::min(pageHeight * 0.7, window_.height() * 0.5);
-                        if (std::abs(height - wanted) > 2.0)
-                            out << frame << "\tW7:chart\t" << name << '\t' << height << " px, " << wanted << " px with " << rows << " Bragg rows\n";
-                        // The panes themselves, on a page that shows the pattern.
-                        for (QQuickItem* pane : visual_items(window_.contentItem())) {
-                            const bool main = pane->objectName() == QLatin1String("chart.view.main"), residual = pane->objectName() == QLatin1String("chart.view.residual");
-                            if ((!main && !residual) || !pane->isVisible() || !on_screen(pane) || left < em * 14) continue;
-                            const double plot = pane->property("plotArea").toRectF().height();
-                            out << frame << "\tW7:checked\t" << pane->objectName() << '\t' << plot << " px\n";
-                            if (plot < (main ? 119 : 39)) out << frame << "\tW7:pane\t" << pane->objectName() << '\t' << plot << " px, at least " << (main ? 120 : 40) << '\n';
-                        }
-                        // It moves with the window and the project's Bragg rows alone, never with the page or a fit (W1).
-                        static QHash<QString, double> held;
-                        const QString key = QStringLiteral("%1x%2 %3 %4").arg(window_.width()).arg(window_.height()).arg(project != nullptr ? project->name() : QString()).arg(rows);
-                        if (held.contains(key) && std::abs(held.value(key) - height) > 0.5)
-                            out << frame << "\tW7:moved\t" << name << '\t' << held.value(key) << " -> " << height << " px\n";
-                        held.insert(key, height);
-                    }
-                }
-            }
             QQuickItem* parameters = itemNamed(window_.contentItem(), QStringLiteral("parameters.list"));
-            if (parameters != nullptr && parameters->isVisible() && on_screen(parameters) && !below) {
+            if (parameters != nullptr && parameters->isVisible() && on_screen(parameters) && !alone) {
                 const auto shows = [&](int column) {
                     bool shown = false;
                     QMetaObject::invokeMethod(parameters, "shows", Q_RETURN_ARG(bool, shown), Q_ARG(int, column));

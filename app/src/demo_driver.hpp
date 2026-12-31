@@ -126,6 +126,7 @@ class DemoDriver : public QObject {
     bool perform(const QString& action);
     QQuickItem* find(const QString& object_name, bool must_be_usable);
     QQuickItem* locate(const QString& object_name, bool must_be_usable);
+    void show_side_of(const QList<QQuickItem*>& items) const;  // the side of a small window they are on
     bool on_screen(QQuickItem* item) const;  // any part of it shown: inside the window and every clip
     // Visible and on the tab shown: no ancestor at opacity 0 (a sidebar or main-area tab not shown).
     bool drawn_on_tab(QQuickItem* item) const;

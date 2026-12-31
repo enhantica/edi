@@ -1023,6 +1023,10 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
                                    const DatasetBanks& banks = {});
 
+/// The value and the s.u. (0: none) of a parameter as a file writes it, "1.2367(67)" or "0.0000037(0.00000000809)"; nothing
+/// for a text that is no number.
+std::optional<std::pair<double, double>> parameter_text_value(const std::string& text);
+
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
 // `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's
 // registry-built known_peak_types() pattern, mirrored. Idempotent; a shipped row is never

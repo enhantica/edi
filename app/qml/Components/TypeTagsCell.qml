@@ -26,6 +26,8 @@ T.AbstractButton {
         }
     ])
     property bool editable: true
+    // Its caret, left out where the column has no room for it.
+    property bool caretVisible: editable
     property string toolTip: ""
     property int horizontalAlignment: Text.AlignLeft
 
@@ -66,7 +68,7 @@ T.AbstractButton {
             }
         }
         EaElements.Label {
-            visible: cell.editable
+            visible: cell.caretVisible
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: Math.round(EaStyle.Sizes.fontPixelSize * 0.5 - AppSizes.fieldSpacing / 2)
             // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).

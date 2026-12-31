@@ -78,8 +78,6 @@ SideBarGroup {
             id: table
             objectName: "experiments.list"
             defaultInfoText: qsTr("No experiments yet")
-            // Columns that do not fit at their narrowest scroll (ADR-0103).
-            scrollsInSidebar: true
             sourceModel: group.project ? group.project.experimentGroups : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentExperimentGroup : -1
@@ -124,7 +122,7 @@ SideBarGroup {
                 const rows = group.project ? group.project.experimentGroups : null;
                 for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
                     const text = role === "name" ? rows.text(row, role) : role === "instrument" ? instrumentText(rows.item(row, "experiment") as ExperimentViewModel) : "";
-                    widest = Math.max(widest, role === "name" ? (cut ? advanceCut(text) : advance(text)) : role === "instrument" ? (text !== "" ? loadWidth(text) : 0) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load")) : chipsWidth(rows.tagsAt(row, role)) + extra);
+                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "instrument" ? (text !== "" ? loadWidth(text) : 0) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load")) : chipsWidth(rows.tagsAt(row, role)) + extra);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
@@ -168,9 +166,9 @@ SideBarGroup {
                 }
                 return 0;
             }
-            // The columns share the sidebar's width (the owner, 2026-12-09): the name gives way first, down to its cut
+            // The columns fit the sidebar at any width (the owner, 2026-12-09): the name gives way first, down to its cut
             // form, then the Type chips; every other column keeps its content's width, so the Datasets chip is
-            // never cut; an instrument file's name is cut in its middle. Narrower still, the table scrolls.
+            // never cut; an instrument file's name is cut in its middle.
             readonly property real nameWidth: {
                 const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeColumnWidth, datasetsWidth, instrumentWidth, controlColumnWidth];
                 const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
@@ -182,14 +180,62 @@ SideBarGroup {
                 return !group.scan && experiment !== null && experiment.calculationOnly;
             }
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
-            // Without the Instrument file column the Datasets chips give the room around them before the table scrolls.
-            readonly property bool overflows: {
-                const all = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, datasetsWidth, instrumentWidth, controlColumnWidth].filter(column => column > 0);
-                return all.reduce((sum, column) => sum + column, 0) + (all.length - 1) * EaStyle.Sizes.tableColumnSpacing > width - 2 * rowPadding + (showsInstrument ? 0.5 : 2 * AppSizes.tableCellMargin + AppSizes.fieldSpacing / 2);
-            }
             insetButtons: true
             autoColumnPadding: 0
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument || overflows ? datasetsWidth : -1, showsInstrument ? (overflows ? instrumentWidth : -1) : 0.001, controlColumnWidth]
+            // Where the columns do not fit (a window of 360 px), Fitted gives way down to its mark and Instrument file down to
+            // its arrow, evenly, then the name down to its title. With a larger font or longer titles that is not enough:
+            // the name gives way further, then what is around the chips and the remove icon. The remove button always
+            // stays (edi ADR-0134).
+            readonly property var narrowed: {
+                const margins = 2 * AppSizes.tableCellMargin;
+                const icon = Math.ceil(EaStyle.Sizes.mediumIconPixelSize) + margins;
+                const all = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), typeColumnWidth, datasetsWidth, showsInstrument ? EaStyle.Sizes.fontPixelSize * 5 : 0, controlColumnWidth];
+                const spaces = (all.length - (showsInstrument ? 1 : 2)) * EaStyle.Sizes.tableColumnSpacing;
+                let over = all.reduce((sum, column) => sum + column, spaces + 2 * rowPadding) - width;
+                if (over <= 0)
+                    return null;
+                const wanted = all[3];
+                const give = (column, least) => {
+                    const given = Math.max(0, Math.min(over, all[column] - least));
+                    all[column] -= given;
+                    over -= given;
+                };
+                const fitGives = all[2] - icon;
+                const fileGives = showsInstrument ? all[6] - Math.ceil(EaStyle.Sizes.smallIconPixelSize) - margins : 0;
+                const share = Math.min(1, over / (fitGives + fileGives));
+                over -= share * (fitGives + fileGives);
+                all[2] -= share * fitGives;
+                all[6] -= share * fileGives;
+                give(3, advance(qsTr("Name")) + margins);
+                give(3, advance("M…M") + margins);
+                let carets = 2;
+                if (over > 0.01) {
+                    const chips = widestRole("datasetsTag", "", 0);
+                    give(5, chips + caretWidth);
+                    give(7, icon);
+                    // A chip keeps its press without its caret.
+                    for (const column of [4, 5]) {
+                        if (over > 0.01) {
+                            all[column] -= caretWidth;
+                            over -= caretWidth;
+                            --carets;
+                        }
+                    }
+                    for (const column of [3, 4, 5])
+                        give(column, 0);
+                    // What the last of them left over is the name's.
+                    all[3] = Math.min(wanted, all[3] + Math.max(0, -over));
+                }
+                all[6] = Math.max(0.001, all[6]);
+                return {
+                    "columns": all,
+                    "typeCaret": carets === 2,
+                    "datasetsCaret": carets > 0
+                };
+            }
+            // Whether the instrument column no longer holds "Load ▾".
+            readonly property bool fileArrowOnly: narrowed !== null && showsInstrument && narrowed.columns[6] < loadWidth(qsTr("Load")) + 2 * AppSizes.tableCellMargin
+            columns: narrowed?.columns ?? [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {
@@ -210,7 +256,14 @@ SideBarGroup {
                     readonly property bool keepsAlignment: true
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("Fitted")
+                    readonly property bool drawn: table.narrowed !== null
+                    readonly property var glyph: EaStyle.Fonts.icon("ed:fit-converged")
+                    text: drawn ? glyph.text : qsTr("Fitted")
+                    font.family: drawn ? glyph.family : EaStyle.Fonts.fontFamily
+                    font.styleName: drawn ? glyph.style : ""
+                    fullText: qsTr("Fitted")
+                    Accessible.name: qsTr("Fitted")
+                    shortened: drawn || truncated
                 }
                 EaComponents.ListViewLabel {
                     objectName: "experiments.header.name"
@@ -235,7 +288,14 @@ SideBarGroup {
                     visible: table.showsInstrument
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Instrument file")
+                    readonly property bool drawn: table.fileArrowOnly
+                    readonly property var glyph: EaStyle.Fonts.icon("ed:settings-file")
+                    text: drawn ? glyph.text : qsTr("Instrument file")
+                    font.family: drawn ? glyph.family : EaStyle.Fonts.fontFamily
+                    font.styleName: drawn ? glyph.style : ""
+                    fullText: qsTr("Instrument file")
+                    Accessible.name: qsTr("Instrument file")
+                    shortened: drawn || truncated
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
@@ -312,6 +372,7 @@ SideBarGroup {
                     objectName: `experiments.type.${row.index}`
                     tags: row.typeTags
                     shownCount: table.typeChipsShown(row.typeTags, table.typeColumnWidth)
+                    caretVisible: editable && (table.narrowed?.typeCaret ?? true)
                     toolTip: qsTr("Change type")
                     onClicked: group.openType(row.index, row.experiment)
                 }
@@ -328,6 +389,7 @@ SideBarGroup {
                         visible: !row.loadsData
                         tags: [row.datasetsTag]
                         editable: row.experiment !== null && row.experiment.canLoadData
+                        caretVisible: editable && (table.narrowed?.datasetsCaret ?? true)
                         toolTip: row.pendingData !== "" ? qsTr("Not downloaded yet: %1").arg(row.pendingData) : row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
                         onClicked: {
                             let experiment = row.experiment;
@@ -358,6 +420,7 @@ SideBarGroup {
                     rowIndex: row.index
                     experiment: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
                     holds: group.holdsInstrument(experiment)
+                    arrowOnly: table.fileArrowOnly
                     onMenuRequested: anchor => {
                         group.project.selectExperimentGroup(row.index);
                         group.openInstrumentMenu(instrumentCell.experiment, anchor, group.project.instrumentBlocks(row.index));
@@ -366,6 +429,7 @@ SideBarGroup {
                 RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.remove.${row.index}`
+                    tight: table.narrowed !== null
                     visible: !group.scan
                     fontIcon: "ed:fit-skipped-or-superseded"
                     toolTip: row.datasetCount > 1 ? qsTr("Remove this experiment and its datasets") : qsTr("Remove this experiment")

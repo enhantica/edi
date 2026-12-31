@@ -107,13 +107,11 @@ void ToolbarRow::place(QQuickItem* lines, QQuickItem* more) const {
                                  {QStringLiteral("movable"), map.value(QStringLiteral("movable"))},
                                  {QStringLiteral("inMore"), item->property("toolbarInMore").toBool()}});
     }
-    // The block selector, when it shares the row, reaches this far from the left edge.
-    const double left = lines->property("leftEdge").toDouble() + lines->property("reservedLeft").toDouble();
-    const QVariantMap result = layout(input, left, lines->property("rightEdge").toDouble(),
+    const QVariantMap result = layout(input, lines->property("leftEdge").toDouble(), lines->property("rightEdge").toDouble(),
                                       lines->property("spacing").toDouble(), lines->property("groupSpacing").toDouble(),
                                       more->width());
     const QVariantList shown = result.value(QStringLiteral("shown")).toList(), xs = result.value(QStringLiteral("x")).toList();
-    // The row's own width with nothing moved into More, which the block selector leaves it when the two share a row.
+    // The row's own width with nothing moved into More.
     {
         const QVariantMap whole = layout(input, 0, 1e9, lines->property("spacing").toDouble(),
                                          lines->property("groupSpacing").toDouble(), more->width());

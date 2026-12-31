@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "item_locator.hpp"
 
+#include <QHash>
+#include <QMetaMethod>
 #include <QQuickItem>
 #include <QQuickWindow>
 
@@ -118,6 +120,69 @@ QQuickItem* ItemLocator::findAnywhere(QQuickWindow* window, const QString& objec
 
 QQuickItem* ItemLocator::findUnder(QQuickItem* root, const QString& objectName) const {
     return findNamedItemUnder(root, objectName);
+}
+
+namespace {
+template <typename Wanted>
+void appendItems(QQuickItem* item, const Wanted& wanted, QVariantList& found) {
+    if (wanted(item->objectName())) found.append(QVariant::fromValue(item));
+    for (QQuickItem* child : item->childItems()) appendItems(child, wanted, found);
+}
+
+// What an item is to a card, by its type.
+struct CardRole {
+    bool plot = false, control = false, group = false;
+};
+CardRole card_role(const QQuickItem* item) {
+    const QMetaObject* type = item->metaObject();
+    CardRole role;
+    for (int index = type->methodCount() - 1; index >= 0 && !role.plot; --index)
+        role.plot = type->method(index).name() == "tutorialPlotted";
+    role.control = item->inherits("QQuickAbstractButton") || item->inherits("QQuickComboBox") || item->inherits("QQuickTextInput");
+    role.group = type->indexOfProperty("collapsible") >= 0;
+    return role;
+}
+
+struct CardObstacles {
+    double title_height = 0;
+    QHash<const QMetaObject*, CardRole> roles;
+    QVariantList plots, controls;
+    void read(QQuickItem* item) {
+        if (!item->isVisible()) return;
+        auto role = roles.constFind(item->metaObject());
+        if (role == roles.constEnd()) role = roles.insert(item->metaObject(), card_role(item));
+        const CardRole is = *role;
+        if (is.plot && isItemShown(item)) plots.append(QVariant::fromValue(item));
+        if (is.control || is.group) {
+            QRectF seen = visibleSceneRect(item);
+            if (!seen.isEmpty()) {
+                if (is.group) seen.setHeight(std::min(seen.height(), title_height));
+                controls.append(seen);
+            }
+            if (!is.group) return;
+        }
+        for (QQuickItem* child : item->childItems()) read(child);
+    }
+};
+}  // namespace
+
+QVariantList ItemLocator::named(QQuickItem* root, const QString& name) const {
+    QVariantList found;
+    if (root != nullptr) appendItems(root, [&](const QString& given) { return given == name; }, found);
+    return found;
+}
+
+QVariantList ItemLocator::namedFrom(QQuickItem* root, const QString& start) const {
+    QVariantList found;
+    if (root != nullptr) appendItems(root, [&](const QString& given) { return given.startsWith(start); }, found);
+    return found;
+}
+
+QVariantMap ItemLocator::cardObstacles(QQuickItem* root, double titleHeight) const {
+    CardObstacles obstacles;
+    obstacles.title_height = titleHeight;
+    if (root != nullptr) obstacles.read(root);
+    return {{QStringLiteral("plots"), obstacles.plots}, {QStringLiteral("controls"), obstacles.controls}};
 }
 
 bool ItemLocator::shown(QQuickItem* item) const { return isItemShown(item); }

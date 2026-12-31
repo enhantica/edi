@@ -90,6 +90,7 @@ StructureViewController::StructureViewController(QObject* parent)
                                   : b.magnification;
         view_.pan_x = a.pan_x + (b.pan_x - a.pan_x) * t;
         view_.pan_y = a.pan_y + (b.pan_y - a.pan_y) * t;
+        view_.on_cell = a.on_cell + (b.on_cell - a.on_cell) * t;
         view_.projection = b.projection;
         placeCamera();
     });
@@ -465,7 +466,7 @@ QVector3D StructureViewController::pickOrigin(double x, double y) const {
     const double u = (x - viewport_.width / 2.0 - view_.pan_x) / scale;
     const double v = -(y - viewport_.height / 2.0 - shift - view_.pan_y) / scale;
     const double back = 1000.0 * drawing_.fitted_half_height;
-    const edi::Vec3& t = scene_.frame.target;
+    const edi::Vec3 t = edi::view_target(scene_, view_);
     return vec({t.x + right.x * u + view_.up.x * v + view_.direction.x * back,
                 t.y + right.y * u + view_.up.y * v + view_.direction.y * back,
                 t.z + right.z * u + view_.up.z * v + view_.direction.z * back});
@@ -483,7 +484,7 @@ QVector3D StructureViewController::pickDirection(double x, double y) const {
     const edi::Vec3 right = cross(view_.up, view_.direction);
     const double u = (x - viewport_.width / 2.0 - view_.pan_x) / scale;
     const double v = -(y - viewport_.height / 2.0 - view_.pan_y) / scale;
-    const edi::Vec3& t = scene_.frame.target;
+    const edi::Vec3 t = edi::view_target(scene_, view_);
     const QVector3D point = vec({t.x + right.x * u + view_.up.x * v, t.y + right.y * u + view_.up.y * v,
                                  t.z + right.z * u + view_.up.z * v});
     return (point - camera_position_).normalized();
@@ -718,14 +719,13 @@ void StructureViewController::placeCamera() {
         dirty_ = true;  // a hidden view prepares nothing: it is presented again when it is shown
         return;
     }
-    const edi::SceneFrame& frame = scene_.frame;
     const edi::Vec3 right = cross(view_.up, view_.direction);
     const QVector3D r = vec(right), u = vec(view_.up), d = vec(view_.direction);
     camera_rotation_ = QQuaternion::fromAxes(r, u, d);
     const double width = viewport_.width, height = viewport_.height;
     const double h = drawing_.fitted_half_height > 0.0 ? drawing_.fitted_half_height : 1.0;
     QMatrix4x4 projection;  // identity for a viewport with no area
-    QVector3D position = vec(frame.target);
+    QVector3D position = vec(edi::view_target(scene_, view_));
     if (width > 0.0 && height > 0.0) {
         const double fitted = edi::fitted_scale(scene_, viewport_, view_.projection);
         if (view_.projection == edi::Projection::Perspective) {

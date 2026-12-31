@@ -166,8 +166,10 @@ void ScanLines::setTrace(std::size_t index, Trace trace) {
 }
 
 void ScanLines::setStyles(std::vector<Style> styles) {
-    styles_ = std::move(styles);
-    update();
+    if (styles != styles_) {
+        styles_ = std::move(styles);
+        update();
+    }
 }
 
 void ScanLines::setBands(std::vector<QRectF> bands, const QColor& colour) {
