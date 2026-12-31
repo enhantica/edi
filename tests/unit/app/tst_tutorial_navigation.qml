@@ -4605,16 +4605,20 @@ TestCase {
         sentinel.stop();
     }
     function test_about_opened_immediately_after_next_hides_the_card() {
-        const action = createTemporaryObject(readAheadAction, app.contentItem);
-        verify(action && Ui.rendered(action), "A concrete control can sit directly behind About");
+        const action = createTemporaryObject(lateTransitionChoice, app.contentItem);
+        verify(action && Ui.rendered(action) && action.currentText === "Everything",
+            "The first step can change an actual choice under the unrelated dialog");
         transitionLesson([
-            {page: "home", target: action.objectName, text: "Read first."},
-            {page: "home", target: action.objectName, text: "Read second."}
+            {page: "home", target: action.objectName, check: "pick:test.lateChoice=Editable",
+                text: "Choose Editable."},
+            {page: "home", target: action.objectName, check: "pick:test.lateChoice=Everything",
+                text: "Choose Everything again."}
         ]);
         const from = panel.shownStep;
         const about = findChild(app, "about");
         verify(about && !about.visible, "The real About window starts closed");
         verify(clickTransitionControl(panel, "tutorial.next"), "Press Next immediately before the unrelated dialog");
+        compare(action.currentText, "Editable", "Next itself completed the preceding choice action");
         about.open();
         const at = action.mapToItem(app.contentItem.Overlay.overlay, action.width / 2, action.height / 2);
         about.x = at.x - about.width / 2;
@@ -4628,7 +4632,8 @@ TestCase {
         verify(about.contentItem.contains(point), "About is physically over the next card's target");
         tryVerify(() => {
             transitionFrame();
-            return panel.shownStep === from + 1 && !panel.settling && panel.opacity < 0.001;
+            return panel.shownStep === from + 1 && !panel.settling && !panel.fadingIn &&
+                panel.opacity < 0.001;
         }, 5000, "An unrelated About dialog opened immediately after Next hides the card");
         about.close();
         transitionCard(from + 1);
