@@ -91,10 +91,22 @@ TestCase {
                     // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
                     return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
                 }
-                if (block.name === "cosio" && key(row) === "atom_site/Co2/fract_z" &&
+                const coordinate = ["fract_x", "fract_y", "fract_z"].indexOf(row.name);
+                if (block.name === "cosio" && row.category === "atom_site" && coordinate >= 0 &&
                     ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag)) {
-                    // Both structure files give an s.u. of 0.001875… (0.0019 to two digits).
-                    return Object.assign({}, row, {decimals: 4});
+                    const input = Probe.readFile(data.path + "/structures/cosio.edi");
+                    const site = input.split("\n").map(line => line.trim().split(/\s+/)).find(words => words[0] === row.row);
+                    verify(site !== undefined && site.length >= 5, "The authored atom loop contains the expected coordinates");
+                    const token = /\((0\.\d+)\)$/.exec(site[coordinate + 2]);
+                    if (token !== null)
+                        return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
+                }
+                if (data.tag === "pd-neut-cwl_yap-spodi_3k" && block.name === "Al2O3" &&
+                    row.category === "cell" && row.name === "length_c") {
+                    const input = Probe.readFile(data.path + "/structures/Al2O3.edi");
+                    const token = /^_cell\.length_c\s+\d+\.(\d+)\(\)/m.exec(input);
+                    verify(token !== null, "The authored cell length has no uncertainty and keeps its given digits");
+                    return Object.assign({}, row, {decimals: token[1].length});
                 }
                 // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
                 if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
