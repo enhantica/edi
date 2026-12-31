@@ -86,8 +86,30 @@ void unmark(Project& project) {
 Project lead_sulfate(const fs::path& target, bool prior_fit = false) {
     fs::copy(examples / "pd-neut-xray-cwl_pbso4-d1a-lab/project", target,
              fs::copy_options::recursive);
+    // The test needs the former mixed lab profile. The shipped example now uses TCH–FCJ.
+    const auto lab = target / "experiments/lab.edi";
+    auto text = file_bytes(lab);
+    const auto profile = text.find("_peak_profile.function ");
+    const auto cutoff = text.find("_peak_profile.cutoff_widths ", profile);
+    REQUIRE_MESSAGE((profile != std::string::npos && cutoff != std::string::npos),
+                    "The private lab file has a complete profile declaration");
+    text.replace(profile, cutoff - profile,
+                 "_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi\n"
+                 "_instrument_profile.broad_gauss_u 0.02\n"
+                 "_instrument_profile.broad_gauss_v -0.02\n"
+                 "_instrument_profile.broad_gauss_w 0.008\n"
+                 "_peak_profile.mixing_eta_0 0.5\n"
+                 "_peak_profile.mixing_eta_1 0\n"
+                 "_instrument_profile.asym_bb_a0 0\n"
+                 "_instrument_profile.asym_bb_b0 0\n"
+                 "_instrument_profile.asym_bb_a1 0\n"
+                 "_instrument_profile.asym_bb_b1 0\n"
+                 "_instrument_profile.asym_bb_limit 160\n");
+    std::ofstream(lab) << text;
+    // The example's FCJ ties do not belong to this independent peak-profile fixture.
+    std::ofstream(target / "analysis/analysis.edi")
+        << "_edi.schema_version 3\n_fitting_mode.type single\n";
     auto project = edi::load_project(target.string());
-    project.fitting_mode = "single";
     unmark(project);
     if (prior_fit) {
         project.single_fit_experiment = "d1a";
