@@ -29,6 +29,12 @@ sites:
     generated_projects: tied_patterns.py
     why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
     assertion_feed: The least-squares solution numpy gives for the same equations.
+  - file: tests/system/py/test_tutorial_delivered_views.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: The delivered report and a converted notebook draw the same fitted-parameter table.
+    assertion_feed: The complete fitted-table headings, measured cell padding and row stripes of both browser surfaces.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:
