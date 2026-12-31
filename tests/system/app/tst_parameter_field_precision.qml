@@ -122,10 +122,9 @@ TestCase {
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
         Ui.focusParameter(test, editor);
-        const expectedPopup = hasSu ? Number(stored).toFixed(8) : stored;
-        if (editor.text !== expectedPopup)
+        if (editor.text !== stored)
             failures.push(control.objectName + ": reopened popup " + JSON.stringify(editor.text) +
-                          ", expected " + JSON.stringify(expectedPopup));
+                          ", expected full stored text " + JSON.stringify(stored));
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The precision check waits until the edited control's popup has closed");
     }
@@ -148,11 +147,10 @@ TestCase {
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
-             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
-             popupSu: "3.89079035"},
+             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346"},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346", popupSu: "1.54079"}
+             key: "_instrument.setup_wavelength", full: "1.540790346"}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -210,17 +208,16 @@ TestCase {
                           ", expected " + JSON.stringify(startingText));
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
-        const popupText = data.hasSu ? data.popupSu : data.full;
         Ui.focusParameter(test, editor);
-        tryCompare(editor, "text", popupText, 2000, "The focused popup shows the .edi value for its uncertainty status");
+        tryCompare(editor, "text", data.full, 2000, "The focused popup displays the full stored value before editing");
         keyClick(Qt.Key_Escape);
         tryCompare(popup, "visible", false, 2000, "Escape closes the popup completely before another click");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
         const editPopup = Ui.parameterPopup(test, cell);
         const editField = Ui.parameterValue(test, cell, editPopup);
         Ui.focusParameter(test, editField);
-        tryCompare(editField, "text", popupText, 2000, "The fresh popup starts from the same authored visible value");
-        const popupEdited = editOneDigit(editField, item, popupText);
+        tryCompare(editField, "text", data.full, 2000, "The fresh popup starts with every stored digit");
+        const popupEdited = editOneDigit(editField, item, data.full);
         if (editPopup.visible)
             editPopup.close();
         tryCompare(editPopup, "visible", false, 2000, "The edit popup has left the window before checking the idle table cell");

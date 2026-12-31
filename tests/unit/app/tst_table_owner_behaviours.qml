@@ -325,7 +325,7 @@ TestCase {
             tryVerify(() => Probe.cursorShape(button) !== Qt.PointingHandCursor, 2000, "Leaving the real chart button clears its pointing-hand cursor");
         }
     }
-    function markerAfterName(root, name) {
+    function markerAfterName(root, name, popupRow = false) {
         const text = actualText(root);
         const markers = text.filter(item => item.text === "Start" && Number.isFinite(item.contentWidth));
         compare(markers.length, 1, "The real selector shows one rendered Start marker");
@@ -333,6 +333,11 @@ TestCase {
         const labels = text.filter(item => item.text === name && Number.isFinite(item.contentWidth) && item.contentWidth > 0);
         compare(labels.length, 1, "The marker belongs to the exact authored dataset name");
         const label = labels[0];
+        if (popupRow) {
+            verify(marker.objectName.startsWith("datasets.popup.start.") &&
+                   label.objectName.startsWith("datasets.popup.name.") && marker.parent === label.parent,
+                   "The actual Start marker belongs to the same rendered popup row as the first filename");
+        }
         const edge = label.mapToItem(root, label.contentWidth, 0).x;
         const x = marker.mapToItem(root, 0, 0).x;
         verify(x + 0.5 >= edge, "The Start marker follows the dataset name without overlapping");
@@ -358,7 +363,7 @@ TestCase {
         const popup = selector.popup.contentItem;
         tryVerify(() => actualText(popup).filter(item => item.objectName.startsWith("datasets.popup.name.")).length === 3,
                   2000, "The picker renders all three dataset names before checking the Start marker");
-        markerAfterName(popup, name);
+        markerAfterName(popup, name, true);
         selector.popup.close();
     }
     function test_example_description_has_visible_identity_facets_and_detail() {
