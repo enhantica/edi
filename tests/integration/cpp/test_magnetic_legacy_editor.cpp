@@ -50,9 +50,10 @@ void legacy_editor_pin(const std::string& kind) {
              {"Co1 0.7 0.9 -1.1 Mx,My,Mz", "Co1 .7 .9 -1.1 Mx,My,Mz"},
          }) {
         const auto start = loaded.find(rounded);
-        REQUIRE_MESSAGE(start != std::string::npos &&
-                            loaded.find(rounded, start + rounded.size()) == std::string::npos,
-                        "The loaded native block has exactly one row for each authored spelling");
+        REQUIRE_MESSAGE(start != std::string::npos,
+                        "The loaded native block contains the row for each authored spelling");
+        REQUIRE_MESSAGE(loaded.find(rounded, start + rounded.size()) == std::string::npos,
+                        "The loaded native block has no duplicate row for each authored spelling");
         loaded.replace(start, rounded.size(), given);
     }
     expected.replace(0, exported, loaded);
