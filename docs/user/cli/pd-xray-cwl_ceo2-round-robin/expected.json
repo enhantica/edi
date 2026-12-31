@@ -23,6 +23,10 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
+    },
+    "independent_rwp": {
+      "kind": "fit-rerun",
+      "reason": "The independent fit reports the pooled Rwp at the same six significant digits as results.csv, following crysta 35700a29c. The fit from the new start gave 0.08109227063, which is 0.0810923 in that form; each bank keeps its own Rwp."
     }
   },
   "quantities": {
@@ -51,7 +55,7 @@
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.08109227063,
+      "value": 0.0810923,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
