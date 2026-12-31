@@ -19806,12 +19806,18 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
         crysta::BackgroundEstimateOptions engine = engine_estimate_options(options);
         // Not where an alias, by which a constraint names it, or a parametric fit names a term.
         if (const Project* project = experiment.background_terms.host()) {
-            const auto names_one = [prefix = datablock_key(experiment.name.value(), "experiment") +
-                                             ".background."](const auto& row) {
-                return row->parameter_unique_name.value().starts_with(prefix);
+            const auto named = [project](const std::string& prefix) {
+                const auto names_one = [&prefix](const auto& row) {
+                    return row->parameter_unique_name.value().starts_with(prefix);
+                };
+                return std::ranges::any_of(project->aliases, names_one) ||
+                       std::ranges::any_of(project->sequential_fit.shared, names_one);
             };
-            engine.keep_range = std::ranges::any_of(project->aliases, names_one) ||
-                                std::ranges::any_of(project->sequential_fit.shared, names_one);
+            const auto key = datablock_key(experiment.name.value(), "experiment") + ".background.";
+            engine.keep_range = named(key);
+            for (const auto& term : experiment.background_terms)
+                if (named(key + term->id.value() + "."))
+                    engine.kept_terms.emplace(term->order.get(), term->id.value());
         }
         const double first = input.x.empty() ? 0.0 : input.x.front();
         const double last = input.x.empty() ? 1.0 : input.x.back();
@@ -19826,7 +19832,7 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
         out.x_max = estimate.x_max;
         for (std::size_t m = 0; m < estimate.coefficients.size(); ++m) {
             PolynomialTerm term;
-            term.id = std::to_string(m);  // named by its order
+            term.id = estimate.term_ids[m];
             term.order = static_cast<int>(m);
             term.coef.value = estimate.coefficients[m];
             term.coef.free = false;
