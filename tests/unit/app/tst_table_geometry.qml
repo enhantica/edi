@@ -1341,6 +1341,8 @@ Item {
             return rows;
         }
         function headingInk(header, label) {
+            if (label.width <= 0 || label.height <= 0 || label.opacity <= 0)
+                return {left: 0, right: 0};
             nameMetrics.font = label.font;
             const room = label.width - label.leftPadding - label.rightPadding;
             const text = label.truncated && label.elide !== Text.ElideNone
