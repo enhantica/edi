@@ -177,7 +177,7 @@ SideBarGroup {
             function noteValues(texts: var): void {
                 const widest = valueWidest;
                 for (const text of texts ?? []) {
-                    const form = text.replace(/[0-9]/g, "0");
+                    const form = NumberText.resting(text, undefined, true).replace(/[0-9]/g, "0");
                     if (valueForms.has(form))
                         continue;
                     valueForms.add(form);
@@ -511,7 +511,8 @@ SideBarGroup {
                                     named: true
                                     visible: table.partInView(values, AppSizes.tableCellMargin + value.x, AppSizes.tableCellMargin + value.x + value.width)
                                     horizontalAlignment: value.horizontalAlignment
-                                    number: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""
+                                    full: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""
+                                    number: NumberText.resting(full, undefined, true)
                                 }
                             }
                         }

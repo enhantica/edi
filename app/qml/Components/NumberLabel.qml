@@ -31,7 +31,7 @@ CellLabel {
     function refit() {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
-        shownNumber = sized && !position ? NumberText.rowValue(NumberText.numberOf(number, named), number, width - leftPadding - rightPadding, metrics, named) : number;
+        shownNumber = sized && !position ? NumberText.rowValue(NumberText.numberOf(number, named), number, width - leftPadding - rightPadding, metrics, false, named) : number;
     }
     onWidthChanged: refit()
     onLeftPaddingChanged: refit()
