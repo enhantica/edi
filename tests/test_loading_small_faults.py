@@ -247,9 +247,7 @@ def _crystal(path: Path, beam_mode: str = 'constant wavelength') -> edi.BraggPdE
     )
 
 
-@pytest.mark.parametrize(
-    'remark', ['', ' <- Dubious reflection', ' ! weak', '  # 3 weak', ' 1.5 weak']
-)
+@pytest.mark.parametrize('remark', ['', ' <- Dubious reflection', ' ! weak', '  # 3 weak'])
 def test_a_remark_after_a_reflections_numbers_is_passed_over(tmp_path: Path, remark: str) -> None:
     path = _write(tmp_path / 'list.int', INT.format(remark=remark, code='    1'))
     assert list(_crystal(path).refln.intensity_meas) == [2.2486, 0.9327, 3.1]
@@ -293,6 +291,24 @@ def test_a_number_before_a_remark_is_kept(tmp_path: Path, remark: str, beam_mode
     # Two dataset codes are two datasets, and the first is loaded.
     refln = _crystal(_write(tmp_path / 'list.int', text), beam_mode).refln
     assert (list(refln.intensity_meas), list(refln.intensity_meas_su)) == ([523.12], [4.23])
+
+
+@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
+@pytest.mark.parametrize('codes', [(2, 3), (1, 1)])
+def test_a_number_that_stands_alone_is_never_parted(
+    tmp_path: Path, codes: tuple[int, int], beam_mode: str
+) -> None:
+    flight = beam_mode == 'time-of-flight'
+    rows = [('   1   0   2  523.12', '4.231024'), ('  -3   4   0   88.10', '12.341567')]
+    text = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n'
+    for (start, sigma), code, wavelength in zip(rows, codes, ('1.2500', '1.3750'), strict=True):
+        text += f'{start}{sigma:>12}   {code}{"  " + wavelength if flight else ""} # weak\n'
+    refln = _crystal(_write(tmp_path / 'list.int', text), beam_mode).refln
+    # Two dataset codes are two datasets, and the first is loaded.
+    count = len(set(codes))
+    assert list(refln.intensity_meas_su) == [4.231024, 12.341567][: 3 - count]
+    if flight:
+        assert list(refln.wavelength) == [1.25, 1.375][: 3 - count]
 
 
 @pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
