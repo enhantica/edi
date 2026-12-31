@@ -138,8 +138,9 @@ EaComponents.ContentPage {
         }, () => {
             sideBar.continueButton.anchors.bottomMargin = Qt.binding(() => EaStyle.Sizes.fontPixelSize);
         });
-        sideBar.parent.visible = Qt.binding(() => AppState.sideShown);
-        mainContent.parent.visible = Qt.binding(() => AppState.mainShown);
+        sideBar.parent.visible = Qt.binding(() => AppState.sideDrawn);
+        sideBar.parent.transform = page.slideBy;
+        mainContent.parent.visible = Qt.binding(() => AppState.mainDrawn);
     }
 
     // The sidebar on the side the preferences set (Preferences.sideBarSide; edi ADR-0017 §12), live. The base's
@@ -156,7 +157,19 @@ EaComponents.ContentPage {
             mainContent.parent.anchors[inner] = page[inner];
         }
     }
-    readonly property bool sidesTogether: !AppSizes.oneSide && AppState.sideShown
+    readonly property bool sidesTogether: !AppSizes.oneSide && AppState.sideStands
+    readonly property Translate slideBy: Translate {
+        x: (Preferences.sideBarOnLeft ? -1 : 1) * Math.round((AppState.sideStands ? 0 : 1 - AppState.sideIn) * EaStyle.Sizes.sideBarWidth)
+    }
+    // The sidebar has no ground of its own: at rest the page's shows. On its way over the main view it brings one.
+    Rectangle {
+        parent: sideBar.parent
+        z: -1
+        width: parent?.width ?? 0
+        height: parent?.height ?? 0
+        visible: !AppState.sideStands
+        color: EaStyle.Colors.contentBackground
+    }
     // Later, once the width and every other binding of the switch have settled; never for a page closed in between.
     onSidesTogetherChanged: placeLater.restart()
     Timer {
@@ -173,7 +186,7 @@ EaComponents.ContentPage {
         for (let index = 0; host && index < host.children.length; ++index) {
             const child = host.children[index];
             if (child !== sideBar && child.width === EaStyle.Sizes.borderThickness) {
-                child.visible = Qt.binding(() => !page.ownBorderHidden && !AppSizes.oneSide);
+                child.visible = Qt.binding(() => (!page.ownBorderHidden || AppState.sideDrawn && !AppState.sideStands) && !AppSizes.oneSide);
             }
         }
     }

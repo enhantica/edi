@@ -33,7 +33,7 @@ WorkflowPage {
             objectName: "report.preview"
             report: page.report
             // Drawn while the page's main view is shown, and while a save is under way: a PDF takes its figures, every one.
-            drawn: page.current && AppState.mainShown || page.saving
+            drawn: page.current && AppState.mainDrawn || page.saving
             everything: page.saving
         }
     ]

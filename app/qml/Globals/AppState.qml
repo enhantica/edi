@@ -208,6 +208,71 @@ QtObject {
     readonly property bool assistantAway: assistantOpen && !assistantInFront && !assistantActs
     readonly property bool sideShown: assistantActs || assistantInFront || (askedSide !== "" ? askedSide === "side" : sideChosen)
     readonly property bool mainShown: !AppSizes.oneSide || !sideShown
+
+    // The sidebar slides to where `sideShown` says, as the assistant's sheet does (the owner, 2026-12-30; ADR-0103 W7).
+    // It is moved as it is, over the main view, which gets its new width once: when the sidebar stands, or before it
+    // leaves. Where the assistant comes or goes with it, only the assistant's sheet moves.
+    readonly property bool sideDrawn: sideStands || slid > 0 && !behindAssistant
+    readonly property bool mainDrawn: !AppSizes.oneSide || !sideStands
+    // How much of the sidebar is in, by the same curve both ways, so that a slide can turn round from where it is.
+    readonly property real sideIn: Math.sqrt(1 - (1 - slid) * (1 - slid))
+    property bool sideStands: false
+    property real slid: 0
+    property bool behindAssistant: false
+    property bool slidesIn: false
+    property bool assistantWasInFront: false
+    // Another page, another project or a resize over the breakpoint shows its own state at once.
+    property double stillUntil: 0
+    readonly property int pageNow: EaGlobals.Vars.appBarCurrentIndex
+    readonly property var projectNow: Session.project
+    readonly property bool oneSideNow: AppSizes.oneSide
+    onOneSideNowChanged: keepStill()
+    onPageNowChanged: keepStill()
+    onProjectNowChanged: keepStill()
+    onSideShownChanged: Qt.callLater(moveSide)
+    onAssistantInFrontChanged: Qt.callLater(moveSide)
+    Component.onCompleted: {
+        keepStill();
+        moveSide();
+    }
+    function keepStill(): void {
+        stillUntil = Date.now() + EaStyle.Times.translationChange;
+        Qt.callLater(moveSide);
+    }
+    function moveSide(): void {
+        const still = EaStyle.Times.translationChange <= 0 || Date.now() < stillUntil;
+        const withAssistant = assistantInFront !== assistantWasInFront;
+        assistantWasInFront = assistantInFront;
+        const turned = sideShown !== slidesIn;
+        slidesIn = sideShown;
+        if (still || withAssistant && (!turned || !slidesIn)) {
+            // Under a sheet that comes or goes the sidebar is there already, or gone already.
+            if (still || turned || sideShown)
+                placeSide();
+        } else if (turned) {
+            behindAssistant = withAssistant;
+            if (!slidesIn)
+                sideStands = false;
+            slide.restart();
+        }
+    }
+    function placeSide(): void {
+        slide.stop();
+        behindAssistant = false;
+        slid = slidesIn ? 1 : 0;
+        sideStands = slidesIn;
+    }
+    property FrameAnimation slide: FrameAnimation {
+        onTriggered: {
+            // The main view has its new width in the first frame; a slow frame does not skip a part of the way.
+            if (currentFrame < 2)
+                return;
+            const part = Math.min(frameTime, 0.05) * 1000 / Math.max(1, EaStyle.Times.translationChange);
+            appState.slid = Math.max(0, Math.min(1, appState.slid + (appState.slidesIn ? part : -part)));
+            if (appState.slid === (appState.slidesIn ? 1 : 0))
+                appState.placeSide();
+        }
+    }
     // The user's own choice, which also answers what a step or a text asked for.
     function showSideBar(shown: bool): void {
         answered = ++asked;
@@ -241,6 +306,8 @@ QtObject {
     readonly property bool sideUsable: sideShown && !assistantInFront && !assistantActs
     onSideUsableChanged: Qt.callLater(giveBackTyping)
     onMainShownChanged: Qt.callLater(giveBackTyping)
+    onSideDrawnChanged: Qt.callLater(giveBackTyping)
+    onMainDrawnChanged: Qt.callLater(giveBackTyping)
     function holds(editor: Item): bool {
         return editor !== null && (editor === heldInSide || editor === heldInMain);
     }
