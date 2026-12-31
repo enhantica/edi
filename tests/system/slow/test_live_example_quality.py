@@ -504,7 +504,7 @@ def _same_objective(before, after, objective_rtol):
 
 
 def _named_scan_points(label, names, expected):
-    counts = Counter(names)
+    counts = Counter(iter(names))
     findings = [
         f'{label} repeats {name} ({count} times)'
         for name, count in sorted(counts.items())
