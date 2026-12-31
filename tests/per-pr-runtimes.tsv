@@ -251015,6 +251015,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c34_t28_native_pairing.py::te
 0.000	tests/system/py/test_c34_t28_native_surface.py::test_multiphase_transition_never_exempts_its_replacement_contract[traits]
 2.070	tests/system/py/test_c34_t28_native_surface.py::test_native_contract_detects_reference_and_exception_drift[attachment-may-throw]
 2.190	tests/system/py/test_c34_t28_native_surface.py::test_native_contract_detects_reference_and_exception_drift[axis-by-value]
+UNMEASURED:awaiting-ci	tests/system/py/test_c34_t28_native_surface.py::test_original_calculation_result_and_copy_calls_compile
 0.420	tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-current]
 0.350	tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]
 0.400	tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[behind]
