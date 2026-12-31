@@ -1298,18 +1298,21 @@ Item {
             checkDatablockNamesFit({scan: false, instrumentHeaderOnly: true});
         }
 
-        function openDatablockScan(names) {
-            const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-sequential"));
-            const file = "analysis/analysis.edi";
-            const analysis = SettingsProof.text(location, file);
-            const rules = [
+        function datablockExtractRules() {
+            return [
                 ["temperature", "diffrn.ambient_temperature", "^# TEMP ([0-9.]+)", true],
                 ["pressure", "diffrn.ambient_pressure", "^# PRESS ([0-9.]+)", false],
                 ["field", "diffrn.ambient_field", "^# FIELD ([0-9.]+)", false]
             ];
+        }
+        function openDatablockScan(names, rules = datablockExtractRules()) {
+            const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-sequential"));
+            const file = "analysis/analysis.edi";
+            const analysis = SettingsProof.text(location, file);
             const columns = ["id", "target", "pattern", "required"];
             const extractLoop = ["loop_", ...columns.map(column => "_sequential_fit_extract." + column),
-                ...rules.map(([id, target, pattern, required]) => `${id} ${target} "${pattern}" ${required}`)].join("\n");
+                ...rules.map(([id, target, pattern, required]) =>
+                    `${JSON.stringify(id)} ${target} "${pattern}" ${required}`)].join("\n");
             verify(analysis.length > 0 && SettingsProof.write(location, file, analysis.trim() + "\n\n" + extractLoop + "\n"),
                 "The scratch analysis gets the complete temperature, pressure and field extract loop");
             for (const [index, dataset] of ["01.xy", "02.xy"].entries()) {
@@ -1326,6 +1329,86 @@ Item {
                 .map(rule => columns.map(column => rule[column]));
             compare(JSON.stringify(loadedRules), JSON.stringify(rules),
                 "The loaded scratch project retains each extract rule's id, target, pattern and required flag in order");
+        }
+        function test_scan_extract_headings_do_not_overlap_data() {
+            const short = datablockExtractRules();
+            const long = ["Magnetic field", "Relative humidity", "Sample temperature"].map(
+                (name, index) => [name, ...short[(index + 2) % short.length].slice(1, 3), index === 0]);
+            const rows = [];
+            for (const [prefix, rules] of [["short", short], ["long", long]])
+                for (const count of [1, 2, 3])
+                    rows.push({tag: prefix + "-" + count, rules: rules.slice(0, count)});
+            return rows;
+        }
+        function headingInk(header, label) {
+            nameMetrics.font = label.font;
+            const room = label.width - label.leftPadding - label.rightPadding;
+            const text = label.truncated && label.elide !== Text.ElideNone
+                ? nameMetrics.elidedText(label.text, label.elide, room) : label.text;
+            const bounds = nameMetrics.tightBoundingRect(text);
+            const spare = room - nameMetrics.advanceWidth(text);
+            const alignment = label.effectiveHorizontalAlignment ?? label.horizontalAlignment;
+            const align = alignment === Text.AlignHCenter ? spare / 2 : alignment === Text.AlignRight ? spare : 0;
+            const left = label.mapToItem(header, label.leftPadding + align + bounds.x, 0).x;
+            let visible = {left: Math.max(0, left), right: Math.min(header.width, left + bounds.width)};
+            for (let parent = label; parent && parent !== header; parent = parent.parent) {
+                if (parent.clip) {
+                    visible = {
+                        left: Math.max(visible.left, parent.mapToItem(header, 0, 0).x),
+                        right: Math.min(visible.right, parent.mapToItem(header, parent.width, 0).x)
+                    };
+                }
+            }
+            return visible;
+        }
+        function test_scan_extract_headings_do_not_overlap(data) {
+            const base = "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026";
+            openDatablockScan([base + "A", base + "B"], data.rules);
+            const names = data.rules.map(rule => rule[0][0].toUpperCase() + rule[0].slice(1));
+            const group = createTemporaryObject(datasets, surface, {
+                width: 800, project: Session.project, pageShown: true
+            });
+            verify(group !== null, "The real Datasets group can show the authored extracts");
+            const errors = [];
+            try {
+                checkScanHeadingInk(group, names, errors);
+            } finally {
+                group.destroy();
+                tryVerify(() => !Ui.find(surface, "group.datasets"), 2000,
+                          "The separate Datasets group closes before the project is released");
+            }
+            compare(errors.join("\n"), "", "The extracted headings paint separately from Start and each other");
+        }
+        function checkScanHeadingInk(group, names, errors) {
+            const table = Ui.find(group, "datasets.list");
+            verify(table !== null, "The Datasets group has its production table");
+            table.maxRowCountShow = 2;
+            tryVerify(() => table.count === 2 && table.headerItem, 2000, "Both datasets and their heading are drawn");
+            settleGeometry(table, group);
+            const narrowest = 20 * EaStyle.Sizes.fontPixelSize - 2 * EaStyle.Sizes.sideBarPadding;
+            for (const width of [440, narrowest]) {
+                group.width = width;
+                table.width = width;
+                table.forceLayout();
+                settleGeometry(table, group);
+                compare(table.width, width, "The actual table has the requested width");
+                const header = table.headerItem;
+                const following = ["Start", ...names];
+                let previous = null;
+                for (const name of following) {
+                    const label = Render.descendants(header).find(item => item.visible
+                        && (item.text === name || item.fullText === name));
+                    verify(label !== undefined, "The actual header includes the authored column " + name);
+                    const ink = headingInk(header, label);
+                    // A header outside the table's clip cannot overpaint a visible neighbour.
+                    if (ink.right <= ink.left)
+                        continue;
+                    if (previous && ink.left < previous.right)
+                        errors.push(`${width} px: ${previous.name} and ${name} overlap by `
+                            + `${(previous.right - ink.left).toFixed(1)} px`);
+                    previous = {name, right: ink.right};
+                }
+            }
         }
         function assertDatablockRowFits(table, row, header, separateEdge = "") {
             const cells = Render.cells(row).filter(cell => cell.visible);

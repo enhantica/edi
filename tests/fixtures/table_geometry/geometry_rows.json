@@ -1,4 +1,12 @@
 {
+  "test_scan_extract_headings_do_not_overlap": [
+    "short-1",
+    "short-2",
+    "short-3",
+    "long-1",
+    "long-2",
+    "long-3"
+  ],
   "test_actual_column_geometry": [
     "atoms-12",
     "atoms-112",
