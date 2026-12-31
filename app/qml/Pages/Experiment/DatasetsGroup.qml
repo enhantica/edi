@@ -169,7 +169,7 @@ SideBarGroup {
             property real valueNeed: 0
             property bool valuesShown: false
             Connections {
-                target: table.valuesShown || !table.visible || table.valueNeed === 0 ? null : table.Window.window
+                target: table.valuesShown || !table.visible || table.count === 0 ? null : table.Window.window
                 function onFrameSwapped() {
                     table.valuesShown = true;
                 }
