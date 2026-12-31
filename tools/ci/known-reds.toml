@@ -1652,15 +1652,6 @@ error = "AssertionError tests/system/app/test_magnetic_k_set.py:47"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The message on a project that cannot be opened does not show its details before Send is pressed."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_stability_feedback.py:45"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1936,15 +1927,6 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Not run in the night of 24 December; the cause is not known."
 expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_native_surface.py::test_every_preserved_public_declaration_keeps_its_compiler_type"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Public declarations changed their type since the frozen list was made."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_native_surface.py:302"
 issue = "532"
 
 [[test]]
@@ -23937,15 +23919,6 @@ reason = "Report export, rendering and settings checks disagree with the actual 
 issue = "507"
 expires = 2027-01-15
 error = "tests/unit/app/tst_report_d_axis.qml(65) (analysis) 'The native chart really contains the independent #-degree witness' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_stability_feedback.qml::StabilityFeedback::test_e_user_can_open_likes_from_home_despite_timing"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_stability_feedback.qml(220) () '#-#-# Home ruling: the manual action opens the actual likes question' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_reset_literal_types_and_boundaries"
