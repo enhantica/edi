@@ -256,7 +256,7 @@ The owner approved drawing fewer Stacked curves after a dense scan became a soli
 as more geometry accumulated. The Stacked picture now uses an evenly spread selection of curves whose baselines lie inside
 the vertical range, with roughly one curve per 12 logical pixels of plot height (at least two, at most 256), plus
 the selected curve when it intersects the view. Small visible sets keep every curve. End rows are retained, and
-zooming narrows the eligible set. All original files, fits, row positions and results remain available. This
+zooming narrows the eligible set; a baseline on the end of the range, to a thousandth of a pixel, is inside it. All original files, fits, row positions and results remain available. This
 supersedes the earlier all-curves drawing rule; it does not average curves or alter their measured values.
 
 The GPU and painter share this selection, as do hit testing, row labels and row ticks. The existing progress line
