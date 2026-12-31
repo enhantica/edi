@@ -4572,9 +4572,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[WebAssembly]
 0.740	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[Windows]
 0.670	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[macOS]
-UNMEASURED:local-replay-over-integration-bound	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[night]
-UNMEASURED:local-replay-over-integration-bound	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[pr]
-UNMEASURED:local-replay-over-integration-bound	tests/integration/py/test_ci_platform_shards.py::test_linux_night_app_plan_keeps_each_case_in_one_part
+0.902	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[night]
+0.260	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[pr]
+0.760	tests/integration/py/test_ci_platform_shards.py::test_linux_night_app_plan_keeps_each_case_in_one_part
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[actions/wasm-cache/action.yml-ccache-wasm-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-app-]
@@ -357032,6 +357032,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.075	tests/integration/py/test_assistant_matrix.py
 # module-cost: 4.066	tests/integration/py/test_browser_capture_order.py
 # module-cost: 0.161	tests/integration/py/test_browser_warning_confirmation.py
+# module-cost: 0.398	tests/integration/py/test_ci_platform_shards.py
 # module-cost: 0.892	tests/integration/py/test_ci_source_boundary.py
 # module-cost: 3.111	tests/integration/py/test_compiler_launcher_probes.py
 # module-cost: 1.522	tests/integration/py/test_cosio_heidi_collection.py
