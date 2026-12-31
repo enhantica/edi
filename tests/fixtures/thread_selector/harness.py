@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from tempfile import mkdtemp
 
 from tests.conftest import crysta_reference_prefix, crysta_reference_source
 from tests.fixtures.app_environment.builds import build_receipt
@@ -146,8 +147,8 @@ def example_collection(scratch):
     """The fixed example, served through the app's collection route."""
     from tests.fixtures.e04_t1.project_actor import PREFIXES, project_collection  # noqa: PLC0415
 
-    folder = scratch / 'collection'
-    folder.mkdir(parents=True)
+    scratch.mkdir(parents=True, exist_ok=True)
+    folder = Path(mkdtemp(prefix='collection-', dir=scratch))
     project_collection(folder, [f'{PREFIXES["app"]}:{EXAMPLE}'])
     return folder
 

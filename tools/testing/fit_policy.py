@@ -58,8 +58,10 @@ import yaml
 
 from tools.checks.cli_projects import fit_template_only
 from tools.testing.project_fixtures import (
+    CLI_DIR,
     fixture_manifest,
     fixture_project,
+    live_examples,
 )
 
 try:
@@ -242,7 +244,10 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
         return False
     site = matches[0]
     executing_projects = site.get('executing_projects')
-    rows = fixture_manifest(repo)['cli']
+    if site.get('live_examples') is True:
+        rows = [{'id': case, 'user-facing': True} for case in live_examples(repo)]
+    else:
+        rows = fixture_manifest(repo)['cli']
     return _registered_catalogue_matches(repo, site, actual, rows, executing_projects)
 
 
@@ -256,11 +261,15 @@ def _registered_catalogue_matches(repo, site, actual, rows, executing_projects):
             and row['id'] in executing_projects
         )
         if admitted:
-            source = fixture_project(row['id'], repo)
+            case = row['id']
+            if site.get('live_examples') is True:
+                source = repo / CLI_DIR / case / 'project'
+            else:
+                source = fixture_project(case, repo)
             canonical = _catalogue_tree_bytes(source)
             if actual == canonical:
                 return True
-            variant = site.get('analysis_variants', {}).get(row['id'])
+            variant = site.get('analysis_variants', {}).get(case)
             if variant and 'analysis/analysis.edi' in canonical:
                 fixtures = repo / 'tests/fixtures'
                 analysis = (fixtures / variant).resolve()
@@ -268,7 +277,7 @@ def _registered_catalogue_matches(repo, site, actual, rows, executing_projects):
                     canonical['analysis/analysis.edi'] = analysis.read_bytes()
                     if actual == canonical:
                         return True
-            if row['id'] in site.get('scan_templates', []) and actual == _template_bytes(source):
+            if case in site.get('scan_templates', []) and actual == _template_bytes(source):
                 return True
     return False
 

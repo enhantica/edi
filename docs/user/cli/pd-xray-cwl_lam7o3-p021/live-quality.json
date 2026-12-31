@@ -1,0 +1,8 @@
+{
+  "source": "23-after_pd-xray-cwl_lam7o3-p021",
+  "results_sha256": "f998f1635aa2c3edad76593831f3b841814abd83bad6b0cccf42dd7567015f4a",
+  "chi_square": "0.145972",
+  "points": {
+    "fit": {"lam7o3.cell.length_a":["5.462157","0.000095"],"lam7o3.cell.length_b":["7.73289","0.00015"],"lam7o3.cell.length_c":["5.490441","0.000098"],"lam7o3.atom_site.La.fract_x":["0.476825","0.000074"],"lam7o3.atom_site.La.fract_z":["0.00392","0.00029"],"lam7o3.atom_site.La.adp_iso":["0.8328","0.0087"],"lam7o3.atom_site.Ti.adp_iso":["0.574","0.013"],"lam7o3.atom_site.O1.fract_x":["0.50723","0.00091"],"lam7o3.atom_site.O1.fract_z":["0.5705","0.0016"],"lam7o3.atom_site.O1.adp_iso":["0.664","0.061"],"lam7o3.atom_site.O2.fract_x":["0.2226","0.0013"],"lam7o3.atom_site.O2.fract_y":["0.03472","0.00084"],"lam7o3.atom_site.O2.fract_z":["0.2760","0.0013"]}
+  }
+}

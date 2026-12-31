@@ -10,7 +10,6 @@ import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
-    id: test
     name: "SeriesNamesAndExamples"
     when: windowShown
 
