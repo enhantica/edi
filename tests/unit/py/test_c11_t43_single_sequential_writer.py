@@ -199,9 +199,16 @@ def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool
         r'(?<![.\w])fit_result\.reduced_chi_square(?!\w)', text
     ):
         return False
-    operations = ('fwrite', 'write', 'rename', 'crysta::output::replace_file')
+    operations = (
+        'fwrite',
+        'write',
+        'rename',
+        'replace_file',
+        'replace_files',
+        'replace_project_files',
+    )
     if pattern_export:
-        operations += ('replace_file', 'write_pattern_file')
+        operations += ('write_pattern_file',)
     candidates = '|'.join(op for op in operations if op in text)
     tokens = [r'ofstream\b'] if 'ofstream' in text else []
     if candidates:
@@ -217,10 +224,10 @@ def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool
 def _without_adapter_delegates(text: str) -> str:
     # The local callback is entirely a call to the existing native record boundary.
     delegate = (
-        'const auto write = [](const Project& model, const crysta::FitResultBase& result) '
-        '-> std::string {\n'
+        'const auto write = [](const Project& model, const crysta::FitResultBase& result, '
+        'const FitResultBase& ended) -> std::string {\n'
         '        try {\n'
-        '            return write_settled_record(model, result, record_root(model))'
+        '            return write_settled_record(model, result, ended, record_root(model))'
         '.value_or(std::string());\n'
         '        } catch (const std::exception& error) {\n'
         '            return error.what();\n'
@@ -228,16 +235,69 @@ def _without_adapter_delegates(text: str) -> str:
         '    };'
     )
     if delegate in text:
-        text = text.replace('return write(project, result);', '', 1)
-        text = text.replace('return write(saved != nullptr ? *saved : *kept, told);', '', 1)
-    # This generic forwarding definition chooses no destination of its own.
+        text = text.replace('return write(project, result, outcome);', '', 1)
+        text = text.replace('return write(saved != nullptr ? *saved : *kept, told, ended);', '', 1)
+    # These generic forwarding definitions choose no destination of their own.
     forwarder = (
         'void replace_file(const std::string& root, const std::string& file, '
         'const std::string& text) {\n'
         '    crysta::output::replace_file(root, file, text);\n'
         '}'
     )
-    return text.replace(forwarder, '', 1)
+    batch_forwarder = (
+        'void replace_project_files(const std::string& root, '
+        'const std::vector<std::pair<std::string, std::string>>& files,\n'
+        '                           const std::vector<std::string>& based_on,\n'
+        '                           const std::function<std::string(std::size_t, '
+        'const std::string&)>& rebase,\n'
+        '                           const std::function<void()>& check) {\n'
+        '    crysta::output::replace_files(root, files, based_on, rebase, check);\n'
+        '}'
+    )
+    return text.replace(forwarder, '', 1).replace(batch_forwarder, '', 1)
+
+
+def _without_text_scratch_write(text: str) -> str:
+    # Text edits write a candidate into a fresh temporary project and then load it.
+    scratch = (
+        'fs::temp_directory_path() / ("edi-block-text-" + std::to_string(random()));\n'
+        '            if (fs::create_directory(candidate)) {\n'
+        '                root_ = candidate;'
+    )
+    write = (
+        'const fs::path path = root_ / "project" / prepared.relative;\n'
+        '        fs::create_directories(path.parent_path());\n'
+        '        detail::replace_file((root_ / "project").string(), path.string(), text);'
+    )
+    return text.replace(write, '', 1) if scratch in text else text
+
+
+def _check_adapter_publishers(text: str) -> str:
+    anchor = 'const crysta::FitResultBase result = pooled_engine_result(project, outcome);'
+    target = '(std::filesystem::path(record_root(project)) / "analysis/results.csv").string()'
+    publishers = (
+        ('crysta::output::replace_file', f'{target}, "extra row"'),
+        ('edi::detail::replace_file', f'{target}, "extra row"'),
+        ('crysta::output::replace_files', f'{{{{{target}, "extra row"}}}}'),
+    )
+    assert text.count(anchor) == 1, (
+        'The extra write reaches the production independent-fit publication path'
+    )
+    ordinary = _without_adapter_delegates(text)
+    missed = []
+    for publisher, arguments in publishers:
+        extra_write = f'\n    {publisher}(record_root(project), {arguments});'
+        with_extra = text.replace(anchor, anchor + extra_write, 1)
+        scanned_extra = _without_adapter_delegates(with_extra)
+        assert scanned_extra == ordinary.replace(anchor, anchor + extra_write, 1), (
+            'All legitimate delegations stay exempt when the extra write is added'
+        )
+        if not _cpp_owns_results_writer(scanned_extra):
+            missed.append(publisher)
+    assert not missed, (
+        f'The writer inventory detects a second results writer through each publisher: {missed}'
+    )
+    return ordinary
 
 
 def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
@@ -250,27 +310,9 @@ def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
         elif 'results.csv' in text or 'fit_result.reduced_chi_square' in text:
             uncommented = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
             if path == ROOT / 'core/src/adapter.cpp':
-                anchor = (
-                    'const crysta::FitResultBase result = pooled_engine_result(project, outcome);'
-                )
-                extra_write = (
-                    '\n    crysta::output::replace_file(record_root(project), '
-                    '(std::filesystem::path(record_root(project)) / '
-                    '"analysis/results.csv").string(), '
-                    '"extra row");'
-                )
-                assert uncommented.count(anchor) == 1, (
-                    'The extra write reaches the production independent-fit publication path'
-                )
-                with_extra = uncommented.replace(anchor, anchor + extra_write, 1)
-                uncommented = _without_adapter_delegates(uncommented)
-                scanned_extra = _without_adapter_delegates(with_extra)
-                assert scanned_extra == uncommented.replace(anchor, anchor + extra_write, 1), (
-                    'The extra write keeps the legitimate delegation and its exemption intact'
-                )
-                assert _cpp_owns_results_writer(scanned_extra), (
-                    'An extra replace_file call beside the delegate is a second results writer'
-                )
+                uncommented = _check_adapter_publishers(uncommented)
+            elif path == ROOT / 'core/src/io.cpp':
+                uncommented = _without_text_scratch_write(uncommented)
             pattern_export = path == ROOT / 'core/src/pattern_export.cpp'
             if pattern_export:
                 header = (ROOT / 'core/include/edi/pattern_export.hpp').read_text(encoding='utf-8')
