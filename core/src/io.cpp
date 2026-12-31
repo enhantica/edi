@@ -5339,12 +5339,6 @@ std::vector<RewrittenConstraint> convert_older_constraints(const Block& analysis
     return rewritten;
 }
 
-// What a message calls a project: its saved name, else `opened`, the folder or archive the user opened it from. Empty
-// when it has neither.
-std::string told_name(const Project& project, const std::string& opened) {
-    return project.metadata.name == ProjectMetadata{}.name ? opened : project.metadata.name;
-}
-
 // The last part of a path, also of `.` and of a folder with a trailing slash.
 std::string last_name(const std::string& path) {
     std::error_code error;
@@ -6894,7 +6888,8 @@ static void require_star_timestamp(const char* tag, const std::string& value, co
 //     rest, silently — nothing saved is substituted, and a diagnostic here fired on all
 //     prior output forever, breaking the shipped stderr-silence contracts;
 //   - an absent record defaults with the named diagnostic below.
-static void read_project_record(Project& project, const fs::path& root, const std::string& directory,
+// Returns whether the record gives the project a name.
+static bool read_project_record(Project& project, const fs::path& root, const std::string& directory,
                                 const WarningSink& warn) {
     const fs::path record_file = root / "project.edi";
     // Presence is decided IN THE NAMESPACE (symlink_status — the only query that does not
@@ -7143,6 +7138,8 @@ static void read_project_record(Project& project, const fs::path& root, const st
                              [&key](const auto& a, const auto& b) { return key(a) < key(b); });
             project.experiments.assign(std::move(ordered));
         }
+        const auto name = restored.find("_metadata.name");
+        return name != restored.end() && !name->second.empty();
     } else {
         // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
         // every directory saved before the record writer landed is in this state, and refusing
@@ -7152,6 +7149,7 @@ static void read_project_record(Project& project, const fs::path& root, const st
         warn("no project.edi in '" + directory +
              "' - loading with default metadata (name 'untitled_project')");
     }
+    return false;
 }
 
 // The `_minimizer` items of the analysis file `where`.
@@ -8287,12 +8285,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     }
 
     source = "project.edi";
-    read_project_record(project, root, directory, file_warning);
+    const bool named = read_project_record(project, root, directory, file_warning);
 
-    // Said only now that the project's own name is read.
+    // Said only now that the project's own name is read; one without a name is called by the folder or archive the user
+    // opened it from.
     source = "analysis/analysis.edi";
     for (const RewrittenConstraint& constraint : rewritten) {
-        const std::string name = told_name(project, opened ? *opened : last_name(directory));
+        const std::string name = named ? project.metadata.name : opened ? *opened : last_name(directory);
         warn(detail::joined({"The units of size and strain changed, so the constraint '", constraint.before, "'",
                              name.empty() ? "" : " of the project '" + name + "'", " now reads '", constraint.now,
                              "'. It means the same."}));

@@ -4736,6 +4736,15 @@ inline bool reads_as_isotropic(const std::string& model, const Parameter& gauss,
            crysta::IsotropicReading::Isotropic;
 }
 
+// Whether the row's models use the isotropic term: its kind's Isotropic model does, and the platelet and needle the size.
+inline bool uses_isotropic_term(const SampleBroadening& row, Parameter SampleBroadening::*term) {
+    const bool size = term == &SampleBroadening::broad_gauss_size || term == &SampleBroadening::broad_lorentz_size;
+    const std::string& model = size ? row.size_model.value() : row.strain_model.value();
+    return model == "isotropic" || (row.*term).free.get() ||
+           (size ? reads_as_isotropic(model, row.broad_gauss_size, row.broad_lorentz_size) || reads_isotropic_size(row)
+                 : reads_as_isotropic(model, row.broad_gauss_strain, row.broad_lorentz_strain));
+}
+
 // ADR-0129: the crystallite shape of the structure `structure_id` names, a row of
 // `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
 // (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the
