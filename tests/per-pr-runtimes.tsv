@@ -2808,6 +2808,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_estimate_seri
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_position_button.py::test_line_segment_background_exposes_the_position_naming_action
 0.020	tests/integration/py/test_background_range_oracle.py::test_automatic_background_does_not_regress_across_an_excluded_middle[chebyshev]
 0.020	tests/integration/py/test_background_range_oracle.py::test_automatic_background_does_not_regress_across_an_excluded_middle[polynomial]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_background_range_oracle.py::test_automatic_background_keeps_a_referenced_term[alias]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_background_range_oracle.py::test_automatic_background_keeps_a_referenced_term[constraint]
 0.020	tests/integration/py/test_background_range_oracle.py::test_automatic_background_keeps_a_typed_range_for_a_two_term_line[chebyshev]
 0.020	tests/integration/py/test_background_range_oracle.py::test_automatic_background_keeps_a_typed_range_for_a_two_term_line[polynomial]
 0.200	tests/integration/py/test_background_range_oracle.py::test_automatic_background_range_recovers_the_authored_curve[constant-fivefold-chebyshev]

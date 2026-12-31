@@ -55,7 +55,7 @@ def basis(experiment):
     return (experiment.background_origin,)
 
 
-def configure(tmp_path, profile, kind, stretch, *, gap, cap=None):
+def configure(tmp_path, profile, kind, stretch, *, gap, cap=None, calculate=True):
     x, truth, noise_samples, noise = observations(profile)
     tmp_path.mkdir(parents=True, exist_ok=True)
     source = tmp_path / 'measurement.xye'
@@ -91,8 +91,9 @@ def configure(tmp_path, profile, kind, stretch, *, gap, cap=None):
     experiment.background_estimate.width = 6
     experiment.background_estimate.smoothness = 1000
     experiment.background_estimate.use_model = 'ignore'
-    experiment.background_estimate.mode = 'auto'
-    project.analysis.calculate()
+    if calculate:
+        experiment.background_estimate.mode = 'auto'
+        project.analysis.calculate()
     return project, x, truth, noise, typed, excluded
 
 
@@ -189,22 +190,75 @@ def test_automatic_background_keeps_a_typed_range_for_a_two_term_line(tmp_path, 
     assert basis(experiment) == typed, 'An ordinary two-term estimate keeps its typed basis'
 
 
+def range_notices(seen, captured):
+    messages = [
+        *(str(item.message) for item in seen),
+        *captured.out.splitlines(),
+        *captured.err.splitlines(),
+    ]
+    return [
+        message
+        for message in messages
+        if re.search(r'(?i)\bbackground\b', message)
+        and re.search(r'(?i)\b(?:range|domain|span)\b', message)
+        and re.search(r'(?i)\b(?:points|measured|observed)\b', message)
+    ]
+
+
+@pytest.mark.parametrize('reference', ['alias', 'constraint'])
+def test_automatic_background_keeps_a_referenced_term(tmp_path, capfd, reference):
+    project, _, _, _, typed, _ = configure(
+        tmp_path, 'hump', 'chebyshev', 5, gap=False, calculate=False
+    )
+    experiment = project.experiment
+    aliases = project.analysis.aliases
+    constraints = project.analysis.constraints
+    term = experiment.background_terms[1]
+    term_id, term_order, value = term.id, term.order, term.coef.value
+    aliases.create(id='held_line', param=term.coef)
+    if reference == 'constraint':
+        constraints.create(expression='held_line = 3.25')
+    target = aliases['held_line'].parameter_unique_name
+    assert aliases['held_line'].param.value == value, (
+        'The reference resolves before automatic refresh'
+    )
+    capfd.readouterr()
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        experiment.background_estimate.mode = 'auto'
+        project.analysis.calculate()
+    assert basis(experiment) == typed, 'A referenced term keeps its original background basis'
+    assert aliases['held_line'].parameter_unique_name == target, (
+        'A background refresh preserves the reference to the same term'
+    )
+    assert aliases['held_line'].param is not None, (
+        'The preserved background reference still resolves to a real parameter'
+    )
+    kept = next((term for term in experiment.background_terms if term.id == term_id), None)
+    assert kept is not None and (kept.order, kept.coef.value) == (term_order, value), (
+        'Automatic estimation preserves the named coefficient and its authored value'
+    )
+    if reference == 'constraint':
+        assert constraints['held_line'].enabled and constraints['held_line'].expression == (
+            'held_line = 3.25'
+        ), 'The saved constraint still governs its original coefficient'
+    assert not range_notices(seen, capfd.readouterr()), (
+        'Preserving a referenced basis emits no notice claiming a range change'
+    )
+
+
 def test_automatic_background_reports_replacing_an_oversized_domain(tmp_path, capfd):
     normal, _, _, noise, _, _ = configure(tmp_path / 'measured', 'hump', 'chebyshev', 1, gap=False)
+    capfd.readouterr()
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter('always')
         project, x, _, _, _, _ = configure(tmp_path / 'wide', 'hump', 'chebyshev', 5, gap=False)
     assert basis(project.experiment) == (x[0], x[-1]), (
         'Oversized terms retry in the domain of the measured points'
     )
-    out, err = capfd.readouterr()
-    messages = [*(str(item.message) for item in seen), *out.splitlines(), *err.splitlines()]
-    assert any(
-        re.search(r'(?i)\bbackground\b', message)
-        and re.search(r'(?i)\b(?:range|domain|span)\b', message)
-        and re.search(r'(?i)\b(?:points|measured|observed)\b', message)
-        for message in messages
-    ), 'The user is told when the automatic background adopts the measured range'
+    assert len(range_notices(seen, capfd.readouterr())) == 1, (
+        'One adoption of the measured range gives the user one background notice'
+    )
     assert len(project.experiment.background_terms) == len(normal.experiment.background_terms), (
         'A range retry keeps the order of the estimate on the measured domain'
     )
