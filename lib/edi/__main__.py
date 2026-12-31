@@ -642,7 +642,7 @@ def _fit_and_keep(
                 record.write(outcome)
                 return
             unsaved = project._save_fitted(outcome, args.overwrite)
-            record.write(outcome)
+            record.write(outcome, project)
             if args.staged is None and not project.location.is_dir():
                 # A project opened from one file works in an unpacked folder: the file is written
                 # again from that folder, with the results files in it.

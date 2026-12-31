@@ -423,7 +423,7 @@ struct FitJob::State {
         if (outcome.widths) outcome.widths->stamps = work_stamps(self->live);
         const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
         if (outcome.write_record && result) {
-            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended); });
+            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended, nullptr); });
         }
         return true;
     }
@@ -533,7 +533,6 @@ struct FitJob::State {
             FitOutcome ended = result;
             if (outcome.fitted->experiments.size() == 1) ended.where = outcome.fitted->fitted_dataset;
             record_outcome(outcome.fitted->fit_result, ended);
-            outcome.fitted->link()->fit_record.reset();  // a save leaves those files as they are
         }
         finish(self, outcome);
     }
