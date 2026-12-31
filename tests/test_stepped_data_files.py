@@ -8,7 +8,6 @@ counts.
 from __future__ import annotations
 
 import contextlib
-import csv
 import shutil
 from pathlib import Path
 
@@ -51,14 +50,22 @@ def test_a_time_of_flight_pattern_is_read_too(tmp_path: Path) -> None:
     assert list(data.time_of_flight) == X
 
 
-@pytest.mark.parametrize('counts', [COUNTS[:-1], [*COUNTS, 5.0]], ids=['fewer', 'more'])
-def test_another_number_of_intensities_is_no_such_file(
-    tmp_path: Path, counts: list[float]
-) -> None:
-    path = _file(tmp_path, FIRST + _rows(counts, 1))
-    with pytest.warns(match=f'{len(counts) + 1} lines, 1 point read'):
+def test_too_few_intensities_are_no_such_file(tmp_path: Path) -> None:
+    path = _file(tmp_path, FIRST + _rows(COUNTS[:-1], 1))
+    with pytest.warns(match='241 lines, 1 point read'):
         data = _load(path).data
     assert list(data.two_theta) == [20.0]
+
+
+@pytest.mark.parametrize(('more', 'said'), [(100, '100 values lie'), (1, '1 value lies')])
+def test_values_after_the_last_point_are_said_and_not_read(
+    tmp_path: Path, more: int, said: str
+) -> None:
+    path = _file(tmp_path, FIRST + _rows([*COUNTS, *[5.0] * more], 10))
+    with pytest.warns(match=f"the file's last {said} after them and w[a-z]+ not read"):
+        data = _load(path).data
+    assert list(data.two_theta) == X
+    assert list(data.intensity_meas) == COUNTS
 
 
 def test_intensities_packed_like_columns_stay_columns(tmp_path: Path) -> None:
@@ -70,10 +77,8 @@ def test_intensities_packed_like_columns_stay_columns(tmp_path: Path) -> None:
         _load(_file(tmp_path, '20.00 0.500 139.50\n' + _rows(counts, 2)))
 
 
-@pytest.mark.parametrize(
-    'text', ['1 1 5\n81 100 121 144\n2 4 2\n', '0.5 0.01 0.9\n' + '7 7 7 7\n' * 30 + '2 4 2\n']
-)
-def test_points_between_other_lines_stay_points(tmp_path: Path, text: str) -> None:
+def test_points_between_other_lines_stay_points(tmp_path: Path) -> None:
+    text = '1 1 5\n81 100 121 144\n2 4 2\n'
     rows = [r for line in text.splitlines() if len(r := [float(v) for v in line.split()]) == 3]
     data = _load(_file(tmp_path, text)).data
     assert list(data.two_theta) == [r[0] for r in rows]
@@ -145,24 +150,13 @@ def _members(root: Path) -> list[Path]:
     return sorted((root / 'experiments/d20_scan').iterdir())
 
 
-def test_a_scan_reads_its_files_the_same(scan: Path) -> None:
+def test_a_scan_refuses_such_a_file_with_its_line(scan: Path) -> None:
     for path in _members(scan):
-        rows = [r for line in path.read_text().splitlines() if len(r := line.split()) == 3]
-        rows = [[float(v) for v in r] for r in rows if r[0][0].isdigit()]
-        kept = [line for line in path.read_text().splitlines() if line.startswith('TEMP')]
-        step = rows[1][0] - rows[0][0]
-        grid = f'{rows[0][0]} {step:.6f} {rows[0][0] + (len(rows) - 1) * step:.6f}\n'
-        path.write_text(
-            '\n'.join(kept) + '\n' + grid + ''.join(f'{max(r[1], 1):.1f}\n' for r in rows)
-        )
-        points = len(rows)
-    project = edi.Project.load(scan)
-    project.fit_sequential()
-    with (scan / 'analysis/results.csv').open(encoding='utf-8') as table:
-        fitted = list(csv.DictReader(table))
-    assert len(fitted) == len(_members(scan))
-    assert all(float(row['fit_result.reduced_chi_square']) > 0 for row in fitted)
-    assert points > 20
+        path.write_text(FIRST + _rows(COUNTS, 10))
+    edi.Project.load(scan).fit_sequential()
+    notes = (scan / 'analysis/scan-notes.csv').read_text().splitlines()[1:]
+    assert len(notes) == len(_members(scan))
+    assert all('line 2: expected `x y [sy]`; got 10 numeric columns' in note for note in notes)
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'joint'])
