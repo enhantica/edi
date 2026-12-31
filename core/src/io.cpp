@@ -9740,6 +9740,7 @@ void save_copy_in_place(const Project& project, Project& copy, const std::string
     // One lock from the look at the files to the write, so no other save, fit or calculation comes between.
     const std::shared_ptr<void> held = lock_project(directory);
     recover_project_writes(directory);
+    require_same_place(project, directory);
     if (!overwrite) require_unchanged_files(project, directory, advice);
     try {
         save_settled_project(copy, directory);

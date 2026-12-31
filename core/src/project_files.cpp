@@ -25,13 +25,18 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// One place has one name, whichever link leads to it.
-std::string full_path(const std::string& place) {
+std::string named_path(const std::string& place) {
     fs::path path = fs::absolute(fs::path(place)).lexically_normal();
     if (path.filename().empty()) path = path.parent_path();
+    return path.string();
+}
+
+// One place has one name, whichever link leads to it.
+std::string full_path(const std::string& place) {
+    const std::string path = named_path(place);
     std::error_code error;
     const fs::path real = fs::weakly_canonical(path, error);
-    return error ? path.string() : real.string();
+    return error ? path : real.string();
 }
 
 // CR LF counts as LF, so a checkout or a sync that turns line ends changes nothing. Empty for a file that cannot be
@@ -101,6 +106,7 @@ std::shared_ptr<const ProjectFiles> known_at(const std::shared_ptr<const Project
 std::shared_ptr<const ProjectFiles> read_project_files(const std::string& place) {
     auto files = std::make_shared<ProjectFiles>();
     files->place = full_path(place);
+    files->named = named_path(place);
     const fs::path root(files->place);
     std::error_code error;
     if (fs::is_regular_file(root, error)) {
@@ -188,6 +194,13 @@ void require_project_files(const Project& project, const Project& noted) {
     throw IoError("Not saved: " + missing + " can no longer be found, and the save would remove " + (one ? "it" : "them") +
                   " from the project's file. That file was kept as it is. Save the project under a new name to keep your "
                   "changes.");
+}
+
+void require_same_place(const Project& project, const std::string& place) {
+    const std::shared_ptr<const ProjectFiles>& known = project.link()->files;
+    if (!known || known->named != named_path(place) || known->place == full_path(place)) return;
+    throw IoError("the project at " + known->named + " was not saved: it was opened or last saved in " + known->place +
+                  ", and a link now leads to " + full_path(place) + ". Put the link back, then save.");
 }
 
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice) {

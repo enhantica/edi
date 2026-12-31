@@ -1567,6 +1567,7 @@ static QString trash_replaced(const QString& file) {
 
 bool Session::settleDestination(const QString& path) {
     try {
+        if (project_) edi::require_same_place(project_->project(), path.toStdString());
         edi::recover_project_writes(path.toStdString());
         return true;
     } catch (const std::exception& refusal) {

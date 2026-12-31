@@ -16,6 +16,7 @@ class Project;
 /// line ends a checkout turned, or a drive with coarse times makes no difference.
 struct ProjectFiles {
     std::string place;                           ///< the folder or the archive, in full
+    std::string named;                           ///< the same as it was given, any link on the way in it
     std::map<std::string, std::string> digests;  ///< the SHA-256 of each by its name; empty for one that cannot be read
     bool one_file = false;                       ///< `place` is an archive
     /// Of a folder: the note of the archive the project was opened from or last saved to. The project works in a
@@ -59,6 +60,10 @@ void require_project_files(const Project& project, const Project& noted);
 
 /// The first three names and how many more there are, for a message.
 std::string named_files(const std::vector<std::string>& names);
+
+/// Throws IoError naming both places when `place` led to another one as `project` was last read or saved there: a link
+/// on the way was turned to something else since.
+void require_same_place(const Project& project, const std::string& place);
 
 /// Throws IoError naming the files another program changed at `place`; `advice` ends the message.
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice);
