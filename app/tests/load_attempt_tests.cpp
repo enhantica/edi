@@ -1244,7 +1244,13 @@ Item {
     }
     // A type choice makes the experiment's row anew: its window stays and the next choice goes
     // there too.
+    void theTypeWindowStaysThroughItsOwnChoice_data() {
+        QTest::addColumn<bool>("another");
+        QTest::newRow("its experiment shown") << false;
+        QTest::newRow("another shown") << true;
+    }
     void theTypeWindowStaysThroughItsOwnChoice() {
+        QFETCH(bool, another);
         QQmlApplicationEngine engine;
         configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
@@ -1273,18 +1279,42 @@ Item {
         auto* dialog = holder->findChild<QObject*>(QStringLiteral("experiments.typeDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
-        QObject* group = item_named(window, QStringLiteral("experiments.typeDialog.type"));
-        QVERIFY(group);
+        const auto other = [&] {
+            const ExperimentViewModel* first = project->experimentModels().at(0);
+            return QStringList{first->name(), first->sampleFormToken(), first->beamModeToken(),
+                               first->radiationProbeToken(), first->scatteringTypeToken()};
+        };
+        const QStringList before = other();
+        if (another) project->setCurrentExperimentIndex(0);
+        const auto press = [&](const QString& name) {
+            QQuickItem* item = nullptr;
+            const auto there = [&] {
+                item = item_named(window, name);
+                return item != nullptr && item->isVisible() && item->isEnabled();
+            };
+            if (!QTest::qWaitFor(there, 10000)) return false;
+            QTest::qWait(300);  // a list opens with an animation
+            click(window,
+                  item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+            return true;
+        };
         int at = own;
         for (const char* mode : {"time-of-flight", "constant wavelength"}) {
-            const QPointer<ExperimentViewModel> before = project->experimentModels().at(at);
-            QVERIFY(before->beamModeToken() != QLatin1String(mode));
-            QVERIFY(QMetaObject::invokeMethod(group, "choose",
-                                              Q_ARG(QVariant, QStringLiteral("beamMode")),
-                                              Q_ARG(QVariant, QString::fromLatin1(mode))));
-            QCOMPARE(project->experimentModels().at(at)->beamModeToken(), QLatin1String(mode));
-            QTRY_VERIFY(before.isNull());
+            const QPointer<ExperimentViewModel> old = project->experimentModels().at(at);
+            QVERIFY(old->beamModeToken() != QLatin1String(mode));
+            const QString field = QStringLiteral("experiments.typeDialog.type.beamMode");
+            QVERIFY2(press(field), mode);
+            QVERIFY2(press(field + QStringLiteral(".option.%1")
+                                       .arg(old->beamModeOptions()->indexOf(QLatin1String(mode)))),
+                     mode);
+            QTRY_COMPARE(project->experimentModels().at(at)->beamModeToken(), QLatin1String(mode));
+            QTRY_VERIFY(old.isNull());
             QVERIFY(dialog->property("visible").toBool());
+            if (another) {
+                QCOMPARE(project->currentExperimentIndex(), 0);
+                QCOMPARE(other(), before);
+                continue;
+            }
             if (at == own) project->eraseExperiment(0);
             QTRY_COMPARE(dialog->property("experimentIndex").toInt(), own - 1);
             QVERIFY(dialog->property("visible").toBool());

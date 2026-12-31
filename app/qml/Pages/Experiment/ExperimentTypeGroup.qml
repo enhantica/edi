@@ -21,6 +21,8 @@ Grid {
     property ProjectViewModel project: null
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
+    // The row the dialog was opened for (RowTableModel.keptRow): no choice is written once it is gone.
+    property var experimentRow: null
     // Create experiment's selectors: the type the new experiment will take (ProjectViewModel.setNewExperimentType).
     property bool creating: false
     // While a choice is applied, which makes the experiment's row anew.
@@ -53,7 +55,7 @@ Grid {
     function choose(axis, token) {
         if (creating) {
             project.setNewExperimentType(axis, token);
-        } else {
+        } else if (experimentRow?.valid !== false) {
             choosing = true;
             ApplicationInfo.chooseExperimentType(axis, token);
             choosing = false;
