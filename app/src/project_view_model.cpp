@@ -2030,11 +2030,14 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
                               .arg(entry, QFileInfo(url.toLocalFile()).completeBaseName(), plain(QString::fromUtf8(refusal.what()), url.toLocalFile())));
         }
         const std::string key = edi::KeyTraits<edi::Structure>::canonical(structure.name.value());
+        // The first of a name is used, the project's own before the entry's.
+        const auto named = std::ranges::find(missing, key, [](const edi::Structure& item) {
+            return edi::KeyTraits<edi::Structure>::canonical(item.name.value());
+        });
         const edi::Structure* own = heldStructure(structure.name.value());
-        if (own != nullptr && !edi::same_structure_content(*own, structure)) different.append(QString::fromStdString(own->name.value()));
-        const bool held = own != nullptr || std::any_of(missing.begin(), missing.end(), [&key](const edi::Structure& item) {
-                              return edi::KeyTraits<edi::Structure>::canonical(item.name.value()) == key;
-                          });
+        const edi::Structure* held = own == nullptr && named != missing.end() ? &*named : own;
+        if (held != nullptr && !edi::same_structure_content(*held, structure))
+            different.append(QString::fromStdString(held->name.value()));
         if (!held) missing.push_back(std::move(structure));
     }
     const edi::StructuresUndo structures_before = edi::capture_structures(project);
