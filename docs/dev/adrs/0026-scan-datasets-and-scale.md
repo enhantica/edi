@@ -223,9 +223,11 @@ example data. Views draw from per-pattern summaries (ADR-0089).
 
 A single fit and a Joint fit of experiments write the same two files as a record of themselves: one `results.csv` row
 for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per experiment, whose `file_path` is the
-experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
-scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
-or Python, writes the record into its scratch folder, as it writes a scan's results.
+experiment's own `.edi` file. An independent fit of several experiments (ADR-0081) is one such record too: the row
+`fit` holds the run's pooled figures, and each experiment has its own row in the second file. The record is never read
+back: the fitted values are the model in the `.edi` files. The scan readers treat such a record as no results, and a
+scan fit removes it before it starts. A dry run, from `edi fit` or Python, writes the record into its scratch folder,
+as it writes a scan's results.
 
 The fit writes its record once, and no save changes it, whatever was edited since. Its values are rounded to their
 uncertainties. Its agreement factors are of the values before that, so their last digits can differ from the ones a save

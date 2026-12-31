@@ -423,30 +423,34 @@ struct FitJob::State {
         if (outcome.widths) outcome.widths->stamps = work_stamps(self->live);
         const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
         if (outcome.write_record && result) {
-            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended, nullptr); });
+            write_record(self,
+                         [write = std::move(outcome.write_record), ended = *result] { return write(ended, nullptr); });
         }
         return true;
     }
 
     // Owner thread: the results files are written on the worker, so the next job waits for them and two records never
     // cross. One the worker never reaches, as it is closed first, is written when its job is dropped.
-    static void write_record(const std::shared_ptr<State>& self, std::function<void()> write) {
+    static void write_record(const std::shared_ptr<State>& self, std::function<std::string()> write) {
         struct Files {
-            explicit Files(std::function<void()> writing) : write(std::move(writing)) {}
+            explicit Files(std::function<std::string()> writing) : write(std::move(writing)) {}
             ~Files() { run(); }
             Files(const Files&) = delete;
             Files& operator=(const Files&) = delete;
             void run() noexcept {
                 try {
-                    if (const auto pending = std::exchange(write, {})) pending();
+                    if (const auto pending = std::exchange(write, {})) problem = pending();
                 } catch (...) {  // NOLINT(bugprone-empty-catch): files that cannot be written never undo the fit
                 }
             }
-            std::function<void()> write;
+            std::function<std::string()> write;
+            std::string problem;
         };
         const auto files = std::make_shared<Files>(std::move(write));
         if (self->hooks.record_writing) self->hooks.record_writing();
-        const auto written = [self] {
+        const auto written = [self, files] {
+            if (self->open && self->hooks.record_problem && !files->problem.empty())
+                self->hooks.record_problem(files->problem);
             if (self->open && self->hooks.record_written) self->hooks.record_written();
         };
         try {
