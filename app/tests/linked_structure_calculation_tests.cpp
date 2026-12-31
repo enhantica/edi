@@ -281,12 +281,15 @@ private slots:
         // The rest of the row is told at once, the counts are not, and a reader gets the new one.
         QVERIFY(modes > 0);
         QCOMPARE(counts, 0);
+        QVERIFY(!rows->data(rows->index(0), kept).isValid());
         QVERIFY(right());
+        QVERIFY(!rows->data(rows->index(0), kept).isValid());
         const qulonglong fewer = count("reflections");
         QVERIFY(fewer > 0 && fewer < every);
         rows->setContentShown(true);
         QVERIFY(counts > 0);
-        QVERIFY(right());
+        QCOMPARE(rows->data(rows->index(0), kept).toULongLong(), fewer);
+        QCOMPARE(rows->data(rows->index(0), all).toULongLong(), every);
         // On screen the change of the mode is told with its count.
         counts = 0;
         QVERIFY(rows->setMode(0, QStringLiteral("full")) && settled());
@@ -331,15 +334,24 @@ private slots:
             }
             return true;
         };
-        // Out of sight: nothing is told, and a reader gets the new one.
+        const auto drawn = [&](int row) { return links->data(links->index(row), role).toMap().value("value"); };
+        const auto drawnRight = [&] {
+            for (int row = 0; row < 2; ++row)
+                if (drawn(row) != links->get(row, "weightFraction").toMap().value("value")) return false;
+            return right();
+        };
+        // Out of sight: nothing is told, a row that is made there gets what it had, and one who asks by name the new one.
+        const QVariant old = drawn(0);
         QVERIFY(change(0, 3.0));
         QVERIFY(change(1, 1.0));
         QVERIFY(told.isEmpty());
+        QCOMPARE(drawn(0), old);
         QVERIFY(right());
+        QCOMPARE(drawn(0), old);
         // Shown: both are told, though they were read before.
         links->setContentShown(true);
         QCOMPARE(told, (QSet<int>{0, 1}));
-        QVERIFY(right());
+        QVERIFY(drawnRight());
         // On screen each edit tells, and each Undo.
         QVERIFY(change(1, 2.0));
         QCOMPARE(told, (QSet<int>{0, 1}));
@@ -350,11 +362,13 @@ private slots:
         QCOMPARE(scale(1)->value(), 1.0);
         QCOMPARE(told, (QSet<int>{0, 1}));
         QVERIFY(right());
-        // Shown again with nothing changed: nothing to tell.
+        // Changed and back out of sight: all are told again, whatever a row was given meanwhile.
         links->setContentShown(false);
-        told.clear();
+        QVERIFY(change(1, 5.0));
+        QVERIFY(change(1, 1.0));
         links->setContentShown(true);
-        QVERIFY(told.isEmpty());
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(drawnRight());
         // A single phase has a fraction of 1, told at once also out of sight.
         links->setContentShown(false);
         told.clear();

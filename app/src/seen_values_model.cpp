@@ -15,12 +15,17 @@ void SeenValuesModel::setContentShown(bool shown) {
     content_shown_ = shown;
     const QPointer<SeenValuesModel> self(this);
     emit contentShownChanged();
-    if (self) tellSeenValues();
+    if (self && content_shown_) tell(true);
+}
+
+QVariant SeenValuesModel::data(const QModelIndex& index, int role) const {
+    const int at = seenIndex(role - Qt::UserRole - 1);
+    return index.isValid() && at >= 0 ? told_.value(keyAt(index.row())).value(at) : RowTableModel::data(index, role);
 }
 
 QVariant SeenValuesModel::roleValue(int row, int column) const {
-    if (column < first_ || column >= first_ + length_) return RowTableModel::roleValue(row, column);
-    return current().value(keyAt(row)).value(column - first_);
+    const int at = seenIndex(column);
+    return at >= 0 ? current().value(keyAt(row)).value(at) : RowTableModel::roleValue(row, column);
 }
 
 const SeenValuesModel::Values& SeenValuesModel::current() const {
@@ -29,7 +34,10 @@ const SeenValuesModel::Values& SeenValuesModel::current() const {
 }
 
 void SeenValuesModel::tellSeenValues(bool at_once) {
-    if (!content_shown_ && !at_once) return;
+    if (content_shown_ || at_once) tell(false);
+}
+
+void SeenValuesModel::tell(bool all) {
     const Values before = std::exchange(told_, current());
     const QPointer<SeenValuesModel> self(this);
     for (int row = 0; self && row < count(); ++row) {
@@ -37,7 +45,7 @@ void SeenValuesModel::tellSeenValues(bool at_once) {
         const QList<QVariant> now = told_.value(keyAt(row));
         QList<int> roles;
         for (int i = 0; i < length_; ++i)
-            if (was.value(i) != now.value(i)) roles.append(Qt::UserRole + 1 + first_ + i);
+            if (all || was.value(i) != now.value(i)) roles.append(Qt::UserRole + 1 + first_ + i);
         if (!roles.isEmpty()) emit dataChanged(index(row), index(row), roles);
     }
 }

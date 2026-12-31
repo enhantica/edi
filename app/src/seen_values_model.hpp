@@ -8,16 +8,18 @@
 
 namespace edi_app {
 
-// Rows with a few values that cost a conversion or a calculation and are only looked at. They are worked out when one is
-// read for the first time after a change, so nobody reads an old one, and the table is told of them only while it is on
-// screen: hidden, it does not ask. The group sets `contentShown` (CategoryGroup), and the values are there with its first
-// frame. The other roles are the rows' own.
+// Rows with a few values that cost a conversion or a calculation and are only looked at. A table reads them through its
+// roles, which give the values last told and never work one out: a row made or bound again out of sight costs nothing.
+// The table is told of new ones while it is on screen, and of all of them each time it comes on screen, before its first
+// frame there. The group sets `contentShown` (CategoryGroup). `get` gives the value as it is now to anyone who asks by
+// name. The other roles are the rows' own.
 class SeenValuesModel : public RowTableModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(bool contentShown READ contentShown WRITE setContentShown NOTIFY contentShownChanged)
 
    public:
+    QVariant data(const QModelIndex& index, int role) const override;
     bool contentShown() const { return content_shown_; }
     void setContentShown(bool shown);
 
@@ -37,6 +39,9 @@ class SeenValuesModel : public RowTableModel {
     QVariant roleValue(int row, int column) const override;
 
    private:
+    // The seen value a column holds, -1 for one of the rows' own.
+    int seenIndex(int column) const { return column >= first_ && column < first_ + length_ ? column - first_ : -1; }
+    void tell(bool all);
     const Values& current() const;
 
     int first_;
@@ -44,7 +49,7 @@ class SeenValuesModel : public RowTableModel {
     bool content_shown_ = false;
     mutable bool due_ = true;
     mutable Values values_;
-    Values told_;  // as the table last heard
+    Values told_;  // what the table shows
 };
 
 }  // namespace edi_app
