@@ -35,11 +35,55 @@ TestCase {
                     action: action
                 }));
     }
+    function checkBrokenRelationRollback(project, action) {
+        const start = RelationUndoObserver.state(project);
+        verify(project.analysis.constraints.setText(1, "expression", "b = 3*a + 1"),
+            "Create an earlier Undo step that changes the dependent parameter");
+        tryCompare(project, "calculating", false, 10000, "The earlier expression finishes recalculating");
+        const before = RelationUndoObserver.state(project);
+        const parameterValues = state => JSON.stringify(JSON.parse(state).parameters.map(row => row[0]));
+        verify(parameterValues(before) !== parameterValues(start), "The earlier expression changes parameter values as well as text");
+        verify(project.canUndo, "The earlier edit enters the real Undo history");
+        const removesAlias = action === "alias-remove";
+        if (removesAlias)
+            project.analysis.aliases.remove(0);
+        else
+            project.analysis.constraints.duplicate(1);
+        const warning = findChild(appWindow, "refusal.dialog");
+        verify(warning !== null, "The application has a diagnostic for a relation edit that blocks calculation");
+        tryCompare(warning, "opened", true, 3000, "Breaking a relation warns when calculation rejects the edit");
+        const detail = removesAlias ? /'a'.*not a declared alias/i : /set by constraint 'b' and by constraint 'b_1'/i;
+        verify(warning.message.includes("The change was undone") && detail.test(warning.message),
+            "The warning names the rolled-back relation and its reason: " + warning.message);
+        mouseClick(warning.standardButton(Dialog.Ok));
+        tryCompare(warning, "visible", false, 3000, "Acknowledging the diagnostic releases input");
+        compare(RelationUndoObserver.state(project), before, "A rejected edit restores the exact original relation and parameter state");
+        verify(project.canUndo, "The rejected edit keeps the prior Undo step available");
+        Ui.click(test, Probe, appWindow, "appBar.button.undo");
+        tryCompare(project, "calculating", false, 10000, "Undo of the prior edit restores its implied values");
+        compare(RelationUndoObserver.state(project), start, "The next Undo reaches the earlier edit in one step and restores all values");
+        verify(project.canRedo, "Undo of the earlier step offers Redo");
+        Ui.click(test, Probe, appWindow, "appBar.button.redo");
+        tryCompare(project, "calculating", false, 10000, "Redo of the prior edit recalculates its implied values");
+        compare(RelationUndoObserver.state(project), before, "The next Redo replays the earlier edit, including its values");
+    }
+
     function test_each_relation_edit(data) {
         const project = Session.project;
-        const before = RelationUndoObserver.state(project);
         const aliases = project.analysis.aliases;
         const constraints = project.analysis.constraints;
+        if (data.action === "alias-remove" || data.action === "constraint-duplicate") {
+            checkBrokenRelationRollback(project, data.action);
+            if (data.action === "alias-remove") {
+                const count = aliases.count;
+                compare(aliases.duplicate(0), "", "Create an unused alias to exercise an admissible removal");
+                compare(aliases.count, count + 1, "The removable alias exists in the live model");
+            } else {
+                verify(constraints.setEnabled(1, false), "Disable the source constraint so its duplicate cannot assign the same parameter");
+            }
+            tryCompare(project, "calculating", false, 10000, "The admissible edit starts from a settled project");
+        }
+        const before = RelationUndoObserver.state(project);
         switch (data.action) {
         case "alias-append":
             aliases.append();
@@ -48,7 +92,7 @@ TestCase {
             aliases.duplicate(0);
             break;
         case "alias-remove":
-            aliases.remove(0);
+            compare(aliases.remove(aliases.count - 1), "", "The unused alias can be removed");
             break;
         case "alias-rename":
             verify(aliases.setText(0, "id", "renamed"), "The alias rename must be admitted");
@@ -60,7 +104,7 @@ TestCase {
             constraints.append();
             break;
         case "constraint-duplicate":
-            constraints.duplicate(1);
+            compare(constraints.duplicate(1), "", "A disabled constraint can be duplicated");
             break;
         case "constraint-remove":
             constraints.remove(1);
