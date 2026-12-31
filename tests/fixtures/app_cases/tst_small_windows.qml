@@ -424,14 +424,9 @@ TestCase {
         signalName: "clicked"
     }
     function test_the_button_that_started_it_answers_data() {
-        return [
-            {
-                tag: "sidebar"
-            },
-            {
-                tag: "assistant"
-            }
-        ];
+        return movementRows().filter(movement => movement !== "tutorial").map(movement => ({
+                    tag: movement
+                }));
     }
     function test_the_button_that_started_it_answers(data) {
         duration = EaStyle.Times.translationChange;
