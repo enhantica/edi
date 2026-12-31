@@ -23,6 +23,7 @@
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
+#include "parameter_item.hpp"
 #include "project_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
@@ -247,6 +248,76 @@ private slots:
         disabled.cell.length_a.value = length;
         project.calculate();
         QVERIFY(project.experiment().computed_current());
+    }
+    // Two phases of one structure: the weight fraction is the scale's share of their sum (Hill and Howard, with equal
+    // Z M V). Out of sight it is worked out only when read; the table is told once it is shown.
+    void aHiddenWeightFractionFollowsTheProject() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/excluded_display/tof",
+                                         edi::ProjectLoadMode::Construction);
+        auto second = *project.structures.front();
+        second.name = "phase2";
+        project.structures.push_back(second);
+        edi::LinkedStructure link;
+        link.structure_id = "phase2";
+        project.experiment().linked_structures.push_back(link);
+        edi_app::ProjectViewModel model(std::move(project), nullptr);
+        const auto settled = [&] { return QTest::qWaitFor([&] { return !model.calculating(); }, 30000); };
+        QVERIFY(settled());
+        auto* links = model.currentExperiment()->linkedStructures();
+        QCOMPARE(links->count(), 2);
+        const auto scale = [&](int row) { return qobject_cast<edi_app::ParameterItem*>(links->item(row, "scale")); };
+        QVERIFY(scale(0) != nullptr && scale(1) != nullptr);
+        const int role = links->roleNames().key("weightFraction");
+        QSet<int> told;
+        connect(links, &QAbstractItemModel::dataChanged, this, [&](const QModelIndex& first, const QModelIndex& last, const QList<int>& roles) {
+            if (roles.isEmpty() || roles.contains(role))
+                for (int row = first.row(); row <= last.row(); ++row) told.insert(row);
+        });
+        const auto change = [&](int row, double value) {
+            told.clear();
+            scale(row)->setValue(value);
+            return settled() && scale(row)->value() == value;
+        };
+        const auto right = [&] {
+            const double sum = scale(0)->value() + scale(1)->value();
+            for (int row = 0; row < 2; ++row) {
+                const QVariant shown = links->get(row, "weightFraction").toMap().value("value");
+                if (!shown.isValid() || std::abs(shown.toDouble() - scale(row)->value() / sum) > 1e-12) return false;
+            }
+            return true;
+        };
+        // Out of sight: nothing is told, and a reader gets the new one.
+        QVERIFY(change(0, 3.0));
+        QVERIFY(change(1, 1.0));
+        QVERIFY(told.isEmpty());
+        QVERIFY(right());
+        // Shown: both are told, though they were read before.
+        links->setContentShown(true);
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(right());
+        // On screen each edit tells, and each Undo.
+        QVERIFY(change(1, 2.0));
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(right());
+        told.clear();
+        model.undo();
+        QVERIFY(settled());
+        QCOMPARE(scale(1)->value(), 1.0);
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(right());
+        // Shown again with nothing changed: nothing to tell.
+        links->setContentShown(false);
+        told.clear();
+        links->setContentShown(true);
+        QVERIFY(told.isEmpty());
+        // A single phase has a fraction of 1, told at once also out of sight.
+        links->setContentShown(false);
+        told.clear();
+        QVERIFY(links->setEnabled(1, false));
+        QVERIFY(settled());
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QCOMPARE(links->get(0, "weightFraction").toMap().value("value").toDouble(), 1.0);
+        QVERIFY(links->get(1, "weightFraction").toMap().isEmpty());
     }
     void oneAppendCalculatesOnce() {
         edi::set_engine_threads(2);

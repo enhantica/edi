@@ -63,9 +63,13 @@ SideBarGroup {
     // ten seconds (the owner, 2026-11-24: tables opening empty). A tutorial finds its controls in folded groups, so they
     // are made while one runs; a group its tab does not show is not, or the tutorial finds that hidden copy.
     property bool made: false
+    // Also while it folds or unfolds. A content that asks for it is told (LinkedStructureGroup).
+    readonly property bool contentShown: visible && onScreen && (!collapsed || folding)
     Loader {
         active: group.made || (AppState.tutorialRunning && group.shown)
         sourceComponent: group.contents[group.categoryId] ?? group.fallback
+        onLoaded: if ("contentShown" in item)
+            item["contentShown"] = Qt.binding(() => group.contentShown)
     }
     Component.onCompleted: made = !collapsed
     Component {

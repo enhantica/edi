@@ -16,6 +16,7 @@
 #include "parameter_item.hpp"
 #include "entry_table_model.hpp"
 #include "row_table_model.hpp"
+#include "seen_values_model.hpp"
 
 namespace edi { struct BackgroundPointInput; }
 
@@ -434,7 +435,7 @@ class MagneticReflectionListModel : public RowTableModel {
 // crystal), empty when it can. `extracting`: an enabled row is extracted, so no row has a weight fraction. A row is
 // added naming a structure not yet linked, removed while another remains, and disabled — kept and saved, but neither
 // calculated nor fitted.
-class LinkedStructureListModel : public RowTableModel {
+class LinkedStructureListModel : public SeenValuesModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
@@ -468,6 +469,8 @@ class LinkedStructureListModel : public RowTableModel {
                : role == QLatin1String("enabled")   ? setEnabled(row, value.toBool())
                                                     : false;
     }
+    // The weight fractions, which convert the whole project where several structures are enabled.
+    Values seenValues() const override;
 
    signals:
     void structureNamesChanged();
