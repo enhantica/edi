@@ -2600,6 +2600,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void putResultsBack();
     std::optional<QByteArray> run_note_;  // the result files as the run found them, until it changes one
     bool run_took_row_ = false;           // the run has reported a row
+    bool run_wrote_ = false;              // the run has changed a result file
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
     static std::string scanDeclaration(const edi::Project& project);

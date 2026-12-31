@@ -125,7 +125,7 @@ class ScanSession : public QObject {
         Run run;
         std::string aside;
         std::shared_ptr<QLockFile> held;  // while this app has them set aside
-        bool found = false;               // left by an app that ended: result files there by now are newer
+        bool found = false;               // left by an app that ended: there may be new results by now
     };
     // What an app that ended left set aside for a run that wrote nothing, to be put back. `kept`:
     // where such results stay, as there are others now and whose is not known. `why` when results
@@ -148,6 +148,8 @@ class ScanSession : public QObject {
         cleared = refusal.isEmpty() && !taken.files.empty();
         return refusal;
     }
+    // Whether the results table holds a row of this scan, or cannot be read. A note alone is no result.
+    static bool holdsNewResults(const edi::Project& project);
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);
     // The run has a dataset: what it replaces is let go.

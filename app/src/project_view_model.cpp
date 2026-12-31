@@ -11585,6 +11585,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     run_identity_ = templateIdentityOf(scanTemplateOrModel());
     previous_run_.reset();
     run_took_row_ = false;
+    run_wrote_ = false;
     if (const QString refusal = scan_session_->noteFiles(*project_, run_note_.emplace()); !refusal.isEmpty()) {
         run_note_.reset();
         return refusal;
@@ -11728,6 +11729,7 @@ void ProjectViewModel::checkRunFiles() {
 }
 
 std::optional<bool> ProjectViewModel::runWroteFiles() const {
+    if (run_wrote_) return true;
     QByteArray now;
     if (!scan_session_->noteFiles(*project_, now).isEmpty()) return std::nullopt;
     return run_note_.has_value() && now != *run_note_;
@@ -11799,6 +11801,7 @@ bool ProjectViewModel::runChangedFiles(bool certain) {
     // aside wait for that.
     if (!certain && (cleared_for_run_ || !runWroteFiles().value_or(false))) return false;
     run_note_.reset();
+    run_wrote_ = true;
     if (fit_ != nullptr) fit_->noteRunChangedFiles();
     if (cleared_for_run_) ScanSession::dropCleared(*cleared_for_run_);
     cleared_for_run_.reset();

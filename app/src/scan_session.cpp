@@ -644,14 +644,21 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
     return {};
 }
 
+bool ScanSession::holdsNewResults(const edi::Project& project) {
+    if (!fs::exists(analysis_dir(project) / "results.csv")) return false;
+    try {
+        const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
+        return index.fitted > 0 || !index.error.empty() || !index.other_folder.empty();
+    } catch (const std::exception&) {
+        return true;
+    }
+}
+
 QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
     try {
         const crysta::output::ProjectLock locked(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
-        const bool newer = taken.found && std::ranges::any_of(kResultFiles, [&](const char* name) {
-            return fs::exists(analysis_dir(project) / name);
-        });
-        if (newer) {
+        if (taken.found && holdsNewResults(project)) {
             keepCleared(taken);
             return {};
         }
@@ -705,10 +712,8 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             else foreign(each.path());
         }
         std::ranges::sort(left);  // the newest last
+        const bool replaced = !left.empty() && holdsNewResults(project);
         for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
-            // A result file there now is the run's own, or another window's.
-            const bool replaced = std::ranges::any_of(
-                kResultFiles, [&](const char* name) { return fs::exists(directory / name); });
             const bool wanted = !answer.results && !replaced;
             const bool holds = std::ranges::any_of(
                 kResultFiles, [&](const char* name) { return fs::exists(*aside / name); });
