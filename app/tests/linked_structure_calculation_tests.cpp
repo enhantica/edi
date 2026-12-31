@@ -23,6 +23,7 @@
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
+#include "parameter_item.hpp"
 #include "project_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
@@ -247,6 +248,135 @@ private slots:
         disabled.cell.length_a.value = length;
         project.calculate();
         QVERIFY(project.experiment().computed_current());
+    }
+    // Out of sight the magnetic reflections are counted only when a count is read, and the table is told once it is shown:
+    // each time the engine's own count for the mode in use, all of them with Full.
+    void aHiddenMagneticReflectionCountFollowsTheProject() {
+        edi_app::ProjectViewModel model(lbcoWithThreeMagneticStructures(), nullptr);
+        const auto settled = [&] { return QTest::qWaitFor([&] { return !model.calculating(); }, 60000); };
+        QVERIFY(settled());
+        auto* rows = model.currentExperiment()->magneticReflections();
+        QVERIFY(rows->count() > 0);
+        const int kept = rows->roleNames().key("reflections"), all = rows->roleNames().key("reflectionsAll");
+        const int mode = rows->roleNames().key("mode");
+        int counts = 0, modes = 0;
+        connect(rows, &QAbstractItemModel::dataChanged, this, [&](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+            if (roles.isEmpty() || roles.contains(kept) || roles.contains(all)) ++counts;
+            if (roles.isEmpty() || roles.contains(mode)) ++modes;
+        });
+        const auto count = [&](const char* role) { return rows->get(0, QLatin1String(role)).toULongLong(); };
+        const auto right = [&] {
+            for (const auto& link : model.project().experiment().linked_structures) {
+                if (!edi::takes_magnetic_d_limit(*link)) continue;
+                const auto engine = edi::magnetic_reflection_count(*link);
+                return engine && count("reflections") == engine->kept && count("reflectionsAll") == engine->all;
+            }
+            return false;
+        };
+        QVERIFY(right());
+        const qulonglong every = count("reflectionsAll");
+        QVERIFY(every > 0);
+        QVERIFY(rows->setMode(0, QStringLiteral("manual")) && settled());
+        QVERIFY(rows->setMinD(0, 2.0) && settled());
+        // The rest of the row is told at once, the counts are not, and a reader gets the new one.
+        QVERIFY(modes > 0);
+        QCOMPARE(counts, 0);
+        QVERIFY(!rows->data(rows->index(0), kept).isValid());
+        QVERIFY(right());
+        QVERIFY(!rows->data(rows->index(0), kept).isValid());
+        const qulonglong fewer = count("reflections");
+        QVERIFY(fewer > 0 && fewer < every);
+        rows->setContentShown(true);
+        QVERIFY(counts > 0);
+        QCOMPARE(rows->data(rows->index(0), kept).toULongLong(), fewer);
+        QCOMPARE(rows->data(rows->index(0), all).toULongLong(), every);
+        // On screen the change of the mode is told with its count.
+        counts = 0;
+        QVERIFY(rows->setMode(0, QStringLiteral("full")) && settled());
+        QVERIFY(counts > 0);
+        QCOMPARE(count("reflections"), every);
+        QVERIFY(right());
+    }
+    // Two phases of one structure: the weight fraction is the scale's share of their sum (Hill and Howard, with equal
+    // Z M V). Out of sight it is worked out only when read; the table is told once it is shown.
+    void aHiddenWeightFractionFollowsTheProject() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/excluded_display/tof",
+                                         edi::ProjectLoadMode::Construction);
+        auto second = *project.structures.front();
+        second.name = "phase2";
+        project.structures.push_back(second);
+        edi::LinkedStructure link;
+        link.structure_id = "phase2";
+        project.experiment().linked_structures.push_back(link);
+        edi_app::ProjectViewModel model(std::move(project), nullptr);
+        const auto settled = [&] { return QTest::qWaitFor([&] { return !model.calculating(); }, 30000); };
+        QVERIFY(settled());
+        auto* links = model.currentExperiment()->linkedStructures();
+        QCOMPARE(links->count(), 2);
+        const auto scale = [&](int row) { return qobject_cast<edi_app::ParameterItem*>(links->item(row, "scale")); };
+        QVERIFY(scale(0) != nullptr && scale(1) != nullptr);
+        const int role = links->roleNames().key("weightFraction");
+        QSet<int> told;
+        connect(links, &QAbstractItemModel::dataChanged, this, [&](const QModelIndex& first, const QModelIndex& last, const QList<int>& roles) {
+            if (roles.isEmpty() || roles.contains(role))
+                for (int row = first.row(); row <= last.row(); ++row) told.insert(row);
+        });
+        const auto change = [&](int row, double value) {
+            told.clear();
+            scale(row)->setValue(value);
+            return settled() && scale(row)->value() == value;
+        };
+        const auto right = [&] {
+            const double sum = scale(0)->value() + scale(1)->value();
+            for (int row = 0; row < 2; ++row) {
+                const QVariant shown = links->get(row, "weightFraction").toMap().value("value");
+                if (!shown.isValid() || std::abs(shown.toDouble() - scale(row)->value() / sum) > 1e-12) return false;
+            }
+            return true;
+        };
+        const auto drawn = [&](int row) { return links->data(links->index(row), role).toMap().value("value"); };
+        const auto drawnRight = [&] {
+            for (int row = 0; row < 2; ++row)
+                if (drawn(row) != links->get(row, "weightFraction").toMap().value("value")) return false;
+            return right();
+        };
+        // Out of sight: nothing is told, a row that is made there gets what it had, and one who asks by name the new one.
+        const QVariant old = drawn(0);
+        QVERIFY(change(0, 3.0));
+        QVERIFY(change(1, 1.0));
+        QVERIFY(told.isEmpty());
+        QCOMPARE(drawn(0), old);
+        QVERIFY(right());
+        QCOMPARE(drawn(0), old);
+        // Shown: both are told, though they were read before.
+        links->setContentShown(true);
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(drawnRight());
+        // On screen each edit tells, and each Undo.
+        QVERIFY(change(1, 2.0));
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(right());
+        told.clear();
+        model.undo();
+        QVERIFY(settled());
+        QCOMPARE(scale(1)->value(), 1.0);
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(right());
+        // Changed and back out of sight: all are told again, whatever a row was given meanwhile.
+        links->setContentShown(false);
+        QVERIFY(change(1, 5.0));
+        QVERIFY(change(1, 1.0));
+        links->setContentShown(true);
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QVERIFY(drawnRight());
+        // A single phase has a fraction of 1, told at once also out of sight.
+        links->setContentShown(false);
+        told.clear();
+        QVERIFY(links->setEnabled(1, false));
+        QVERIFY(settled());
+        QCOMPARE(told, (QSet<int>{0, 1}));
+        QCOMPARE(links->get(0, "weightFraction").toMap().value("value").toDouble(), 1.0);
+        QVERIFY(links->get(1, "weightFraction").toMap().isEmpty());
     }
     void oneAppendCalculatesOnce() {
         edi::set_engine_threads(2);

@@ -24,6 +24,13 @@ Column {
     property ExperimentViewModel experiment: null
     property ProjectViewModel project: null
     readonly property LinkedStructureListModel rows: experiment ? experiment.linkedStructures : null
+    // Whether the group is open on the page and tab in front (CategoryGroup): the weight fractions wait for that.
+    property bool contentShown: false
+    Binding {
+        target: group.rows
+        property: "contentShown"
+        value: group.contentShown
+    }
 
     spacing: AppSizes.groupContentSpacing
 

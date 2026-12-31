@@ -862,8 +862,8 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 
 MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                          ProjectEditor& editor, QObject* parent)
-    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll", "extracted"},
-                    parent),
+    : SeenValuesModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll", "extracted"},
+                      "reflections", 2, parent),
       project_(project),
       experiment_(experiment),
       editor_(editor) {
@@ -880,7 +880,6 @@ void MagneticReflectionListModel::sync() {
         std::optional<double> d = edi::magnetic_d_min_in_use(*link);
         const bool limited = d.has_value();
         if (!d) d = edi::measured_d_min(*link);  // Full, or Auto deriving no d: the smallest d of the measured axis
-        const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link);
         // A Le Bail or Pawley structure's stored intensities are never cut, whatever the d.
         bool extracted = false;
         const std::string key = edi::datablock_key(link->structure_id, "structure");
@@ -895,11 +894,21 @@ void MagneticReflectionListModel::sync() {
         }
         rows.append({link.get(),
                      {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
-                      d ? QVariant(*d) : QVariant(), limited,
-                      count ? QVariant(static_cast<qulonglong>(count->kept)) : QVariant(),
-                      count ? QVariant(static_cast<qulonglong>(count->all)) : QVariant(), extracted}});
+                      d ? QVariant(*d) : QVariant(), limited, {}, {}, extracted}});  // the counts: seenValues
     }
+    seenValuesOutdated();
     setTableRows(rows);
+    tellSeenValues();
+}
+
+SeenValuesModel::Values MagneticReflectionListModel::seenValues() const {
+    Values values;
+    for (const auto& link : experiment_.linked_structures) {
+        if (!edi::takes_magnetic_d_limit(*link)) continue;
+        if (const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link))
+            values.insert(link.get(), {QVariant(static_cast<qulonglong>(count->kept)), QVariant(static_cast<qulonglong>(count->all))});
+    }
+    return values;
 }
 
 edi::LinkedStructure* MagneticReflectionListModel::linkAt(int row) const {
@@ -936,10 +945,29 @@ bool MagneticReflectionListModel::setMinD(int row, double d) {
     return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d)).in_place()).isEmpty();
 }
 
+namespace {
+// Each link's structure's method, crysta's reading; a link naming no structure of the project is Rietveld.
+QString link_method(const edi::Project& project, const edi::LinkedStructure& link) {
+    const std::string key = edi::datablock_key(link.structure_id, "structure");
+    for (const auto& structure : project.structures) {
+        if (edi::datablock_key(structure->name, "structure") == key ||
+            (link.structure_id.value().empty() && project.structures.size() == 1)) {
+            try {
+                return QString::fromStdString(edi::calc_method_token(*structure));
+            } catch (const std::exception&) {
+                break;
+            }
+        }
+    }
+    return QStringLiteral("rietveld");
+}
+}  // namespace
+
 LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                    ProjectEditor& editor, ParameterRegistry& registry,
                                                    QObject* parent)
-    : RowTableModel({"structureId", "scale", "enabled", "colorIndex", "weightFraction", "calcMethod", "extracted"}, parent),
+    : SeenValuesModel({"structureId", "scale", "enabled", "colorIndex", "weightFraction", "calcMethod", "extracted"},
+                      "weightFraction", 1, parent),
       project_(project),
       experiment_(experiment),
       editor_(editor),
@@ -969,67 +997,24 @@ void LinkedStructureListModel::sync() {
         structure_refusals_ = refusals;
         emit structureRefusalsChanged();
     }
-    // Each link's structure's method, crysta's reading; a link naming no structure of the project is Rietveld.
-    const auto method_of = [this](const edi::LinkedStructure& link) {
-        const std::string key = edi::datablock_key(link.structure_id, "structure");
-        for (const auto& structure : project_.structures) {
-            if (edi::datablock_key(structure->name, "structure") == key ||
-                (link.structure_id.value().empty() && project_.structures.size() == 1)) {
-                try {
-                    return QString::fromStdString(edi::calc_method_token(*structure));
-                } catch (const std::exception&) {
-                    break;
-                }
-            }
-        }
-        return QStringLiteral("rietveld");
-    };
     bool extracting = false;
     for (const auto& link : experiment_.linked_structures) {
-        extracting = extracting || (link->enabled.get() && method_of(*link) != QLatin1String("rietveld"));
+        extracting = extracting || (link->enabled.get() && link_method(project_, *link) != QLatin1String("rietveld"));
     }
-    // A single enabled structure's fraction is exactly 1, as the saved file writes it; it is shown without asking the
-    // engine, which would convert the whole project for a known answer. With a Le Bail or Pawley structure enabled,
-    // crysta gives none (edi ADR-0114), and the cell marks it so (`extracted`).
-    const auto enabled_links = std::count_if(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
-                                             [](const auto& link) { return link->enabled.get(); });
-    // With several, one conversion of the project gives every link's.
-    std::vector<std::optional<edi::WeightFraction>> fractions;
-    if (!extracting && enabled_links > 1) {
-        for (std::size_t i = 0; i < project_.experiments.size(); ++i) {
-            if (project_.experiments[i].get() != &experiment_) continue;
-            try {
-                fractions = edi::weight_fractions(project_, i);
-            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — no fractions shown
-            }
-        }
-    }
-    const auto fraction = [&, enabled_links, extracting](const edi::LinkedStructure& link, std::size_t at) {
-        if (extracting) {
-            return QVariantMap{{QStringLiteral("extracted"), true}};
-        }
-        if (enabled_links > 1) {
-            if (at >= fractions.size() || !fractions[at]) return QVariantMap();
-            return QVariantMap{{QStringLiteral("value"), fractions[at]->value},
-                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.number().value_or(0.0)},
-                               {QStringLiteral("undefined"), fractions[at]->uncertainty.is_unknown()}};
-        }
-        if (link.enabled.get()) {
-            return QVariantMap{{QStringLiteral("value"), 1.0}, {QStringLiteral("uncertainty"), 0.0}};
-        }
-        return QVariantMap();
-    };
     QList<Row> rows;
-    std::size_t at = 0;
     for (const auto& link : experiment_.linked_structures) {
         const QString id = QString::fromStdString(link->structure_id.value());
-        const QString method = method_of(*link);
+        const QString method = link_method(project_, *link);
         rows.append({link.get(),
                      {id, parameter_role(registry_, &link->scale), link->enabled.get(),
                       static_cast<int>(names.indexOf(id)),
-                      fraction(*link, at++), method, method != QLatin1String("rietveld")}});
+                      {}, method, method != QLatin1String("rietveld")}});  // the fraction: seenValues
     }
+    seenValuesOutdated();
     setTableRows(rows);
+    const auto enabled_links = std::count_if(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
+                                             [](const auto& link) { return link->enabled.get(); });
+    tellSeenValues(extracting || enabled_links < 2);
     if (extracting != extracting_) {
         extracting_ = extracting;
         emit extractingChanged();
@@ -1048,6 +1033,49 @@ void LinkedStructureListModel::sync() {
         can_remove_ = can_remove;
         emit canRemoveChanged();
     }
+}
+
+SeenValuesModel::Values LinkedStructureListModel::seenValues() const {
+    const auto extracts = [this](const auto& link) {
+        return link->enabled.get() && link_method(project_, *link) != QLatin1String("rietveld");
+    };
+    const bool extracting =
+        std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(), extracts);
+    // A single enabled structure's fraction is exactly 1, as the saved file writes it; it is shown without asking the
+    // engine, which would convert the whole project for a known answer. With a Le Bail or Pawley structure enabled,
+    // crysta gives none (edi ADR-0114), and the cell marks it so (`extracted`).
+    const auto enabled_links = std::count_if(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
+                                             [](const auto& link) { return link->enabled.get(); });
+    // With several, one conversion of the project gives every link's.
+    std::vector<std::optional<edi::WeightFraction>> found;
+    if (!extracting && enabled_links > 1) {
+        for (std::size_t i = 0; i < project_.experiments.size(); ++i) {
+            if (project_.experiments[i].get() != &experiment_) continue;
+            try {
+                found = edi::weight_fractions(project_, i);
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — no fractions shown
+            }
+        }
+    }
+    const auto fraction = [&, enabled_links, extracting](const edi::LinkedStructure& link, std::size_t at) {
+        if (extracting) {
+            return QVariantMap{{QStringLiteral("extracted"), true}};
+        }
+        if (enabled_links > 1) {
+            if (at >= found.size() || !found[at]) return QVariantMap();
+            return QVariantMap{{QStringLiteral("value"), found[at]->value},
+                               {QStringLiteral("uncertainty"), found[at]->uncertainty.number().value_or(0.0)},
+                               {QStringLiteral("undefined"), found[at]->uncertainty.is_unknown()}};
+        }
+        if (link.enabled.get()) {
+            return QVariantMap{{QStringLiteral("value"), 1.0}, {QStringLiteral("uncertainty"), 0.0}};
+        }
+        return QVariantMap();
+    };
+    std::size_t at = 0;
+    Values values;
+    for (const auto& link : experiment_.linked_structures) values.insert(link.get(), {fraction(*link, at++)});
+    return values;
 }
 
 bool LinkedStructureListModel::setStructureId(int row, const QString& id) {

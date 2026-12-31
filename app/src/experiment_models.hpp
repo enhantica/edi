@@ -16,6 +16,7 @@
 #include "parameter_item.hpp"
 #include "entry_table_model.hpp"
 #include "row_table_model.hpp"
+#include "seen_values_model.hpp"
 
 namespace edi { struct BackgroundPointInput; }
 
@@ -399,7 +400,7 @@ QStringList structure_keys(const edi::Project& project);
 // one crysta derives from the magnetic form factors with auto, the typed one with manual, and the smallest d of the
 // measured range when nothing is left out (always with full); undefined before a calculation. `limited` says whether
 // anything is left out. Choosing manual starts from the derived d, in the same undo step.
-class MagneticReflectionListModel : public RowTableModel {
+class MagneticReflectionListModel : public SeenValuesModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
@@ -417,6 +418,8 @@ class MagneticReflectionListModel : public RowTableModel {
                : role == QLatin1String("minD") ? setMinD(row, value.toDouble())
                                                : false;
     }
+    // The two counts, `reflections` and `reflectionsAll`, for which the engine lists every reflection.
+    Values seenValues() const override;
 
    private:
     edi::LinkedStructure* linkAt(int row) const;
@@ -434,7 +437,7 @@ class MagneticReflectionListModel : public RowTableModel {
 // crystal), empty when it can. `extracting`: an enabled row is extracted, so no row has a weight fraction. A row is
 // added naming a structure not yet linked, removed while another remains, and disabled — kept and saved, but neither
 // calculated nor fitted.
-class LinkedStructureListModel : public RowTableModel {
+class LinkedStructureListModel : public SeenValuesModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
@@ -468,6 +471,8 @@ class LinkedStructureListModel : public RowTableModel {
                : role == QLatin1String("enabled")   ? setEnabled(row, value.toBool())
                                                     : false;
     }
+    // The weight fractions, which convert the whole project where several structures are enabled.
+    Values seenValues() const override;
 
    signals:
     void structureNamesChanged();
