@@ -76,9 +76,29 @@ struct Fixed {
     std::string bank, item;
 };
 
+// The value a last fit varied along the limit is in both maps of its result, without an uncertainty.
+void check_maps(const edi::FitResultBase& result, const std::string& path) {
+    CAPTURE(path);
+    REQUIRE(result.uncertainty.contains(path));
+    CHECK(std::isnan(result.uncertainty.at(path)));
+    REQUIRE(result.engine_labels.contains(path));
+    REQUIRE(result.engine_uncertainty.contains(result.engine_labels.at(path)));
+    CHECK(std::isnan(result.engine_uncertainty.at(result.engine_labels.at(path))));
+}
+
+// The results file keeps the column and the value; the writer gives 0 for no uncertainty.
+void check_row(const std::map<std::string, std::string>& row, const std::string& item, double value) {
+    CAPTURE(item);
+    REQUIRE(row.contains(item));
+    REQUIRE(row.contains(item + ".uncertainty"));
+    CHECK(std::abs(number(row.at(item)) - value) <= 1e-5 * std::abs(value));  // six digits
+    CHECK(row.at(item + ".uncertainty") == "0");
+}
+
 // Auto fit of `experiments` (all when empty) must fix `fixed` at a limit, and nothing may give it an uncertainty then.
 void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vector<std::string>& experiments, const Fixed& fixed) {
-    const std::string path = (project.experiments.size() > 1 ? "experiments[" + fixed.bank + "]." : "experiment.") + fixed.item;
+    const std::string root = project.experiments.size() > 1 ? "experiments[" + fixed.bank + "]." : "experiment.";
+    const std::string path = root + fixed.item;
     double before = 0.0;  // the last uncertainty a fit gave it
     edi::FitSequenceCallbacks callbacks;
     callbacks.on_kept = [&](const edi::Project& kept) {
@@ -97,31 +117,33 @@ void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vect
     }
     const edi::FitResultBase& result = *report.result;
 
-    const auto held = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
-    REQUIRE(held != report.held.end());
     CHECK(before > 0.0);
     CHECK(std::ranges::find(report.parameters, path, &edi::FitSequenceParameter::path) == report.parameters.end());
 
     const std::vector<edi::ParameterEntry> entries = edi::parameter_entries(project);
     const auto entry = std::ranges::find(entries, path, &edi::ParameterEntry::path);
     REQUIRE(entry != entries.end());
+    CHECK_FALSE(entry->parameter->free.get());
     CHECK_FALSE(entry->parameter->uncertainty.get().number().has_value());
     const double value = entry->parameter->value.get();
-    CHECK(held->value == value);
-
-    // Both maps of the result had it free, and say now that it has none.
-    REQUIRE(result.uncertainty.contains(path));
-    CHECK(std::isnan(result.uncertainty.at(path)));
-    REQUIRE(result.engine_labels.contains(path));
-    REQUIRE(result.engine_uncertainty.contains(result.engine_labels.at(path)));
-    CHECK(std::isnan(result.engine_uncertainty.at(result.engine_labels.at(path))));
-
-    // The results files keep the column and the value; the writer gives 0 for no uncertainty.
     const auto row = experiment_row(copy, fixed.bank);
-    REQUIRE(row.contains(fixed.item));
-    REQUIRE(row.contains(fixed.item + ".uncertainty"));
-    CHECK(std::abs(number(row.at(fixed.item)) - value) <= 1e-5 * std::abs(value));  // six digits
-    CHECK(row.at(fixed.item + ".uncertainty") == "0");
+    check_row(row, fixed.item, value);
+
+    if (fixed.item == kWidth) {
+        // The limit gives this width from the others, so the last fit need not have it. Those it varied along the limit
+        // are fixed with it.
+        for (const std::string other : {"instrument_profile.broad_gauss_u", "instrument_profile.broad_gauss_v"}) {
+            const auto along = std::ranges::find(report.held, root + other, &edi::FitSequenceHeld::path);
+            if (along == report.held.end() || along->rule != "physical_check:width_gauss" || !result.values.contains(root + other)) continue;
+            check_maps(result, root + other);
+            check_row(row, other, along->value);
+        }
+        return;
+    }
+    const auto held = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
+    REQUIRE(held != report.held.end());
+    CHECK(held->value == value);
+    check_maps(result, path);
 }
 
 }  // namespace
@@ -164,6 +186,13 @@ TEST_CASE("fixed at a limit: a width of one dataset of a joint project") {
     copy.write("analysis/analysis.edi", joint_analysis("sample", "standard"));
     edi::Project project = edi::load_project(copy.root());
     check_fixed(copy, project, {"standard"}, {"standard", kWidth});
+}
+
+TEST_CASE("fixed at a limit: a width of one of two datasets fitted together") {
+    const ExampleCopy copy("pd-xray-cwl_ceo2-round-robin");
+    copy.write("analysis/analysis.edi", joint_analysis("sample", "standard"));
+    edi::Project project = edi::load_project(copy.root());
+    check_fixed(copy, project, {}, {"standard", kWidth});
 }
 
 TEST_CASE("fixed at a limit: a width of datasets fitted independently") {
