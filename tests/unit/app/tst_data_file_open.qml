@@ -46,8 +46,8 @@ TestCase {
         return Array.from(settlements.signalArguments, args => Array.from(args));
     }
 
-    function openWindow() {
-        app = application.createObject(null, { width: 1280, height: 900, visible: true });
+    function openWindow(width = 1280, height = 900) {
+        app = application.createObject(null, { width, height, visible: true });
         verify(app && waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
@@ -57,7 +57,11 @@ TestCase {
             item.Accessible.role === Accessible.ProgressBar && item.Accessible.name.includes(file));
     }
 
-    function test_file_chooser_leaves_the_gui_live_during_load() {
+    function test_file_chooser_leaves_the_gui_live_during_load_data() {
+        return [{tag: "usual", width: 1280, height: 900}, {tag: "low", width: 800, height: 800}];
+    }
+
+    function test_file_chooser_leaves_the_gui_live_during_load(data) {
         const directory = "tests/fixtures/ui_responsiveness/scan/44k_data/";
         const fileName = "scan-0514_pilatus_integrated_0000.xy";
         const relative = directory + fileName;
@@ -68,7 +72,14 @@ TestCase {
             .filter(row => row[1] > 0);
         verify(expected.length > 0, "The committed scan member supplies positive Bragg observations");
 
-        openWindow();
+        openWindow(data.width, data.height);
+        if (data.tag === "low") {
+            // The Main window can restore the previous case's size during its first layout.
+            app.width = data.width;
+            app.height = data.height;
+            tryCompare(app, "width", 800, 2000, "The low-window witness is 800 pixels wide");
+            tryCompare(app, "height", 800, 2000, "The low-window witness is 800 pixels tall");
+        }
         const input = Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment");
         verify(Session.openProject(SettingsProof.copyProject(input)), "The GUI opens the existing powder project");
         tryCompare(Session.project, "calculating", false, 15000, "The starting calculation settles before the probe");
@@ -92,9 +103,27 @@ TestCase {
             sidebar = sidebar.parent;
         verify(loadButton && sidebar, "The Load data button belongs to the scrolling sidebar");
         tryCompare(sidebar, "underway", false, 2000, "The sidebar finishes placing its folded groups");
-        Ui.scrollIntoView(loadButton);
+        const buttonRect = () => loadButton.mapToItem(sidebar, 0, 0, loadButton.width, loadButton.height);
+        const fullyVisible = () => {
+            const rect = buttonRect();
+            return rect.y >= sidebar.coveredAbove
+                && rect.y + rect.height <= sidebar.height - sidebar.coveredBelow;
+        };
+        for (let turn = 0; turn < 6 && !fullyVisible(); ++turn) {
+            const previousY = sidebar.contentY;
+            const y = (sidebar.coveredAbove + sidebar.height - sidebar.coveredBelow) / 2;
+            const delta = buttonRect().y < sidebar.coveredAbove ? 120 : -120;
+            mouseWheel(sidebar, sidebar.width - 4, y, 0, delta);
+            tryVerify(() => Math.abs(sidebar.contentY - previousY) >= 1 && !sidebar.underway && !sidebar.moving,
+                      2000, "A real wheel turn moves the sidebar and settles");
+        }
+        verify(fullyVisible(), "The whole Load data button is clear of the folded groups");
         const loadPoint = Ui.pointerAfterFrame(test, app, loadButton);
-        mouseClick(loadButton, loadPoint.x, loadPoint.y);
+        let pressDelay = 0;
+        for (let parent = loadButton.parent; parent; parent = parent.parent)
+            if (typeof parent.pressDelay === "number")
+                pressDelay = Math.max(pressDelay, parent.pressDelay + 1);
+        mouseClick(loadButton, loadPoint.x, loadPoint.y, Qt.LeftButton, Qt.NoModifier, pressDelay);
         // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
