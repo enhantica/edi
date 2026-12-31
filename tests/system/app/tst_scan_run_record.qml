@@ -10,6 +10,7 @@ TestCase {
     when: windowShown
 
     function cleanup() {
+        SettingsProof.releaseScanStop();
         Session.closeProject();
     }
 
@@ -27,6 +28,56 @@ TestCase {
         tryVerify(() => !fit.running && fit.outcome !== "", 25000,
                   "The real scan worker publishes a terminal outcome");
         return {fit, elapsed: (Date.now() - began) / 1000};
+    }
+
+    function test_record_both_results() {
+        const {fit} = startScan(2);
+        compare(fit.scanFitted, 2, "The prior run fits both real datasets");
+    }
+
+    function test_start_fresh_after_the_fit() {
+        const path = Probe.referenceUrl("project");
+        verify(Session.openProject(path), "The application reopens the saved scan: " + Session.lastError);
+        const project = Session.project;
+        project.currentExperimentIndex = 1;
+        const fit = project.fit;
+        tryVerify(() => project.currentDatasetIndex === 1 && !project.calculating &&
+                        Probe.datasetReady(project), 10000,
+                  "The usable second pattern is selected before the fresh run");
+        const question = createTemporaryObject(replacementQuestion, this, {target: project});
+        verify(question && question.valid, "The fresh-fit replacement question is observable");
+        verify(fit.replacesResults(), "The next fit starts afresh over the two earlier fitted rows");
+        fit.start();
+        tryCompare(question, "count", 1, 2000, "Fitting afresh asks before replacing earlier results");
+        const [id, name] = question.signalArguments[0];
+        compare(name, "statusBar.fit.againDialog", "The accepted question is for fitting every dataset again");
+        verify(SettingsProof.armScanStop(project, "02.xy"),
+               "The existing scan observer holds the real worker at the second dataset");
+        project.answerOneWay(id, true);
+        tryVerify(() => SettingsProof.scanStopReady(project), 10000,
+                  "The usable second dataset starts before any new fit row is published");
+        compare(SettingsProof.scanStopFacts(project).file, "02.xy",
+                "The running worker has reached the second authored dataset");
+        compare(fit.scanFitted, 0, "The fresh run has not yet published a fitted dataset");
+        verify(SettingsProof.write(Probe.referenceUrl(""), "interrupt-ready", "second fit"),
+               "The parent can terminate the live app after the second fit starts");
+        tryVerify(() => false, 15000, "The parent terminates this process without running cleanup");
+    }
+
+    function test_reopen_interrupted_scan() {
+        verify(Session.openProject(Probe.referenceUrl("project")),
+               "The application opens the scan after abrupt termination: " + Session.lastError);
+        const project = Session.project;
+        tryVerify(() => !project.calculating, 10000,
+                  "The reopened scan is ready to show its results");
+        verify(SettingsProof.write(Probe.referenceUrl(""), "reopened.json",
+                                   JSON.stringify({fitted: project.fit.scanFitted})),
+               "The parent reads the number of earlier fits the reopened scan shows");
+    }
+
+    Component {
+        id: replacementQuestion
+        SignalSpy { signalName: "oneWayAsked" }
     }
 
     function test_record_first_result() {

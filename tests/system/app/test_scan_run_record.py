@@ -5,11 +5,17 @@ import json
 import math
 import shutil
 import stat
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
-from tests.system.app.test_release_application_behavior import run_release_case
+from tests.system.app.test_release_application_behavior import (
+    ROOT,
+    release_case_invocation,
+    run_release_case,
+)
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/correlations/scan-sequential'
 
@@ -106,4 +112,65 @@ def test_side_files_without_a_fit_row_keep_the_last_scan_record(tmp_path):
     )
     assert held_record == old_record, (
         'Side files alone cannot change the previous run identity, outcome or time'
+    )
+
+
+def test_fresh_scan_crash_after_a_skip_restores_the_previous_run(tmp_path):
+    # ADR-0017 §19: a new scan that ends before its first fit gives the earlier results back.
+    project = tmp_path / 'project'
+    shutil.copytree(FIXTURE, project)
+    run_release_case(tmp_path, 'scan_run_record', 'ScanRunRecord', 'test_record_both_results')
+    analysis = project / 'analysis'
+    prior = {
+        file.name: file.read_bytes()
+        for file in analysis.iterdir()
+        if file.suffix == '.csv' or file.name == 'scan-run.json'
+    }
+    assert len(file_rows(analysis / 'results.csv')) == 2, (
+        'The previous run fitted both real datasets'
+    )
+    assert json.loads(prior['scan-run.json'])['template'], 'The previous run owns a saved template'
+
+    inputs = project / 'experiments/scan'
+    (inputs / '01.xy').write_text(''.join(f'{x} 0\n' for x in range(40, 73, 4)))
+    command, env = release_case_invocation(
+        tmp_path, 'scan_run_record', 'ScanRunRecord', 'test_start_fresh_after_the_fit'
+    )
+    ready = tmp_path / 'interrupt-ready'
+    output = tmp_path / 'interrupted.log'
+    with (
+        output.open('w') as log,
+        subprocess.Popen(command, env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT) as app,
+    ):
+        deadline = time.monotonic() + 35
+        while not ready.exists() and app.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        try:
+            assert ready.exists() and app.poll() is None, (
+                f'The first file is skipped and the second fit starts in the live app:\n'
+                f'{output.read_text()}'
+            )
+        finally:
+            if app.poll() is None:
+                app.kill()
+            app.wait(timeout=10)
+
+    notes = file_rows(analysis / 'scan-notes.csv')
+    assert [(row['file_path'], row['skipped_dataset']) for row in notes] == [
+        ('experiments/scan/01.xy', 'True')
+    ], 'The interrupted run published only the skip for its first dataset'
+    results = analysis / 'results.csv'
+    assert not results.exists() or not file_rows(results), (
+        'The program was killed before the second dataset published any fitted row'
+    )
+    run_release_case(tmp_path, 'scan_run_record', 'ScanRunRecord', 'test_reopen_interrupted_scan')
+    fitted = json.loads((tmp_path / 'reopened.json').read_bytes())['fitted']
+    absent_or_changed = [
+        name
+        for name, old in prior.items()
+        if not (analysis / name).is_file() or (analysis / name).read_bytes() != old
+    ]
+    assert fitted == 2 and not absent_or_changed, (
+        f'Reopening shows both earlier fits and restores their prior results and record '
+        f'byte for byte. Visible fits: {fitted}. Missing or changed files: {absent_or_changed}'
     )
