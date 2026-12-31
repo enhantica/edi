@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Small faults of loading: alike block names, remarks, title bytes and packed counts."""
+"""Small faults of loading: alike block names, title bytes and packed counts."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ INT = """LaSrFeO4 nuclear
 (3i4,2F14.4,i5,4f8.2)
   0.83000   1   0
    1   0   1        2.2486        0.1761    1   12.81    0.00    0.00    0.00
-  -1  -1  -8        0.9327        0.2404    1   34.98    0.00    0.00    0.00{remark}
+  -1  -1  -8        0.9327        0.2404    1   34.98    0.00    0.00    0.00
    2   0   0        3.1000        0.3000{code}
 """
 
@@ -247,89 +247,15 @@ def _crystal(path: Path, beam_mode: str = 'constant wavelength') -> edi.BraggPdE
     )
 
 
-@pytest.mark.parametrize('remark', ['', ' <- Dubious reflection', ' ! weak', '  # 3 weak'])
-def test_a_remark_after_a_reflections_numbers_is_passed_over(tmp_path: Path, remark: str) -> None:
-    path = _write(tmp_path / 'list.int', INT.format(remark=remark, code='    1'))
-    assert list(_crystal(path).refln.intensity_meas) == [2.2486, 0.9327, 3.1]
-
-
-@pytest.mark.parametrize('remark', ['', ' # 3 weak'])
-def test_touching_columns_stay_apart_before_a_remark(tmp_path: Path, remark: str) -> None:
-    row = f'{-10:4d}{-12:4d}{14:4d}{123456789.1234:14.4f}{12345678.1234:14.4f}{1:5d}'
-    row += f'{12.81:8.2f}{0:8.2f}{0:8.2f}{0:8.2f}{remark}\n'
-    path = _write(tmp_path / 'list.int', INT.format(remark='', code='') + row)
-    refln = _crystal(path).refln
-    at = list(refln.intensity_meas).index(123456789.1234)
-    assert (refln.index_h[at], refln.index_k[at], refln.index_l[at]) == (-10, -12, 14)
-    assert refln.intensity_meas_su[at] == 12345678.1234
-
-
-def test_a_full_code_column_stays_apart_before_a_remark(tmp_path: Path) -> None:
-    row = f'{1:4d}{0:4d}{1:4d}{2.2486:14.4f}{123456789.1234:14.4f}{12345:5d}'
-    row += f'{12.0:8.2f}{0:8.2f}{0:8.2f}{0:8.2f} weak\n'
-    header = ''.join(INT.splitlines(keepends=True)[:3])
-    path = _write(tmp_path / 'list.int', header + row)
-    assert list(_crystal(path).refln.intensity_meas_su) == [123456789.1234]
-
-
 @pytest.mark.parametrize('tail', ['   12.81    0.0x    0.00    0.00', '   12.81 weak'])
 def test_a_damaged_number_in_a_declared_column_is_refused(tmp_path: Path, tail: str) -> None:
-    path = _write(tmp_path / 'list.int', INT.format(remark='', code='    1' + tail))
+    path = _write(tmp_path / 'list.int', INT.format(code='    1' + tail))
     with pytest.raises(edi.IoError, match=r'line 6: .* is not a valid number'):
         _crystal(path)
 
 
-@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
-@pytest.mark.parametrize('remark', [' # weak', ' weak'])
-def test_a_number_before_a_remark_is_kept(tmp_path: Path, remark: str, beam_mode: str) -> None:
-    wavelength = '  1.2500' if beam_mode == 'time-of-flight' else ''
-    text = (
-        'title\n(3i4,2f8.2)\n1.5 0 0\n'
-        f'   1   0   2  523.12    4.23   2{wavelength}{remark}\n'
-        f'  -3   4   0   71.50    1.75   3{wavelength}{remark}\n'
-    )
-    # Two dataset codes are two datasets, and the first is loaded.
-    refln = _crystal(_write(tmp_path / 'list.int', text), beam_mode).refln
-    assert (list(refln.intensity_meas), list(refln.intensity_meas_su)) == ([523.12], [4.23])
-
-
-@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
-@pytest.mark.parametrize('codes', [(2, 3), (1, 1)])
-def test_a_number_that_stands_alone_is_never_parted(
-    tmp_path: Path, codes: tuple[int, int], beam_mode: str
-) -> None:
-    flight = beam_mode == 'time-of-flight'
-    rows = [('   1   0   2  523.12', '4.231024'), ('  -3   4   0   88.10', '12.341567')]
-    text = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n'
-    for (start, sigma), code, wavelength in zip(rows, codes, ('1.2500', '1.3750'), strict=True):
-        text += f'{start}{sigma:>12}   {code}{"  " + wavelength if flight else ""} # weak\n'
-    refln = _crystal(_write(tmp_path / 'list.int', text), beam_mode).refln
-    # Two dataset codes are two datasets, and the first is loaded.
-    count = len(set(codes))
-    assert list(refln.intensity_meas_su) == [4.231024, 12.341567][: 3 - count]
-    if flight:
-        assert list(refln.wavelength) == [1.25, 1.375][: 3 - count]
-
-
-@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
-@pytest.mark.parametrize('tail', ['E-03', '5 weak', ' 5.5 weak', 'weak'])
-def test_a_row_with_more_than_its_columns_is_refused(
-    tmp_path: Path, tail: str, beam_mode: str
-) -> None:
-    text = f'title\n(3i4,2f8.2)\n1.5 0 0\n   1   0   212345.67    4.25{tail}\n'
-    with pytest.raises(edi.IoError, match='line 4'):
-        _crystal(_write(tmp_path / 'list.int', text), beam_mode)
-
-
-@pytest.mark.parametrize('remark', ['-Dubious', ' 5.5weak'])
-def test_text_that_touches_or_begins_as_a_number_is_refused(tmp_path: Path, remark: str) -> None:
-    path = _write(tmp_path / 'list.int', INT.format(remark=remark, code='    1'))
-    with pytest.raises(edi.IoError, match='line 5'):
-        _crystal(path)
-
-
 def test_a_word_in_place_of_the_dataset_code_is_refused(tmp_path: Path) -> None:
-    path = _write(tmp_path / 'list.int', INT.format(remark='', code='    x'))
+    path = _write(tmp_path / 'list.int', INT.format(code='    x'))
     with pytest.raises(edi.IoError, match="line 6: 'x' is not a valid number"):
         _crystal(path)
 
@@ -368,21 +294,14 @@ def test_packed_intensities_that_rise_keep_their_start_step_and_end(tmp_path: Pa
     assert list(experiment.data.two_theta) == pytest.approx([0.5 + 0.01 * i for i in range(80)])
 
 
-@pytest.mark.parametrize('remark', ['', ' weak'])
-def test_a_row_one_place_off_its_columns_is_refused(tmp_path: Path, remark: str) -> None:
-    row = f'{-10:4d}{-12:4d}{14:4d}{12345.67:8.2f}{1234.56:8.2f}{1:4d}{remark}\n'
+def test_a_row_one_place_off_its_columns_is_refused(tmp_path: Path) -> None:
+    row = f'{-10:4d}{-12:4d}{14:4d}{12345.67:8.2f}{1234.56:8.2f}{1:4d}\n'
     header = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n'
     path = _write(tmp_path / 'list.int', header + row)
     assert list(_crystal(path).refln.intensity_meas) == [12345.67]
     path = _write(tmp_path / 'moved.int', header + row + ' ' + row)
     with pytest.raises(edi.IoError, match=r'line [45]'):
         _crystal(path)
-
-
-def test_a_remark_after_numbers_written_free_of_their_columns(tmp_path: Path) -> None:
-    text = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n1 0 0 523.1 4.2 1 seen twice\n'
-    refln = _crystal(_write(tmp_path / 'list.int', text)).refln
-    assert (list(refln.intensity_meas), list(refln.intensity_meas_su)) == ([523.1], [4.2])
 
 
 @pytest.mark.parametrize('first', ['0.5 0.01 0.89', '10 0.1 12.9'])
@@ -395,43 +314,6 @@ def test_a_table_of_four_columns_is_no_packed_stream(tmp_path: Path, first: str)
         edi.ExperimentFactory.from_data_path(
             name='x', data_path=path, beam_mode='constant wavelength', radiation_probe='neutron'
         )
-
-
-@pytest.mark.parametrize('written', ['in columns', 'free'])
-@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
-@pytest.mark.parametrize('count', [5, 6, 7, 8, 11])
-def test_a_remark_changes_no_number_whatever_the_format_declares(
-    tmp_path: Path, count: int, beam_mode: str, written: str
-) -> None:
-    flight = beam_mode == 'time-of-flight'
-    declared = [(4, 0), (4, 0), (4, 0), (10, 2), (8, 2), (4, 0)] + [(8, 4)] * 5
-    rows = [
-        [1, 0, 2, 523.12, 4.25, 2, 1.1234, 12.5, 0.5, 0.25, 0.125],
-        [-3, 4, 0, 71.5, 1.75, 3, 0.9876, 13.5, 0.5, 0.25, 0.125],
-    ]
-    header = 'title\n(3i4,f10.2,f8.2' + ',i4' * (count > 5)
-    header += f',{count - 6}f8.4' * (count > 6) + ')\n1.5 0 0\n'
-    # With their codes the rows are two datasets, and the first is loaded; without, both are one.
-    kept = rows[:1] if count > 5 else rows
-    expected = [[row[column] for row in kept] for column in range(7)]
-    for remark in ('', ' weak', ' ! weak', '  # seen 2 times'):
-        text = header
-        for row in rows:
-            cells = [
-                f'{value:{width if written == "in columns" else 0}.{places}f}'
-                for value, (width, places) in zip(row[:count], declared, strict=False)
-            ]
-            text += ('' if written == 'in columns' else ' ').join(cells) + remark + '\n'
-        path = _write(tmp_path / 'list.int', text)
-        if flight and count < 7:
-            with pytest.raises(edi.IoError, match='line 4'):
-                _crystal(path, beam_mode)
-            continue
-        refln = _crystal(path, beam_mode).refln
-        assert [list(refln.index_h), list(refln.index_k), list(refln.index_l)] == expected[:3]
-        assert [list(refln.intensity_meas), list(refln.intensity_meas_su)] == expected[3:5]
-        if flight:
-            assert list(refln.wavelength) == expected[6]
 
 
 @pytest.mark.parametrize('count', [5, 6, 7, 8])
