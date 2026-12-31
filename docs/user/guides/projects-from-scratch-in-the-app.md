@@ -17,7 +17,7 @@ The structure is linked to no experiment yet.
 
 The toolbar of the structure view shows and hides parts of the picture with one button each: **Labels**,
 **Bonds**, **Polyhedra**, **Cell** (the outline of the unit cell), the magnetic moments and **Axes**. The unit
-cell was a tick box in the sidebar before version 27.1.
+cell was a tick box in the sidebar before version 26.21.
 
 Removing a structure also removes every experiment's link to it, in one step that **Undo** puts back,
 and the status bar's Messages names the experiments that lost the link.
@@ -141,7 +141,7 @@ The reader:
   gives the number of those kept;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
-A NeXus pattern's rows go through the same rules, and so does every file of a scan. Up to version 27.1 a scan left out
+A NeXus pattern's rows go through the same rules, and so does every file of a scan. Up to version 26.21 a scan left out
 points below zero and kept a count of zero without a σ. Reset a scan begun there before you go on with it, so that all its
 files are fitted with the same points.
 
