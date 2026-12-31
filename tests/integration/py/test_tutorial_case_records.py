@@ -224,12 +224,10 @@ def test_each_record_carries_the_complete_ordered_tag_set(case):
             'Gate 1: tag labels retain the exact spelling from the shared vocabulary'
         )
     facets = [tag['facet'] for tag in tags]
-    omitted = {'dimensionality', 'polarisation'}
-    order = [facet for facet in CONTRACT['facets'] if facet not in omitted]
+    order = CONTRACT['facets']
     assert list(dict.fromkeys(facets)) == order and facets == sorted(facets, key=order.index), (
         'Gate 1: the record retains every multi-choice facet in workflow order'
     )
-    assert omitted.isdisjoint(facets), 'ADR-0080 omits the two single-choice facets'
     assert len({(tag['facet'], tag['value']) for tag in tags}) == len(tags), (
         'Gate 1: repeated or conflicting copies cannot inflate a case tag set'
     )

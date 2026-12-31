@@ -26,6 +26,13 @@ def notebook(case, root=ROOT):
     return json.loads(path.read_text())
 
 
+def prepared_notebook(case, root=ROOT):
+    """Use the production source conversion that supplies the published tags and notebook."""
+    from website.prepare_notebooks import notebook_from_source  # noqa: PLC0415
+
+    return notebook_from_source(root / 'docs/user/tutorials' / (case + '.py'))
+
+
 def section(record):
     tags = record['tags']
     values = {(tag['facet'], tag['value']) for tag in tags}
