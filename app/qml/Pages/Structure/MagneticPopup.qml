@@ -22,18 +22,25 @@ AppDialog {
     property ProjectViewModel project: null
     property int structureIndex: -1
     property StructureViewModel structure: null
-    // The analysed structure's row (RowTableModel.keptRow): when it moves, its groups are searched again; when the
-    // structure is gone, the popup closes.
+    // The analysed structure's row (RowTableModel.keptRow): when it moves, its groups are searched again; when it is
+    // gone, the popup closes and searches nothing.
     property var parentRow: null
+    function followParent() {
+        if (parentRow?.valid && parentRow.row === structureIndex)
+            return;
+        structureIndex = parentRow?.row ?? -1;
+        find();
+    }
     Connections {
         target: popup.project?.structures ?? null
-        function onCountChanged() {
-            if (popup.parentRow?.valid === false) {
-                popup.close();
-            } else if (popup.parentRow && popup.parentRow.row !== popup.structureIndex) {
-                popup.structureIndex = popup.parentRow.row;
-                popup.find();
-            }
+        function onRowsRemoved() {
+            Qt.callLater(popup.followParent);
+        }
+        function onRowsInserted() {
+            Qt.callLater(popup.followParent);
+        }
+        function onRowsMoved() {
+            Qt.callLater(popup.followParent);
         }
     }
     // A k to start from (the k-vector popup's choice), else the first preset.
@@ -436,6 +443,11 @@ AppDialog {
     }
     function find() {
         retireRequest();
+        if (!parentRow?.valid) {
+            close();
+            return;
+        }
+        structureIndex = parentRow.row;
         refusal = "";
         if (kIndex === presets.length && !customKCommitted) {
             refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
@@ -1225,7 +1237,7 @@ AppDialog {
                 text: popup.selected.length > 1 ? qsTr("Add %1 structures").arg(popup.selected.length) : qsTr("Add")
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {
-                    if (popup.found === null)
+                    if (popup.found === null || !popup.parentRow?.valid)
                         return;
                     popup.refusal = "";
                     popup.addRequest = popup.project.startMagneticAdd(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd, popup.symmetryModes);

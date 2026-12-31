@@ -17,34 +17,14 @@ AppDialog {
     id: dialog
     objectName: "atomType.dialog"
     property StructureViewModel structure: null
-    // The site whose type is chosen, wherever its row moves (RowTableModel.keptRow). Undo makes the rows anew: the site is
-    // then the one with its label. The dialog closes when the site is gone or another structure is shown.
+    // The site whose type is chosen, wherever its row moves (RowTableModel.keptRow). The dialog closes when that row is
+    // gone, also when Undo makes the rows anew, or when another structure is shown.
     property var site: null
-    property string siteLabel: ""
-    function leaveSite() {
-        site = null;
-        close();
-    }
-    function followSite() {
-        const sites = structure?.atomSites ?? null;
-        if (site === null || sites === null)
-            return;
-        if (!site.valid)
-            for (let row = 0; row < sites.count; ++row)
-                if (sites.text(row, "label") === siteLabel)
-                    site = sites.keptRow(row);
-        if (site.valid)
-            siteLabel = sites.text(site.row, "label");
-        else
-            leaveSite();
-    }
     Connections {
         target: dialog.structure?.atomSites ?? null
         function onRowsRemoved() {
-            Qt.callLater(dialog.followSite);
-        }
-        function onDataChanged() {
-            Qt.callLater(dialog.followSite);
+            if (dialog.site?.valid === false)
+                dialog.close();
         }
     }
     property string element: ""
@@ -187,7 +167,6 @@ AppDialog {
     property var hoveredTile: null
     function openFor(row, type) {
         site = structure?.atomSites.keptRow(row) ?? null;
-        siteLabel = structure?.atomSites.text(row, "label") ?? "";
         openedType = type;
         chosenKey = rowKeyOf(type);
         element = elementOf(type);
@@ -388,7 +367,8 @@ AppDialog {
     readonly property real digitHeight: digitMetrics.height > 0 ? -digitMetrics.tightBoundingRect("0").y : 0 // read with the height, as in tileFor
     onElementChanged: fillIsotopes()
     onStructureChanged: {
-        leaveSite();
+        site = null;
+        close();
         fillIsotopes();
     }
     // The type a typed text is in full, whatever its case and whatever element the table shows: a row's ("ce" is Ce,

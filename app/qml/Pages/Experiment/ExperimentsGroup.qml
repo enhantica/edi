@@ -602,7 +602,7 @@ SideBarGroup {
         // Create experiment shows a refusal under its own row, and the data chosen meanwhile decide what is filled.
         const fresh = experiment === project.newExperimentTarget;
         const filled = fresh ? project.newExperimentBlocks() : blocks.map(block => block.row ?? block);
-        if (!fresh && filled.includes(-1))
+        if (!fresh && filled.some(block => block < 0))
             return;
         const plan = project.planInstrumentLoad(path, filled);
         if (plan.error !== "") {
@@ -654,6 +654,13 @@ SideBarGroup {
         nameFilters: group.typeFilters(families)
         fileMode: FileDialog.OpenFile
         currentFolder: DialogFolders.folder("loadInstrument", "")
+        readonly property Connections rowsWatch: Connections {
+            target: group.project?.experiments ?? null
+            function onRowsRemoved() {
+                if (instrumentDialog.blocks.some(block => block.valid === false))
+                    instrumentDialog.close();
+            }
+        }
         onAccepted: {
             DialogFolders.remember("loadInstrument", selectedFile);
             group.openInstrumentFile(experiment, blocks, ApplicationInfo.localPath(selectedFile));

@@ -27,10 +27,13 @@ AppDialog {
     // Each row's experiment (RowTableModel.keptRow); the dialog closes when one of them is gone. A new experiment's
     // and a scan's blocks do not move.
     property var rows: []
+    function rowGone(): bool {
+        return rows.some(row => row.valid === false);
+    }
     Connections {
         target: dialog.project?.experiments ?? null
         function onRowsRemoved() {
-            if (dialog.rows.some(row => row.valid === false))
+            if (dialog.rowGone())
                 dialog.close();
         }
     }
@@ -78,7 +81,7 @@ AppDialog {
     onAcceptableChanged: setOk()
     onOpened: setOk()
     onAccepted: {
-        if (!acceptable)
+        if (!acceptable || rowGone())
             return;
         const blocks = [];
         const names = [];

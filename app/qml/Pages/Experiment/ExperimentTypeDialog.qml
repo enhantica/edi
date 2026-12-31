@@ -22,20 +22,29 @@ AppDialog {
     property ProjectViewModel project: null
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
-    // The experiment's name, which a type choice keeps while it replaces the view model: its slot is found by it when
-    // others come or go, and the dialog closes when the experiment is gone.
-    property string openedName: ""
+    // The experiment's row (RowTableModel.keptRow): the dialog closes when it is gone. A type choice makes the row anew,
+    // which is then held. A scan's rows are its runs, all of one experiment, so none is held.
+    property var experimentRow: null
+    function holdRow() {
+        experimentRow = project.scan ? null : project.experiments.keptRow(experimentIndex);
+    }
+    function followRow() {
+        if (typeGroup.choosing || experimentRow === null && project.scan)
+            return;
+        experimentIndex = experimentRow?.row ?? -1;
+        if (experimentIndex < 0)
+            close();
+    }
     Connections {
         target: dialog.creating ? null : dialog.project?.experiments ?? null
-        function onCountChanged() {
-            const model = dialog.project.experiments;
-            let slot = model.count - 1;
-            while (slot >= 0 && model.text(slot, "name") !== dialog.openedName)
-                --slot;
-            if (slot < 0)
-                dialog.close();
-            else
-                dialog.experimentIndex = slot;
+        function onRowsRemoved() {
+            dialog.followRow();
+        }
+        function onRowsInserted() {
+            dialog.followRow();
+        }
+        function onRowsMoved() {
+            dialog.followRow();
         }
     }
     property bool creating: true
@@ -68,7 +77,7 @@ AppDialog {
         }
         creating = false;
         experimentIndex = index;
-        openedName = experiment?.name ?? "";
+        holdRow();
         dialog.experiment = Qt.binding(() => dialog.project && dialog.project.currentExperimentIndex === dialog.experimentIndex && dialog.project.currentExperiment ? dialog.project.currentExperiment : experiment);
         open();
     }
@@ -229,6 +238,8 @@ AppDialog {
                 drafting: dialog.holdsFiles || dialog.creating && dialog.waiting
                 experiment: dialog.experiment
                 experimentIndex: dialog.experimentIndex
+                onChoosingChanged: if (!choosing)
+                    dialog.holdRow()
             }
             Section {
                 text: qsTr("Instrument")

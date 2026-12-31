@@ -22,9 +22,9 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    has no arrow. The list is gone. A type the structure is read with but no
    table holds is shown as it is, as before.
    The dialog belongs to the atom it was opened for, not to a row number: the type goes to that atom after others are
-   removed, brought back, moved or renamed, and the dialog closes without writing when the atom is gone or another
-   structure is shown. Every window opened from a table row holds its row this way (`RowTableModel::keptRow`), or
-   holds the row's object itself.
+   removed, moved or renamed. It closes without writing when the atom's row is gone, also when Undo makes the rows
+   anew, or when another structure is shown. Every window opened from a table row holds its row this way
+   (`RowTableModel::keptRow`) and never looks for it by name, or holds the row's object itself.
 2. **The periodic table at the left, under a search field.** The 118 elements on the 18-column table IUPAC publishes,
    the lanthanides and actinides on two rows below it (`data/isotopes/periodic_table.tsv`). A tile shows the symbol,
    the atomic number at its top left and, when the table holds more than the element itself, how many more types at its
