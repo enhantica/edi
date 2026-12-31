@@ -32,6 +32,7 @@ BROWSER_CACHE_KEYS = {
     '${{ steps.wasm-cache.outputs.objects }}',
     '${{ steps.wasm-cache.outputs.toolchain }}',
 }
+RELEASE_BUILDS = {('pages.yml', 'wasm'), ('installers.yml', 'installers')}
 
 
 def entry(number: int, key: str, ref: str = 'refs/heads/dev') -> dict:
@@ -335,10 +336,8 @@ def savers() -> list:
                         and key == 'build-webassembly'
                         and cache in BROWSER_CACHE_KEYS
                     )
-                    # main reads no dev cache, so the release's web build keeps its own.
-                    on_main = path.name == 'pages.yml' and cache == (
-                        '${{ steps.wasm-cache.outputs.objects }}'
-                    )
+                    # main reads no dev cache, so a release's builds keep their own.
+                    on_main = (path.name, key) in RELEASE_BUILDS
                     found.append(
                         pytest.param(
                             step,
