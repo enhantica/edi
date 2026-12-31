@@ -385,8 +385,6 @@ experiments.createDialog.loadData	Load data		ed:upload
 experiments.createDialog.loadResolution	Load instrument file		ed:upload
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.header.datasets	Datasets		
-experiments.header.fitted	Fitted		
-experiments.header.instrument	Instrument file		
 experiments.header.name	Name		
 experiments.header.type	Type		
 experiments.instrument.export	Save instrument file as…		ed:save
