@@ -150,6 +150,8 @@ struct PresentAgreement {
     std::size_t n_points = 0;
 };
 PresentAgreement present_agreement(const Project& alone);
+// The agreement records of a fit that has just ended, as refresh_agreement_records makes them, but with all digits.
+void agreement_records_of_the_fit(Project& project);
 // One powder pattern at the project's values: at each fitted point, over its uncertainty, the measured minus the
 // calculated intensity, the measured one, and the curve of each phase.
 struct PhaseCurves {

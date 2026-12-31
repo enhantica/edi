@@ -1215,8 +1215,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
-    // The figures of every experiment and of the whole, from the engine's sums, as a save and the results table have them.
-    refresh_agreement_records(project);
+    // The figures of every experiment and of the whole, from the sums a save and the results table are made of. They keep
+    // all digits, as a staged fit compares them; a file or a page rounds them.
+    agreement_records_of_the_fit(project);
     if (project.fit_result.prof_wr_factor) combined.rwp = *project.fit_result.prof_wr_factor;
     if (project.fit_result.reduced_chi_square) combined.reduced_chi_square = *project.fit_result.reduced_chi_square;
     combined.results_problem = write_independent_record(project, combined);
