@@ -945,7 +945,7 @@
     "pd-neut-cwl_cosio-d20_scan-213f": {
       "directory": "pd-neut-cwl_cosio-d20_scan-213f",
       "sha256": {
-        "expected.json": "a63d5b524f45b6a6edcf838654171346cb0499d275b1fe540c59bf2081af4f28",
+        "expected.json": "399d42ed5899b08f94c5c0a88eaa856ae7391d6e0f0e2124e2f98436e0584c84",
         "project/analysis/analysis.edi": "5eea6588174ffef4e4c86993ee4e8e0918496339f720e0c003d08dee4d950124",
         "project/experiments/d20.edi": "04a33be9c1b5710310b21fbfb97d9ea7a9369506e8991600815fc108270815c4",
         "project/experiments/d20_scan/01_001_497p3790.dat": "22db61d0c3782c2614c6fccb92e1b9861010bfdb391ff87fa7ab0f53abcfc37f",

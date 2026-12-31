@@ -63,7 +63,8 @@ def pinned_start(case, root=ROOT, *, fixed=None):
     directory = root / ('tests/fixtures/projects' if fixed else 'docs/user/cli') / case
     path = directory / 'expected.json'
     assert path.is_file(), 'Gate 2: every case has a committed regression-pin document: ' + case
-    expected = json.loads(path.read_text())
+    expected_bytes = path.read_bytes()
+    expected = json.loads(expected_bytes)
     source = expected.get('source', {}).get('pins')
     assert isinstance(source, dict), (
         'Gate 2: regression pins name their source commit and re-pin reason'
@@ -104,11 +105,11 @@ def pinned_start(case, root=ROOT, *, fixed=None):
             value is None or (type(value) in {int, float} and math.isfinite(value) and value >= 0)
             for value in tolerances
         ), 'Gate 2: every cross-platform comparison has stated finite nonnegative bounds'
-    require_explicit_repin(root, case, expected, simulation=simulation, fixed=fixed)
+    require_explicit_repin(root, case, expected_bytes, simulation=simulation, fixed=fixed)
     return quantities
 
 
-def require_explicit_repin(root, case, document, *, simulation, fixed=False):
+def require_explicit_repin(root, case, current_bytes, *, simulation, fixed=False):
     relative = 'docs/user/cli/' + case + '/expected.json'
     revision = 'HEAD'
     if fixed:
@@ -118,8 +119,7 @@ def require_explicit_repin(root, case, document, *, simulation, fixed=False):
     history = git(root, 'log', '--format=%H', revision, '--', relative)
     assert history.returncode == 0, 'Gate 2: regression-pin change history must be readable'
     renewals = listed(root)['renewals']
-    current, changed_by = document, None
-    current_bytes = (root / relative).read_bytes()
+    current, changed_by = json.loads(current_bytes), None
     for commit in history.stdout.decode().splitlines():
         previous = git(root, 'show', commit + ':' + relative)
         assert previous.returncode == 0, (
