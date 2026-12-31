@@ -124,6 +124,9 @@ a value outside its documented range.
    record and the fit's files (`analysis/results.csv`, `analysis/results_experiments.csv`) as the fit wrote them. The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
+   In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
+   points. Refit and the note over Evolution stay about the whole scan. With another dataset on screen that fit's
+   values are not held, so nothing is said of them.
 6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
    parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that

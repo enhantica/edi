@@ -395,7 +395,8 @@ class FitViewModel : public QObject {
     QString eta() const { return eta_; }
     bool outOfDate() const { return out_of_date_; }
     QStringList changedSinceFit() const { return changed_since_fit_; }
-    bool outdated() const { return out_of_date_ || !changed_since_fit_.isEmpty(); }
+    // Of the result shown: a scan's is of its template, a dataset's own fit of its own values and points.
+    bool outdated() const { return (scan_last_ && out_of_date_) || !changed_since_fit_.isEmpty(); }
     bool current() const { return !outdated() && dataset_fitted(outcome_); }
     // The files the scan has processed (fitted or skipped), and those it has fitted, of all its files.
     int scanProcessed() const { return scan_.processed(); }

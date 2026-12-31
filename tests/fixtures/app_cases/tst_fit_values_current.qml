@@ -355,6 +355,69 @@ TestCase {
         verify(values() !== saved);
     }
 
+    // In a scan the result shown is judged: the scan's by its template, a dataset's own fit by its own values and points.
+    function test_a_datasets_own_fit_after_an_outdated_scan_data() {
+        return [
+            {
+                tag: "the start's",
+                dataset: 0,
+                other: 1
+            },
+            {
+                tag: "another",
+                dataset: 1,
+                other: 2
+            }
+        ];
+    }
+    function test_a_datasets_own_fit_after_an_outdated_scan(data) {
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+        const analysis = TestFiles.readText(copy + "/analysis/analysis.edi");
+        verify(TestFiles.writeText(copy + "/analysis/analysis.edi", analysis.replace("file_pattern *.dat", "file_pattern 01_21?_*.dat")));
+        open(TestFiles.url(copy));
+        const outcome = word => {
+            settled();
+            tryVerify(() => project.readyForEdit(), 30000);
+            tryVerify(() => find(window.contentItem, "statusBar.fit.outcome")?.valueText === word, 10000, word);
+        };
+        fitted();
+        tryCompare(project.fit, "scanProcessed", 4);
+        outcome("Success");
+        verify(!project.fit.outOfDate);
+
+        project.currentExperimentIndex = data.dataset;
+        outcome("Success");
+        exclude(60, 70);
+        outcome("Outdated");
+        verify(project.fit.outOfDate);
+
+        project.analysis.fittingMode = "single";
+        tryVerify(() => project.readyForEdit() && project.fit.available, 10000);
+        fitted();
+        outcome("Success");
+        verify(project.fit.outOfDate, "the scan's own results still are");
+        verify(project.evolution.outOfDate);
+        const moved = () => {
+            project.currentExperiment.excludedRegions.setEnd(1, 71);
+            outcome("Outdated");
+            project.undo();
+            outcome("Success");
+        };
+        moved();
+
+        project.undo();
+        outcome("Outdated");
+        project.redo();
+        outcome("Success");
+
+        const cell = project.parameterNamed("cosio.cell.length_a");
+        cell.value = cell.value * 1.001;
+        outcome("Outdated");
+        project.undo();
+        outcome("Success");
+        moved();
+    }
+
     // A single crystal's saved number of reflections says nothing after opening: its fit keeps those it began with.
     function test_single_crystal_is_not_judged_after_opening() {
         const copy = example("sc-neut-cwl_tb2ti2o7-heidi");

@@ -13931,6 +13931,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
                 rows.back().file_path = file;
             }
         }
+        project_->shown_dataset = project_->shown_not_physical = false;  // the values shown are this fit's now
         project_->fit_result.scan_results = held->results;
         project_->fit_result.scan_results.erase(file);
         edi::hold_template_rows(project_->fit_result, rows, held->rows, file);
@@ -16385,6 +16386,9 @@ ProjectViewModel::FitMarksOf ProjectViewModel::shownFit() const {
 }
 
 void ProjectViewModel::syncFitMarks(FitMarks why) {
+    // Redo of a fit of the start's own dataset: the project is the start itself again, its values the fit's.
+    if (scan_ && !scan_template_ && edi::recorded_fit(*project_).of == edi::FitReading::Of::own_values)
+        project_->shown_dataset = project_->shown_not_physical = false;
     const bool ended = why == FitMarks::Ended || why == FitMarks::Refused;
     // A running fit keeps the marks of the result before it, and a point is judged once its data stand with its values.
     if (!ended && (applying_view_ || (fit_ != nullptr && fit_->running()))) return;

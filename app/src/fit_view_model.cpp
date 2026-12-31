@@ -599,6 +599,7 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     connect(&frame_timer_, &QTimer::timeout, this, &FitViewModel::showFrame);
     connect(this, &FitViewModel::outOfDateChanged, this, &FitViewModel::outdatedChanged);
     connect(this, &FitViewModel::changedSinceFitChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::scanSummaryChanged, this, &FitViewModel::outdatedChanged);
     connect(this, &FitViewModel::outdatedChanged, this, &FitViewModel::currentChanged);
     connect(this, &FitViewModel::outcomeChanged, this, &FitViewModel::currentChanged);
     follow_timer_.setSingleShot(true);
