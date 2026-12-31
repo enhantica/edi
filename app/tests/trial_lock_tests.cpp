@@ -905,7 +905,11 @@ private slots:
     }
     void aSharedTermStaysSharedWithoutItsFirstPhase() {
         QFETCH(bool, size);
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+        // A fit writes its results beside the project, so it runs on a copy.
+        const QTemporaryDir copy;
+        const std::string source = copy.filePath("source").toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project", source, std::filesystem::copy_options::recursive);
+        edi::Project project = edi::load_project(source);
         QVERIFY2(project.fitting_mode == "joint" && project.experiments.size() == 2 && project.structures.size() == 2,
                  "The shared broadening fixture has two phases and two banks in a joint fit");
         const std::string first = project.structures[0]->name, second = project.structures[1]->name;
@@ -1201,6 +1205,47 @@ private slots:
                  "Without an alias the requested structure or link goes");
         QVERIFY2(project.sequential_fit.shared.empty() && edi::phase_ties(project).empty(),
                  "A successful removal ends the group when neither linked phase uses its term");
+    }
+    // Giving the last user's link another structure takes the phase away as unlinking it does.
+    void replacingTheLastIsotropicPhaseEndsItsGroup() {
+        auto project = isotropicTerms(true);
+        auto& bank = project.experiment();
+        const std::string last = project.structures[0]->name.value();
+        linkAdditionalPhase(project, bank, "peer_one");
+        linkAdditionalPhase(project, bank, "peer_two");
+        edi::Structure offered = *project.structures[0];
+        offered.name = "offered";
+        project.structures.push_back(offered);
+        for (std::size_t index : {1U, 2U})
+            edi::select_sample_broadening(bank, *project.structures[index], "size_model", "none", edi::LeftTerms::SetToZero);
+        edi::ParametricSharedParameter shared;
+        shared.parameter_unique_name = sizeTermName(bank, last, "lorentz");
+        project.sequential_fit.shared.push_back(shared);
+        edi::ParameterAlias alias;
+        alias.id = "last_width";
+        alias.parameter_unique_name = shared.parameter_unique_name.value();
+        project.aliases.push_back(alias);
+        const auto replace = edi::Edit::retarget_phase(project, bank, *bank.linked_structures[0], "offered");
+        const auto footprint = edi::Footprint::document();
+        const auto before = edi::capture(project, footprint);
+        QString said;
+        try {
+            replace();
+        } catch (const std::invalid_argument& refusal) {
+            said = QString::fromUtf8(refusal.what());
+        }
+        QVERIFY2(said.contains(QStringLiteral("the alias 'last_width'")), qPrintable(said));
+        QVERIFY(edi::changed_slots(before, edi::capture(project, footprint)).empty());
+        project.aliases.erase_at(0);
+        replace();
+        QCOMPARE(QString::fromStdString(bank.linked_structures[0]->structure_id.value()), QStringLiteral("offered"));
+        QVERIFY(project.sequential_fit.shared.empty());
+        const QTemporaryDir directory;
+        const std::string saved = directory.path().toStdString() + "/project";
+        edi::save_project(project, saved);
+        const edi::Project opened = edi::load_project(saved);
+        QCOMPARE(opened.experiments[0]->linked_structures.size(), std::size_t(3));
+        QVERIFY(opened.sequential_fit.shared.empty());
     }
     void aDoubletChecksOnlySizeTermsItCarries_data() {
         QTest::addColumn<bool>("shareGaussian");
