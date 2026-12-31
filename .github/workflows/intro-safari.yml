@@ -19,7 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Allow Safari to be driven
-        run: sudo safaridriver --enable
+        run: |
+          sudo safaridriver --enable
+          # A Mac that asks for less motion shows no intro.
+          defaults write com.apple.universalaccess reduceMotion -bool false || sudo defaults write com.apple.universalaccess reduceMotion -bool false
+          defaults read com.apple.universalaccess reduceMotion || true
       - name: Play the intro and take pictures
         run: |
           git fetch --depth=1 origin main

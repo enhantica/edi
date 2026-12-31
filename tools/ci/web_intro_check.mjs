@@ -206,12 +206,32 @@ async function inSafari() {
     }
     const ask = (code) => call('POST', `/session/${session}/execute/sync`, { script: code, args: [] });
     const clock = 'const a = document.querySelector(".intro-mark")?.getAnimations()[0]; return a ? Number(a.currentTime) : -1;';
-    const plays = [['now', null]];
+    // A Mac that keeps Reduce Motion on shows no intro: the copies served here then do not ask for it. The page's own
+    // file always does.
+    await call('POST', `/session/${session}/url`, { url });
+    const still = await ask('return matchMedia("(prefers-reduced-motion: reduce)").matches;');
+    const REDUCED = '!matchMedia("(prefers-reduced-motion: reduce)").matches && ';
+    const played = (text) => {
+      if (!still) return text;
+      if (!text.includes(REDUCED)) throw new Error('intro.js no longer asks for reduced motion as this check expects');
+      return text.replace(REDUCED, '');
+    };
+    console.log(`Reduce Motion is ${still ? 'on: the copies played here do not ask for it' : 'off'}`);
+    const current = readFileSync(join(root, 'app/web/intro.js'), 'utf8');
+    const plays = [['now', current]];
     if (earlier) plays.unshift(['earlier', readFileSync(earlier, 'utf8').replace('!navigator.webdriver && ', '')]);
     const taken = [];
     for (const [name, text] of plays) {
-      script = text;
+      script = played(text);
       await call('POST', `/session/${session}/url`, { url: `${url}&play=${name}` });
+      // Every condition intro.js asks before it plays, so that a still page names its reason.
+      const asks = await ask('return { "not turned off": localStorage.getItem("edi.introAnimation") !== "off", "asked for with intro=1": new URLSearchParams(location.search).get("intro") === "1", "motion not reduced": !matchMedia("(prefers-reduced-motion: reduce)").matches, "words loaded": window.ediIntroWords !== undefined, "page visible": document.visibilityState === "visible" };');
+      console.log(`${name}: ${JSON.stringify(asks)}`);
+      const missing = Object.keys(asks).filter((key) => !asks[key] && !(key === 'motion not reduced' && still));
+      if (missing.length > 0) throw new Error(`${name}: the intro cannot play: ${missing.join(', ')} is false`);
+      // The words are drawn some time after the page has loaded.
+      for (let i = 0; i < 100 && (await ask(clock)) < 0; i++) await pause(50);
+      if ((await ask(clock)) < 0) throw new Error(`${name}: every condition holds, but the intro did not start in 5 s`);
       for (const time of PICTURES) {
         let before = await ask(clock);
         while (before >= 0 && before < time) {
@@ -229,7 +249,7 @@ async function inSafari() {
     }
     writeFileSync(join(where, 'times.json'), JSON.stringify(taken, null, 2));
     assert.ok(taken.every(({ before }) => before >= 0), 'the intro played');
-    script = null;
+    script = played(current);
     await call('POST', `/session/${session}/url`, { url });
     await judged((expression) => ask(`return ${expression};`));
   } finally {
