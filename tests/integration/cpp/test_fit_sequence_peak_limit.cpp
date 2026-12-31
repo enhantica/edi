@@ -18,6 +18,7 @@
 #include <tuple>
 #include <vector>
 
+#include "crysta/su_format.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -85,8 +86,30 @@ void unmark(Project& project) {
 Project lead_sulfate(const fs::path& target, bool prior_fit = false) {
     fs::copy(examples / "pd-neut-xray-cwl_pbso4-d1a-lab/project", target,
              fs::copy_options::recursive);
+    // The test needs the former mixed lab profile. The shipped example now uses TCH–FCJ.
+    const auto lab = target / "experiments/lab.edi";
+    auto text = file_bytes(lab);
+    const auto profile = text.find("_peak_profile.function ");
+    const auto cutoff = text.find("_peak_profile.cutoff_widths ", profile);
+    REQUIRE_MESSAGE((profile != std::string::npos && cutoff != std::string::npos),
+                    "The private lab file has a complete profile declaration");
+    text.replace(profile, cutoff - profile,
+                 "_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi\n"
+                 "_instrument_profile.broad_gauss_u 0.02\n"
+                 "_instrument_profile.broad_gauss_v -0.02\n"
+                 "_instrument_profile.broad_gauss_w 0.008\n"
+                 "_peak_profile.mixing_eta_0 0.5\n"
+                 "_peak_profile.mixing_eta_1 0\n"
+                 "_instrument_profile.asym_bb_a0 0\n"
+                 "_instrument_profile.asym_bb_b0 0\n"
+                 "_instrument_profile.asym_bb_a1 0\n"
+                 "_instrument_profile.asym_bb_b1 0\n"
+                 "_instrument_profile.asym_bb_limit 160\n");
+    std::ofstream(lab) << text;
+    // The example's FCJ ties do not belong to this independent peak-profile fixture.
+    std::ofstream(target / "analysis/analysis.edi")
+        << "_edi.schema_version 3\n_fitting_mode.type single\n";
     auto project = edi::load_project(target.string());
-    project.fitting_mode = "single";
     unmark(project);
     if (prior_fit) {
         project.single_fit_experiment = "d1a";
@@ -591,6 +614,7 @@ TEST_CASE("Independent Gaussian fits retain unrelated pairs whose local numbers 
     CHECK_MESSAGE(std::ranges::any_of(published_ids["edge"], [&](const auto& id) {
         return published_ids["centre"].contains(id);
     }), "The returned fits keep unrelated pairs with the same local ID in both banks");
+
     const auto summary = csv_rows(live.path / "analysis/results.csv");
     REQUIRE_MESSAGE(summary.size() == 1, "Independent publishes one summary for the whole fit");
     CHECK_MESSAGE(summary.front().at("point") == "fit",
@@ -599,9 +623,38 @@ TEST_CASE("Independent Gaussian fits retain unrelated pairs whose local numbers 
                   "The independent summary records the entire run's iterations");
     const auto banks = csv_rows(live.path / "analysis/results_experiments.csv");
     REQUIRE_MESSAGE(banks.size() == 2, "Independent publishes one result row for each of its two banks");
-    const std::set<std::string> recorded_banks{banks[0].at("experiment"), banks[1].at("experiment")};
-    CHECK_MESSAGE((recorded_banks == std::set<std::string>{"centre", "edge"}),
-                  "Both fitted banks own their result rows");
+    const auto edge_row = std::ranges::find_if(
+        banks, [](const auto& row) { return row.at("experiment") == "edge"; });
+    const auto centre_row = std::ranges::find_if(
+        banks, [](const auto& row) { return row.at("experiment") == "centre"; });
+    REQUIRE_MESSAGE((edge_row != banks.end() && centre_row != banks.end()),
+                    "The bank rows identify the held edge and the unaffected centre");
+    for (const auto& field : {gauss_u, gauss_v}) {
+        const auto uncertainty = field + ".uncertainty";
+        REQUIRE_MESSAGE((edge_row->contains(field) && edge_row->contains(uncertainty) &&
+                         centre_row->contains(field) && centre_row->contains(uncertainty)),
+                        "Both CSV rows carry the width and uncertainty columns: " << field);
+        const auto& cell = edge_row->at(field);
+        double value = 0.0;
+        const auto [end, error] = std::from_chars(cell.data(), cell.data() + cell.size(), value);
+        REQUIRE_MESSAGE((error == std::errc{} && end == cell.data() + cell.size()),
+                        "The held edge width has a numeric CSV value: " << field);
+        CHECK_MESSAGE(
+            value == rounded_without_su(parameter(project, bank_path("edge", field)).value.get()),
+            "The edge CSV gives the held width at saved precision: " << field);
+        CHECK_MESSAGE(edge_row->at(uncertainty) == "0",
+                      "The edge CSV marks the held width's uncertainty as absent: " << field);
+
+        const auto& control_width = parameter(*control.before_hold, bank_path("centre", field));
+        const auto control_su = control_width.uncertainty.get().number();
+        REQUIRE_MESSAGE((control_su && *control_su > 0),
+                        "The unaffected centre bank has an estimated uncertainty: " << field);
+        const auto expected =
+            crysta::round_value_su(control_width.value.get(), *control_su, crysta::SuRule::Iucr99);
+        CHECK_MESSAGE((centre_row->at(field) == expected.value &&
+                       centre_row->at(uncertainty) == expected.su),
+                      "The centre CSV preserves its own width value and uncertainty: " << field);
+    }
 }
 
 TEST_CASE("Plain Fit respects the mixing terms held by Auto fit") {
