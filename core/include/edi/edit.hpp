@@ -1352,7 +1352,7 @@ class Edit {
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
         return Edit(structure_footprint(structure), [&structure, &site, magnetic] {
-            const auto update = [&](Structure& target) {
+            change_site_symmetry(structure, [&](Structure& target) {
                 auto& moments = target.atom_site_moment;
                 const auto found = std::ranges::find_if(moments, [&](const auto& row) {
                     return row->id.value() == site.id.value();
@@ -1364,9 +1364,7 @@ class Edit {
                 } else if (!magnetic && found != moments.end()) {
                     moments.erase_at(static_cast<std::size_t>(found - moments.begin()));
                 }
-            };
-            check_structure_change(structure, update);
-            update(structure);
+            });
         });
     }
     // The magnetic ion of an atom type, whose form factor its moments take; empty: the type's default ion. The
@@ -1864,10 +1862,12 @@ class Edit {
     }
     static Edit wyckoff_letter(Structure& structure, AtomSite& site, std::string letter) {
         return Edit(structure_footprint(structure), [&structure, &site, letter = std::move(letter)] {
-            check_structure_change(structure, [&](Structure& candidate) {
-                candidate_site(candidate, site).wyckoff_letter = letter;
+            change_site_symmetry(structure, [&](Structure& target) {
+                candidate_site(target, site).wyckoff_letter = letter;
+                for (const auto& moment : target.atom_site_moment) {
+                    if (moment->id.value() == site.id.value()) moment->symmform = "";  // the old letter's form
+                }
             });
-            site.wyckoff_letter = letter;
         });
     }
     // A structure's declared scattering length: set (declaring it when it is new) or removed. The map is
@@ -3330,6 +3330,22 @@ class Edit {
                 rekey_sample_broadening(*structure);
             }
         });
+    }
+
+    // A change to which moments a structure has or to a site's symmetry. The moments take the form and the values the
+    // site symmetry gives them, as they do when the project is opened, so the next save writes the same.
+    template <typename Change>
+    static void change_site_symmetry(Structure& structure, Change change) {
+        check_structure_change(structure, change);
+        if (structure.magnetic->operations.empty()) {
+            change(structure);
+            return;
+        }
+        Structure completed = structure;
+        change(completed);
+        complete_atom_site_moments(completed, true);  // a refusal comes before the structure changes
+        change(structure);
+        complete_atom_site_moments(structure, true);
     }
 
     template <typename Change>
