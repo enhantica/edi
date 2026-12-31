@@ -9300,6 +9300,16 @@ struct AssistantViewModel::State {
         }
         return found;
     }
+    // The answer of edits that ended before their end, as when the user takes over: Undo may have
+    // followed.
+    static QString unfinished_note(const QString& message, bool unfinished) {
+        const QString note = QObject::tr(
+            "The user may have taken the last step back: read the present value before saying "
+            "what was kept.");
+        return bounded_error(!unfinished         ? message
+                             : message.isEmpty() ? note
+                                                 : message + u' ' + note);
+    }
     Object widget_sequence_progress(const std::shared_ptr<NativeWidget>& run, const QString& message, bool complete = false) const {
         if(run->tool=="edit_relation")return widget_relation_edit_result(run,complete);
         if (!run->parameter_entries.empty()) {
@@ -9315,14 +9325,14 @@ struct AssistantViewModel::State {
                     {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
                 {"steps_completed",static_cast<qint64>(run->completed_steps)+uncounted}, {"complete",complete}, {"atomic",false},
-                {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
+                {"calculation_pending",run->project && run->project->calculating()}, {"message",unfinished_note(message,uncertain && !complete)}};
         }
         const bool applied = (run->relation_input && run->relation_input->outcome.applied) ||
             (run->background_input && run->background_input->outcome.applied) || (run->input && run->input->outcome.applied);
         const auto count = run->completed_steps + (!run->step_counted && applied ? 1 : 0);
         Object result{{"status", complete ? "edited" : count ? "partial" : "refused"}, {"steps_completed", static_cast<qint64>(count)},
             {"complete", complete}, {"atomic", false}, {"calculation_pending", run->project && run->project->calculating()},
-            {"message", bounded_error(message)}};
+            {"message", unfinished_note(message, count > 0 && !complete)}};
         if(run->partial_alias_removed)result["incomplete_alias_removed"]=true;
         else if(!run->partial_alias_left.isEmpty()) {
             result["incomplete_alias_left"]=run->partial_alias_left;
@@ -9599,6 +9609,7 @@ struct AssistantViewModel::State {
             {"applied",applied},{"published",published},{"complete",complete},{"atomic",!run->relation_visible},
             {"steps_completed",complete || applied?1:0},{"uncertain",applied && !complete},
             {"calculation_pending",run->project && run->project->calculating()}};
+        if(applied && !complete)result["message"]=unfinished_note({},true);
         if(complete) {
             using K=ProjectEditor::RelationAction::Kind;
             const auto kind=run->relation_action.kind;

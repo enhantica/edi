@@ -4475,6 +4475,8 @@ private slots:
         const auto answer = answers.front().contains("steps_completed") ? answers.front() : answers.front().value("result").toObject();
         QVERIFY2(answer.value("steps_completed").toInt(-1) == done,
                  qPrintable(QString::number(done) + " done, " + QJsonDocument(answers.front()).toJson(QJsonDocument::Compact)));
+        QVERIFY2(answer.value("message").toString().contains("read the present value"),
+                 qPrintable(answer.value("message").toString()));
     }
 
     // The Free title's menu can take its time to appear on a busy computer: its choice is waited for, then clicked.
