@@ -4897,7 +4897,7 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         // A batch formerly selected Joint; loading the experiments now leaves Analysis in Single.
         QCOMPARE(model.fitting_mode, std::string("single"));
-        QCOMPARE(project.currentExperimentIndex(), 2);
+        QCOMPARE(project.currentExperimentIndex(), 1);  // the first of the files loaded (ADR-0134)
         int estimated = 0;
         for (const auto& note : notes) estimated += note.at(0).toString().contains("estimated automatically") ? 1 : 0;
         QCOMPARE(estimated, 2);

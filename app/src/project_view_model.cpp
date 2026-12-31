@@ -1919,12 +1919,14 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     added_extra->shown_experiment = currentExperimentIndex();
     const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
     QString error;
+    std::size_t first = 0;  // of the experiments added
     try {
         const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
         // A file of several datasets brings them all, as one experiment (ADR-0134).
         std::vector<edi::ExperimentDataset> members;
         auto loaded = readExperiments(project, paths, show, &members);
         noteExperimentFilePlaces(loaded, paths);  // before the edit records its step
+        first = project.experiments.size();
         error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
@@ -1944,7 +1946,7 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         return false;
     }
     syncUndo();
-    setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+    setCurrentExperimentIndex(static_cast<int>(first));
     return true;
 }
 
@@ -2072,7 +2074,7 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     syncUndo();
     if (!self || retired_) return true;
     if (project.structures.size() > structuresBefore) setCurrentStructureIndex(static_cast<int>(structure_models_.size()) - 1);
-    setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+    setCurrentExperimentIndex(static_cast<int>(experimentsBefore));
     if (experimentsBefore < project.experiments.size()) {
         const QString experiment = QString::fromStdString(project.experiments[experimentsBefore]->name.value());
         for (const QString& name : std::as_const(different)) {
@@ -5468,6 +5470,7 @@ bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
     plan.files = std::move(sources);
     plan.gsas = gsas;
     plan.linked = !copy;
+    plan.first_data = true;
     plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         std::vector<edi::BraggPdExperiment> prepared;
@@ -5494,7 +5497,8 @@ bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
         syncUndo();
         noteLoaded(notes, done.gsas);
         if (!self || retired_) return true;
-        setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+        setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) -
+                                  static_cast<int>(done.produced.size()));
         if (switches) analysis_->setFittingMode(QStringLiteral("single"));
         qCInfo(lcApp, "%d datasets loaded as experiments", count);
         return true;
@@ -6117,6 +6121,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
     plan.rereads.assign(plan.produced.size(), fileReread(*fresh, true, {}));
     plan.gsas.add(*read, QFileInfo(file.toLocalFile()).fileName());
+    plan.first_data = true;
     const std::size_t patterns = series && batch.size() == 1 ? series->points() : 1;
     const QString loaded = QString::fromStdString(plan.next->experiments[plan.produced.front()]->name.value());
     plan.publish = [this, self, refuse, members = std::move(members), patterns, loaded,
@@ -6143,7 +6148,8 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(name, patterns, loaded);
         if (!self || retired_) return true;
-        setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+        setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) -
+                                  static_cast<int>(done.produced.size()));
         if (switches) analysis_->setFittingMode(QStringLiteral("single"));
         return true;
     };
@@ -6703,6 +6709,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
+    plan.first_data = fresh || !edi::holds_measured_data(experiment);
     const std::size_t patterns = series && plan.produced.size() == 1 ? series->points() : 1;
     plan.publish = [this, self, refuse, input, index, name, fresh, replace_project, switches, summary, patterns, file_name,
                     loaded_name](const LoadPlan& done, const LoadNotes& notes) {
@@ -6712,7 +6719,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         std::size_t showing = done.produced.front();
         if (replace_project) {
             for (const auto block : done.produced)
-                if (done.next->experiments[block]->name.value() == name) showing = block;
+                if (!done.first_data && done.next->experiments[block]->name.value() == name)
+                    showing = block;
             const StepRecorder step(*this, loadFootprint(), loadExtra());
             const QString error = applyWholeLoad(done, input);
             if (!self || retired_) return false;
@@ -7688,8 +7696,45 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     return publishPlan(plan, notes);
 }
 
-bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes) {
+// The banks of a load in the order they are kept in, now that the values typed for them are in
+// (ADR-0134).
+void ProjectViewModel::orderLoadedBanks(LoadPlan& plan) {
+    edi::Project& next = *plan.next;
+    if (!plan.first_data || plan.files.size() != plan.produced.size() ||
+        std::ranges::any_of(plan.produced,
+                            [&next](std::size_t at) { return at >= next.experiments.size(); }))
+        return;
+    std::vector<const edi::BraggPdExperiment*> banks;
+    banks.reserve(plan.produced.size());
+    for (const std::size_t at : plan.produced) banks.push_back(next.experiments[at].get());
+    // A file of several banks is a measurement of its own; files of one each are one together.
+    std::vector<std::string> measurements = plan.files;
+    if (std::set(measurements.begin(), measurements.end()).size() == measurements.size())
+        measurements.assign(measurements.size(), {});
+    const std::vector<std::size_t> order = edi::loaded_bank_order(banks, measurements);
+    if (std::ranges::is_sorted(order)) return;
+    std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(),
+                                                                next.experiments.end());
+    const auto reordered = [&order](const auto& list) {
+        auto moved = list;
+        for (std::size_t i = 0; i < order.size() && list.size() == order.size(); ++i)
+            moved[i] = list[order[i]];
+        return moved;
+    };
+    for (std::size_t i = 0; i < order.size(); ++i)
+        held[plan.produced[i]] = next.experiments[plan.produced[order[i]]];
+    next.experiments.assign(std::move(held));
+    next.adopt_experiments();
+    plan.files = reordered(plan.files);
+    plan.rereads = reordered(plan.rereads);
+    if (plan.places)
+        plan.places =
+            std::make_shared<std::vector<std::optional<edi::DataPlace>>>(reordered(*plan.places));
+}
+
+bool ProjectViewModel::publishPlan(LoadPlan plan, const LoadNotes& notes) {
     const QPointer<ProjectViewModel> self(this);
+    orderLoadedBanks(plan);
     // Before the edit is recorded, so its step keeps the places instead of the data. A plan completed in this call
     // finds them here.
     for (std::size_t i = 0; i < plan.produced.size() && plan.produced[i] < plan.next->experiments.size(); ++i) {

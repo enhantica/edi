@@ -907,6 +907,8 @@ struct PlainDataRows {
     std::size_t reordered = 0;
     std::size_t derived = 0;
     InstrumentPreset preset;
+    // Of the bank, as the file gives them (ADR-0134).
+    std::optional<double> declared_angle = std::nullopt, declared_difc = std::nullopt;
     // A NeXus or GSAS file of several banks: this pattern is the first bank's, `bank` its label (bank<k> for a
     // data_bank<k> group or a GSAS bank, else the group's name), and `banks` the others, each loaded as a block named
     // `<name>_<label>`. Empty otherwise.

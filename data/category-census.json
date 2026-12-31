@@ -7833,6 +7833,16 @@
       "not_storage": "a NeXus axis held until the load's answers convert it"
     },
     {
+      "member": "ExperimentBase::declared_angle",
+      "type": "std::optional<double>",
+      "not_storage": "a bank's angle as its data file gives it, to order the banks of a load (ADR-0134)"
+    },
+    {
+      "member": "ExperimentBase::declared_difc",
+      "type": "std::optional<double>",
+      "not_storage": "a bank's DIFC as its data file gives it, to order the banks of a load (ADR-0134)"
+    },
+    {
       "member": "ExperimentBase::background_estimate_mode",
       "type": "std::optional<std::string>",
       "category": "_background_estimate"
