@@ -2100,6 +2100,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void holdPublicationFailure(const QString& warning) noexcept;
     void setModified(bool modified, bool recorded = false);
 
+    friend class TableWorkProbe;
+
     std::unique_ptr<edi::Project> project_;
     ParameterRegistry* registry_;
     QList<StructureViewModel*> structure_models_;

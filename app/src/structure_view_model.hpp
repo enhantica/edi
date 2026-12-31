@@ -679,6 +679,8 @@ class StructureViewModel : public QObject {
     void syncCalcMethod();
 
     // Held while this exists: an Undo replaces the project's structures before the lists drop their rows.
+    friend class TableWorkProbe;
+
     std::shared_ptr<edi::Structure> held_;
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
