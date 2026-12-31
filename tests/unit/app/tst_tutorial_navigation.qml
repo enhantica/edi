@@ -381,7 +381,7 @@ TestCase {
             for (const target of targetRows())
                 rows.push({tag: target.tag + "@" + size[0] + "x" + size[1], index: target.index,
                     width: size[0], height: size[1]});
-        return rows;
+        return walkRows("test_callout_is_next_to_its_named_control", rows);
     }
     function test_callout_is_next_to_its_named_control(data) {
         const step = reach(data.index);
@@ -401,7 +401,7 @@ TestCase {
         verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "A callout is within two text heights of its anchor: " + step.target + " gap=" + gap);
     }
     function test_pointer_faces_and_reaches_the_named_control_data() {
-        return targetRows();
+        return walkRows("test_pointer_faces_and_reaches_the_named_control", targetRows());
     }
     function bodyBox() {
         const origin = panel.contentItem.mapToItem(app.contentItem, -panel.leftPadding, -panel.topPadding);
@@ -766,7 +766,7 @@ TestCase {
         verify(!/Not yet:/i.test(text), "Next performs an action instead of ever displaying an unmet-state hint");
     }
     function test_tour_omits_expected_state_lines_data() {
-        return targetRows();
+        return walkRows("test_tour_omits_expected_state_lines", targetRows());
     }
     function test_tour_omits_expected_state_lines(data) {
         reach(data.index);
@@ -1622,7 +1622,7 @@ TestCase {
         return null;
     }
     function test_field_has_an_explicit_group_and_tab_predecessor_data() {
-        return lessonRows();
+        return walkRows("test_field_has_an_explicit_group_and_tab_predecessor", lessonRows());
     }
     function registeredSidebarFields(lesson) {
         const fixture = SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"),
@@ -1921,7 +1921,7 @@ TestCase {
             field: named ? inputs.length === 1 : measureInput, measured: surface !== null}));
     }
     function test_field_pointer_aims_at_the_input_center_data() {
-        return lessonRows(true);
+        return walkRows("test_field_pointer_aims_at_the_input_center", lessonRows(true));
     }
     function test_field_pointer_aims_at_the_input_center(data) {
         // Class: label-wrapper anchoring aims above the actual editable control.
@@ -2921,7 +2921,7 @@ TestCase {
                     lesson: lesson,
                     from: from
                 });
-        return rows;
+        return walkRows("test_status_strip_stays_fixed_and_drives_the_same_tutorial", rows);
     }
 
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial(data) {
@@ -3160,7 +3160,7 @@ TestCase {
         };
     }
     function test_each_step_fades_out_before_context_and_in_after_settling_data() {
-        return tourSteps().map((step, index) => ({tag: `${index + 1}-${step.target}`, index}));
+        return walkRows("test_each_step_fades_out_before_context_and_in_after_settling", tourSteps().map((step, index) => ({tag: `${index + 1}-${step.target}`, index})));
     }
     function test_each_step_fades_out_before_context_and_in_after_settling(data) {
         // ADR-0064 holds the old card in place while it fades, then settles the destination before fading in.
@@ -3388,7 +3388,7 @@ TestCase {
     }
     function walkRows(name, rows) {
         const roster = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases/"), "short_walks.json"));
-        compare(rows.map(row => row.tag), roster[name], "The short-walk schedule contains every authored check in order: " + name);
+        compare(rows.map(row => row.tag), roster[name], "The Qt schedule contains every authored data row in order: " + name);
         return rows;
     }
     function test_tour_context_survives_page_and_tab_changes_data() {
