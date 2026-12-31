@@ -859,6 +859,17 @@ bool Session::save() {
     return follow([this] { return saveNow(); });
 }
 
+bool Session::leadsElsewhere() {
+    try {
+        edi::require_same_place(project_->project());
+        return false;
+    } catch (const std::exception& refusal) {
+        setLastError({});  // said again at every press
+        setLastError(QString::fromUtf8(refusal.what()));
+        return true;
+    }
+}
+
 QString Session::lossRefusal(const edi::Project& saved) const {
     try {
         edi::require_project_files(saved, project_->project());
@@ -899,6 +910,7 @@ bool Session::saveNow() {
         setLastError(QStringLiteral("this project has no directory of its own yet: save it as"));
         return false;
     }
+    if (leadsElsewhere()) return false;
     if (const QString lost = lossRefusal(project_->savedModel()); !lost.isEmpty()) {
         setLastError({});  // said again at every press
         setLastError(lost);
@@ -1014,7 +1026,7 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
                                                         std::function<bool()> replan, quint64 untitled) {
     // Save as already answered for its linked data: an answer for this save alone, refused or planned again too.
     const QString answered = std::exchange(next_save_data_, QString());
-    if (project_ == nullptr) return std::nullopt;
+    if (project_ == nullptr || leadsElsewhere()) return std::nullopt;
     if (!answered.isEmpty() && replan)
         replan = [this, answered, again = std::move(replan)] { return saveAnswered(answered, again); };
     if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
@@ -1567,7 +1579,7 @@ static QString trash_replaced(const QString& file) {
 
 bool Session::settleDestination(const QString& path) {
     try {
-        if (project_) edi::require_same_place(project_->project(), path.toStdString());
+        if (project_) edi::require_same_place(project_->project());
         edi::recover_project_writes(path.toStdString());
         return true;
     } catch (const std::exception& refusal) {
@@ -2033,7 +2045,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         auto copy = std::make_shared<edi::Project>(*operation.snapshot);
         QString copiedScratch;
         if(!parent.isEmpty() && !copy->path.empty()) {
-            const auto source=QFileInfo(QString::fromStdString(edi::opened_folder(*copy,staged.folder.toStdString()))).canonicalFilePath();
+            const auto source=QFileInfo(QString::fromStdString(copy->path)).canonicalFilePath();
             if(!source.isEmpty()) {
                 copy->path=source.toStdString();copy->metadata.path=copy->path;
                 const auto relative=QDir(source).relativeFilePath(staged.root);

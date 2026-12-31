@@ -61,12 +61,9 @@ void require_project_files(const Project& project, const Project& noted);
 /// The first three names and how many more there are, for a message.
 std::string named_files(const std::vector<std::string>& names);
 
-/// Where a save to `destination` takes the project's files from: its path, or the folder that path led to as `project`
-/// was last read or saved there when a link on the way was turned to something else since. Throws IoError naming both
-/// when that folder is gone, or when the save is to the path itself.
-std::string opened_folder(const Project& project, const std::string& destination);
-/// The same refusal for a save to `place`, when that is the project's own path.
-void require_same_place(const Project& project, const std::string& place);
+/// Before any save: throws IoError naming both places when the project's path led to another one as it was last read or
+/// saved there, a link on the way turned to something else since. A project without a path is never refused.
+void require_same_place(const Project& project);
 
 /// Throws IoError naming the files another program changed at `place`; `advice` ends the message.
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice);

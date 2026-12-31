@@ -90,9 +90,9 @@ file is written, and follows crysta's results publication, which already writes 
    the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
    project to its own place. There is no flag to replace.
    A project whose folder is opened through a link has the real folder as its place from then on. A link above it stays
-   as given. When it leads elsewhere since, a save in place is refused, and a save to a new place takes the project's
-   files from the folder it was opened in. A save never follows a link at its destination, and refuses one that leads
-   to a folder with anything in it.
+   as given. When it leads elsewhere since, every save is refused, one to a new place too, until the link is put back.
+   A project without a folder of its own is never checked. A save never follows a link at its destination, and refuses
+   one that leads to a folder with anything in it.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one. The draft is flushed to the
    disk before the rename, since a disk may keep the new name before the bytes and a power cut then leaves an empty
