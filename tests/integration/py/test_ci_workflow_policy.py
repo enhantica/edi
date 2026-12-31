@@ -2,7 +2,6 @@
 """Exercise the workflow checks used by the CI lint job."""
 
 import json
-import re
 import shutil
 import subprocess
 from types import SimpleNamespace
@@ -176,9 +175,7 @@ def test_sdk_lint_requires_build_rows_on_both_routes():
         pytest.param(
             'ci.yml', 'build-webassembly', 114, id='webassembly'
         ),  # job 154270594486, 75.92 min
-        pytest.param(
-            'crysta.yml', 'python-full-cache', 155, id='python-cache'
-        ),  # job 152940167327, 103.3 min
+        pytest.param('crysta-archives.yml', 'resolve', 20, id='archive-resolver'),
         pytest.param('ci.yml', 'cli-native', 5, id='floor'),  # job 155847065637, 0.08 min
         # The wait step allows 22 minutes inside a 30-minute job.
         pytest.param('installers.yml', 'wait-for-test-feed', 30, id='waiting'),
@@ -244,18 +241,10 @@ def test_timeout_lint_requires_a_successful_measurement_for_a_new_job():
 
 
 def test_python_cache_can_restore_objects_built_for_a_previous_pin():
-    workflow = yaml.safe_load((ci_shape.WORKFLOWS / 'crysta.yml').read_text(encoding='utf-8'))
-    restore = [
-        step['with']
-        for step in workflow['jobs']['python-full-cache']['steps']
-        if step.get('uses', '').startswith('actions/cache/restore@')
-        and step.get('with', {}).get('key', '').startswith('ccache2-crysta-python-full-')
-    ]
-    assert len(restore) == 1, 'The Python cache preparation job must restore its own cache family'
-    inputs = restore[0]
-    match = re.search(r'\$\{\{\s*inputs\.crysta-sha\s*}}', inputs['key'])
-    assert match, 'The exact Python cache key must still identify the pinned commit'
-    shared = inputs['key'][: match.start()]
-    assert shared in inputs['restore-keys'].splitlines(), (
-        'A fallback must keep the compiler and workflow key while allowing an earlier crysta pin'
+    workflow = yaml.safe_load(
+        (ci_shape.WORKFLOWS / 'crysta-archives.yml').read_text(encoding='utf-8')
+    )
+    steps = workflow['jobs']['resolve']['steps']
+    assert not any(step.get('uses', '').startswith('actions/cache') for step in steps), (
+        'An earlier engine cache cannot satisfy the archive request for a new pin'
     )

@@ -475,12 +475,10 @@ def test_newer_heads_still_cancel_superseded_runs():
             'inputs.macos_full',
         )
     ), 'PR, nightly and weekly macOS test runs retain independent concurrency groups'
-    # Other branches wait for a crysta commit's run, so a later push never cancels one.
-    pin = yaml.safe_load((workflows / 'crysta-pin.yml').read_text())
-    waited_for = [pin, *pin['jobs'].values()]
-    assert not any((node.get('concurrency') or {}) for node in waited_for), (
-        'A run whose crysta results other branches wait for is never superseded'
-    )
+    archives = yaml.safe_load((workflows / 'crysta-archives.yml').read_text())
+    assert not archives.get('concurrency') and not archives['jobs']['resolve'].get(
+        'concurrency'
+    ), 'A public archive lookup does not cancel requests in other runs'
     assert installers == {
         'group': (
             f"${{{{ {release} && '{shared}' || "
@@ -654,63 +652,15 @@ def test_browser_work_is_full_only_even_when_browser_sources_change(changed):
     )
 
 
-def assert_crysta_python_cache_order(producer, shards):
-    def order(steps, *selectors):
-        positions = []
-        for label, selected in selectors:
-            indices = [index for index, step in enumerate(steps) if selected(step)]
-            assert len(indices) == 1, f'Crysta cache handoff requires exactly one {label}'
-            positions.extend(indices)
-        assert positions == sorted(set(positions)), (
-            'Crysta cache restore precedes editable installation, build and suite work'
-        )
-
-    def installs(step):
-        return 'pixi install ' in step.get('run', '')
-
-    for job in (producer, shards):
-        pixi = [
-            step for step in job['steps'] if step.get('uses') == './.github/actions/setup-pixi'
-        ]
-        assert len(pixi) == 1 and pixi[0]['with']['install'] is False, (
-            'The Pixi setup wrapper cannot install the editable package before cache restoration'
-        )
-    order(
-        producer['steps'],
-        ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
-        ('persistent cache restore', lambda step: step.get('id') == 'warm-cache'),
-        ('locked install', installs),
-        ('dependency preparation', lambda step: '--dependencies-only' in step.get('run', '')),
-        ('run-local upload', lambda step: 'artifact' in step.get('with', {})),
-    )
-    order(
-        shards['steps'],
-        ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
-        (
-            'run-local cache download',
-            lambda step: step.get('uses') == 'actions/download-artifact@v4',
-        ),
-        ('locked install', installs),
-        ('native build', lambda step: 'pixi run -e cpp-ci cpp-build' in step.get('run', '')),
-        ('coverage suite', lambda step: 'cpp-ci suite-coverage' in step.get('run', '')),
-    )
-
-
 def test_crysta_python_cache_restores_before_install_and_build():
-    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
-    producer, shards = jobs['python-full-cache'], jobs['python-full']
-    assert_crysta_python_cache_order(producer, shards)
-    broken = copy.deepcopy(shards)
-    steps = broken['steps']
-    download = next(step for step in steps if step.get('uses') == 'actions/download-artifact@v4')
-    steps.remove(download)
-    index = next(i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', ''))
-    steps.insert(index + 1, download)
-    with pytest.raises(AssertionError, match='restore precedes editable installation'):
-        assert_crysta_python_cache_order(producer, broken)
-    assert not download.get('if') and not download.get('continue-on-error'), (
-        'Every allocated pin qualification shard must restore the prepared cache'
-    )
+    workflow = load_workflow(ROOT / '.github/workflows/crysta-archives.yml')
+    steps = workflow['jobs']['resolve']['steps']
+    assert not any(
+        'pixi install' in step.get('run', '')
+        or 'cpp-build' in step.get('run', '')
+        or 'actions/cache' in step.get('uses', '')
+        for step in steps
+    ), 'Taking a release neither restores a compiler cache nor installs or builds crysta'
 
 
 def test_fast_assistant_witness_follows_the_current_app_build():

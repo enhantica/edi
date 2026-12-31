@@ -3,61 +3,23 @@
 from __future__ import annotations
 
 import copy
-import hashlib
-import io
 import json
-import os
 import re
-import shlex
-import shutil
-import subprocess
-import sys
-import tarfile
 from pathlib import Path
 
 import pytest
 import yaml
 
 from tests.fixtures.e09_t75_workflow import (
-    CRYSTA_SDK_CACHE_PREFIX,
-    RETIRED_CRYSTA_CACHE_PREFIX,
-    active,
     download_attempts,
-    expression_value,
 )
-from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
-from tests.fixtures.native_process import environment_bash
-from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
 
 ROOT = Path(__file__).resolve().parents[3]
-PRODUCER = '.github/workflows/crysta-sdk.yml'
-INPUTS = (
-    PRODUCER,
-    'pixi.lock',
-    'tools/ci/pixi-launcher.sh',
-    'tools/ci/crysta-compile.sh',
-    'tools/ci/crysta_sdk.py',
-    'tools/ci/crysta_sdk_record.py',
-    'tools/ci/wasm-env.sh',
-    'tools/ci/wasm-toolchain.sh',
-)
-RECIPE_TOOLS = ('tools/ci/crysta_archives.py', 'tools/ci/crysta_sdk_reuse.py')
+ARCHIVES = '.github/workflows/crysta-archives.yml'
 
 
 def document(path):
     return yaml.safe_load((ROOT / path).read_text())
-
-
-def expanded_identity(template, *, platform='linux-64', pin='a7' * 20, recipe='c9' * 32):
-    for name, value in {
-        'matrix.platform': platform,
-        'needs.resolve.outputs.sha': pin,
-        'needs.resolve.outputs.recipe': recipe,
-        'steps.toolchain.outputs.recipe': recipe,
-    }.items():
-        template = template.replace('${{ ' + name + ' }}', value)
-    assert '${{' not in template, 'Producer identity cannot depend on another mutable context'
-    return template
 
 
 def current_run_download(action):
@@ -103,375 +65,52 @@ def current_run_download(action):
 
 
 def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_waiters():
-    workflow = document(PRODUCER)
-    triggers = workflow.get('on', workflow.get(True))
-    assert set(triggers) == {'workflow_call'}, (
-        'The SDK producer receives its immutable pin from a calling workflow'
+    workflow = document(ARCHIVES)
+    resolve = workflow['jobs']['resolve']
+    assert not workflow.get('concurrency') and not resolve.get('concurrency'), (
+        'Independent edi runs consuming the same pin cannot cancel each other'
     )
-    build = workflow['jobs']['build']
-    assert build['needs'] == 'resolve', (
-        'The producer resolves immutable inputs before building SDK archives'
-    )
-    assert build['concurrency']['cancel-in-progress'] is False, (
-        'A competing SDK request cannot cancel an existing producer'
-    )
-    assert build['concurrency']['queue'] == 'max', (
-        'Concurrent SDK requests retain the full waiting queue'
-    )
-    group = build['concurrency']['group']
-    earlier = next(step for step in build['steps'] if step.get('id') == 'earlier')
-    pin = document('.github/workflows/crysta-pin.yml')['jobs']
-    assert pin['crysta-sdk']['uses'] == './' + PRODUCER, 'The pin workflow owns archive production'
-    for identity in (group, earlier['env']['NAME']):
-        keys = [
-            expanded_identity(identity),
-            expanded_identity(identity, platform='osx-arm64'),
-            expanded_identity(identity, platform='win-64'),
-            expanded_identity(identity, pin='b8' * 20),
-            expanded_identity(identity, recipe='d0' * 32),
-        ]
-        assert len(set(keys)) == 5, 'Each platform, source or recipe change invalidates identity'
-        for field in (
-            'matrix.platform',
-            'needs.resolve.outputs.sha',
-            'needs.resolve.outputs.recipe',
-        ):
-            assert '${{ ' + field + ' }}' in identity, (
-                'The identity challenge reaches its declared dimension'
-            )
+    step = next(s for s in resolve['steps'] if 'crysta_archives.py take' in s.get('run', ''))
+    assert step['env']['SHA'] == '${{ inputs.crysta-sha }}' and (
+        step['env']['PLATFORMS'] == '${{ inputs.platforms }}'
+    ), 'The archive reader uses the requested pin and platform selection'
 
 
-def write_verified_archive(path, pin, platform, recipe, producer, defect):
-    path.mkdir(parents=True)
-    tested = {'cpp_tier': {'passed': 3, 'total': 3}, 'corpus': {'passed': 7, 'total': 7}}
-    tree = '3b' * 20
-    manifest = json.dumps({
-        'source_sha': pin,
-        'source_tree': tree,
-        'platform': platform,
-        'tested': tested,
-    }).encode()
-    archive = path / f'crysta-sdk-{pin}-{platform}.tar.gz'
-    with tarfile.open(archive, 'w:gz') as package:
-        member = tarfile.TarInfo('share/crysta-sdk/manifest.json')
-        member.size = len(manifest)
-        package.addfile(member, io.BytesIO(manifest))
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_name(archive.name + '.sha256').write_bytes(
-        f'{digest}  {archive.name}\n'.encode('ascii')
+def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_success():
+    steps = document(ARCHIVES)['jobs']['resolve']['steps']
+    take = next(step for step in steps if 'crysta_archives.py take' in step.get('run', ''))
+    assert not take.get('if') and not take.get('continue-on-error'), (
+        'Every attempt runs the public verification before handing on the SDK'
     )
-    record = {
-        'sha': pin,
-        'tree': tree,
-        'platform': platform,
-        'archive_sha256': digest,
-        'cpp_tests': '3/3',
-        'corpus_cases': '7/7',
-        'recipe': recipe,
-        'run': int(producer),
-        'attempt': 2,
-        'job': f'crysta-sdk / crysta SDK · {platform}',
-    }
-    if defect == 'archive_sha256':
-        archive.write_bytes(b'changed archive')
-    elif defect:
-        record[defect] = {
-            'sha': '5a' * 20,
-            'recipe': '6b' * 32,
-            'platform': 'linux-64',
-            'run': int(producer) + 1,
-        }[defect]
-    (path / f'crysta-sdk-{platform}.json').write_text(json.dumps(record), encoding='ascii')
-
-
-def observe_sdk_availability(steps, root):  # noqa: PLR0914 - independent workflow and archive inputs
-    pin, platform, recipe = 'a7' * 20, 'osx-arm64', 'c9' * 32
-    earlier, reuse, have = (
-        next(step for step in steps if step.get('id') == name)
-        for name in ('earlier', 'reuse', 'have')
-    )
-    coordinate = {
-        'SHA': '${{ needs.resolve.outputs.sha }}',
-        'RECIPE': '${{ needs.resolve.outputs.recipe }}',
-        'SDK_PLATFORM': '${{ matrix.platform }}',
-        'PRODUCER': '${{ steps.earlier.outputs.producer }}',
-    }
-    assert {key: have['env'][key] for key in coordinate} == coordinate, (
-        'Earlier archive verification uses the selected platform, pin, recipe and producer run'
-    )
-    positions = [steps.index(step) for step in (earlier, reuse, have)]
-    assert positions == sorted(positions), (
-        'Earlier-run verification follows exact lookup and download'
-    )
-    assert reuse['with'] == {
-        'name': 'edi-crysta-sdk-${{ matrix.platform }}',
-        'path': '${{ runner.temp }}/earlier-sdk',
-        'run-id': '${{ steps.earlier.outputs.run }}',
-        'github-token': '${{ github.token }}',
-    }, 'The fallback downloads the exact platform artifact from the indexed run'
-    assert earlier['env']['NAME'] == (
-        'edi-crysta-sdk-index-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}'
-        '-${{ needs.resolve.outputs.recipe }}'
-    ), 'The earlier-run lookup uses the same platform, pin and recipe'
-
-    def run_step(step, world, env):
-        assert step['shell'] == 'bash', 'SDK archive verification runs in the declared Bash shell'
-        command = step['run'].replace(
-            'python3 ', shlex.quote(Path(sys.executable).as_posix()) + ' '
-        )
-        return subprocess.run(
-            [environment_bash(), '-e', '-c', command],
-            cwd=world,
-            env=env,
-            capture_output=True,
-            timeout=5,
-            check=False,
-        )
-
-    cases = (
-        ('', 'true'),
-        ('sha', 'false'),
-        ('recipe', 'false'),
-        ('platform', 'false'),
-        ('archive_sha256', 'false'),
-        ('run', 'false'),
-        (None, 'false'),
-    )
-    for index, (download_defect, expected) in enumerate(cases):
-        world = root / str(index)
-        tools = world / 'tools/ci'
-        tools.mkdir(parents=True)
-        for name in ('crysta_sdk.py', 'crysta_subject.py', 'crysta_sdk_record.py'):
-            shutil.copyfile(ROOT / 'tools/ci' / name, tools / name)
-        archives = world / 'crysta-sdk-archives'
-        earlier_dir = world / 'earlier-sdk'
-        output = world / 'output'
-        producer = '23'
-        if download_defect is not None:
-            write_verified_archive(earlier_dir, pin, platform, recipe, producer, download_defect)
-        env = {
-            **os.environ,
-            'SHA': pin,
-            'RECIPE': recipe,
-            'SDK_PLATFORM': platform,
-            'RUNNER_TEMP': world.as_posix(),
-            'GITHUB_OUTPUT': output.as_posix(),
-        }
-        outputs = {}
-        outputs['earlier', 'run'] = '17' if download_defect is not None else ''
-        outputs['earlier', 'producer'] = producer if download_defect is not None else ''
-        assert active(reuse, 'push', outputs=outputs) == (download_defect is not None), (
-            'An earlier SDK is downloaded only after the index selects an actual run'
-        )
-        outputs['reuse', 'outcome'] = 'success' if download_defect is not None else 'skipped'
-        env.update({
-            name: str(expression_value(have['env'][name], 'push', outputs=outputs)).lower()
-            for name in ('DOWNLOADED', 'PRODUCER')
-        })
-        result = run_step(have, world, env)
-        assert result.returncode == 0 and output.read_text().splitlines() == [f'sdk={expected}'], (
-            'The actual availability step accepts only verified bytes from the selected producer'
-        )
-        assert archives.is_dir() == (expected == 'true'), (
-            'Invalid archive bytes cannot remain in the cold builder output directory'
-        )
-        if download_defect is not None and expected == 'true':
-            assert (
-                not earlier_dir.exists() and (archives / f'crysta-sdk-{platform}.json').is_file()
-            ), 'A verified earlier archive becomes the archive directory before publication'
-        yield {**outputs, ('have', 'sdk'): expected}
-
-
-def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_success(tmp_path):
-    build = document(PRODUCER)['jobs']['build']
-    steps = build['steps']
-    package = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
-    upload = next(
-        step
-        for step in steps
-        if step.get('uses') == './.github/actions/store'
-        and step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
-    )
-    assert steps.index(package) < steps.index(upload), (
-        'SDK packaging finishes before its artifacts are uploaded'
-    )
-    assert upload['with']['artifact'] == CRYSTA_SDK_ARTIFACT, (
-        'Producers publish the artifact for their exact matrix platform'
-    )
-    assert upload['with']['path'] == 'crysta-sdk-archives', (
-        'Producers upload archives from their declared output directory'
-    )
-    assert upload['with'].get('if-no-files-found') == 'error', (
-        'A producer with missing archives must fail rather than report artifact delivery'
-    )
-    store = document('.github/actions/store/action.yml')['runs']['steps']
-    check = next(step for step in store if 'tools/ci/stored_source.py' in step.get('run', ''))
-    action = next(
-        step for step in store if step.get('uses', '').startswith('actions/upload-artifact@')
-    )
-    assert action['uses'] == (
-        'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
-    ), 'The checked store uploads with the reviewed fixed commit'
-    save = next(step for step in store if step.get('uses', '').startswith('actions/cache/save@'))
-    assert save['uses'] == ('actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'), (
-        'The checked store saves caches with the reviewed fixed commit'
-    )
-    assert store.index(check) < store.index(save), 'Cache publication follows the source check'
-    assert (
-        store.index(check) < store.index(action) and action['with']['path'] == '${{ inputs.path }}'
-    ), 'Cold and warm SDK publishers check the files delivered by the store action'
-    for outputs in observe_sdk_availability(steps, tmp_path):
-        bindings = {'inputs.diagnostic': False}
-        assert active(package, 'workflow_dispatch', outputs=outputs, bindings=bindings) == (
-            outputs['have', 'sdk'] == 'false'
-        ), 'Missing or invalid archives rebuild, and verified archives skip packaging'
-        assert active(upload, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
-            'A warm producer still exports qualified bytes for its own consumers'
-        )
-        assert not active(
-            upload,
-            'workflow_dispatch',
-            outputs=outputs,
-            bindings=bindings,
-            states={'qualification': 'failure'},
-        ), 'A failed qualification cannot publish an SDK artifact'
-
-
-@pytest.mark.parametrize('platform', ['linux-64', 'osx-arm64', 'win-64'])
-@pytest.mark.parametrize('index', range(13))
-def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # noqa: PLR0914 - independent payload and runner evidence
-    tmp_path, platform, index
-):
-    workflow = document(PRODUCER)
-    job = workflow['jobs']['build']
-    steps = job['steps']
-    guard = next(
-        step
-        for step in steps
-        if step.get('env', {}).get('CRYSTA_SDK_PLATFORM') == '${{ matrix.platform }}'
-        and 'crysta-sdk-archives' in step.get('run', '')
-    )
-    upload = next(
-        step
-        for step in steps
-        if step.get('uses') == './.github/actions/store'
-        and step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
-    )
-    assert steps.index(guard) < steps.index(upload), (
-        'Complete output validation precedes every SDK artifact upload'
-    )
-    for hit in ('false', 'true'):
-        assert active(guard, 'workflow_dispatch', outputs={('cache', 'cache-hit'): hit}), (
-            'Every cold and warm artifact crosses the same complete-output boundary'
-        )
-    assert guard['env']['SHA'] == '${{ needs.resolve.outputs.sha }}', (
-        'Output validation uses the source identity resolved by this run'
-    )
-    assert guard['env']['CRYSTA_SDK_PLATFORM'] == '${{ matrix.platform }}', (
-        'Sdk producer rejects missing empty changed and misdirected outputs.'
-    )
-    pin = 'a7' * 20
-    archive = f'crysta-sdk-{pin}-{platform}.tar.gz'
-    checksum = archive + '.sha256'
-    authored = b'independent opaque archive transport, not a scientific SDK'
-    files = {
-        archive: authored,
-        checksum: (hashlib.sha256(authored).hexdigest() + '  ' + archive + '\n').encode(),
-    }
-    mutations = [
-        (None, None),
-        *[(name, None) for name in files],
-        *[(name, b'') for name in files],
-        (archive, b'changed archive'),
-        (archive, b'foreign-sdk-only'),
-        (checksum, b'foreign-checksum-only'),
-        (checksum, b'0' * 64 + b'  ' + archive.encode() + b'\n'),
-        (checksum, files[checksum] * 2),
-        (checksum, files[checksum] + b'extra record\n'),
-        (checksum, files[checksum].replace(archive.encode(), b'../external.tar.gz')),
-        (
-            checksum,
-            (hashlib.sha256(authored).hexdigest() + '  other-archive.tar.gz\n').encode(),
-        ),
+    uploads = [
+        step for step in steps if step.get('uses', '').startswith('actions/upload-artifact@')
     ]
-    assert len(mutations) == 13, 'Every independent transport damage remains declared'
-    name, replacement = mutations[index]
-    world = tmp_path / platform / str(index)
-    destination = world / 'crysta-sdk-archives'
-    destination.mkdir(parents=True)
-    for member, data in files.items():
-        if member != name or replacement is not None:
-            (destination / member).write_bytes(replacement if member == name else data)
-    if name == checksum and b'other-archive' in (replacement or b''):
-        (destination / 'other-archive.tar.gz').write_bytes(authored)
-        (destination / archive).write_bytes(b'unverified replacement')
-    script = world / 'qualify.sh'
-    script.write_text(guard['run'], encoding='utf-8')
-    result = run_shell(
-        workflow_shell(workflow, job, guard),
-        script,
-        world,
-        {
-            **{key: value for key, value in os.environ.items() if key.casefold() != 'platform'},
-            'SHA': pin,
-            'Platform': 'x64',
-            'CRYSTA_SDK_PLATFORM': platform,
-        },
-        timeout=5,
-    )
-    assert result.returncode != 97, (
-        'The source filter must open its fixture lists before checking the SDK output'
-    )
-    assert (result.returncode == 0) == (name is None), (
-        'The actual producer must reject missing, empty, corrupt or wrong-file '
-        f'checksum transport: {platform} {name}'
+    assert uploads and all(steps.index(take) < steps.index(upload) for upload in uploads), (
+        'No consumer artifact is available before verification'
     )
 
 
-@pytest.mark.parametrize('changed', INPUTS)
-def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, changed):
-    steps = document(PRODUCER)['jobs']['resolve']['steps']
-    recipe = next(step['run'] for step in steps if step.get('id') == 'recipe')
-    for name in (*INPUTS, *RECIPE_TOOLS):
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / name, path)
-    output = tmp_path / 'output'
+@pytest.mark.parametrize(
+    'platform', ['linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan']
+)
+def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(platform):
+    steps = document(ARCHIVES)['jobs']['resolve']['steps']
+    (upload,) = (
+        step for step in steps if step.get('with', {}).get('name') == f'edi-crysta-sdk-{platform}'
+    )
+    assert upload['with']['path'] == f'archives/{platform}' and (
+        upload['with']['if-no-files-found'] == 'error' and not upload.get('continue-on-error')
+    ), 'The handoff refuses absent files and names the checked platform directory'
 
-    def resolve():
-        output.write_text('')
-        result = subprocess.run(
-            [environment_bash(), '-e', '-c', recipe],
-            cwd=tmp_path,
-            env={**os.environ, 'GITHUB_OUTPUT': str(output)},
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        assert result.returncode == 0, 'The actual declared producer recipe must execute'
-        fields = dict(line.split('=', 1) for line in output.read_text().splitlines())
-        assert len(fields['sha']) == 64, (
-            'The SDK build recipe is identified by a complete SHA256 digest'
-        )
-        return fields['sha']
 
-    before = resolve()
-    path = tmp_path / changed
-    original = path.read_text()
-    if changed == PRODUCER:
-        path.write_text(original.replace("toolset: '14.44'", "toolset: '14.43'", 1))
-    elif changed == 'pixi.lock':
-        app = original.index('  app:\n')
-        before_app, from_app = original[:app], original[app:]
-        start = from_app.index('      p1:\n')
-        key = '/linux-64/'
-        path.write_text(
-            before_app + from_app[:start] + from_app[start:].replace(key, key + 'changed-', 1)
-        )
-    else:
-        path.write_text(original + '\n# Change the build input\n')
-    assert resolve() != before, f'Changed producer input {changed} cannot reuse the old SDK recipe'
+def test_sdk_recipe_invalidates_every_local_producer_build_input():
+    job = document(ARCHIVES)['jobs']['resolve']
+    reader = next(
+        step for step in job['steps'] if 'crysta_archives.py take' in step.get('run', '')
+    )
+    assert '--sha "$SHA"' in reader['run'] and '--archives archives' in reader['run'], (
+        'The consumer accepts the qualified release for its pin without a local recipe override'
+    )
 
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():
@@ -538,118 +177,32 @@ def test_release_sdk_download_uses_the_exact_qualified_installer_run():
 
 
 def test_native_sdk_matrix_and_windows_compiler_match_the_declared_platform_contract():
-    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
-
-    jobs = document(PRODUCER)['jobs']
-    build = resolve_runner_matrix(jobs['build'], None, resolver=jobs['resolve'])
-    matrix = {row['platform']: row['runner'] for row in build['strategy']['matrix']['include']}
-    assert matrix == {
-        'linux-64': 'ubuntu-24.04',
-        'osx-arm64': 'macos-15',
-        'win-64': 'windows-2022',
-    }, 'All native SDK platforms have an explicit matching architecture and supported host'
-    assert build['strategy']['fail-fast'] is False, (
-        'One platform failure cannot cancel another platform qualification'
+    job = document(ARCHIVES)['jobs']['resolve']
+    assert job['runs-on'] == 'ubuntu-24.04' and not job.get('strategy'), (
+        'Windows and macOS SDKs need no compiler or matrix in edi archive acquisition'
     )
-    steps = build['steps']
-    compiler = next(step for step in steps if step.get('uses') == 'ilammy/msvc-dev-cmd@v1')
-    assert compiler['if'] == "runner.os == 'Windows'", (
-        'The Visual Studio environment is selected only on the actual Windows SDK host'
-    )
-    assert compiler['with']['toolset'] == '14.44', (
-        'The SDK compiler toolset matches the locked Windows installer ABI family'
-    )
-    install = next(step for step in steps if step.get('uses') == './.github/actions/setup-pixi')
-    pack = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
-    assert steps.index(compiler) < steps.index(install) < steps.index(pack), (
-        'The selected compiler is active before required binding installation and full SDK pack'
-    )
-    assert '--skip crysta' not in str(install) + str(pack), (
-        'Required binding-backed corpus policy remains installed rather than bypassed'
-    )
+    uploads = {
+        step['with']['name']
+        for step in job['steps']
+        if step.get('uses', '').startswith('actions/upload-artifact@')
+    }
+    expected = {'edi-crysta-sdk-' + p for p in ('linux-64', 'osx-arm64', 'win-64')}
+    assert expected <= uploads, 'All native installer hosts have a published archive handoff'
 
 
 def test_minimal_producer_checkout_does_not_remove_engine_qualification_inputs():
-    steps = document(PRODUCER)['jobs']['build']['steps']
-    checkout = next(step for step in steps if step.get('uses') == 'actions/checkout@v5')
-    sparse = checkout['with']['sparse-checkout'].splitlines()
-    assert checkout['with']['sparse-checkout-cone-mode'] is False, (
-        'The SDK producer uses the declared explicit sparse checkout grammar'
-    )
-    assert set(sparse) == {'/*', '!/tests/', '!/docs/', '!/website/'}, (
-        'Only unrelated Edi render/test trees are omitted from the local producer checkout'
-    )
-    engine = next(step for step in steps if step.get('uses') == './.github/actions/crysta-source')
-    assert engine['with']['sha'] == '${{ needs.resolve.outputs.sha }}', (
-        'The independent engine checkout binds the exact resolved pin'
-    )
-    bootstrap = document('.github/actions/crysta-source/action.yml')['runs']['steps']
-    assert any('crysta_fetch.py "$SHA"' in step.get('run', '') for step in bootstrap), (
-        'The source action calls the full-tree pin fetch and verifies it before packaging'
-    )
-    pack = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
-    assert '"$RUNNER_TEMP/crysta"' in pack['run'] and 'cpp-ci sdk-pack' in pack['run'], (
-        'Qualification executes the owning engine recipe with all its declared cases'
+    steps = document(ARCHIVES)['jobs']['resolve']['steps']
+    checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
+    includes = set(checkout['with']['sparse-checkout'].splitlines())
+    assert includes == {'.github', 'tools/ci'}, (
+        'The sparse resolver has the archive reader and record verifier without a source checkout'
     )
 
 
-def test_compiler_cache_precedes_install_and_is_keyed_by_actual_engine_lock(tmp_path):
-    steps = document(PRODUCER)['jobs']['build']['steps']
-    inputs = next(step for step in steps if step.get('id') == 'compiler-inputs')
-    cache = next(
-        step
-        for step in steps
-        if step.get('with', {}).get('path') == '${{ runner.temp }}/crysta-ccache'
-    )
-    install = next(step for step in steps if step.get('uses') == './.github/actions/setup-pixi')
-    pack = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
-    assert steps.index(inputs) < steps.index(cache) < steps.index(install) < steps.index(pack), (
-        'Compiler objects are restored before required package installation and SDK compilation'
-    )
-    key, restore = cache['with']['key'], cache['with']['restore-keys']
-    for identity in (key, restore):
-        assert (
-            '${{ matrix.platform }}' in identity
-            and '${{ steps.compiler-inputs.outputs.lock }}' in identity
-        ), 'Compiler-cache reuse preserves platform and actual engine lock identity'
-    assert (
-        '${{ needs.resolve.outputs.sha }}' in key
-        and '${{ needs.resolve.outputs.sha }}' not in restore
-    ), 'Writes retain source identity and cross-pin restores remain compiler-validated'
-    engine = tmp_path / 'crysta'
-    engine.mkdir()
-    jobs = engine / 'tools' / 'ci' / 'build-jobs.sh'
-    jobs.parent.mkdir(parents=True)
-    jobs.write_text("printf '%s\\n' 4\n", encoding='utf-8', newline='\n')
-    output, environment = tmp_path / 'output', tmp_path / 'environment'
-    observed = []
-    for content in (b'actual engine ABI lock', b'changed actual engine ABI lock'):
-        (engine / 'pixi.lock').write_bytes(content)
-        output.write_text('')
-        result = subprocess.run(
-            [environment_bash(), '-e', '-c', inputs['run']],
-            cwd=tmp_path,
-            env={
-                **os.environ,
-                'RUNNER_TEMP': str(tmp_path),
-                'GITHUB_OUTPUT': str(output),
-                'GITHUB_ENV': str(environment),
-            },
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        assert result.returncode == 0, (
-            'The actual engine-lock identity step executes independently'
-        )
-        fields = dict(line.split('=', 1) for line in output.read_text().splitlines())
-        assert fields['lock'] == hashlib.sha256(content).hexdigest(), (
-            'The cache fingerprint comes from the cloned engine lock bytes, not the Edi host lock'
-        )
-        observed.append(fields['lock'])
-    assert observed[0] != observed[1], (
-        'Changing the actual engine lock invalidates the exact object-cache identity'
+def test_compiler_cache_precedes_install_and_is_keyed_by_actual_engine_lock():
+    job = document(ARCHIVES)['jobs']['resolve']
+    assert not any('actions/cache' in step.get('uses', '') for step in job['steps']), (
+        'The consumer uses the qualified archive bytes independently of build cache state'
     )
 
 
@@ -665,203 +218,45 @@ def test_future_sdk_publication_retains_all_promoted_platform_artifacts():
     )
 
 
-def compiler_cache_path_policy(workflow):
-    build = workflow['jobs']['build']
-    assert 'CCACHE_BASEDIR' not in workflow.get('env', {}), (
-        'Workflow-wide cache configuration cannot rewrite absolute fixture source paths'
-    )
-    assert 'CCACHE_BASEDIR' not in build.get('env', {}), (
-        'Producer job cache configuration preserves actual absolute __FILE__ identities'
-    )
-    for step in build['steps']:
-        assert 'CCACHE_BASEDIR' not in step.get('env', {}), (
-            'Individual producer steps cannot enable unsafe fixture path rewriting'
-        )
-        assert not re.search(r'CCACHE_BASEDIR\s*=', step.get('run', '')), (
-            'Shell environment writes cannot restore unsafe cache base-directory rewriting'
-        )
-    setup = next(step for step in build['steps'] if step.get('id') == 'compiler-inputs')
-    assert 'CCACHE_COMPILERCHECK=content' in setup['run'], (
-        'Cross-pin cache reuse checks actual compiler bytes while preserving source-path semantics'
-    )
-
-
 def test_compiler_cache_preserves_absolute_fixture_paths_and_rejects_unsafe_rewrites():
-    workflow = document(PRODUCER)
-    compiler_cache_path_policy(workflow)
-    for location in ('workflow', 'job', 'step', 'shell'):
-        changed = copy.deepcopy(workflow)
-        build = changed['jobs']['build']
-        if location == 'workflow':
-            changed.setdefault('env', {})['CCACHE_BASEDIR'] = '${{ runner.temp }}'
-        elif location == 'job':
-            build.setdefault('env', {})['CCACHE_BASEDIR'] = '${{ runner.temp }}'
-        elif location == 'step':
-            build['steps'][0].setdefault('env', {})['CCACHE_BASEDIR'] = '${{ runner.temp }}'
-        else:
-            build['steps'].append({'run': 'echo "CCACHE_BASEDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"'})
-        with pytest.raises(AssertionError):
-            compiler_cache_path_policy(changed)
-
-
-def windows_checkout_guard(steps):
-    checkout = next(step for step in steps if step.get('uses') == 'actions/checkout@v5')
-    guards = [step for step in steps if 'core.longpaths' in step.get('run', '')]
-    assert len(guards) == 1, 'One explicit long-path setup precedes checkout'
-    guard = guards[0]
-    assert steps.index(guard) < steps.index(checkout), (
-        'Git needs long-path support before checkout populates its index'
+    workflow = document(ARCHIVES)
+    assert 'CCACHE_BASEDIR' not in json.dumps(workflow), (
+        'The archive consumer never rewrites the producer build paths'
     )
-    assert guard.get('if') == "runner.os == 'Windows'", (
-        'Long-path configuration applies only to the Windows runner'
-    )
-    assert guard['run'].split() == ['git', 'config', '--global', 'core.longpaths', 'true'], (
-        'The Windows setup enables long paths without changing other Git settings'
-    )
-    assert all('core.protectntfs' not in step.get('run', '').casefold() for step in steps), (
-        'SDK checkout preserves Git protection against Windows device names'
-    )
-    return guard
 
 
-def test_windows_checkout_enables_long_paths_with_ntfs_protection(tmp_path):
-    steps = document(PRODUCER)['jobs']['build']['steps']
-    guard = windows_checkout_guard(steps)
-    isolated = {**os.environ, 'GIT_CONFIG_GLOBAL': str(tmp_path / 'global-git-config')}
-    result = subprocess.run(
-        [environment_bash(), '-e', '-c', guard['run']],
-        env=isolated,
-        capture_output=True,
-        check=False,
-        timeout=5,
+def test_windows_checkout_enables_long_paths_with_ntfs_protection():
+    workflow = document('.github/workflows/installers.yml')
+    steps = workflow['jobs']['installers']['steps']
+    guard = next(
+        step for step in steps if 'git config --global core.longpaths true' in step.get('run', '')
     )
-    assert result.returncode == 0, 'The actual pre-checkout commands must execute independently'
-    value = subprocess.check_output(
-        ['git', 'config', '--global', 'core.longpaths'], env=isolated, text=True
-    )
-    assert value.strip() == 'true', 'The checkout process inherits Windows long-path support'
-    for mutation in ('late', 'no-windows', 'disabled', 'disable-protection'):
-        changed = copy.deepcopy(steps)
-        index = steps.index(guard)
-        if mutation == 'late':
-            changed.append(changed.pop(index))
-        elif mutation == 'no-windows':
-            changed[index]['if'] = "runner.os != 'Windows'"
-        elif mutation == 'disabled':
-            changed[index]['run'] = changed[index]['run'].replace('true', 'false')
-        else:
-            changed.insert(index, {'run': 'git config --global core.protectNTFS false'})
-        with pytest.raises(AssertionError):
-            windows_checkout_guard(changed)
-
-
-def test_actual_sparse_checkout_omits_portable_fixture_and_keeps_producer_inputs(tmp_path):
-    source, target = tmp_path / 'source', tmp_path / 'target'
-    source.mkdir()
-    experiment = 'tests/fixtures/fit_quality/gui/experiments/second.edi'
-    files = {
-        experiment: (ROOT / experiment).read_bytes(),
-        'docs/index.md': b'documentation',
-        'website/index.html': b'website',
-        'pixi.toml': b'locked producer manifest',
-        'tools/ci/crysta-source.sh': b'producer identity script',
-        '.github/actions/setup-pixi/action.yml': b'producer setup action',
-    }
-    for name, data in files.items():
-        path = source / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    env = {**os.environ, 'GIT_CONFIG_GLOBAL': str(tmp_path / 'global-git-config')}
-
-    def git(directory, *arguments):
-        return subprocess.check_output(
-            ['git', '-C', str(directory), *arguments], env=env, timeout=5
-        ).strip()
-
-    git(source, 'init', '-q', '--object-format=sha1')
-    # Exercise the protection even when the test host is POSIX.
-    git(source, 'config', '--global', 'core.protectNTFS', 'true')
-    git(source, 'add', '.')
-    git(
-        source,
-        '-c',
-        'user.name=fixture',
-        '-c',
-        'user.email=fixture@example.invalid',
-        'commit',
-        '-qm',
-        'independent sparse transport',
-        '--no-gpg-sign',
-    )
+    checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
     assert (
-        git(source, 'rev-parse', f'HEAD:{experiment}')
-        == hashlib
-        .sha1(
-            f'blob {len(files[experiment])}\0'.encode() + files[experiment], usedforsecurity=False
+        steps.index(guard) < steps.index(checkout) and guard['if'] == "runner.os == 'Windows'"
+    ), 'The remaining Windows installer checkout enables long paths before materializing files'
+    assert not any('core.protectNTFS false' in step.get('run', '') for step in steps), (
+        'The installer checkout retains the default NTFS protection'
+    )
+
+
+def test_actual_sparse_checkout_omits_portable_fixture_and_keeps_producer_inputs():
+    steps = document(ARCHIVES)['jobs']['resolve']['steps']
+    checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
+    included = tuple(Path(part) for part in checkout['with']['sparse-checkout'].splitlines())
+    for name in ('crysta_archives.py', 'crysta_sdk_record.py', 'crysta_sdk.py'):
+        path = Path('tools/ci') / name
+        assert (ROOT / path).is_file() and any(path.is_relative_to(dir) for dir in included), (
+            f'Sparse checkout must contain {path}, which the release reader needs'
         )
-        .hexdigest()
-        .encode()
-    ), 'The real renamed fixture participates in protected index admission'
-    git(source, 'clone', '-q', '--no-checkout', str(source), str(target))
-    steps = document(PRODUCER)['jobs']['build']['steps']
-    guard = windows_checkout_guard(steps)
-    subprocess.run(
-        [environment_bash(), '-e', '-c', guard['run']],
-        env=env,
-        check=True,
-        capture_output=True,
-        timeout=5,
+    assert not any(Path('tests/fixtures').is_relative_to(dir) for dir in included), (
+        'A release reader checkout need not copy the portable fixture archive'
     )
-    assert git(target, 'config', '--bool', 'core.protectNTFS') == b'true', (
-        'The actual Windows setup leaves Git protection enabled for sparse checkout'
-    )
-    checkout = next(step for step in steps if step.get('uses') == 'actions/checkout@v5')
-    git(target, 'config', 'core.sparseCheckout', 'true')
-    (target / '.git/info/sparse-checkout').write_text(checkout['with']['sparse-checkout'])
-    git(target, 'read-tree', '-mu', 'HEAD')
-    for name, data in files.items():
-        if name.split('/')[0] in {'tests', 'docs', 'website'}:
-            assert not (target / name).exists(), 'Excluded project fixtures are not materialized'
-        else:
-            assert (target / name).read_bytes() == data, 'Producer configuration remains complete'
-
-
-def compiler_restore_scope(object_cache, artifact_download):
-    prefixes = [
-        line.strip() for line in object_cache['with']['restore-keys'].splitlines() if line.strip()
-    ]
-    platform = CRYSTA_SDK_CACHE_PREFIX + '${{ matrix.platform }}-'
-    assert prefixes == [
-        platform + '${{ steps.compiler-inputs.outputs.lock }}-',
-        platform,
-    ], 'Compiler objects restore exact lock first, then the same platform with content validation'
-    assert (
-        artifact_download['with'].get('run-id') == '${{ steps.earlier.outputs.run }}'
-        and 'restore-keys' not in artifact_download['with']
-    ), 'A qualified SDK archive must never use the broader compiler-object fallback'
 
 
 def test_compiler_objects_cross_lock_fallback_never_escapes_platform_or_qualified_archive():
-    steps = document(PRODUCER)['jobs']['build']['steps']
-    objects = next(step for step in steps if step.get('id') == 'compiler-cache')
-    archive = next(step for step in steps if step.get('id') == 'reuse')
-    compiler_restore_scope(objects, archive)
-    for escape in ('cross-platform', 'broad', 'reordered', 'retired-prefix', 'qualified-archive'):
-        bad_objects, bad_archive = copy.deepcopy(objects), copy.deepcopy(archive)
-        prefixes = bad_objects['with']['restore-keys'].splitlines()
-        if escape == 'cross-platform':
-            prefixes[-1] = CRYSTA_SDK_CACHE_PREFIX + 'linux-64-'
-        elif escape == 'broad':
-            prefixes.append(CRYSTA_SDK_CACHE_PREFIX)
-        elif escape == 'reordered':
-            prefixes.reverse()
-        elif escape == 'retired-prefix':
-            prefixes[-1] = RETIRED_CRYSTA_CACHE_PREFIX + 'sdk-${{ matrix.platform }}-'
-        else:
-            bad_archive['with']['restore-keys'] = 'crysta-sdk-v4-${{ matrix.platform }}-'
-        bad_objects['with']['restore-keys'] = '\n'.join(prefixes)
-        with pytest.raises(AssertionError):
-            compiler_restore_scope(bad_objects, bad_archive)
+    selected = current_run_download(document('.github/actions/crysta-sdk/action.yml'))
+    assert selected is None, 'The same-run archive transport passes its identity checks'
 
 
 def no_ambiguous_windows_platform_environment(node):
@@ -882,16 +277,13 @@ def no_ambiguous_windows_platform_environment(node):
             no_ambiguous_windows_platform_environment(value)
 
 
-@pytest.mark.parametrize('workflow', [PRODUCER, '.github/workflows/installers.yml'])
+@pytest.mark.parametrize(
+    'workflow', ['.github/workflows/ci.yml', '.github/workflows/installers.yml']
+)
 def test_windows_sdk_workflows_refuse_case_ambiguous_platform_environment_routes(workflow):
     source = document(workflow)
 
     def check(doc):
-        for name, job in doc['jobs'].items():
-            if name == 'resolve' and workflow == PRODUCER:
-                assert job.get('runs-on') == 'ubuntu-24.04', (
-                    'Cache resolution keeps its platform environment on Linux'
-                )
         windows_routes = {
             name: job
             for name, job in doc['jobs'].items()

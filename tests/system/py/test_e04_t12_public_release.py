@@ -637,37 +637,13 @@ def focused_replay_ownership(filename, name, job, target):
     )
 
 
-def guarded_pin_qualification(filename, name, job, jobs):
-    if (filename, name) != ('crysta-pin.yml', 'qualification'):
-        return False
-    from tests.fixtures.e09_t75_workflow import active  # noqa: PLC0415
-
-    pin = jobs['pin']
-    return (
-        'pin' in job.get('needs', [])
-        and nonfork(pin.get('if', ''))
-        and not pin.get('continue-on-error')
-        and "needs.pin.outputs.run == 'true'" in str(job.get('if', ''))
-        and not active(
-            job,
-            'pull_request',
-            fork=True,
-            states={'pin': 'skipped'},
-            bindings={'needs.pin.outputs.run': ''},
-        )
-    )
-
-
 def public_token_findings(documents):
     from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix  # noqa: PLC0415
 
     targets = dict(documents)
     allowed = {
-        'crysta-sdk.yml': {'crysta-pin.yml'},
-        'crysta.yml': {'crysta-pin.yml'},
         'crysta-archives.yml': {'ci.yml', 'coverage.yml', 'installers.yml', 'pages.yml'},
         'focused-replay.yml': {'dev-nightly.yml'},
-        'isodistort.yml': {'crysta-pin.yml'},
     }
     publisher_environments = {
         ('pages.yml', 'publish-docs'): 'public-site',
@@ -691,13 +667,6 @@ def public_token_findings(documents):
                     and (
                         producer != 'focused-replay.yml'
                         or focused_replay_ownership(filename, name, job, target)
-                    )
-                    and (
-                        producer != 'isodistort.yml'
-                        or (
-                            name == 'isodistort'
-                            and job.get('if') == "github.event_name == 'schedule'"
-                        )
                     )
                 ):
                     findings.append(filename + ':' + name + ':unreviewed reusable workflow')
@@ -723,10 +692,7 @@ def public_token_findings(documents):
                 private = private_credential_step(step)
                 disabled = job.get('if') is False or job.get('if') == 'false'
                 if private and not (
-                    disabled
-                    or nonfork(job.get('if', ''))
-                    or nonfork(step.get('if', ''))
-                    or guarded_pin_qualification(filename, name, job, doc['jobs'])
+                    disabled or nonfork(job.get('if', '')) or nonfork(step.get('if', ''))
                 ):
                     findings.append(filename + ':' + name + ':unguarded private token')
                 environment = job.get('environment')
@@ -749,8 +715,8 @@ def test_private_token_guards_still_refuse_forks_after_public_switch(defect):
         'the hosted workflow must refuse fork credentials before every guard escape'
     )
     damaged = copy.deepcopy(documents)
-    sdk = next(doc for name, doc in damaged if name == 'crysta-sdk.yml')
-    job = sdk['jobs']['build']
+    coverage = next(doc for name, doc in damaged if name == 'coverage.yml')
+    job = coverage['jobs']['coverage']
     if defect == 'pages':
         pages = next(doc for name, doc in damaged if name == 'pages.yml')
         pages['jobs']['publish-docs']['if'] = 'true'
