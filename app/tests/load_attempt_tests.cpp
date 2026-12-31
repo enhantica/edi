@@ -8825,7 +8825,9 @@ private slots:
             QCOMPARE(project.fit()->results()->notes().size(), 1);
             // A data load turns the button to Stop, over the old scan too; ended, both are back.
             QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
-            QVERIFY(project.loadDatasets(project.experimentModels().constFirst(), {fixture(QStringLiteral("bad.xye"))}, false, false) > 0);
+            QVERIFY(project.loadDatasets(project.experimentModels().constFirst(),
+                                         {fixture(QStringLiteral("bad.xye"))}, false, false));
+            QVERIFY(project.startedDataLoad() > 0);
             project.showLoadWork();
             QVERIFY(!project.readingData().isEmpty());
             QVERIFY(project.fit()->results()->notes().isEmpty());
