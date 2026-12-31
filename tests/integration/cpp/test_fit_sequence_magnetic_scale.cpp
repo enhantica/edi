@@ -14,11 +14,13 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include "../../unit/cpp/e04_t9_support.hpp"
 #include "assistant_relation_edits.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
+#include "edi/edit.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
@@ -34,6 +36,38 @@ edi::Project magnetic_example(std::string_view name) {
     for (const auto& entry : edi::parameter_entries(project))
         if (entry.parameter) entry.parameter->free = false;
     return project;
+}
+
+struct FixtureDirectory {
+    std::filesystem::path path = std::filesystem::temp_directory_path() /
+        ("edi-magnetic-scale-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
+    FixtureDirectory() {
+        REQUIRE_MESSAGE(std::filesystem::create_directory(path), "The save and reopen has a private folder");
+    }
+    ~FixtureDirectory() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+};
+
+edi::Project reopen_fixture(const edi::Project& project) {
+    const FixtureDirectory scratch;
+    const auto path = (scratch.path / "project").string();
+    edi::save_project(project, path);
+    auto reopened = edi::load_project(path);
+    reopened.path.clear();
+    reopened.metadata.path.clear();
+    return reopened;
+}
+
+void constant_background(edi::ExperimentBase& bank, double value) {
+    bank.background_type = "polynomial";
+    bank.background.clear();
+    bank.background_terms.clear();
+    edi::PolynomialTerm constant;
+    constant.coef.value = value;
+    bank.background_terms.push_back(std::move(constant));
 }
 
 std::string path_of(edi::Project& project, const edi::Parameter& parameter) {
@@ -510,9 +544,32 @@ TEST_CASE("Show actions lists the full WISH example within half a second and lea
 TEST_CASE("With extinction, First Fit keeps only the bank within the magnetic tie allowance") {
     auto fixture = wish_with_parent();
     auto& [project, options, points] = fixture;
-    while (project.experiments.size() > 2) project.experiments.erase_at(project.experiments.size() - 1);
-    options.subset.erase(options.subset.begin() + 2, options.subset.begin() + 4);
+    // Use the loaded values without the shipped profile ties, some of which name the removed banks.
+    project.constraints.clear();
+    project.aliases.clear();
+    while (project.experiments.size() > 2)
+        edi::Edit::erase_experiment(project, project.experiments.size() - 1)();
+    edi::complete_relations(project);
+    project = reopen_fixture(project);
+    REQUIRE_MESSAGE(project.experiments.size() == 2, "Both extinction banks survive opening the saved fixture");
     constexpr std::string_view child = "Ho2BaCuO5";
+    const auto child_phase = std::ranges::find_if(project.structures, [child](const auto& phase) {
+        return phase->name.value() == child;
+    });
+    const auto parent_phase = std::ranges::find_if(project.structures, [](const auto& phase) {
+        return phase->name.value() == "parent";
+    });
+    REQUIRE_MESSAGE((child_phase != project.structures.end() && parent_phase != project.structures.end()),
+                    "Both phases survive opening the saved fixture");
+    options.subset.clear();
+    for (auto& bank : project.experiments) {
+        auto& scale = scale_of(*bank, child);
+        scale.value = tied_scale(**parent_phase, **child_phase, scale_of(*bank, "parent").value.get());
+        options.subset.push_back(path_of(project, scale));
+    }
+    auto& knots = project.experiment().background;
+    REQUIRE_MESSAGE(!knots.empty(), "The saved fixture has another term for First Fit");
+    options.subset.push_back(path_of(project, knots[knots.size() / 2]->intensity));
     project.calculate(edi::DueEstimates::Defer);
     const auto tied_banks = project;
     std::vector<double> entered;
@@ -542,6 +599,10 @@ TEST_CASE("With extinction, First Fit keeps only the bank within the magnetic ti
         CAPTURE(i);
         REQUIRE(opening_sum > 0.0);
         REQUIRE(tied_sum / opening_sum == doctest::Approx(ratio).epsilon(1e-8));
+        const auto included = std::ranges::count(opening.calc_status.values(), std::string("incl"));
+        const double limit = 1.02 * opening_sum + 1e-9 * static_cast<double>(included);
+        REQUIRE_MESSAGE((tied_sum <= limit) == (i == 0),
+                        "The bank residuals lie on opposite sides of the allowance including rounding");
         std::cout << project.experiments[i]->name.value() << " magnetic tie WSS " << opening_sum
                   << " -> " << tied_sum << ", ratio " << tied_sum / opening_sum << '\n';
     }
@@ -859,25 +920,30 @@ TEST_CASE("A shown First Fit preserves the engine refusal and gives the opening 
     west->name = "broken_west";
     project.experiments.push_back(west);
     project.fitting_mode = "joint";
-    auto& scale = scale_of(project.experiment(), "nio");
-    auto& west_scale = scale_of(*west, "nio");
     const double tied = tied_scale(*project.structures.back(), *project.structures.front(), 6.4);
-    scale.value = west_scale.value = tied;
+    scale_of(project.experiment(), "nio").value = scale_of(*west, "nio").value = tied;
     observed_profile(project);
     west->peak.broad_gauss_u->value = 0.0;
     west->peak.broad_gauss_v->value = 0.0;
     west->peak.broad_gauss_w->value = -10.0;
+    project = reopen_fixture(project);
+    REQUIRE_MESSAGE(project.experiments.size() == 2, "The rejected bank still opens alongside the sound bank");
+    auto& east = *project.experiments[0];
+    auto& reopened_west = *project.experiments[1];
+    REQUIRE_MESSAGE((east.name.value() == "east" && reopened_west.name.value() == "broken_west"),
+                    "Both reopened banks keep their names and order");
+    REQUIRE_MESSAGE(!east.background.empty(), "The sound bank supplies a background term for the joint first fit");
     const auto before = edi::project_edi_files(project);
     edi::FitSequenceOptions options;
     options.shown = true;
-    options.subset = {path_of(project, scale), path_of(project, west_scale),
-                      path_of(project, project.experiment().background[7]->intensity)};
+    options.subset = {path_of(project, scale_of(east, "nio")), path_of(project, scale_of(reopened_west, "nio")),
+                      path_of(project, east.background.front()->intensity)};
     edi::FitSequenceRun run(project, options);
     run.begin();
     const auto listed = run.next_inputs();
     REQUIRE(listed.has_value());
-    check_unchecked(run, *listed, options.subset[0], tied, "nio", "east", "parent");
-    check_unchecked(run, *listed, options.subset[1], tied, "nio", "broken_west", "parent");
+    check_unchecked(run, *listed, options.subset[0], scale_of(east, "nio").value.get(), "nio", "east", "parent");
+    check_unchecked(run, *listed, options.subset[1], scale_of(reopened_west, "nio").value.get(), "nio", "broken_west", "parent");
     unsigned kept = 0;
     bool started = false;
     edi::FitSequenceCallbacks callbacks;
@@ -927,32 +993,47 @@ TEST_CASE("A shown First Fit preserves the engine refusal and gives the opening 
 }
 
 TEST_CASE("A refused final pattern calculation gives back a shown fit with its own reason") {
-    auto project = ceb6_with_parent();
-    auto& measured = project.experiment();
-    measured.name = "measured";
-    auto& knot = measured.background[7]->intensity;
+    auto project = nio_with_parent();
+    project.experiment().name = "measured";
+    constant_background(project.experiment(), 300.0);
     observed_profile(project);
-    knot.value = knot.value.get() + 0.25;
-    auto outside = std::make_shared<edi::BraggPdExperiment>(measured);
+    auto outside = std::make_shared<edi::BraggPdExperiment>(project.experiment());
     outside->name = "outside";
-    outside->data.reset();
-    outside->calculation_only = true;
+    outside->peak.broad_gauss_u->value = 0.0;
+    outside->peak.broad_gauss_v->value = 0.0;
+    outside->peak.broad_gauss_w->value = -10.0;
     project.experiments.push_back(outside);
     project.fitting_mode = "joint";
+    project = reopen_fixture(project);
+    REQUIRE_MESSAGE(project.experiments.size() == 2, "The out-of-scope bank survives a save and reopen");
+    REQUIRE_MESSAGE((project.experiment().name.value() == "measured" &&
+                     project.experiments[1]->name.value() == "outside" &&
+                     project.experiments[1]->data.has_value()),
+                    "Both reopened banks have their data and their authored order");
+    auto& terms = project.experiment().background_terms;
+    REQUIRE_MESSAGE(terms.size() == 1, "The reopened measured bank retains its constant background");
+    auto& coef = terms.front()->coef;
+    coef.value = coef.value.get() + 0.25;
+    const double entered = coef.value.get();
     edi::FitSequenceOptions options;
     options.shown = true;
     options.experiments = {"measured"};
-    options.subset = {path_of(project, knot)};
+    options.subset = {path_of(project, coef)};
     const auto before = edi::project_edi_files(project);
-    const double entered = knot.value.get();
 
     auto solver_only = project;
     const auto fitted = edi::run_fit_sequence(solver_only, options);
     REQUIRE_MESSAGE((fitted.status == "completed" && fitted.result), fitted.status << ": " << fitted.reason);
     CHECK(fitted.n_free == 1);
-    CHECK(solver_only.experiment().background[7]->intensity.value.get() < entered);
-    REQUIRE_THROWS_WITH_AS(solver_only.calculate(edi::DueEstimates::Defer),
-        doctest::Contains("experiment carries no data node"), std::invalid_argument);
+    CHECK(solver_only.experiment().background_terms.front()->coef.value.get() < entered);
+    std::string calculation_reason;
+    try {
+        solver_only.calculate(edi::DueEstimates::Defer);
+    } catch (const std::exception& error) {
+        calculation_reason = error.what();
+    }
+    REQUIRE_MESSAGE(calculation_reason.find("Gaussian width") != std::string::npos,
+                    "The full pattern calculation reaches the reopened out-of-scope bank: " << calculation_reason);
 
     e04_t9::OwnerQueue queue;
     edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); });
@@ -970,7 +1051,7 @@ TEST_CASE("A refused final pattern calculation gives back a shown fit with its o
         ended = true;
     }));
     while (!ended) queue.one();
-    CHECK(pattern_refusal.starts_with("internal_error: edi calculate: experiment carries no data node"));
+    CHECK(pattern_refusal == "internal_error: " + calculation_reason);
     check_given_back(job);
     CHECK(edi::project_edi_files(project) == before);
     REQUIRE(job.finish_sequence());
@@ -987,6 +1068,8 @@ TEST_CASE("A refused final pattern calculation gives back a shown fit with its o
 
 TEST_CASE("Stopping during the magnetic scale check leaves the opening project intact") {
     auto project = ceb6_with_parent();
+    constant_background(project.experiment(), 5.0);
+    project = reopen_fixture(project);
     auto& bank = project.experiment();
     auto& scale = scale_of(bank, "ceb6_55_360");
     const double tied = tied_scale(*project.structures.front(), *project.structures.back(), scale_of(bank, "ceb6").value.get());
@@ -995,15 +1078,24 @@ TEST_CASE("Stopping during the magnetic scale check leaves the opening project i
     scale.value = tied / 3.0;
     scale.free = true;
     scale.uncertainty = edi::Uncertainty::known(0.004);
-    auto& knot = bank.background[7]->intensity;
-    knot.value = knot.value.get() + 0.05;
+    REQUIRE_MESSAGE(bank.background_terms.size() == 1, "The reopened Stop fixture retains its constant background");
+    auto& coef = bank.background_terms.front()->coef;
+    const double observed_level = coef.value.get();
+    const double entered = observed_level + 0.05;
+    coef.value = entered;
     edi::FitSequenceOptions options;
     options.shown = true;
-    options.subset = {path_of(project, scale), path_of(project, knot)};
+    options.subset = {path_of(project, scale), path_of(project, coef)};
     auto stopped = project;
     const auto before = edi::project_edi_files(stopped);
     const auto unstopped = edi::run_fit_sequence(project, options);
     REQUIRE_MESSAGE((unstopped.relations_added.size() == 1 && unstopped.result), "Without Stop these data approve the tie and fit");
+    REQUIRE_MESSAGE(unstopped.n_free == 1, "The unstopped fit keeps the single constant background coefficient");
+    const auto& fitted_terms = project.experiment().background_terms;
+    REQUIRE_MESSAGE(fitted_terms.size() == 1, "The unstopped fit keeps the constant background basis");
+    const double fitted_level = fitted_terms.front()->coef.value.get();
+    REQUIRE_MESSAGE(std::abs(fitted_level - observed_level) < std::abs(entered - observed_level),
+                    "The fitted constant moves toward the level used to make the observations");
     auto calculations = edi::engine_calculations().load();
     edi::FitSequenceRun run(stopped, options);
     run.begin();
