@@ -17,10 +17,10 @@ from tools.checks.cli_projects import hold_wavelength
 
 def _cubic_s400_seed(cell_length):
     # ADR-0149 §11 projects the cubic metric invariant onto the one free quartic.
-    # S400 is h^4+k^4+l^4 and the metric target is 100^2(h^2+k^2+l^2)^2/a^4.
+    # A 100 ppm fractional width gives a full metric width of 2e-4 (h²+k²+l²)/a².
     hkl = np.array(list(product(range(-2, 3), repeat=3)))
     quartic = (hkl**4).sum(axis=1)
-    metric = (hkl**2).sum(axis=1) ** 2 * (100**2 / cell_length**4)
+    metric = (hkl**2).sum(axis=1) ** 2 * ((2e-4) ** 2 / cell_length**4)
     return (quartic @ metric) / (quartic @ quartic)
 
 
@@ -89,9 +89,9 @@ alpha S220 0
         r' starts at ([0-9.eE+-]+) instead of 0',
         log,
     )
-    assert [float(seed) for seed in seeds] == pytest.approx([_cubic_s400_seed(2.2)], rel=5e-6), (
-        'The fit must report the declared Stephens seed once for the participating phase'
-    )
+    assert [float(seed) for seed in seeds] == pytest.approx(
+        [_cubic_s400_seed(2.2)], rel=5e-6, abs=0
+    ), 'The fit must report the declared Stephens seed once for the participating phase'
     advisory = "crysta.fit.size_without_high_angle: experiment 'p', phase 'alpha'"
     assert log.count(advisory) == 1 and 'above 2theta 90 deg' in log, (
         'The fit must warn once that the free size has no high-angle reflection to constrain it'

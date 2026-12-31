@@ -220,8 +220,10 @@ nio S004 7
             const terms = {};
             for (const row of strain.rows)
                 terms[row[strain.keys.indexOf("basis_label")]] = Number(row[strain.keys.indexOf("value")]);
-            compare(terms.S004, 16, "The a-axis quartic follows the basis permutation into c");
-            compare(terms.S400, 7, "The c-axis quartic follows the basis permutation into a");
+            verify(Math.abs(terms.S004 / (16 * 4e-12) - 1) < 1e-10,
+                   "The a-axis quartic follows the basis permutation into c in plain units");
+            verify(Math.abs(terms.S400 / (7 * 4e-12) - 1) < 1e-10,
+                   "The c-axis quartic follows the basis permutation into a in plain units");
             assertPatternEquals(pattern, original, 1e-6, "The transformed in-memory pattern agrees point by point");
             reopenSavedPattern(copy, original);
         }
