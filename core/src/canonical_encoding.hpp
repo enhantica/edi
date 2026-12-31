@@ -32,6 +32,14 @@ std::string calculation_inputs(const ItemVec<Structure>& structures,
 std::string calculation_values(const ItemVec<Structure>& structures, const ExperimentBase& experiment);
 std::string relation_values(const ItemVec<ParameterAlias>& aliases, const ItemVec<ParameterConstraint>& constraints);
 
+// What the result of a fit of these experiments depends on, apart from its points (ADR-0152): the model as a text without
+// any value or name, and the parameters it reads, in the text's order. Equal texts have the same parameters.
+struct FittedModel {
+    std::string text;
+    std::vector<const Parameter*> values;
+};
+FittedModel fitted_model(const Project& project, const std::vector<std::size_t>& experiments);
+
 // The same encoding narrowed to what a structure's computed geometry reads — its cell, space group
 // and atom sites (values, never an uncertainty or a free flag), `geom`, and the identity of every
 // object among them. Equal encodings mean the structure's stored geometry still describes it. It

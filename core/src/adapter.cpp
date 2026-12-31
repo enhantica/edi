@@ -14432,8 +14432,64 @@ bool fit_lost_part(const Project& project) {
     return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
 }
 
+namespace {
+std::vector<std::size_t> fitted_experiments(const Project& project) {
+    std::vector<std::size_t> fitted;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index)
+        if (experiment_fit(project, index).of_experiment) fitted.push_back(index);
+    return fitted;
+}
+}  // namespace
+
+void know_fit_inputs(Project& project) {
+    const detail::FittedModel model = detail::fitted_model(project, fitted_experiments(project));
+    auto inputs = std::make_shared<FittedInputs>();
+    inputs->model = model.text;
+    inputs->values.reserve(model.values.size());
+    for (const Parameter* parameter : model.values) inputs->values.push_back({parameter->value.get(), parameter->uncertainty.get()});
+    project.fit_result.inputs = std::move(inputs);
+}
+
+FitInputsChanged fit_inputs_changed(const Project& project) {
+    FitInputsChanged changed;
+    const std::shared_ptr<const FittedInputs>& fitted = project.fit_result.inputs;
+    if (!fitted || project.shown_dataset) return changed;
+    const detail::FittedModel now = detail::fitted_model(project, fitted_experiments(project));
+    if (now.text != fitted->model || now.values.size() != fitted->values.size()) {
+        changed.model = true;
+        return changed;
+    }
+    // A save writes a value with an uncertainty in the digits that has, so the number it leaves is no other one.
+    const auto same = [](const Parameter& parameter, const FittedInputs::Value& was) {
+        const double value = parameter.value.get();
+        if (value == was.value || (std::isnan(value) && std::isnan(was.value))) return true;
+        return std::ranges::any_of(std::array{was.uncertainty, parameter.uncertainty.get()}, [&](const crysta::Uncertainty& su) {
+            return !su.is_none() && crysta::same_fitted_value(value, was.value, su, crysta::kDefaultSuRule);
+        });
+    };
+    std::set<const Parameter*> others;
+    for (std::size_t index = 0; index < now.values.size(); ++index)
+        if (!same(*now.values[index], fitted->values[index])) others.insert(now.values[index]);
+    if (others.empty()) return changed;
+    std::vector<std::string> followers;
+    bool sources = false;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
+        if (!others.contains(slot.parameter)) continue;
+        if (project.fit_result.member(slot.unique_name) != nullptr) {
+            sources = true;  // the fit's list judges it
+        } else if (slot.parameter->dependence == Dependence::Independent) {
+            changed.values.push_back(slot.unique_name);
+        } else {
+            followers.push_back(slot.unique_name);
+        }
+    }
+    if (changed.values.empty() && !sources) changed.values = std::move(followers);
+    return changed;
+}
+
 bool fit_outdated(const Project& project) {
-    return fit_lost_part(project) || !changed_since_fit(project).empty() || !fit_points_changed(project).empty();
+    return fit_lost_part(project) || !changed_since_fit(project).empty() || !fit_points_changed(project).empty() ||
+           fit_inputs_changed(project).any();
 }
 
 void settle_read_uncertainties(Project& project) {
@@ -17943,6 +17999,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
             }
         }
     }
+    know_fit_inputs(project);
 }
 
 }  // namespace

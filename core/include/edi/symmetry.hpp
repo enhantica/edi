@@ -146,6 +146,17 @@ void know_fitted_points(const Project& project, ExperimentBase& experiment);
 void know_saved_fit_points(Project& project);
 // Whether the model lost something the fit used: its mark (FitResultRecord::lost_part), or a parameter of its list gone since.
 bool fit_lost_part(const Project& project);
+// What the fit's result depended on, remembered where it ends, for the two below.
+void know_fit_inputs(Project& project);
+// What the result depends on beside the fit's list and points, and is another now, while the project is open: the
+// parameters by unique name, fixed ones first of all, and whether the model itself is another. A name, a Free box or a
+// limit is no part of it, and what a relation sets is named only where nothing it could follow from is.
+struct FitInputsChanged {
+    std::vector<std::string> values;
+    bool model = false;
+    bool any() const { return model || !values.empty(); }
+};
+FitInputsChanged fit_inputs_changed(const Project& project);
 // Whether the fit's result is of other values, points or parts than the project has now ("Outdated").
 bool fit_outdated(const Project& project);
 

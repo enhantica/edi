@@ -121,10 +121,18 @@ a value outside its documented range.
    in the fit's record with that of its powder data, so a region moved over as many points is not noticed there. A
    single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
    one over a limit, so the numbers can differ after a fit that is not outdated. While a fit is outdated, by a value,
-   its points or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
+   its points, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
    (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
+   So does everything else the fitted pattern depends on (2026-12-31), while the project is open: a fixed value, such as
+   a wavelength, a cell held fixed or an occupancy, and the model, such as an atom more or less, the space group or the
+   peak function (`fit_inputs_changed`). When a fit ends the session remembers the calculation's inputs, without names
+   and without the points, which are judged above, and compares them; no pattern is calculated for it. The tooltip names
+   the values, or says "the model". A value a constraint or symmetry sets is named only where nothing it follows from is,
+   and the digits a save leaves of a value with an uncertainty are no change. Names, titles, colours, notes, Free boxes
+   and limits change no pattern, so they leave the result. Undo makes it current again, and an applied text keeps what is
+   remembered. No file holds it, so after opening nothing is said of fixed values until the next fit.
    In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
    points. Refit and the note over Evolution stay about the whole scan. With another dataset on screen that fit's
    values are not held, so nothing is said of them.
