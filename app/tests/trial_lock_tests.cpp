@@ -654,7 +654,8 @@ private slots:
         QTest::addColumn<QString>("token");
         QTest::addColumn<double>("lorentz");
         QTest::addColumn<bool>("isFree");
-        for (const auto& [kind, token] : {std::pair{"size", "none"}, std::pair{"strain", "none"}, std::pair{"strain", "stephens"}}) {
+        for (const auto& [kind, token] : {std::pair{"size", "none"}, std::pair{"size", "harmonic"},
+                                          std::pair{"strain", "none"}, std::pair{"strain", "stephens"}}) {
             const auto row = [&, kind = kind, token = token](const char* name) -> QTestData& {
                 return QTest::newRow(qPrintable(QStringLiteral("%1 %2 %3").arg(QLatin1String(kind), QLatin1String(token), QLatin1String(name))))
                        << QString::fromLatin1(kind) << QString::fromLatin1(token);
@@ -676,7 +677,8 @@ private slots:
             return size ? std::array{&row.broad_gauss_size, &row.broad_lorentz_size} : std::array{&row.broad_gauss_strain, &row.broad_lorentz_strain};
         };
         const auto [gauss, term] = terms(held);
-        gauss->value = 0.0;
+        constexpr double gaussian = 0.005;
+        gauss->value = gaussian;
         gauss->free = false;
         term->value = lorentz;
         term->free = isFree;
@@ -718,6 +720,8 @@ private slots:
         QVERIFY(!project.fit()->changedSinceFit().isEmpty());
         project.undo();
         QCOMPARE(chosen(), QStringLiteral("isotropic"));
+        QCOMPARE(terms(model)[0]->value.get(), gaussian);
+        QVERIFY2(!terms(model)[0]->free.get(), "Undo restores the fixed Gaussian term");
         QCOMPARE(terms(model)[1]->value.get(), lorentz);
         QCOMPARE(terms(model)[1]->free.get(), isFree);
         QVERIFY(terms(model)[1]->uncertainty.get() == uncertainty);
@@ -729,9 +733,11 @@ private slots:
     }
     // Phases that share a term keep sharing it when the phase whose name the group has leaves Isotropic.
     void aSharedTermStaysSharedWithoutItsFirstPhase() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_lbco-si-mcstas/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+        QCOMPARE(project.fitting_mode, std::string("joint"));
+        QCOMPARE(project.experiments.size(), std::size_t(2));
+        QCOMPARE(project.structures.size(), std::size_t(2));
         edi::ExperimentBase& experiment = *project.experiments[0];
-        QVERIFY(project.structures.size() >= std::size_t(2));
         for (const auto& structure : project.structures) {
             edi::select_sample_broadening(experiment, *structure, "size_model", "isotropic");
             const auto row = edi::phase_row(experiment.sample_broadening, structure->name);
@@ -748,14 +754,21 @@ private slots:
         const auto listed = std::make_shared<edi::ParametricSharedParameter>();
         listed->parameter_unique_name = first;
         project.sequential_fit.shared.push_back(listed);
+        const auto ties = edi::phase_ties(project);
+        QCOMPARE(ties.size(), std::size_t(1));
+        QCOMPARE(ties.front().size(), std::size_t(2));
+        QVERIFY2(std::ranges::find(ties.front(), first) != ties.front().end(), "The departing phase belongs to the original tie");
+        QVERIFY2(std::ranges::find(ties.front(), second) != ties.front().end(), "The other phase belongs to the original tie");
         edi::select_sample_broadening(experiment, *project.structures[0], "size_model", "none", edi::LeftTerms::SetToZero);
         QCOMPARE(project.sequential_fit.shared.size(), std::size_t(1));
         QCOMPARE((*project.sequential_fit.shared.begin())->parameter_unique_name.value(), second);
-        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[1]->name)->broad_lorentz_size.value.get(), 0.5);
-        // A fit of the group does not give the phase without the model its term back.
+        const auto survivor = edi::phase_row(experiment.sample_broadening, project.structures[1]->name);
+        QCOMPARE(survivor->broad_lorentz_size.value.get(), 0.5);
+        QVERIFY2(edi::phase_ties(project).empty(), "The fit no longer ties the inactive term to the remaining phase");
+        survivor->broad_lorentz_size.value = 0.75;
         edi::equalize_phase_groups(project);
         QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[0]->name)->broad_lorentz_size.value.get(), 0.0);
-        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[1]->name)->broad_lorentz_size.value.get(), 0.5);
+        QCOMPARE(survivor->broad_lorentz_size.value.get(), 0.75);
     }
     // A constraint that sets or reads such a term is a reason to refuse, and the message names it; nothing changes.
     void aConstraintHoldsAnIsotropicTerm_data() {
@@ -781,11 +794,20 @@ private slots:
         ProjectViewModel project(edi::load_project(folder), nullptr);
         ExperimentViewModel* experiment = project.experimentModels().value(0);
         QVERIFY(experiment != nullptr);
+        const QString name = QStringLiteral("pattern.microstructure.LaMnO3.%1_lorentz").arg(QString::fromStdString(kind));
+        const auto* term = project.parameterNamed(name);
+        QVERIFY2(term, "The constrained Isotropic term is present before the refused edit");
+        const double value = term->value();
+        const bool free = term->isFree();
         if (size) experiment->setSizeModel(QStringLiteral("none"));
         else experiment->setStrainModel(QStringLiteral("none"));
         const QString said = experiment->lastError();
         QVERIFY2(said.contains(QStringLiteral("Structure 'LaMnO3': the constraint 'held' (%1) holds its ").arg(expression)), qPrintable(said));
         QCOMPARE(size ? experiment->sizeModel() : experiment->strainModel(), QStringLiteral("isotropic"));
+        term = project.parameterNamed(name);
+        QVERIFY2(term, "The refused edit leaves the constrained Isotropic term present");
+        QCOMPARE(term->value(), value);
+        QCOMPARE(term->isFree(), free);
         QVERIFY(!project.canUndo());
     }
     // An open's warning about a value in one file leaves Messages once a Text-tab edit of that file corrects it; a refused

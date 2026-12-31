@@ -1523,15 +1523,20 @@ Item {
     // selector offers (edi ADR-0017 section 5). The rows of the Peak profile group stay on one grid.
     void aRowOfFieldsHoldsItsNumbers_data() {
         QTest::addColumn<QString>("project");
-        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi", "pd-xray-cwl_pbso4-lab"}) QTest::newRow(name) << name;
+        QTest::addColumn<bool>("exactSave");
+        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi", "pd-xray-cwl_pbso4-lab"})
+            QTest::newRow(name) << QString::fromLatin1(name) << false;
+        QTest::newRow("3T2 exact save") << QStringLiteral("pd-neut-cwl_lamn-3t2") << true;
     }
     void aRowOfFieldsHoldsItsNumbers() {
         QFETCH(const QString, project);
+        QFETCH(const bool, exactSave);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
         const bool stephens = project.contains("lamn-3t2");
-        if (stephens) {
+        // The exact-save constraint reads S040, which the model-selection checks need to remove.
+        if (exactSave) {
             QFile bank(folder + QStringLiteral("/experiments/pattern.edi"));
             QVERIFY2(bank.open(QIODevice::ReadOnly), "Read the Stephens experiment fixture");
             auto text = bank.readAll();
@@ -1550,7 +1555,7 @@ Item {
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
-        if (stephens) {
+        if (exactSave) {
             const QString saved = root.filePath(QStringLiteral("saved"));
             QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session->lastError()));
             QFile bank(saved + QStringLiteral("/experiments/pattern.edi"));
@@ -1625,8 +1630,8 @@ Item {
         };
         check(QStringLiteral("the project's models"));
         if (QTest::currentTestFailed()) return;
-        if (stephens) {
-            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649));
+        if (exactSave) {
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649.0));
             QTest::qWait(60);
             QSet<int> six, strain;
             std::map<int, QSet<int>> rows;
@@ -1652,6 +1657,7 @@ Item {
             QVERIFY2(fitted, "The fitted S040 coefficient has a visible field");
             QCOMPARE(fitted->property("text").toString(), QStringLiteral("6.518e-9"));
             QCOMPARE(fitted->property("units").toString(), QStringLiteral("Å⁻⁴"));
+            return;
         }
         // Values a fit left, the whole text at the normal sidebar and at the minimum: V has room for
         // one digit only once the gap before its unit gave way, the third time-of-flight width stands two to a row there.
