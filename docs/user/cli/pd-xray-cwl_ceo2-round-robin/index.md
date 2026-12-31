@@ -64,7 +64,7 @@ python -m edi instrument save docs/user/cli/pd-xray-cwl_ceo2-round-robin/project
 The first command fits both experiments. The second exports the standard's instrument; the native `edi instrument`
 commands work the same way.
 
-The reduced χ² of the whole run, 3.62, is over both patterns. Each fit has its own:
+The reduced χ² of the whole run, 3.60, is over both patterns. Each fit has its own:
 
 | Experiment | Reduced χ² at the start | after the fit | R<sub>wp</sub> after the fit |
 | --- | --- | --- | --- |
