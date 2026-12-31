@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -113,7 +114,8 @@ FIT_SPECIMENS = {
 SCAN_GAPS = {}
 DATASET_HANDOFF = {}
 PATTERN_CHECKPOINTS = {}
-SCAN_LEDGER_FILES = ('results.csv', 'results_experiments.csv', 'results-provenance.csv')
+FIT_RECORD_FILES = ('results.csv', 'results_experiments.csv')
+SCAN_LEDGER_FILES = (*FIT_RECORD_FILES, 'results-provenance.csv')
 for route in ('sequential', 'joint-series'):
     for signed_point in (1, 2):
         FIT_SPECIMENS[f'scan-{route}-{signed_point}'] = ('mixed-outcome', route, signed_point)
@@ -291,6 +293,19 @@ def register_pattern_checkpoint(root, patterns=(), *, stage=None):
     }
     held.update({path.relative_to(root).as_posix(): path.read_bytes() for path in patterns})
     registered[root.name] = (held, stage)
+
+
+@contextmanager
+def register_rounded_fit_record(root):
+    registered = generated_project(Path(__file__).resolve())['PATTERN_CHECKPOINTS']
+    held = {
+        f'analysis/{name}': (root / 'analysis' / name).read_bytes() for name in FIT_RECORD_FILES
+    }
+    registered[root.name] = (held, None)
+    try:
+        yield
+    finally:
+        del registered[root.name]
 
 
 def coefficient(project, name='bank', *, letter='a'):

@@ -175,10 +175,21 @@ Item {
                 counts(row + 1, () => findChild(group, "sequentialExtract.append").clicked());
                 edits(row, "id", name);
             }
-            compare(Array.from(datasets.scanColumns), ["Temperature", "Pressure", "Field"]);
             const table = findChild(datasets, "datasets.list");
+            const usual = table.width;
+            stayApart(table, ["Temperature", "Pressure", "Field"], [usual, 600, 410, 360, 330, 300]);
+            edits(2, "id", "applied_magnetic_field");
+            stayApart(table, ["Temperature", "Pressure", "Applied_magnetic_field"], [usual, 600, 410, 360, 330, 300]);
+        }
+        function stayApart(table, names, widths) {
+            tryVerify(() => JSON.stringify(Array.from(datasets.scanColumns)) === JSON.stringify(names), 10000);
             const heading = index => findChild(table, `datasets.header.value.${index}`);
-            for (const width of [600, 410, 360, 330, 300]) {
+            // The ends of the drawn text: it stands in the middle of its cell.
+            const ink = title => {
+                const middle = title.mapToItem(table, title.width / 2, 0).x;
+                return [middle - title.contentWidth / 2, middle + title.contentWidth / 2];
+            };
+            for (const width of widths) {
                 table.width = width;
                 tryVerify(() => heading(2) !== null && heading(0).width === table.valueWidth && table.valueWidth > 0, 10000);
                 wait(100);
@@ -190,9 +201,13 @@ Item {
                     compare(title.fullText, datasets.scanColumns[index]);
                     compare(title.shortened, title.truncated);
                     cut += title.truncated ? 1 : 0;
+                    if (index > 0)
+                        verify(ink(heading(index - 1))[1] <= ink(title)[0], `${width}: ${heading(index - 1).text} runs into ${title.text}`);
                 }
-                if (width === 600 || width === 300)
-                    compare(cut > 0, width === 300, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+                if (width === 300)
+                    verify(cut >= 2, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+                else if (width === 600 && names[2] === "Field")
+                    compare(cut, 0, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
             }
         }
         function test_e_saved_and_read_back() {
