@@ -794,9 +794,9 @@ std::unordered_set<const Parameter*> exact_parameters(const SaveSpelling& spelli
     return exact;
 }
 
-std::string file_text(std::string_view uid, double value) {
+std::string file_text(std::string_view uid, double value, bool exact) {
     return crysta::written_text(value, crysta::Uncertainty::none(), false, crysta::Dependence::Independent, item(uid),
-                                crysta::SuRule::Iucr19)
+                                crysta::SuRule::Iucr19, exact)
         .value;
 }
 

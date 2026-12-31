@@ -489,7 +489,7 @@ class Session : public QObject {
     // any other key's is the registry's. Empty for a key neither holds.
     Q_INVOKABLE ShownLabel labelForms(const QString& key, const QString& variant = QString()) const;
     // A value of item `uid` as a save writes it, for an input field or an editable cell (edi ADR-0051).
-    Q_INVOKABLE QString written(const QString& uid, double value) const;
+    Q_INVOKABLE QString written(const QString& uid, double value, bool exact = false) const;
     Q_INVOKABLE QString display(const QString& uid, double value, const QString& variant = QString()) const;
     // The number `display` writes, a ratio shown in percent times a hundred, for a shorter or a fuller text of it.
     Q_INVOKABLE double displayNumber(const QString& uid, double value) const;
