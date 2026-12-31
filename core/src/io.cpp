@@ -6637,7 +6637,8 @@ std::vector<std::string> registered_peak_types() {
 // Only save value-readback retains its prior relaxed reference role; ordinary
 // construction-state GUI restoration always validates links to held structures.
 enum class ProjectLoadPolicy { Complete, Construction, SavedValues };
-std::string text_field_paragraphs(const std::vector<std::string>& lines);  // defined below
+std::string text_field_paragraphs(const std::vector<std::string>& lines,
+                                  bool keep_end);  // defined below
 
 namespace {
 // While a file's text is applied (project_with_file_text with a sourced sink), each of the loader's warnings is given
@@ -6884,7 +6885,9 @@ static void read_project_record(Project& project, const fs::path& root, const st
                     if (item.text_field) {
                         if (!item.text_closed)
                             throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
-                        restored.emplace(tag, text_field_paragraphs(item.text));
+                        restored.emplace(
+                            tag, text_field_paragraphs(item.text,
+                                                       std::string_view(field) == "description"));
                         break;
                     }
                     restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
@@ -8232,9 +8235,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     return project;
 }
 
-// A semicolon text field's lines as one text: a line break inside a paragraph is a space, an empty line a
-// paragraph break (crysta's ADR on display metadata, item 12).
-std::string text_field_paragraphs(const std::vector<std::string>& lines) {
+// A semicolon text field's lines as one text: a line break inside a paragraph is a space, an empty
+// line a paragraph break (crysta's ADR on display metadata, item 12). `keep_end`: the empty lines
+// at the end are the text's last Returns, which a save writes so for a description.
+std::string text_field_paragraphs(const std::vector<std::string>& lines, bool keep_end) {
     std::string text;
     std::size_t breaks = 0;
     for (std::string line : lines) {
@@ -8251,6 +8255,7 @@ std::string text_field_paragraphs(const std::vector<std::string>& lines) {
         breaks = 0;
         text += line;
     }
+    if (keep_end) text.append(breaks, '\n');
     return text;
 }
 
