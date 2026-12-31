@@ -110,7 +110,16 @@ Item {
             const source = which ? "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"
                 : "tests/fixtures/analysis_filters/project";
             const copy = SettingsProof.copyProject(Probe.repoUrl(source));
-            if (!which) {
+            if (which) {
+                const path = "experiments/wish.edi";
+                const original = SettingsProof.text(copy, path);
+                const links = /^_linked_structure\.weight_fraction\n(Ho2BaCuO5 [^\n]+)\n(Ho2O3 [^\n]+)$/gm;
+                compare(original.match(links)?.length, 4, "The fixture has one magnetic link in each of its four banks");
+                const authored = original.replace(links, "_linked_structure.weight_fraction\n"
+                    + "_linked_structure.magnetic_d_min_mode\n_linked_structure.magnetic_d_min\n$1 manual 1\n$2 auto .");
+                verify(SettingsProof.write(copy, path, authored),
+                    "Each magnetic link starts with an authored Manual limit of 1 Å");
+            } else {
                 // Both phases have identical cells and compositions. Hill–Howard reduces
                 // to the ratio of the two authored scales, with no uncertainty.
                 const amber = SettingsProof.text(copy, "structures/amber.edi");
@@ -133,9 +142,9 @@ Item {
             else
                 verify(!table(), "An unopened group has made no table");
             if (which) {
-                verify(Session.project.currentExperiment.magneticReflections.setMode(0, "manual"),
-                    "The magnetic link starts with a real Manual limit for the edit witness");
-                settle();
+                const magneticModel = Session.project.currentExperiment.magneticReflections;
+                compare(magneticModel.text(0, "mode"), "manual", "The model loads the authored Manual mode");
+                compare(Number(magneticModel.text(0, "minD")), 1, "The model loads the authored 1 Å limit");
             }
         }
 
@@ -288,10 +297,6 @@ Item {
                 ? prepareOtherMagneticBank() : undefined;
             let originalCount;
             if (restored) {
-                if (magneticCase) {
-                    edit(1);
-                    settle();
-                }
                 const original = firstFrame(reveal);
                 assertFrame(original, 0.5);
                 originalCount = original[0].text;
