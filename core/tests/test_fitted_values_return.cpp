@@ -12,6 +12,7 @@
 #include <tuple>
 #include <vector>
 
+#include "crysta/identity.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "example_copy.hpp"
@@ -60,8 +61,10 @@ std::string harmonic(const ExampleCopy& copy) {
 edi::Project datasets_of(const ExampleCopy& copy, const std::string& pattern, bool simulated, const std::string& mode) {
     copy.write("experiments/pattern.edi", pattern);
     const auto add = [&](const std::string& name, const std::string& structure, const std::string& text) {
-        copy.write("experiments/" + name + ".edi", replaced(replaced(text, "data_pattern", "data_" + name), "LaMnO3", structure));
-        copy.write("structures/" + structure + ".edi", replaced(copy.read("structures/LaMnO3.edi"), "LaMnO3", structure));
+        copy.write(crysta::entity_path("experiments", name, "experiment").generic_string(),
+                   replaced(replaced(text, "data_pattern", "data_" + name), "LaMnO3", structure));
+        copy.write(crysta::entity_path("structures", structure, "structure").generic_string(),
+                   replaced(copy.read("structures/LaMnO3.edi"), "LaMnO3", structure));
     };
     add("other", "Second", pattern);
     if (simulated) {
