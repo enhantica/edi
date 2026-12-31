@@ -5296,12 +5296,19 @@ std::map<const Parameter*, detail::NumberChange> older_unit_changes(const Block&
     return changes;
 }
 
-// Rewrites the constraints of an analysis file in the units of before, and says so for each that changed. Throws,
-// before changing any, when one names no parameter: the units of its numbers are then unknown.
-void convert_older_constraints(const Block& analysis, const std::string& where, Project& project,
-                               const std::function<void(const std::string&)>& warn) {
+// A constraint's text before and after the units of size and strain changed.
+struct RewrittenConstraint {
+    std::string before;
+    std::string now;
+};
+
+// Rewrites the constraints of an analysis file in the units of before; returns each that changed. Throws, before
+// changing any, when one names no parameter: the units of its numbers are then unknown.
+std::vector<RewrittenConstraint> convert_older_constraints(const Block& analysis, const std::string& where,
+                                                           Project& project) {
+    std::vector<RewrittenConstraint> rewritten;
     const auto older = older_coefficients(analysis, project);
-    if (older.empty() || project.constraints.empty()) return;
+    if (older.empty() || project.constraints.empty()) return rewritten;
     std::map<std::string, const Parameter*> parameters;
     for (const NamedSlot& slot : named_slots(project)) parameters.emplace(slot.unique_name, slot.parameter);
     std::map<std::string, std::string> aliases;
@@ -5322,19 +5329,28 @@ void convert_older_constraints(const Block& analysis, const std::string& where, 
                 return found == older.end() ? std::nullopt : std::optional(found->second);
             }));
     }
-    // A project saved without a name goes by its folder's, as in the app.
-    std::string named = project.metadata.name;
-    const std::string folder = std::filesystem::path(where).parent_path().parent_path().filename().string();
-    if (named == ProjectMetadata{}.name && !folder.empty()) named = folder;
     std::size_t place = 0;
     for (const auto& constraint : project.constraints) {
         const std::optional<std::string>& text = present[place++];
         if (!text) continue;
-        warn(detail::joined({"The units of size and strain changed, so the constraint '", constraint->expression.value(),
-                             "' of the project '", named, "' now reads '", *text,
-                             "'. It means the same."}));
+        rewritten.push_back({constraint->expression.value(), *text});
         constraint->expression = *text;
     }
+    return rewritten;
+}
+
+// What a message calls a project: its saved name, else `opened`, the folder or archive the user opened it from. Empty
+// when it has neither.
+std::string told_name(const Project& project, const std::string& opened) {
+    return project.metadata.name == ProjectMetadata{}.name ? opened : project.metadata.name;
+}
+
+// The last part of a path, also of `.` and of a folder with a trailing slash.
+std::string last_name(const std::string& path) {
+    std::error_code error;
+    fs::path whole = fs::absolute(path, error).lexically_normal();
+    if (!whole.has_filename()) whole = whole.parent_path();
+    return whole.filename().string();
 }
 
 std::vector<std::string> read_fitted_parameters(const Block& block, Project& project,
@@ -6773,6 +6789,12 @@ class SourcedWarningsScope {
 // `data_root`, when given, is where a scan's data files are, for a project read from a scratch save of one.
 static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
+// The archive or folder an open project came from, by its last name; empty for one saved nowhere yet.
+static std::string opened_name(const Project& project) {
+    const std::string& place = project.archive.empty() ? project.path : project.archive;
+    return place.empty() ? std::string() : last_name(place);
+}
+
 struct PreparedTextEdit {
     const Project& live;
     // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound wherever the edit is built
@@ -7750,7 +7772,8 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
                                const PreparedTextEdit* edit,
                                const std::map<std::string, std::string>& legacy_names,
                                const std::map<std::string, std::string>& legacy_ids,
-                               const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
+                               const std::map<std::string, int>& experiment_versions,
+                               std::vector<RewrittenConstraint>& rewritten, const WarningSink& warn) {
     const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
     const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
     if (const std::string* version = block.find("_edi.schema_version")) refuse_newer_schema(*version, analysis_file.string());
@@ -7794,7 +7817,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
     read_minimizer_settings(block, analysis_file.string(), project, warn);
     read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
     read_relation_rows(block, analysis_file.string(), project, legacy_names, experiment_versions);
-    convert_older_constraints(block, analysis_file.string(), project, warn);
+    rewritten = convert_older_constraints(block, analysis_file.string(), project);
     // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
     if (project.fitting_mode == "sequential" &&
         !project.sequential_fit.declared()) {
@@ -8171,9 +8194,11 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
 
 }  // namespace
 
+// `opened`: what the user opened when it is not `directory`; empty when that is a copy of the program's own.
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
+                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr,
+                                   const std::optional<std::string>& opened = std::nullopt) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
     // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
     // settled; one that cannot be settled refuses the load.
@@ -8245,9 +8270,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // An older project's names of the experiments' size and strain terms, read as the first phase's copies.
     const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
     const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
+    std::vector<RewrittenConstraint> rewritten;
     if (fs::is_regular_file(analysis_file)) {
         read_analysis_file(project, analysis_file, assistant_result, prepared, legacy_names, legacy_ids, experiment_versions,
-                           file_warning);
+                           rewritten, file_warning);
     }
     detail::place_sites(project);
 
@@ -8262,6 +8288,16 @@ static Project load_project_folder(const std::string& directory, const WarningSi
 
     source = "project.edi";
     read_project_record(project, root, directory, file_warning);
+
+    // Said only now that the project's own name is read.
+    source = "analysis/analysis.edi";
+    for (const RewrittenConstraint& constraint : rewritten) {
+        const std::string name = told_name(project, opened ? *opened : last_name(directory));
+        warn(detail::joined({"The units of size and strain changed, so the constraint '", constraint.before, "'",
+                             name.empty() ? "" : " of the project '" + name + "'", " now reads '", constraint.now,
+                             "'. It means the same."}));
+    }
+    source = "project.edi";
 
     project.path = directory;
     project.metadata.path = directory;
@@ -8350,6 +8386,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         source.clear();
     }
     project.link()->files = as_read;
+    if (as_read) note_written_digits(project);
     return project;
 }
 
@@ -8409,7 +8446,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
     if (is_project_archive(path)) {
         const std::shared_ptr<const ProjectFiles> files = read_project_files(path);
         const std::string folder = unpack_project_file(path, fresh_archive_directory("open"), notes);
-        Project project = load_project_folder(folder, on_warning,policy);
+        Project project = load_project_folder(folder, on_warning, policy, false, {}, nullptr, file);
         project.link()->files = files;
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
@@ -8427,6 +8464,10 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
 Project load_project(const std::string& path, ProjectLoadMode mode, const SourcedWarningSink& on_warning) {
     const SourcedWarningsScope scope(&on_warning);
     return load_project(path, mode, WarningSink{});
+}
+Project load_kept_copy(const std::string& directory, const SourcedWarningSink& on_warning) {
+    const SourcedWarningsScope scope(&on_warning);
+    return load_project_folder(directory, {}, ProjectLoadPolicy::Construction, false, {}, nullptr, std::string());
 }
 
 namespace detail {
@@ -9589,6 +9630,7 @@ void adopt_settled_project(Project& project, const Project& settled) {
     for (std::size_t s = 0; s < project.structures.size() && s < geometry.size(); ++s)
         if (!geometry[s]) project.structures[s]->geometry_source = geometry_before[s];
     mark_calculation_current(project, computed, geometry);
+    project.link()->digits = settled.link()->digits;
 }
 
 namespace {
@@ -9627,6 +9669,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             settle_saved_values(project, read, write);
             require_saved_parameters(project, read());
         }
+        note_written_digits(project);
         return changed;
     }
     // Calculated again with its due background estimates deferred (ADR-0040): every other bank's results describe its
@@ -9650,6 +9693,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
         }
         throw;
     }
+    note_written_digits(project);
     return changed;
 }
 
@@ -9809,7 +9853,7 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                policy, false, data_root_, prepared);
+                policy, false, data_root_, prepared, prepared == nullptr ? std::string() : opened_name(prepared->live));
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }

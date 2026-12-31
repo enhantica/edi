@@ -355,7 +355,7 @@ void ParameterRegistry::publishValues() {
 void ParameterRegistry::refreshSpelling(const edi::Project& project) {
     // Widget formatting checks whether rounded inputs load. Rebuilding a current pattern here and
     // checking its rounded outputs repeated a full TOF calculation on the GUI thread after each edit.
-    setSpelling(project, edi::input_spelling(project));
+    setSpelling(project, edi::shown_spelling(project));
 }
 
 void ParameterRegistry::setSpelling(const edi::Project& project, const edi::SaveSpelling& spelling) {
@@ -369,7 +369,7 @@ void ParameterRegistry::applySpelling(edi::Project& project, const edi::SaveSpel
     const QPointer<ParameterRegistry> receiver(this);
     const auto filePublication = beginFileText(project);
     const auto releaseFileText = qScopeGuard([receiver] { if (receiver) --receiver->file_text_publication_depth_; });
-    setSpelling(project, spelling);
+    setSpelling(project, edi::shown_spelling(project, spelling));
     for (ParameterItem* item : items_) {
         item->publish();
     }

@@ -129,8 +129,9 @@ std::string with_text_value(const std::string& text, std::string_view id, std::s
 /// What a surface shows for a parameter: a value the space group fixes as its exact fraction, a value
 /// with a nonzero s.u. as `value(su)` by the project's rule (`iucr_19` or `iucr_99`), any other by its
 /// dictionary format. Throws std::invalid_argument for a parameter without a spec.
+/// `exact`, when a save writes the value with every digit (shown_spelling): the value and s.u. as the file spells them.
 std::string display_text(const Parameter& parameter, const std::string& su_rule,
-                         std::string_view variant = {});
+                         std::string_view variant = {}, bool exact = false);
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
@@ -201,6 +202,16 @@ SaveSpelling save_spelling(const Project& project);
 /// Widget spelling validates the inputs' round trip only. Never reconstructs a calculated pattern;
 /// Save/Text/export keep save_spelling's full output-preservation validation.
 SaveSpelling input_spelling(const Project& project);
+/// Which values an input field and Python show with every digit: those the project's files hold so, while its numbers
+/// are the ones last read or saved; otherwise those input_spelling names, asked once for the same numbers. The save's
+/// own answer can hold more, as it also calculates; it is known once the project is saved. Owner thread.
+SaveSpelling shown_spelling(const Project& project);
+/// The same with input_spelling's answer already made, on a copy with the same numbers.
+SaveSpelling shown_spelling(const Project& project, const SaveSpelling& asked);
+/// Notes which values of `project`, just read from its files or saved to them, those files hold with every digit: the
+/// ones longer than their s.u. gives them. Notes nothing for files whose s.u. are not rounded as a save rounds them:
+/// what they hold says nothing of the next save.
+void note_written_digits(const Project& project);
 /// Whether `spelling` writes `parameter` of `project` exactly.
 bool written_exactly(const SaveSpelling& spelling, const Project& project, const Parameter& parameter);
 /// Every parameter of `project` that `spelling` writes exactly, from one walk: for a caller that asks for many.

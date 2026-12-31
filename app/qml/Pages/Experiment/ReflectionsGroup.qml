@@ -62,6 +62,10 @@ DataTable {
     // those places without width too.
     readonly property var baseKinds: !extracted ? (magnetic ? ["index", "text", "number", "number", "number", "number", "number"] : ["index", "text", "number", "number", "number"]) : ["index", "text", "number", "number", calculated ? "number" : 0.001, magnetic ? "number" : 0.001, magnetic ? "number" : 0.001, "number"].concat(extractedSu ? ["number"] : [])
     columnKinds: sized ? baseKinds.concat([0.001, 0.001, 0.001, 0.001].slice(0, 9 - baseKinds.length)).concat(["number", "number", "number"]) : baseKinds
+    // A strain is small, so all its digits take more room than another number's.
+    columnSamples: sized ? ({
+            [columnKinds.length - 1]: "0.00123456"
+        }) : ({})
     columnTexts: ["", "hkl"]
     // Widths from column types, not rows (ADR-0103 rule 4): the Miller indices a short column (three small integers),
     // then values; a text column made them half the table (the owner, 2026-11-21).

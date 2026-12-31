@@ -1759,7 +1759,11 @@ static ShownParameter shown_parameter(edi::Parameter& parameter, const Variants*
         pick(edi::parameter_variants(*structure));
     }
     const std::string uid = edi::uid_of(*parameter.spec);
-    return {edi::label(uid, variant), edi::display_text(parameter, rule, variant), edi::units_label(uid, variant)};
+    // The digits of the field and of the file: every one where rounding by the s.u. would not load or calculate.
+    const crysta::Uncertainty& su = parameter.uncertainty.get();
+    const bool exact = project != nullptr && su.is_known() && *su != 0.0 &&
+                       edi::written_exactly(edi::shown_spelling(*project), *project, parameter);
+    return {edi::label(uid, variant), edi::display_text(parameter, rule, variant, exact), edi::units_label(uid, variant)};
 }
 
 // The Python object that owns a parameter's storage: its keyed row (a site, a background point or term,
