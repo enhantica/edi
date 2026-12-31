@@ -5181,6 +5181,10 @@ their existing id, version and SHA-256, and the tool schema becomes the tool nam
 retained in the project and its history are unchanged. Applied to the owner's 2026.11.22 report, the same rules take it
 from 7.4 MB to 1.9 MB.
 
+What stopped a connection before any work began, such as settings the runtime sent that edi could not read, stays in the
+report of the work that follows the new connection: its method, stage and class. A sign-out, a Clear and another project
+start a report without it.
+
 ## Limits of a shown step
 
 With Show actions on, a step whose own control has not answered for 10 s (its page, group, popup, place and value stay as

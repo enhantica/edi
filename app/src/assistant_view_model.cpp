@@ -17420,7 +17420,10 @@ struct AssistantViewModel::State {
             if (!current()) return false;
             work_end("retired","workspace_revoked");
             if(!current())return false;
-            work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
+            work_cancel_failure();
+            // What stopped a connection before any work began is told with the work that follows it.
+            if(!work_reports.attempt().isEmpty() || !work_has_diagnostic())work_reports.retireScope();
+            work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
             work_registration={};work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
             forget_open_conversation(); invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
             generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_rpc_rows.clear(); generic_rpc_turns.clear();
