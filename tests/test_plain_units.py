@@ -185,3 +185,6 @@ def test_python_shows_every_digit_that_a_save_keeps(tmp_path: Path) -> None:
         if row.basis_label == 'S040'
     ]
     assert repr(again) == shown
+    # A calculation gives the occupancy its value again and changes no number of the files.
+    opened.calculate()
+    assert repr(again) == shown

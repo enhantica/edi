@@ -11141,8 +11141,10 @@ SaveSpelling input_spelling(const Project& model) {
 }
 
 struct WrittenDigits {
-    // The numbers the answer is for: a changed one asks again.
+    // The numbers the answer is for: a changed one asks again. A dependent value is calculated from the others, so its
+    // constraint stands here for it.
     std::string su_rule;
+    std::vector<std::string> constraints;
     std::vector<std::tuple<std::string, double, Uncertainty, bool>> numbers;
     // The input encodings for an answer of input_spelling; none for what the files hold.
     std::optional<WorkStamps> asked;
@@ -11154,8 +11156,12 @@ namespace {
 WrittenDigits numbers_now(const Project& project) {
     WrittenDigits out;
     out.su_rule = project.su_rule;
+    for (const auto& row : project.constraints) out.constraints.push_back(row->expression.value());
+    for (const auto& row : project.aliases)
+        out.constraints.push_back(row->id.value() + " " + row->parameter_unique_name.value());
     // named_slots hands out pointers; nothing is changed.
     for (NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
+        if (slot.parameter->dependence != Dependence::Independent) continue;
         out.numbers.emplace_back(std::move(slot.unique_name), slot.parameter->value.get(),
                                  slot.parameter->uncertainty.get(), slot.parameter->free.get());
     }
@@ -11164,7 +11170,8 @@ WrittenDigits numbers_now(const Project& project) {
 
 bool digits_hold(const Project& project, const WrittenDigits& now) {
     const std::shared_ptr<const WrittenDigits>& known = project.link()->digits;
-    return known && known->su_rule == now.su_rule && known->numbers == now.numbers &&
+    return known && known->su_rule == now.su_rule && known->constraints == now.constraints &&
+           known->numbers == now.numbers &&
            (!known->asked || unchanged_since(project, *known->asked));
 }
 

@@ -1305,6 +1305,8 @@ bool in_listed_group(const Project& project, const std::string& name) {
     for (const auto& row : project.sequential_fit.shared) {
         const auto members = phase_group(project, row->parameter_unique_name.value());
         if (!members) continue;
+        // The group is listed under this phase, whether or not its model uses the term.
+        if (row->parameter_unique_name.value() == name) return true;
         for (const PhaseMember& member : *members)
             if (member.name == name) return true;
     }
@@ -1331,18 +1333,21 @@ struct PhaseRemoval {
 // term's copy in the next phase with a row, if there is one. An alias reading another of its parameters refuses.
 void plan_phase_removal(const Project& project, const ExperimentBase& experiment, const std::string& key,
                         const Names& names, PhaseRemoval& removal, bool strict = true) {
-    SampleBroadening* next = nullptr;
+    std::vector<SampleBroadening*> others;
     const SampleBroadening* going = nullptr;
     std::set<std::string> staying;
     for (const auto& link : experiment.linked_structures)
         if (phase_key(link->structure_id.value()) != key) staying.insert(phase_key(link->structure_id.value()));
     for (const auto& row : experiment.sample_broadening) {
         if (phase_key(row->structure_id.value()) == key) going = row.get();
-        else if (next == nullptr && staying.contains(phase_key(row->structure_id.value()))) next = row.get();
+        else if (staying.contains(phase_key(row->structure_id.value()))) others.push_back(row.get());
     }
     std::map<std::string, std::string> out;
-    if (going != nullptr && next != nullptr) {
+    if (going != nullptr && !others.empty()) {
         for (Parameter SampleBroadening::*term : kIsotropicTerms) {
+            // The first phase that uses the term takes the group over; the first of all while none does.
+            const auto user = std::ranges::find_if(others, [&](const SampleBroadening* row) { return uses_term(*row, term); });
+            SampleBroadening* const next = user != others.end() ? *user : others.front();
             const auto from = names.find(&((*going).*term));
             const auto to = names.find(&((*next).*term));
             if (from != names.end() && to != names.end() && in_listed_group(project, from->second)) {
