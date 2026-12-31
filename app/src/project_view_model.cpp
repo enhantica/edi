@@ -7669,6 +7669,7 @@ void ProjectViewModel::orderLoadedBanks(LoadPlan& plan) {
                             [&next](std::size_t at) { return at >= next.experiments.size(); }))
         return;
     std::vector<const edi::BraggPdExperiment*> banks;
+    banks.reserve(plan.produced.size());
     for (const std::size_t at : plan.produced) banks.push_back(next.experiments[at].get());
     const std::vector<std::size_t> order =
         edi::loaded_bank_order(banks, plan.files, plan.base.get());
