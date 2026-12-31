@@ -148,8 +148,10 @@ Rectangle {
             const view = findChild(chart, "chart.view." + pane);
             verify(view.axisX.min < 46 && 46 < view.axisX.max && view.axisY.min < y && y < view.axisY.max, "The independent band interior sample lies inside its actual pane");
             const inside = plotPoint(chart, pane, 46, y);
-            verify(Band.matchesBlend(image.pixel(Math.round(inside.x), Math.round(inside.y)), colour, bg, Band.fillOpacity),
-                "The rendered " + pane + " band interior blends the approved colour at 0.3 opacity");
+            const sample = image.pixel(Math.round(inside.x), Math.round(inside.y));
+            verify(Band.matchesBlend(sample, colour, bg, Band.fillOpacity),
+                "The rendered " + pane + " band interior blends the approved colour at 0.3 opacity: "
+                + JSON.stringify({x: 46, y, sample: String(sample), ink: String(colour), background: String(bg)}));
             for (const [edge, ordinate] of [["top", top], ["bottom", bottom]]) {
                 const stroke = series(chart, name + "." + edge);
                 verify(stroke.visible && stroke.width === 1 && String(stroke.color) === String(colour),
@@ -236,6 +238,16 @@ Rectangle {
                 edges(chart, "meas.band.bottom", [3, 4, 2]);
                 edges(chart, "resid.band.top", [1, 4, 4]);
                 edges(chart, "resid.band.bottom", [-3, -2, -4]);
+                // Stage a viewport that includes the expected strokes of both uncertainty bands.
+                // The normal fitted range may crop those strokes by design.
+                for (const [pane, low, high] of [["main", 0, 12], ["residual", -5, 5]]) {
+                    const axis = findChild(chart, "chart.view." + pane).axisY;
+                    axis.min = low;
+                    axis.max = high;
+                }
+                surface.Window.window.update();
+                verify(waitForPolish(chart) && waitForRendering(chart),
+                    "Both uncertainty panes render their deliberately chosen viewports before sampling");
                 const image = grabImage(chart);
                 checkBand(image, "meas.band", "main", 7.5, 8.5, 3.5, rgb(data.dark ? "#6E92CB" : "#618EC8"));
                 checkBand(image, "resid.band", "residual", .75, 2.5, -2.5, rgb(data.dark ? "#B0B0B0" : "#737373"));

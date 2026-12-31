@@ -747,7 +747,7 @@ Item {
             const narrow = 360;
             verify(wide > narrow, "The wide witness has room for a sidebar beside the chart");
             Ui.waitForWorkflowPage(test, win);
-            tryVerify(() => !body.sideBarBelow && Ui.exposed(body.displayedSidebarItem)
+            tryVerify(() => body.sidesTogether && Ui.exposed(body.displayedSidebarItem)
                 && body.displayedSidebarItem.width < wide, 2500,
                 "The settled wide window exposes its actual sidebar beside the chart");
 
@@ -771,8 +771,10 @@ Item {
                 }
                 win.width = end;
                 tryCompare(win, "width", end, 2000, "The native window reaches the requested width");
-                tryCompare(body, "sideBarBelow", end === narrow, 2000,
-                           "The sidebar moves beneath the chart at the compact width and beside it again when wide");
+                const compact = end === narrow;
+                tryVerify(() => AppSizes.oneSide === compact && body.sidesTogether === !compact
+                    && Ui.exposed(body.displayedSidebarItem) === !compact, 2500,
+                    "ADR-0103 W7 keeps the chart alone at the compact width and exposes its sidebar again when wide");
                 if (delayed) {
                     tryVerify(() => Math.abs(view.width - before) > 1, 2000,
                               "The outer view accepts the resize before its delayed viewport");
