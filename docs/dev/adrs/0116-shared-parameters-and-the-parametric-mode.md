@@ -104,9 +104,11 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
     other edit reach the template with the template's own values kept; the template's values change only where no
     results exist. Reset fits clears the starts with the results.
 14. **Removals**. When an experiment, a structure or a link is removed, a Joint group listed under it goes on under the
-    next experiment's copy while two experiments hold it, and every other Shared declaration of a removed parameter ends.
+    next experiment's copy while two experiments hold it, and every other Shared declaration of a removed parameter ends,
+    as does a Joint group that not every experiment left holds (point 4).
     An alias of a removed parameter follows its group, or refuses the removal and is named. Python follows the same rule,
-    and a structure an experiment links is not removed.
+    and a structure an experiment links, by a blank link too, is not removed. An experiment or a structure put in another's
+    place is that one's removal for each name it does not bring.
 
 ## Consequences
 

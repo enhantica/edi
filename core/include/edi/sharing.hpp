@@ -132,16 +132,23 @@ const Parameter* phase_group_leader(const Project& project, const ExperimentBase
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);
-/// Before the structure `name` is removed: an alias reading one of its own parameters refuses, naming it, before anything
-/// changes, and a shared declaration of one goes.
-void remove_structure_names(Project& project, const std::string& name);
-/// The project's experiments become `next`, some of them gone or another in one's place. A phase group of a gone
-/// experiment ends; a joint fit's group listed under it goes on under the next experiment's copy while two hold it, with
-/// the aliases reading it. An alias reading any other parameter that goes refuses, naming it, before anything changes.
-void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment>::Ptr> next);
-/// remove_phase for every experiment linking the structure `name`, and remove_structure_names, before the structure is
-/// removed with its links.
-void remove_structure_phases(Project& project, const std::string& name);
+/// Whether the structure id of a link, or of a row kept for one, means the structure `name`: a blank id means the
+/// project's only structure (ADR-0079).
+bool names_structure(const Project& project, const std::string& id, const std::string& name);
+/// Admits a change that takes experiments or structures away or puts others in their place, by the names left after it;
+/// `change` makes it on a copy. A joint fit's group listed under a name that goes goes on under the next experiment's copy
+/// while every experiment holds it, with the aliases reading it. An alias reading any other name that goes refuses,
+/// naming it, before anything changes. The returned step, run after the change, makes the shared names and aliases follow.
+/// The experiment `from` read again as `to` keeps its names: they follow to the same parameters of `to`.
+std::function<void()> admit_names(Project& project, const std::function<void(Project&)>& change, const std::string& from = {},
+                                  const std::string& to = {});
+/// The project's experiments, or structures, become `next` under admit_names. A structure an experiment links stays.
+void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment>::Ptr> next, const std::string& from = {},
+                         const std::string& to = {});
+void replace_structures(Project& project, std::vector<ItemVec<Structure>::Ptr> next);
+/// The structure removed with every experiment's link to it, as remove_phase removes one; an alias of its own parameters
+/// refuses too.
+void remove_structure(Project& project, std::size_t index);
 
 /// After a fit: every member of each such group takes its leader's value, a phase whose link took no part included.
 void equalize_phase_groups(Project& project);

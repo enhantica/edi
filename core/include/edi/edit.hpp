@@ -253,7 +253,7 @@ struct StructuresUndo {
     };
     std::vector<Structure> structures;
     std::vector<ExperimentRows> experiments;
-    // The aliases and shared names, which a removal moves to the next phase (remove_structure_phases).
+    // The aliases and shared names, which a removal moves to the next phase (edi::remove_structure).
     std::vector<ParameterAlias> aliases{};
     std::vector<std::string> shared{};
     // Present only for ordinary structure metadata/site edits. Their linked
@@ -2266,73 +2266,7 @@ class Edit {
     }
     // A structure removed with every experiment's link to it and texture row for it, all or none.
     static Edit remove_structure(Project& project, std::size_t index) {
-        return Edit(Footprint::document(), [&project, index] {
-            if (index >= project.structures.size()) {
-                throw std::out_of_range("the project has no structure " + std::to_string(index));
-            }
-            const std::string name = spelled_structure(project.structures[index]->name.value());
-            // Its phases' shared groups and the aliases reading them move to the next phase first (or it refuses).
-            remove_structure_phases(project, project.structures[index]->name.value());
-            std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());
-            structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
-            std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
-            std::vector<std::vector<ItemVec<PrefOrient>::Ptr>> texture;
-            std::vector<std::vector<ItemVec<ExtractedIntensity>::Ptr>> extracted;
-            std::vector<std::vector<ItemVec<SampleBroadening>::Ptr>> broadening;
-            std::vector<std::vector<ItemVec<MicrostructureShape>::Ptr>> shape;
-            std::vector<std::vector<ItemVec<SizeCoefficient>::Ptr>> size;
-            std::vector<std::vector<ItemVec<StrainCoefficient>::Ptr>> strain;
-            for (const auto& experiment : project.experiments) {
-                auto& kept_links = links.emplace_back();
-                for (const auto& link : experiment->linked_structures) {
-                    if (spelled_structure(link->structure_id.value()) != name) {
-                        kept_links.push_back(link);
-                    }
-                }
-                auto& kept_texture = texture.emplace_back();
-                for (const auto& row : experiment->preferred_orientation) {
-                    if (spelled_structure(row->structure_id.value()) != name) {
-                        kept_texture.push_back(row);
-                    }
-                }
-                // Its extracted intensities go with it.
-                auto& kept_rows = extracted.emplace_back();
-                for (const auto& row : experiment->extracted_intensities) {
-                    if (spelled_structure(row->structure_id.value()) != name) {
-                        kept_rows.push_back(row);
-                    }
-                }
-                // So do its size and strain rows.
-                auto& kept_broadening = broadening.emplace_back();
-                for (const auto& row : experiment->sample_broadening)
-                    if (spelled_structure(row->structure_id.value()) != name) kept_broadening.push_back(row);
-                auto& kept_shape = shape.emplace_back();
-                for (const auto& row : experiment->microstructure_shape)
-                    if (spelled_structure(row->structure_id.value()) != name) kept_shape.push_back(row);
-                auto& kept_size = size.emplace_back();
-                for (const auto& row : experiment->size_coefficients)
-                    if (spelled_structure(row->structure_id.value()) != name) kept_size.push_back(row);
-                auto& kept_strain = strain.emplace_back();
-                for (const auto& row : experiment->strain_coefficients)
-                    if (spelled_structure(row->structure_id.value()) != name) kept_strain.push_back(row);
-            }
-            for (std::size_t i = 0; i < project.experiments.size(); ++i) {
-                project.experiments[i]->linked_structures.assign(std::move(links[i]));
-                project.experiments[i]->preferred_orientation.assign(std::move(texture[i]));
-                if (broadening[i].size() != project.experiments[i]->sample_broadening.size())
-                    project.experiments[i]->sample_broadening.assign(std::move(broadening[i]));
-                if (shape[i].size() != project.experiments[i]->microstructure_shape.size())
-                    project.experiments[i]->microstructure_shape.assign(std::move(shape[i]));
-                if (size[i].size() != project.experiments[i]->size_coefficients.size())
-                    project.experiments[i]->size_coefficients.assign(std::move(size[i]));
-                if (strain[i].size() != project.experiments[i]->strain_coefficients.size())
-                    project.experiments[i]->strain_coefficients.assign(std::move(strain[i]));
-                if (extracted[i].size() != project.experiments[i]->extracted_intensities.size()) {
-                    project.experiments[i]->extracted_intensities.assign(std::move(extracted[i]));
-                }
-            }
-            project.structures.assign(std::move(structures));
-        });
+        return Edit(Footprint::document(), [&project, index] { edi::remove_structure(project, index); });
     }
     // The whole project replaced by `replacement`, a project read as an open reads it (a Text tab's apply,
     // project_with_file_text; edi ADR-0017 §7), and its undo, the project as it was: every block is a new one.
@@ -2826,7 +2760,7 @@ class Edit {
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
             inserted->entity.take(experiment.entity.value());
             *found = inserted;
-            project.experiments.assign(std::move(all));
+            replace_experiments(project, std::move(all));
             return AppliedResult{nullptr, inserted.get()};
         });
     }
@@ -2857,7 +2791,7 @@ class Edit {
             // The replacement stays in its experiment under its own name (ADR-0134).
             const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
-            project.experiments.assign(std::move(all));
+            replace_experiments(project, std::move(all), before, KeyTraits<BraggPdExperiment>::canonical(inserted->name));
             for (const auto& member : project.experiment_datasets) {
                 if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == before) {
                     member->dataset_id = inserted->name.value();
@@ -3403,8 +3337,6 @@ class Edit {
                 "file: an edit leaving it " + std::to_string(experiments) + " experiments is refused");
         }
     }
-    // A structure's name as links spell it: an empty one is `structure` (the loader's rule).
-    static std::string spelled_structure(const std::string& id) { return id.empty() ? std::string("structure") : id; }
     // An empty mode is the undeclared one.
     static void switch_fitting_mode(Project& project, const std::string& mode) {
         if (mode.empty()) project.fitting_mode.clear();

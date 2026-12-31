@@ -1296,6 +1296,115 @@ private slots:
         QVERIFY(project.sequential_fit.shared.empty());
         QCOMPARE(project.aliases[project.aliases.size() - 1]->parameter_unique_name.value(), "third" + sigma);
     }
+    // A blank link means the only structure, so removing that structure takes the link, and what it owned, along. An
+    // experiment of another type in one's place loses the names it does not bring.
+    void aBlankLinkAndAnotherTypeSettleTheirNames() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project");
+        edi::BraggPdExperiment& bank = *project.experiments[0];
+        const auto refusal = [](const edi::Edit& edit) {
+            try {
+                edit();
+            } catch (const std::invalid_argument& refused) {
+                return QString::fromUtf8(refused.what());
+            }
+            return QString();
+        };
+        const auto name_alias = [&](const char* id, const edi::Parameter& parameter) {
+            edi::ParameterAlias alias;
+            alias.id = std::string(id);
+            alias.parameter_unique_name = *edi::unique_name_of(project, parameter);
+            project.aliases.push_back(alias);
+        };
+        name_alias("length", bank.instrument.setup_wavelength);
+        const edi::ExperimentTypeTokens tof{"powder", "time-of-flight", "neutron", "bragg"};
+        const auto retype = [&] {
+            return edi::Edit::replace_experiment(project, bank, edi::simulation_experiment(bank.name.value(), tof, {}));
+        };
+        QVERIFY(refusal(retype()).contains(QStringLiteral("the alias 'length'")));
+        QCOMPARE(project.experiments[0].get(), &bank);
+        project.aliases.erase_at(0);
+
+        bank.linked_structures[0]->structure_id = std::string();
+        name_alias("amount", bank.linked_structures[0]->scale);
+        QVERIFY(refusal(edi::Edit::remove_structure(project, 0)).contains(QStringLiteral("the alias 'amount'")));
+        QCOMPARE(project.structures.size(), std::size_t(1));
+        project.aliases.erase_at(0);
+        edi::Edit::remove_structure(project, 0)();
+        QVERIFY(project.structures.empty() && bank.linked_structures.empty());
+        QCOMPARE(refusal(retype()), QString());
+    }
+    // Undo and Redo of a removal in the app bring the shared names and the aliases with the rows.
+    void undoOfARemovalRestoresItsNames_data() {
+        QTest::addColumn<QString>("removed");
+        for (const char* what : {"experiment", "structure", "link"}) QTest::newRow(what) << QString::fromLatin1(what);
+    }
+    void undoOfARemovalRestoresItsNames() {
+        QFETCH(QString, removed);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        for (int copy = 0; copy < 2; ++copy) {
+            QVERIFY2(project->duplicateExperiment(), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        }
+        edi::Project& model = *project->assistantProject();
+        QCOMPARE(model.experiments.size(), std::size_t(3));
+        QVERIFY(project->applyEdit(edi::Edit::fitting_mode(model, "joint"), true).applied);
+        const auto offset = [&](std::size_t bank) {
+            return *edi::unique_name_of(model, model.experiments[bank]->instrument.calib_twotheta_offset);
+        };
+        const auto scale = [&](std::size_t bank) {
+            return *edi::unique_name_of(model, model.experiments[bank]->linked_structures[0]->scale);
+        };
+        for (const std::string& name : {offset(0), scale(0)}) {
+            edi::ParametricSharedParameter shared;
+            shared.parameter_unique_name = name;
+            model.sequential_fit.shared.push_back(shared);
+        }
+        QCOMPARE(edi::shared_group_problems(model), std::vector<std::string>{});
+        edi::ParameterAlias alias;
+        alias.id = "zero";
+        alias.parameter_unique_name = offset(0);
+        QVERIFY(project->applyEdit(edi::Edit::append(model.aliases, alias), true).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        const auto state = [&] {
+            std::vector<std::string> out;
+            for (const auto& row : model.sequential_fit.shared) out.push_back("shared " + row->parameter_unique_name.value());
+            for (const auto& row : model.aliases) out.push_back("alias " + row->parameter_unique_name.value());
+            for (const auto& each : model.experiments)
+                out.push_back(each->name.value() + " " + std::to_string(each->linked_structures.size()));
+            for (const auto& each : model.structures) out.push_back(each->name.value());
+            return out;
+        };
+        const std::vector<std::string> before = state();
+        std::vector<std::string> names{"shared " + offset(0), "alias " + offset(0)};
+        if (removed == QLatin1String("experiment")) {
+            names = {"shared " + offset(1), "shared " + scale(1), "alias " + offset(1)};
+            project->removeExperiment(0);
+        } else if (removed == QLatin1String("structure")) {
+            project->removeStructure(0);
+        } else {
+            project->experimentModels().at(1)->linkedStructures()->remove(0);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const std::vector<std::string> after = state();
+        QVERIFY2(after != before, qPrintable(project->lastError()));
+        QCOMPARE(std::vector<std::string>(after.begin(), after.begin() + static_cast<std::ptrdiff_t>(names.size())), names);
+        QVERIFY(!QString::fromStdString(after[names.size()]).startsWith(QStringLiteral("alias ")));
+        for (int round = 0; round < 2; ++round) {
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(state(), before);
+            project->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(state(), after);
+        }
+    }
     void aDoubletChecksOnlySizeTermsItCarries_data() {
         QTest::addColumn<bool>("shareGaussian");
         QTest::addColumn<bool>("shareLorentzian");

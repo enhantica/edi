@@ -528,11 +528,10 @@ const PhaseMember* leading_member(const std::vector<PhaseMember>& members, const
     return first == members.end() ? nullptr : &*first;
 }
 
-// How many phases the experiment links, the structure key `without` not counted.
-std::size_t linked_phases(const ExperimentBase& experiment, const std::string& without = {}) {
+// How many phases the experiment links.
+std::size_t linked_phases(const ExperimentBase& experiment) {
     std::set<std::string> keys;
     for (const auto& link : experiment.linked_structures) keys.insert(datablock_key(link->structure_id.value(), "structure"));
-    keys.erase(without);
     return keys.size();
 }
 
@@ -1309,8 +1308,8 @@ std::invalid_argument alias_loses_target(const ParameterAlias& alias) {
                                  "', which this change removes; change or remove that alias first");
 }
 
-// The parameters of the phase `key` in the experiment: its size and strain rows and its shape, and with `link` its scale
-// and its texture.
+// The parameters of the phase `key` in the experiment: its size and strain rows and its shape, and with `link` its
+// scale, its extinction and its texture.
 std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, const std::string& key, bool link) {
     std::set<const Parameter*> out;
     for (const auto& row : experiment.sample_broadening)
@@ -1325,7 +1324,7 @@ std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, co
             for (const Parameter* parameter : row->parameters()) out.insert(parameter);
     if (!link) return out;
     for (const auto& row : experiment.linked_structures)
-        if (phase_key(row->structure_id.value()) == key) out.insert(&row->scale);
+        if (phase_key(row->structure_id.value()) == key) out.insert({&row->scale, &row->extinction});
     for (const auto& row : experiment.preferred_orientation)
         if (phase_key(row->structure_id.value()) == key)
             for (const Parameter* parameter : row->parameters()) out.insert(parameter);
@@ -1363,7 +1362,7 @@ struct PhaseRemoval {
 
 // Adds the phase `key` of the experiment to `removal`: each of its shared isotropic copies' names, mapped to the same
 // term's copy in the next phase with a row, if there is one. An alias reading another of its parameters refuses.
-// Without `link` its scale and its texture stay, as for a link given another structure.
+// Without `link` its scale, extinction and texture stay, as for a link given another structure.
 void plan_phase_removal(const Project& project, const ExperimentBase& experiment, const std::string& key,
                         const Names& names, PhaseRemoval& removal, bool strict = true, bool link = true) {
     std::vector<SampleBroadening*> others;
@@ -1479,26 +1478,21 @@ void write_phase_removal(Project& project, const PhaseRemoval& removal) {
     if (removal.aliases.size() != project.aliases.size()) project.aliases.assign(removal.aliases);
 }
 
-// After the change: every listed name and alias target follows its parameter's new name, or the given successor of a
-// name that went; a listed name with neither goes. `leaving` is a structure whose links are still to go.
-void follow_names(Project& project, const Names& before, const std::map<std::string, std::string>& successor,
-                  const std::string& leaving = {}) {
+// After the change: every listed name and alias target in `renamed` takes its new name, and a listed name in `gone` goes.
+// So does one whose group the change ended: a phase group with one phase left, or a joint fit's group that not every
+// experiment holds any more (ADR-0116 point 4).
+void follow_names(Project& project, const std::map<std::string, std::string>& renamed, const std::set<std::string>& gone) {
     const Names after = names_by_parameter(project);
-    std::map<std::string, std::string> renamed;
-    std::set<std::string> gone;
-    for (const auto& [parameter, name] : before) {
-        if (const auto now = after.find(parameter); now != after.end()) {
-            if (now->second != name) renamed.emplace(name, now->second);
-        } else if (const auto next = successor.find(name); next != successor.end()) {
-            renamed.emplace(name, next->second);
-        } else {
-            gone.insert(name);
-        }
-    }
+    const std::vector<NamedParameter> named = named_parameters(project);
+    const auto left_some = [&](const std::string& name) {
+        if (project.sequential_fit.declared() || phase_group(project, name)) return false;
+        const auto part = experiment_part(named, name);
+        return part && holders_of(project, part->path) < std::max<std::size_t>(2, project.experiments.size());
+    };
     // A phase's isotropic term is shared across its experiment's phases, so with one phase left its listing goes.
     std::set<std::string> alone;
     for (const auto& experiment : project.experiments) {
-        if (linked_phases(*experiment, leaving) > 1) continue;
+        if (linked_phases(*experiment) > 1) continue;
         for (const auto& row : experiment->sample_broadening) {
             for (Parameter SampleBroadening::*term : kIsotropicTerms) {
                 if (const auto name = after.find(&((*row).*term)); name != after.end()) alone.insert(name->second);
@@ -1517,7 +1511,7 @@ void follow_names(Project& project, const Names& before, const std::map<std::str
             changed = true;
             continue;
         }
-        if (alone.contains(name)) {
+        if (alone.contains(name) || left_some(name)) {
             changed = true;
             continue;
         }
@@ -1534,6 +1528,23 @@ void follow_names(Project& project, const Names& before, const std::map<std::str
         if (const auto to = renamed.find(alias->parameter_unique_name.value()); to != renamed.end())
             alias->parameter_unique_name = to->second;
     }
+}
+
+// The same, each parameter that is still there followed to its new name, and one that went to its given successor.
+void follow_names(Project& project, const Names& before, const std::map<std::string, std::string>& successor) {
+    const Names after = names_by_parameter(project);
+    std::map<std::string, std::string> renamed;
+    std::set<std::string> gone;
+    for (const auto& [parameter, name] : before) {
+        if (const auto now = after.find(parameter); now != after.end()) {
+            if (now->second != name) renamed.emplace(name, now->second);
+        } else if (const auto next = successor.find(name); next != successor.end()) {
+            renamed.emplace(name, next->second);
+        } else {
+            gone.insert(name);
+        }
+    }
+    follow_names(project, renamed, gone);
 }
 
 }  // namespace
@@ -1570,12 +1581,6 @@ void append_phase(Project& project, ExperimentBase& experiment, const LinkedStru
 }
 
 namespace {
-
-// Ends the shared declarations whose listed name `ends`.
-void drop_shared(Project& project, const std::function<bool(const std::string&)>& ends) {
-    for (std::size_t i = project.sequential_fit.shared.size(); i-- > 0;)
-        if (ends(project.sequential_fit.shared[i]->parameter_unique_name.value())) project.sequential_fit.shared.erase_at(i);
-}
 
 void drop_phase_rows(ExperimentBase& experiment, const std::string& key) {
     const auto keep = [&key](auto& rows) {
@@ -1707,31 +1712,21 @@ void settle_phase_rows(Project& project, ExperimentBase& experiment) {
     follow_names(project, before, removal.successor);
 }
 
-void remove_structure_names(Project& project, const std::string& name) {
-    std::set<std::string> gone;
-    for (const NamedSlot& slot : named_slots(project))
-        if (slot.experiment == nullptr && slot.unique_name.starts_with(phase_key(name) + ".")) gone.insert(slot.unique_name);
-    for (const auto& alias : project.aliases)
-        if (gone.contains(alias->parameter_unique_name.value())) throw alias_loses_target(*alias);
-    drop_shared(project, [&](const std::string& listed) { return gone.contains(listed); });
+bool names_structure(const Project& project, const std::string& id, const std::string& name) {
+    return phase_key(id) == phase_key(name) || (id.empty() && project.structures.size() == 1);
 }
 
-void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment>::Ptr> next) {
-    using Ptr = ItemVec<BraggPdExperiment>::Ptr;
-    const std::vector<Ptr> held(project.experiments.begin(), project.experiments.end());
-    // The names an experiment put in another's place brings again.
-    std::set<std::string> brought;
-    if (std::ranges::any_of(next, [&](const Ptr& each) { return std::ranges::find(held, each) == held.end(); })) {
-        Project after(project);
-        std::vector<Ptr> copies;
-        for (const Ptr& each : next) copies.push_back(std::make_shared<BraggPdExperiment>(*each));
-        after.experiments.assign(std::move(copies));
-        for (const NamedSlot& slot : named_slots(after)) brought.insert(slot.unique_name);
+std::function<void()> admit_names(Project& project, const std::function<void(Project&)>& change, const std::string& from,
+                                  const std::string& to) {
+    if (project.aliases.empty() && project.sequential_fit.shared.empty()) return [] {};
+    Project after(project);
+    change(after);
+    std::set<std::string> kept;
+    std::map<std::string, std::vector<std::string>> copies;
+    for (const NamedSlot& slot : named_slots(after)) {
+        kept.insert(slot.unique_name);
+        if (const auto part = experiment_part(slot)) copies[part->path].push_back(slot.unique_name);
     }
-    const auto stays = [&](const NamedSlot& slot) {
-        return slot.experiment == nullptr ||
-               std::ranges::any_of(next, [&](const Ptr& each) { return each.get() == slot.experiment; });
-    };
     // A joint fit's groups hold one parameter of every experiment. A phase group is its own experiment's.
     std::set<std::string> joint;
     const std::vector<NamedParameter> named = named_parameters(project);
@@ -1740,51 +1735,108 @@ void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment
         if (project.sequential_fit.declared() || phase_group(project, listed)) continue;
         if (const auto part = experiment_part(named, listed)) joint.insert(part->path);
     }
-    const Names before = names_by_parameter(project);
-    PhaseRemoval removal(project);
+    struct Start {
+        std::string name;
+        std::optional<double> value;
+        crysta::Uncertainty uncertainty;
+    };
+    std::vector<Start> starts;
+    std::map<std::string, std::string> successor;
+    std::set<std::string> gone;
     std::set<std::string> lost;
-    const std::vector<NamedSlot> slots = named_slots(project);
-    for (const NamedSlot& slot : slots) {
-        if (stays(slot)) continue;
-        if (brought.contains(slot.unique_name)) {
-            removal.successor.emplace(slot.unique_name, slot.unique_name);
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (kept.contains(slot.unique_name)) continue;
+        const auto part = experiment_part(slot);
+        if (part && !from.empty() && slot.unique_name.starts_with(from + ".") && kept.contains(to + "." + part->path)) {
+            successor.emplace(slot.unique_name, to + "." + part->path);
             continue;
         }
-        const std::string path = experiment_part(slot)->path;
-        const auto heir = !joint.contains(path) ? slots.end() : std::ranges::find_if(slots, [&](const NamedSlot& other) {
-            return other.experiment != nullptr && stays(other) && experiment_part(other)->path == path;
-        });
-        if (heir != slots.end()) {
-            removal.successor.emplace(slot.unique_name, heir->unique_name);
-            removal.starts.emplace_back(heir->parameter, slot.parameter);
+        // The group goes on while every experiment still holds its parameter; the last one's is that value too.
+        const auto heirs = part && joint.contains(part->path) ? copies.find(part->path) : copies.end();
+        if (heirs == copies.end() || heirs->second.size() != after.experiments.size()) {
+            gone.insert(slot.unique_name);
+            lost.insert(slot.unique_name);
+            continue;
         }
+        successor.emplace(slot.unique_name, heirs->second.front());
+        starts.push_back({heirs->second.front(), slot.parameter->start_value.get(), slot.parameter->start_uncertainty.get()});
         // Outside a joint fit the copies hold their own values, so an alias does not move to another.
-        if (heir == slots.end() || !active(project)) lost.insert(slot.unique_name);
+        if (!active(project)) lost.insert(slot.unique_name);
     }
     for (const auto& alias : project.aliases)
         if (lost.contains(alias->parameter_unique_name.value())) throw alias_loses_target(*alias);
-    project.experiments.assign(std::move(next));
-    write_phase_removal(project, removal);
-    follow_names(project, before, removal.successor);
-    // With one experiment left its parameters are one value already.
-    if (!joint.empty() && project.experiments.size() < 2) {
-        const std::vector<NamedParameter> left = named_parameters(project);
-        drop_shared(project, [&](const std::string& listed) {
-            const auto part = experiment_part(left, listed);
-            return part && joint.contains(part->path);
-        });
-    }
+    return [&project, starts = std::move(starts), successor = std::move(successor), gone = std::move(gone)] {
+        for (const NamedSlot& slot : named_slots(project)) {
+            const auto start = std::ranges::find(starts, slot.unique_name, &Start::name);
+            if (start == starts.end() || !start->value || slot.parameter->start_value.get()) continue;
+            slot.parameter->start_value = start->value;
+            slot.parameter->start_uncertainty = start->uncertainty;
+        }
+        follow_names(project, successor, gone);
+    };
 }
 
-void remove_structure_phases(Project& project, const std::string& name) {
-    const std::string key = phase_key(name);
+namespace {
+
+// Puts copies of `next` in the place of a trial project's rows.
+template <typename Rows, typename Ptr>
+void assign_copies(Rows& rows, const std::vector<Ptr>& next) {
+    std::vector<Ptr> copies;
+    for (const Ptr& each : next) copies.push_back(std::make_shared<typename Ptr::element_type>(*each));
+    rows.assign(std::move(copies));
+}
+
+}  // namespace
+
+void replace_experiments(Project& project, std::vector<ItemVec<BraggPdExperiment>::Ptr> next, const std::string& from,
+                         const std::string& to) {
+    const auto settle = admit_names(project, [&next](Project& after) { assign_copies(after.experiments, next); }, from, to);
+    project.experiments.assign(std::move(next));
+    settle();
+}
+
+void replace_structures(Project& project, std::vector<ItemVec<Structure>::Ptr> next) {
+    for (const auto& structure : project.structures) {
+        const std::string& name = structure->name.value();
+        if (std::ranges::any_of(next, [&](const auto& each) { return phase_key(each->name.value()) == phase_key(name); })) continue;
+        for (const auto& experiment : project.experiments)
+            for (const auto& link : experiment->linked_structures)
+                if (names_structure(project, link->structure_id.value(), name))
+                    throw std::invalid_argument("structure '" + name + "' is linked by experiment '" +
+                                                experiment->name.value() + "'; remove that link first");
+    }
+    const auto settle = admit_names(project, [&next](Project& after) { assign_copies(after.structures, next); });
+    project.structures.assign(std::move(next));
+    settle();
+}
+
+void remove_structure(Project& project, std::size_t index) {
+    if (index >= project.structures.size()) {
+        throw std::out_of_range("the project has no structure " + std::to_string(index));
+    }
+    const ItemVec<Structure>::Ptr going = project.structures[index];
+    const std::string name = going->name.value();
+    std::set<std::string> keys{phase_key(name)};
+    if (names_structure(project, {}, name)) keys.insert(phase_key({}));
     const Names before = names_by_parameter(project);
     PhaseRemoval removal(project);
-    for (const auto& experiment : project.experiments) plan_phase_removal(project, *experiment, key, before, removal);
-    remove_structure_names(project, name);
+    for (const auto& experiment : project.experiments)
+        for (const std::string& key : keys) plan_phase_removal(project, *experiment, key, before, removal);
+    std::set<std::string> own;
+    for (const NamedSlot& slot : named_slots(project))
+        if (slot.experiment == nullptr && slot.unique_name.starts_with(phase_key(name) + ".")) own.insert(slot.unique_name);
+    for (const auto& alias : removal.aliases)
+        if (own.contains(alias->parameter_unique_name.value())) throw alias_loses_target(*alias);
     write_phase_removal(project, removal);
-    for (const auto& experiment : project.experiments) drop_phase_rows(*experiment, key);
-    follow_names(project, before, removal.successor, key);
+    for (const auto& experiment : project.experiments) {
+        std::vector<ItemVec<LinkedStructure>::Ptr> links;
+        for (const auto& link : experiment->linked_structures)
+            if (!keys.contains(phase_key(link->structure_id.value()))) links.push_back(link);
+        experiment->linked_structures.assign(std::move(links));
+        for (const std::string& key : keys) drop_phase_rows(*experiment, key);
+    }
+    project.structures.erase_at(index);
+    follow_names(project, before, removal.successor);
 }
 
 }  // namespace edi
