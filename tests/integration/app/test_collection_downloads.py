@@ -533,8 +533,7 @@ def test_a_write_that_fails_only_when_the_file_closes_is_never_published(tmp_pat
 
 
 EXAMPLE = (
-    Path(__file__).resolve().parents[3]
-    / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+    Path(__file__).resolve().parents[3] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 )
 
 

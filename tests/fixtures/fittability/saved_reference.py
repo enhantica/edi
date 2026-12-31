@@ -315,9 +315,14 @@ def sources(root):
 
 def snapshot(api, source, scratch, rule, *, order_reference=None):
     # The archived save comparison checks that LATP keeps its collection link.
-    linked_scan = source in {
-        ROOT / latp_scan.CASE / 'project', ROOT / fixed_source_path(latp_scan.CASE) / 'project'
-    } and order_reference is not None
+    linked_scan = (
+        source
+        in {
+            ROOT / latp_scan.CASE / 'project',
+            ROOT / fixed_source_path(latp_scan.CASE) / 'project',
+        }
+        and order_reference is not None
+    )
     with warnings.catch_warnings(record=True) as notes:
         warnings.simplefilter('always')
         project = api.Project.load(
