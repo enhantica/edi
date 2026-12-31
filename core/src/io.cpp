@@ -7390,11 +7390,18 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         const bool scoped = !result.scope.empty();
         if (!scoped) {
             // A record written before the item, as crysta reads it: beside a scan nothing says whether the scan or
-            // its template was fitted. The next save writes the answer, so no reader asks again.
-            result.scope = project.sequential_fit.declared()       ? "unknown"
-                           : project.experiments.size() < 2       ? "single"
-                           : project.fitting_mode == "independent" ? "independent"
-                                                                   : "joint";
+            // its template was fitted. The next save writes the answer, so no reader asks again. The message of
+            // independent fits begins with an experiment's name, and holds also once the mode was changed.
+            const std::string message = result.message;
+            const bool each_alone =
+                message.empty() ? project.fitting_mode == "independent"
+                                : std::ranges::any_of(project.experiments, [&message](const auto& experiment) {
+                                      return message.starts_with(experiment->name.value() + ": ");
+                                  });
+            result.scope = project.sequential_fit.declared() ? "unknown"
+                           : project.experiments.size() < 2 ? "single"
+                           : each_alone                     ? "independent"
+                                                            : "joint";
         } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
                    result.scope != "scan" && result.scope != "series" && result.scope != "unknown") {
             throw IoError("malformed _fit_result.scope '" + result.scope +
@@ -9749,7 +9756,8 @@ void save_project_in_place(Project& project, bool overwrite) {
     adopt_settled_project(project, candidate);
 }
 
-std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal) {
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal,
+                            const FitResultBase* outcome) {
     fs::path own = fs::absolute(fs::path(place)).lexically_normal();
     if (own.filename().empty()) own = own.parent_path();
     std::error_code error;
@@ -9767,9 +9775,16 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
             Project copy = project;
             const UnsavedCorrelations left_out;
             save_project_as(copy, beside.string());
+            std::string table;  // the fit's results files belong to the copy as well
+            if (outcome != nullptr) {
+                FitResultBase ended = *outcome;
+                (void)take_saved_outcome(copy, ended);
+                table = detail::FitRecordLater::write_copy(ended, copy);
+            }
             return refusal.found() + " The fitted project is kept in " + beside.string() +
                    ". To save it over the changed files instead, run the fit again with --overwrite" +
-                   (left_out.note().empty() ? std::string() : ". " + left_out.note());
+                   (left_out.note().empty() ? std::string() : ". " + left_out.note()) +
+                   (table.empty() ? std::string() : ". " + results_problem_text(table));
         } catch (const std::exception& failed) {
             problem = failed.what();
             // Only an empty folder goes, never a file or a link: a save can fail after the project is written, and the
@@ -9792,7 +9807,7 @@ void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrit
     try {
         save_project_in_place(project, overwrite);
     } catch (const ChangedElsewhere& refusal) {
-        throw IoError(keep_fit_beside(project, project.path, refusal));
+        throw IoError(keep_fit_beside(project, project.path, refusal, &outcome));
     }
     (void)take_saved_outcome(project, outcome);
 }

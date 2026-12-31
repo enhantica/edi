@@ -565,6 +565,11 @@ sites:
     case: cosio-d20-s1
     why: Authored P1 h00-only scan; a longitudinal free moment has zero intensity derivative. The literal retained nan row and covariance state test admission, not fit accuracy.
 
+  - file: tests/system/py/test_independent_fit_results.py
+    case: single-crystal-joint-larson
+    why: Authored Sears Ni intensities and an existing scan fixture witness which fits own the two results files.
+    assertion_feed: Per-crystal residual and agreement formulas, isolated fits, pooled point and free-parameter counts, and exact saved file bytes.
+
   - file: tests/integration/py/test_independent_experiments.py
     case: single-crystal-joint-larson
     why: Authored Sears Ni single-crystal variants exercise per-experiment dispatch, isolated covariance and the unchanged joint family; the scan control is an analytic constant background.

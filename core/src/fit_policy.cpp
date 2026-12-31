@@ -461,28 +461,6 @@ std::vector<std::pair<Parameter*, std::string>> parameter_names(Project& project
 }
 }  // namespace
 
-namespace {
-
-// The sum of |y| over the points a powder experiment's fit used, and how many they are; none without a pattern.
-std::pair<double, std::size_t> observed_sum(const Project& project) {
-    const auto context = fit_context(project);
-    if (context.size() != 1 || !project.experiments[context.front()]->data) return {};
-    const auto source = capture_pattern(project, context.front());
-    if (!source.x || !source.meas || source.meas->size() != source.x->size()) return {};
-    std::pair<double, std::size_t> sum;
-    for (std::size_t i = 0; i < source.x->size(); ++i) {
-        const double x = (*source.x)[i], y = (*source.meas)[i];
-        if (!std::isfinite(x) || !std::isfinite(y) || std::any_of(source.excluded.begin(), source.excluded.end(), [&](const auto& band) {
-                return x >= band.x_min && x <= band.x_max;
-            })) continue;
-        sum.first += std::abs(y);
-        ++sum.second;
-    }
-    return sum;
-}
-
-}  // namespace
-
 namespace detail {
 
 namespace {
@@ -514,6 +492,9 @@ thread_local FitRecordLater* fit_record_later = nullptr;
 FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
 FitRecordLater::~FitRecordLater() { fit_record_later = before_; }
 bool FitRecordLater::active() { return fit_record_later != nullptr; }
+std::string FitRecordLater::write_copy(const FitResultBase& outcome, const Project& saved) {
+    return active() && fit_record_later->write_ ? fit_record_later->write_(outcome, &saved) : std::string();
+}
 void FitRecordLater::keep(Write write) {
     if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
 }
@@ -701,7 +682,7 @@ struct One {
     FitResultBase result;
     bool varies = false;  // a parameter of its own is free
     bool fitted = false;  // an experiment with nothing free is left as it is, but for Le Bail or Pawley intensities
-    std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
+    std::optional<PresentAgreement> held;  // and still counts in the figures of the whole
 };
 
 FitFigures held_figures(const PresentAgreement& held) {
@@ -711,6 +692,12 @@ FitFigures held_figures(const PresentAgreement& held) {
 BankMetric held_bank(const One& one, const PresentAgreement& held) {
     return BankMetric{one.copy.experiment().name.value(), held.n_points,
                       rwp_of(held.chi_square.value_or(0.0), held.observation_weight), held.chi_square.value_or(0.0)};
+}
+
+void take_present_share(ExperimentBase& experiment, const std::optional<PresentAgreement>& held) {
+    clear_fit_share(experiment);
+    if (!held || held->n_points == 0) return;
+    experiment.fit_n_data_points = static_cast<int>(held->n_points);  // the engine gives its figures with the whole's
 }
 
 std::size_t loaded_points(const One& one) {
@@ -909,7 +896,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    if (pooled) {
+    if (!only) {
         hold_unfitted(fits, surface);
     }
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
@@ -974,8 +961,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     FitResultRecord record;
     PooledFigures ended;
     std::vector<FitFigures> started;
-    double misfit = 0.0, observed = 0.0;  // the sums of |y - ycalc| and |y| over the fitted points, for the pooled Rp
-    bool pooled_rp = true;
     bool first = true;
     int dof = 0;
     std::optional<FitOutcome> ending;
@@ -985,6 +970,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::vector<ItemVec<FittedParameter>::Ptr> members;
     std::vector<ItemVec<FitParameterCorrelation>::Ptr> correlations;
     for (One& one : fits) {
+        // An experiment with nothing free has the share of its model as it stands, not that of a fit before.
+        if (!one.fitted) {
+            for (const auto& target : project.experiments)
+                if (target->name.value() == one.copy.experiment().name.value()) take_present_share(*target, one.held);
+        }
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
             const int points = static_cast<int>(one.held->n_points);
@@ -998,14 +988,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.n_points_fitted += one.held->n_points;
             record.n_data_points += points;
             dof += points;
-            // A held experiment adds its own |y - ycalc| on the same points the fit would use.
-            const auto [measured, summed] = observed_sum(one.copy);
-            if (one.held->rp && summed == one.held->n_points && measured > 0.0) {
-                misfit += *one.held->rp * measured;
-                observed += measured;
-            } else {
-                pooled_rp = false;
-            }
         }
         if (!one.fitted) {
             continue;
@@ -1092,13 +1074,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi, result.iterations,
                                   result.converged ? std::string() : result.stopping_rule});
         ended.add(own_figures);
-        const auto [measured, points] = observed_sum(one.copy);
-        if (own.prof_r_factor && points == result.n_points_fitted && measured > 0.0) {
-            misfit += *own.prof_r_factor * measured;
-            observed += measured;
-        } else {
-            pooled_rp = false;
-        }
         pool_outcome(ending, result, fitted.name.value());
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
         started.push_back(figures_of(result.pre_fit));
@@ -1173,7 +1148,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.prof_wr_factor = combined.rwp;
         if (ended.weight > 0.0 && dof > 0) record.prof_wr_expected = std::sqrt(dof / ended.weight);
     }
-    if (pooled_rp && observed > 0.0) record.prof_r_factor = misfit / observed;
     project.fit_result = std::move(record);
     for (const auto& experiment : project.experiments) {
         experiment->fit_exit_reason.clear();
@@ -1182,6 +1156,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
+    // The figures of every experiment and of the whole, from the engine's sums, as a save and the results table have them.
+    refresh_agreement_records(project);
+    if (project.fit_result.prof_wr_factor) combined.rwp = *project.fit_result.prof_wr_factor;
+    if (project.fit_result.reduced_chi_square) combined.reduced_chi_square = *project.fit_result.reduced_chi_square;
+    combined.results_problem = write_independent_record(project, combined);
     return combined;
 }
 

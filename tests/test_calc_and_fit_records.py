@@ -346,15 +346,22 @@ def test_a_single_crystal_fit_keeps_the_reflections_it_fitted(tmp_path: Path) ->
     assert int(report['n_points_fitted']) == used
 
 
-def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None:
+def test_independent_fits_record_the_whole_run(tmp_path: Path) -> None:
     root = _project(tmp_path / 'independent', ('east', 'west'), 'independent')
     structure = (root / 'structures/crystal.edi').read_text()
     (root / 'structures/other.edi').write_text(structure.replace('data_crystal', 'data_other'))
     west = root / 'experiments/west.edi'
     west.write_text(west.read_text().replace('\ncrystal 1\n', '\nother 1\n'))
     _edi('fit', root, '--report', 'machine')
-    assert not (root / 'analysis/results.csv').exists()
-    assert not (root / 'analysis/results_experiments.csv').exists()
+    (pooled,) = _rows(root, 'results.csv')
+    assert (pooled['point'], pooled['fit_result.success']) == ('fit', 'True'), (
+        'The independent record describes both converged fits as one run'
+    )
+    banks = _rows(root, 'results_experiments.csv')
+    assert [(row['point'], row['experiment']) for row in banks] == [
+        ('fit', 'east'),
+        ('fit', 'west'),
+    ], 'Both independent experiments have their own result row'
 
 
 def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:

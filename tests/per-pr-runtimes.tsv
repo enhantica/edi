@@ -340704,6 +340704,15 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_cli.p
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_cli.py::test_each_command_preserves_its_independent_dataset_result[copper-standalone]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_cli.py::test_each_command_preserves_its_independent_dataset_result[violet-module]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_cli.py::test_each_command_preserves_its_independent_dataset_result[violet-standalone]
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_auto_fit_records_all_stage_iterations[independent]
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_auto_fit_records_all_stage_iterations[joint]
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_auto_fit_records_all_stage_iterations[single]
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_dry_independent_command_does_not_publish_results
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_independent_fit_counts_a_measured_bank_with_nothing_free
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_independent_fit_records_the_run_when_one_bank_reaches_its_limit
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_independent_fit_replaces_both_joint_tables
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_independent_fit_writes_both_results_and_keeps_them_after_edit
+UNMEASURED:awaiting-ci	tests/system/py/test_independent_fit_results.py::test_ordinary_fit_preserves_existing_scan_results
 UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_cif_source_cli.py::test_cli_complete_instrument_source[cw-missing-setup-and-widths-native]
 UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_cif_source_cli.py::test_cli_complete_instrument_source[cw-missing-setup-and-widths-python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_cif_source_cli.py::test_cli_complete_instrument_source[cw-missing-table-native]
@@ -352985,7 +352994,7 @@ UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_a_fit_of_one_cel
 0.040	tests/test_calc_and_fit_records.py::test_fit_output_keeps_what_appears_while_it_runs[file]
 0.270	tests/test_calc_and_fit_records.py::test_fit_output_keeps_what_appears_while_it_runs[project]
 0.119	tests/test_calc_and_fit_records.py::test_fit_output_writes_only_into_a_new_folder
-0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
+UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_independent_fits_record_the_whole_run
 0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows
 0.290	tests/test_calc_and_fit_records.py::test_the_report_names_the_file_that_holds_a_bank
 UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_the_start_of_a_fit_counts_a_held_pattern
