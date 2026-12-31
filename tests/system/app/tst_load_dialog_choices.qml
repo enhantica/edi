@@ -69,6 +69,12 @@ TestCase {
     }
 
     function patternChoices() {
+        Ui.waitForWorkflowPage(test, app);
+        tryVerify(() => {
+            const group = Ui.find(Ui.page(app), "group.experiments", true);
+            return group && !group.folding && !group.sideBarColumn?.underway &&
+                !isPolishScheduled(group);
+        }, 4000, "The aligned Experiment sidebar finishes laying out the load entry");
         experiments().loadDataFile(Session.project.currentExperiment, series);
         return dialog("datasets.fileSeries");
     }

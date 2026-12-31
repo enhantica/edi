@@ -400,6 +400,15 @@ TestCase {
             clickControl("appBar.tab.project");
             Ui.waitForWorkflowPage(test, app);
             Ui.expandGroup(test, Probe, app, "group.recentProjects");
+            if (data.state === "replace") {
+                const group = Ui.find(Ui.page(app), "group.recentProjects", true);
+                tryVerify(() => group && !group.folding && group.sideBarColumn &&
+                    !group.sideBarColumn.underway && !group.sideBarColumn.moving &&
+                    !isPolishScheduled(group), 4000,
+                    "The replacement project's Recent group and sidebar finish laying out");
+                app.update();
+                verify(waitForRendering(group), "Recent Projects has a settled frame before row lookup");
+            }
             let index = -1;
             for (let i = 0; i < RecentProjects.rows.count; ++i)
                 if (RecentProjects.rows.get(i).path === SettingsProof.localPath(input))

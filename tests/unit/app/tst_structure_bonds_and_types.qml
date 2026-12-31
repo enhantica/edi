@@ -241,14 +241,14 @@ Item {
                 verify(editor.text !== before, "The isotope edit changes the actual atom row");
             };
             const window = surface.Window.window;
+            const tab = findChild(page, "sideBar.content.text");
+            const sidebar = findChild(page, "workflow.structure.manualSidebar");
+            tryVerify(() => page.displayedSidebarItem === tab && sidebar &&
+                Math.abs(tab.mapToItem(sidebar, 0, 0).x) < 1 && Ui.exposed(apply) && !Ui.moving(tab), 2000,
+                "The visible Text pane is in position before editing");
+            window.update();
+            verify(waitForRendering(tab), "The ready Text pane is drawn before the edit");
             if (firstDrawn) {
-                // Establish the editable Text view while Apply is still disabled.
-                const tab = findChild(page, "sideBar.content.text");
-                const sidebar = findChild(page, "workflow.structure.manualSidebar");
-                tryVerify(() => page.displayedSidebarItem === tab && sidebar &&
-                    Math.abs(tab.mapToItem(sidebar, 0, 0).x) < 1 && Ui.exposed(apply), 2000,
-                    "The visible Text pane is in position before editing");
-                verify(waitForRendering(tab), "The ready Text pane is drawn before the edit");
                 verify(!apply.enabled, "Apply starts disabled before the edit");
                 Ui.pressFirstDrawn(test, window, () => apply, edit, "Structure Text Apply");
             } else {

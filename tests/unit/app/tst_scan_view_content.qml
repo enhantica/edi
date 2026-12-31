@@ -665,6 +665,16 @@ Rectangle {
                 return;
             }
             const mapZ = data.mode === "map" && data.axis === "z";
+            const mapX = data.mode === "map" && data.axis === "x";
+            function waitForMapX() {
+                if (!mapX)
+                    return;
+                const axes = named("axes");
+                tryVerify(() => scan.xAxis === Session.project.patternXAxis && scan.loaded === scan.count &&
+                    scan.pending === 0 && axes.axisX.min === scan.xMin && axes.axisX.max === scan.xMax,
+                    3000, "The requested Map X axis finishes projecting and animating its range");
+                settledFrame(chart, "The settled Map X range is drawn before comparing its pixels");
+            }
             function capture() {
                 if (mapZ) {
                     mouseMove(surface, 2, 2);
@@ -677,6 +687,7 @@ Rectangle {
                 }
                 return plotDigest();
             }
+            waitForMapX();
             const before = capture();
             const beforeMap = mapZ ? grabImage(named("layer")) : null;
             function compareDrawing(phase, same, message) {
@@ -702,8 +713,10 @@ Rectangle {
                 }
             }
             choose(control, (original + 1) % control.count);
+            waitForMapX();
             compareDrawing("changed", false, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
             choose(control, original);
+            waitForMapX();
             compareDrawing("restored", true, "Restoring the axis type restores the same actual analytic scan drawing");
         }
         function test_zoom_stays_on_and_reset_restores_axes_data() {
