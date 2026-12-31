@@ -14468,11 +14468,16 @@ FitInputsChanged fit_inputs_changed(const Project& project) {
         });
     };
     std::set<const Parameter*> others;
-    for (std::size_t index = 0; index < now.values.size(); ++index)
-        if (!same(*now.values[index], fitted->values[index])) others.insert(now.values[index]);
+    bool sources = false;
+    for (std::size_t index = 0; index < now.values.size(); ++index) {
+        const Parameter& parameter = *now.values[index];
+        if (!same(parameter, fitted->values[index])) others.insert(&parameter);
+        else if (parameter.dependence == Dependence::Independent && !std::isnan(parameter.value.get()) &&
+                 parameter.value.get() != fitted->values[index].value)
+            sources = true;  // rounded by a save, and what follows from it moves with it
+    }
     if (others.empty()) return changed;
     std::vector<std::string> followers;
-    bool sources = false;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
         if (!others.contains(slot.parameter)) continue;
         if (project.fit_result.member(slot.unique_name) != nullptr) {

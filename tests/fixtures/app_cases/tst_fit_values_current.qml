@@ -330,7 +330,7 @@ TestCase {
             says("Success", shown);
         }
         outdates("a fixed wavelength", "avelength", () => wavelength().value = 1.495);
-        outdates("a fixed occupancy", "ccupancy", () => project.parameterNamed("lbco.atom_site.O.occupancy").value = 0.98);
+        outdates("a fixed occupancy", "O occ", () => project.parameterNamed("lbco.atom_site.O.occupancy").value = 0.98);
         outdates("another atom", "the model", () => compare(sites().append(), ""));
         outdates("an atom less", "the model", () => compare(sites().remove(1), ""));
         outdates("the space group", "the model", () => project.currentStructure.spaceGroup.nameHM = "P m -3");

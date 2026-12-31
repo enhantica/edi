@@ -9095,6 +9095,26 @@
       "part": "the row token of the object's non-loop categories"
     },
     {
+      "member": "FittedInputs::model",
+      "type": "std::string",
+      "not_storage": "that model's text, not saved"
+    },
+    {
+      "member": "FittedInputs::values",
+      "type": "std::vector<Value>",
+      "not_storage": "those values, not saved"
+    },
+    {
+      "member": "Value::value",
+      "type": "double",
+      "not_storage": "one of them, not saved"
+    },
+    {
+      "member": "Value::uncertainty",
+      "type": "crysta::Uncertainty",
+      "not_storage": "its uncertainty, not saved"
+    },
+    {
       "member": "FitResultRecord::result_kind",
       "type": "std::string",
       "category": "_fit_result"
@@ -9205,6 +9225,11 @@
       "member": "FitResultRecord::lost_part",
       "type": "bool",
       "not_storage": "whether the model lost something the fit used, not saved"
+    },
+    {
+      "member": "FitResultRecord::inputs",
+      "type": "std::shared_ptr<const FittedInputs>",
+      "not_storage": "the values and the model the fit used, not saved (ADR-0152)"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",
