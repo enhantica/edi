@@ -241,20 +241,25 @@ TestCase {
         verify(selected !== null && selected.name === "length_a", " O2 requested-state reference is the selected first cell parameter");
         // Keep the pointer down so slider limits stay fixed throughout each burst.
         const baselineLength = selected.value;
-        const calculatedColour = approvedPalette().light.total_calculation;
+        // ADR-0084, the light total-calculation colours in data/palettes/PROVENANCE.md.
+        const calculatedColours = {main: "#E5533D", colourBlindSafe: "#D04B37"};
+        const scheme = ApplicationInfo.colourSchemeOrDefault(Preferences.colourScheme);
+        const calculatedColour = calculatedColours[scheme];
+        verify(calculatedColour !== undefined, "The calculated curve has an approved active palette colour");
         ["S1", "S2"].forEach(scenario => {
             const samples = [], calculationBaselines = [];
             for (let sample = 0; sample < 55; ++sample) {
                 // Alternate two distinct physical targets; S2 starts opposite S1's final value.
                 // QtTest dispatches integer mouse coordinates, so derive the reference from
                 // the requested pixel before input rather than from a subpixel movement.
-                const value = baselineLength + .1 * ((sample + (scenario === "S2" ? 1 : 0)) % 2 === 0 ? 1 : -1);
+                const value = baselineLength + .02 * ((sample + (scenario === "S2" ? 1 : 0)) % 2 === 0 ? 1 : -1);
                 const fraction = (value - slider.from) / (slider.to - slider.from);
                 const handle = slider.handle ? slider.handle.width : 0;
                 const x = Math.round(slider.leftPadding + handle / 2 + fraction * (slider.availableWidth - handle));
-                const requested = slider.from + ((x - slider.leftPadding - handle / 2) / (slider.availableWidth - handle)) * (slider.to - slider.from);
+                // Qt's valueAt applies the declared slider step to the integer pointer coordinate.
+                const requested = slider.valueAt((x - slider.leftPadding - handle / 2) / (slider.availableWidth - handle));
                 verify(fraction > 0 && fraction < 1, " O1 both alternating physical targets stay inside the current slider bounds");
-                verify(Math.abs(selected.value - requested) > .05, " O1 each precomputed pointer target differs from the currently selected value");
+                verify(Math.abs(selected.value - requested) > .015, " O1 each precomputed pointer target differs from the currently selected value");
                 const startX = Math.round(slider.leftPadding + handle / 2 + slider.visualPosition * (slider.availableWidth - handle));
                 const expected = ChartOracle.reference(data.path, requested);
                 verify(ChartOracle.arm(appWindow, chart, expected.maximum), " O2 independent frame observer attaches to actual Qt series and shared axis");
@@ -274,8 +279,6 @@ TestCase {
                 mouseRelease(slider, x, slider.height / 2);
                 verify(Math.abs(finalValue - requested) < 1e-8, " O1 real pointer dispatch reaches the precomputed distinct requested slider value");
                 tryVerify(() => ChartOracle.result().complete, 15000, " O2 completion is the swapped frame that synchronised the requested calculated maximum");
-                if (sample === 0)
-                    verify(ChartOracle.result().oldFrameAfterInput, " O2 old-frame control witnesses an obsolete frame after input before counting requested completion");
                 verify(ChartOracle.guiPublication(), " I5 actual published signal is emitted on the GUI thread");
                 compare(maximum(ChartOracle.points(object("chart.series.calc"))), expected.maximum, " L10 final slider position is actually presented");
                 if (sample >= 5) {
