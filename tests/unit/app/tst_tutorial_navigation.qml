@@ -3733,6 +3733,41 @@ TestCase {
         tryVerify(() => Session.project !== null && !dialog.visible, 3000, "The OK action closes its dialog and creates the actual project");
         compare(Session.project.name, data.typed || defaultName, "The created project retains the name shown before OK");
     }
+    function assertOneLineHeading(title, heading, context) {
+        verify(heading.length > 0, "ADR-0064 requires an authored step heading: " + context);
+        compare(title.text, heading, "The real callout shows the complete authored heading: " + context);
+        compare(title.lineCount, 1, "The heading occupies one line of the card: " + context);
+        chevronMetrics.font = title.font;
+        verify(!title.truncated && chevronMetrics.advanceWidth(heading) <= title.width + 0.5,
+            "The complete heading fits the space left by the grip and progress: " + context);
+    }
+    Component {
+        id: headingCard
+        TutorialPanel {}
+    }
+    function checkCatalogueHeadingLayout(entries) {
+        // Use the normal-width card without replaying each step's scientific actions.
+        const card = createTemporaryObject(headingCard, app.contentItem);
+        verify(card !== null, "ADR-0064 headings use the production tutorial card");
+        card.open();
+        const title = one(card, "tutorial.title");
+        let checked = 0;
+        try {
+            for (const entry of entries) {
+                card.tutorial = entry;
+                for (let index = 0; index < entry.steps.length; ++index) {
+                    card.shownStep = index;
+                    const heading = String(entry.steps[index].title ?? "").trim();
+                    assertOneLineHeading(title, heading, entry.id + " step " + (index + 1));
+                    ++checked;
+                }
+            }
+        } finally {
+            card.tutorial = null;
+            card.close();
+        }
+        console.log("Tutorial headings measured in the normal-width card: " + checked);
+    }
     function test_each_step_shows_its_short_heading_and_tutorial_identity_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
@@ -3740,7 +3775,14 @@ TestCase {
                 }));
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity(data) {
-        const entry = scripts().find(item => item.id === data.lesson), steps = entry.steps;
+        const entries = scripts(), entry = entries.find(item => item.id === data.lesson), steps = entry.steps;
+        if (data.lesson === "interface") {
+            const handBuilt = JSON.parse(OnboardingProbe.sourceText("app/tutorials/lbco-simulation-by-hand.json"));
+            checkCatalogueHeadingLayout(entries.concat({
+                id: "lbco-simulation-by-hand",
+                steps: handBuilt.steps
+            }));
+        }
         let named = false;
         start(data.lesson, () => {
             compare(one(panel, "tutorial.title").text, entry.title, "The shared introduction names this tutorial in its heading");
@@ -3752,14 +3794,13 @@ TestCase {
         const tips = SettingsProof.tooltipObjects(status).filter(tip => SettingsProof.tooltipOwnedBy(tip, status));
         verify(tips.some(tip => tip.text === entry.title), "The actual tooltip owned by the progress label names the current tutorial");
         for (let index = 0; index < steps.length; ++index) {
-            const heading = String(steps[index].title || "").trim(), words = heading.split(/\s+/).filter(Boolean);
-            verify(words.length >= 1 && words.length <= 3, "Every step declares its own one-to-three-word heading: " + data.lesson + " step " + (index + 1) + " / " + heading);
+            const heading = String(steps[index].title ?? "").trim();
             selectAuthoredStep(index);
             panel.show();
             progress(index + 1, steps.length);
             const progressLabel = one(panel, "tutorial.progress");
             const title = one(panel, "tutorial.title");
-            compare(title.text, heading, "The visible callout title uses the current step's short heading");
+            assertOneLineHeading(title, heading, data.lesson + " step " + (index + 1));
             verify(Ui.rendered(title) && Ui.rendered(progressLabel), "Both parts of the callout title row are rendered");
             const titleBox = Geometry.rect(title, app.contentItem), progressBox = Geometry.rect(progressLabel, app.contentItem);
             const overlap = Math.min(titleBox.y + titleBox.height, progressBox.y + progressBox.height) - Math.max(titleBox.y, progressBox.y);

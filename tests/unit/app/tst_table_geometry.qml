@@ -457,6 +457,24 @@ Item {
             }
             return errors;
         }
+        function atomReserveErrors(data, compact, wide) {
+            const errors = [];
+            for (let column = 0; column < data.count; ++column) {
+                if (column === data.elasticColumn)
+                    continue;
+                const recovered = wide.body[column].width - compact.body[column].width;
+                if (data.flex.includes(column)) {
+                    if (recovered < -0.6)
+                        errors.push("a coordinate loses width as the table opens");
+                } else if (Math.abs(recovered) >= 0.6) {
+                    errors.push("a non-coordinate gives up its fixed width");
+                }
+            }
+            const padding = compact.body[data.elasticColumn].padding.right - cellMargin();
+            if (padding > data.flex.length - 1 + 0.6)
+                errors.push("the spare block grows before the numeric reserves are restored");
+            return errors;
+        }
         function armPolicyEscapes(data, first, second) {
             const copy = () => JSON.parse(JSON.stringify(second));
             let broken = copy();
@@ -715,7 +733,9 @@ Item {
             // The long fixture's first drawn rows precede the sliced, offscreen text measurement (T5–T6).
             const measureLimit = data.rows === 112 ? 10000 : 2000;
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
-            for (const width of [610, 930]) {
+            const atomsWithUncertaintyReserve = kind === "atoms";
+            const viewports = atomsWithUncertaintyReserve ? [610, 930, 1050] : [610, 930];
+            for (const width of viewports) {
                 group.width = width;
                 table.width = width;
                 table.forceLayout();
@@ -769,11 +789,14 @@ Item {
                         naturalTotal += needs[column];
                     }
                 }
-                const roomy = naturalTotal + rowSpacing * (data.count - 1) <= width;
+                // Painted values can fit before the typical uncertainty reserve is restored (ADR-0103 T5).
+                const compactAtoms = atomsWithUncertaintyReserve && width === viewports[0];
+                const fitsInk = naturalTotal + rowSpacing * (data.count - 1) <= width;
+                const roomy = fitsInk && !compactAtoms;
                 console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, naturalTotal, rowSpacing, roomy, needs, fixed, selectors}));
-                verify(width !== 930 || roomy, "The authored wide viewport genuinely has room for independent natural content, declared chrome and margins");
+                verify(width < 930 || roomy, "The authored wide viewport genuinely has room for independent natural content, declared chrome and margins");
                 for (let column = 0; column < body.length; ++column) {
-                    if (roomy && naturalInkNeeds[column] !== undefined) {
+                    if (fitsInk && naturalInkNeeds[column] !== undefined) {
                         verify(body[column].width + 0.6 >= naturalInkNeeds[column], "Roomy columns retain independent complete header/content ink and source-owned chrome");
                     }
                 }
@@ -823,6 +846,7 @@ Item {
                 verify(next !== null, "Each page consumer instantiates its next scrolling row");
                 Boundary.check(test, table, next, surface);
             }
+            const wideWidths = widths[widths.length - 1];
             if (data.idColumn >= 0) {
                 for (let i = 0; i < rows.count; ++i) {
                     rows.setProperty(i, "id", "long.identifier.".repeat(100));
@@ -837,16 +861,16 @@ Item {
                 const longHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, longCells, longHead, fixedColumns(data, longHead), data.expectedPolicy === "equal" ? selectorBounds(group, longCells, longHead) : [])).length, 0, "Long identifiers preserve all fixed, selector and header/body boundaries");
                 if (data.idUsesSpare) {
-                    const taken = longWidth - widths[1][data.idColumn];
+                    const taken = longWidth - wideWidths[data.idColumn];
                     verify(taken > 0, "A long name takes available room before it elides");
-                    fuzzyCompare(longCells[data.elasticColumn].width + taken, widths[1][data.elasticColumn], 0.6,
+                    fuzzyCompare(longCells[data.elasticColumn].width + taken, wideWidths[data.elasticColumn], 0.6,
                         "All width gained by the name comes out of the spare block before the control");
                 } else {
-                    compare(longWidth, widths[1][data.idColumn], "A long user identifier cannot move its allocated column");
+                    compare(longWidth, wideWidths[data.idColumn], "A long user identifier cannot move its allocated column");
                 }
                 for (let column = 0; column < longCells.length; ++column)
                     if (!data.idUsesSpare || (column !== data.idColumn && column !== data.elasticColumn))
-                        compare(longCells[column].width, widths[1][column], "Changing user text leaves scientific and control column widths fixed");
+                        compare(longCells[column].width, wideWidths[column], "Changing user text leaves scientific and control column widths fixed");
                 for (const column of data.flex)
                     verify(longCells[column].width > 0, "Long IDs leave every real scientific cell usable");
                 for (const column of data.icons)
@@ -859,13 +883,20 @@ Item {
                 const shortCells = geometryCells(table.itemAtIndex(0), kind);
                 const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
-                compare(shortCells[data.idColumn].width, widths[1][data.idColumn], "The ID column returns to its original independently supplied short-content width");
+                compare(shortCells[data.idColumn].width, wideWidths[data.idColumn], "The ID column returns to its original independently supplied short-content width");
                 for (const authored of identifierInputs(data, seenIdentifiers))
                     assertSuppliedTextFits(shortCells[data.idColumn], authored, identityTitle(data));
             }
-            compare(transitionErrors(data, records[0], records[1]).length, 0, "A wider roomy viewport gives its spare room to the declared elastic column alone");
-            armPolicyEscapes(data, records[0], records[1]);
-            verify(Math.abs(widths[1][0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
+            if (atomsWithUncertaintyReserve) {
+                compare(atomReserveErrors(data, records[0], records[1]).join(", "), "", "Atom sites gives up coordinate reserve before accumulating spare width");
+                const prematureSpare = JSON.parse(JSON.stringify(records[0]));
+                prematureSpare.body[data.elasticColumn].padding.right += data.flex.length;
+                verify(atomReserveErrors(data, prematureSpare, records[1]).includes("the spare block grows before the numeric reserves are restored"), "A spare block inside the compact Atom sites table is rejected");
+            }
+            const first = records[records.length - 2], second = records[records.length - 1];
+            compare(transitionErrors(data, first, second).join(", "), "", "A wider roomy viewport gives its spare room to the declared elastic column alone");
+            armPolicyEscapes(data, first, second);
+            verify(Math.abs(wideWidths[0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
         function test_ordinary_datablock_names_at_minimum_width() { checkDatablockNamesFit({scan: false}); }
         function test_scan_datablock_names_with_extracts_at_minimum_width() { checkDatablockNamesFit({scan: true}); }
