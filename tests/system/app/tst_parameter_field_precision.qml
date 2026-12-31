@@ -144,6 +144,81 @@ TestCase {
                   SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
     }
 
+    function test_idle_notation_follows_value_data() {
+        return [
+            {tag: "boundary-exponent", token: "1e-4", value: 0.0001, text: "0.0001"},
+            {tag: "boundary-decimal", token: "0.0001", value: 0.0001, text: "0.0001"},
+            {tag: "trailing-zero", token: "0.000120", value: 0.00012, text: "0.00012"},
+            {tag: "absolute-su", token: "0.0000037(0.00000000809)", value: 0.0000037,
+             text: "3.700×10⁻⁶", su: 0.00000000809}
+        ];
+    }
+
+    function test_idle_notation_follows_value(data) {
+        const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
+        const file = "experiments/experiment.edi", prefix = "_instrument.calib_twotheta_offset ";
+        const original = SettingsProof.text(location, file);
+        verify(original.includes(prefix + "0\n"), "The fixture has one identifiable angle-offset field");
+        verify(SettingsProof.write(location, file, original.replace(prefix + "0\n", prefix + data.token + "\n")),
+               "The input file contains the independently authored spelling");
+        const projectFile = SettingsProof.text(location, "project.edi");
+        verify(SettingsProof.write(location, "project.edi", projectFile + "\n_su_format.rule iucr_19\n"),
+               "The project explicitly selects the uncertainty rule used by the expected text");
+        verify(Session.openProject(location), "The real application opens the authored value");
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All workflow pages are ready for the field and Analysis table measurements");
+        const experiment = page("experiment");
+        Ui.expandGroup(test, Probe, app, "group.instrument");
+        const field = Ui.find(experiment, "instrument.calib_twotheta_offset", true);
+        verify(field !== null, "The real instrument offset field is present");
+        const item = field.item;
+        compare(item.value, data.value, "The fixture supplied the expected value independently of its spelling");
+        compare(item.hasUncertainty, data.su !== undefined, "The reader keeps the uncertainty separately from the value");
+        if (data.su !== undefined)
+            compare(item.uncertainty, data.su, "The reader retained the authored absolute uncertainty");
+        field.width = 380;
+        verify(waitForPolish(field), "The field has room to show its full idle precision");
+        const fieldText = field.text;
+        const cell = tableCell(item);
+        compare(Ui.numericText(cell.text), data.value, "The Analysis table shows the same physical value");
+        compare(cell.text, data.text, "The idle Analysis table follows the value and the uncertainty rule");
+        compare(fieldText, data.text, "The idle parameter field obeys the same notation as the table");
+        verify(SettingsProof.text(location, file).includes(prefix + data.token + "\n"),
+               "Reading either display preserves the exact saved spelling and uncertainty");
+    }
+
+    function test_generated_parameter_cells_follow_value_data() {
+        return [
+            {tag: "boundary", token: "1e-4", text: "0.0001"},
+            {tag: "trailing-zero", token: "0.000120", text: "0.00012"},
+            {tag: "absolute-su", token: "0.0000037(0.00000000809)", text: "3.700(9)×10⁻⁶"}
+        ];
+    }
+
+    function test_generated_parameter_cells_follow_value(data) {
+        const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+        const file = "experiments/wish.edi", row = "Ho2BaCuO5 0 1 0 -11201() 546.053() ";
+        const original = SettingsProof.text(location, file);
+        verify(original.includes(row + "406.912()"), "The generated table has one identifiable input row");
+        verify(SettingsProof.write(location, file, original.replace(row + "406.912()", row + data.token)),
+               "The input file records the original token in the actual loop category");
+        const projectFile = SettingsProof.text(location, "project.edi");
+        verify(SettingsProof.write(location, "project.edi", projectFile.replace("_su_format.rule iucr_99", "_su_format.rule iucr_19")),
+               "The fixture declares the uncertainty rule used by the expected text");
+        verify(Session.openProject(location), "The authored loop opens in the real WISH project: " + Session.lastError);
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All workflow pages are ready for generated table input");
+        const experiment = page("experiment");
+        Ui.click(test, Probe, app, "sideBar.tab.extras");
+        Ui.expandGroup(test, Probe, app, "group.special_reflection");
+        let cell;
+        tryVerify(() => (cell = Ui.find(experiment, "generated.special_reflection.calib_d_to_tof_offset.0", true)) !== null,
+                  5000, "The generated category renders the exact row and parameter column");
+        compare(cell.shown, data.text, "The idle generated cell follows magnitude and uncertainty independently of the input token");
+        verify(SettingsProof.text(location, file).includes(row + data.token),
+               "Displaying the generated cell preserves the input token in the project");
+    }
+
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",

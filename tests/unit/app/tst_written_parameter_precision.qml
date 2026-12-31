@@ -89,11 +89,11 @@ Item {
                 const [mantissa, power] = ref.scientific.split("e");
                 const decimals = (mantissa.split(".")[1] || "").length;
                 const plain = ref.written.toFixed(Math.max(0, decimals - Number(power)));
-                return Ui.shorterRoundedNumber(plain, ref.scientific);
+                return Ui.roundedDisplay(plain, ref.scientific);
             }
             const magnitude = Math.abs(ref.value);
             return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000)
-                ? Ui.shorterThreeDigitNumber(ref.value) : String(ref.written);
+                ? Ui.threeDigitDisplay(ref.value) : String(ref.written);
         }
         function open(ref) {
             const directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
@@ -115,7 +115,7 @@ Item {
             verify(parameter.fileValue !== "", "The tested item has a genuine canonical written spelling");
             verify(Ui.numericText(parameter.fileEditValue) === ref.value,
                    "The editing spelling round-trips the independently supplied stored value");
-            compare(parameter.fileValue, chosen(ref), "The published display token follows the independent rounding and length rule");
+            compare(parameter.fileValue, chosen(ref), "The published display token follows the independent rounding and notation rule");
             if (ref.su > 0) {
                 verify(parameter.fileSu !== "", "A positive supplied SU retains its canonical written uncertainty");
                 compare(Ui.numericText(parameter.fileSu), ref.su, "The written uncertainty retains the independently supplied rounded meaning");

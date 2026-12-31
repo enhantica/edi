@@ -25,6 +25,19 @@ TestCase {
             compare(NumberText.rowValue(data.value, data.text, room, metrics), data.text,
                     "A number shown as zeros keeps its text in a cell of any width");
     }
+    function test_rounding_across_the_small_number_boundary() {
+        const value = -0.00009994, wide = "-9.994×10⁻⁵";
+        const forms = [wide, "-9.99×10⁻⁵", "-0.0001"];
+        const found = new Set();
+        for (let room = 1; room <= Math.ceil(metrics.advanceWidth(wide)) + 1; ++room) {
+            const shown = NumberText.rowValue(value, wide, room, metrics);
+            verify(forms.includes(shown), "Each width shows a complete hand-rounded value in its own notation: " + room + " px, " + shown);
+            found.add(shown);
+        }
+        verify(found.has(wide) && found.has("-0.0001"),
+               "The width sweep observes both sides of the notation boundary");
+    }
+
     function test_other_numbers_lose_digits_as_before_data() {
         return [
             {tag: "0.5634", value: 0.5634, text: "0.5634", shorter: "0.56"},
