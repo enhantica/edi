@@ -24,6 +24,7 @@ using edi_tests::ExampleCopy;
 
 const std::string kSlope = "peak_profile.mixing_eta_1";
 const std::string kWidth = "instrument_profile.broad_gauss_w";
+const std::string kWidthRule = "physical_check:width_gauss";
 
 std::string joint_analysis(const std::string& first, const std::string& second) {
     return "_edi.schema_version 3\n\n_fitting_mode.type joint\n\n_minimizer.type crysta\n\nloop_\n_joint_fit.experiment_id\n"
@@ -129,19 +130,20 @@ void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vect
     const auto row = experiment_row(copy, fixed.bank);
     check_row(row, fixed.item, value);
 
+    const auto held = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
+    REQUIRE(held != report.held.end());
     if (fixed.item == kWidth) {
-        // The limit gives this width from the others, so the last fit need not have it. Those it varied along the limit
-        // are fixed with it.
-        for (const std::string other : {"instrument_profile.broad_gauss_u", "instrument_profile.broad_gauss_v"}) {
-            const auto along = std::ranges::find(report.held, root + other, &edi::FitSequenceHeld::path);
-            if (along == report.held.end() || along->rule != "physical_check:width_gauss" || !result.values.contains(root + other)) continue;
-            check_maps(result, root + other);
-            check_row(row, other, along->value);
+        // The limit gives this width from the others, so the last fit need not have it. The others are listed with the
+        // same rule: with the chi-squares of a hold when they were held themselves, without when the last fit varied them
+        // along the limit, and then its result has them.
+        CHECK(held->rule == kWidthRule);
+        for (const edi::FitSequenceHeld& along : report.held) {
+            if (along.rule != kWidthRule || along.chi_square_held || along.path == path || !along.path.starts_with(root)) continue;
+            check_maps(result, along.path);
+            check_row(row, along.path.substr(root.size()), along.value);
         }
         return;
     }
-    const auto held = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
-    REQUIRE(held != report.held.end());
     CHECK(held->value == value);
     check_maps(result, path);
 }
