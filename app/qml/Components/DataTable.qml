@@ -121,11 +121,19 @@ EaComponents.ListView {
     // The rows that take `height`, to the pixel: all of them, or as many as fit and a part of the next.
     function rowsFor(height: real): real {
         let left = height;
-        for (let row = 0; row < count; ++row) {
-            const rowHeight = tableRowHeight + (rowExtras[row] ?? 0);
+        let row = 0;
+        // Those before the next taller one are equally high, so none is looked at.
+        for (const taller of Object.keys(rowExtras).map(Number).filter(taller => taller < count).sort((one, other) => one - other).concat(count)) {
+            const whole = Math.min(taller - row, Math.max(0, Math.floor((left + 0.01) / tableRowHeight)));
+            row += whole;
+            left -= whole * tableRowHeight;
+            if (row === count)
+                break;
+            const rowHeight = tableRowHeight + (row === taller ? rowExtras[row] : 0);
             if (rowHeight > left + 0.01)
                 return Math.max(0, row + left / rowHeight);
             left -= rowHeight;
+            ++row;
         }
         return Math.max(1, count);
     }
@@ -173,6 +181,12 @@ EaComponents.ListView {
     // column's index.
     property bool narrowsFirst: false
     property var columnNumbers: ({})
+    // Its model keeps the widths of the rows' texts (ColumnWidths, edi ADR-0105): columnTexts are then all roles, and
+    // numberRoles names the role of each of columnNumbers. Every row counts, however many, and a change reads its rows.
+    property bool keepsWidths: false
+    property var numberRoles: ({})
+    // Whether the columns are to be laid out anew, for another model or font, so that one may get narrower too.
+    property bool textsFresh: true
     // The width each such column needs for its numbers, in the bold of a free value; a read-only table has none, so its
     // numbers are measured as they are drawn. It is held: another model starts it afresh, and after that a column only
     // gains, when a number no longer fits, and only at rest, a second after the last change with no field in use, no
@@ -186,6 +200,7 @@ EaComponents.ListView {
     onSourceModelChanged: startNumbers()
     function startNumbers(): void {
         numbersFresh = true;
+        textsFresh = true;
         numbersChanged();
         Qt.callLater(readNumbers);
     }
@@ -226,17 +241,18 @@ EaComponents.ListView {
             return;
         }
         const needs = numbersFresh ? {} : Object.assign({}, numberNeeds);
-        const rows = numberRows();
+        const rows = keepsWidths ? [] : numberRows();
+        const font = readOnly ? metrics : boldMetrics;
         for (const column in columnNumbers) {
             const textOf = columnNumbers[column];
-            const widest = NumberText.widestShortest(new Set(rows.map(row => textOf(row))), readOnly ? metrics : boldMetrics);
+            const widest = keepsWidths ? sourceModel?.widths.numberWidth(numberRoles[column], font.font, textOf, text => NumberText.widestShortest([text], font)) ?? 0 : NumberText.widestShortest(new Set(rows.map(row => textOf(row))), font);
             needs[column] = Math.max(needs[column] ?? 0, Math.ceil(widest) + 1 + 2 * AppSizes.tableCellMargin);
         }
         // A table without rows yet is read again with its first ones.
         numbersFresh = numbersFresh && count === 0;
         numbersStale = false;
         // Those in view that are not laid out yet are read once they are.
-        numbersScrolled = count > numbersAtOnce && firstRowInView() < 0;
+        numbersScrolled = !keepsWidths && count > numbersAtOnce && firstRowInView() < 0;
         if (numbersScrolled)
             numbersLater.restart();
         if (JSON.stringify(needs) !== JSON.stringify(numberNeeds))
@@ -981,7 +997,7 @@ EaComponents.ListView {
     }
     // A scroll, another height or other rows' heights show other rows of a long model, whose numbers are read at rest.
     function rowsInViewChanged(): void {
-        if (!narrowsFirst || count <= numbersAtOnce)
+        if (!narrowsFirst || keepsWidths || count <= numbersAtOnce)
             return;
         numbersScrolled = true;
         numbersLater.restart();
@@ -1087,7 +1103,11 @@ EaComponents.ListView {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: true
-        onFontChanged: ApplicationInfo.tableOwnerCallback(2)
+        onFontChanged: {
+            ApplicationInfo.tableOwnerCallback(2);
+            if (table.keepsWidths)
+                table.startNumbers();
+        }
     }
     Connections {
         property var ownerLife: null

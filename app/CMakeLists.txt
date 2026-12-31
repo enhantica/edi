@@ -159,6 +159,7 @@ qt_add_qml_module(edi_app_module
         src/test_observer.hpp src/test_observer.cpp
         src/web_page_hooks.hpp src/web_page_hooks.cpp
         src/project_editor.hpp
+        src/column_widths.hpp src/column_widths.cpp
         src/row_table_model.hpp src/row_table_model.cpp
         src/entry_table_model.hpp src/entry_table_model.cpp
         src/label_case.hpp

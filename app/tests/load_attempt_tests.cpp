@@ -89,6 +89,7 @@
 #include "online_sources.hpp"
 #include "file_places.hpp"
 #include "project_view_model.hpp"
+#include "row_table_model.hpp"
 #include "report_view_model.hpp"
 #include "load_wait.hpp"
 #include "measured_data.hpp"
@@ -872,6 +873,7 @@ private:
         return {numberWidth, cell->width() - cell->property("leftPadding").toReal() - reserve};
     }
 
+private slots:
     // The parameters that the symmetry of smallDisplacements' structure ties or fixes, written out here from the sites of
     // I a -3: Y1 on a twofold axis (x, 0, 1/4), Y2 on a threefold one (1/4, 1/4, 1/4), O1 in a general position.
     static bool tiedBySymmetry(const ParameterItem& item) {
@@ -970,6 +972,72 @@ private:
         if (!text.contains(QStringLiteral("-0.00017")) || !text.contains(tied) || !text.contains(QStringLiteral("0.00000(3)"))) return {};
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text.toUtf8()) <= 0) return {};
         return folder;
+    }
+    // A column's kept widths are those of its rows, however these change, and only the rows named are read again.
+    void keptWidthsFollowTheirRows() {
+        struct Rows : RowTableModel {
+            Rows() : RowTableModel({"name", "note"}, nullptr) {}
+            void show(const QList<std::pair<int, QString>>& rows) {
+                static const std::array<char, 100> keys{};
+                QList<Row> all;
+                for (const auto& [key, name] : rows) all.append({&keys[static_cast<std::size_t>(key)], {name, QStringLiteral("note")}});
+                setTableRows(all);
+            }
+        } model;
+        QFont font;
+        font.setPixelSize(13);
+        QFont larger = font;
+        larger.setPixelSize(19);
+        QList<std::pair<int, QString>> rows;
+        for (int row = 0; row < 40; ++row) rows.append({row, QString(row % 7 + 1, QLatin1Char('m'))});
+        model.show(rows);
+        ColumnWidths& kept = *model.widths();
+        const auto right = [&](const QFont& in) {
+            const QFontMetricsF metrics(in);
+            double widest = 0;
+            for (const auto& row : std::as_const(rows)) widest = std::max(widest, metrics.horizontalAdvance(row.second));
+            return kept.textWidth(QStringLiteral("name"), in) == widest && metrics.horizontalAdvance(kept.widestText(QStringLiteral("name"), in)) == widest;
+        };
+        const auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()); };
+        QVERIFY(right(font));
+        QCOMPARE(read(), 40);
+        QCOMPARE(kept.textsMeasured(), 7);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 0);
+        // The widest name, a narrower one in its place, and one in the middle.
+        for (const auto& [row, length] : {std::pair{3, 12}, std::pair{3, 2}, std::pair{20, 9}}) {
+            rows[row].second = QString(length, QLatin1Char('m'));
+            model.show(rows);
+            QVERIFY(right(font));
+            QCOMPARE(read(), 1);
+        }
+        rows.move(20, 1);
+        model.show(rows);
+        QVERIFY(right(font));
+        rows.move(1, 30);
+        model.show(rows);
+        QVERIFY(right(font));
+        rows.removeAt(30);
+        model.show(rows);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 0);
+        rows.insert(5, {50, QString(15, QLatin1Char('m'))});
+        rows.append({51, QStringLiteral("m")});
+        model.show(rows);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 2);
+        rows[5].second = QStringLiteral("mm");
+        model.show(rows);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 1);
+        // Another font is another set, beside the first.
+        QVERIFY(right(larger));
+        QCOMPARE(read(), 41);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 0);
+        rows.clear();
+        model.show(rows);
+        QCOMPARE(kept.textWidth(QStringLiteral("name"), font), 0.0);
     }
     // A cell never shows a number wider than its room while a rounding of it, with one significant digit at least and all
     // its digits before the point, fits: 3.8909 is 4 where 3.9 is too wide.

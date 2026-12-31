@@ -350,6 +350,14 @@ void ParameterRegistry::publishValues() {
     for (ParameterItem* item : items_) {
         item->publishValue();
     }
+    announceTexts();
+}
+
+void ParameterRegistry::announceTexts() {
+    QSet<const QObject*> changed;
+    for (ParameterItem* item : items_)
+        if (item->takeTextChanged()) changed.insert(item);
+    if (!changed.isEmpty()) emit textsChanged(changed);
 }
 
 void ParameterRegistry::refreshSpelling(const edi::Project& project) {
@@ -374,6 +382,7 @@ void ParameterRegistry::applySpelling(edi::Project& project, const edi::SaveSpel
         item->publish();
     }
     if (receiver) receiver->finishFileText(filePublication, project);
+    if (receiver) receiver->announceTexts();
 }
 
 void ParameterRegistry::refreshDefiniteness(const edi::Project& project) {
@@ -421,6 +430,7 @@ void ParameterRegistry::publish(edi::Project& project) {
     if(receiver)receiver->finishFileText(filePublication,project);
     // The deferred spelling is not here yet: the published pairs do not describe the project until it is.
     if (receiver && spelling_deferred_) receiver->file_text_publication_.reset();
+    if (receiver) receiver->announceTexts();
 }
 
 std::shared_ptr<ParameterRegistry::FileTextPublication> ParameterRegistry::beginFileText(const edi::Project& project) noexcept {

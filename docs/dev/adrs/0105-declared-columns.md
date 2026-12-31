@@ -38,6 +38,12 @@ width that the sidebar learned only then (Structure 605 to 615 px on the moments
 5. Kinds say what a column holds: a user's id or label is a `name`, a fitted parameter a `value`, an icon-only column a
    `mark`, a long fixed text such as h k l a `text`.
 
+6. Atom sites keeps the width of each row's text beside the model (`ColumnWidths`, `keepsWidths`). The model reads each
+   row once for a column, and after that only the rows whose text it says has changed, so an edit, a new or a removed
+   row costs its own row whatever the length of the table. Every row counts, also in a table over 1000 rows. A column
+   only gains; it gets narrower when the table is laid out anew, for another structure or font. Each text is measured as it is
+   drawn: digits of equal width are not assumed. The other tables follow once this has proved itself.
+
 ## Consequences
 
 - Most kind tables make no row to size themselves, so opening their group costs only the rows it shows. Atom sites

@@ -310,11 +310,12 @@ void CellViewModel::sync() {
 AtomSiteListModel::AtomSiteListModel(edi::Structure& structure, ProjectEditor& editor, ParameterRegistry& registry,
                                      QObject* parent)
     : RowTableModel({"label", "typeSymbol", "wyckoffLetter", "adpType", "fractX", "fractY", "fractZ", "occupancy",
-                     "adpIso"},
+                     "adpIso", "wyckoffName"},
                     parent),
       structure_(structure),
       editor_(editor),
       registry_(registry) {
+    connect(&registry, &ParameterRegistry::textsChanged, this, &AtomSiteListModel::announceItems);
     sync();
 }
 
@@ -352,18 +353,6 @@ QString wyckoff_coordinates_display(const std::string& representative) {
 }  // namespace
 
 void AtomSiteListModel::sync() {
-    QList<Row> rows;
-    const bool lettered = edi::letter_source(structure_) != edi::LetterSource::None;  // type IV: crysta's letter
-    for (const auto& site : structure_.atom_sites) {
-        rows.append({site.get(),
-                     {QString::fromStdString(site->id), QString::fromStdString(site->type_symbol),
-                      lettered ? QString::fromStdString(site->wyckoff_letter) : QString(),
-                      QString::fromStdString(site->adp_type),
-                      parameter_role(registry_, &site->fract_x), parameter_role(registry_, &site->fract_y),
-                      parameter_role(registry_, &site->fract_z), parameter_role(registry_, &site->occupancy),
-                      parameter_role(registry_, &site->adp_iso)}});
-    }
-    setTableRows(rows);
     QStringList letters;
     QStringList names;
     QStringList labels;
@@ -373,6 +362,18 @@ void AtomSiteListModel::sync() {
         names.append(name);
         labels.append(name + QStringLiteral(": ") + wyckoff_coordinates_display(option.coordinates));
     }
+    QList<Row> rows;
+    const bool lettered = edi::letter_source(structure_) != edi::LetterSource::None;  // type IV: crysta's letter
+    for (const auto& site : structure_.atom_sites) {
+        const QString letter = lettered ? QString::fromStdString(site->wyckoff_letter) : QString();
+        rows.append({site.get(),
+                     {QString::fromStdString(site->id), QString::fromStdString(site->type_symbol), letter,
+                      QString::fromStdString(site->adp_type),
+                      parameter_role(registry_, &site->fract_x), parameter_role(registry_, &site->fract_y),
+                      parameter_role(registry_, &site->fract_z), parameter_role(registry_, &site->occupancy),
+                      parameter_role(registry_, &site->adp_iso), names.value(letters.indexOf(letter), letter)}});
+    }
+    setTableRows(rows);
     if (letters != wyckoff_letters_) {
         wyckoff_letters_ = letters;
         emit wyckoffLettersChanged();

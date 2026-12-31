@@ -4,6 +4,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <map>
 #include <memory>
 #include <vector>
@@ -61,6 +62,8 @@ class ParameterRegistry : public QObject {
    signals:
     // After a rebuild that added or removed items; removed ones are deleted later.
     void itemsChanged();
+    // The items whose number or text a table shows is another one, once they can all be read.
+    void textsChanged(const QSet<const QObject*>& items);
 
    private:
     struct FileTextPublication {
@@ -75,6 +78,7 @@ class ParameterRegistry : public QObject {
     bool matchesFileText(const FileTextPublication& publication,const edi::Project& project) const;
     std::shared_ptr<FileTextPublication> file_text_publication_;
     std::size_t file_text_publication_depth_=0;
+    void announceTexts();
     void refreshElements(const edi::Project& project);
     void refreshRefinable(edi::Project& project);
     void refreshFittability(edi::Project& project);
