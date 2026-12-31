@@ -1600,6 +1600,7 @@
     "pd-neut-cwl_lbco-hrpt": {
       "directory": "pd-neut-cwl_lbco-hrpt",
       "sha256": {
+        "PROVENANCE.md": "90b455d5331bbd17a104732786f78e15b2cf62680cce4115246bd0a9d3276d4a",
         "expected.json": "ef2f14a9fbc80c4c3cd1c6ebaa877d80e040c6c6c3637157742d335fc3ea1a88",
         "project/analysis/analysis.edi": "ae2ccdbf95a41b2957984cbb49b1e6cdf470b8ada8e207d21b35053fa58afb3d",
         "project/experiments/hrpt.edi": "1465ad1e0200ec8f8578412ea020dfbf67fe60086d8f5c9d3552df661d2b2824",
@@ -1886,6 +1887,7 @@
     "pd-neut-tof_ncaf-wish": {
       "directory": "pd-neut-tof_ncaf-wish",
       "sha256": {
+        "PROVENANCE.md": "7f3d85660e778030c3e45e386c4b7a2df5398a757f7cc2de8c23d0ab8b9da19c",
         "expected.json": "0775ad7736e21b22a09431255de68adf8ceb1f71f5367efe042951bb712961a1",
         "project/analysis/analysis.edi": "d537ab3711a30d287dc5962264565b616e7a2f6de98c390fabc980bd44abe964",
         "project/experiments/wish.edi": "765a218e1cbccb73d033278bdfa6afc60eaa9d2fc3b186ff7fe51be3d2ef7c81",

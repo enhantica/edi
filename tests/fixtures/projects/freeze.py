@@ -17,6 +17,8 @@ CLI = Path('docs/user/cli')
 APP = Path('app/examples')
 LEGACY_APP_PROJECT = APP / 'pd-xray-cwl_lif/project'
 EXTERNAL_REFERENCES = (
+    CLI / 'pd-neut-cwl_lbco-hrpt/PROVENANCE.md',
+    CLI / 'pd-neut-tof_ncaf-wish/PROVENANCE.md',
     CLI / 'pd-neut-tof_ho2bacuo5-wish/fullprof',
     CLI / 'pd-neut-tof_cecoal-polaris_chebyshev/fullprof/ls-fit.sum',
     CLI / 'pd-xray-cwl_latp-bm01_scan/PROVENANCE.md',
