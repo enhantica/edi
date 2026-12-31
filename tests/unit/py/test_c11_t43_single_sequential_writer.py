@@ -199,7 +199,7 @@ def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool
         r'(?<![.\w])fit_result\.reduced_chi_square(?!\w)', text
     ):
         return False
-    operations = ('fwrite', 'write', 'rename')
+    operations = ('fwrite', 'write', 'rename', 'crysta::output::replace_file')
     if pattern_export:
         operations += ('replace_file', 'write_pattern_file')
     candidates = '|'.join(op for op in operations if op in text)
@@ -214,7 +214,7 @@ def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool
     )
 
 
-def _without_independent_fit_delegate(text: str) -> str:
+def _without_adapter_delegates(text: str) -> str:
     # The local callback is entirely a call to the existing native record boundary.
     delegate = (
         'const auto write = [](const Project& model, const crysta::FitResultBase& result) '
@@ -230,7 +230,14 @@ def _without_independent_fit_delegate(text: str) -> str:
     if delegate in text:
         text = text.replace('return write(project, result);', '', 1)
         text = text.replace('return write(saved != nullptr ? *saved : *kept, told);', '', 1)
-    return text
+    # This generic forwarding definition chooses no destination of its own.
+    forwarder = (
+        'void replace_file(const std::string& root, const std::string& file, '
+        'const std::string& text) {\n'
+        '    crysta::output::replace_file(root, file, text);\n'
+        '}'
+    )
+    return text.replace(forwarder, '', 1)
 
 
 def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
@@ -243,15 +250,27 @@ def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
         elif 'results.csv' in text or 'fit_result.reduced_chi_square' in text:
             uncommented = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
             if path == ROOT / 'core/src/adapter.cpp':
-                redirected = uncommented.replace(
-                    'return write_settled_record(model, result, record_root(model))',
-                    'return write_file("results.csv", result)',
-                    1,
+                anchor = (
+                    'const crysta::FitResultBase result = pooled_engine_result(project, outcome);'
                 )
-                assert redirected != uncommented and _cpp_owns_results_writer(
-                    _without_independent_fit_delegate(redirected)
-                ), 'The verified delegate cannot hide a local results writer'
-                uncommented = _without_independent_fit_delegate(uncommented)
+                extra_write = (
+                    '\n    crysta::output::replace_file(record_root(project), '
+                    '(std::filesystem::path(record_root(project)) / '
+                    '"analysis/results.csv").string(), '
+                    '"extra row");'
+                )
+                assert uncommented.count(anchor) == 1, (
+                    'The extra write reaches the production independent-fit publication path'
+                )
+                with_extra = uncommented.replace(anchor, anchor + extra_write, 1)
+                uncommented = _without_adapter_delegates(uncommented)
+                scanned_extra = _without_adapter_delegates(with_extra)
+                assert scanned_extra == uncommented.replace(anchor, anchor + extra_write, 1), (
+                    'The extra write keeps the legitimate delegation and its exemption intact'
+                )
+                assert _cpp_owns_results_writer(scanned_extra), (
+                    'An extra replace_file call beside the delegate is a second results writer'
+                )
             pattern_export = path == ROOT / 'core/src/pattern_export.cpp'
             if pattern_export:
                 header = (ROOT / 'core/include/edi/pattern_export.hpp').read_text(encoding='utf-8')
