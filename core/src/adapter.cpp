@@ -18165,15 +18165,27 @@ bool prepare_fit_record(const Project& model, crysta::Project& engine, const std
     return true;
 }
 
-// Writes the results files of a fit into `root` from `model`'s own values and the patterns calculated from them; none
-// when the project records no fit.
+// What Auto fit fixed after the fit has no uncertainty in the results files, whichever project they are written from. All
+// else stays as the fit had it: its columns and the uncertainties derived from its covariance.
+void clear_fixed_at_end(crysta::Project& engine, const FitResultBase& ended) {
+    for (const std::string& name : ended.fixed_at_end) {
+        try {
+            crysta::resolve_unique_name(engine, name).set_uncertainty(std::nullopt);
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): of an experiment not in this fit
+        }
+    }
+}
+
+// Writes the results files of a fit that ended as `ended` into `root` from `model`'s own values and the patterns
+// calculated from them; none when the project records no fit.
 std::optional<std::string> write_settled_record(const Project& model, const crysta::FitResultBase& result,
-                                                const std::string& root) {
+                                                const FitResultBase& ended, const std::string& root) {
     std::optional<std::string> problem;
     with_saved_project(model, [&](crysta::Project& settled) {
         const crysta::KnownWarnings known(calculation_warned(model));
         crysta::calculate_project(settled, crysta::DueEstimates::Defer);
         leave_out_unfitted(model, settled);
+        clear_fixed_at_end(settled, ended);
         if (prepare_fit_record(model, settled, root)) problem = crysta::write_fit_record(settled, result);
     });
     return problem;
@@ -18199,19 +18211,12 @@ void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& resul
             kept->first.path = record_root(*saved);
             std::optional<std::string> problem;
             try {
-                problem = write_settled_record(*saved, kept->second, kept->first.path.get());
+                problem = write_settled_record(*saved, kept->second, outcome, kept->first.path.get());
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): not calculated, the fit's own copy is written
             }
             if (problem) return *problem;
         }
-        // What Auto fit fixed after the fit has no uncertainty in its cell. All else stays as the fit had it: its columns
-        // and the uncertainties derived from its covariance.
-        for (const std::string& name : outcome.fixed_at_end) {
-            try {
-                crysta::resolve_unique_name(kept->first, name).set_uncertainty(std::nullopt);
-            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): of an experiment not in this fit
-            }
-        }
+        clear_fixed_at_end(kept->first, outcome);
         return crysta::write_fit_record(kept->first, kept->second);
     });
 }
@@ -18262,21 +18267,21 @@ std::string results_problem_text(const std::string& problem) {
 std::string detail::write_independent_record(const Project& project, const FitResultBase& outcome) {
     if (record_root(project).empty() || WithoutFitRecord::active()) return {};
     // The fit stands: files that cannot be written are a warning.
-    const auto write = [](const Project& model, const crysta::FitResultBase& result) -> std::string {
+    const auto write = [](const Project& model, const crysta::FitResultBase& result, const FitResultBase& ended) -> std::string {
         try {
-            return write_settled_record(model, result, record_root(model)).value_or(std::string());
+            return write_settled_record(model, result, ended, record_root(model)).value_or(std::string());
         } catch (const std::exception& error) {
             return error.what();
         }
     };
     const crysta::FitResultBase result = pooled_engine_result(project, outcome);
-    if (!FitRecordLater::active()) return write(project, result);
+    if (!FitRecordLater::active()) return write(project, result, outcome);
     // The project as the fits left it: a staged fit tries further values before its record is written.
     FitRecordLater::keep([write, result, kept = std::make_shared<const Project>(project)](
                              const FitResultBase& ended, const Project* saved) {
         crysta::FitResultBase told = result;
         take_ending(told, ended);
-        return write(saved != nullptr ? *saved : *kept, told);
+        return write(saved != nullptr ? *saved : *kept, told, ended);
     });
     return {};
 }
