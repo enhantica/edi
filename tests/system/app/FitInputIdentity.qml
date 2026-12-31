@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
+import EasyApplication.Gui.Globals as EaGlobals
 
 import edi.app
 import edi.app.test
@@ -12,7 +13,12 @@ TestCase {
 
     required property var scenario
     readonly property var project: Session.project
-    property var desktop
+    Window {
+        id: desktop
+        width: 1080
+        height: 640
+        visible: true
+    }
 
     function settled() {
         tryVerify(() => !project.calculating && !project.fit.running, 10000, "An opened, fitted or edited project must settle before its result is inspected");
@@ -44,6 +50,7 @@ TestCase {
 
     function fit() {
         project.fit.start();
+        verify(project.fit.running, "The app must start a new fit");
         tryVerify(() => project.fit.results.rowCount() > 0 && !project.fit.running, 15000, "The first fit must publish its result before Save");
         save();
         status(false);
@@ -93,36 +100,38 @@ TestCase {
     }
 
     function initTestCase() {
-        const main = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
-        verify(main.status === Component.Ready, main.errorString());
-        desktop = main.createObject(null, {
-            width: 1280,
-            height: 900,
-            visible: true
-        });
-        verify(desktop !== null, "The desktop window must start");
+        const bar = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Components/StatusBar.qml");
+        verify(bar.status === Component.Ready, bar.errorString());
+        verify(bar.createObject(desktop.contentItem, {
+            width: desktop.width,
+            height: 24
+        }) !== null, "The production status bar must load");
+        EaGlobals.Vars.appBarCurrentIndex = 3;
     }
 
     function cleanupTestCase() {
         Session.closeProject();
-        desktop.destroy();
     }
 
     function test_preserves_result() {
         openProject();
-        if (scenario.action === "fit") {
-            fit();
-            return;
-        }
         if (scenario.action === "open") {
             status(scenario.outdated);
             return;
         }
-        if (scenario.action === "legacy" || scenario.action === "save") {
+        if (scenario.action === "legacy") {
+            tryVerify(() => project.fit.results.rowCount() > 0, 5000, "Opening a legacy project must retain its accepted fit");
+            compare(project.fit.outdated, false, "Opening a legacy fit must not mark its unknown identity Outdated");
             save();
-            if (scenario.action === "save")
-                reopen();
-            status(scenario.action === "save" && scenario.outdated);
+            compare(project.fit.outdated, false, "Saving a legacy fit must not mark its unknown identity Outdated");
+            capture(scenario.after);
+            fit();
+            return;
+        }
+        if (scenario.action === "save") {
+            save();
+            reopen();
+            status(scenario.outdated);
             return;
         }
         fit();

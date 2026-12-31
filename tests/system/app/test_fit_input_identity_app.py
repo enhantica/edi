@@ -102,10 +102,7 @@ def test_app_reopens_fit_after_each_save_route(tmp_path, route, mode, edit):
         exclude_on_disk(experiment_file(root, bank_of(mode, edit)), mode, initial)
     else:
         changed = None
-    if route == 'app':
-        app_case(tmp_path / 'fit', root, 'fit')
-    else:
-        first_fit(root, route)
+    first_fit(root, 'python' if route == 'app' else route)
     captured = fit_files(root)
     edit_on_disk(root, mode, edit, changed)
     if route == 'app':
@@ -124,14 +121,16 @@ def test_app_reopens_fit_after_each_save_route(tmp_path, route, mode, edit):
 @pytest.mark.parametrize('mode', ['single', 'joint', 'independent'])
 def test_app_opens_legacy_record_and_refit_adds_identity(tmp_path, mode):
     root = make_project(tmp_path / 'project', mode)
-    app_case(tmp_path / 'first-fit', root, 'fit')
+    first_fit(root, 'python')
     without_identity(root)
     if mode == 'joint':
         select_weight(root, 3.25)
     before = fit_files(root)
-    app_case(tmp_path / 'legacy', root, 'legacy')
-    assert fit_files(root) == before, 'The app must preserve the figures of a legacy fit on Save'
-    app_case(tmp_path / 'next-fit', root, 'fit')
+    after_save = tmp_path / 'after-legacy-save'
+    app_case(tmp_path / 'legacy', root, 'legacy', after=str(after_save))
+    assert fit_files(after_save) == before, (
+        'The app must preserve the figures of a legacy fit on Save'
+    )
     expected = weights_for(mode)
     if mode == 'joint':
         expected['lab'] = 3.25
