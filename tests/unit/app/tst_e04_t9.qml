@@ -265,7 +265,7 @@ TestCase {
         const selected = parameters.selected;
         verify(selected !== null && selected.name === "length_a", " O2 requested-state reference is the selected first cell parameter");
         // Keep the pointer down so slider limits stay fixed throughout each burst.
-        const baselineLength = selected.value;
+        const firstFraction = slider.position < 0.5 ? 0.75 : 0.25;
         const calculatedColour = approvedPalette(false).total_calculation;
         ["S1", "S2"].forEach(scenario => {
             const samples = [], calculationBaselines = [];
@@ -273,13 +273,16 @@ TestCase {
                 // Alternate two distinct physical targets; S2 starts opposite S1's final value.
                 // QtTest dispatches integer mouse coordinates, so derive the reference from
                 // the requested pixel before input rather than from a subpixel movement.
-                const value = baselineLength + .1 * ((sample + (scenario === "S2" ? 1 : 0)) % 2 === 0 ? 1 : -1);
-                const fraction = (value - slider.from) / (slider.to - slider.from);
+                const fraction = (sample + (scenario === "S2" ? 1 : 0)) % 2 === 0 ? firstFraction : 1 - firstFraction;
+                const span = slider.to - slider.from;
+                verify(span > 0, "O1 the real slider offers a nonzero range for the selected cell length");
                 const handle = slider.handle ? slider.handle.width : 0;
                 const x = Math.round(slider.leftPadding + handle / 2 + fraction * (slider.availableWidth - handle));
                 const requested = slider.from + ((x - slider.leftPadding - handle / 2) / (slider.availableWidth - handle)) * (slider.to - slider.from);
-                verify(fraction > 0 && fraction < 1, " O1 both alternating physical targets stay inside the current slider bounds");
-                verify(Math.abs(selected.value - requested) > .05, " O1 each precomputed pointer target differs from the currently selected value");
+                verify(requested > slider.from && requested < slider.to,
+                    "O1 both rounded pointer targets stay inside the current slider bounds");
+                verify(Math.abs(selected.value - requested) >= span / 5,
+                    "O1 each pointer target moves the value through a substantial part of the current slider range");
                 const startX = Math.round(slider.leftPadding + handle / 2 + slider.visualPosition * (slider.availableWidth - handle));
                 const expected = ChartOracle.reference(data.path, requested);
                 verify(ChartOracle.arm(appWindow, chart, expected.maximum), " O2 independent frame observer attaches to actual Qt series and shared axis");
