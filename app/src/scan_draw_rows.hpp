@@ -19,11 +19,6 @@ inline std::vector<std::size_t> stacked_draw_rows(std::span<const double> baseli
     std::vector<std::size_t> order;
     if (!(high > low) || !(pixels > 0) || !std::isfinite(pixels) || !std::isfinite(low) ||
         !std::isfinite(high) || !std::isfinite(pattern_height)) return order;
-    // The view's ends and the baselines come from different sums, so a row on an end can lie a rounding step outside:
-    // a thousandth of a pixel is on it.
-    const double on_edge = (high - low) / pixels * 1e-3;
-    low -= on_edge;
-    high += on_edge;
     for (std::size_t d = 0; d < baselines.size(); ++d) {
         const double row = baselines[d];
         if (std::isfinite(row) && row >= low && row <= high &&
