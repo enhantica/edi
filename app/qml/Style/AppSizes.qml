@@ -29,15 +29,18 @@ QtObject {
     readonly property real homeMarkDiameter: unit * 5
 
     // The smallest app area every page is made for (ADR-0103 decision 3): the desktop window cannot be made smaller,
-    // and the browser's page shows only a request to make it larger below it (Main.qml). In logical pixels. Below
-    // sideBarBelowWidth the sidebar sits under the main view, which needs a taller window.
+    // and the browser's page shows only a request to make it larger below it (Main.qml). In logical pixels.
     readonly property int minimumAppWidth: 360
+    readonly property int minimumAppHeight: 600
     // The window's width (Main.qml binds it) and its range, the one width test every layout reads (ADR-0103
     // decision 1): compact below 600, medium to 1024, expanded to 1600, large above; a boundary belongs to the upper.
     property real appWidth: 1280
+    // The room between the app bar's buttons and the width of the workflow tabs with their names, set by the window.
+    property real appBarRoom: Number.MAX_VALUE
+    property real appBarNames: 0
     readonly property string range: appWidth < 600 ? "compact" : appWidth < 1024 ? "medium" : appWidth < 1600 ? "expanded" : "large"
     readonly property bool compact: range === "compact"
-    // Below this width the sidebar moves under the main view: the narrowest window whose main view, beside the sidebar,
+    // Below this width the window shows either the main view or the sidebar (AppState.sideShown): the narrowest window whose main view, beside the sidebar,
     // still holds the widest main-view tab bar (the Analysis page's seven tabs) on one line, so no tabs overlap and no
     // chart gets narrower than its tabs (the owner, 2026-11-21). 800 until the pages report their tab bars.
     property var mainTabsWidths: ({})
@@ -51,38 +54,17 @@ QtObject {
         next[page] = width;
         mainTabsWidths = next;
     }
-    // The least heights of a pattern's main pane and of its residual in the bottom-sidebar layout, where the window
-    // holds them (the owner, 2026-11-24).
+    // The least heights of a pattern's main pane and of its residual in a low window, where it holds them (the owner,
+    // 2026-11-24).
     readonly property real paneMinimum: 120
     readonly property real residualMinimum: 40
     // A plot lower or narrower than this, four lines of text, cannot be read: a tutorial step on it frames its view and asks
     // for a larger window (TutorialPanel.lacksRoom).
     readonly property real readablePlot: EaStyle.Sizes.fontPixelSize * 4
-    // What the main view needs there for them: its tab bar, the block selector's row, the chart toolbar's with its gaps,
-    // the x labels and title, and the panes with the project's most Bragg rows (PatternChart's own lengths).
-    function bottomMainNeed(braggRows: int): real {
-        const em = EaStyle.Sizes.fontPixelSize;
-        const around = EaStyle.Sizes.tabBarHeight + em + EaStyle.Sizes.comboBoxHeight + em + toolbarControlSize + mainAreaMargin + 5 * em;
-        const between = braggRows > 0 ? Math.round((0.5 + 1.5 * braggRows) * em) + 2 * em : em;
-        return around + paneMinimum + between + residualMinimum;
-    }
-    // The sidebar's height at the bottom: half the window, at most 70 % of the page, less what the chart needs. Where
-    // that leaves it under 14 em it keeps the half. From the window and the project's Bragg rows alone, the same on every
-    // page and after a fit.
-    function bottomSideBarHeight(pageHeight: real, windowHeight: real, braggRows: int): real {
-        const half = Math.min(pageHeight * 0.7, windowHeight * 0.5);
-        const left = pageHeight - bottomMainNeed(braggRows);
-        return Math.round(left >= EaStyle.Sizes.fontPixelSize * 14 ? Math.min(half, left) : half);
-    }
-    // The shown chart's toolbar width with every control in it (ToolbarLines.naturalWidth).
-    property real toolbarNaturalWidth: 0
-    // How far the current page's block selector reaches from its left edge, gap included, when it shares the chart
-    // toolbar's row (the bottom-sidebar layout), so the toolbar starts after it; 0 when the selector has its own row.
-    property real selectorRowReserve: 0
     // A lone control in a sidebar group (a combo box alone on its row): the sidebar's width, at most about 30 em, so a
     // wide window does not stretch a short choice across the whole sidebar (the owner, 2026-11-21).
     readonly property real loneControlWidth: Math.min(EaStyle.Sizes.sideBarContentWidth, Math.round(EaStyle.Sizes.fontPixelSize * 30))
-    readonly property int sideBarBelowWidth: {
+    readonly property int switchWidth: {
         if (!(mainTabsWidth > 0))
             return 800;
         // The main view's own margin on each side, and the sidebar's border.
@@ -101,9 +83,7 @@ QtObject {
         }
         return 2560;
     }
-    function minimumAppHeight(width: real): int {
-        return width < sideBarBelowWidth ? 640 : 600;
-    }
+    readonly property bool oneSide: appWidth < switchWidth
     // Auto's full width: one value from the fonts and the parameter table's column model alone, the same on every page
     // and for every project, never moved by a page switch, a project, a fit or a table measuring (the owner,
     // 2026-11-23, "Auto is one fixed width per window size"). It is the parameter table's width before a fit: the row

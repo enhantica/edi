@@ -19797,6 +19797,14 @@ BackgroundEstimate background_estimate_defaults(const ExperimentBase& experiment
                        input.used_model);
 }
 
+std::optional<std::pair<double, double>> used_data_ends(const ExperimentBase& experiment) {
+    const std::vector<double> x = engine_estimate_input(experiment, "ignore").x;
+    if (x.empty() || !(x.front() < x.back())) {
+        return std::nullopt;
+    }
+    return std::pair{x.front(), x.back()};
+}
+
 BackgroundEstimate estimate_background(const ExperimentBase& experiment, const BackgroundEstimateOptions& options) {
     const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {

@@ -187,6 +187,15 @@ Column {
         // |M| and its two angles beside the components, read only (edi ADR-0089 point 6).
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         columnKinds: ["index", "name", "short", "value", "value", "value", "value", "value", "value", "text"]
+        // The ion with its list's arrow, whose room starts at the text: less the space IconLine leaves between pieces.
+        columnTexts: ["", "label", group.derivedFromModes ? "ion" : row => [
+                    {
+                        text: group.moments.text(row, "ion")
+                    },
+                    {
+                        fixed: AppSizes.listArrowRoom - EaStyle.Sizes.fontPixelSize * 0.5
+                    }
+                ], "", "", "", "", "", "", "symmform"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {

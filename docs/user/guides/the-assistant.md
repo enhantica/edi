@@ -1,6 +1,6 @@
 # The assistant
 
-Use the robot button in the app bar to show or hide the Assistant. It slides over the sidebar, on the same side, and the chart keeps its size. Hiding it keeps the conversation, the message you were writing and any running work; it does not cancel a fit. The assistant is part of the desktop app; the web app has none.
+Use the robot button in the app bar to show or hide the Assistant. It slides over the sidebar, on the same side, and the chart keeps its size. The button to its left brings the sidebar back; in a small window, which shows either the chart or the sidebar, it changes between the two. Hiding it keeps the conversation, the message you were writing and any running work; it does not cancel a fit. The assistant is part of the desktop app; the web app has none.
 
 ## Connect
 

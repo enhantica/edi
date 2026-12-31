@@ -90,8 +90,11 @@ std::string category_tooltip(std::string_view id);
 /// Where a category sorts by crysta's dictionary, as it sets the files' order: its order number, then its place in the
 /// dictionary for equal numbers. A category the dictionary does not hold comes last.
 std::pair<int, std::size_t> category_order(std::string_view id);
-/// Whether the program or a data file supplies a category (its dictionary mark is output) rather than the user.
+/// Whether the program or a data file supplies a category rather than the user: its dictionary mark is output, or it
+/// holds the intensities a Le Bail or Pawley fit extracts or a record only the program or an import writes.
 bool category_is_output(std::string_view id);
+/// Whether a category is such an input in crysta's dictionary that only a fit, the program or an import writes.
+bool category_is_recorded(std::string_view id);
 /// Whether the program writes an item of an input category (the project's times and location), so no user edits
 /// it: `_metadata.created`, for example.
 bool item_is_set_by_program(std::string_view tag);
@@ -127,7 +130,8 @@ std::string display_text(const Parameter& parameter, const std::string& su_rule,
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
-/// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
+/// three significant digits, by table_number's choice of form ("4680", "8.4×10⁻⁶"; "4.68e3", "8.40e-6" without `display`). Only
+/// a statistic and a percentage keep the zeros at their end.
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
 // The number that text writes: the value, or a hundred times it where the item is shown in percent (0.1432 as 14.32).
 double shown_number(std::string_view uid, double value, std::string_view variant = {});

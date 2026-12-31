@@ -22,7 +22,7 @@ TestCase {
 
     function initTestCase() {
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
-        // The width of a desktop window: a narrower one puts the sidebar under the main area while input runs.
+        // The width of a desktop window: a narrower one shows only the sidebar or the main view.
         appWindow = application.createObject(null, {width: 1300, height: 1000});
         verify(appWindow !== null, "I19: existing-project tests load production Main");
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");

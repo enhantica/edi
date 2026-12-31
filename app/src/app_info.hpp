@@ -273,7 +273,9 @@ class ApplicationInfo : public QObject {
         NumberOwnUncertainty,
         NumberExponent,
         NumberWrittenNarrow,
-        NumberAxisStep
+        NumberAxisStep,
+        NumberResting,
+        NumberTyped
     };
     Q_ENUM(NumberOperation)
     enum FitOutcomeOperation { FitIcon, FitRing, FitWord, FitMeaning, FitColor, FitTextColor };

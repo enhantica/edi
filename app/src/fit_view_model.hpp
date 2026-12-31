@@ -52,10 +52,11 @@ QString recorded_outcome(const edi::FitReading& fit);
 // What a scan's results say about the run as a whole: the files, those fitted, converged and not, the χ² range,
 // the run's outcome (its own Failed or Stopped, else the worst file's) and its time (negative: not known).
 struct ScanSummary {
-    // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations and its
-    // joint χ², never as files converged or failed.
+    // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations, its data
+    // points and its joint χ², never as files converged or failed.
     bool parametric = false;
     QString iterations;
+    std::optional<int> data_points;
     QString joint_chi;
     int files = 0;
     int fitted = 0;

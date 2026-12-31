@@ -6,7 +6,7 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `_parent_space_group` on Extra, always present for a Magnetic structure (edi ADR-0078): its name, IT number and
+// `_parent_space_group` on Info, always present for a Magnetic structure (edi ADR-0078): its name, IT number and
 // the transform to it, read only.
 EaElements.GroupRow {
     id: group

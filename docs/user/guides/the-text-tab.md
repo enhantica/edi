@@ -12,7 +12,9 @@ datablock names orange, item names blue, loop column names green and `loop_` gre
 - **Editable** (the default): the categories you set, such as the cell, the atom sites, the instrument, the peak
   profile, the background points and the constraints. This text can be edited.
 - **Everything**: also the measured data and what the program computes, such as the calculated curves, the
-  reflections and the fit results. This text is read-only.
+  reflections, the intensities a Le Bail or Pawley fit extracts and the fit results,
+  and what the program or an import records, such as the parent space group and the instrument file. This
+  text is read-only.
 
 Show is one setting for every Text tab. Changing it on one page changes it on all of them, and it is also in
 Preferences > Interface as "Text tab shows". It is saved with your preferences, not with the project.
