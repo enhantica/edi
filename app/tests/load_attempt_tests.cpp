@@ -12844,10 +12844,12 @@ private slots:
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), before + count);
         // The larger DIFC first (ADR-0134): the two typed ones are the smallest, the first file's
-        // the smaller of them.
+        // the smaller of them. The files give no DIFC, so the others keep the window's starting
+        // value (ADR-0126): 7000 µs/Å, the number users have seen since the window came. Another
+        // default fails here.
         for (std::size_t i = 0; i < count - 2; ++i)
             QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(),
-                     edi::kStartDtofLinear);
+                     7000.0);
         QCOMPARE(experiments[before + count - 2]->instrument.calib_d_to_tof_linear.value.get(),
                  2500.0);
         QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(),
