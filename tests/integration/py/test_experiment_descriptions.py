@@ -82,8 +82,14 @@ def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_b
             'The grouped example descriptions save in one experiment file'
         )
         document = gemmi.cif.read_file(str(experiment_file))
-        expected_banks = tuple(Path(experiment['path']).stem for experiment in row['experiments'])
-        assert tuple(block.name for block in document) == expected_banks, (
+        source_banks = tuple(block.name for block in gemmi.cif.read_file(str(packed)))
+        described_banks = sorted(
+            Path(experiment['path']).stem for experiment in row['experiments']
+        )
+        assert sorted(source_banks) == described_banks, (
+            'The historical descriptions cover every bank of the current packed source'
+        )
+        assert tuple(block.name for block in document) == source_banks, (
             'The saved grouped experiment retains every original bank in source order'
         )
         for block in document:

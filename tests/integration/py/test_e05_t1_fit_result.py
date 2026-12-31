@@ -285,6 +285,12 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     codec_copy(codec_case, source)
     analysis = source / 'analysis/analysis.edi'
     reference = projection(case)
+    if case['id'] == INDEPENDENT_FIT:
+        # Before scope was stored, an independent fit identified itself by reporting each
+        # pattern's own reduced chi-square. A generic termination message means a joint fit.
+        reference['message'] = (
+            'standard: converged, reduced chi-square 1; sample: converged, reduced chi-square 2'
+        )
     analysis.write_text(
         analysis.read_text()
         + '\n'

@@ -12,7 +12,7 @@ import pytest
 from tests.fixtures.c11_t4_cw_selection.profile_names import CW_PROFILE_TAGS
 from tests.fixtures.cif_import_baseline.generate_readers import saved_columns
 from tests.fixtures.project_save.reference import declared_rule
-from tests.fixtures.report_units.iucr_reference import saved_record
+from tests.fixtures.report_units.iucr_reference import rounded_record
 from tests.fixtures.saved_spelling.fit_state import assert_written_parameters, parameter_state
 from tools.testing.fit_policy import generated_project
 
@@ -322,7 +322,7 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
         assert not list(block.find_values('_microstructure.structure_id')), (
             'The saved D20 bank does not introduce a phase width identity'
         )
-    assert_written_parameters(reopened, before_save, rule=rule, round_plain=True)
+    assert_written_parameters(reopened, before_save, rule=rule)
     assert GENERATOR['relation_state'](reopened) == GENERATOR['relation_state'](project), (
         'The schema-six reopen must preserve all migrated aliases and constraints'
     )
@@ -486,7 +486,9 @@ def _assert_written_cw_profile(source_text, experiment_text, phase, mode):
     ), 'The pinned CW source must provide all seven unique historical cells'
     assert len(saved_widths) == len(CW_PROFILE_TAGS), 'The save must write seven unique bank cells'
     expected = {
-        CW_PROFILE_TAGS[tag]: saved_record(f'{tag} {value}'.encode()).decode().split(maxsplit=1)[1]
+        CW_PROFILE_TAGS[tag]: rounded_record(f'{tag} {value}'.encode(), 'iucr_99')
+        .decode()
+        .split(maxsplit=1)[1]
         for tag, value in source_widths
     }
     block = gemmi.cif.read_string(experiment_text).sole_block()
@@ -497,7 +499,7 @@ def _assert_written_cw_profile(source_text, experiment_text, phase, mode):
             'Separate writes the migrated widths under the linked phase ID'
         )
         assert list(block.find_values('_microstructure.strain_lorentz')) == [expected[x_tag]], (
-            'The saved phase strain retains the independently rounded X token'
+            'The saved phase strain retains the unchanged authored X token'
         )
         assert list(block.find_values('_microstructure.size_lorentz')) == [expected[y_tag]], (
             'The saved phase size retains the independently rounded Y token and uncertainty'
@@ -508,5 +510,5 @@ def _assert_written_cw_profile(source_text, experiment_text, phase, mode):
             'Combined saves both widths on the instrument without a microstructure loop'
         )
     assert dict(saved_widths) == expected, (
-        'The saved bank retains the exact mapped set and independently rounded instrument values'
+        'The saved bank keeps the exact mapped set, authored digits and IUCr uncertainties'
     )

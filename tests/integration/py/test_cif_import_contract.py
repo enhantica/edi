@@ -4,6 +4,7 @@ import importlib
 import math
 import re
 import warnings
+from decimal import Decimal
 
 import pytest
 import yaml
@@ -355,11 +356,14 @@ def test_source_frame_tensor_is_settled_by_the_inverse_lattice_operation(
             )
             for value, (i, j) in zip(physical, pairs, strict=True)
         ]
-        assert components == pytest.approx(
-            [six_digits(value) for value in expected], rel=1e-8, abs=1e-10
-        ), (
-            'The final tensor agrees with the cubic or hexagonal '
-            'isotropic closed form in its saved units'
+        # Unchanged components retain the authored precision in the declared form.
+        # In hexagonal symmetry the 12 component is half of 11. The two authored
+        # decimals were rounded separately, so only a changed component is computed.
+        written = [Decimal(f'{value:.10f}') for value in expected]
+        if group == 'P 3 1 2' and (off_diagonal := written[0] / 2) != written[3]:
+            written[3] = Decimal(f'{off_diagonal:.6g}')
+        assert components == list(map(float, written)), (
+            'The final tensor agrees exactly with the closed form at its authored precision'
         )
     if group == 'P 3 1 2' and not sparse:
         assert_only_rounding_is_reported(result['notes'], text, form, in_file_frame(components))
