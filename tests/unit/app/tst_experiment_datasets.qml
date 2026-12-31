@@ -144,7 +144,7 @@ TestCase {
     function test_experiment_table(data) {
         const page = open(data.source, "experiment");
         const table = exposed(page, "experiments.list");
-        compare(headers(table), ["Fitted", "Name", "Type", "Datasets", "Resolution"], "Experiment headers are separate and follow the approved column order");
+        compare(headers(table), ["Fitted", "Name", "Type", "Datasets", "Instrument file"], "Experiment headers are separate and follow the approved column order");
         compare(table.count, data.rows, "There is one Experiments row per measurement setup");
         for (let index = 0; index < data.rows; ++index) {
             const row = rowAt(table, index);
