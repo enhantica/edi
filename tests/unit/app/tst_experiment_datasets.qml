@@ -80,6 +80,37 @@ TestCase {
         mouseClick(item, point.x, point.y);
     }
 
+    function pressCreateExperiment(page) {
+        Ui.expandGroup(test, Probe, app, "group.experiments");
+        let button, sidebar;
+        tryVerify(() => {
+            button = Ui.find(page, "experiments.create", true);
+            sidebar = button ? button.parent : null;
+            while (sidebar && typeof sidebar.coveredBelow !== "number")
+                sidebar = sidebar.parent;
+            return button && sidebar && !sidebar.underway && !sidebar.moving;
+        }, 2000, "The Create experiment button belongs to the settled sidebar");
+        const bounds = () => button.mapToItem(sidebar, 0, 0, button.width, button.height);
+        const clear = () => {
+            const rect = bounds();
+            return rect.y >= sidebar.coveredAbove && rect.y + rect.height <= sidebar.height - sidebar.coveredBelow;
+        };
+        for (let turn = 0; turn < 6 && !clear(); ++turn) {
+            const before = sidebar.contentY;
+            const y = (sidebar.coveredAbove + sidebar.height - sidebar.coveredBelow) / 2;
+            mouseWheel(sidebar, 10, y, 0, bounds().y < sidebar.coveredAbove ? 120 : -120);
+            tryVerify(() => (clear() || Math.abs(sidebar.contentY - before) >= 1) && !sidebar.underway && !sidebar.moving,
+                      2000, "A real sidebar wheel turn moves the viewport and settles");
+        }
+        verify(clear(), "The whole Create experiment button clears the folded group titles");
+        const point = Ui.pointerAfterFrame(test, app, button);
+        let delay = 0;
+        for (let parent = button.parent; parent; parent = parent.parent)
+            if (typeof parent.pressDelay === "number")
+                delay = Math.max(delay, parent.pressDelay + 1);
+        mouseClick(button, point.x, point.y, Qt.LeftButton, Qt.NoModifier, delay);
+    }
+
     function headers(table) {
         return Render.texts(table.headerItem).map(item => item.text);
     }
@@ -440,7 +471,7 @@ TestCase {
             const page = open(project(single), "experiment");
             const table = exposed(page, "experiments.list");
             const index = table.count;
-            Ui.click(test, Probe, app, "experiments.create");
+            pressCreateExperiment(page);
             const popup = dialog("Create experiment");
             compare(fieldLabels(popup), experimentTypes, "Create experiment exposes each type selector");
             checkTypeOptions(popup, true);
@@ -501,7 +532,7 @@ TestCase {
     function test_create_experiment_sections() {
         const page = open(project(single), "experiment");
         const count = exposed(page, "experiments.list").count;
-        Ui.click(test, Probe, app, "experiments.create");
+        pressCreateExperiment(page);
         const popup = dialog("Create experiment");
         compare(fieldLabels(popup), experimentTypes, "Create experiment presents all six type selectors in order");
         const sections = Render.texts(popup.contentItem).map(item => item.text).filter(text => ["Type", "Data", "Instrument resolution"].includes(text));
@@ -1025,8 +1056,8 @@ TestCase {
     }
 
     function test_first_drawn_create_option_sets_sample_form() {
-        open(project(single), "experiment");
-        Ui.click(test, Probe, app, "experiments.create");
+        const page = open(project(single), "experiment");
+        pressCreateExperiment(page);
         const popup = dialog("Create experiment");
         const field = Ui.experimentTypeField(test, popup, "sampleForm");
         const choice = "single crystal";
