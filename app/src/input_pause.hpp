@@ -23,7 +23,7 @@ class InputPause : public QObject {
     QML_SINGLETON
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     // A function that returns milliseconds, for a test; unset, the real time.
-    Q_PROPERTY(QJSValue clock READ clock WRITE setClock)
+    Q_PROPERTY(QJSValue clock READ clock WRITE setClock NOTIFY clockChanged)
 
    public:
     explicit InputPause(QObject* parent = nullptr) : QObject(parent) {
@@ -37,7 +37,11 @@ class InputPause : public QObject {
     }
     bool active() const { return active_; }
     QJSValue clock() const { return clock_; }
-    void setClock(const QJSValue& clock) { clock_ = clock; }
+    void setClock(const QJSValue& clock) {
+        if (clock_.strictlyEquals(clock)) return;
+        clock_ = clock;
+        emit clockChanged();
+    }
     // A pause under way is not made longer. `mover`, the button that started the move, goes on answering.
     Q_INVOKABLE void start(int milliseconds, QQuickItem* mover) {
         if (active_) return;
@@ -57,6 +61,7 @@ class InputPause : public QObject {
 
    signals:
     void activeChanged();
+    void clockChanged();
 
    protected:
     bool eventFilter(QObject* receiver, QEvent* event) override {
