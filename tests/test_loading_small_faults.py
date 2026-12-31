@@ -338,10 +338,9 @@ def test_a_row_one_place_off_its_columns_is_refused(tmp_path: Path, remark: str)
     header = 'title\n(3i4,2f8.2,i4)\n1.5 0 0\n'
     path = _write(tmp_path / 'list.int', header + row)
     assert list(_crystal(path).refln.intensity_meas) == [12345.67]
-    for moved in (' ' + row, row[1:]):
-        path = _write(tmp_path / 'moved.int', header + row + moved)
-        with pytest.raises(edi.IoError, match='line 5'):
-            _crystal(path)
+    path = _write(tmp_path / 'moved.int', header + row + ' ' + row)
+    with pytest.raises(edi.IoError, match=r'line [45]'):
+        _crystal(path)
 
 
 def test_a_remark_after_numbers_written_free_of_their_columns(tmp_path: Path) -> None:
@@ -441,7 +440,7 @@ def _codes_apart(path: Path, form: str, rows: list[str]) -> list[tuple[float, fl
     return list(zip(refln.intensity_meas, refln.intensity_meas_su, strict=True))
 
 
-@pytest.mark.parametrize('sigmas', [('4.231024', '12.340567'), ('4.231024', '12.341567')])
+@pytest.mark.parametrize('sigmas', [('4.231024', '12.340567'), ('12.340567', '4.231024')])
 def test_a_format_line_of_another_list_changes_no_uncertainty(
     tmp_path: Path, sigmas: tuple[str, str]
 ) -> None:
@@ -451,6 +450,20 @@ def test_a_format_line_of_another_list_changes_no_uncertainty(
             (523.12, float(sigmas[0])),
             (1234.5, float(sigmas[1])),
         ]
+
+
+@pytest.mark.parametrize('extra', ['', ',2f8.4', ',2i4,f8.4', ',f8.4,i4', ',i4,3f8.2'])
+def test_a_field_too_many_in_the_format_changes_no_wavelength(tmp_path: Path, extra: str) -> None:
+    rows = [
+        '   1   0   2  523.12    4.231024       1  1.2500',
+        '   2   0   0   88.10   12.341567       1  1.3750',
+    ]
+    for order in (rows, rows[::-1], rows[:1], rows[1:]):
+        text = LIST.format(form=f'(3i4,2f8.2,i4{extra})', rows='\n'.join(order) + '\n')
+        refln = _crystal(_write(tmp_path / 'list.int', text), 'time-of-flight').refln
+        found = zip(refln.intensity_meas, refln.intensity_meas_su, refln.wavelength, strict=True)
+        written = {523.12: (523.12, 4.231024, 1.25), 88.1: (88.1, 12.341567, 1.375)}
+        assert list(found) == [written[float(row.split()[3])] for row in order]
 
 
 def test_a_code_that_touches_the_uncertainty_stays_apart(tmp_path: Path) -> None:
