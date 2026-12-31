@@ -64,6 +64,7 @@ TestCase {
     function cleanup() {
         panel.stop();
         tryVerify(() => !panel.opened);
+        Session.closeProject();
     }
 
     function beginLesson(check, target = "", text = "Record the present state.") {
@@ -462,6 +463,186 @@ TestCase {
             verify(after.some(opacity => opacity > 0 && opacity < 1), told);
             verify(after.every((opacity, i) => i === 0 || opacity >= after[i - 1]), told);
         }
+    }
+
+    // The user a step ahead: while a step only explains, doing what the next one asks goes on past that one.
+    function begin(steps) {
+        panel.begin({
+            id: "fixture-ahead",
+            title: "A step ahead",
+            steps: steps.map(step => Object.assign({
+                    page: "home",
+                    target: "home.start",
+                    files: false,
+                    text: "Read this note."
+                }, step))
+        }, false);
+        rests(0);
+    }
+    function rests(step) {
+        tryVerify(() => panel.opened && panel.step === step && panel.shownStep === step && !panel.settling && panel.opacity === 1, 10000, `step ${step}`);
+    }
+    function test_a_step_that_explains_is_passed_by_the_next_action() {
+        verify(Session.startUntitledProject());
+        begin([
+            {},
+            {
+                target: "appBar.tab.project",
+                check: "page:project"
+            },
+            {
+                page: "project",
+                target: "appBar.tab.structure"
+            },
+            {
+                page: "project",
+                target: "appBar.tab.home"
+            }
+        ]);
+        wait(600);
+        compare(panel.step, 0);
+        AppState.open(AppState.Page.Project);
+        rests(2);
+        // Back as always: to the action, then to the explaining step, and it stays there.
+        panel.back();
+        rests(1);
+        panel.back();
+        rests(0);
+        wait(600);
+        compare(panel.step, 0);
+        // Done once more, it counts once more.
+        AppState.open(AppState.Page.Project);
+        rests(2);
+    }
+    function test_what_was_done_before_a_step_does_not_pass_it() {
+        verify(Session.startUntitledProject());
+        // True by the step's own page.
+        begin([
+            {
+                page: "project",
+                target: "appBar.tab.structure"
+            },
+            {
+                page: "project",
+                target: "appBar.tab.project",
+                check: "page:project"
+            },
+            {
+                target: "home.start"
+            }
+        ]);
+        wait(600);
+        compare(panel.step, 0);
+        AppState.open(AppState.Page.Home);
+        wait(600);
+        compare(panel.step, 0);
+        AppState.open(AppState.Page.Project);
+        rests(2);
+    }
+    function test_no_step_after_the_action_keeps_the_card() {
+        verify(Session.startUntitledProject());
+        begin([
+            {},
+            {
+                target: "appBar.tab.project",
+                check: "page:project"
+            }
+        ]);
+        AppState.open(AppState.Page.Project);
+        wait(900);
+        compare(panel.step, 0);
+        verify(panel.opened);
+    }
+    // Lesson 5.2: Analyse clicked while its step 24 only explains the list of vectors.
+    function test_lesson_52_analyse_clicked_a_step_early() {
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")), Session.lastError);
+        AppState.open(AppState.Page.Experiment);
+        tryVerify(() => AppState.kChart?.shown && !Session.project.calculating, 20000);
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-5.2");
+        const first = lesson.steps.findIndex(step => step.target === "kSearch.findK");
+        panel.begin({
+            id: lesson.id,
+            title: lesson.title,
+            steps: lesson.steps.slice(first, first + 6)
+        }, false);
+        rests(0);
+        // The marks of the steps before.
+        tryVerify(() => ItemLocator.findAnywhere(window, "kSearch.mark")?.visible, 20000);
+        ItemLocator.findAnywhere(window, "kSearch.mark").click();
+        tryVerify(() => AppState.kChart.peakMode);
+        Session.project.clearKMarks();
+        Session.project.toggleKMarkAt(28, 0);
+        Session.project.toggleKMarkAt(48.6, 0);
+        tryVerify(() => AppState.kChart.peakMarks.length === 2);
+        panel.forward();
+        tryVerify(() => panel.step === 1 && panel.shownStep === 1 && !panel.settling && panel.opacity === 1, 40000);
+        compare(panel.current.title, "Read the ranked vectors");
+        const analyse = ItemLocator.findAnywhere(window, "chart.kVectorPopup.analyse");
+        verify(analyse && analyse.enabled);
+        const vectors = ItemLocator.findAnywhere(window, "chart.kVectors");
+        vectors.currentIndex = AppState.kChart.kVectorPopup.rows.findIndex(row => row.label === "Γ");
+        verify(vectors.currentIndex >= 0);
+        analyse.clicked();
+        tryVerify(() => panel.step === 3 && panel.shownStep === 3 && !panel.settling, 20000);
+        compare(panel.current.title, "Read the candidate groups");
+        tryCompare(panel, "opacity", 1);
+        panel.back();
+        tryVerify(() => panel.shownStep === 2 && !panel.settling);
+        wait(600);
+        compare(panel.step, 2);
+        panel.back();
+        tryVerify(() => panel.shownStep === 1 && !panel.settling);
+        wait(600);
+        compare(panel.step, 1);
+    }
+
+    // A dialog nobody asked for, over the step's control: the card goes, the status bar keeps the step.
+    function test_a_dialog_over_the_control_takes_the_card_away() {
+        begin([
+            {
+                target: "home.about"
+            },
+            {
+                target: "about.licences"
+            }
+        ]);
+        const about = findChild(window, "about");
+        verify(about);
+        about.open();
+        tryVerify(() => about.opened);
+        verify(panel.covers(about), "the dialog lies over the control");
+        tryCompare(panel, "opacity", 0);
+        verify(panel.opened && !panel.outlineBox.visible);
+        const strip = ItemLocator.findAnywhere(window, "statusBar.tutorial.progress");
+        verify(strip.visible && strip.text.includes("1"), strip.text);
+        about.close();
+        rests(0);
+        verify(panel.outlineBox.visible);
+        // The next step's control is in the dialog: its card stays.
+        about.open();
+        tryCompare(panel, "opacity", 0);
+        panel.forward();
+        rests(1);
+        wait(400);
+        compare(panel.opacity, 1);
+        about.close();
+    }
+    // One the step's own control opens is part of the step.
+    function test_a_dialog_the_step_asks_for_keeps_the_card() {
+        begin([
+            {
+                target: "home.about",
+                check: "files-saved"
+            },
+            {}
+        ]);
+        ItemLocator.findAnywhere(window, "home.about").clicked();
+        const about = findChild(window, "about");
+        tryVerify(() => about.opened);
+        wait(400);
+        verify(panel.covers(about));
+        compare(panel.opacity, 1);
+        about.close();
     }
 
     // The first card too shows only where it stands, and fades in once.

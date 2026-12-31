@@ -90,6 +90,9 @@ the app's emulated actions; the step scripts written now are what that player wi
   parameters this way, each with the table's filter (cell a with the Cell category, the wavelength with the name filter
   "wave", La's B iso with Atomic displacement, the peak width W with Peak profile): filter, select the row, change it
   with the slider (Next sets a fixed value) and watch the pattern, then clear the filters.
+- A dialog the step did not ask for, opened over its control, takes the callout and the outline away (they fade); the
+  status bar's strip keeps the step, and both are back when the dialog is closed. A dialog the user opened by the step's
+  own control, by Next or by doing the next step ahead, and one that holds the control, keep the callout.
 - The callout is drawn above every dialog and popup, so a step can point into a dialog's field; it keeps clear of that
   dialog's other fields and buttons, and a callout for a control in the main view keeps clear of the sidebar. A step on
   a control in a dialog whose dialog closes goes on when its action is done, else back to the step that opens it. A
@@ -105,8 +108,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   and Return to my project, or Close <project> when no project was open, named from the real projects, each in one
   sentence, on their own row above the back button; Stop there returns to the user's project.
 - A step that asks for an action goes on by itself as soon as its `check` holds through a change made while it is shown,
-  never on arriving with it already true, so Back onto a done step stays there. Next on such a step does the action
-  through the step's own control, as the user would (Create a new project and the dialog's OK, with what the form holds;
+  never on arriving with it already true, so Back onto a done step stays there. While a step without a check shows, the
+  user doing what the following step asks takes the tutorial on past that step, to the one after it; a state true
+  already, on arrival or by the step's own setup, does not, nor does it end the tutorial. Next on a step with an action
+  does the action through the step's own control, as the user would (Create a new project and the dialog's OK, with what the form holds;
   the free column's Free, acting on the rows the filters show), and goes on: at once, or once it is done for one that
   takes time (a fit, asked again while the project still recalculates). A fit that is refused is not asked for again: the
   callout says why, with no popup, and waits for the user. The files step saves the tutorial's files to a temporary
