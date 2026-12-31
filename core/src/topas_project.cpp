@@ -531,6 +531,7 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     if (lines.size() == 2) {
         bank.item("_instrument.setup_wavelength_2", lines[1].second);
         bank.item("_instrument.setup_wavelength_2_to_1_ratio", lines[1].first / lines[0].first);
+        if (lines[0].first != 1.) bank.computed({"_instrument.setup_wavelength_2_to_1_ratio"});
     }
     // TOPAS moves a peak by th2_offset: Zero_Error adds its value, as edi's zero does.
     bank.item("_instrument.calib_twotheta_offset", pattern.zero ? pattern.zero->number : 0., pattern.zero.has_value());
@@ -538,9 +539,7 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     // K = 1/2 the two differ by the constant 4, taken into the phase scale.
     bank.item("_instrument.setup_polarization_coefficient", 0.5);
     bank.item("_instrument.setup_monochromator_twotheta", pattern.monochromator->number);
-    InstrumentFile file = instrument_file(inp.file.path, "topas", {bank});
-    if (auto& ratio = file.banks.front().experiment.instrument.setup_wavelength_2_to_1_ratio) ratio->given.clear();  // computed
-    return file;
+    return instrument_file(inp.file.path, "topas", {bank});
 }
 
 // edi's isotropic size and strain terms: CS_L and CS_G in nm with FWHM 0.1 λ / (c cos θ) radians; Strain_L and

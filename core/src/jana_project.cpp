@@ -700,6 +700,7 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
         if (s.size() > 1 && (s[1] != 0. || shift->second.free(1))) m41.fail("the sycos shift is not read", shift->second.line);
         if (s.size() > 2 && (s[2] != 0. || shift->second.free(2))) m41.fail("the sysin shift is not read", shift->second.line);
         bank.item("_instrument.calib_twotheta_offset", s.empty() ? 0. : s[0] / 100.);
+        bank.computed({"_instrument.calib_twotheta_offset"});
     }
     return instrument_file(m90.path, "jana", {bank});
 }
