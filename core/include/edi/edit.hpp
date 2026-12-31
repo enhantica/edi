@@ -1352,7 +1352,8 @@ class Edit {
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
         return Edit(structure_footprint(structure), [&structure, &site, magnetic] {
-            change_site_symmetry(structure, [&](Structure& target) {
+            const std::string form = magnetic ? new_moment_form(structure, site) : std::string();
+            const auto update = [&](Structure& target) {
                 auto& moments = target.atom_site_moment;
                 const auto found = std::ranges::find_if(moments, [&](const auto& row) {
                     return row->id.value() == site.id.value();
@@ -1360,11 +1361,14 @@ class Edit {
                 if (magnetic && found == moments.end()) {
                     AtomSiteMoment moment;
                     moment.id = site.id.value();
+                    moment.symmform = form;
                     moments.push_back(moment);
                 } else if (!magnetic && found != moments.end()) {
                     moments.erase_at(static_cast<std::size_t>(found - moments.begin()));
                 }
-            });
+            };
+            check_structure_change(structure, update);
+            update(structure);
         });
     }
     // The magnetic ion of an atom type, whose form factor its moments take; empty: the type's default ion. The
@@ -1862,12 +1866,10 @@ class Edit {
     }
     static Edit wyckoff_letter(Structure& structure, AtomSite& site, std::string letter) {
         return Edit(structure_footprint(structure), [&structure, &site, letter = std::move(letter)] {
-            change_site_symmetry(structure, [&](Structure& target) {
-                candidate_site(target, site).wyckoff_letter = letter;
-                for (const auto& moment : target.atom_site_moment) {
-                    if (moment->id.value() == site.id.value()) moment->symmform = "";  // the old letter's form
-                }
+            check_structure_change(structure, [&](Structure& candidate) {
+                candidate_site(candidate, site).wyckoff_letter = letter;
             });
+            site.wyckoff_letter = letter;
         });
     }
     // A structure's declared scattering length: set (declaring it when it is new) or removed. The map is
@@ -3332,20 +3334,21 @@ class Edit {
         });
     }
 
-    // A change to which moments a structure has or to a site's symmetry. The moments take the form and the values the
-    // site symmetry gives them, as they do when the project is opened, so the next save writes the same.
-    template <typename Change>
-    static void change_site_symmetry(Structure& structure, Change change) {
-        check_structure_change(structure, change);
-        if (structure.magnetic->operations.empty()) {
-            change(structure);
-            return;
+    // The form a site's symmetry gives a new moment, as opening the saved project would. Empty without a magnetic
+    // group, or for a structure crysta refuses, which its calculation reports.
+    static std::string new_moment_form(const Structure& structure, const AtomSite& site) {
+        if (structure.magnetic->operations.empty()) return {};
+        Structure alone = structure;
+        while (!alone.atom_site_moment.empty()) alone.atom_site_moment.erase_at(0);
+        AtomSiteMoment moment;
+        moment.id = site.id.value();
+        alone.atom_site_moment.push_back(moment);
+        try {
+            complete_atom_site_moments(alone, true);
+        } catch (const std::exception&) {
+            return {};
         }
-        Structure completed = structure;
-        change(completed);
-        complete_atom_site_moments(completed, true);  // a refusal comes before the structure changes
-        change(structure);
-        complete_atom_site_moments(structure, true);
+        return alone.atom_site_moment[0]->symmform.value();
     }
 
     template <typename Change>
