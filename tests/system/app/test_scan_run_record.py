@@ -233,6 +233,46 @@ def assert_result_bytes(directory, expected):
     )
 
 
+def matching_copies(project, content):
+    # Locate a recoverable payload by its bytes. Tests neither parse a recovery manifest
+    # nor assume the storage path or the names inside it.
+    live = project / 'analysis'
+    return [
+        path
+        for path in project.rglob('*')
+        if path.is_file()
+        and path.parent != live
+        and path.stat().st_size == len(content)
+        and path.read_bytes() == content
+    ]
+
+
+def reopen_scan(tmp_path, *, legacy=None):
+    receipt = tmp_path / 'reopened.json'
+    receipt.unlink(missing_ok=True)
+    case = 'test_reopen_interrupted_scan'
+    if legacy is None:
+        run_scan_case(tmp_path, case)
+    else:
+        command, env = release_case_invocation(tmp_path, 'scan_run_record', 'ScanRunRecord', case)
+        command[0] = legacy
+        result = subprocess.run(
+            command, env=env, cwd=ROOT, capture_output=True, text=True, check=False, timeout=60
+        )
+        output = result.stdout + result.stderr
+        assert result.returncode == 0 and f'ScanRunRecord::{case}(' in output, (
+            f'The 26.21 program really opened the working project:\n{output}'
+        )
+        assert any(
+            f'built at {revision}\n' in output
+            for revision in (
+                '65e5ca1c264ffa0f6ccdcefbaaf0ebd8ed1b9952',
+                'b75a9cf30cc057526469c53ff1d39e499eaf1438',
+            )
+        ), 'The older runner is from the 26.21 release tree'
+    return json.loads(receipt.read_bytes())['fitted']
+
+
 def assert_joint_rows(analysis, points):
     point_rows = file_rows(analysis / 'results.csv')
     assert [row['point'] for row in point_rows] == list(points), (
@@ -334,10 +374,6 @@ def test_killing_a_repeated_complete_scan_keeps_the_right_results(tmp_path, afte
                 f'Point {point} starts bank {bank} from its own earlier row'
             )
 
-    archives = list((analysis / '.edi-set-aside').glob('results-*'))
-    assert len(archives) == 1, 'The interrupted repeat has one complete earlier result set'
-    archive = archives[0]
-    assert_result_bytes(archive, prior)
     live = scan_result_bytes(analysis)
     if after_first:
         assert_joint_rows(analysis, POINTS[:1])
@@ -353,23 +389,92 @@ def test_killing_a_repeated_complete_scan_keeps_the_right_results(tmp_path, afte
         'The terminated pass has not published a replacement run record'
     )
 
-    run_scan_case(tmp_path, 'test_reopen_interrupted_scan')
-    reopened = json.loads((tmp_path / 'reopened.json').read_bytes())
-    assert reopened['fitted'] == (1 if after_first else 2), (
+    assert reopen_scan(tmp_path) == (1 if after_first else 2), (
         'Reopening shows the first new fit if complete, otherwise both prior fits'
     )
     assert_result_bytes(analysis, live if after_first else prior)
-    if after_first:
-        assert_result_bytes(archive, prior)
 
     run_scan_case(tmp_path, 'test_reset_recovered_scan')
     assert_result_bytes(analysis, {})
-    run_scan_case(tmp_path, 'test_reopen_interrupted_scan')
-    reopened = json.loads((tmp_path / 'reopened.json').read_bytes())
-    assert reopened['fitted'] == 0, 'Reset fits remains empty after reopening the project again'
+    assert reopen_scan(tmp_path) == 0, 'Reset fits remains empty after reopening the project again'
     assert_result_bytes(analysis, {})
-    if after_first:
-        assert_result_bytes(archive, prior)
+
+
+@pytest.mark.parametrize('route', ['after-reset', 'recoverable-copy'])
+def test_26_21_open_keeps_scan_recovery_safe(tmp_path, route):
+    legacy = os.environ.get('EDI_SCAN_LEGACY_RUNNER')
+    if not legacy:
+        pytest.skip('Set EDI_SCAN_LEGACY_RUNNER to the released 26.21 Qt application runner')
+    analysis = fit_two_extracting_points(tmp_path)
+    project = analysis.parent
+    prior = scan_result_bytes(analysis)
+    after_reset = route == 'after-reset'
+    case = 'test_repeat_after_first_row' if after_reset else 'test_repeat_before_first_row'
+    kill_scan_app(tmp_path, case, 'interruption.json')
+
+    if after_reset:
+        assert reopen_scan(tmp_path) == 1, 'The completed point is visible before Reset fits'
+        run_scan_case(tmp_path, 'test_reset_recovered_scan')
+        assert_result_bytes(analysis, {})
+        assert matching_copies(project, prior['results.csv']), (
+            'The earlier report is still available beside the reset project'
+        )
+
+    live = scan_result_bytes(analysis)
+    assert reopen_scan(tmp_path, legacy=legacy) == 0, '26.21 opens with no earlier rows restored'
+    assert_result_bytes(analysis, live)
+    if after_reset:
+        for content in prior.values():
+            assert matching_copies(project, content), '26.21 leaves each earlier report available'
+        assert reopen_scan(tmp_path) == 0, 'The reset scan also stays empty in new Edi'
+        assert_result_bytes(analysis, {})
+    else:
+        assert reopen_scan(tmp_path) == 2, (
+            'Both fits can still be recovered after opening in 26.21'
+        )
+        assert_result_bytes(analysis, prior)
+
+
+@pytest.mark.parametrize('companion', ['results_experiments.csv', 'scan-run.json'])
+def test_same_point_file_does_not_replace_a_newer_companion(tmp_path, companion):
+    analysis = fit_two_extracting_points(tmp_path)
+    prior = scan_result_bytes(analysis)
+    kill_scan_app(tmp_path, 'test_repeat_before_first_row', 'interruption.json')
+    # A synced folder can get the complete live CSVs, followed by a newer companion.
+    for name, old in prior.items():
+        (analysis / name).write_bytes(old)
+    newer = analysis / companion
+    if newer.suffix == '.json':
+        record = json.loads(newer.read_bytes())
+        record['seconds'] = 312.25
+        newer.write_text(json.dumps(record) + '\n')
+    else:
+        with newer.open(newline='') as source:
+            reader = csv.DictReader(source)
+            fields, rows = reader.fieldnames, list(reader)
+        rows[0][COEFFICIENT] = '6.75'
+        with newer.open('w', newline='') as target:
+            writer = csv.DictWriter(target, fieldnames=fields, lineterminator='\n')
+            writer.writeheader()
+            writer.writerows(rows)
+    live = scan_result_bytes(analysis)
+    assert live['results.csv'] == prior['results.csv'] and live[companion] != prior[companion], (
+        'The primary CSV is byte-identical and exactly the selected companion has changed'
+    )
+    assert reopen_scan(tmp_path) == 2, 'The existing two points remain fitted'
+    assert_result_bytes(analysis, live)
+
+
+def test_an_incomplete_scan_copy_is_not_restored(tmp_path):
+    analysis = fit_two_extracting_points(tmp_path)
+    prior = scan_result_bytes(analysis)
+    kill_scan_app(tmp_path, 'test_repeat_before_first_row', 'interruption.json')
+    bank_copies = matching_copies(analysis.parent, prior['results_experiments.csv'])
+    assert len(bank_copies) == 1, 'A separate payload holds the earlier bank table'
+    bank_copies[0].unlink()
+    live = scan_result_bytes(analysis)
+    assert reopen_scan(tmp_path) == 0, 'An incomplete copy cannot bring back any fitted point'
+    assert_result_bytes(analysis, live)
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='A size-limited private tmpfs needs Linux')
@@ -379,8 +484,8 @@ def test_a_full_results_copy_volume_refuses_the_repeat_without_changes(tmp_path)
         pytest.skip('Bubblewrap is needed to mount a private size-limited tmpfs')
 
     analysis = fit_two_extracting_points(tmp_path)
-    volume = analysis / '.edi-set-aside'
-    volume.mkdir(exist_ok=True)
+    seed = tmp_path / 'analysis-input'
+    shutil.copytree(analysis, seed, ignore=shutil.ignore_patterns('.*'))
     command, env = release_case_invocation(
         tmp_path, 'scan_run_record', 'ScanRunRecord', 'test_full_volume_refuses_repeat'
     )
@@ -398,25 +503,35 @@ def test_a_full_results_copy_volume_refuses_the_repeat_without_changes(tmp_path)
         '--size',
         str(1024 * 1024),
         '--tmpfs',
-        str(volume),
+        str(analysis),
     ]
-    # Leave blocks for the lock and partial marker, but not the complete copy.
+    # Leave room for bookkeeping, but not the complete copy. The whole analysis
+    # directory is on the limited volume, wherever the recovery code puts its copy.
     # Physically fill tmpfs rather than using a sparse file or substituting a write failure.
     fill_and_start = """
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
+shutil.copytree(sys.argv[2], root, dirs_exist_ok=True)
+def files():
+    return {path.name: path.read_bytes() for path in root.iterdir()
+            if path.is_file() and not path.name.startswith(".")}
+prior = files()
 space = os.statvfs(root)
 block = space.f_frsize
 assert 2 < space.f_bavail <= space.f_blocks <= 1024 * 1024 // block, "Expected a 1 MiB tmpfs"
-with (root / "fill").open("wb") as fill:
-    for _ in range(space.f_bavail - 2):
+with (root / ".fill").open("wb") as fill:
+    for _ in range(space.f_bavail - 4):
         fill.write(bytes(block))
-assert os.statvfs(root).f_bavail == 2, "The private volume has room for only two blocks"
+assert os.statvfs(root).f_bavail == 4, "The private volume has room for only four blocks"
 print("Limited copy volume ready", flush=True)
-os.execv(sys.argv[2], sys.argv[2:])
+run = subprocess.run(sys.argv[3:], check=False)
+assert files() == prior, "Every live analysis file on the limited volume is byte-identical"
+sys.exit(run.returncode)
 """
     prior = {
         file.relative_to(analysis.parent): file.read_bytes()
@@ -425,7 +540,7 @@ os.execv(sys.argv[2], sys.argv[2:])
         and all(not part.startswith('.') for part in file.relative_to(analysis.parent).parts)
     }
     result = subprocess.run(
-        [*namespace, sys.executable, '-c', fill_and_start, str(volume), *command],
+        [*namespace, sys.executable, '-c', fill_and_start, str(analysis), str(seed), *command],
         env={**env, 'LC_ALL': 'C'},
         cwd=ROOT,
         capture_output=True,
