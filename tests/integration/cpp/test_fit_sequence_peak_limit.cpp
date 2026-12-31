@@ -228,7 +228,8 @@ void check_hold(Project& project, const edi::FitSequenceReport& report, Physical
     const auto actual = parameters_of(project);
     std::set<std::string> unique_names;
     for (const auto& path : newly_fixed) {
-        const auto key = edi::edi_name_of(entry_at(project, path));
+        const auto entry = entry_at(project, path);
+        const auto key = edi::edi_name_of(entry);
         auto& term = expected.at(path);
         REQUIRE_MESSAGE((term.free && term.su.number().value_or(0.0) > 0),
                         "The reference fit estimates a positive uncertainty for the term: " << path);
@@ -237,10 +238,20 @@ void check_hold(Project& project, const edi::FitSequenceReport& report, Physical
         unique_names.insert(key);
         const auto& result = *report.result;
         const auto found = result.uncertainty.contains(path) ? path : key;
-        REQUIRE_MESSAGE(result.engine_labels.contains(found),
+        auto label = result.engine_labels.find(found);
+        const auto bank_prefix = bank_path(entry.block_name, {});
+        if (label == result.engine_labels.end() && report.mode == "single" &&
+            report.experiments.size() == 1 && report.experiments.front() == entry.block_name &&
+            path.starts_with(bank_prefix)) {
+            // The selected bank is the only experiment in the engine's Single fit.
+            label = result.engine_labels.find("experiment." + path.substr(bank_prefix.size()));
+        }
+        REQUIRE_MESSAGE(label != result.engine_labels.end(),
                         "The varied term keeps its machine label: " << path);
+        const auto engine_su = result.engine_uncertainty.at(label->second);
+        CAPTURE(engine_su);
         CHECK_MESSAGE((std::isnan(result.uncertainty.at(found)) &&
-                       std::isnan(result.engine_uncertainty.at(result.engine_labels.at(found)))),
+                       std::isnan(engine_su)),
                       "The held term loses uncertainty in both report number maps: " << path);
         const auto reported = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
         REQUIRE_MESSAGE(reported != report.held.end(),
@@ -322,13 +333,15 @@ std::vector<CsvRow> csv_rows(const fs::path& path) {
 void write_fit_before_hold(Project& reference, const edi::FitSequenceOptions& options) {
     edi::detail::FitRecordLater pending;
     const auto report = edi::run_fit_sequence(reference, options);
-    REQUIRE_MESSAGE(report.status == "completed",
+    REQUIRE_MESSAGE((report.status == "completed" && report.result),
                     "The reference solve reaches the same physical limit");
     auto write = pending.take();
     REQUIRE_MESSAGE(write, "The fit captured its own CSV writer");
-    // Its engine snapshot is still the actual solve along the limit. The empty
-    // outcome applies no terminal overrides, and no saved project replaces the snapshot.
-    CHECK_MESSAGE(write(edi::FitResultBase{}, nullptr).empty(),
+    // Keep the entire reference run's iteration count and the captured fit's
+    // uncertainties so the test can check exactly which ones the live run removes.
+    edi::FitResultBase reference_ending;
+    reference_ending.iterations = report.result->iterations;
+    CHECK_MESSAGE(write(reference_ending, nullptr).empty(),
                   "The unchanged fit snapshot publishes the reference tables");
 }
 
@@ -578,9 +591,17 @@ TEST_CASE("Independent Gaussian fits retain unrelated pairs whose local numbers 
     CHECK_MESSAGE(std::ranges::any_of(published_ids["edge"], [&](const auto& id) {
         return published_ids["centre"].contains(id);
     }), "The returned fits keep unrelated pairs with the same local ID in both banks");
-    for (const auto* name : result_names)
-        CHECK_MESSAGE(!fs::exists(live.path / "analysis" / name),
-                      "Independent continues to publish no Single or Joint CSV: " << name);
+    const auto summary = csv_rows(live.path / "analysis/results.csv");
+    REQUIRE_MESSAGE(summary.size() == 1, "Independent publishes one summary for the whole fit");
+    CHECK_MESSAGE(summary.front().at("point") == "fit",
+                  "The summary identifies the independent run as a fit");
+    CHECK_MESSAGE(std::stoi(summary.front().at("fit_result.iterations")) == report.result->iterations,
+                  "The independent summary records the entire run's iterations");
+    const auto banks = csv_rows(live.path / "analysis/results_experiments.csv");
+    REQUIRE_MESSAGE(banks.size() == 2, "Independent publishes one result row for each of its two banks");
+    const std::set<std::string> recorded_banks{banks[0].at("experiment"), banks[1].at("experiment")};
+    CHECK_MESSAGE((recorded_banks == std::set<std::string>{"centre", "edge"}),
+                  "Both fitted banks own their result rows");
 }
 
 TEST_CASE("Plain Fit respects the mixing terms held by Auto fit") {
