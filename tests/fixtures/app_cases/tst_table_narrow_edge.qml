@@ -200,6 +200,16 @@ Item {
         number: "295.1234(12) K"
     }
 
+    // As a file's header may hold it: spaces before the value.
+    NumberLabel {
+        id: paddedCell
+
+        y: table.height
+        x: 640
+        width: 40
+        number: "  295.1234(12) K"
+    }
+
     NumberLabel {
         id: nameCell
 
@@ -419,6 +429,9 @@ Item {
             verify(bracketCell.contentWidth <= bracketCell.width);
             verify(!bracketCell.truncated);
             compare(bracketCell.fullText, "295.1234(12) K");
+            compare(paddedCell.text, "295 K");
+            verify(!paddedCell.truncated);
+            compare(paddedCell.fullText, "  295.1234(12) K");
             for (const [cell, given] of [[wordCell, "sample holder"], [nameCell, "0x01A2B3C4D5"], [spacedCell, "sample holder K"]]) {
                 compare(cell.text, given);
                 verify(cell.implicitWidth > cell.width, given);
@@ -429,15 +442,62 @@ Item {
             }
         }
         function test_one_rule_says_what_a_number_is() {
-            for (const [text, value] of [["295.1234(12) K", 295.1234], ["295 K", 295], ["−78.6%", -78.6], ["+3.4 %", 3.4], ["109.5(2)°", 109.5], ["1.23(4)×10⁻⁶", 1.23e-6], ["1.5e3", 1500]]) {
+            for (const [text, value] of [["295.1234(12) K", 295.1234], ["295 K", 295], ["−78.6%", -78.6], ["+3.4 %", 3.4], ["109.5(2)°", 109.5], ["1.23(4)×10⁻⁶", 1.23e-6], ["1.5e3", 1500], ["  295.1234(12) K", 295.1234], ["295.1234   K", 295.1234], ["295.(12) K", 295], ["295.", 295], [".5", 0.5], ["295K", 295], ["1.25e−6", 1.25e-6], ["1.25e-6", 1.25e-6]]) {
                 verify(NumberText.isNumber(text), text);
                 fuzzyCompare(NumberText.numberOf(text), value, Math.abs(value) * 1e-12, text);
             }
-            for (const text of ["0x01A2B3C4D5", "sample K", "K", " K", "", "—", "Infinity", "1/3", "field (T)"]) {
+            for (const text of ["0x01A2B3C4D5", "sample K", ".", "-", "1.2.3", "5(2", "e5", "K", " K", "", "—", "Infinity", "1/3", "field (T)"]) {
                 verify(!NumberText.isNumber(text), text);
                 verify(isNaN(NumberText.numberOf(text)), text);
                 compare(NumberText.rowValue(5, text, 1, displayedNumber), text);
             }
+        }
+
+        // Every form the app writes a number in is a number again, with the value it was written for: each writer's text,
+        // with every sign, uncertainty and unit a table puts to it, and what each width makes of it.
+        function test_every_written_form_is_a_number() {
+            const seen = new Set();
+            // A form is rounded, at worst to one digit, and `value` is null for a text in units of its own.
+            const check = (form, value, from) => {
+                const what = `"${form}" from ${from}`;
+                if (seen.has(what))
+                    return;
+                seen.add(what);
+                verify(NumberText.isNumber(form), what);
+                compare(NumberText.clean(form), form, what);
+                if (value !== null && /[1-9]/.test(form.split(/[(eE×]/)[0]))
+                    verify(Math.abs(NumberText.numberOf(form) - value) <= Math.abs(value) * 0.5 + 1e-300, `${what}: ${NumberText.numberOf(form)}`);
+            };
+            const sizes = [0, 1.25e-300, 9e-9, 2.6e-4, 0.0949999, 9.9996, 295.1234, 563, 9999600, 6.02e23];
+            for (const size of sizes) {
+                for (const value of size === 0 ? [0] : [size, -size]) {
+                    const forms = [NumberText.full(value), NumberText.plainFull(value), NumberText.plain(value), NumberText.sixDigits(value), NumberText.parameter(value, 0, 6), NumberText.compact(String(value)), NumberText.measured(NumberText.parameter(value, 0), value)];
+                    if (value !== 0)
+                        for (const digits of [1, 2, 3, 6])
+                            forms.push(NumberText.exponent(value, digits), NumberText.poweredDigits(value, digits), NumberText.plainDigits(value, digits));
+                    for (const share of [1e-5, 0.012, 0.4]) {
+                        const error = size === 0 ? share : size * share;
+                        forms.push(NumberText.parameter(value, error), NumberText.narrowParameter(value, error), NumberText.rounded(value, error));
+                        check(NumberText.error(error, undefined, value), error, "error");
+                        check(NumberText.ownUncertainty(error, value), error, "ownUncertainty");
+                        check(NumberText.sharedExponent(error, 0), null, "sharedExponent");
+                    }
+                    for (const form of new Set(forms)) {
+                        check(form, value, "a writer");
+                        const number = NumberText.parts(form);
+                        for (const sign of number.sign === "-" ? ["-", "−"] : ["", "+"])
+                            for (const uncertainty of ["", "(12)"])
+                                for (const unit of ["", " K", "%", " %", "°"]) {
+                                    const text = sign + number.digits + uncertainty + number.power + unit;
+                                    const room = displayedNumber.advanceWidth(text);
+                                    check(text, value, "a cell");
+                                    for (const part of [0, 0.8, 0.5, 0.1])
+                                        check(NumberText.rowValue(value, text, room * part, displayedNumber), value, text);
+                                }
+                    }
+                }
+            }
+            verify(seen.size > 1000, seen.size);
         }
 
         function test_signed_exponent_fits_a_narrow_cell() {

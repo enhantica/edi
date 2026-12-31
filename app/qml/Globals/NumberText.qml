@@ -30,24 +30,31 @@ QtObject {
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
     }
 
-    // The unit written behind a shown number, with its space: a percent or degree sign, or a temperature's K. Empty: none.
-    function unitOf(text) {
-        const unit = /( ?[%°]| K)$/.exec(text);
-        return unit === null ? "" : unit[1];
+    // The parts of a number as a cell shows it, or null for any other text: `sign`, `digits` with a point anywhere among
+    // them (295. and .5 are numbers), `uncertainty` with its brackets, `power` and `unit`. Spaces around the number do not
+    // count, those before its unit count as one, and both minus signs are read. The one rule: what a number is
+    // (isNumber), its value (numberOf) and its shorter forms (rowValue) all start here, so no two can disagree.
+    function parts(text) {
+        const found = /^([-−+]?)([0-9]+\.?[0-9]*|\.[0-9]+)(\((?:[0-9]+\.?[0-9]*|\.[0-9]+)\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-−+]?[0-9]+)?(?:(\s*)([%°K]))?$/.exec(String(text).trim());
+        return found === null ? null : {
+            sign: found[1],
+            digits: found[2],
+            uncertainty: found[3] ?? "",
+            power: found[4] ?? "",
+            unit: (found[5] ? " " : "") + (found[6] ?? "")
+        };
     }
 
-    // `text` without its uncertainty: digits, with or without a point, in brackets directly behind a number, which may
-    // have a power of ten and a unit behind them. Any other text, a title with its unit as `field (T)`, is returned as it is.
-    function withoutUncertainty(text) {
-        const unit = unitOf(text);
-        return text.slice(0, text.length - unit.length).replace(/^([-−+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))\((?:[0-9]+\.?[0-9]*|\.[0-9]+)\)(?=(?:×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$)/, "$1") + unit;
+    // `text` as a cell writes it: a number without the spaces around it, any other text as it is.
+    function clean(text) {
+        const number = parts(text);
+        return number === null ? text : number.sign + number.digits + number.uncertainty + number.power + number.unit;
     }
 
-    // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a unit (unitOf). The one
-    // rule for it: only such a text loses digits (rowValue) and has a value (numberOf); any other stays as it is written.
+    // Whether `text` is a number: only such a text loses digits (rowValue) and has a value (numberOf); any other stays as
+    // it is written.
     function isNumber(text) {
-        const bare = withoutUncertainty(text);
-        return /^[-−+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$/.test(bare.slice(0, bare.length - unitOf(bare).length));
+        return parts(text) !== null;
     }
 
     // Whether `value` is written in scientific notation.
@@ -105,47 +112,46 @@ QtObject {
     // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
-        if (!isNumber(popup))
+        const number = parts(popup);
+        if (number === null)
             return popup;
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
-        const sign = unitOf(popup);
-        if (sign !== "") {
-            const digits = popup.slice(0, -sign.length);
-            const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
-            const spaced = withUnit(sign);
+        const digits = number.digits + number.uncertainty + number.power;
+        if (number.unit !== "") {
+            const withUnit = unit => rowValue(value, number.sign + digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
+            const spaced = withUnit(number.unit);
             // The space before the unit goes before a digit is cut.
-            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign.trim());
+            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(number.unit.trim());
         }
         // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
-        const lead = /^[+−]/.exec(popup);
-        if (lead !== null)
-            return lead[0] + rowValue(Math.abs(value), popup.slice(1), room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(lead[0])), metrics);
-        const bare = withoutUncertainty(popup);
-        if (bare !== popup)
-            return room <= 0 || metrics.advanceWidth(popup) <= room + 0.01 ? popup : rowValue(value, bare, room, metrics);
+        if (number.sign === "+" || number.sign === "−")
+            return number.sign + rowValue(Math.abs(value), digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(number.sign)), metrics);
+        const written = number.power === "";
+        const text = number.sign + digits;
+        // The width the text is laid out with: the ink's box is in whole pixels, up to one too wide. A hundredth of a
+        // pixel for the rounding of the room, a width less its paddings.
+        const fits = form => room <= 0 || metrics.advanceWidth(form) <= room + 0.01;
+        if (fits(text))
+            return text;
+        // The uncertainty goes first, and a point with nothing behind it.
+        if (number.uncertainty !== "" || number.digits.endsWith("."))
+            return rowValue(value, number.sign + number.digits.replace(/\.$/, "") + number.power, room, metrics);
         // A zero has no digit to round away: it loses decimals, at last down to 0.
-        if (value === 0 && /^-?0*\.?0+$/.test(popup)) {
-            const point = popup.indexOf(".");
-            for (let decimals = point < 0 ? 0 : popup.length - point - 1; decimals > 0; --decimals) {
-                const zeros = popup.slice(0, point + 1 + decimals);
-                if (room <= 0 || metrics.advanceWidth(zeros) <= room + 0.01)
+        if (value === 0 && written && /^[0.]+$/.test(number.digits)) {
+            const point = text.indexOf(".");
+            for (let decimals = point < 0 ? 0 : text.length - point - 1; decimals > 0; --decimals) {
+                const zeros = text.slice(0, point + 1 + decimals);
+                if (fits(zeros))
                     return zeros;
             }
             return "0";
         }
-        const written = /^[-+]?[0-9]*\.?[0-9]+$/.test(popup);
-        const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
-        if (!isFinite(value) || value === 0 || !written && !exponential)
-            return popup;
-        // The width the text is laid out with: the ink's box is in whole pixels, up to one too wide. A hundredth of a
-        // pixel for the rounding of the room, a width less its paddings.
-        const fits = text => room <= 0 || metrics.advanceWidth(text) <= room + 0.01;
-        if (fits(popup))
-            return popup;
-        const most = significantDigitsOf(popup);
+        if (!isFinite(value) || value === 0)
+            return text;
+        const most = significantDigitsOf(text);
         // A small number its s.u. leaves only zeros of (0.000) stays so, never with a digit its rule did not give.
         if (most === 0)
-            return popup;
+            return text;
         const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
         if (written) {
             for (let digits = most - 1; digits >= least; --digits) {
@@ -175,12 +181,12 @@ QtObject {
         // A power of ten written with one or two digits has no shorter form: it stays as written, never with a digit
         // its rule did not give (9×10⁻⁹ is not 9.0×10⁻⁹).
         if (!written)
-            return most > 2 ? powered : popup;
+            return most > 2 ? powered : text;
         const plain = plainDigits(value, least);
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
             return powered;
         // No form is narrower: the number stays as it is written, never with other digits in the same room.
-        return least < most ? plain : popup;
+        return least < most ? plain : text;
     }
 
     // The width of the shortest form rowValue may give the number `text`, whole: as written, one digit times a power
@@ -203,9 +209,10 @@ QtObject {
         };
         let widest = 0;
         for (const text of texts) {
-            const bare = withoutUncertainty(text);
-            const number = numberOf(bare);
-            const plain = /^[-+]?[0-9]*\.?[0-9]+$/.test(bare);
+            const form = parts(text);
+            const bare = form === null ? text : form.sign + form.digits + form.power + form.unit;
+            const number = numberOf(text);
+            const plain = form !== null && form.power === "" && form.unit === "" && form.sign !== "−";
             // The text may itself be rounded, up to where one digit less turns: 0.095 may stand for 0.0949999, which a
             // cell shortens to 0.09, not to 0.1.
             for (const value of [number, number * (1 - 1e-9)]) {
@@ -213,7 +220,7 @@ QtObject {
                 if (widthOf(short) <= widest || widthOf(bare) <= widest)
                     continue;
                 let least = Math.min(widthOf(short), widthOf(bare));
-                if (value !== 0 && isFinite(value) && isNumber(bare) && unitOf(bare) === "")
+                if (value !== 0 && isFinite(value) && form !== null && form.unit === "")
                     least = Math.min(least, widthOf(poweredDigits(value, 1)));
                 widest = Math.max(widest, least);
             }
@@ -275,12 +282,12 @@ QtObject {
 
     // The number a shown text stands for: without its s.u. and its unit, its power of ten read. NaN for any other text.
     function numberOf(text) {
-        const shown = String(text).trim();
-        if (!isNumber(shown))
+        const number = parts(text);
+        if (number === null)
             return NaN;
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-        const bare = withoutUncertainty(shown);
-        return Number(bare.slice(0, bare.length - unitOf(bare).length).replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+        const power = number.power.replace("×10", "e").replace("⁻", "-").replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, digit => digits.indexOf(digit));
+        return Number((number.sign + number.digits + power).replace(/−/g, "-"));
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and

@@ -16,6 +16,7 @@ CellLabel {
 
     // The number as written by its rule (NumberText).
     property string number: ""
+    readonly property string written: NumberText.clean(number)
     // What hovering shows while the cell shows the number shorter: the number in full (NumberText.plainFull) where the
     // column has it, else as written.
     property string full: number
@@ -26,25 +27,25 @@ CellLabel {
     property bool sized: false
     // The size the number is drawn at: the font's, or the hint size for an s.u. column (ADR-0140).
     property real basePixelSize: EaStyle.Sizes.fontPixelSize
-    property string shownNumber: number
+    property string shownNumber: written
     function refit() {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
-        shownNumber = sized && !position ? NumberText.rowValue(NumberText.numberOf(number), number, width - leftPadding - rightPadding, metrics) : number;
+        shownNumber = sized && !position ? NumberText.rowValue(NumberText.numberOf(number), written, width - leftPadding - rightPadding, metrics) : written;
     }
     onWidthChanged: refit()
     onLeftPaddingChanged: refit()
     onRightPaddingChanged: refit()
-    onNumberChanged: refit()
+    onWrittenChanged: refit()
     Component.onCompleted: refit()
 
     text: shownNumber
-    readonly property real measuredNumberWidth: Math.ceil(NumberText.renderedWidth(number, metrics))
+    readonly property real measuredNumberWidth: Math.ceil(NumberText.renderedWidth(written, metrics))
     font.pixelSize: basePixelSize
     // The base's tooltip shows the number in full while the cell shows it shorter: fitted to the column, or already
     // rounded by the rule that wrote it.
     fullText: full
-    shortened: shownNumber !== number || truncated || rounded
+    shortened: shownNumber !== written || truncated || rounded
     readonly property bool rounded: {
         const whole = NumberText.numberOf(full);
         return number !== "" && full !== number && isFinite(whole) && NumberText.numberOf(number) !== whole;

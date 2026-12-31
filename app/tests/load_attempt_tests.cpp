@@ -917,7 +917,7 @@ Item {
     FontMetrics { id: metrics }
     // Every form a cell may give the number, as the rule names them.
     function room(text) {
-        const bare = NumberText.withoutUncertainty(text), number = NumberText.numberOf(bare);
+        const form = NumberText.parts(text), bare = form === null ? text : form.sign + form.digits + form.power + form.unit, number = NumberText.numberOf(bare);
         const shortest = value => {
             const forms = [bare];
             if (value === 0)
@@ -952,7 +952,8 @@ Item {
             }
         return found.join("; ");
     }
-})qml", QUrl());
+})qml",
+                          QUrl());
         QScopedPointer<QObject> owner(component.create());
         QVERIFY2(owner, qPrintable(component.errorString()));
         QVariant wrong;
