@@ -138,7 +138,7 @@ TestCase {
                 verify(Math.abs(button.width - button.height) < 1, " I27 toolbar buttons are square");
         });
         const reset = object("chart.toolbar.reset");
-        compare(reset.fontIcon, "home", " owner chart item 2 uses the Home reset icon");
+        compare(reset.fontIcon, "ed:home", " owner chart item 2 uses the Home reset icon");
         const residualTitle = object("chart.title.residual").text;
         compare(residualTitle.replace(/<[^>]*>/g, ""), "meas − calc", "The residual axis names the measured-minus-calculated values");
         const colouredOperands = [];
@@ -218,11 +218,11 @@ TestCase {
         mouseRelease(graph, panEnd, plot.y + plot.height / 2);
         tryVerify(() => Math.abs(axis.min - (left - panDistance)) < 1e-6, 2000, " seam 19 a rightward pan shifts the range left by its integer pointer data distance");
         mouseClick(object("chart.toolbar.reset"));
-        chooseYScale(1, "square root");
+        chooseYScale(1, "Square root");
         const sqrtPoints = ChartOracle.points(object("chart.series.calc"));
         const expected = ChartOracle.reference(data.path);
         compare(maximum(sqrtPoints), Math.sqrt(expected.maximum), " I21 sqrt selection transforms rendered values");
-        chooseYScale(2, "log");
+        chooseYScale(2, "Log");
         compare(maximum(ChartOracle.points(object("chart.series.calc"))), Math.log10(expected.maximum), " I21 log selection transforms rendered values");
         const residual = ChartOracle.points(object("chart.series.resid"));
         compare(maximum(residual), Math.max(...expected.resid.filter(v => isFinite(v))), " I21 residual stays linear under main-axis scale changes");
@@ -232,12 +232,24 @@ TestCase {
     }
     function test_real_slider_publication_and_requested_frame(data) {
         open(data.path, "analysis");
+        const analysis = Ui.page(appWindow);
+        const parameters = Review.find(analysis, "group.parameters");
+        const table = Review.find(parameters, "parameters.list");
+        verify(table, "O1 reaches the real Analysis parameter table before moving its slider");
+        const index = Probe.rows(table.sourceModel).findIndex(row => row.parameter && row.parameter.name === "length_a");
+        verify(index >= 0, "O2 finds the authored cell length in the Analysis table");
+        table.positionViewAtIndex(index, ListView.Contain);
+        let nameCell;
+        tryVerify(() => (nameCell = Ui.find(table, "parameters.name." + index, true)) && Ui.clickPoint(nameCell),
+                  5000, "O2 exposes the cell-length name for a real pointer selection");
+        const point = Ui.clickPoint(nameCell);
+        mouseClick(nameCell, point.x, point.y);
         let slider;
         tryVerify(() => {
             slider = Ui.control(Probe, appWindow, "parameters.slider");
             return slider !== null && slider.enabled;
         }, 5000, " O1 latency starts from a real enabled Analysis slider");
-        const selected = Review.descendants(Ui.page(appWindow)).find(item => item.selected && item.objectName === "group.parameters").selected;
+        const selected = parameters.selected;
         verify(selected !== null && selected.name === "length_a", " O2 requested-state reference is the selected first cell parameter");
         // Keep the pointer down so slider limits stay fixed throughout each burst.
         const baselineLength = selected.value;

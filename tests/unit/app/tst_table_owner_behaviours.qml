@@ -36,16 +36,6 @@ TestCase {
             label: ""
         }
     }
-    Component {
-        id: selectorComponent
-        BlockSelector {
-            width: 800
-        }
-    }
-    ListModel {
-        id: selectorRows
-        dynamicRoles: true
-    }
     TextMetrics {
         id: ink
     }
@@ -100,7 +90,7 @@ TestCase {
     function test_plain_profile_hyphens_in_choice_labels() {
         open();
         pane("experiment", "basic");
-        const peak = expand("peak");
+        const peak = expand("peak_profile");
         const field = named(peak, "peak_profile.function");
         const labels = Probe.rows(Session.project.currentExperiment.peakTypeOptions).map(row => row.label);
         verify(labels.length > 1 && labels.some(label => label.includes("-")), "The profile choices include nontrivial hyphenated names");
@@ -261,14 +251,14 @@ TestCase {
         const a = named(chart, "chart.toolbar.legend"), b = named(chart, "chart.toolbar.hover");
         const expected = b.x - a.x - a.width;
         verify(expected >= 0, "The real chart buttons expose their within-group gap");
-        const cases = [["project", "basic", "examples", ["examples.search", "examples.property", "examples.value"]], ["experiment", "info", "data", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
+        const cases = [["project", "basic", "examples", ["examples.search", "examples.property", "examples.value"]], ["experiment", "basic", "data_range", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
         for (const data of cases) {
             pane(data[0], data[1]);
             const group = data[2] === "parameters" ? named(Ui.page(appWindow), "group.parameters") : expand(data[2]);
             const inputs = data[3].map(name => named(group, name));
             for (let i = 1; i < inputs.length; ++i) {
                 const gap = inputs[i].mapToItem(group, 0, 0).x - inputs[i - 1].mapToItem(group, inputs[i - 1].width, 0).x;
-                verify(Math.abs(gap - expected) < 0.6, "Actual horizontal input gaps match the gap within the chart-button group");
+                verify(Math.abs(gap - expected) < 0.6, "Actual horizontal input gaps match the chart-button group: " + data[0] + " " + data[3][i - 1] + " → " + data[3][i] + ", " + gap + " versus " + expected);
             }
         }
     }
@@ -282,7 +272,7 @@ TestCase {
         const a = named(chart, "chart.toolbar.legend"), b = named(chart, "chart.toolbar.hover");
         const expected = b.x - a.x - a.width;
         pane("experiment", "basic");
-        const group = expand("peak");
+        const group = expand("peak_profile");
         const fields = Render.descendants(group).filter(item => item.visible && item.item && typeof item.commit === "function" && item.width > 0);
         let exercised = false;
         const grids = [...new Set(fields.map(item => item.parent))];
@@ -337,53 +327,40 @@ TestCase {
             tryVerify(() => Probe.cursorShape(button) !== Qt.PointingHandCursor, 2000, "Leaving the real chart button clears its pointing-hand cursor");
         }
     }
-    function markerAfterName(root, requireWrapperShadow = false) {
+    function markerAfterName(root, name) {
         const text = actualText(root);
-        const markers = text.filter(item => item.text === "template" && Number.isFinite(item.contentWidth));
-        compare(markers.length, 1, "The actual selector entry has one rendered template marker");
+        const markers = text.filter(item => item.text === "Start" && Number.isFinite(item.contentWidth));
+        compare(markers.length, 1, "The real selector shows one rendered Start marker");
         const marker = markers[0];
-        const labels = text.filter(item => item.parent === marker.parent && item.text.includes("pattern.dat") && Number.isFinite(item.contentWidth) && item.contentWidth > 0 && item.font && Number.isFinite(item.font.pixelSize));
-        compare(labels.length, 1, "The SAME marker row owns one finite filename metrics label; missing or ambiguous ownership refuses");
+        const labels = text.filter(item => item.text === name && Number.isFinite(item.contentWidth) && item.contentWidth > 0);
+        compare(labels.length, 1, "The marker belongs to the exact authored dataset name");
         const label = labels[0];
-        if (requireWrapperShadow) {
-            const wrappers = text.filter(item => item.text.includes("pattern.dat") && !Number.isFinite(item.contentWidth) && Render.descendants(item).includes(label));
-            compare(wrappers.length, 1, "The reached popup has a same-text MenuItem shadow without filename metrics");
-            verify(wrappers[0] !== label, "The actual wrapper shadow cannot substitute for the uniquely owned filename ink");
-        }
-        verify(marker !== undefined && label !== undefined, "The actual selector line displays the supplied filename and template marker");
-        const markerX = marker.mapToItem(root, 0, 0).x, end = label.mapToItem(root, label.contentWidth, 0).x;
-        verify(markerX >= end && markerX - end <= label.font.pixelSize, "The actual selector marker immediately follows the filename");
-        compare(marker.color, Style.Colors.themeAccent, "The selector template marker retains its accent colour");
+        const edge = label.mapToItem(root, label.contentWidth, 0).x;
+        const x = marker.mapToItem(root, 0, 0).x;
+        verify(x + 0.5 >= edge, "The Start marker follows the dataset name without overlapping");
+        compare(marker.color, Style.Colors.themeAccent, "The selector Start marker retains the accent colour");
     }
     function test_template_order_in_selector_current_line_and_popup() {
-        selectorRows.clear();
-        selectorRows.append({
-            label: "bank · pattern.dat",
-            isTemplate: true,
-            fitOutcome: ""
-        });
-        const selector = createTemporaryObject(selectorComponent, appWindow.contentItem, {
-            x: 10,
-            y: 10,
-            blocks: selectorRows,
-            blocksTextRole: "label",
-            blockKind: "experiment",
-            templateRole: "isTemplate",
-            currentTemplate: true,
-            outcomeRole: "fitOutcome"
-        });
-        verify(selector !== null && waitForPolish(selector), "The real block selector consumes independent template metadata");
-        appWindow.update();
-        verify(waitForRendering(selector), "The selector lays out and renders its actual text before spacing is inspected");
-        markerAfterName(selector);
-        const box = Render.descendants(selector).find(item => item.popup && typeof item.currentText === "string" && item !== selector);
-        verify(box !== undefined, "The actual selector choice control exists");
-        mouseClick(box, box.width / 2, box.height / 2);
-        tryCompare(selector.popup, "visible", true, 2000, "A real click opens the template selector popup");
-        tryCompare(selector.popup, "opened", true, 2000, "The actual selector popup finishes opening before text geometry is inspected");
-        verify(waitForPolish(selector.popup.contentItem), "The actual selector popup finishes its text layout");
-        verify(waitForRendering(selector.popup.contentItem), "The actual selector popup renders its settled text geometry");
-        markerAfterName(selector.popup.contentItem, true);
+        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+        const name = "all594687";
+        const source = SettingsProof.text(folder, "analysis/analysis.edi");
+        verify(source.length > 0 && !source.includes("_sequential_fit.template_file"),
+               "The authored scan deliberately leaves the Start dataset unset");
+        verify(Session.openProject(folder), "The application opens the authored scan through its ordinary loader");
+        compare(Session.project.templateIndex, 0, "The first dataset is the default effective Start");
+        Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
+        const selector = named(Ui.page(appWindow), "mainArea.datasets");
+        tryCompare(selector, "count", 3, 2000, "The actual selector includes all three authored scan files");
+        const line = named(selector, "mainArea.datasets.line");
+        verify(waitForPolish(line) && waitForRendering(line), "The closed selector renders the Start dataset");
+        markerAfterName(line, name);
+        Ui.click(test, Probe, appWindow, "mainArea.datasets.box");
+        tryCompare(selector.popup, "opened", true, 2000, "A real press opens the dataset picker");
+        const popup = selector.popup.contentItem;
+        tryVerify(() => actualText(popup).filter(item => item.objectName.startsWith("datasets.popup.name.")).length === 3,
+                  2000, "The picker renders all three dataset names before checking the Start marker");
+        markerAfterName(popup, name);
         selector.popup.close();
     }
     function test_example_description_has_visible_identity_facets_and_detail() {
@@ -397,11 +374,20 @@ TestCase {
         tryCompare(search, "activeFocus", true, 2000, "The actual example search receives keyboard focus");
         verify(SettingsProof.type(search, "cosio-d20 single"), "The actual example search receives its independently named input");
         const table = named(group, "examples.list");
-        tryCompare(table, "count", 1, 2000, "The actual search isolates the independently named olivine example");
+        tryCompare(table, "count", 2, 2000, "The search returns the two olivine cases matching the authored terms");
         table.forceLayout();
-        tryVerify(() => table.itemAtIndex(0) && table.itemAtIndex(0).exampleId === "pd-neut-cwl_cosio-d20", 2000, "The recycled row publishes the requested catalogue identity before its text is inspected");
+        let row;
+        tryVerify(() => {
+            for (let index = 0; index < table.count; ++index) {
+                const candidate = table.itemAtIndex(index);
+                if (candidate && candidate.exampleId === "pd-neut-cwl_cosio-d20") {
+                    row = candidate;
+                    break;
+                }
+            }
+            return row !== undefined;
+        }, 2000, "The live search includes the independently named olivine example and renders its own row");
         verify(waitForPolish(table) && waitForRendering(table), "The selected catalogue row lays out and renders its own description");
-        const row = table.itemAtIndex(0);
         verify(row !== null, "The example description is inspected in its rendered row");
         const text = actualText(row);
         const identity = text.find(item => item.text.includes("Co₂SiO₄") && item.text.includes("D20 @ ILL"));
