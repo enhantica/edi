@@ -161,7 +161,7 @@ def writer(part: str) -> Writer | None:
 def read(path: Path) -> dict:
     """One part's record. A test that started and never ended has the outcome `unfinished`."""
     part, outcomes = None, {}
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             row = json.loads(line)
         except ValueError:  # the machine stopped while it wrote this line

@@ -98,7 +98,10 @@ def part_starts(table: dict, platform: str, cadence: str) -> tuple[list[float], 
     """What each part runs besides its share of the files, and the part of each file kept whole."""
     shards = ci_shard.plan(table, platform, cadence)
     pinned = {path: k for k, shard in enumerate(shards) for path in shard.get('app_files', ())}
-    return ci_shard.app_tier_loads(shards), pinned
+    # The plan counts an average share of these files in a part's seconds; here they are placed.
+    placed = [shard.get('app_share', 0) for shard in shards]
+    loads = ci_shard.app_tier_loads(shards)
+    return [load - share for load, share in zip(loads, placed, strict=True)], pinned
 
 
 def keep(items: list[pytest.Item], selected: set[str], long_nodes: set[str]) -> list[pytest.Item]:

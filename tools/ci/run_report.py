@@ -293,6 +293,8 @@ def final_problem(row: dict) -> str:
         return 'has no duration'
     if outcome == 'failed' and not str(row.get('message') or '').strip():
         return 'failed without its failure text'
+    if outcome == 'failed' and row['message'].rstrip().endswith(known_reds.CUT_QML_FAILURE):
+        return 'failed and was cut before its last data row'
     return ''
 
 
@@ -302,26 +304,24 @@ def with_not_run(expected: list[dict], parts: list[dict]) -> list[dict]:
     The list is the one the part wrote before it ran anything. A part that wrote none, such as a
     step that never started, is covered by the build job's list. No known red excuses it.
     """
-    latest = newest(parts)[0]
-    held = {(part['platform'], row['id']) for part in latest for row in part['outcomes']}
-    held |= {(part['platform'], test) for part in latest for test in part.get('plan', ())}
-    absent: dict[tuple[str, str], list[str]] = {}
+    latest = {(part['platform'], part['part']): part for part in newest(parts)[0]}
+    plans = {key: dict.fromkeys(part.get('plan', ())) for key, part in latest.items()}
+    held = {(name, row['id']) for (name, _), part in latest.items() for row in part['outcomes']}
+    held |= {(name, test) for (name, _), tests in plans.items() for test in tests}
     for want in expected:
         if want['applicable'] and (want['platform'], want['id']) not in held:
-            absent.setdefault((want['platform'], want['part']), []).append(want['id'])
-    never = [
-        {'platform': platform, 'part': part, 'plan': tests, 'outcomes': []}
-        for (platform, part), tests in absent.items()
-    ]
+            plans.setdefault((want['platform'], want['part']), {})[want['id']] = None
     found = []
-    for part in [*latest, *never]:
-        ended = {row['id'] for row in part['outcomes']}
+    for (name, part), tests in plans.items():
+        record = latest.get((name, part), {'platform': name, 'part': part, 'attempt': 0})
+        ended = record.get('outcomes', [])
+        ids = {row['id'] for row in ended}
         rows = [
             {'id': test, 'outcome': 'not run', 'duration': None, 'message': 'not run'}
-            for test in part.get('plan', ())
-            if test not in ended
+            for test in tests
+            if test not in ids
         ]
-        found.append({**part, 'outcomes': [*part['outcomes'], *rows]})
+        found.append({**record, 'outcomes': [*ended, *rows]})
     return found
 
 
@@ -385,7 +385,9 @@ def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tu
         if not rows or rows[0][1]['outcome'] == 'skipped':
             skipped.append(key)
     problems.extend(
-        f'{platform}: {test}: ran, and the build did not list it'
+        f'{platform}: {test}: '
+        f'{"planned" if ran[platform, test][0][1]["outcome"] == "not run" else "ran"}'
+        ', and the build did not list it'
         for platform, test in sorted(ran.keys() - listed)
     )
     return problems, skipped
@@ -430,19 +432,46 @@ def expand_files(expected: list[dict]) -> list[dict]:
     return rows
 
 
-def gather(folder: Path) -> tuple[list[dict], list[dict]]:
-    """The newest list of each platform, and every part's record, from the run's artifacts."""
+def lines_of(path: Path) -> tuple[list[dict], bool]:
+    """A list's rows, and whether it is whole: neither empty nor cut in a line."""
+    rows = []
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            return rows, False
+    return rows, bool(rows)
+
+
+def newest_lists(folder: Path) -> list[Path]:
+    """The newest test list of each platform."""
     lists: dict[str, tuple[int, Path]] = {}
     for path in folder.glob('tests-*/*.jsonl'):
         attempt = int(path.parent.name.rpartition('-')[2])
         if attempt > lists.get(path.stem, (0, path))[0]:
             lists[path.stem] = attempt, path
-    expected = [
-        json.loads(line)
-        for _, path in lists.values()
-        for line in path.read_text(encoding='utf-8').splitlines()
+    return [path for _, path in lists.values()]
+
+
+def torn(folder: Path) -> list[str]:
+    """The lists that are empty or cut, and the records whose first line names no part."""
+    lists = [path for path in newest_lists(folder) if not lines_of(path)[1]]
+    records = [
+        path for path in sorted(folder.glob('outcomes-*/**/*.jsonl')) if not lines_of(path)[0]
     ]
-    parts = [outcomes.read(path) for path in sorted(folder.glob('outcomes-*/**/*.jsonl'))]
+    return [
+        f'{path.relative_to(folder).as_posix()}: empty or cut short' for path in lists + records
+    ]
+
+
+def gather(folder: Path) -> tuple[list[dict], list[dict]]:
+    """The newest list of each platform, and every part's record, from the run's artifacts.
+
+    A record without its first line belongs to no part; `torn` names it.
+    """
+    expected = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
+    records = sorted(folder.glob('outcomes-*/**/*.jsonl'))
+    parts = [outcomes.read(path) for path in records if lines_of(path)[0]]
     return expand_files(expected), parts
 
 
@@ -467,6 +496,9 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
     parts, unbound = bind(parts, executions, found)
     unbound += lists_problems(folder, found)
     unbound += missing_cif_jobs(expected, found)
+    unbound += torn(folder) + newest(parts)[1]
+    # What did not run is counted from the plans first; every check below sees it.
+    parts = with_not_run(expected, parts)
     previous = json.loads(Path(args.previous).read_text(encoding='utf-8')) if args.previous else []
     if args.one_platform:
         problems = account(expected, parts)[0]
@@ -484,7 +516,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
     problems[:0] = unbound
     rows = [
         {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
-        for part in with_not_run(expected, parts)
+        for part in parts
         for row in part['outcomes']
     ]
     if args.save:  # the release check tells a listed red from any other

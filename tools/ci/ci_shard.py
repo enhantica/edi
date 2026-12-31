@@ -20,8 +20,9 @@ last part alone (`pr_apart`): that part runs no core tests, which split over the
 On push and night the remaining Linux and macOS parts also share the app Python group.
 The units of `full_apart` (push) and `night_apart` (night) have their own parts with no core,
 Python app or Qt Quick slice. `night_more` adds general parts at night.
-A file of `night_together` builds one shared set-up, so all its tests run in one part, which takes
-fewer other tests for it. `night_start` is what a part needs before its first test.
+A file of `night_together` builds one shared set-up, so all its tests run in one part, which
+takes no core tests and fewer others for it. `night_start` is what a part needs before its first
+test.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run. The release candidate gives
@@ -133,8 +134,10 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
         raise SystemExit(f'ci_shard: {platform} cannot run {apart!r} in dedicated parts')
     start = night_table(data, 'night_start', platform, cadence)
     ready = float(start.get('part', 0))
-    core = float(data.get('core_tests', {}).get(platform, 0)) / cores + start.get('core', 0)
     together = night_table(data, 'night_together', platform, cadence)
+    # The first parts take a file with a long set-up each, and no core tests beside it.
+    sharing = cores - len(together)
+    core = float(data.get('core_tests', {}).get(platform, 0)) / sharing + start.get('core', 0)
     app_seconds = app_total(data, platform, cadence)
     app_python = bool(app_seconds)
     app_seconds = max(app_seconds - sum(together.values()), 0)
@@ -143,11 +146,23 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
             'units': [],
             'app': app_python,
             'app_python': app_python,
-            'seconds': ready + core + app_seconds / cores,
+            'seconds': ready + core + app_seconds / sharing,
+            'app_share': app_seconds / sharing,
             'app_files': [],
-            'core_shard': f'{k}/{cores}',
+            'core_shard': f'{k}/{sharing}',
         }
-        for k in range(1, cores + 1)
+        for k in range(1, sharing + 1)
+    ]
+    shards[:0] = [
+        {
+            'units': [],
+            'app': app_python,
+            'app_python': app_python,
+            'seconds': ready + seconds,
+            'app_files': [path],
+            'core_shard': 'none',
+        }
+        for path, seconds in sorted(together.items(), key=lambda item: (-item[1], item[0]))
     ]
     for name in apart:
         unit = data['units'][name]
@@ -173,10 +188,6 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
             }
             for node in long_nodes
         )
-    for path, seconds in sorted(together.items(), key=lambda item: (-item[1], item[0])):
-        best = min(range(cores), key=lambda i: (shards[i]['seconds'], i))
-        shards[best]['seconds'] += seconds
-        shards[best]['app_files'].append(path)
     units = [
         (float(unit_seconds(unit, cadence)[platform]), name, unit)
         for name, unit in data['units'].items()

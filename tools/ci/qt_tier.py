@@ -81,6 +81,36 @@ def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], 
     return found, '\nTotals: ' in report
 
 
+def without_cut(
+    report: str, done: dict[str, tuple[str, str]], selected: str
+) -> dict[str, tuple[str, str]]:
+    """The outcomes of a report without its closing line, whose last function may be cut.
+
+    Its failure stays and says so. A pass stays when nothing of the function can follow it: the
+    data row was selected alone, or the function has no data rows, so its line names none.
+    """
+    last = next(filter(None, map(RESULT.match, reversed(report.splitlines()))), None)
+    if last is None or not done:
+        return done
+    function = selected or last[2]
+    outcome, message = done.get(function, ('', ''))
+    if outcome == 'failed':
+        return done | {function: (outcome, f'{message}{known_reds.CUT_QML_FAILURE}\n')}
+    if not selected and last[3]:
+        return {one: result for one, result in done.items() if one != function}
+    return done
+
+
+def still_running(
+    done: dict[str, tuple[str, str]], function: str, why: str
+) -> dict[str, tuple[str, str]]:
+    """The failure of a function stopped at its own limit, after any failure it already had."""
+    outcome, message = done.get(function, ('', ''))
+    if outcome == 'failed':
+        why = f'{message}{why}{known_reds.CUT_QML_FAILURE}\n'
+    return {function: ('failed', why)}
+
+
 class NotLoadedError(Exception):
     """A file that lists no function, with what the runner said about it."""
 
@@ -451,18 +481,18 @@ def execute(
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
     selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
     done, ended = parse(text, selected)
-    # Without the closing line the last function may have had more data rows.
-    # A failure the job's time limit cut stays: more rows cannot mend it.
-    if not ended and done and not (out_of_time and next(reversed(done.values()))[0] == 'failed'):
-        done.pop(next(reversed(done)))
+    if not ended:
+        done = without_cut(text, done, selected)
     if status is None and not out_of_time:
         why = 'without a completed data row' if aggregate else 'for this file'
-        done = {batch[0]: ('failed', f'still running after the {limit:g} s limit {why}\n')}
+        done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
     each = (time.monotonic() - began) / max(len(done), 1)
     if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
         print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
-    crashed = status not in {0, None} and all(outcome != 'failed' for outcome, _ in done.values())
+    crashed = status not in {0, None} and (
+        not ended or all(outcome != 'failed' for outcome, _ in done.values())
+    )
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
 
