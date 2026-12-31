@@ -292,7 +292,8 @@ QtObject {
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and
     // 2026-12-10): as the project file spells it, unless the file writes no s.u. to give its digits and more than
-    // `digits` significant ones, as for a value tied to a fitted one; then rounded, by its s.u. where it has one. The popup, the hover text and the editor keep every digit.
+    // `digits` significant ones, as for a value tied to a fitted one; then rounded, by its s.u. where it has one. The hover text and
+    // the editor keep every digit; the popup shows what the file writes, by its s.u. where it has one, else in full.
     function shown(item, digits) {
         if (item === null)
             return "";

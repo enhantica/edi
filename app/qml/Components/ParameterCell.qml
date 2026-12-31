@@ -114,7 +114,8 @@ EaComponents.ListViewParameter {
         font.bold: cell.fit
     }
     // A value wider than its cell shows fewer digits, then two digits times a power of ten, never a smaller font
-    // (NumberText.rowValue; the owner, 2026-11-22 and 2026-12-16; ADR-0017 §21). The popup keeps every digit.
+    // (NumberText.rowValue; the owner, 2026-11-22 and 2026-12-16; ADR-0017 §21). The popup rounds
+    // only by the s.u., and the field being edited keeps every digit.
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for. The mark's room is its fixed space, not the reserve, which follows the cell's own width.
@@ -182,7 +183,7 @@ EaComponents.ListViewParameter {
     }
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051), then the mark's words. The
-    // value in full only where the cell has no parameter: a click on a parameter shows every digit in its popup.
+    // value in full only where the cell has no parameter: a click on a parameter shows its value in the popup.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
