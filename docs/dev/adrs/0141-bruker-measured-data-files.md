@@ -150,11 +150,13 @@ a standard uncertainty u, and "A weight value of zero is used to indicate a data
     is one. A file without such a list is refused. The lexer reads every such file on a load. A project can still link one,
     and a scan copies it as it is, when its lines of two or three numbers are exactly that list's rows of x, intensity and
     s.u., so the reader of plain columns finds the same. The name of the position says 2θ or time of flight; an experiment
-    of the other one refuses the file. A reflection load does not ask for this layout.
-21. **Uncertainties.** The intensity's own s.u. first: its `_su`, `_esd` or `_sigma` column, or the brackets of `19.00(31)`. Then a weight,
-    `σ = 1/√w`. When both stand there, the s.u. is taken, and the load says that the weights only leave points out. A weight
-    of 0 leaves its point out in either case, and the load gives the number of such points. A CIF imported as an experiment
-    follows the same rule (`crysta::weighted_uncertainty`, crysta ADR-0106). A list of position, intensity and other
+    of the other one refuses the file, and a saved project that links such a file opens without its data and says why. A
+    reflection load does not ask for this layout.
+21. **Uncertainties.** For each point the first that is given: the `_su`, `_esd` or `_sigma` column, the brackets of
+    `19.00(31)`, a weight, `σ = 1/√w`. A point with none of them, where others have one, is skipped. A weight of 0 leaves its
+    point out in every case, whatever becomes of the other uncertainties, and the load gives the number of such points. A
+    CIF imported as an experiment takes the same points with the same uncertainties (`crysta::stated_uncertainty` and
+    `crysta::judge_points`, crysta ADR-0106); it also refuses a bracket that contradicts the column. A list of position, intensity and other
     columns only is refused by their names, and so are two columns of one item, such as both spellings of the weight.
     `σ` from a weight is exact: equal values are kept, where a supplied column of them counts as missing (crysta
     ADR-0081). A `σ` so small that a reopened project would take it for not measured is so already at the load, which
@@ -169,8 +171,9 @@ a standard uncertainty u, and "A weight value of zero is used to indicate a data
 Source: FullProf's manual, `Ins=0`.
 
 23. **Tried last.** Such a file is no diffractometer's layout here: crysta's reader of plain columns takes it, and only
-    where twenty lines or more give one or two points (crysta ADR-0081). It is read so when the start, step and end give
-    exactly as many points as intensities follow. Otherwise the points found stay, and the load gives both numbers.
+    where twenty lines or more give one or two points (crysta ADR-0081). It is read so when at least as many
+    intensities follow as the start, step and end give points; the load says how many values after them were not read.
+    Otherwise the points found stay, and the load gives both numbers. A scan refuses such a file, naming the line.
     A file whose intensities stand two or three to a line reads as columns, as it always did: its `.pcr` project imports it.
 
 ## Consequences

@@ -195,11 +195,8 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         throw IoError(at + ": the list of " + list.tags[list.y] + " holds " + std::to_string(list.values.size()) + " values, which do not fill rows of " +
                       std::to_string(columns) + " columns");
     const std::size_t rows = list.values.size() / columns;
-    bool bracketed = !with_su;
-    for (std::size_t row = 0; row < rows && bracketed; ++row) {
-        const Token& token = list.values[row * columns + list.y];
-        bracketed = !split_su(token.text).su.empty() || token.text == "?" || token.text == ".";
-    }
+    bool bracketed = false;
+    for (std::size_t row = 0; row < rows && !bracketed; ++row) bracketed = !split_su(list.values[row * columns + list.y].text).su.empty();
     if (!with_su && !with_weight && !bracketed && columns > 2) {
         std::string others;
         for (std::size_t i = 0; i < columns; ++i)
@@ -213,7 +210,7 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
             if (i != used && list.names[i] == name)
                 throw IoError(at + ": the list has two columns of the same item, " + list.tags[used] + " and " + list.tags[i] + ". Keep one of them.");
     }
-    std::size_t unknown = 0, left_out = 0;
+    std::size_t unknown = 0, left_out = 0, by_weight = 0;
     // A value of CIF, or none for `?` and `.`.
     const auto value = [&](std::size_t row, std::size_t i) -> std::optional<double> {
         const Token& token = list.values[row * columns + i];
@@ -228,36 +225,34 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
     scan.axis = list.tags[list.x];
     scan.time_of_flight = list.names[list.x] == kPositions[kTimeOfFlight];
     const bool weighted = !with_su && !bracketed && with_weight;
-    scan.supplied = with_su || bracketed || weighted;
+    scan.supplied = with_su || bracketed || with_weight;
     scan.exact = weighted;
     for (std::size_t row = 0; row < rows; ++row) {
         const std::optional<double> x = value(row, list.x);
         const std::optional<double> y = value(row, list.y);
-        std::optional<double> sigma = 0.;
-        if (with_su) sigma = value(row, list.sigma);
-        else if (weighted) sigma = value(row, list.weight);
-        else if (bracketed && y && read_number(split_su(list.values[row * columns + list.y].text).su, *sigma) != NumberToken::ok)
-            sigma.reset();
-        if (!x || !y || !sigma) {
-            ++unknown;
-            continue;
-        }
         const std::optional<double> weight = with_weight ? value(row, list.weight) : std::nullopt;
-        if (weight) {
-            sigma = crysta::weighted_uncertainty(*weight, weighted ? std::nullopt : sigma);
-            left_out += *weight == 0. ? 1U : 0U;
-        }
-        if (!sigma) {
+        if (weight && *weight < 0.) {
             const Token& token = list.values[row * columns + list.weight];
             throw IoError(file_name + ", line " + std::to_string(file.line(token)) + ": the weight " + token.text + " in the column " +
                           list.tags[list.weight] + " is negative");
+        }
+        left_out += weight == 0. ? 1U : 0U;
+        double read = 0.;
+        std::optional<double> bracket;
+        if (read_number(split_su(list.values[row * columns + list.y].text).su, read) == NumberToken::ok) bracket = read;
+        const std::optional<double> su = with_su ? value(row, list.sigma) : std::nullopt;
+        const std::optional<double> sigma = scan.supplied ? crysta::stated_uncertainty(su, bracket, weight) : 0.;
+        by_weight += !su && !bracket && weight > 0. ? 1U : 0U;
+        if (!x || !y || !sigma) {
+            ++unknown;
+            continue;
         }
         scan.x.push_back(*x);
         scan.y.push_back(*y);
         scan.sigma.push_back(scan.supplied ? *sigma : std::sqrt(std::max(*y, 0.)));
         scan.x_text.push_back(split_su(list.values[row * columns + list.x].text).value);
     }
-    if (left_out > 0 && left_out == scan.x.size())
+    if (left_out > 0 && left_out == rows)
         throw IoError(at + ": every weight in the column " + list.tags[list.weight] + " is 0, which leaves every point out of a fit");
     const auto say = [&scan](const std::string& part) { scan.note += (scan.note.empty() ? "" : "; ") + part; };
     if (weighted)
@@ -265,6 +260,7 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
     else if (with_weight)
         say("the uncertainties are those of " + list.tags[with_su ? list.sigma : list.y] + ", and the weights in " +
             list.tags[list.weight] + " only leave points out");
+    if (!weighted && by_weight > 0) say("points without one take 1/√weight: " + std::to_string(by_weight));
     if (left_out > 0)
         say(std::to_string(left_out) + (left_out == 1 ? " point has" : " points have") + " a weight of 0 and " +
             (left_out == 1 ? "is" : "are") + " left out of the fit");

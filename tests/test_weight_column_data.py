@@ -191,6 +191,54 @@ def test_an_import_and_a_load_take_the_weights_alike(tmp_path: Path, way: str, w
     assert '_pd_proc_ls_weight not read' not in said
 
 
+SU = '_pd_proc_intensity_total_su'
+WEIGHT = '_pd_proc_ls_weight'
+CHOICES = {
+    # names after x and y; each point's bracket and cells; its s.u. by hand, None where not read
+    'su, else weight': (
+        (SU, WEIGHT),
+        [('', '3', '1'), ('', '?', '0.25'), ('', '5', '?')],
+        [3.0, 2.0, 5.0],
+    ),
+    'neither': ((SU, WEIGHT), [('', '3', '1'), ('', '?', '?'), ('', '5', '1')], [3.0, None, 5.0]),
+    'su missing': ((SU,), [('', '3'), ('', '?'), ('', '5')], [3.0, None, 5.0]),
+    'bracket, else weight': (
+        (WEIGHT,),
+        [('(4)', '1'), ('', '0.25'), ('(7)', '1')],
+        [4.0, 2.0, 7.0],
+    ),
+    'su, else bracket': ((SU,), [('', '3'), ('(6)', '?'), ('', '5')], [3.0, 6.0, 5.0]),
+    'some brackets': ((), [('(4)',), ('',), ('(7)',)], [4.0, None, 7.0]),
+    # Uncertainties of zero count as missing, so the square roots of 400 and 900 stand for them.
+    'left out beside no usable su': (
+        (SU, WEIGHT),
+        [('', '0', '1'), ('', '0', '0'), ('', '0', '1')],
+        [20.0, 0.0, 30.0],
+    ),
+}
+
+
+@pytest.mark.parametrize('way', ['import', 'load'])
+@pytest.mark.parametrize('case', CHOICES)
+def test_an_import_and_a_load_choose_the_same_for_each_point(
+    tmp_path: Path, way: str, case: str
+) -> None:
+    names, cells, want = CHOICES[case]
+    counts = ('400', '625', '900')
+    rows = [
+        (f'2{i}.0', y + mark, *rest)
+        for i, (y, (mark, *rest)) in enumerate(zip(counts, cells, strict=True))
+    ]
+    path = _file(tmp_path, IMPORTED + _cif(rows, ('_pd_meas_2theta_scan', NAMES[1], *names)))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        data = (
+            edi.ExperimentFactory.from_cif_path(path) if way == 'import' else _load(path)[0]
+        ).data
+    assert list(data.two_theta) == [20.0 + i for i, su in enumerate(want) if su is not None]
+    assert list(data.intensity_meas_su) == [su for su in want if su is not None]
+
+
 @pytest.mark.parametrize('weight', ['-1', 'none'])
 def test_an_import_refuses_a_weight_that_is_none(tmp_path: Path, weight: str) -> None:
     names = ('_pd_meas_2theta_scan', '_pd_meas_intensity_total', NAMES[2])
@@ -247,6 +295,36 @@ def test_the_other_axis_is_refused_with_both_words(tmp_path: Path, beam_mode: st
         _load(path, beam_mode)
     assert '2θ' in str(refusal.value)
     assert 'time of flight' in str(refusal.value)
+
+
+def test_a_project_whose_linked_cif_has_the_other_axis_opens_without_it(
+    tmp_path: Path, capfd
+) -> None:
+    su = '_pd_proc_intensity_total_su'
+    experiment = _load(
+        _file(tmp_path, 'data_a\n' + _cif([r[:3] for r in ROWS], (*NAMES[:2], su)))
+    )[0]
+    experiment.instrument.setup_wavelength = 1.5
+    project = edi.Project(name='p')
+    project.structures.add_from_edi_path(STRUCTURE)
+    link = edi.LinkedStructure()
+    link.structure_id = 'cosio'
+    experiment.linked_structures.add(link)
+    project.experiments.add(experiment)
+    project.save_as(str(tmp_path / 'saved'))
+    saved = tmp_path / 'saved/experiments/lab.edi'
+    text = saved.read_text()
+    assert text.rindex('loop_') < text.index('_data.')  # the measured points end the file
+    saved.write_text(text[: text.rindex('loop_')] + '_data_source.path lab.cif\n')
+    names = ('_pd_meas_time_of_flight', NAMES[1], su)
+    for linked, points in ((names, 0), ((NAMES[0], *names[1:]), len(ROWS))):
+        (tmp_path / 'saved/lab.cif').write_text('data_a\n' + _cif([r[:3] for r in ROWS], linked))
+        capfd.readouterr()
+        again = edi.Project.load(str(tmp_path / 'saved')).experiments['lab']
+        said = capfd.readouterr().err
+        refused = 'lab.cif: its position _pd_meas_time_of_flight is time of flight, ' in said
+        assert refused == (points == 0), said
+        assert (len(again.data.two_theta) if again.data else 0) == points
 
 
 def test_rows_of_two_lines_are_read_as_the_list_says(tmp_path: Path) -> None:
