@@ -6048,33 +6048,35 @@ bool holds_gsas_data(std::istream& input) {
     return false;
 }
 
-// What kind of measured file the open file at `path` is: plain columns (empty), "GSAS", or a diffractometer maker. A CIF
-// of nothing but rows of x, intensity and s.u. counts as columns here: a project links it as before.
-std::string converted_kind(const std::string& path, std::istream& file) {
-    if (holds_gsas_data(file)) return "GSAS";
-    std::string maker = instrument_data_maker(path, file);
-    return maker == "CIF" && detail::cif_rows_are_columns(file) ? std::string{} : maker;
+// What kind of measured file the open file at `path` is: plain columns (None), Gsas, or a
+// diffractometer maker. A CIF of nothing but rows of x, intensity and s.u. counts as columns here:
+// a project links it as before.
+DataMaker converted_kind(const std::string& path, std::istream& file) {
+    if (holds_gsas_data(file)) return DataMaker::Gsas;
+    const DataMaker maker = instrument_data_maker(path, file);
+    return maker == DataMaker::Cif && detail::cif_rows_are_columns(file) ? DataMaker::None : maker;
 }
 
 // The same with the file opened here, once for both questions.
-std::string converted_kind(const std::string& path) {
+DataMaker converted_kind(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     return converted_kind(path, file);
 }
 
-std::string a_data_file_of(const std::string& maker) {
-    if (maker == "CIF") return "a powder CIF, whose columns are told by their names";
-    return (maker == "ILL" ? "an " : "a ") + maker + " data file";
+std::string a_data_file_of(DataMaker maker) {
+    if (maker == DataMaker::Cif) return "a powder CIF, whose columns are told by their names";
+    return (maker == DataMaker::Ill ? "an " : "a ") + maker_name(maker) + " data file";
 }
 
 // Whether a maker's x is always 2θ; the other files do not say, and their x is the experiment's.
-bool only_two_theta(const std::string& maker) { return maker != "CIF"; }
+bool only_two_theta(DataMaker maker) { return maker != DataMaker::Cif; }
 
 // Why a project cannot link a file of `kind` (converted_kind) or read it in place, or empty for plain columns.
-std::string converted_refusal(const std::string& kind, const std::string& path, const std::string& name = {}) {
-    if (kind.empty()) return {};
+std::string converted_refusal(DataMaker kind, const std::string& path,
+                              const std::string& name = {}) {
+    if (kind == DataMaker::None) return {};
     const std::string file = std::filesystem::path(name.empty() ? path : name).filename().string();
-    if (kind == "GSAS")
+    if (kind == DataMaker::Gsas)
         return file +
                " is a GSAS data file (it has a BANK record). A project cannot link one or read it in place, because its x and "
                "intensities are converted when it is loaded: load it with Copy data into the project.";
@@ -6090,19 +6092,22 @@ bool is_gsas_data_file(const std::string& path) {
 }
 
 std::string gsas_data_refusal(const std::string& path, const std::string& name) {
-    return converted_refusal(is_gsas_data_file(path) ? "GSAS" : "", path, name);
+    return converted_refusal(is_gsas_data_file(path) ? DataMaker::Gsas : DataMaker::None, path,
+                             name);
 }
 
 std::string instrument_data_refusal(const std::string& path, const std::string& name) {
-    const std::string kind = converted_kind(path);
-    return kind == "GSAS" ? std::string{} : converted_refusal(kind, path, name);
+    const DataMaker kind = converted_kind(path);
+    return kind == DataMaker::Gsas ? std::string{} : converted_refusal(kind, path, name);
 }
 
 std::string bruker_data_refusal(const std::string& path, const std::string& name) {
     return is_bruker_data_file(path) ? instrument_data_refusal(path, name) : std::string{};
 }
 
-bool is_converted_data_file(const std::string& path) { return !converted_kind(path).empty(); }
+bool is_converted_data_file(const std::string& path) {
+    return converted_kind(path) != DataMaker::None;
+}
 
 namespace {
 std::string lower_extension(const std::string& name) {
@@ -6172,31 +6177,35 @@ bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample) 
 }
 
 namespace {
-std::string is_converted_kind(const std::string& kind) {
-    return kind == "GSAS" ? " is a GSAS data file (it has a BANK record)" : " is " + a_data_file_of(kind);
+std::string is_converted_kind(DataMaker kind) {
+    return kind == DataMaker::Gsas ? " is a GSAS data file (it has a BANK record)"
+                                   : " is " + a_data_file_of(kind);
 }
 }  // namespace
 
 std::string mixed_files_refusal(const std::vector<std::string>& paths) {
-    std::map<std::string, std::vector<std::string>> kinds;
-    std::vector<std::string> order;
+    std::map<DataMaker, std::vector<std::string>> kinds;
+    std::vector<DataMaker> order;
     for (const std::string& path : paths) {
-        const std::string kind = converted_kind(path);
+        const DataMaker kind = converted_kind(path);
         if (kinds[kind].empty()) order.push_back(kind);
         kinds[kind].push_back(path);
     }
     if (kinds.size() == 1) return {};
     // The scan's own kind is the one most files have, plain columns when as many; the first other kind is named.
-    std::string own;
-    for (const std::string& kind : order)
+    DataMaker own = DataMaker::None;
+    for (const DataMaker kind : order)
         if (kinds[kind].size() > kinds[own].size()) own = kind;
-    std::string named = own;
-    if (own != "" && !kinds[""].empty()) named = "";
-    for (const std::string& kind : order)
+    DataMaker named = own;
+    if (own != DataMaker::None && !kinds[DataMaker::None].empty()) named = DataMaker::None;
+    for (const DataMaker kind : order)
         if (named == own && kind != own) named = kind;
-    const std::string why = named.empty() ? (own == "GSAS" ? " is not a GSAS data file (it has no BANK record) like the others"
-                                                           : " is not " + a_data_file_of(own) + " like the others")
-                                          : is_converted_kind(named) + ", and the others are not";
+    const std::string why =
+        named == DataMaker::None
+            ? (own == DataMaker::Gsas
+                   ? " is not a GSAS data file (it has no BANK record) like the others"
+                   : " is not " + a_data_file_of(own) + " like the others")
+            : is_converted_kind(named) + ", and the others are not";
     return std::filesystem::path(kinds[named].front()).filename().string() + why +
            ". A scan reads one kind of file. Move it out of the folder, or load the files as separate experiments.";
 }
@@ -6216,17 +6225,19 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         const std::string extension = lower_extension(path);
         const std::string name = std::filesystem::path(path).filename().string();
         if (extension == own) continue;
-        const std::string kind = converted_kind(path);
-        if (kind.empty() || own.empty())
+        const DataMaker kind = converted_kind(path);
+        if (kind == DataMaker::None || own.empty())
             if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
         if (own.empty()) continue;
-        const std::string why = std::string(name)
-                                    .append(kind.empty() ? " is" : is_converted_kind(kind) + " and")
-                                    .append(" not a ")
-                                    .append(own)
-                                    .append(" file like the others, and a scan reads one kind of file. Move it out of the "
-                                            "folder, or load the files as separate experiments.");
-        if (!kind.empty()) return why;
+        const std::string why =
+            std::string(name)
+                .append(kind == DataMaker::None ? " is" : is_converted_kind(kind) + " and")
+                .append(" not a ")
+                .append(own)
+                .append(
+                    " file like the others, and a scan reads one kind of file. Move it out of the "
+                    "folder, or load the files as separate experiments.");
+        if (kind != DataMaker::None) return why;
         if (other.empty()) other = why;
     }
     if (!other.empty() || own.empty()) return other;
@@ -6283,8 +6294,9 @@ std::string axis_refusal(const InstrumentData& file, BeamModeEnum beam_mode, con
     const bool wanted = beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH;
     for (const InstrumentScan& scan : file.scans)
         if (!scan.axis.empty() && scan.time_of_flight != wanted)
-            return name + ": its position " + scan.axis + " is " + (wanted ? "2θ" : "time of flight") +
-                   ", and the experiment takes " + (wanted ? "time of flight" : "2θ (constant wavelength)");
+            return name + ": its position " + scan.axis + " is " +
+                   (wanted ? "2θ, and the experiment takes time of flight"
+                           : "time of flight, and the experiment takes 2θ (constant wavelength)");
     return {};
 }
 
@@ -6297,10 +6309,11 @@ void require_axis(const InstrumentData& file, BeamModeEnum beam_mode, const std:
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
     std::string refusal = moving_axis_refusal(experiment, path);
     if (!refusal.empty()) return refusal;
-    const std::string kind = converted_kind(path);
+    const DataMaker kind = converted_kind(path);
     if (experiment.reflections.has_value() && !only_two_theta(kind)) return {};  // the reflection reader's, as in read_data_file
     refusal = converted_refusal(kind, path);
-    if (refusal.empty() && !experiment.reflections.has_value() && instrument_data_maker(path) == "CIF")
+    if (refusal.empty() && !experiment.reflections.has_value() &&
+        instrument_data_maker(path) == DataMaker::Cif)
         refusal = axis_refusal(read_instrument_data(path), experiment.effective_beam_mode(), path);
     return refusal;
 }
@@ -7350,8 +7363,8 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     const fs::path source(from);
     const std::string name = source.filename().string();
     const bool gsas = is_gsas_data_file(from);
-    const std::string maker = gsas ? std::string{} : converted_kind(from);
-    const bool instrument = !maker.empty();
+    const DataMaker maker = gsas ? DataMaker::None : converted_kind(from);
+    const bool instrument = maker != DataMaker::None;
     const std::string wanted = as.empty() ? name : as;
     const std::string copied = gsas || instrument ? (whole_name ? wanted : fs::path(wanted).stem().string()) + ".xye" : wanted;
     const fs::path target = fs::path(directory) / copied;
@@ -7359,7 +7372,8 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     if (fs::exists(target, error))
         throw IoError("Two of the files would be named " + copied + " in the project; a scan's files need distinct names");
     if (!gsas && !instrument) {
-        if (instrument_data_maker(from) == "CIF") require_axis(read_instrument_data(from), beam_mode, name);
+        if (instrument_data_maker(from) == DataMaker::Cif)
+            require_axis(read_instrument_data(from), beam_mode, name);
         if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
         return copied;
     }
@@ -7413,7 +7427,8 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
         read.pattern = read_gsas_pattern(read_gsas_data(reader_path, kind.beam_mode, name), name);
         return read;
     }
-    if (const std::string maker = instrument_data_maker(reader_path); !maker.empty() && (!kind.reflections || only_two_theta(maker))) {
+    if (const DataMaker maker = instrument_data_maker(reader_path);
+        maker != DataMaker::None && (!kind.reflections || only_two_theta(maker))) {
         const std::string name = std::filesystem::path(source_path).filename().string();
         if (kind.reflections) throw IoError(name + " is " + a_data_file_of(maker) + ": it holds powder patterns, not reflections");
         if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))

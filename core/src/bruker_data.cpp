@@ -357,7 +357,9 @@ InstrumentData read_bruker(const std::string& bytes, const std::string& file_nam
 
 }  // namespace detail
 
-bool is_bruker_data_file(const std::string& path) { return instrument_data_maker(path) == "Bruker"; }
+bool is_bruker_data_file(const std::string& path) {
+    return instrument_data_maker(path) == DataMaker::Bruker;
+}
 
 BrukerData read_bruker_data(const std::string& path, const std::string& name) {
     const std::string where = detail::data_file_name(path, name);

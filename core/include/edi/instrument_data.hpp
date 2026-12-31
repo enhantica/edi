@@ -46,13 +46,17 @@ struct InstrumentData {
     std::vector<InstrumentScan> scans;  ///< in file order
 };
 
-/// The maker of the diffractometer data file at `path`, by what it holds or by an extension only that maker uses:
-/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. "CIF" is a CIF that names
-/// powder items; its x is of either beam mode. Safe to call from several threads.
-/// Which layouts each maker's reader takes is in ADR-0141.
-std::string instrument_data_maker(const std::string& path);
+/// Whose measured data a file holds. Gsas is told by is_gsas_data_file; Cif is a CIF that names
+/// powder items, whose x is of either beam mode.
+enum class DataMaker { None, Gsas, Bruker, Stoe, Panalytical, Rigaku, Ill, Cif };
+/// The maker's name as it is written in a message, empty for None.
+std::string maker_name(DataMaker maker);
+/// The maker of the diffractometer data file at `path`, by what it holds or by an extension only
+/// that maker uses, or None for any other file, a GSAS one included. Safe to call from several
+/// threads. Which layouts each maker's reader takes is in ADR-0141.
+DataMaker instrument_data_maker(const std::string& path);
 /// The same of the file at `path` already open as `file`, in binary mode; it is read from its start.
-std::string instrument_data_maker(const std::string& path, std::istream& file);
+DataMaker instrument_data_maker(const std::string& path, std::istream& file);
 
 /// Reads every range or scan of the data file at `path`, whose maker instrument_data_maker names. Throws IoError naming
 /// the file, its format and the scan for a layout or scan that is not read, a truncated file, or intensities that are
