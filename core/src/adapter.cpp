@@ -568,6 +568,10 @@ crysta::Structure to_crysta_structure(const Structure& s, StructureModes modes =
     static std::mutex guard;
     static std::map<std::string, Kept> kept;
     std::string text = std::to_string(static_cast<int>(modes)) + (infer_families ? "i" : "-") + detail::conversion_text(s);
+    // The conversion carries each value's given digits, which the text above leaves out: 1 and 1.0 are one value.
+    for (const Parameter* value : const_cast<Structure&>(s).parameters()) {
+        text += std::to_string(value->given.size()) + ' ' + value->given;
+    }
     {
         const std::scoped_lock lock(guard);
         const auto found = kept.find(text);
