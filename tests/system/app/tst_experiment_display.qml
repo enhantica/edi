@@ -179,8 +179,7 @@ TestCase {
                   "An open tab that became empty returns to the Main sidebar");
     }
 
-    function pattern() {
-        const experiment = page("experiment");
+    function pattern(experiment = page("experiment")) {
         let chart;
         tryVerify(() => {
             chart = Render.descendants(experiment).find(item =>
@@ -236,12 +235,17 @@ TestCase {
         compare(Array.from(blocks.keys()), names, "The observation file keeps its five WISH banks in the authored order: " + location);
         const styles = ["band", "line", "points", "linePoints"];
         const project = open(SettingsProof.childUrl(root, location));
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, app);
+        verify(Ui.control(Probe, app, "appBar.tab.experiment").checked,
+               "WISH opens the actual Experiment page");
+        const experiment = Ui.page(app);
         const failures = [];
         for (const [bank, name] of names.entries()) {
             project.currentBank = bank;
             tryVerify(() => !project.calculating && project.currentExperiment.name === name &&
                       Probe.datasetReady(project), 15000, "The selected WISH bank publishes its observations: " + name);
-            const chart = pattern();
+            const chart = pattern(experiment);
             const styleControl = findChild(chart, "chart.toolbar.measuredStyle");
             verify(styleControl !== null, "The powder Pattern exposes its measured-style selector");
             compare(Array.from(styleControl.tokens), styles, "The range check exercises every powder measured style");
