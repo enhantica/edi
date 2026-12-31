@@ -268,7 +268,9 @@ def _reference_structure(*, canonical_followers=False, published=False) -> dict[
         for row in block.find('_atom_site_', ['label', *cif_fields]):
             for field, token in zip(SITE_PARAMETER_NAMES, list(row)[1:], strict=True):
                 fixed[f'structure.atom_sites[{row[0]}].{field}'] = gemmi.cif.as_number(token)
-        assert set(fixed) == {path for path, _, _ in parameters}
+        assert set(fixed) == {path for path, _, _ in parameters}, (
+            'The published CIF supplies every cell and atom parameter in the frozen inventory'
+        )
         parameters = [[path, fixed[path], None] for path, _, _ in parameters]
     return {'parameters': parameters, 'metadata': metadata}
 

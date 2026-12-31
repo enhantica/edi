@@ -107,7 +107,9 @@ def test_fixed_coefficients_keep_the_exact_legacy_unit_product(tmp_path):
         '_instrument.calib_twotheta_offset 0.0000500',
         text,
     )
-    assert (schema_count, strain_count, offset_count) == (1, 1, 1)
+    assert (schema_count, strain_count, offset_count) == (1, 1, 1), (
+        'The legacy fixture authors exactly one version, strain and offset'
+    )
     bank.write_text(text)
     product = Decimal('1656.1781234') * Decimal('4e-12')
     saved = tmp_path / 'saved'
@@ -121,7 +123,9 @@ def test_fixed_coefficients_keep_the_exact_legacy_unit_product(tmp_path):
         )
         if row[0] == 'LaMnO3'
     }
-    assert written.find_value('_edi.schema_version') == '8'
+    assert written.find_value('_edi.schema_version') == '8', (
+        'The converted file declares the new units version'
+    )
     assert values['S040'] == format(product, 'e'), 'The fixed coefficient keeps the full product'
     assert written.find_value('_instrument.calib_twotheta_offset') == '5.00e-5', (
         'The marked file gives other small fixed numbers an exponent and keeps their zeros'
@@ -136,7 +140,7 @@ def test_fixed_coefficients_keep_the_exact_legacy_unit_product(tmp_path):
         float(product),
         False,
         None,
-    )
+    ), 'Opening reads the exact converted parameter still fixed without uncertainty'
     contents = (saved / relative).read_bytes()
     model.save()
     assert (saved / relative).read_bytes() == contents, 'Reloading does not scale the value again'

@@ -21,7 +21,9 @@ def rows():
 @functools.cache
 def linked_cli_retakes():
     receipt = json.loads(RECEIPT.with_name('linked-cli-retakes.json').read_text(encoding='utf-8'))
-    assert receipt['source_commit'] == 'c03a00d27f2e3708a8ed95f65bf47b8f29b4633e'
+    assert receipt['source_commit'] == 'c03a00d27f2e3708a8ed95f65bf47b8f29b4633e', (
+        'The retained reference must name the reviewed source commit'
+    )
     return receipt['files']
 
 
