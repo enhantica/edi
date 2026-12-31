@@ -61,15 +61,8 @@ TestCase {
     }
     function pane(page, tier) {
         Ui.click(test, Probe, appWindow, "appBar.tab." + page);
-        tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 2000, "The selected page reaches the real viewport");
-        Ui.click(test, Probe, appWindow, "sideBar.tab." + tier);
-        const root = Ui.page(appWindow);
-        const pageItem = root.item ?? root;
-        const source = {basic: pageItem.basicItem, extras: pageItem.extrasItem, settings: pageItem.settingsItem}[tier];
-        tryVerify(() => {
-            const loader = Review.descendants(pageItem).find(item => item.sourceComponent === source);
-            return loader !== undefined && loader.SwipeView.isCurrentItem && Math.abs(loader.mapToItem(loader.SwipeView.view, 0, 0).x) < 1;
-        }, 2000, "The selected sidebar content reaches its actual horizontal viewport");
+        Ui.waitForWorkflowPage(test, appWindow);
+        Ui.selectSidebarTab(test, Ui.page(appWindow), tier);
         verify(waitForPolish(appWindow), "The selected sidebar completes actual layout");
     }
     function named(root, name) {
@@ -241,18 +234,18 @@ TestCase {
         view.polyhedra = true;
         checkSidebarBorders("structure", "settings", "group.polyhedra");
     }
+    function chartButtonGap() {
+        pane("experiment", "basic");
+        const chart = named(Ui.page(appWindow), "chart");
+        const pan = named(chart, "chart.toolbar.pan"), zoom = named(chart, "chart.toolbar.zoom");
+        tryVerify(() => Ui.rendered(pan) && Ui.rendered(zoom) &&
+                         zoom.mapToItem(chart, 0, 0).x >= pan.mapToItem(chart, pan.width, 0).x, 2000,
+                  "Actual pan and zoom buttons finish layout in the same toolbar group");
+        return zoom.mapToItem(chart, 0, 0).x - pan.mapToItem(chart, pan.width, 0).x;
+    }
     function test_input_gaps_match_the_actual_chart_button_group() {
         open();
-        const chart = createTemporaryObject(toolbar, appWindow.contentItem, {
-            x: 0,
-            y: 0
-        });
-        verify(chart !== null && waitForPolish(chart), "The production chart-button group completes layout");
-        const pan = named(chart, "chart.toolbar.pan"), zoom = named(chart, "chart.toolbar.zoom");
-        tryVerify(() => zoom.mapToItem(chart, 0, 0).x >= pan.mapToItem(chart, pan.width, 0).x, 2000,
-                  "Actual pan and zoom buttons finish layout in the same toolbar group");
-        const expected = zoom.mapToItem(chart, 0, 0).x - pan.mapToItem(chart, pan.width, 0).x;
-        verify(expected >= 0, "The real chart buttons expose their within-group gap");
+        const expected = chartButtonGap();
         const cases = [["project", "basic", "examples", ["examples.search", "examples.property", "examples.value"]], ["experiment", "basic", "data_range", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
         for (const data of cases) {
             pane(data[0], data[1]);
@@ -266,16 +259,7 @@ TestCase {
     }
     function test_peak_parameter_grid_gaps_match_actual_chart_buttons() {
         open();
-        const chart = createTemporaryObject(toolbar, appWindow.contentItem, {
-            x: 0,
-            y: 0
-        });
-        verify(chart !== null && waitForPolish(chart), "The real chart group supplies its actual within-group gap");
-        const pan = named(chart, "chart.toolbar.pan"), zoom = named(chart, "chart.toolbar.zoom");
-        tryVerify(() => zoom.mapToItem(chart, 0, 0).x >= pan.mapToItem(chart, pan.width, 0).x, 2000,
-                  "Actual pan and zoom buttons finish layout in the same toolbar group");
-        const expected = zoom.mapToItem(chart, 0, 0).x - pan.mapToItem(chart, pan.width, 0).x;
-        pane("experiment", "basic");
+        const expected = chartButtonGap();
         const group = expand("peak_profile");
         const fields = Render.descendants(group).filter(item => item.visible && item.item && typeof item.commit === "function" && item.width > 0);
         let exercised = false;
@@ -487,7 +471,10 @@ TestCase {
             ink.text = row.licence;
             return ink.advanceWidth;
         }));
-        verify(header[2].width >= Math.ceil(needed) && header[2].width <= Math.ceil(needed) + ink.font.pixelSize + 2, "The actual licence column fits the longest supplied expression: width " + header[2].width + ", required " + needed);
+        const padded = Math.ceil(needed) + header[2].leftPadding + header[2].rightPadding;
+        verify(Math.abs(header[2].width - padded) <= 2,
+            "The licence reserve fits the independently measured longest expression and both insets: " +
+            header[2].width + " versus " + padded);
         for (let i = 0; i < rows.length; ++i) {
             for (const key of ["component", "version", "licence"])
                 compare(rows[i][key], expected[i][key], "The actual structured notice row retains its independent component attribution");
@@ -499,7 +486,7 @@ TestCase {
             const cells = Render.cells(delegate);
             ink.font = cells[2].font;
             ink.text = expected[i].licence;
-            verify(cells[2].width >= Math.ceil(ink.advanceWidth), "The actual licence column fits each complete independently supplied licence expression");
+            verify(cells[2].width - cells[2].leftPadding - cells[2].rightPadding + 0.6 >= ink.advanceWidth, "The actual licence column fits each complete independently supplied licence expression");
         }
         verify(!table.selectable, "Component attribution rows remain enabled and passive");
         const before = table.selectedIndexes.slice();
