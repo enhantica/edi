@@ -631,7 +631,8 @@ bool write_staged_scan_file(const Project& project, const std::filesystem::path&
 std::string scan_file_text(const Project& project, const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
-// holding no fit result, or one crysta cannot calculate, is left as it is.
+// holding no fit result, or one crysta cannot calculate, is left as it is. Whether a save asks for it at all is decided
+// in settle_save.
 void refresh_agreement_records(Project& project);
 // The sentence that tells FitResultBase::results_problem: the scan's results that were kept, or why the table is old.
 std::string results_problem_text(const std::string& problem);

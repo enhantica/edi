@@ -146,6 +146,8 @@ void know_fitted_points(const Project& project, ExperimentBase& experiment);
 void know_saved_fit_points(Project& project);
 // Whether the model lost something the fit used: its mark (FitResultRecord::lost_part), or a parameter of its list gone since.
 bool fit_lost_part(const Project& project);
+// Whether the fit's result is of other values, points or parts than the project has now ("Outdated").
+bool fit_outdated(const Project& project);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space

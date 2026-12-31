@@ -9748,8 +9748,10 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             const std::shared_ptr<void> known = hold_known_warnings(project);
             project.refresh_calculated_pattern(DueEstimates::Defer);
         }
-        // After the save of a new fit, whose results files are written next, independent fits keep the figures it has.
-        if (project.fit_result.scope != "independent" || detail::FitRecordLater::pending()) refresh_agreement_records(project);
+        // A new fit's figures settle with its results files, which are written next. A later save leaves those files, so
+        // it leaves the figures of an outdated fit too, and those of independent fits (ADR-0026, ADR-0152).
+        if (detail::FitRecordLater::pending() || (project.fit_result.scope != "independent" && !fit_outdated(project)))
+            refresh_agreement_records(project);
         write();
         settle_saved_values(project, read, write);
         require_saved_parameters(project, read());

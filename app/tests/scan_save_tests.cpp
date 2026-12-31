@@ -6540,14 +6540,98 @@ Cu Cu 0 0 0 1 0.3 Biso
             edi::save_project(live, live.path);
             edi::adopt_saved_project(live, live.path);
         };
+        // The fit wrote its files; no save changes them, or writes them again once they are deleted (ADR-0026).
+        const auto files = [&analysis] {
+            QByteArrayList held;
+            for (const char* name : {"results.csv", "results_experiments.csv"}) {
+                QFile file(analysis.filePath(name));
+                held << (file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+            }
+            return held;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!files().contains(QByteArray()), 30000);
+        const QByteArrayList written = files();
+        save();
+        QCOMPARE(files(), written);
         clear();
         save();
-        for (const char* name : {"results.csv", "results_experiments.csv"})
-            QVERIFY2(QFileInfo(analysis.filePath(name)).size() > 0, name);
-        edi::Edit::undo_fit(live)();
-        clear();
+        QCOMPARE(files(), QByteArrayList({QByteArray(), QByteArray()}));
+    }
+
+    // A fitted value was changed, so the fit is outdated: a save leaves its figures as it leaves its tables, and the
+    // reopened project says so with the numbers of the fit (ADR-0152).
+    void aSaveKeepsTheFiguresOfAnOutdatedFit_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<bool>("app");
+        for (const bool app : {true, false}) {
+            const char* surface = app ? "app" : "command";
+            QTest::addRow("single, %s", surface) << QStringLiteral("pd-neut-cwl_lbco-hrpt") << app;
+            QTest::addRow("joint, %s", surface) << QStringLiteral("pd-neut-xray-cwl_pbso4-d1a-lab") << app;
+        }
+    }
+    void aSaveKeepsTheFiguresOfAnOutdatedFit() {
+        QFETCH(QString, example);
+        QFETCH(bool, app);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project((QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/") + example +
+                                          QStringLiteral("/project")).toStdString());
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        edi::save_project(project, project.path);
+        project = edi::load_project(project.path);
+        const auto save = [&] {
+            if (!app) return edi::save_project_in_place(project, true);
+            edi::save_project(project, project.path);
+            edi::adopt_saved_project(project, project.path);
+        };
+        const auto figures = [](const edi::Project& from) {
+            QStringList text;
+            const auto add = [&text](const auto& value) {
+                text << (value ? QString::number(static_cast<double>(*value), 'g', 12) : QStringLiteral("none"));
+            };
+            const edi::FitResultRecord& result = from.fit_result;
+            for (const auto& value : {result.prof_wr_factor, result.prof_r_factor, result.prof_wr_expected,
+                                      result.reduced_chi_square, result.objective_value})
+                add(value);
+            text << QString::fromStdString(result.exit_reason) << QString::fromStdString(result.message);
+            for (const auto& bank : from.experiments) {
+                for (const auto& value : {bank->fit_prof_r_factor, bank->fit_prof_wr_factor, bank->fit_chi_square}) add(value);
+                for (const auto& link : bank->linked_structures) add(link->fit_bragg_r_factor);
+            }
+            return text;
+        };
+        const auto tables = [&directory] {
+            QByteArrayList held;
+            for (const char* name : {"/analysis/results.csv", "/analysis/results_experiments.csv"}) {
+                QFile file(directory.path() + QLatin1String(name));
+                held << (file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+            }
+            return held;
+        };
+        for (const edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        for (const auto& bank : project.experiments) bank->linked_structures[0]->scale.free = true;
+        if (project.experiments.size() > 1) (void)project.fit_joint();
+        else (void)project.fit();
         save();
-        QVERIFY(!QFile::exists(analysis.filePath("results.csv")));
+        const QStringList fitted = figures(project);
+        const QByteArrayList written = tables();
+        QVERIFY(fitted[0] != QStringLiteral("none") && !written.contains(QByteArray()));
+        QVERIFY(!edi::fit_outdated(project));
+
+        edi::Parameter& scale = project.experiments[0]->linked_structures[0]->scale;
+        const double value = scale.value.get();
+        scale.value = value * 1.1;
+        QVERIFY(edi::fit_outdated(project));
+        project.refresh_calculated_pattern();
+        for (int round = 0; round < 2; ++round) {
+            save();
+            QCOMPARE(figures(project), fitted);
+            QCOMPARE(tables(), written);
+            project = edi::load_project(project.path);
+            QCOMPARE(figures(project), fitted);
+            QVERIFY(edi::fit_outdated(project));
+        }
     }
 
     // Stop pressed after a shown stage's fit has ended, while its result is still being prepared: the stage ends

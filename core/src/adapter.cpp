@@ -10999,8 +10999,7 @@ void leave_out_unfitted(const Project& project, crysta::Project& engine) {
 }  // namespace
 
 void refresh_agreement_records(Project& project) {
-    // Over other points the numbers would be no fit's: the record keeps the fit's own (ADR-0152).
-    if (!project.fit_result.held() || !fit_points_changed(project).empty()) {
+    if (!project.fit_result.held()) {
         return;
     }
     with_saved_project(project, [&project](crysta::Project& engine) {
@@ -14431,6 +14430,10 @@ bool fit_lost_part(const Project& project) {
     std::set<std::string> present;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) present.insert(slot.unique_name);  // only read
     return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
+}
+
+bool fit_outdated(const Project& project) {
+    return fit_lost_part(project) || !changed_since_fit(project).empty() || !fit_points_changed(project).empty();
 }
 
 void settle_read_uncertainties(Project& project) {

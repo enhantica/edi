@@ -120,8 +120,9 @@ a value outside its documented range.
    points, and an applied text keeps them. The file does not hold them: an opened project compares the number of points
    in the fit's record with that of its powder data, so a region moved over as many points is not noticed there. A
    single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
-   one over a limit, so the numbers can differ after a fit that is not outdated. Over other points a save leaves the
-   record and the fit's files (`analysis/results.csv`, `analysis/results_experiments.csv`) as the fit wrote them. The
+   one over a limit, so the numbers can differ after a fit that is not outdated. While a fit is outdated, by a value,
+   its points or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
+   (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
    In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and

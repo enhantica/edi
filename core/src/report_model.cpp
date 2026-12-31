@@ -1954,10 +1954,10 @@ std::string rank_text(const std::vector<std::string>& names, std::optional<std::
 }
 
 std::vector<std::string> changed_since_fit_names(const Project& project) {
+    if (!fit_outdated(project)) return {};
     const std::vector<std::string> changed = changed_since_fit(project);
     const bool lost = fit_lost_part(project);
     const std::vector<std::size_t> points = fit_points_changed(project);
-    if (changed.empty() && points.empty() && !lost) return {};
     const std::unordered_map<const Parameter*, std::string> readers = reader_names(project);
     std::vector<std::string> names;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
