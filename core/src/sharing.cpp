@@ -1712,10 +1712,6 @@ void settle_phase_rows(Project& project, ExperimentBase& experiment) {
     follow_names(project, before, removal.successor);
 }
 
-bool names_structure(const Project& project, const std::string& id, const std::string& name) {
-    return phase_key(id) == phase_key(name) || (id.empty() && project.structures.size() == 1);
-}
-
 std::function<void()> admit_names(Project& project, const std::function<void(Project&)>& change, const std::string& from,
                                   const std::string& to) {
     if (project.aliases.empty() && project.sequential_fit.shared.empty()) return [] {};

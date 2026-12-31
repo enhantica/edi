@@ -1296,6 +1296,12 @@ private slots:
         QVERIFY(project.sequential_fit.shared.empty());
         QCOMPARE(project.aliases[project.aliases.size() - 1]->parameter_unique_name.value(), "third" + sigma);
     }
+    // The name a project gives one of its parameters.
+    static std::string name_of(edi::Project& project, const edi::Parameter& parameter) {
+        for (const edi::NamedSlot& slot : edi::named_slots(project))
+            if (slot.parameter == &parameter) return slot.unique_name;
+        return {};
+    }
     // A blank link means the only structure, so removing that structure takes the link, and what it owned, along. An
     // experiment of another type in one's place loses the names it does not bring.
     void aBlankLinkAndAnotherTypeSettleTheirNames() {
@@ -1312,13 +1318,13 @@ private slots:
         const auto name_alias = [&](const char* id, const edi::Parameter& parameter) {
             edi::ParameterAlias alias;
             alias.id = std::string(id);
-            alias.parameter_unique_name = *edi::unique_name_of(project, parameter);
+            alias.parameter_unique_name = name_of(project, parameter);
             project.aliases.push_back(alias);
         };
         name_alias("length", bank.instrument.setup_wavelength);
         const edi::ExperimentTypeTokens tof{"powder", "time-of-flight", "neutron", "bragg"};
         const auto retype = [&] {
-            return edi::Edit::replace_experiment(project, bank, edi::simulation_experiment(bank.name.value(), tof, {}));
+            return edi::Edit::replace_experiment(project, bank, edi::simulation_experiment(bank.name.value(), tof, std::string()));
         };
         QVERIFY(refusal(retype()).contains(QStringLiteral("the alias 'length'")));
         QCOMPARE(project.experiments[0].get(), &bank);
@@ -1355,10 +1361,10 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QVERIFY(project->applyEdit(edi::Edit::fitting_mode(model, "joint"), true).applied);
         const auto offset = [&](std::size_t bank) {
-            return *edi::unique_name_of(model, model.experiments[bank]->instrument.calib_twotheta_offset);
+            return name_of(model, model.experiments[bank]->instrument.calib_twotheta_offset);
         };
         const auto scale = [&](std::size_t bank) {
-            return *edi::unique_name_of(model, model.experiments[bank]->linked_structures[0]->scale);
+            return name_of(model, model.experiments[bank]->linked_structures[0]->scale);
         };
         for (const std::string& name : {offset(0), scale(0)}) {
             edi::ParametricSharedParameter shared;
