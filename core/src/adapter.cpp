@@ -11040,7 +11040,12 @@ std::optional<std::string> replace_scan_run_template(std::string_view record, st
 
 std::string saved_scan_template_identity(const Project& model) {
     const auto& root = model.path.empty() ? model.scan_data_root : model.path;
-    return root.empty() ? std::string() : crysta::saved_scan_template_identity(root);
+    std::string identity;
+    if (!root.empty())
+        with_saved_project(model, [&identity, &root](const crysta::Project& project) {
+            identity = crysta::saved_scan_template_identity(root, project);
+        });
+    return identity;
 }
 
 SaveSpelling save_spelling(const Project& model) {
