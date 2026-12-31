@@ -6,7 +6,7 @@ _experiment_type.radiation_probe "neutron"
 _experiment_type.scattering_type "bragg"
 
 _instrument.setup_wavelength 1.2272
-_instrument.calib_twotheta_offset 0.00056()
+_instrument.calib_twotheta_offset 0()
 
 loop_
 _excluded_region.id
@@ -22,22 +22,22 @@ loop_
 _background.id
 _background.order
 _background.coef
-1 0 20.087()
-2 1 -5.177()
-3 2 17.454()
-4 3 -12.181()
-5 4 0.871()
-6 5 1.504()
+1 0 0()
+2 1 0()
+3 2 0()
+4 3 0()
+5 4 0()
+6 5 0()
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-LaMnO3 0.08681293() 1.0
+LaMnO3 0.1() 1.0
 
-_instrument_profile.broad_gauss_u 0.169298()
-_instrument_profile.broad_gauss_v -0.193726()
-_instrument_profile.broad_gauss_w 0.088766()
+_instrument_profile.broad_gauss_u 0.1()
+_instrument_profile.broad_gauss_v -0.1()
+_instrument_profile.broad_gauss_w 0.1()
 _instrument_profile.broad_lorentz_x 0
 _instrument_profile.broad_lorentz_y 0
 _peak_profile.cutoff_widths 10
@@ -52,14 +52,14 @@ _microstructure.strain_model
 _microstructure.strain_mixing
 _microstructure.size_gauss
 _microstructure.size_lorentz
-LaMnO3 isotropic stephens 0 0 0.033741()
+LaMnO3 isotropic stephens 0 0 0()
 
 loop_
 _microstructure_strain_coefficient.structure_id
 _microstructure_strain_coefficient.basis_label
 _microstructure_strain_coefficient.value
 LaMnO3 S400 0
-LaMnO3 S040 1656.178()
+LaMnO3 S040 0()
 LaMnO3 S004 0
 LaMnO3 S220 0
 LaMnO3 S202 0

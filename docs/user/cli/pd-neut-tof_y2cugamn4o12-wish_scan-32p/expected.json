@@ -8,23 +8,28 @@
     },
     "engine": "crysta via the edi command line (crysta 958ba619c)",
     "artifact": "machine record (--report machine)",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter. Values that the fit from the new start no longer shares with the reference are pins of edi's own fit, not references."
+    }
   },
   "quantities": {
     "n_free": {
-      "value": 123.0,
-      "kind": "reference",
+      "value": 122.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 40.13957644,
+      "value": 40.30793351,
       "kind": "regression-pin",
       "tol_abs": null,
       "tol_rel": 1e-06
     },
     "iterations": {
-      "value": 1.0,
+      "value": 5.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

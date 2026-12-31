@@ -63,8 +63,8 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Ce_1 -0.2 0.2 0 -My,My,0 0.282843 90 135
-Ce_2 -0.2 0.2 0 -My,My,0 0.282843 90 135
+Ce_1 -0.3889087296526012 0.3889087296526012 0 -My,My,0 0.55(0) 90(0) 135(0)
+Ce_2 -0.3005203820042827 0.3005203820042827 0 -My,My,0 0.425(0) 90(0) 135(0)
 
 loop_
 _magnetic_form_factor.type_symbol
@@ -103,8 +103,8 @@ loop_
 _iso_magneticmode_ID
 _iso_magneticmode_label
 _iso_magneticmode_value
-1 Pm-3m[1/4,1/4,0]m[1/4,1/4,0]~2(a,0)[Ce:a:mag]m1(a) -0.56569()
-2 Pm-3m[1/4,1/4,1/2]m[1/4,1/4,1/2]~2(0,a)[Ce:a:mag]m1(a) -0.56569()
+1 Pm-3m[1/4,1/4,0]m[1/4,1/4,0]~2(a,0)[Ce:a:mag]m1(a) -0.85()
+2 Pm-3m[1/4,1/4,1/2]m[1/4,1/4,1/2]~2(0,a)[Ce:a:mag]m1(a) -1.1()
 
 loop_
 _iso_magneticmodenorm_ID
@@ -116,8 +116,8 @@ loop_
 _iso_deltamoment_ID
 _iso_deltamoment_label
 _iso_deltamoment_value
-1 Ce_1_dmy 0.01209
-2 Ce_2_dmy 0.01209
+1 Ce_1_dmy 0.38891
+2 Ce_2_dmy 0.30052
 
 loop_
 _iso_moment_label
@@ -137,3 +137,5 @@ _iso_magneticmodematrix_value
 1 2 -1.00000
 2 1 -1.00000
 2 2 0.00000
+
+_edi_structure.mode_families mag

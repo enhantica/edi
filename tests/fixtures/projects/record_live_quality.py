@@ -35,6 +35,11 @@ def recorded_parameters(row):
         yield name, [value, su]
 
 
+def point(row):
+    """The name of a row: a scan's data file, or the one point of a single fit."""
+    return Path(row.get('file_path') or row['point']).name
+
+
 def record(source):
     raw = (source / 'analysis/results.csv').read_bytes()
     rows = list(csv.DictReader(raw.decode().splitlines()))
@@ -42,11 +47,9 @@ def record(source):
         raise ValueError(f'The authored results are incomplete: {source.name}')
     points = {}
     for row in rows:
-        key = Path(row['file_path']).name if 'file_path' in row else row['point']
-        points[key] = dict(recorded_parameters(row))
-    scan = 'file_path' in rows[0]
-    if scan:
-        objectives = {'point_chi_square': {Path(row['file_path']).name: row[CHI] for row in rows}}
+        points[point(row)] = dict(recorded_parameters(row))
+    if len(rows) > 1:
+        objectives = {'point_chi_square': {point(row): row[CHI] for row in rows}}
     else:
         analysis = (source / 'analysis/analysis.edi').read_bytes()
         (text,) = re.findall(rb'(?m)^_fit_result\.reduced_chi_square\s+([^\s]+)', analysis)

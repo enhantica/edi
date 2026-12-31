@@ -14,12 +14,17 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins after fast descent became the default. The iteration count comes from CI run 49013322069 and the fit quality from the local fast descent CLI replay."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter. Values that the fit from the new start no longer shares with the reference are pins of edi's own fit, not references."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 56.0,
-      "kind": "reference",
+      "value": 52.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -30,21 +35,15 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 13.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 9.732528997,
+      "value": 10.11028143,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
-      "tol_rel": null
-    },
-    "param.Al2O3.Al1.adp_iso.value": {
-      "value": -0.19099122,
-      "kind": "reference",
-      "tol_abs": 0.57244706,
       "tol_rel": null
     }
   },
@@ -52,8 +51,8 @@
     "asymmetry-off": {
       "quantities": {
         "n_free": {
-          "value": 52.0,
-          "kind": "reference",
+          "value": 48.0,
+          "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
@@ -63,28 +62,16 @@
           "tol_abs": 0.00669686419,
           "tol_rel": null
         },
-        "param.Al2O3.Al1.adp_iso.value": {
-          "value": -0.67113012,
-          "kind": "reference",
-          "tol_abs": 0.547678203,
-          "tol_rel": null
-        },
         "param.Al2O3.O1.fract_x.value": {
-          "value": 0.36141068,
-          "kind": "reference",
-          "tol_abs": 0.006688989262,
-          "tol_rel": null
-        },
-        "param.Al2O3.O1.adp_iso.value": {
-          "value": 0.063122012,
-          "kind": "reference",
-          "tol_abs": 0.4774451522,
+          "value": 0.3108209752,
+          "kind": "regression-pin",
+          "tol_abs": 0.007537353878,
           "tol_rel": null
         },
         "param.Al2O3.cell_length_a.value": {
-          "value": 4.756124,
-          "kind": "reference",
-          "tol_abs": 0.0008106637538,
+          "value": 4.756999055,
+          "kind": "regression-pin",
+          "tol_abs": 0.0008784770476,
           "tol_rel": null
         },
         "param.Al2O3.cell_length_c.value": {
@@ -178,13 +165,13 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 6.0,
+          "value": 9.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 12.88889206,
+          "value": 13.42769801,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null

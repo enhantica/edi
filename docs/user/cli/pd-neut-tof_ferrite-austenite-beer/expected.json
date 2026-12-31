@@ -15,6 +15,11 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter. Values that the fit from the new start no longer shares with the reference are pins of edi's own fit, not references."
     }
   },
   "quantities": {
@@ -37,13 +42,13 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 5.0,
+      "value": 6.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 13.782425092,
+      "value": 13.78242509,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

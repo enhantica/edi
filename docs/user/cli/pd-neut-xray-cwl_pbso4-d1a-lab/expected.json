@@ -24,29 +24,34 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "The project now fits the neutron wavelength, which FullProf holds at 1.91 Å. The comparison with FullProf moved to the wavelength-held variant, with its values unchanged. Reduced chi-square was 3.915337712 with 51 free parameters."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter. Values that the fit from the new start no longer shares with the reference are pins of edi's own fit, not references."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 52.0,
+      "value": 47.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.05229778162,
+      "value": 0.0491166924,
       "kind": "regression-pin",
       "tol_abs": null,
       "tol_rel": 1e-06
     },
     "iterations": {
-      "value": 13.0,
+      "value": 9.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 3.18238724,
+      "value": 2.805394583,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -56,8 +61,8 @@
     "wavelength-held": {
       "quantities": {
         "n_free": {
-          "value": 51.0,
-          "kind": "reference",
+          "value": 46.0,
+          "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
@@ -68,13 +73,13 @@
           "tol_rel": 0.05
         },
         "iterations": {
-          "value": 11.0,
+          "value": 12.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 3.915337712,
+          "value": 3.876145302,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null
@@ -84,8 +89,8 @@
     "asymmetry-off": {
       "quantities": {
         "n_free": {
-          "value": 45.0,
-          "kind": "reference",
+          "value": 44.0,
+          "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
@@ -138,9 +143,9 @@
           "tol_rel": null
         },
         "param.O1.adp_iso.value": {
-          "value": 2.1606326,
-          "kind": "reference",
-          "tol_abs": 0.10183701622,
+          "value": 1.986189783,
+          "kind": "regression-pin",
+          "tol_abs": 0.10788430372,
           "tol_rel": null
         },
         "param.O2.fract_x.value": {
@@ -156,9 +161,9 @@
           "tol_rel": null
         },
         "param.O2.adp_iso.value": {
-          "value": 1.7203977,
-          "kind": "reference",
-          "tol_abs": 0.09755784944,
+          "value": 1.514359009,
+          "kind": "regression-pin",
+          "tol_abs": 0.1033298312,
           "tol_rel": null
         },
         "param.O3.fract_x.value": {
@@ -180,37 +185,37 @@
           "tol_rel": null
         },
         "param.O3.adp_iso.value": {
-          "value": 1.5393325,
-          "kind": "reference",
-          "tol_abs": 0.06682504906,
+          "value": 1.374066702,
+          "kind": "regression-pin",
+          "tol_abs": 0.0722868036,
           "tol_rel": null
         },
         "param.cell_length_a.value": {
-          "value": 8.4719095,
-          "kind": "reference",
-          "tol_abs": 0.0002346704156,
+          "value": 8.47310773,
+          "kind": "regression-pin",
+          "tol_abs": 0.000238301623,
           "tol_rel": null
         },
         "param.cell_length_b.value": {
-          "value": 5.3928585,
-          "kind": "reference",
-          "tol_abs": 0.0001537486555,
+          "value": 5.39354837,
+          "kind": "regression-pin",
+          "tol_abs": 0.00015762768092,
           "tol_rel": null
         },
         "param.cell_length_c.value": {
-          "value": 6.9529133,
-          "kind": "reference",
-          "tol_abs": 0.0002063535492,
+          "value": 6.953875433,
+          "kind": "regression-pin",
+          "tol_abs": 0.00021016836,
           "tol_rel": null
         },
         "iterations": {
-          "value": 12.0,
+          "value": 13.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 9.327668346,
+          "value": 10.43876796,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null

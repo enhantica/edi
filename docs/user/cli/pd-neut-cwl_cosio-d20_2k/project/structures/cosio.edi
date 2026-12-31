@@ -16,9 +16,9 @@ _parent_propagation_vector.id
 _parent_propagation_vector.kxkykz
 1 0,0,0
 
-_cell.length_a 10.3081()
-_cell.length_b 6.00219()
-_cell.length_c 4.78739()
+_cell.length_a 10.3()
+_cell.length_b 6()
+_cell.length_c 4.79()
 _cell.angle_alpha 90
 _cell.angle_beta 90
 _cell.angle_gamma 90

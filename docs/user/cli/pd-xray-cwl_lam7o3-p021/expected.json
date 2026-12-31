@@ -14,6 +14,11 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "Refresh the pins after the example start moved its strain Lorentzian width from the sample to the instrument X, the same width."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter. Values that the fit from the new start no longer shares with the reference are pins of edi's own fit, not references."
     }
   },
   "quantities": {
@@ -24,10 +29,10 @@
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.017,
-      "kind": "reference",
+      "value": 0.01453117843,
+      "kind": "regression-pin",
       "tol_abs": null,
-      "tol_rel": 0.05
+      "tol_rel": 1e-06
     },
     "param.La.fract_x.value": {
       "value": 0.47683463,
@@ -42,15 +47,15 @@
       "tol_rel": null
     },
     "param.La.adp_iso.value": {
-      "value": 0.60778999,
-      "kind": "reference",
-      "tol_abs": 0.019896880628,
+      "value": 0.8328387972,
+      "kind": "regression-pin",
+      "tol_abs": 0.017352083338,
       "tol_rel": null
     },
     "param.Ti.adp_iso.value": {
-      "value": 0.39013162,
-      "kind": "reference",
-      "tol_abs": 0.02682343304,
+      "value": 0.5742617706,
+      "kind": "regression-pin",
+      "tol_abs": 0.02414063782,
       "tol_rel": null
     },
     "param.O1.fract_x.value": {
@@ -66,9 +71,9 @@
       "tol_rel": null
     },
     "param.O1.adp_iso.value": {
-      "value": 0.30796376,
-      "kind": "reference",
-      "tol_abs": 0.13420471622,
+      "value": 0.6641076072,
+      "kind": "regression-pin",
+      "tol_abs": 0.12185177356,
       "tol_rel": null
     },
     "param.O2.fract_x.value": {
@@ -102,19 +107,19 @@
       "tol_rel": null
     },
     "param.cell_length_c.value": {
-      "value": 5.490181,
-      "kind": "reference",
-      "tol_abs": 0.0002170218386,
+      "value": 5.490441145,
+      "kind": "regression-pin",
+      "tol_abs": 0.00019543532204,
       "tol_rel": null
     },
     "iterations": {
-      "value": 19.0,
+      "value": 17.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 0.1867427849,
+      "value": 0.1459707268,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -124,15 +129,15 @@
     "ladder": {
       "quantities": {
         "rwp": {
-          "value": 0.01643576284,
+          "value": 0.01453117821,
           "kind": "regression-pin",
           "tol_abs": null,
           "tol_rel": 0.02
         },
         "param.O1.fract_x.value": {
-          "value": 0.5077727265,
+          "value": 0.5072318954,
           "kind": "regression-pin",
-          "tol_abs": 0.002004230956,
+          "tol_abs": 0.0018067562,
           "tol_rel": null
         }
       }

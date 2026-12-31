@@ -12,6 +12,8 @@ b_ga2t y2cugamn4o12_137_513.atom_site.Ga2T.adp_iso
 b_mn2t y2cugamn4o12_137_513.atom_site.Mn2T.adp_iso
 b_cu1 y2cugamn4o12_137_513.atom_site.Cu1.adp_iso
 b_cu2 y2cugamn4o12_137_513.atom_site.Cu2.adp_iso
+m_cu1 y2cugamn4o12_137_513.atom_site_moment.Cu1.crystalaxis_z
+m_mn2t y2cugamn4o12_137_513.atom_site_moment.Mn2T.crystalaxis_z
 
 loop_
 _constraint.id
@@ -20,6 +22,7 @@ ga3o "b_ga3o = b_mn3o"
 cu3o "b_cu3o = b_mn3o"
 mn2t "b_mn2t = b_ga2t"
 cu2 "b_cu2 = b_cu1"
+mn2t_m "m_mn2t = m_cu1"
 
 _sequential_fit.data_dir data
 _sequential_fit.reverse false
