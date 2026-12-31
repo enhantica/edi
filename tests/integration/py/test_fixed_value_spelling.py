@@ -3,6 +3,7 @@
 import math
 import re
 import shutil
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -13,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 LBCO = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 BEER = ROOT / 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project'
+STEPHENS = ROOT / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
 CELL = 'structures/lbco.edi'
 INSTRUMENT = 'experiments/hrpt.edi'
 
@@ -91,6 +93,53 @@ def test_python_fixed_value_writes_its_shortest_round_trip(tmp_path, value):
     assert (reopened.value, reopened.free, reopened.uncertainty) == (value, False, None), (
         'The shortest decimal reloads to the same fixed binary value without an uncertainty'
     )
+
+
+def test_fixed_coefficients_keep_the_exact_legacy_unit_product(tmp_path):
+    source = shutil.copytree(STEPHENS, tmp_path / 'old')
+    relative = 'experiments/pattern.edi'
+    bank = source / relative
+    text = bank.read_text()
+    text, schema_count = re.subn(r'(?m)^_edi\.schema_version \d+$', '_edi.schema_version 6', text)
+    text, strain_count = re.subn(r'(?m)^LaMnO3 S040 \S+$', 'LaMnO3 S040 1656.1781234', text)
+    text, offset_count = re.subn(
+        r'(?m)^_instrument\.calib_twotheta_offset \S+$',
+        '_instrument.calib_twotheta_offset 0.0000500',
+        text,
+    )
+    assert (schema_count, strain_count, offset_count) == (1, 1, 1)
+    bank.write_text(text)
+    product = Decimal('1656.1781234') * Decimal('4e-12')
+    saved = tmp_path / 'saved'
+    edi.Project.load(source).save_as(saved)
+    written = block(saved, relative)
+    values = {
+        row[1]: row[2]
+        for row in written.find(
+            '_microstructure_strain_coefficient.',
+            ['structure_id', 'basis_label', 'value'],
+        )
+        if row[0] == 'LaMnO3'
+    }
+    assert written.find_value('_edi.schema_version') == '8'
+    assert values['S040'] == format(product, 'e'), 'The fixed coefficient keeps the full product'
+    assert written.find_value('_instrument.calib_twotheta_offset') == '5.00e-5', (
+        'The marked file gives other small fixed numbers an exponent and keeps their zeros'
+    )
+    model = edi.Project.load(saved)
+    (parameter,) = [
+        row.value
+        for row in model.experiments['pattern'].microstructure_strain_coefficients
+        if row.basis_label == 'S040'
+    ]
+    assert (parameter.value, parameter.free, parameter.uncertainty) == (
+        float(product),
+        False,
+        None,
+    )
+    contents = (saved / relative).read_bytes()
+    model.save()
+    assert (saved / relative).read_bytes() == contents, 'Reloading does not scale the value again'
 
 
 def test_computed_displacement_conversion_keeps_six_digits(tmp_path):
