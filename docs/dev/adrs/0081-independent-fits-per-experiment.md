@@ -34,7 +34,9 @@ are independent in every respect, each with its own goodness of fit, s.u. and re
    goes to every fit, whose own checks report it; an unused alias of no experiment is dropped.
 3. The project's `_fit_result` describes the run: success when every fit succeeded, the iterations, points and free
    parameters summed, the reduced χ² pooled over every experiment, and a message naming each experiment with its own
-   reduced χ². Its correlations are each fit's own, side by side. Its iteration history is every fit's in project
+   reduced χ². The sums are plain, without the joint weights, and each experiment's figures are those of its own fit. A
+   measured experiment with nothing free adds its points and residuals as the model stands, and has its own row too.
+   Its correlations are each fit's own, side by side. Its iteration history is every fit's in project
    order, numbered on from the previous fit's, so a full machine record carries it.
 4. The surfaces: `project.analysis.fit()` and `python -m edi fit` route a project like this to `fit_independent`, which
    prints and streams each experiment's fit as a single fit. The app offers `single`, `joint` and `independent` for a

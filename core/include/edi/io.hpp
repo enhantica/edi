@@ -554,7 +554,9 @@ void save_project_in_place(Project& project, bool overwrite = false);
 void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite = false);
 /// A finished fit is not lost with a refused save: the fitted project is saved into a new folder beside `place`, its
 /// folder or archive, named after it with `-fitted`. Returns the refusal to give, which names that folder.
-std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal);
+/// With `outcome`, the results files of the fit held for it are written into the copy too.
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal,
+                            const FitResultBase* outcome = nullptr);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.

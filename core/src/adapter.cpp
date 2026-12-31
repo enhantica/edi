@@ -17732,19 +17732,24 @@ std::optional<std::string> write_settled_record(const Project& model, const crys
     return problem;
 }
 
-// The rounding of a save can make a painted reflection's roughness factor negative after the fit.
-void take_not_physical(crysta::FitResultBase& result, const FitResultBase& ended) {
+// How the run ended: with every stage's iterations, and not physical where the rounding of a save made a painted
+// reflection's roughness factor negative after the fit.
+void take_ending(crysta::FitResultBase& result, const FitResultBase& ended) {
+    result.iterations = ended.iterations;
     if (ended.status != FitStatus::NOT_PHYSICAL) return;
     result.mark_not_physical();
     result.where = ended.where;
 }
 
 // Leaves the writing of a fit's results files to whoever holds it (FitRecordLater).
+const std::string& record_root(const Project& model) { return model.path.empty() ? model.scan_data_root : model.path; }
+
 void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& result) {
     auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
     detail::FitRecordLater::keep([kept](const FitResultBase& outcome, const Project* saved) {
-        take_not_physical(kept->second, outcome);
+        take_ending(kept->second, outcome);
         if (saved != nullptr) {
+            kept->first.path = record_root(*saved);
             std::optional<std::string> problem;
             try {
                 problem = write_settled_record(*saved, kept->second, kept->first.path.get());
@@ -17756,19 +17761,20 @@ void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& resul
     });
 }
 
-void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
-    const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
+// Returns why the results table was not replaced, or nothing.
+std::string write_engine_fit_record(const Project& model, crysta::Project& engine,
+                                    const crysta::FitResultBase& result) {
     // A stopped fit leaves the last finished fit's files as they are, also when its values are saved: that fit's
     // counts do not describe them.
-    if (crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled) return;
-    if (!prepare_fit_record(model, engine, root)) {
-        return;
+    if (crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled) return {};
+    if (!prepare_fit_record(model, engine, record_root(model))) {
+        return {};
     }
     if (detail::FitRecordLater::active()) {
         keep_fit_record(engine, result);
-        return;
+        return {};
     }
-    crysta::write_fit_record(engine, result);
+    return crysta::write_fit_record(engine, result);
 }
 
 // The pooled outcome of independent fits, as the engine's record names it. The reason is told from the status, and
@@ -17789,34 +17795,31 @@ crysta::FitResultBase pooled_engine_result(const Project& model, const FitResult
                         ? (outcome.stopping_rule == "chi_square_change" ? crysta::TerminationReason::CHI_CONVERGED
                                                                         : crysta::TerminationReason::STEP_SMALL)
                         : crysta::TerminationReason::UNAVAILABLE;
-    take_not_physical(result, outcome);
+    take_ending(result, outcome);
     return result;
 }
 }  // namespace
 
-void detail::write_independent_record(const Project& project, const FitResultBase& outcome) {
-    const std::string root = project.path.empty() ? project.scan_data_root : project.path;
-    if (root.empty() || WithoutFitRecord::active()) return;
+std::string detail::write_independent_record(const Project& project, const FitResultBase& outcome) {
+    if (record_root(project).empty() || WithoutFitRecord::active()) return {};
     // The fit stands: files that cannot be written are a warning.
-    const auto write = [root](const Project& model, const crysta::FitResultBase& result) -> std::string {
+    const auto write = [](const Project& model, const crysta::FitResultBase& result) -> std::string {
         try {
-            return write_settled_record(model, result, root).value_or(std::string());
+            return write_settled_record(model, result, record_root(model)).value_or(std::string());
         } catch (const std::exception& error) {
             return error.what();
         }
     };
     const crysta::FitResultBase result = pooled_engine_result(project, outcome);
-    if (!FitRecordLater::active()) {
-        write(project, result);
-        return;
-    }
+    if (!FitRecordLater::active()) return write(project, result);
     // The project as the fits left it: a staged fit tries further values before its record is written.
     FitRecordLater::keep([write, result, kept = std::make_shared<const Project>(project)](
                              const FitResultBase& ended, const Project* saved) {
         crysta::FitResultBase told = result;
-        take_not_physical(told, ended);
+        take_ending(told, ended);
         return write(saved != nullptr ? *saved : *kept, told);
     });
+    return {};
 }
 
 namespace {
@@ -18088,7 +18091,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
             take_members(*this, project, outcome);
-            write_engine_fit_record(*this, calculated.value(), result);
+            outcome.results_problem = write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
         if (single_crystal) {
@@ -19434,7 +19437,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
             take_members(*this, project, outcome);
-            write_engine_fit_record(*this, calculated.value(), result);
+            outcome.results_problem = write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
             // `experiment()` IS the first bank now, so nothing is copied back: that
