@@ -36,7 +36,7 @@ Item {
 
         objectName: `group.${modelData.name}`
         title: modelData.title
-        icon: "ed:cell"
+        icon: modelData.icon ?? "ed:cell"
         collapsed: true
         // As a graphics card draws it: the layer puts a picture of the group beside it in the column, as tall as it.
         layer.enabled: true
@@ -61,6 +61,15 @@ Item {
                 height: box.modelData.fields ?? 40
             }
         }
+    }
+
+    FontMetrics { id: glyphMetrics }
+    property bool narrowSidebar: false
+    Binding {
+        target: EaStyle.Sizes
+        property: "sideBarWidth"
+        value: 360
+        when: root.narrowSidebar
     }
 
     EaComponents.SideBarColumn {
@@ -499,6 +508,187 @@ Item {
             pressEmptyLine(line, point.y, point.x);
             settle();
             compare(column.above.length, 0, "it folds, as the chevron does");
+        }
+
+        function glyphRect(label) {
+            glyphMetrics.font = label.font;
+            const ink = glyphMetrics.tightBoundingRect(label.text);
+            const room = label.width - label.leftPadding - label.rightPadding;
+            const spare = room - glyphMetrics.advanceWidth(label.text);
+            const inset = label.horizontalAlignment === Text.AlignHCenter ? spare / 2 : 0;
+            return Qt.rect(label.leftPadding + inset + ink.x, label.baselineOffset + ink.y, ink.width, ink.height);
+        }
+        function glyphCentre(label) {
+            const ink = glyphRect(label);
+            return Qt.point(ink.x + ink.width / 2, ink.y + ink.height / 2);
+        }
+        function clickGlyph(label) {
+            const point = glyphCentre(label);
+            const scene = label.mapToItem(root.Window.window.contentItem, point.x, point.y);
+            mouseClick(root.Window.window.contentItem, scene.x, scene.y, Qt.LeftButton, Qt.NoModifier, 0);
+        }
+        function test_a_drawn_moving_icon_opens_its_group_data() {
+            return [{tag: "first", name: "structures"}, {tag: "middle", name: "cell"},
+                    {tag: "last", name: "magnetic"}];
+        }
+        function test_a_drawn_moving_icon_opens_its_group(data) {
+            show(structure.map(each => each.name === data.name ? Object.assign({icon: "fa-solid:circle"}, each) : each));
+            press("space");
+            column.animated = true;
+            const target = group(data.name), icon = target.titleArea.contentItem.children[1];
+            const win = root.Window.window;
+            let frame = 0, queued = false, delivered = false, armed = true;
+            const onDraw = () => {
+                ++frame;
+                if (queued || delivered || !column.underway || !target.inLine || target.textOpacity > 0)
+                    return;
+                const point = glyphCentre(icon);
+                if (!Ui.visiblePointerPoint(win, icon, point) || Ui.pointerCover(win, icon, point, true))
+                    return;
+                const scene = icon.mapToItem(win.contentItem, point.x, point.y);
+                // The filled target's centre must not also be in another group's visible glyph.
+                if (column.groups.some(each => {
+                    if (each === target || each.opacity <= 0)
+                        return false;
+                    const other = each.titleArea.contentItem.children[1];
+                    const at = other.mapFromItem(win.contentItem, scene.x, scene.y);
+                    const ink = glyphRect(other);
+                    return Ui.visiblePointerPoint(win, other, at) && at.x >= ink.x && at.x <= ink.x + ink.width
+                        && at.y >= ink.y && at.y <= ink.y + ink.height;
+                }))
+                    return;
+                const drawn = frame;
+                queued = true;
+                Qt.callLater(() => {
+                    queued = false;
+                    if (!armed || frame !== drawn || !column.underway)
+                        return;
+                    delivered = true;
+                    const live = icon.mapToItem(win.contentItem, point.x, point.y);
+                    console.log("Moving icon press", data.name, "share", column.share,
+                                "painted point", scene.x, scene.y, "live point", live.x, live.y);
+                    mouseClick(win.contentItem, scene.x, scene.y, Qt.LeftButton, Qt.NoModifier, 0);
+                });
+            };
+            win.frameSwapped.connect(onDraw);
+            try {
+                mouseClick(group("moments").titleArea);
+                tryVerify(() => delivered, 3000, "A real click reaches the drawn glyph position during the slide: " + data.name);
+            } finally {
+                armed = false;
+                win.frameSwapped.disconnect(onDraw);
+            }
+            tryVerify(() => !column.underway, 3000, "The sidebar finishes its response to the moving icon press");
+            compare(names(column.groups.filter(each => !each.collapsed)), data.name,
+                    "The drawn icon press opens its own group by the end of the slide");
+        }
+
+        function test_a_wide_fold_arrow_paints_inside_its_slot() {
+            press("moments");
+            const line = findChild(column, "sideBar.lineAbove");
+            const fold = findChild(line, "sideBar.lineAbove.fold");
+            const arrow = fold.children.find(item => typeof item.text === "string" && item.font);
+            verify(arrow, "The folded strip has a drawn disclosure glyph");
+            const slot = fold.mapToItem(root, 0, 0, fold.width, fold.height);
+            const win = root.Window.window;
+            const opacity = arrow.opacity;
+            let shown, clear;
+            try {
+                arrow.font.family = "DejaVu Sans";
+                arrow.font.styleName = "Book";
+                arrow.text = "⟷";
+                verify(glyphRect(arrow).width > slot.width + 2, "The substituted arrow has ink wider than the normal disclosure slot");
+                win.update();
+                verify(waitForRendering(root), "A drawn frame contains the wide arrow");
+                shown = grabImage(root);
+                arrow.opacity = 0;
+                win.update();
+                verify(waitForRendering(root), "A drawn reference frame hides only the disclosure glyph");
+                clear = grabImage(root);
+            } finally {
+                arrow.opacity = opacity;
+                arrow.font.family = Qt.binding(() => arrow.resolvedIcon.family);
+                arrow.font.styleName = Qt.binding(() => arrow.resolvedIcon.style);
+                arrow.text = Qt.binding(() => arrow.resolvedIcon.text);
+            }
+            const sx = shown.width / root.width, sy = shown.height / root.height;
+            let inside = 0, outside = 0;
+            for (let x = 0; x < Math.ceil((slot.x + slot.width * 4) * sx); ++x) {
+                for (let y = Math.floor(slot.y * sy); y < Math.floor((slot.y + slot.height) * sy); ++y) {
+                    const ink = shown.pixel(x, y), blank = clear.pixel(x, y);
+                    if (Math.abs(ink.r - blank.r) + Math.abs(ink.g - blank.g) + Math.abs(ink.b - blank.b) <= .08)
+                        continue;
+                    if (x + .5 < (slot.x - .5) * sx || x + .5 > (slot.x + slot.width + .5) * sx)
+                        ++outside;
+                    else
+                        ++inside;
+                }
+            }
+            verify(inside > 0, "The disclosure keeps visible ink in its own slot");
+            compare(outside, 0, "The wide disclosure paints no ink in the neighbouring icon slot");
+        }
+
+        function test_returning_titles_keep_the_icon_clear() {
+            const parts = group("cell").titleArea.contentItem.children;
+            const normalGap = () => box(parts[2]).x - (box(parts[1]).x + parts[1].width);
+            fuzzyCompare(normalGap(), EaStyle.Sizes.fontPixelSize / 2, .5, "An ordinary title has its normal half-em gap");
+            press("moments");
+            column.animated = true;
+            const win = root.Window.window;
+            let movingTitles = 0, overlap = 0;
+            const note = () => {
+                if (!column.underway || !parts[2].visible || parts[2].opacity <= 0)
+                    return;
+                ++movingTitles;
+                const markInk = glyphRect(parts[1]), textInk = glyphRect(parts[2]);
+                const markEnd = parts[1].mapToItem(root, markInk.x + markInk.width, markInk.y).x;
+                const textStart = parts[2].mapToItem(root, textInk.x, textInk.y).x;
+                overlap = Math.max(overlap, markEnd - textStart);
+            };
+            win.frameSwapped.connect(note);
+            try {
+                mouseClick(group("cell").titleArea);
+                tryVerify(() => !column.underway, 3000, "The pressed icon returns to its ordinary title");
+            } finally {
+                win.frameSwapped.disconnect(note);
+            }
+            verify(movingTitles > 0, "At least one actually drawn frame contains the returning title");
+            verify(overlap <= .5, "The title text never covers its icon while the title returns: " + overlap);
+            fuzzyCompare(normalGap(), EaStyle.Sizes.fontPixelSize / 2, .5, "The ordinary title spacing is unchanged after the slide");
+        }
+
+        function test_narrow_line_icons_and_the_overflow_count() {
+            const win = root.Window.window, originalWidth = win.width;
+            root.narrowSidebar = true;
+            try {
+                win.width = 360;
+                tryCompare(win, "width", 360, 3000, "The actual test window takes the narrow 360 px width");
+                const small = Array.from({length: 16}, (_, i) => ({name: `n${i}`, title: `Group ${i}`}));
+                small[15].rows = 30;
+                const line = findChild(column, "sideBar.lineAbove");
+                show(small);
+                press("n15");
+                compare(column.width, 360, "The strip uses the narrow sidebar's 360 px width");
+                verify(line.shown > 1 && line.shown < 15, "The narrow line shows single icons and a count");
+                const shown = line.shown;
+                for (let i = 0; i < shown; ++i) {
+                    const name = `n${i}`;
+                    clickGlyph(group(name).titleArea.contentItem.children[1]);
+                    settle();
+                    compare(names(column.groups.filter(each => !each.collapsed)), name,
+                            "The centre of the drawn single icon opens its own narrow-window group");
+                    press("n15");
+                }
+                const more = findChild(line, "sideBar.lineAbove.more");
+                compare(more.text, `+${15 - shown}`, "The final slot counts all remaining groups by name-list length");
+                console.log("Narrow folded line:", win.width, "px,", shown, "single icons and", more.text);
+                clickGlyph(more);
+                settle();
+                compare(names(column.groups.filter(each => !each.collapsed)), "", "Pressing the drawn count returns all titles");
+            } finally {
+                root.narrowSidebar = false;
+                win.width = originalWidth;
+            }
         }
 
         // ── The movement ──────────────────────────────────────────────
