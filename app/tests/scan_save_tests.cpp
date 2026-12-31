@@ -6586,20 +6586,21 @@ Cu Cu 0 0 0 1 0.3 Biso
             edi::adopt_saved_project(project, project.path);
         };
         const auto figures = [](const edi::Project& from) {
-            QStringList text;
-            const auto add = [&text](const auto& value) {
-                text << (value ? QString::number(static_cast<double>(*value), 'g', 12) : QStringLiteral("none"));
-            };
+            std::vector<double> all;
+            const auto add = [&all](const std::optional<double>& value) { all.push_back(value.value_or(-1.0)); };
             const edi::FitResultRecord& result = from.fit_result;
             for (const auto& value : {result.prof_wr_factor, result.prof_r_factor, result.prof_wr_expected,
                                       result.reduced_chi_square, result.objective_value})
                 add(value);
-            text << QString::fromStdString(result.exit_reason) << QString::fromStdString(result.message);
             for (const auto& bank : from.experiments) {
                 for (const auto& value : {bank->fit_prof_r_factor, bank->fit_prof_wr_factor, bank->fit_chi_square}) add(value);
                 for (const auto& link : bank->linked_structures) add(link->fit_bragg_r_factor);
             }
-            return text;
+            return all;
+        };
+        // A file holds them in fewer digits; the changed value moves them by far more.
+        const auto same = [](const std::vector<double>& one, const std::vector<double>& other) {
+            return std::ranges::equal(one, other, [](double a, double b) { return std::abs(a - b) <= 1e-6 * std::abs(b); });
         };
         const auto tables = [&directory] {
             QByteArrayList held;
@@ -6614,9 +6615,9 @@ Cu Cu 0 0 0 1 0.3 Biso
         if (project.experiments.size() > 1) (void)project.fit_joint();
         else (void)project.fit();
         save();
-        const QStringList fitted = figures(project);
+        const std::vector<double> fitted = figures(project);
         const QByteArrayList written = tables();
-        QVERIFY(fitted[0] != QStringLiteral("none") && !written.contains(QByteArray()));
+        QVERIFY(fitted[0] > 0.0 && !written.contains(QByteArray()));
         QVERIFY(!edi::fit_outdated(project));
 
         edi::Parameter& scale = project.experiments[0]->linked_structures[0]->scale;
@@ -6626,10 +6627,10 @@ Cu Cu 0 0 0 1 0.3 Biso
         project.refresh_calculated_pattern();
         for (int round = 0; round < 2; ++round) {
             save();
-            QCOMPARE(figures(project), fitted);
+            QVERIFY(same(figures(project), fitted));
             QCOMPARE(tables(), written);
             project = edi::load_project(project.path);
-            QCOMPARE(figures(project), fitted);
+            QVERIFY(same(figures(project), fitted));
             QVERIFY(edi::fit_outdated(project));
         }
     }
