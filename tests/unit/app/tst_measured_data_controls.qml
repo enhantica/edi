@@ -172,10 +172,11 @@ TestCase {
         verify(typeof row.units === "string", "The retained parameter row still carries its units");
         if (row.units !== "")
             verify(Render.texts(first).some(item => item.text === row.units), "The retained parameter row actually displays its units");
-        const header = active(table.headerItem, item => item.objectName === "parameters.freeHeader");
-        const free = active(table, item => /^parameters\.free\.\d+$/.test(item.objectName));
-        compare(header.length > 0, measured, "The free-column header is hidden without measured data and restored afterwards");
-        compare(free.length > 0, measured, "Free checkboxes are hidden without measured data and restored afterwards");
+        const drawn = (root, predicate) => active(root, predicate).filter(item => item.width > 0 && Ui.exposed(item));
+        const headers = () => drawn(table.headerItem, item => item.objectName === "parameters.freeHeader");
+        const checks = () => drawn(table, item => /^parameters\.free\.\d+$/.test(item.objectName));
+        tryVerify(() => (headers().length > 0) === measured && (checks().length > 0) === measured, 1000,
+                  "The settled Free header and Free checkboxes are drawn only when measured data is loaded");
         verify(listingControls(basic).length > 0, "The parameter listing filters remain visible for simulation and measured data");
         const variability = active(basic, item => item.objectName === "parameters.variability");
         compare(variability.length, 1, "The variability selector remains visible without measured data");
@@ -183,7 +184,7 @@ TestCase {
         if (!measured)
             verify(String(variability[0].toolTip || variability[0].ToolTip.text || "").trim().length > 0, "The disabled simulation variability selector explains why in its tooltip");
         if (measured) {
-            exposed(header[0]);
+            exposed(headers()[0]);
             click("parameters.freeHeader");
             tryVerify(freeMenuOpen, 1000, "Measured data restores the real free-header menu");
             keyClick(Qt.Key_Escape);
