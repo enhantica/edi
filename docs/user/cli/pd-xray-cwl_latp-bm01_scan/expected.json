@@ -14,6 +14,10 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "The starting files and the engine changed since the pins were taken. The template's fit now takes 3 iterations instead of 4 and ends at a reduced chi-square 3.4e-5 higher, 142233552.7 instead of 142228766.8, which is within what the stop rules tell apart. Accepted on 25 December 2026. See PROVENANCE.md."
+    },
+    "asymmetry_off": {
+      "kind": "fit-rerun",
+      "reason": "Released 26.20 and the joined CLI on the same template with asymmetry off both report 17 iterations and reduced chi-square 152473216.1. The earlier reference recorded 18 iterations and 152450774.8."
     }
   },
   "template": true,
@@ -167,13 +171,13 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 18.0,
+          "value": 17.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 152450774.8,
+          "value": 152473216.1,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null

@@ -11008,7 +11008,10 @@
     "engine/src/core/symmetry.cpp:hm_for_coordinate_code:std::string hm_for_coordinate_code(int it_number, const std::string& code, const std::string& table_path)": [
       "_parent_space_group.IT_number"
     ],
-    "engine/src/core/symmetry.cpp:parse_record:SpaceGroup parse_record(const std::vector<std::string>& lines)": [
+    "engine/src/core/symmetry.cpp:integer_of:int integer_of(std::string_view word)": [
+      "_parent_space_group.IT_number"
+    ],
+    "engine/src/core/symmetry.cpp:parse_record:SpaceGroup parse_record(const std::vector<std::string_view>& lines)": [
       "_parent_space_group.IT_number"
     ],
     "engine/src/core/symmetry.cpp:parse_table:SpaceGroupTable parse_table(const std::string& content)": [

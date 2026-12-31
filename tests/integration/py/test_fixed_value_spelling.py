@@ -3,6 +3,7 @@
 import math
 import re
 import shutil
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -13,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 LBCO = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 BEER = ROOT / 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project'
+STEPHENS = ROOT / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
 CELL = 'structures/lbco.edi'
 INSTRUMENT = 'experiments/hrpt.edi'
 
@@ -93,6 +95,57 @@ def test_python_fixed_value_writes_its_shortest_round_trip(tmp_path, value):
     )
 
 
+def test_fixed_coefficients_keep_the_exact_legacy_unit_product(tmp_path):
+    source = shutil.copytree(STEPHENS, tmp_path / 'old')
+    relative = 'experiments/pattern.edi'
+    bank = source / relative
+    text = bank.read_text()
+    text, schema_count = re.subn(r'(?m)^_edi\.schema_version \d+$', '_edi.schema_version 6', text)
+    text, strain_count = re.subn(r'(?m)^LaMnO3 S040 \S+$', 'LaMnO3 S040 1656.1781234', text)
+    text, offset_count = re.subn(
+        r'(?m)^_instrument\.calib_twotheta_offset \S+$',
+        '_instrument.calib_twotheta_offset 0.0000500',
+        text,
+    )
+    assert (schema_count, strain_count, offset_count) == (1, 1, 1), (
+        'The legacy fixture authors exactly one version, strain and offset'
+    )
+    bank.write_text(text)
+    product = Decimal('1656.1781234') * Decimal('4e-12')
+    saved = tmp_path / 'saved'
+    edi.Project.load(source).save_as(saved)
+    written = block(saved, relative)
+    values = {
+        row[1]: row[2]
+        for row in written.find(
+            '_microstructure_strain_coefficient.',
+            ['structure_id', 'basis_label', 'value'],
+        )
+        if row[0] == 'LaMnO3'
+    }
+    assert written.find_value('_edi.schema_version') == '8', (
+        'The converted file declares the new units version'
+    )
+    assert values['S040'] == format(product, 'e'), 'The fixed coefficient keeps the full product'
+    assert written.find_value('_instrument.calib_twotheta_offset') == '5.00e-5', (
+        'The marked file gives other small fixed numbers an exponent and keeps their zeros'
+    )
+    model = edi.Project.load(saved)
+    (parameter,) = [
+        row.value
+        for row in model.experiments['pattern'].microstructure_strain_coefficients
+        if row.basis_label == 'S040'
+    ]
+    assert (parameter.value, parameter.free, parameter.uncertainty) == (
+        float(product),
+        False,
+        None,
+    ), 'Opening reads the exact converted parameter still fixed without uncertainty'
+    contents = (saved / relative).read_bytes()
+    model.save()
+    assert (saved / relative).read_bytes() == contents, 'Reloading does not scale the value again'
+
+
 def test_computed_displacement_conversion_keeps_six_digits(tmp_path):
     project = edi.Project.load(LBCO)
     site = project.structures['lbco'].atom_sites['Co']
@@ -158,9 +211,9 @@ def test_a_fitted_value_fixed_before_save_keeps_its_last_uncertainty_digit(tmp_p
         **{axis: model.find_value(f'_cell.length_{axis}') for axis in 'abc'},
         **{atom: site_value(model, atom, 'adp_iso') for atom in ('La', 'Ba')},
     }
-    assert actual == dict.fromkeys('abc', '3.890790') | dict.fromkeys(('La', 'Ba'), '0.515'), (
-        'Fixing keeps the last digits of the final 0.000038 and 0.028 uncertainties, '
-        'also in the simple cubic and Ba copies'
+    assert actual == {**dict.fromkeys('abc', '3.890790'), 'La': '0.515', 'Ba': '0.515(28)'}, (
+        'Fixing keeps the last digits of the fitted lattice and La values. The declared '
+        'Ba equals La constraint still publishes the propagated uncertainty (ADR-0024).'
     )
 
 
@@ -203,29 +256,40 @@ def test_beer_fixed_calibration_preserves_the_fit_objective_after_reopen(tmp_pat
     )
 
 
-def test_converting_b_to_u_and_back_does_not_restore_the_input_spelling(tmp_path):
-    source = shutil.copytree(LBCO, tmp_path / 'authored')
-    path = source / CELL
-    original = path.read_text()
+def test_converting_b_to_u_and_back_saves_computed_spelling(tmp_path):
     old = 'Co Co 0.5 0.5 0.5 b 1 0.5() Biso'
-    assert original.count(old) == 1, 'The independently named Co row contains the original B'
-    path.write_text(original.replace(old, 'Co Co 0.5 0.5 0.5 b 1 0.5000000000 Biso'))
-    project = edi.Project.load(source)
-    site = project.structures['lbco'].atom_sites['Co']
-    assert (site.adp_type, site.adp_iso.value, site.adp_iso.free) == ('Biso', 0.5, False), (
-        'The authored B starts fixed and exactly at one half'
-    )
-    site.adp_type = 'Uiso'
-    assert site.adp_iso.value == pytest.approx(0.5 / (8 * math.pi**2), rel=1e-14), (
-        'The first conversion really applies the B-to-U unit factor'
-    )
-    site.adp_type = 'Biso'
-    assert site.adp_iso.value == 0.5, 'The reverse conversion returns to the same numerical value'
-    target = tmp_path / 'saved'
-    project.save_as(target)
-    assert site_value(block(target), 'Co', 'adp_iso') == '0.5', (
-        'The computed B does not regain the authored extra zeros after returning to 0.5'
-    )
+    pairs = [('0.5000000000', '0.5'), ('0.90', '0.9'), ('0.123456789', '0.123457')]
+    for given, computed in pairs:
+        case = tmp_path / given
+        source = shutil.copytree(LBCO, case / 'authored')
+        path = source / CELL
+        original = path.read_text()
+        assert original.count(old) == 1, 'The independently named Co row contains the original B'
+        entered = float(given)
+        path.write_text(original.replace(old, f'Co Co 0.5 0.5 0.5 b 1 {given} Biso'))
+        project = edi.Project.load(source)
+        site = project.structures['lbco'].atom_sites['Co']
+        assert (site.adp_type, site.adp_iso.value, site.adp_iso.free) == (
+            'Biso',
+            entered,
+            False,
+        ), 'The authored B starts fixed at the given number'
+        site.adp_type = 'Uiso'
+        assert site.adp_iso.value == pytest.approx(entered / (8 * math.pi**2), rel=1e-14), (
+            'The first conversion applies the B-to-U unit factor'
+        )
+        site.adp_type = 'Biso'
+        assert site.adp_type == 'Biso' and not site.adp_iso.free, (
+            'The reverse conversion restores a fixed Biso parameter'
+        )
+        assert site.adp_iso.value == pytest.approx(entered, rel=1e-14), (
+            'The reverse conversion restores the value to floating-point precision'
+        )
+        target = case / 'saved'
+        project.save_as(target)
+        assert site_value(block(target), 'Co', 'adp_iso') == computed, (
+            f'Converting {given} back to B writes the computed spelling {computed}'
+        )
 
 
 def test_a_same_number_constraint_target_uses_the_computed_spelling(tmp_path):

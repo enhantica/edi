@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import Any
 
 import edi
+import gemmi
 import pytest
 
+from tests.fixtures.project_save.authored_values import PLAIN
 from tests.fixtures.project_save.reference import declared_rule, saved_triplet
 from tests.fixtures.tof_phase_widths import (
     GAUSSIAN_TOKENS,
@@ -189,8 +191,27 @@ DIAGONAL_SITES = ('Al1', 'Na1', 'F3')
 def _saved_snapshot(project):
     snapshot = _project_snapshot(project)
     rule = declared_rule(PROJECT)
+    source = Path(project.location)
+    cell = gemmi.cif.read_file(str(source / 'structures/ncaf.edi')).sole_block()
+    authored = {f'structure.cell.{key}': cell.find_value(f'_cell.{key}') for key in CELL_NAMES}
+    for experiment in project.experiments:
+        name = experiment.name
+        bank = gemmi.cif.read_file(str(source / f'experiments/{name}.edi')).sole_block()
+        for index, token in enumerate(bank.find_values('_background.intensity')):
+            authored[f'experiments[{name}].background.{index}.intensity'] = token
     snapshot['parameters'] = [
-        [name, *saved_triplet(value, su, free, rule)]
+        [
+            name,
+            *saved_triplet(
+                float(authored[name]) if name in authored and not free else value,
+                su,
+                free,
+                rule,
+                authored=name in authored and not free,
+            ),
+        ]
+        if PLAIN.fullmatch(authored.get(name, '').encode())
+        else [name, *saved_triplet(value, su, free, rule)]
         for name, value, su, free in snapshot['parameters']
     ]
 
@@ -222,7 +243,7 @@ def test_e02_t2_edi_save_reload_preserves_semantics(tmp_path: Path) -> None:
     assert len(list((destination / 'experiments').glob('*.edi'))) == 5
     reopened = edi.Project.load(destination)
     assert _project_snapshot(reopened) == expected, (
-        'Save/reload retains every semantic field under the independent save rounding rule'
+        'Save/reload retains each semantic field with the precision of its declared source'
     )
     assert all(
         linked_width_rows(bank) == [] for bank in reopened.experiments if bank.name != 'wish_1_10'
@@ -330,5 +351,5 @@ def test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy
         'Only the source project supplies files for the new copy'
     )
     assert _project_snapshot(edi.Project.load(destination)) == expected, (
-        'Save/reload retains every semantic field under the independent save rounding rule'
+        'Save/reload retains each semantic field with the precision of its declared source'
     )

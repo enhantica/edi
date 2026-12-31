@@ -223,6 +223,7 @@ TestCase {
             {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
             {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345, shown: "1.49412345"},
             {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, shown: "0.12345679", tooWide: "0.123456789"},
+            {tag: "peak-desktop", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, desktop: true},
             {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "0.0000123"},
             {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8, shown: "1230000"},
             {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456, shown: "0.036123456"},
@@ -230,6 +231,31 @@ TestCase {
         ];
     }
     function test_category(data) {
+        if (data.desktop) {
+            appWindow.width = 1280;
+            appWindow.height = 768;
+            tryCompare(appWindow, "width", 1280, 5000, "The peak field uses the ordinary desktop width");
+            appWindow.update();
+            verify(waitForRendering(appWindow.contentItem), "The desktop layout draws before peak inspection");
+        }
+        if (data.tooWide)
+            Ui.inCompactWindow(test, appWindow, () => checkCategory(data));
+        else
+            checkCategory(data);
+    }
+    function desktopPeakSpelling(value, field) {
+        // ADR-0017 §21: round to the most significant digits that fit.
+        const fits = text => field.fullMetrics.advanceWidth(text) <= field.room;
+        verify(!fits(value.toString()), "The full peak value is wider than the desktop field");
+        for (let digits = 8; digits >= 2; --digits) {
+            const rounded = value.toPrecision(digits);
+            if (fits(rounded))
+                return rounded;
+        }
+        verify(false, "The desktop field has room for a shorter plain peak value");
+    }
+
+    function checkCategory(data) {
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
                   2000, "The category's page reaches the viewport before sidebar interaction");
@@ -252,14 +278,22 @@ TestCase {
         const written = FileSpelling.parameter(FileSpelling.block(Session.project, field.item), data.uid);
         const expected = field.item.free ? Number(data.value.toPrecision(6)) : data.value;
         compare(Number(written), expected, "The file keeps the fixed input or the existing free-value spelling");
-        const shown = data.shown || String(expected);
-        tryVerify(() => Review.descendants(field).some(item =>
-            Displayed.problem(item, shown, false) === ""), 2000,
-            "Every value is drawn with the digits of its place: " + shown + ", not " +
+        const shown = data.desktop ? desktopPeakSpelling(data.value, field) : data.shown || String(expected);
+        let renderer;
+        tryVerify(() => {
+            renderer = Review.descendants(field).find(item => Displayed.problem(item, shown, false) === "");
+            return renderer !== undefined;
+        }, 2000, "Every value is drawn with the digits of its place: " + shown + ", not " +
             Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
-        if (data.tooWide)
+        if (data.desktop)
+            verify(renderer.contentWidth <= field.room,
+                   "The whole rounded peak value fits: ink " + renderer.contentWidth + " px, room " + field.room + " px");
+        if (data.tooWide) {
+            verify(field.fullMetrics.advanceWidth(data.shown) <= field.room,
+                   "The compact sidebar leaves room for the eight-digit value");
             verify(field.fullMetrics.advanceWidth(data.tooWide) > field.room,
                    "A field drops a digit only where the whole value does not fit: " + field.room);
+        }
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 

@@ -145,7 +145,7 @@ EaElements.ParamComboBox {
         id: option
         required property var model
         required property int index
-        readonly property bool allowed: model.enabled !== false
+        allowed: model.enabled !== false
         objectName: selector.objectName !== "" ? `${selector.objectName}.option.${index}` : ""
         // Its tag's chip in the column on its left (tagFamily), where the closed field draws its own.
         Component.onCompleted: {
@@ -169,7 +169,6 @@ EaElements.ParamComboBox {
         textFormat: Text.RichText
         elide: selector.elide
         text: allowed ? (model.label ?? "") : `<font color="${EaStyle.Colors.themeForegroundDisabled}">${model.label ?? ""}</font>`
-        enabled: allowed
         highlighted: selector.highlightedIndex === index
         hoverEnabled: selector.hoverEnabled
         warned: !allowed && selector.optionDisabledReason !== ""

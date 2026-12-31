@@ -53,6 +53,7 @@
 #include "edi/nexus.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/scan.hpp"
+#include "edi/sharing.hpp"
 #include "edi/worker.hpp"
 #include "correlation_view_model.hpp"
 #include "evolution_view_model.hpp"
@@ -2742,6 +2743,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString experiment;             // whose detector the files below did not use
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
+        std::vector<bool> continued;    // PlainDataLoad::continued, of a load in the place of a dataset
         QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
@@ -3346,6 +3348,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ScanDownloader* scan_downloader_ = nullptr;
     // Every parameter's share refusal while the registry publishes (publishRegistry), else none.
     std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
+    std::optional<std::unordered_map<const edi::Parameter*, edi::SharedMark>> shared_marks_;
     int view_waits_download_ = -1;
     // The scan demand whose template file was here but could not be read: reported once, not at every arrival.
     std::shared_ptr<edi::ScanDemand> template_refused_;

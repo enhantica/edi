@@ -18,8 +18,26 @@ def rows():
     return json.loads(RECEIPT.read_text(encoding='utf-8'))
 
 
+@functools.cache
+def linked_cli_retakes():
+    receipt = json.loads(RECEIPT.with_name('linked-cli-retakes.json').read_text(encoding='utf-8'))
+    assert receipt['source_commit'] == 'c03a00d27f2e3708a8ed95f65bf47b8f29b4633e', (
+        'The retained reference must name the reviewed source commit'
+    )
+    return receipt['files']
+
+
+def before_linked_cli_retake(name, data):
+    """The reviewed retake authorizes an exact document, including all its bounds."""
+    row = linked_cli_retakes().get(name)
+    if row is not None and hashlib.sha256(data).hexdigest() == row['after_sha256']:
+        return restore(data, row)
+    return data
+
+
 def previous_bytes(name, data):
     """The exact earlier bytes of a renewed pin file, or the same bytes for any other."""
+    data = before_linked_cli_retake(name, data)
     row = rows().get(name)
     if row is None or hashlib.sha256(data).hexdigest() != row['after_sha256']:
         return data

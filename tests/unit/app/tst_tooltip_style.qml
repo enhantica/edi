@@ -20,6 +20,7 @@ TestCase {
     when: windowShown
     property var app
     property bool savedAutoCollapse
+    property bool savedSidebarAutoCollapse
     property string savedPreference
     Component {
         id: factory
@@ -102,6 +103,7 @@ TestCase {
     function init() {
         savedPreference = TooltipSettings.level(Preferences);
         savedAutoCollapse = Globals.Vars.autoCollapseSideBarGroups;
+        savedSidebarAutoCollapse = Preferences.autoCollapse;
         Globals.Vars.autoCollapseSideBarGroups = false;
         TooltipSettings.setLevel(Preferences, "All");
     }
@@ -114,6 +116,7 @@ TestCase {
         app = null;
         Session.closeProject();
         TooltipSettings.setLevel(Preferences, savedPreference);
+        Preferences.autoCollapse = savedSidebarAutoCollapse;
         Globals.Vars.autoCollapseSideBarGroups = savedAutoCollapse;
     }
     function test_counterexamples() {
@@ -210,6 +213,7 @@ TestCase {
         return {
             alignment: label.horizontalAlignment,
             lines: label.lineCount,
+            softWrapped: lines.length > label.text.split(/\r\n|[\n\r\u2028\u2029]/).length,
             last: lines.length ? lines[lines.length - 1].text : "",
             lastWidth: lines.length ? lines[lines.length - 1].width : 0,
             widestWidth: Math.max(0, ...lines.map(line => line.width))
@@ -396,6 +400,19 @@ TestCase {
         compare(single.alignment, Text.AlignHCenter, "One-line tooltips retain the prior app alignment");
         short.close();
         short.destroy();
+        const withValueMark = styled.createObject(anchor, {
+            text: "Weight fraction\nComputed from other values"
+        });
+        withValueMark.parent = anchor;
+        fast(withValueMark);
+        withValueMark.open();
+        tryCompare(withValueMark, "opened", true, 2000, "The hint with an authored line break is actually open");
+        const two = lineFacts(withValueMark);
+        compare(two.lines, 2, "The value mark occupies its own authored line");
+        verify(!two.softWrapped, "An authored line break is distinct from a wrapped paragraph");
+        compare(two.alignment, Text.AlignHCenter, "Two authored short lines retain the centred hint alignment");
+        withValueMark.close();
+        withValueMark.destroy();
         anchor.destroy();
     }
     function disabledVisuals(control) {
@@ -491,10 +508,9 @@ TestCase {
         anchor.destroy();
     }
     function test_live_tree_data() {
-        return ["project", "structure", "experiment", "analysis", "report", "preparing", "save-native", "save-web-disk", "save-web-fallback", "web-open", "browser-warning"].map(scope => ({
-                    tag: scope,
-                    scope
-                }));
+        const scopes = ["project", "structure", "experiment", "analysis", "report", "preparing", "save-native", "save-web-disk", "save-web-fallback", "web-open", "browser-warning"];
+        console.log("TOOLTIP_STYLE_SCOPES " + JSON.stringify(scopes));
+        return scopes.map(scope => ({ tag: scope, scope }));
     }
     function test_live_tree(data) {
         const web = data.scope.startsWith("save-web") || data.scope === "web-open" || data.scope === "browser-warning";
@@ -557,6 +573,10 @@ TestCase {
             tryCompare(modal, "opened", true, 2000, "The dialog is actually open before its tooltip sources are walked");
         Globals.Vars.autoCollapseSideBarGroups = false;
         verify(SettingsProof.beginAnimationClock(), "Tooltip inventory controls only the UI transition clock");
+        // Open the groups together, then restore Auto-collapse before observing
+        // their sources. The enabled preference exposes the real pin controls.
+        if (!modal)
+            Preferences.autoCollapse = false;
         for (const object of Render.descendants(app.contentItem)) {
             if (!modal && object.visible && typeof object.collapsed === "boolean" && object.collapsible !== false)
                 object.collapsed = false;
@@ -567,6 +587,7 @@ TestCase {
         app.update();
         verify(waitForRendering(app.contentItem), "Expanded tooltip groups finish drawing before source discovery");
         SettingsProof.endAnimationClock();
+        Preferences.autoCollapse = savedSidebarAutoCollapse;
         // Keep table delegates resident while the census scrolls between their
         // controls. This changes only the test's view cache, not any tooltip.
         for (const item of Render.descendants(app.contentItem)) {
@@ -671,7 +692,10 @@ TestCase {
                 const label = textLabel(tip);
                 if (label) {
                     const lines = lineFacts(tip);
-                    if (lines.lines > 1 && (lines.alignment !== Text.AlignLeft || !isBalanced(lines)))
+                    // ADR-0116 puts the value mark's wording on its own line.
+                    // Soft wrapping still requires left alignment and balanced lines.
+                    const wrongAlignment = lines.alignment !== (lines.softWrapped ? Text.AlignLeft : Text.AlignHCenter);
+                    if (wrongAlignment || (lines.softWrapped && !isBalanced(lines)))
                         defects.push("alignment/balance: " + String(tip) + " / " + record.name + " / " + tip.text + " / " + JSON.stringify(lines));
                     for (const issue of placementErrors(tip, tip.parent, modal))
                         defects.push("placement: " + issue + " / " + String(tip) + " / " + record.name + " / " + tip.text);

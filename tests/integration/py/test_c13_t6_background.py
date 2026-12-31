@@ -16,7 +16,6 @@ import numpy as np
 import pytest
 
 from conftest import corpus_case_dir
-from tests.fixtures.project_save.reference import six_digits
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c13_t6_background'
@@ -123,8 +122,6 @@ def test_background_declaration_values_and_free_flags_survive_two_saves(tmp_path
         atol=1e-8,
         err_msg='Before Save the declared background consumes the exact authored coefficients',
     )
-    coefficients = np.asarray([six_digits(value) for value in coefficients])
-    expected = basis(row, x) @ coefficients
     for generation in range(2):
         destination = tmp_path / f'save-{generation}'
         project.save_as(destination)
@@ -133,12 +130,11 @@ def test_background_declaration_values_and_free_flags_survive_two_saves(tmp_path
             ' both saves must preserve the mixed fixed/free coefficient set'
         )
         actual_free = np.asarray([parameter.value for parameter in project.free_parameters])
-        assert np.allclose(actual_free, coefficients[selected], rtol=0, atol=1e-10), (
-            'Both saves retain free coefficient identities and independently rounded values'
+        assert np.array_equal(actual_free, coefficients[selected]), (
+            'Both saves retain the exact authored unfitted coefficients'
         )
         assert np.allclose(_background(project), expected, rtol=0, atol=1e-8), (
-            'Saved background uses independently rounded coefficients '
-            'with exact type and normalization'
+            'Saved background uses the given coefficients with exact type and normalization'
         )
 
 

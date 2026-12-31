@@ -7,7 +7,9 @@
     python3 tools/ci/outcomes.py result CHECK STATUS SECONDS  record one that a script ran itself
 
 A part writes one JSON line when a test starts and one when it ends, to a file of its own under
-$EDI_OUTCOMES. Report compares those files with the list the platform's build job made.
+$EDI_OUTCOMES. Report compares those files with the list the platform's build job made. A Python or
+Qt part first writes the names of the tests it is going to run; Report gives each name without an
+outcome the outcome `not run`, whatever stopped the part.
 pytest loads this file as a plugin (`-p tools.ci.outcomes`); the Qt, C++, lesson and browser
 drivers write the same lines. With EDI_TEST_LIST the plugin lists the collected tests instead.
 
@@ -145,6 +147,10 @@ class Writer:
             row['error'] = error
         self.write(row)
 
+    def plan(self, tests: list[str]) -> None:
+        """Name the tests this part is going to run, before it runs any."""
+        self.write({'plan': tests})
+
 
 def writer(part: str) -> Writer | None:
     """The file of this part when the run keeps outcomes."""
@@ -155,7 +161,7 @@ def writer(part: str) -> Writer | None:
 def read(path: Path) -> dict:
     """One part's record. A test that started and never ended has the outcome `unfinished`."""
     part, outcomes = None, {}
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             row = json.loads(line)
         except ValueError:  # the machine stopped while it wrote this line
@@ -163,6 +169,8 @@ def read(path: Path) -> dict:
         if part is None:
             part = {key: row[key] for key in ('platform', 'part', 'attempt')}
             part |= {key: row.get(key) for key in ('runner', 'written')}
+        elif 'plan' in row:
+            part['plan'] = row['plan']
         elif 'start' in row:
             test = row['start']
             outcomes[test] = {
@@ -409,17 +417,22 @@ class Recorder:
             timer.start()
             self.timers.append(timer)
 
-    def pytest_collection_modifyitems(self, config, items: list) -> None:
+    @staticmethod
+    def pytest_collection_modifyitems(items: list) -> None:
         files: dict[str, bool] = {}
         for item in items:
             path = item.nodeid.partition('::')[0]
             files[path] = files.get(path, True) and known_here().get(item.nodeid) is not None
         SHORT_SETUP.clear()
         SHORT_SETUP.update(path for path, every in files.items() if every)
-        if self.late and items:
-            config.hook.pytest_deselected(items=list(items))
-            print(f'outcomes: the job is out of time; {len(items)} tests not started')
-            items.clear()
+
+    def pytest_collection_finish(self, session) -> None:
+        # After every plugin has chosen this part's tests.
+        self.target.plan([item.nodeid for item in session.items])
+        if self.late and session.items:
+            session.config.hook.pytest_deselected(items=list(session.items))
+            print(f'outcomes: the job is out of time; {len(session.items)} tests not started')
+            session.items.clear()
 
     def pytest_sessionfinish(self, session) -> None:
         if self.late:

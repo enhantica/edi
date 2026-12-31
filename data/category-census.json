@@ -8662,6 +8662,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::fixed_at_end",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::intensity_columns",
       "type": "std::size_t",
       "not_storage": "a fit report"

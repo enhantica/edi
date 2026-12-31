@@ -956,8 +956,11 @@ TestCase {
             tryVerify(() => JSON.stringify([...editableCoefficients().keys()].sort()) === JSON.stringify(expected),
                       3000, "Only the coefficients of the selected approximation can be edited: " + entries[choice]);
         }
+        tryCompare(combo.popup, "visible", false, 2000, "The approximation chooser fully closes before editing coefficients");
+        appWindow.requestActivate();
+        tryCompare(appWindow, "active", true, 2000, "The test window has keyboard ownership before editing coefficients");
         for (const order of [2, 4, 6]) {
-            const cell = editableCoefficients().get(order);
+            let cell = editableCoefficients().get(order);
             verify(cell?.item.fittable, "The active coefficient is fittable: C" + order);
             Ui.scrollIntoView(cell);
             tryVerify(() => Ui.exposed(cell), 2000, "The coefficient editor is reachable: C" + order);
@@ -970,11 +973,14 @@ TestCase {
             tryCompare(cell.item, "value", 1, 3000, "A real popup edit updates the model coefficient: C" + order);
             popup.close();
             tryCompare(popup, "visible", false, 2000, "The value popup closes before reopening it to set Free");
-            const liveCell = editableCoefficients().get(order);
-            verify(liveCell && liveCell.item === cell.item, "The drawn coefficient retains its parameter after the edit");
+            const parameter = cell.item;
+            tryVerify(() => {
+                cell = editableCoefficients().get(order);
+                return cell?.item === parameter && cell.item.value === 1 && Ui.exposed(cell);
+            }, 2000, "The edited coefficient is exposed in the current ion row: C" + order);
             // ADR-0103 F2 opens the shared value and Free popup with a primary click.
-            press(liveCell);
-            const context = Ui.openedParameterPopup(test, liveCell);
+            press(cell);
+            const context = Ui.openedParameterPopup(test, cell);
             const fit = findChild(context.contentItem, cell.objectName + ".popup.free");
             verify(fit && fit.enabled && fit.visible, "The active coefficient has a usable Free control: C" + order);
             if (!cell.item.free)
@@ -982,7 +988,7 @@ TestCase {
             tryCompare(cell.item, "free", true, 3000, "The Free control publishes the fitting state: C" + order);
             keyClick(Qt.Key_Escape);
             tryCompare(context, "visible", false, 2000,
-                       "The coefficient context menu closes before editing the next column");
+                       "The coefficient context menu fully closes before editing the next column");
         }
     }
     function test_magnetic_selector_and_scale_use_one_editing_surface() {

@@ -1502,6 +1502,16 @@
           "proof": null,
           "overloads": 1
         },
+        "setTypedValue": {
+          "domain": "held value",
+          "proof": "tests/unit/app/tst_field_typing.qml",
+          "overloads": 1
+        },
+        "setSliderValue": {
+          "domain": "held value",
+          "proof": "tests/unit/app/tst_field_typing.qml",
+          "overloads": 1
+        },
         "displayText": {
           "domain": "read-only query",
           "proof": null,

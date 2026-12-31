@@ -44,8 +44,11 @@ def test_plain_data_rows_and_named_upstream_differences(case):
     check_rows(observed(experiment, specification['beam']), specification['rows'])
 
 
-def test_nonpositive_retention_escape_is_rejected():
-    specification = CASES['cwl/nonpositive']
-    actual = [*specification['rows'], [18.0, 0.0, 1.0]]
+@pytest.mark.parametrize('beam_mode', ['cwl', 'tof'])
+@pytest.mark.parametrize('intensity', [0, -9], ids=['zero', 'negative'])
+def test_nonpositive_retention_escape_is_rejected(beam_mode, intensity):
+    expected = CASES[f'{beam_mode}/nonpositive']['rows']
+    actual = [row for row in expected if row[1] != intensity]
+    assert len(actual) == len(expected) - 1
     with pytest.raises(AssertionError, match='Plain-data import'):
-        check_rows(actual, specification['rows'])
+        check_rows(actual, expected)
