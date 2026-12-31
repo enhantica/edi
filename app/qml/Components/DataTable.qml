@@ -207,6 +207,10 @@ EaComponents.ListView {
     readonly property int numbersAtOnce: 200
     property bool numbersFresh: true
     property bool numbersStale: true
+    // What waits is numbersStale, since when is numbersLater, which each change starts again, and what holds it back is
+    // numbersHeld. A table that keeps its widths takes them by these three alone, whoever asks: at once only when it is
+    // laid out anew (numbersFresh), else once the second has passed.
+    property bool numbersRested: false
     onSourceModelChanged: startNumbers()
     function startNumbers(): void {
         numbersFresh = true;
@@ -216,12 +220,19 @@ EaComponents.ListView {
     }
     function numbersChanged(): void {
         numbersStale = true;
+        numbersRested = false;
         if (visible || keepsWidths)
             numbersLater.restart();
     }
     function numbersHeld(): bool {
         const project = Session.project;
-        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput && !table.Window.activeFocusItem.readOnly;
+        if (project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running))
+            return true;
+        const field = table.Window.activeFocusItem;
+        if (!(field instanceof TextInput) || field.readOnly)
+            return false;
+        // Return leaves the focus in its field, and a name entered so gets its room: there only a text being typed holds.
+        return !keepsWidths || field.inputMethodComposing || (field["draft"] ?? null) !== null;
     }
     // -1 until the rows in view are laid out.
     function firstRowInView(): int {
@@ -245,6 +256,8 @@ EaComponents.ListView {
     property bool numbersScrolled: false
     function readNumbers(): void {
         if (!columnFitLife.alive || !narrowsFirst || !numbersStale && !numbersScrolled || !visible && !keepsWidths)
+            return;
+        if (keepsWidths && !numbersFresh && !numbersRested)
             return;
         if (!numbersFresh && numbersHeld()) {
             numbersLater.restart();
@@ -276,7 +289,10 @@ EaComponents.ListView {
     Timer {
         id: numbersLater
         interval: 1000
-        onTriggered: table.readNumbers()
+        onTriggered: {
+            table.numbersRested = true;
+            table.readNumbers();
+        }
     }
     Connections {
         target: table.narrowsFirst && !table.keepsWidths ? Session.project : null

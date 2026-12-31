@@ -59,12 +59,13 @@ ColumnWidths::ColumnWidths(RowTableModel& model) : QObject(&model), model_(model
         bool stale = false;
         for (Column& column : columns_) {
             for (const int row : rows_by_role.value(column.role)) {
+                stale = true;  // also where it waits already: the table's rest starts again
                 float& width = column.widths[static_cast<std::size_t>(row)];
                 if (std::isnan(width)) continue;
                 width = unread_width;
                 column.unread.push_back(row);
                 if (row == column.widest) column.widest = -1;
-                stale = true;
+                if (row == column.named) column.named = -1;
             }
         }
         announce(stale);
@@ -76,6 +77,7 @@ void ColumnWidths::renumber(Column& column, const Place& place) {
     for (int& row : column.unread) row = place(row);
     std::erase(column.unread, -1);
     if (column.widest >= 0) column.widest = place(column.widest);
+    if (column.named >= 0) column.named = place(column.named);
 }
 
 void ColumnWidths::announce(bool stale) {
@@ -90,10 +92,14 @@ double ColumnWidths::textWidth(const QString& role, const QFont& font) {
 }
 
 QString ColumnWidths::widestText(const QString& role, const QFont& font) {
-    const int row = column(role, font, false, {}, {}).widest;
-    if (row < 0) return {};
-    ++rows_read_;
-    return model_.text(row, role);
+    Column& kept = column(role, font, false, {}, {});
+    if (kept.widest < 0) return {};
+    if (kept.named != kept.widest) {  // another row became the widest because that one went or got narrower
+        ++rows_read_;
+        kept.name = model_.text(kept.widest, role);
+        kept.named = kept.widest;
+    }
+    return kept.name;
 }
 
 double ColumnWidths::numberWidth(const QString& role, const QFont& font, const QJSValue& textOf, const QJSValue& widthOf) {
@@ -108,7 +114,7 @@ ColumnWidths::Column& ColumnWidths::column(const QString& role, const QFont& fon
     auto found = std::ranges::find_if(columns_, [&](const Column& column) { return of_role(column) && column.font == font; });
     if (found == columns_.end()) {
         if (std::ranges::count_if(columns_, of_role) > 1) columns_.erase(std::ranges::find_if(columns_, of_role));
-        Column fresh{id, number, font, std::vector<float>(static_cast<std::size_t>(model_.count()), unread_width), {}, -1};
+        Column fresh{id, number, font, std::vector<float>(static_cast<std::size_t>(model_.count()), unread_width), {}, -1, -1, {}};
         fresh.unread.resize(fresh.widths.size());
         std::iota(fresh.unread.begin(), fresh.unread.end(), 0);
         columns_.push_back(std::move(fresh));
@@ -125,6 +131,7 @@ void ColumnWidths::readRows(Column& column, const QJSValue& textOf, const QJSVal
     const QString role = QString::fromUtf8(model_.roleNames().value(column.role));
     const QFontMetricsF metrics(column.font);
     QHash<QString, float> known;  // many rows have one text, an occupancy of 1
+    float most = column.widest < 0 ? -1.0F : column.widths[static_cast<std::size_t>(column.widest)];
     for (const int row : column.unread) {
         ++rows_read_;
         QString text;
@@ -145,7 +152,12 @@ void ColumnWidths::readRows(Column& column, const QJSValue& textOf, const QJSVal
             }
         }
         column.widths[static_cast<std::size_t>(row)] = *width;
-        if (column.widest >= 0 && *width > column.widths[static_cast<std::size_t>(column.widest)]) column.widest = row;
+        if (*width <= most) continue;
+        most = *width;
+        if (column.widest >= 0) column.widest = row;
+        if (column.number) continue;
+        column.named = row;
+        column.name = text;
     }
     column.unread.clear();
 }

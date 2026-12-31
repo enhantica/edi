@@ -1001,26 +1001,26 @@ private slots:
         for (int row = 0; row < 40; ++row) rows.append({row, QString(row % 7 + 1, QLatin1Char('m'))});
         model.show(rows);
         ColumnWidths& kept = *model.widths();
-        int named = 0;  // the readings of the widest text itself, one each time
         const auto right = [&](const QFont& in) {
             const QFontMetricsF metrics(in);
             double widest = 0;
             for (const auto& row : std::as_const(rows)) widest = std::max(widest, metrics.horizontalAdvance(row.second));
-            ++named;
             return kept.textWidth(QStringLiteral("name"), in) == widest && metrics.horizontalAdvance(kept.widestText(QStringLiteral("name"), in)) == widest;
         };
-        auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()) - std::exchange(named, 0); };
+        auto read = [&, before = 0]() mutable { return kept.rowsRead() - std::exchange(before, kept.rowsRead()); };
         QVERIFY(right(font));
         QCOMPARE(read(), 40);
         QCOMPARE(kept.textsMeasured(), 7);
         QVERIFY(right(font));
         QCOMPARE(read(), 0);
-        // The widest name, a narrower one in its place, and one in the middle.
-        for (const auto& [row, length] : {std::pair{3, 12}, std::pair{3, 2}, std::pair{20, 9}}) {
+        // The widest name, a narrower one in its place, which leaves another row the widest, whose text is read again, and
+        // one in the middle.
+        struct Change { int row, length, reads; };
+        for (const auto& [row, length, reads] : {Change{3, 12, 1}, Change{3, 2, 2}, Change{20, 9, 1}}) {
             rows[row].second = QString(length, QLatin1Char('m'));
             model.show(rows);
             QVERIFY(right(font));
-            QCOMPARE(read(), 1);
+            QCOMPARE(read(), reads);
         }
         rows.move(20, 1);
         model.show(rows);
@@ -1028,10 +1028,11 @@ private slots:
         rows.move(1, 30);
         model.show(rows);
         QVERIFY(right(font));
+        QCOMPARE(read(), 0);
         rows.removeAt(30);
         model.show(rows);
         QVERIFY(right(font));
-        QCOMPARE(read(), 0);
+        QCOMPARE(read(), 1);
         rows.insert(5, {50, QString(15, QLatin1Char('m'))});
         rows.append({51, QStringLiteral("m")});
         model.show(rows);
@@ -1055,16 +1056,26 @@ private slots:
         (void)note();
         (void)read();
         QSignalSpy told(&kept, &ColumnWidths::revisionChanged);
-        rows[9].second = QString(4, QLatin1Char('i'));
+        rows[10].second = QString(4, QLatin1Char('i'));
         model.notes[rows.at(12).first] = QStringLiteral("a longer note");
         model.show(rows);
         QCOMPARE(told.count(), 1);
         QVERIFY(right(font));
         QCOMPARE(note(), QFontMetricsF(font).horizontalAdvance(QStringLiteral("a longer note")));
         QCOMPARE(read(), 2);
+        // The second change of a text that waits already is told as well, and is still one reading; it asks for no name.
+        for (const char* text : {"another note", "a longer note"}) {
+            model.notes[rows.at(12).first] = QString::fromLatin1(text);
+            model.show(rows);
+        }
+        QCOMPARE(told.count(), 3);
+        QVERIFY(right(font));
+        QCOMPARE(read(), 0);
+        QCOMPARE(note(), QFontMetricsF(font).horizontalAdvance(QStringLiteral("a longer note")));
+        QCOMPARE(read(), 1);
         rows.removeAt(12);
         model.show(rows);
-        QCOMPARE(told.count(), 1);
+        QCOMPARE(told.count(), 3);
         QCOMPARE(note(), QFontMetricsF(font).horizontalAdvance(QStringLiteral("note")));
         QCOMPARE(read(), 0);
         // Another font is another set, beside the first.
@@ -1275,6 +1286,92 @@ Item {
             QTest::qWait(1500);
             QCOMPARE(needs(), second);
         }
+    }
+    // Atom sites takes a longer name a second after the last change, by itself: with the focus left in its field after
+    // Return, counted from the second of two close changes, and not sooner when the table is shown again. A text that is
+    // still typed keeps the columns where they are.
+    void aNameGetsItsRoomAtRest() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ho2bacuo5-wish/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 900; height: 600; visible: true\n"
+                          "AtomSitesGroup { objectName: \"group\"; width: 860; structure: Session.project.currentStructure } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QQuickItem* field = nullptr;
+        QTRY_VERIFY([&] { field = item_named(window, QStringLiteral("atomSite.label.0")); return field != nullptr; }());
+        auto* table = item_named(window, QStringLiteral("atomSites.list"));
+        auto* group = item_named(window, QStringLiteral("group"));
+        auto* sites = session->project()->currentStructure()->atomSites();
+        QVERIFY(table && group && sites);
+        const auto wide = [&] { return table->property("columnWidths").value<QJSValue>().property(1).toNumber(); };
+        QTest::qWait(1500);
+        // How long the column keeps its width, -1 where that is over five seconds.
+        QElapsedTimer since;
+        const auto gained = [&](double before) -> qint64 {
+            while (since.elapsed() < 5000) {
+                if (wide() > before) return since.elapsed();
+                QTest::qWait(10);
+            }
+            return -1;
+        };
+        const auto type = [&](const QString& name) {
+            field->forceActiveFocus(Qt::MouseFocusReason);
+            QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+            for (const QChar key : name) QTest::keyClick(window, key.toLatin1());
+        };
+        // Typed, and left so for longer than the second.
+        double before = wide();
+        type(QStringLiteral("Mmmmmmmmmmmm"));
+        for (since.start(); since.elapsed() < 2500; QTest::qWait(10)) QCOMPARE(wide(), before);
+        QTest::keyClick(window, Qt::Key_Return);
+        since.start();
+        QCOMPARE(sites->text(0, QStringLiteral("label")), QStringLiteral("Mmmmmmmmmmmm"));
+        QVERIFY(field->hasActiveFocus());
+        QVERIFY(gained(before) >= 900);
+        QVERIFY(field->hasActiveFocus());
+        QTest::qWait(1500);
+        // Two close changes: the second counts.
+        before = wide();
+        QVERIFY(sites->setText(0, QStringLiteral("label"), QStringLiteral("Mmmmmmmmmmmmmmm")));
+        QTest::qWait(700);
+        QVERIFY(sites->setText(0, QStringLiteral("label"), QStringLiteral("Mmmmmmmmmmmmmmmmmm")));
+        since.start();
+        QVERIFY(gained(before) >= 900);
+        QTest::qWait(1500);
+        // Away and back while one waits.
+        before = wide();
+        QVERIFY(sites->setText(0, QStringLiteral("label"), QStringLiteral("Mmmmmmmmmmmmmmmmmmmmm")));
+        since.start();
+        QTest::qWait(200);
+        group->setVisible(false);
+        QTest::qWait(200);
+        group->setVisible(true);
+        QVERIFY(gained(before) >= 900);
+        // An edit of a coordinate that needs no more room moves nothing and reads one text.
+        QTest::qWait(1500);
+        before = wide();
+        const int read = sites->widths()->rowsRead();
+        auto* cell = item_named(window, QStringLiteral("atomSite.occupancy.0"));
+        QVERIFY(cell);
+        cell->property("item").value<ParameterItem*>()->setValue(0.5);
+        QTest::qWait(2500);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QTest::qWait(1500);
+        QCOMPARE(sites->widths()->rowsRead() - read, 1);
+        QCOMPARE(wide(), before);
     }
     void numbersEndBeforeTheirMarks_data() {
         QTest::addColumn<QString>("tied");

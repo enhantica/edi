@@ -43,9 +43,14 @@ width that the sidebar learned only then (Structure 605 to 615 px on the moments
    rows. Each text is measured as it is drawn: digits of equal width are not assumed. The other tables follow once this
    has proved itself.
    - The model's `rowTextsChanged` names the rows of each role with another text, whatever changed it: an edit, a fit, or
-     the spelling that follows both later. The kept widths tell the table once that one is out of date
-     (`ColumnWidths.revision`), and the table takes them all together, a second after the last change with no field in
-     use and no calculation (`DataTable.readNumbers`): texts, numbers, and by `widthsTaken` the type with its icon.
+     the spelling that follows both later. The kept widths tell the table once for each change that puts
+     one out of date (`ColumnWidths.revision`), and the table takes them all together (`DataTable.readNumbers`): texts,
+     numbers, and by `widthsTaken` the type with its icon.
+   - It takes them a second after the last of these changes, whoever asks, so also a longer name comes at rest here,
+     and showing the table again takes nothing sooner. A calculation, a fit or a text still being typed holds them back;
+     a focused field alone does not, since Return leaves the focus in it. In the other tables it does (ADR-0103). Only
+     the first layout, another structure and another font take the widths at once.
+   - The widest text is kept with its width, so asking for the type's column reads no row when no type changed.
    - A column only gains; it gets narrower when the table is laid out anew, for another structure or font.
    - Some passes still go over all rows, without reading or measuring a text: the model compares its rows with the new
      ones at each edit, looks for the rows of the changed parameters, and moves the kept numbers when a row comes or goes.

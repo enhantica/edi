@@ -17,8 +17,8 @@ class RowTableModel;
 
 // How wide each row's text is in a column, kept beside the model that holds the texts (edi ADR-0105). A row is read when
 // a table asks for a column it has no width of yet: all rows once, then only those the model says have changed. A row
-// inserted, removed or moved takes its widths with it. It says so once when a kept width is out of date, and the table
-// asks again when it is at rest (DataTable.widthsTaken).
+// inserted, removed or moved takes its widths with it. It says so once for each change that puts a kept width out of date,
+// and the table asks again when it is at rest (DataTable.widthsTaken).
 class ColumnWidths : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -34,7 +34,7 @@ class ColumnWidths : public QObject {
     bool empty() const { return columns_.empty(); }
     // The widest text of a role, in `font`.
     double textWidth(const QString& role, const QFont& font);
-    // That text itself, the first of the widest.
+    // That text itself, the first of the widest. It is kept with its width: asking again reads no row.
     Q_INVOKABLE QString widestText(const QString& role, const QFont& font);
     // The same for a role of parameters: `textOf` gives a row's text, `widthOf` the width a text needs, measured in
     // `font`.
@@ -54,6 +54,8 @@ class ColumnWidths : public QObject {
         std::vector<float> widths;  // NaN for a row to read
         std::vector<int> unread;    // those rows
         int widest = -1;            // its row among those read, -1 to look for it
+        int named = -1;             // the row `name` is the text of, not kept for numbers
+        QString name;
     };
     // The kept column, its unread rows read; a role keeps those of its last two fonts.
     Column& column(const QString& role, const QFont& font, bool number, const QJSValue& textOf, const QJSValue& widthOf);
