@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -73,7 +74,7 @@ TestCase {
         ];
     }
     function test_committed_structure_counts(data) {
-        open("docs/user/cli/" + data.path + "/project");
+        open(ExampleRoots.fixed(data.path + "/project"));
         compare(view.atomCount, data.atoms, " I3 root count is independent crysta position count");
         compare(view.bondCount, data.bonds, " I7 root count is independent crysta bond count");
         compare(view.cellEdgeCount, 12, " I2 root count exposes twelve cell edges");
@@ -95,7 +96,7 @@ TestCase {
         verify(moved.x !== centre.x && moved.y !== centre.y, " I19 a right drag pans the actual view");
     }
     function test_toolbar_buttons_tooltips_order_placement_and_defaults() {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         const toolbar = object("structure.toolbar");
         const buttons = [["atoms", "Atoms: All"], ["labels", "Labels"], ["bonds", "Bonds"],
                          ["cell", "Cell"], ["axes", "Axes"], ["projection", "Parallel (orthographic) view"],
@@ -171,7 +172,7 @@ TestCase {
     function test_opened_popup_shows_its_entries(data) {
         // I18 and D11's externally declared choices must be drawn, not only counted.
         EaStyle.Colors.theme = data.dark ? EaStyle.Colors.DarkTheme : EaStyle.Colors.LightTheme;
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         const combo = object(data.control);
         verify(combo !== null, " I18/D11 real selected page owns the popup control");
         Ui.scrollIntoView(combo);
@@ -215,7 +216,7 @@ TestCase {
         tryCompare(combo.popup, "opened", false, 2000, " I18/D11 selecting a visible entry closes the popup");
     }
     function test_nuclear_atom_choices() {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         tryVerify(() => Ui.control(Probe, appWindow, "structure.toolbar.atoms") !== null, 5000,
                   "The nuclear Atoms selector is exposed after the toolbar settles");
         const atoms = object("structure.toolbar.atoms");
@@ -230,7 +231,7 @@ TestCase {
         tryCompare(view.controller.spheres, "count", all, 2000, "All restores the nuclear spheres");
     }
     function test_projection_reset_and_feature_behaviour() {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         const projection = object("structure.toolbar.projection");
         click("projection");
         tryCompare(view.controller, "projection", "perspective", 2000, " I18 one click selects the real perspective camera");

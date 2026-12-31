@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Window
 import QtTest
+import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "ExampleProjects.js" as Examples
 import QtQuick.Controls
@@ -17,6 +19,7 @@ Item {
     width: 1100
     height: 900
     Component { id: numberLabel; NumberLabel {} }
+    Component { id: application; Main { width: 1400; height: 900; visible: true } }
     ListModel {
         id: scrollRows
     }
@@ -101,8 +104,7 @@ Item {
             Session.closeProject();
         }
         function test_experiment_fit_column_retains_icon_and_word_tooltip() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
             const group = createTemporaryObject(experimentsComponent, surface, {
                 project: Session.project
             });
@@ -110,9 +112,11 @@ Item {
             const cell = Ui.find(group, "experiments.fit.0");
             verify(cell !== null, "The actual experiment row exposes its fit status cell");
             compare(cell.toolTip, "Not fitted", "The unfitted experiment names its state in the tooltip");
-            verify(Render.descendants(cell).some(item => item instanceof Rectangle && item.visible &&
-                item.radius > 0 && item.width > 0 && item.width === item.height && item.border.width > 0 &&
-                item.color.a === 0), "The actual unfitted experiment draws a hollow circle");
+            const piece = Render.descendants(cell).find(item => item.fitMark === "empty" && Ui.rendered(item));
+            verify(piece && Array.from(piece.children).some(item => item instanceof Rectangle
+                && Ui.rendered(item) && item.border.width > 0 && item.radius === item.width / 2
+                && item.color.a === 0),
+                "An unfitted experiment renders the fit-family hollow circle");
             verify(!Ui.text(cell).includes("Not fitted"), "The Fit column keeps the status word in the tooltip");
         }
         function test_scrollable_tables_use_the_sidebar_height_to_the_pixel() {
@@ -176,7 +180,7 @@ Item {
         }
 
         function test_scan_start_radio_follows_the_designated_file() {
-            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"));
             const file = "all594791.dat";
             verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0, "The declared Start names an authored scan dataset");
             const analysis = SettingsProof.text(root, "analysis/analysis.edi");
@@ -189,11 +193,71 @@ Item {
         }
 
         function test_scan_start_radio_defaults_to_its_first_file() {
-            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"));
             const analysis = SettingsProof.text(root, "analysis/analysis.edi");
             verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"), "The negative fixture has no explicit Start");
             verify(Session.openProject(root), Session.lastError);
             openScanStart(0, "all594687.dat");
+        }
+
+        function checkDatasetStart(file) {
+            const app = createTemporaryObject(application, null);
+            verify(app !== null, "The scan opens the actual workflow");
+            Ui.waitForWorkflowPage(test, app);
+            Ui.click(test, Probe, app, "appBar.tab.experiment");
+            Ui.waitForWorkflowPage(test, app);
+            const selector = Ui.find(Ui.page(app), "mainArea.datasets");
+            verify(selector && selector.count === 3, "All three scan files reach the actual dataset selector");
+            const closed = findChild(selector, "mainArea.datasets.line");
+            verify(Render.texts(closed).some(text => text.text === "Start"),
+                "The closed dataset selector draws Start for the effective template");
+            Ui.click(test, Probe, app, "mainArea.datasets.box");
+            tryCompare(selector.popup, "opened", true, 2000, "The real dataset picker opens");
+            let marked = [];
+            tryVerify(() => {
+                const items = Render.texts(selector.popup.contentItem);
+                const names = items.filter(item => item.objectName.startsWith("datasets.popup.name."));
+                marked = items.filter(item => item.objectName.startsWith("datasets.popup.start.")
+                    && item.text === "Start");
+                return names.length === 3 && marked.length === 1;
+            }, 2000, "All three filenames and exactly one Start marker render in the picker");
+            const marker = marked[0];
+            const name = Array.from(marker.parent.children).find(item =>
+                item.objectName.startsWith("datasets.popup.name."));
+            verify(Ui.rendered(name) && name.text === file.replace(/\.dat$/, "")
+                && marker.x + 0.5 >= name.x + name.width,
+                "The only Start marker follows the exact dataset name on its own row: "
+                + JSON.stringify({file, name: name?.text, markerX: marker.x, nameRight: name ? name.x + name.width : null}));
+            tryCompare(marker, "color", EaStyle.Colors.themeAccent, 2000,
+                "The Start marker draws in the declared accent");
+            selector.popup.close();
+        }
+        function test_template_marker_follows_its_filename() {
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const file = "all594791.dat";
+            verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0,
+                "The positive template names an actual independently supplied scan dataset");
+            const analysis = SettingsProof.text(root, "analysis/analysis.edi");
+            verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"),
+                "The original disposable scan source has no designated template");
+            verify(SettingsProof.write(root, "analysis/analysis.edi", analysis + "\n_sequential_fit.template_file " + file + "\n"),
+                "The positive source explicitly designates its actual template file before loading");
+            verify(Session.openProject(root), Session.lastError);
+            verify(Session.project.scan && Session.project.templateIndex >= 0,
+                "The real loaded scan resolves its designated template index");
+            checkDatasetStart(file);
+        }
+        // Keep the historical selector for the no-designation case. ADR-0034 uses the first file
+        // as the effective template, and ADR-0134 places Start in the dataset selector.
+        function test_scan_without_a_designated_template_marks_the_first_file() {
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const analysis = SettingsProof.text(root, "analysis/analysis.edi");
+            verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"),
+                "The default-path fixture leaves the scan template unset");
+            verify(Session.openProject(root), Session.lastError);
+            compare(Session.project.templateIndex, 0,
+                "The unmodified project opens on the first scan file as its effective template");
+            checkDatasetStart("all594687.dat");
         }
         function test_number_thresholds_data() {
             return [
@@ -210,12 +274,12 @@ Item {
                 {
                     tag: "at-small",
                     value: 0.0001,
-                    text: "0.000100"
+                    text: "0.0001"
                 },
                 {
                     tag: "below-small",
-                    value: 0.00009999,
-                    text: "0.000100"
+                    value: 0.0000999,
+                    text: "9.99×10⁻⁵"
                 },
                 {
                     tag: "zero",
@@ -230,7 +294,7 @@ Item {
                 {
                     tag: "negative-small",
                     value: -0.00001,
-                    text: "-0.0000100"
+                    text: "-1×10⁻⁵"
                 },
                 {
                     tag: "owner-intensity",
@@ -240,8 +304,8 @@ Item {
             ];
         }
         function test_number_thresholds(data) {
-            compare(NumberText.parameter(data.value, 0, 64), data.text, "The display uses decimals when they are shorter or tie the three-digit power of ten");
-            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit boundary cases give the same shorter form at either cap");
+            compare(NumberText.parameter(data.value, 0, 64), data.text, "Nonzero magnitudes below 0.0001 use a power of ten and the boundary stays decimal");
+            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit cap preserves the fixed notation boundary");
         }
         function test_explicit_digit_caps_data() {
             return [
@@ -323,8 +387,7 @@ Item {
             tryCompare(cell, "cursorPosition", 0, 2000, "An unfocused number is visible from its start");
         }
         function test_analysis_filter_units_heading_and_free_colour() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
             const group = createTemporaryObject(parametersComponent, surface, {
                 project: Session.project
             });

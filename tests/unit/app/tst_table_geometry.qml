@@ -199,10 +199,48 @@ Item {
                 && expandedOwner.height === finalHeight
                 && expandedOwner.implicitHeight === finalHeight;
         }
-        function settleGeometry(table, expandedOwner = null, fullMeasure = 2000) {
-            tryVerify(() => geometrySettled(table, expandedOwner), fullMeasure,
-                "The actual table finishes measuring and its containing group finishes expanding");
+        function settleGeometry(table, expandedOwner = null, change = "layout") {
+            tryVerify(() => geometrySettled(table, expandedOwner), 2000,
+                `${table.objectName} at ${table.width} px: ${change} finishes measuring and expanding within two seconds`);
             verify(geometrySettled(table, expandedOwner), "Geometry capture cannot admit queued fit, unpolished layout or incomplete declared owner expansion");
+        }
+        function paintedGeometry(table, data, width, change, apply, ready, sample, finishFixture) {
+            const window = surface.Window.window;
+            let started, elapsed = -1, seen = false;
+            function frame() {
+                const row = table.itemAtIndex(0);
+                const visible = table.width === width && table.sourceModel === rows
+                    && table.visible && table.opacity > 0 && table.height > 0;
+                if (sample && (seen || visible)) {
+                    seen = true;
+                    sample(row, visible);
+                }
+                if (visible && table.count === data.rows && table.drawn && table.headerItem
+                        && row && row.visible && row.width > 0 && row.height > 0
+                        && (sample || !isPolishScheduled(table)) && ready() && elapsed < 0)
+                    elapsed = Date.now() - started;
+            }
+            window.frameSwapped.connect(frame);
+            try {
+                started = Date.now();
+                apply();
+                tryVerify(() => {
+                    window.update();
+                    return elapsed >= 0;
+                }, Math.max(0, 2000 - (Date.now() - started)),
+                `${table.objectName} at ${width} px: ${change} must reach a drawn frame within two seconds`);
+                verify(elapsed <= 2000,
+                    `${table.objectName} at ${width} px: ${change} first drew after ${elapsed} ms`);
+                if (finishFixture) {
+                    tryVerify(() => {
+                        window.update();
+                        return finishFixture();
+                    }, 10000, "The synthetic model completes its initial offscreen measurement");
+                    verify(waitForRendering(table), "The settled synthetic fixture reaches a frame");
+                }
+            } finally {
+                window.frameSwapped.disconnect(frame);
+            }
         }
         function advance(text, font) {
             ink.font = font;
@@ -378,10 +416,37 @@ Item {
         function policyRecord(table, body, head, fixed, selectors) {
             const capture = cell => ({width: cell.width, x: cell.mapToItem(table, 0, 0).x,
                 alignment: cell.horizontalAlignment, ink: inkBounds(cell, table),
+                shown: cell.visible && cell.opacity > 0,
                 padding: paddingObservation(cell),
                 nestedPadding: Render.texts(cell).map(paddingObservation).filter(pad => pad !== null)});
-            return {width: table.width,
-                body: body.map(capture), head: head.map(capture), fixed, selectors};
+            return {width: table.width, sideways: table.scrollsSideways,
+                body: body.map(capture), head: head.map(capture), fixed, selectors,
+                declaredKinds: table.columnKinds.slice()};
+        }
+        function numberRoom(cell) {
+            return cell.width - cell.padding.left - cell.padding.right;
+        }
+        function numberReserve(data, record, side, column) {
+            // T5 includes the mark in the reserve. T4's empty filler is after
+            // the reserve and disappears when the table scrolls.
+            const spare = column === data.elasticColumn && !record.sideways
+                ? Math.max(0, record.head[column].padding.right - cellMargin()) : 0;
+            return record[side][column].width - spare;
+        }
+        function numericErrors(data, record) {
+            const errors = [];
+            for (const [kind, columns] of Object.entries(data.numericGroups)) {
+                if (columns.some(column => record.declaredKinds[column] !== kind))
+                    errors.push(`The consumer must declare ${kind} for authored columns ${columns}`);
+                if (columns.length < 2)
+                    continue;
+                for (const owner of ["body", "head"]) {
+                    const widths = columns.map(column => numberReserve(data, record, owner, column));
+                    if (Math.max(...widths) - Math.min(...widths) > 1)
+                        errors.push(`Same-kind numbers have unequal reserved widths (${owner} ${kind}: ${widths})`);
+                }
+            }
+            return errors;
         }
         function policyErrors(data, record) {
             const errors = [];
@@ -408,18 +473,11 @@ Item {
             for (const column of data.flex)
                 if (record.body[column].alignment !== record.head[column].alignment)
                     errors.push("scientific header/body alignment");
-            if (data.equalValues) {
-                for (const owner of ["body", "head"]) {
-                    const contentWidths = data.flex.map(column => {
-                        const cell = record[owner][column];
-                        return cell.width - cell.padding.left - cell.padding.right;
-                    });
-                    if (Math.max(...contentWidths) - Math.min(...contentWidths) > 1)
-                        errors.push("same-kind numbers have unequal content widths");
-                }
-            }
+            errors.push(...numericErrors(data, record));
             for (const action of data.actions) {
                 const cell = record.body[action];
+                if (data.pinned && cell.x + cell.width > record.width + 0.6)
+                    continue; // An allowed overflow is checked after scrolling the actual view.
                 if (cell.x + cell.width > record.width + 0.6
                         || record.width - cell.x - cell.width > EaStyle.Sizes.tableColumnSpacing + 0.6)
                     errors.push("trailing action leaves the right edge");
@@ -436,7 +494,7 @@ Item {
                     if (column === data.elasticColumn)
                         continue;
                     const change = second.body[column].width - first.body[column].width;
-                    const limit = data.equalValues && data.flex.includes(column) ? 1 : 0.6;
+                    const limit = data.pinned && data.flex.includes(column) ? 1 : 0.6;
                     if (Math.abs(change) > limit)
                         errors.push("known column absorbs spare width");
                     rounding += change;
@@ -449,7 +507,7 @@ Item {
                         for (const owner of ["body", "head"]) {
                             const narrow = first[owner][data.elasticColumn];
                             const wide = second[owner][data.elasticColumn];
-                            if (Math.abs(wide.padding.right - narrow.padding.right - gain) >= (data.equalValues ? 1.01 : 0.6))
+                            if (Math.abs(wide.padding.right - narrow.padding.right - gain) >= (data.pinned ? 1.01 : 0.6))
                                 errors.push("spare width changes the numeric content viewport");
                         }
                     }
@@ -488,6 +546,18 @@ Item {
             broken.body.splice(removed, 1);
             broken.head.splice(removed, 1);
             verify(policyErrors(data, broken).includes("column population"), "Removing a declared column cannot satisfy the complete column observer");
+            const double = Object.values(data.numericGroups).find(columns => columns.length > 1);
+            if (double) {
+                broken = copy();
+                broken.declaredKinds[double[0]] = "text";
+                verify(numericErrors(data, broken).some(error => error.startsWith("The consumer must declare")),
+                    "Reclassifying a number cannot remove it from an authored equality group");
+                broken = copy();
+                broken.body[double[0]].width += 2;
+                broken.head[double[0]].width += 2;
+                verify(numericErrors(data, broken).some(error => error.startsWith("Same-kind numbers")),
+                    "Matching header and body cannot hide unequal widths within a numeric kind");
+            }
             for (const fixed of second.fixed) {
                 broken = copy();
                 broken.body[fixed.column].width *= 2;
@@ -571,13 +641,185 @@ Item {
                 return cells.filter(cell => cell.visible);
             return cells;
         }
+        function cellEdge(cell, table, offset = 0) {
+            return cell.mapToItem(table, offset, 0).x;
+        }
+        function scrollFrame(table, distance) {
+            table.contentX = table.originX + distance;
+            verify(waitForRendering(table), "The production table draws at the requested scroll position");
+        }
+        function checkVisibleScrollCell(cell, table, description) {
+            const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
+            const top = cell.mapToItem(table, 0, 0).y, bottom = cell.mapToItem(table, 0, cell.height).y;
+            verify(cell.visible && cell.opacity === 1 && cell.width > 0 && cell.height > 0
+                    && left >= -0.05 && right <= table.width + 0.05
+                    && top >= -0.05 && bottom <= table.height + 0.05,
+                `${description} is visible, opaque and inside the scroll viewport`);
+            const text = inkBounds(cell, table);
+            verify(!text || (text.left >= left - 0.6 && text.right <= right + 0.6),
+                `${description} keeps the whole visible text inside its own borders`);
+        }
+        function checkWholeScrollNumber(cell, title, uid, expected, units) {
+            const text = Probe.plainText(cell.text);
+            compare(Ui.numericText(text), expected, `The visible ${uid} number is the authored value`);
+            const room = item => item.width - item.leftPadding - item.rightPadding;
+            const fits = (label, font, available) => {
+                ink.text = label;
+                ink.font = font;
+                return fixedInkViewportFits(available, ink.advanceWidth);
+            };
+            verify(!text.includes("…") && fits(text, cell.font, room(cell)),
+                `The complete ${uid} number fits its actual viewport`);
+            compare(title.uid, uid, "The number sits under its independently identified header");
+            const forms = Session.labelForms(uid);
+            const unit = units ? Session.units(uid) : "";
+            const suffix = unit ? ` (${unit})` : "";
+            const labels = [Session.parameterTitle(uid), forms.longText, forms.shortText]
+                .filter(Boolean).map(label => Probe.plainText(label + suffix));
+            if (title.form === "icon") {
+                verify(forms.icon && Render.texts(title).some(item => item.text === forms.icon
+                    && fits(item.text, item.font, room(title))),
+                    `The whole registered ${uid} header icon fits its viewport`);
+            } else {
+                const label = Probe.plainText(title.text);
+                verify(labels.includes(label) && !label.includes("…")
+                    && fits(label, title.font, room(title)),
+                    `The ${uid} header shows a whole registered form (${label} in ${room(title)} px)`);
+            }
+        }
+        function checkScrollableEnd(data, table, body, head, authored = false) {
+            verify(table.scrollsInSidebar && table.scrollsSideways && table.contentWidth > table.width,
+                "A permitted overflow has a real horizontal scroll range");
+            const start = table.contentX - table.originX;
+            const end = table.contentWidth - table.width;
+            const lastNumber = data.flex[data.flex.length - 1];
+            compare(body.length, data.count, "The scroll row has all declared cells");
+            compare(head.length, data.count, "The scroll header has all declared cells");
+            const leading = [body, head].map(cells => cells.slice(0, data.pinned)
+                .map(cell => cellEdge(cell, table)));
+            const widths = [body, head].map(cells => cells.map(cell => cell.width));
+            for (const distance of [0, end / 2, end]) {
+                scrollFrame(table, distance);
+                for (const [owner, cells] of [body, head].entries()) {
+                    for (let column = 0; column < cells.length; ++column)
+                        fuzzyCompare(cells[column].width, widths[owner][column], 0.6,
+                            `Scroll position ${distance} preserves the width of column ${column}`);
+                    for (let column = 0; column < data.pinned; ++column) {
+                        fuzzyCompare(cellEdge(cells[column], table), leading[owner][column], 0.6,
+                            "The pinned number and identity keep their places in both header and body");
+                        checkVisibleScrollCell(cells[column], table, `Pinned column ${column}`);
+                    }
+                }
+                if (authored) {
+                    compare(Probe.plainText(body[0].text), "1", "The pinned row number stays whole");
+                    compare(Probe.plainText(body[1].text), data.tag.startsWith("atoms") ? "r0" : "1 0 0",
+                        "The pinned identity stays whole");
+                }
+                let shown = 0;
+                for (let column = data.pinned; column < body.length; ++column) {
+                    const cell = body[column], title = head[column];
+                    const pin = body[data.pinned - 1];
+                    const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
+                    const whole = left >= cellEdge(pin, table, pin.width) - 0.05 && right <= table.width + 0.05;
+                    fuzzyCompare(cellEdge(title, table), left, 0.6, "A cell and its header scroll together");
+                    if (whole) {
+                        checkVisibleScrollCell(cell, table, `Body column ${column} at scroll position ${distance}`);
+                        checkVisibleScrollCell(title, table, `Header column ${column} at scroll position ${distance}`);
+                        if (data.scrollNumbers[column]) {
+                            ++shown;
+                            if (authored)
+                                checkWholeScrollNumber(cell, title, ...data.scrollNumbers[column]);
+                        }
+                    } else {
+                        verify(!cell.visible || cell.opacity === 0, `Covered cell ${column} draws nothing`);
+                        verify(!title.visible || title.opacity === 0, `Covered header ${column} draws nothing`);
+                    }
+                }
+                verify(shown > 0, "The scroll position shows at least one authored number beneath its header");
+            }
+            verify(table.atXEnd, "The production viewport reaches its right edge");
+            compare(body[lastNumber].opacity, 1, "The last whole number is reachable");
+            for (const column of data.actions) {
+                const action = body[column];
+                verify(action.opacity === 1 && cellEdge(action, table, action.width) <= table.width + 0.6,
+                    "The actual trailing button is wholly visible at the scroll end");
+            }
+            scrollFrame(table, start);
+        }
+        function pressBehindScrollCover(table, row, cell, edge, button = false) {
+            table.selectWithModifiers(1, Qt.NoModifier);
+            table.currentIndex = 1;
+            verify(table.isSelected(1) && !table.isSelected(row.index), "The other row is selected before the covered press");
+            const end = table.contentWidth - table.width;
+            const distance = cellEdge(cell, table, cell.width / 2) - table.originX + table.contentX - edge;
+            verify(distance > 0 && distance < end, "The scroll range can deliberately cover half the target cell");
+            scrollFrame(table, distance);
+            compare(cell.opacity, 0, "The pressed cell is hidden behind the viewport edge");
+            const offset = edge === table.width ? cell.width / 8 : 3 * cell.width / 4;
+            const local = Qt.point(offset, cell.height / 2);
+            const point = cell.mapToItem(table, local.x, local.y);
+            const originalCount = Session.project.currentStructure.atomSites.count;
+            let activated = false;
+            const noteActivation = () => activated = true;
+            const activation = button ? cell.pressedChanged : cell.popupOpenChanged;
+            activation.connect(noteActivation);
+            try {
+                const receiver = Ui.pointerCover(surface.Window.window, cell, local);
+                verify(receiver.startsWith("table.cellCover"), `The press is aimed at the masked row (${receiver})`);
+                mousePress(table, point.x, point.y);
+                try {
+                    tryVerify(() => Render.descendants(row).some(item =>
+                        item.objectName === "table.cellCover" && item.row === row && item.pressed), 2000,
+                        `The row cover receives the physical press over ${cell.objectName}`);
+                } finally {
+                    mouseRelease(table, point.x, point.y);
+                }
+                verify(!activated && !cell.activeFocus,
+                    "A hidden cell cannot receive a button press or enter an editor");
+                compare(Session.project.currentStructure.atomSites.count, originalCount,
+                    "The masked press leaves all real atom sites present");
+                tryVerify(() => table.isSelected(row.index) && !table.isSelected(1), 2000,
+                    `The covered click selects row ${row.index} through ${cell.objectName}`);
+            } finally {
+                activation.disconnect(noteActivation);
+                scrollFrame(table, 0);
+            }
+        }
+        function test_whole_number_at_horizontal_end_data() {
+            return test_actual_column_geometry_data().filter(data => data.pinned && data.rows === 12);
+        }
+        function test_whole_number_at_horizontal_end(data) {
+            const width = 210;
+            const kind = data.tag.split("-")[0];
+            const {table} = createGeometryFixture(data, width, kind === "atoms");
+            paintedGeometry(table, data, width, "model publication", () => publishGeometryRows(table),
+                () => geometrySettled(table));
+            const row = table.itemAtIndex(0);
+            const body = geometryCells(row, kind);
+            const head = geometryCells(table.headerItem, kind);
+            const kindErrors = numericErrors(data, policyRecord(table, body, head, [], []));
+            checkScrollableEnd(data, table, body, head, true);
+            if (kind === "atoms") {
+                const pin = body[data.pinned - 1];
+                pressBehindScrollCover(table, row, body[4], cellEdge(pin, table, pin.width));
+                pressBehindScrollCover(table, row, body[7], table.width);
+                pressBehindScrollCover(table, row, body[8], table.width, true);
+            }
+            compare(kindErrors.join(", "), "", "The narrow table preserves the fixture's declared equal number groups");
+        }
         function test_actual_column_geometry_data() {
             const kinds = [
                 {
                     tag: "atoms",
+                    numericGroups: {value: [3, 4, 5, 7]},
+                    // Li1 in the authored table_display structure.
+                    scrollNumbers: {
+                        3: ["atom_site.fract_x", 0, false], 4: ["atom_site.fract_y", 0, false],
+                        5: ["atom_site.fract_z", 0, false], 7: ["atom_site.occupancy", 1, false]
+                    },
                     kinds: ["numbering", "text", "selector", "number", "number", "number", "selector", "number", "icon"],
                     expectedPolicy: "equal",
-                    equalValues: true,
+                    pinned: 2,
                     actions: [8],
                     component: atoms,
                     table: "atomSites.list",
@@ -589,6 +831,7 @@ Item {
                 },
                 {
                     tag: "experiments",
+                    numericGroups: {},
                     expandedGroupBoxOwner: true,
                     kinds: ["numbering", "icon", "icon", "experiment-name", "selector", "selector", "selector", "icon"],
                     expectedPolicy: "content",
@@ -602,6 +845,7 @@ Item {
                 },
                 {
                     tag: "background",
+                    numericGroups: {number: [2], value: [3]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -616,6 +860,7 @@ Item {
                 },
                 {
                     tag: "exclusions",
+                    numericGroups: {number: [2, 3]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -630,6 +875,7 @@ Item {
                 },
                 {
                     tag: "orientation",
+                    numericGroups: {short: [3, 4, 5], value: [6, 7]},
                     kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
                     actions: [8],
@@ -643,6 +889,13 @@ Item {
                 },
                 {
                     tag: "reflections",
+                    numericGroups: {number: [2, 3, 4]},
+                    // The authored reflection's d, 2θ and F² from createGeometryFixture.
+                    scrollNumbers: {
+                        2: ["refln.d_spacing", 3.4, true], 3: ["refln.two_theta", 12, true],
+                        4: ["refln.f_squared_calc", 123.4, false]
+                    },
+                    pinned: 2,
                     kinds: ["numbering", "text", "number", "number", "number"],
                     expectedPolicy: "content",
                     actions: [],
@@ -664,9 +917,12 @@ Item {
                     }));
             return result;
         }
-        function test_actual_column_geometry(data) {
-            const kind = data.tag.split("-")[0];
+        function createGeometryFixture(data, width, atomScroll = false) {
             const p = parameter();
+            // The scroll row uses a real atom's coordinates and occupancy, not the
+            // general geometry fixture's deliberately oversized intensity value.
+            const atomSites = atomScroll ? Session.project.currentStructure.atomSites : null;
+            const atomValue = role => atomSites ? atomSites.item(0, role) : p;
             const experiment = data.tag.startsWith("experiments") ? {
                 datasetCount: 1, bankCount: 1, banked: false, firstDataset: 0,
                 fittedCount: 0, pendingData: "", typeTags: null,
@@ -677,10 +933,10 @@ Item {
                 label: "row",
                 typeSymbol: "Si",
                 wyckoffLetter: "a",
-                fractX: p,
-                fractY: p,
-                fractZ: p,
-                occupancy: p,
+                fractX: atomValue("fractX"),
+                fractY: atomValue("fractY"),
+                fractZ: atomValue("fractZ"),
+                occupancy: atomValue("occupancy"),
                 name: "bank",
                 experiment: Session.project.currentExperiment,
                 fitOutcome: "",
@@ -713,7 +969,7 @@ Item {
                     structureId: "r" + i
                 }));
             const group = createTemporaryObject(data.component, surface, {
-                width: 610
+                width: width
             });
             verify(group !== null, "Every owner-named table is the production component");
             if (data.tag.startsWith("atoms"))
@@ -724,24 +980,110 @@ Item {
                 group.experiment = Session.project.currentExperiment;
             const table = group.objectName === data.table ? group : Ui.find(group, data.table);
             verify(table !== null, "The production table consumer is discoverable");
+            table.width = width;
+            return {group, table};
+        }
+        function publishGeometryRows(table) {
             table.sourceModel = rows;
-            // These stand-alone consumers have no sidebar to lay them out. Give each a
-            // room that deliberately crosses a real row for the painted clipping check.
+            // These stand-alone fixtures need a viewport that crosses a real row.
             table.roomHeight = table.heightFor(4.5);
-            tryCompare(table, "count", data.rows, 2000, "The supplied numbering-length input reaches the delegate model");
-            const widths = [], records = [], seenIdentifiers = [];
-            // The long fixture's first drawn rows precede the sliced, offscreen text measurement (T5–T6).
-            const measureLimit = data.rows === 112 ? 10000 : 2000;
+        }
+        function initialGeometry(table, row, kind, visible) {
+            if (!visible)
+                return {visible: false};
+            const body = row && row.visible && row.width > 0 && row.height > 0 ? geometryCells(row, kind) : [];
+            const head = geometryCells(table.headerItem, kind);
+            const next = table.itemAtIndex(4);
+            return {
+                visible: true,
+                record: policyRecord(table, body, head, [], []),
+                height: table.height,
+                halfRow: next ? (table.height - next.mapToItem(table, 0, 0).y) / next.height : -1
+            };
+        }
+        function checkFirstGeometry(data, frames) {
+            verify(frames.length > 0, "The large fixture has an observed first drawn frame");
+            const first = frames[0];
+            verify(first.record.body.length > 0, "The first visible frame has a body. An empty table is a drawn frame");
+            compare(first.record.body.length, data.count, "The first visible frame draws all authored body columns");
+            compare(first.record.head.length, data.count, "The first frame draws all authored header columns");
+            const numericColumns = Object.values(data.numericGroups).reduce((all, cols) => all.concat(cols), []);
+            let nameWidth = first.record.body[data.idColumn].width;
+            let widened = false;
+            for (const [index, frame] of frames.entries()) {
+                verify(frame.visible, `Frame ${index + 1} keeps the published table visible with its height`);
+                const record = frame.record;
+                compare(numericErrors(data, record).join(", "), "",
+                    `Frame ${index + 1} has the independently declared same-kind number widths`);
+                fuzzyCompare(frame.height, first.height, 0.6, "T7 keeps the height of the first drawn frame");
+                verify(Math.abs(frame.halfRow - 0.5) < 0.06, "T7 draws the authored half of the fifth row from the first frame");
+                compare(record.body.length, data.count, "The drawn frame retains all body columns");
+                compare(record.head.length, data.count, "The drawn frame retains all header columns");
+                for (const col of numericColumns) {
+                    const body = record.body[col], head = record.head[col];
+                    fuzzyCompare(head.x, body.x, 0.6, `Frame ${index + 1} aligns scientific header ${col} with its column`);
+                    fuzzyCompare(head.width, body.width, 0.6, `Frame ${index + 1} matches the width of scientific column ${col}`);
+                }
+                const nextNameWidth = record.body[data.idColumn].width;
+                const nameGrowth = nextNameWidth - first.record.body[data.idColumn].width;
+                for (const side of ["body", "head"]) {
+                    const cells = record[side], baseline = first.record[side];
+                    const filler = data.elasticColumn;
+                    const spareChange = filler > data.idColumn ? cells[filler].width - baseline[filler].width : 0;
+                    verify(spareChange <= 0.6 && spareChange >= -nameGrowth - 0.6,
+                        `Frame ${index + 1} only takes spare width for the wider name`);
+                    for (let col = 0; col < data.count; ++col) {
+                        const cell = cells[col];
+                        const shift = (col > data.idColumn ? nameGrowth : 0) + (col > filler ? spareChange : 0);
+                        fuzzyCompare(cell.x, baseline[col].x + shift, 0.6,
+                            `Column ${col} in frame ${index + 1} only moves for a wider name`);
+                        if (col === data.idColumn) {
+                            fuzzyCompare(cell.width, nextNameWidth, 0.6, "The name width matches its header");
+                            continue;
+                        }
+                        if (!numericColumns.includes(col)) {
+                            fuzzyCompare(cell.width, first.record[side][col].width, 0.6,
+                                `T6 keeps non-name column ${col} at its first drawn width`);
+                            continue;
+                        }
+                        verify(cell.shown && numberRoom(cell) > 0 && cell.ink && cell.ink.right <= cell.x + cell.width + 0.6,
+                            `Frame ${index + 1} shows the whole number or header in column ${col}`);
+                        fuzzyCompare(numberReserve(data, record, side, col),
+                            numberReserve(data, first.record, side, col), 0.6,
+                            `T6 leaves scientific column ${col} at its first drawn width`);
+                    }
+                }
+                if (Math.abs(nextNameWidth - nameWidth) > 0.6) {
+                    verify(!widened && nextNameWidth > nameWidth, "T6 allows one late widening of the name column");
+                    widened = true;
+                    nameWidth = nextNameWidth;
+                }
+            }
+        }
+        function test_actual_column_geometry(data) {
+            const kind = data.tag.split("-")[0];
+            const {group, table} = createGeometryFixture(data, 610);
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
+            const offscreenFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
+            const initialFrames = [];
+            paintedGeometry(table, data, 610, "model publication", () => publishGeometryRows(table),
+                () => offscreenFixture || geometrySettled(table, expandedOwner),
+                offscreenFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible)) : null,
+                offscreenFixture ? () => table.measuredCount === data.rows
+                    && table.measuredRevision === table.modelRevision && !table.measureRunning
+                    && geometrySettled(table, expandedOwner) : null);
+            if (offscreenFixture)
+                checkFirstGeometry(data, initialFrames);
+            const widths = [], records = [], seenIdentifiers = [];
             const atomsWithUncertaintyReserve = kind === "atoms";
             const viewports = atomsWithUncertaintyReserve ? [610, 930, 1050] : [610, 930];
             for (const width of viewports) {
-                group.width = width;
-                table.width = width;
-                table.forceLayout();
-                tryVerify(() => table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
-                    "The first laid-out row and header become available within the original display bound");
-                settleGeometry(table, expandedOwner, measureLimit);
+                if (width !== table.width)
+                    paintedGeometry(table, data, width, "width change", () => {
+                        group.width = width;
+                        table.width = width;
+                        table.forceLayout();
+                    }, () => geometrySettled(table, expandedOwner));
                 const delegate = table.itemAtIndex(0);
                 verify(delegate !== null, "The actual first delegate exists");
                 const body = geometryCells(delegate, kind), head = geometryCells(table.headerItem, kind);
@@ -841,30 +1183,42 @@ Item {
                 }
                 widths.push(body.map(item => item.width));
                 const last = body[body.length - 1].mapToItem(table, body[body.length - 1].width, 0).x;
-                verify(last <= table.width + 0.6, "Rendered columns stay inside the table without clipping its right edge");
+                if (data.pinned && last > table.width + 0.6)
+                    checkScrollableEnd(data, table, body, head);
+                else
+                    verify(last <= table.width + 0.6, "Rendered columns stay inside the table without clipping its right edge");
                 const next = table.itemAtIndex(4);
                 verify(next !== null, "Each page consumer instantiates its next scrolling row");
                 Boundary.check(test, table, next, surface);
             }
             const wideWidths = widths[widths.length - 1];
+            const wideViewport = viewports[viewports.length - 1];
             if (data.idColumn >= 0) {
-                for (let i = 0; i < rows.count; ++i) {
-                    rows.setProperty(i, "id", "long.identifier.".repeat(100));
-                    rows.setProperty(i, "label", "long.identifier.".repeat(100));
-                    rows.setProperty(i, "name", "long.identifier.".repeat(100));
-                    rows.setProperty(i, "structureId", "long.identifier.".repeat(100));
-                }
-                table.forceLayout();
-                settleGeometry(table, expandedOwner, measureLimit);
+                const longName = "long.identifier.".repeat(100);
+                paintedGeometry(table, data, wideViewport, "long-name edit", () => {
+                    for (let i = 0; i < rows.count; ++i)
+                        for (const role of ["id", "label", "name", "structureId"])
+                            rows.setProperty(i, role, longName);
+                    table.forceLayout();
+                }, () => geometrySettled(table, expandedOwner));
                 const longCells = geometryCells(table.itemAtIndex(0), kind);
                 const longWidth = longCells[data.idColumn].width;
                 const longHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, longCells, longHead, fixedColumns(data, longHead), data.expectedPolicy === "equal" ? selectorBounds(group, longCells, longHead) : [])).length, 0, "Long identifiers preserve all fixed, selector and header/body boundaries");
                 if (data.idUsesSpare) {
-                    const taken = longWidth - wideWidths[data.idColumn];
-                    verify(taken > 0, "A long name takes available room before it elides");
-                    fuzzyCompare(longCells[data.elasticColumn].width + taken, wideWidths[data.elasticColumn], 0.6,
+                    const shortWidth = wideWidths[data.idColumn];
+                    const shortSpare = wideWidths[data.elasticColumn];
+                    const available = shortSpare - 1; // The empty spacer retains its one-pixel slot.
+                    const longNeed = advance(longName, identityText(data, longCells[data.idColumn]).font)
+                        + declaredChrome(data, data.idColumn, "body");
+                    verify(available >= 100 && longNeed > shortWidth + available,
+                        "The authored name outgrows the whole usable spacer by the actual font measure");
+                    const taken = longWidth - shortWidth;
+                    fuzzyCompare(taken, available, 1,
+                        `The name takes all ${available} px of usable spare before it elides`);
+                    fuzzyCompare(longCells[data.elasticColumn].width + taken, shortSpare, 0.6,
                         "All width gained by the name comes out of the spare block before the control");
+                    console.log(`TABLE_POLICY_NAME_ROOM ${data.tag}: ${taken} of ${available} px`);
                 } else {
                     compare(longWidth, wideWidths[data.idColumn], "A long user identifier cannot move its allocated column");
                 }
@@ -875,11 +1229,12 @@ Item {
                     verify(longCells[column].width > 0, "Long IDs leave every real scientific cell usable");
                 for (const column of data.icons)
                     assertCellInkFits(longCells[column]);
-                for (let i = 0; i < rows.count; ++i)
-                    for (const role of ["id", "label", "name", "structureId"])
-                        rows.setProperty(i, role, "r" + i);
-                table.forceLayout();
-                settleGeometry(table, expandedOwner, measureLimit);
+                paintedGeometry(table, data, wideViewport, "short-name edit", () => {
+                    for (let i = 0; i < rows.count; ++i)
+                        for (const role of ["id", "label", "name", "structureId"])
+                            rows.setProperty(i, role, "r" + i);
+                    table.forceLayout();
+                }, () => geometrySettled(table, expandedOwner));
                 const shortCells = geometryCells(table.itemAtIndex(0), kind);
                 const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
@@ -888,7 +1243,9 @@ Item {
                     assertSuppliedTextFits(shortCells[data.idColumn], authored, identityTitle(data));
             }
             if (atomsWithUncertaintyReserve) {
-                compare(atomReserveErrors(data, records[0], records[1]).join(", "), "", "Atom sites gives up coordinate reserve before accumulating spare width");
+                for (const wide of records.slice(1))
+                    compare(atomReserveErrors(data, records[0], wide).join(", "), "",
+                        "Atom sites restores coordinate reserve before accumulating spare width at " + wide.width + " px");
                 const prematureSpare = JSON.parse(JSON.stringify(records[0]));
                 prematureSpare.body[data.elasticColumn].padding.right += data.flex.length;
                 verify(atomReserveErrors(data, prematureSpare, records[1]).includes("the spare block grows before the numeric reserves are restored"), "A spare block inside the compact Atom sites table is rejected");
