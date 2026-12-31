@@ -138,6 +138,7 @@ class ScanSession : public QObject {
         QString why;
         QStringList foreign;
         QStringList kept;
+        QStringList unfinished;  // not whole, or of another computer: it stays as it is, and nothing newer is there
     };
     SetAside setAside(const edi::Project& project) const;
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
@@ -158,10 +159,10 @@ class ScanSession : public QObject {
     // The same; nullopt when it cannot be read.
     static std::optional<bool> newResults(const edi::Project& project);
     // Ends what was set aside, by what the project holds now: let go when these are the very same
-    // files, put back when they hold no result, else left in its folder (`kept`). One left beside
-    // newer results never comes back by itself; the next opening says where it is unless `told`.
+    // files, put back when they hold no result, else left (`kept`), renamed so that it never comes back by itself.
+    // Unless `told`, the next opening does that and says where it is.
     // The refusal, if any: `taken` is then still whole, to be settled again.
-    QString putBack(const edi::Project& project, const Cleared& taken, bool told, bool& kept);
+    QString putBack(const edi::Project& project, Cleared& taken, bool told, bool& kept);
     // The run has a dataset: what it replaces is let go.
     static void dropCleared(const Cleared& taken);
     // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.

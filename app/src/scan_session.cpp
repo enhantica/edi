@@ -6,12 +6,14 @@
 #include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFuture>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QMetaObject>
 #include <QPointer>
+#include <QSysInfo>
 #include <algorithm>
 #include <array>
 #include <type_traits>
@@ -602,33 +604,60 @@ std::shared_ptr<QLockFile> hold_aside(const fs::path& aside) {
     return held->tryLock() ? held : nullptr;
 }
 
-// Marks in a set-aside folder. `partial`: still being copied, or its app ended meanwhile, so it is no
-// whole set. `kept`: never put back by itself. `newer`: the same, and no window has said so yet.
-constexpr const char* kPartial = "partial";
-constexpr const char* kKept = "kept";
-constexpr const char* kNewer = "newer";
+// The folders of results set aside: `pass-*` may come back, `kept-*` never does by itself. 26.21 used `results-*`; it
+// takes up no other name.
+constexpr const char* kMayReturn = "pass-";
+constexpr const char* kStays = "kept-";
+constexpr const char* kEarlierName = "results-";
+// Written last into a `pass-*` folder: this computer, then each file with its size and digest. A folder without it, or
+// with other files than it says, is not whole. On another computer a synced folder's files come in any order.
+constexpr const char* kList = "files.txt";
 
-// Whether both files are there with the same bytes, or neither is.
-bool same_file(const fs::path& one, const fs::path& other) {
-    const bool there = fs::exists(one);
-    if (there != fs::exists(other)) return false;
-    if (!there) return true;
-    if (fs::file_size(one) != fs::file_size(other)) return false;
-    std::ifstream first(one, std::ios::binary), second(other, std::ios::binary);
-    std::array<char, 1 << 16> a, b;
-    while (first && second) {
-        first.read(a.data(), a.size());
-        second.read(b.data(), b.size());
-        if (first.gcount() != second.gcount() ||
-            !std::equal(a.begin(), a.begin() + first.gcount(), b.begin()))
-            return false;
+QByteArray note_line(const char* name, qint64 size, const QByteArray& digest) {
+    return QByteArray(name) + ' ' + QByteArray::number(size) + ' ' + digest.toHex() + '\n';
+}
+
+// The result files of `directory`, each with its size and digest.
+QByteArray note_of(const fs::path& directory) {
+    QByteArray note;
+    for (const char* name : kResultFiles) {
+        const fs::path path = directory / name;
+        if (!fs::exists(fs::symlink_status(path))) continue;
+        QFile file(QString::fromStdString(path.string()));
+        QCryptographicHash digest(QCryptographicHash::Sha256);
+        if (!fs::is_regular_file(path) || !file.open(QIODevice::ReadOnly) || !digest.addData(&file))
+            throw std::runtime_error(path.string() + " cannot be read");
+        note += note_line(name, file.size(), digest.result());
     }
-    return first.eof() && second.eof();
+    return note;
+}
+
+std::string list_text(const QByteArray& note) {
+    const QByteArray computer = QCryptographicHash::hash("edi " + QSysInfo::machineUniqueId(), QCryptographicHash::Sha256);
+    return ("computer " + computer.toHex() + '\n' + note).toStdString();
+}
+
+bool named(const fs::path& aside, const char* prefix) { return aside.filename().string().starts_with(prefix); }
+
+// Whether all of what was set aside is there, and was set aside on this computer.
+bool whole_set(const fs::path& aside) {
+    if (named(aside, kEarlierName))
+        return std::ranges::any_of(kResultFiles, [&](const char* name) { return fs::exists(aside / name); });
+    const std::optional<std::string> list = read_file(aside / kList);
+    return list && *list == list_text(note_of(aside));
+}
+
+// From here on the folder stays for the user: its new name is all that says so.
+fs::path retire(const fs::path& aside) {
+    const std::string name = aside.filename().string();
+    fs::path place = aside.parent_path() / (kStays + name.substr(name.find('-') + 1));
+    fs::rename(aside, place);
+    return place;
 }
 
 // A new folder of the project's own for results set aside, held in `taken`.
 fs::path new_aside(const edi::Project& project, ScanSession::Cleared& taken) {
-    const fs::path aside = set_aside_dir(project, fresh_name("results"));
+    const fs::path aside = set_aside_dir(project, fresh_name("pass"));
     taken.aside = aside.string();
     // A link on the way becomes a folder of the project's own first, as for every file a write set
     // places.
@@ -661,14 +690,17 @@ std::vector<fs::path> set_aside_folders(const edi::Project& project, std::vector
         return left;
     }
     for (const auto& each : fs::directory_iterator(place)) {
-        if (!each.path().filename().string().starts_with("results-")) continue;
+        if (!named(each.path(), kMayReturn) && !named(each.path(), kEarlierName)) continue;
         if (!foreign_step({each.path()}).empty()) {
             if (foreign != nullptr) foreign->push_back(each.path().string());
-        } else if (!fs::exists(each.path() / kKept)) {
+        } else {
             left.push_back(each.path());
         }
     }
-    std::ranges::sort(left, std::greater{});
+    std::ranges::sort(left, std::greater{}, [](const fs::path& aside) {
+        const std::string name = aside.filename().string();
+        return name.substr(name.find('-') + 1);
+    });
     return left;
 }
 
@@ -690,15 +722,7 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
     try {
         std::optional<crysta::PublicationReadLock> held;
         hold_results(project, held);
-        for (const char* name : kResultFiles) {
-            const std::optional<std::string> text = read_file(directory / name);
-            if (text) {
-                const QByteArrayView bytes(text->data(), qsizetype(text->size()));
-                note += QByteArray::number(bytes.size()) + ' ' +
-                        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-            }
-            note += '\n';
-        }
+        note = note_of(directory);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -720,30 +744,33 @@ std::optional<bool> ScanSession::newResults(const edi::Project& project) {
     }
 }
 
-QString ScanSession::putBack(const edi::Project& project, const Cleared& taken, bool told, bool& kept) {
+QString ScanSession::putBack(const edi::Project& project, Cleared& taken, bool told, bool& kept) {
     kept = false;
     const std::string root = working_root(project);
     const fs::path directory = analysis_dir(project), aside(taken.aside);
-    const bool copy = !taken.aside.empty();
     try {
         const crysta::output::ProjectLock locked(root);
         crysta::output::recover_project_writes(root);
-        const auto same = [&](const char* name) { return same_file(directory / name, aside / name); };
-        if (copy && !fs::exists(aside / kKept) && std::ranges::all_of(kResultFiles, same)) {
+        const bool copy = !taken.aside.empty() && fs::exists(aside);
+        if (!copy && !taken.aside.empty() && taken.files.empty()) return {};  // renamed or removed meanwhile
+        if (copy && note_of(directory) == note_of(aside)) {
             dropCleared(taken);
             run_ = taken.run;
             return {};
         }
-        const bool retired = copy && fs::exists(aside / kKept);
-        // A result the set does not have.
-        const std::optional<bool> newer = !retired && (copy ? !same("results.csv") : taken.files.empty())
-                                              ? newResults(project)
-                                              : std::optional<bool>(false);
-        if (retired || newer.value_or(true)) {
-            // What cannot be read may be no result: that set may still come back.
-            if (copy && newer.value_or(false))
-                edi::change_project_files(root, {{(aside / (told ? kKept : kNewer)).string(), ""}}, {});
+        // Any other set with a result in it stays, and so does this one.
+        const std::optional<bool> newer =
+            copy || taken.files.empty() ? newResults(project) : std::optional<bool>(false);
+        if (newer.value_or(true)) {
             if (taken.held) taken.held->unlock();
+            // What cannot be read may be no result: that set may still come back. With no window to say it, the next
+            // opening does.
+            if (copy && told && newer.value_or(false)) {
+                try {
+                    taken.aside = retire(aside).string();
+                } catch (const std::exception&) {  // the next opening tries again
+                }
+            }
             kept = copy;
             return {};
         }
@@ -784,9 +811,12 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
         for (const std::string& step : foreign)
             answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step)));
         for (const fs::path& aside : left) {
-            const bool holds =
-                !fs::exists(aside / kPartial) &&
-                std::ranges::any_of(kResultFiles, [&](const char* name) { return fs::exists(aside / name); });
+            const bool holds = whole_set(aside);
+            if (!holds && !named(aside, kEarlierName)) {
+                if (!holdsNewResults(project))
+                    answer.unfinished.append(QDir::toNativeSeparators(QString::fromStdString(aside.string())));
+                continue;
+            }
             Cleared taken;
             taken.found = true;
             taken.aside = aside.string();
@@ -804,18 +834,18 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
                 continue;
             }
             // The newest is settled by what the project holds (putBack); an older one stays.
-            if (!answer.results && !fs::exists(aside / kNewer)) {
+            if (!answer.results) {
                 if (const std::optional<std::string> record = read_file(aside / "scan-run.json"))
                     (void)decodeRun(*record, taken.run);
                 answer.results = std::move(taken);
                 continue;
             }
-            answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
             taken.held->unlock();
             try {
-                edi::change_project_files(working_root(project).string(), {{(aside / kKept).string(), ""}}, {});
+                taken.aside = retire(aside).string();
             } catch (const std::exception&) {  // said again by the next opening
             }
+            answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
         }
     } catch (const std::exception& problem) {  // what cannot be read stays where it is
         answer.results.reset();
@@ -857,10 +887,10 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
             const fs::path aside = new_aside(project, taken);
             for (const auto& [path, text] : texts)
                 copies.emplace_back((aside / fs::path(path).filename()).string(), text);
+            copies.emplace_back((aside / kList).string(), list_text(note_of(directory)));
         }
         if (!keep)  // no earlier set comes back after a Reset
-            for (const fs::path& aside : set_aside_folders(project))
-                copies.emplace_back((aside / kKept).string(), "");
+            for (const fs::path& aside : set_aside_folders(project)) retire(aside);
         writing = !removed.empty() || !copies.empty();
         if (writing) edi::change_project_files(working_root(project).string(), copies, removed);
         taken.files = std::move(texts);
@@ -904,13 +934,11 @@ QString ScanSession::copyFiles(const edi::Project& project, Cleared& taken) {
         if (names.empty()) return {};
         taken.lost = edi::lost_scan_results(working_root(project).string());
         const fs::path aside = new_aside(project, taken);
-        crysta::output::write_durably(aside / kPartial, "");
         for (const char* name : names) {
             fs::copy_file(directory / name, aside / name);
             crysta::output::flush_to_disk(aside / name);
         }
-        fs::remove(aside / kPartial);
-        crysta::output::flush_to_disk(aside);
+        crysta::output::write_durably(aside / kList, list_text(note_of(aside)));
     } catch (const std::exception& refusal) {
         dropCleared(taken);
         taken = {};

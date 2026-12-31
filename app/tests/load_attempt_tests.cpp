@@ -9453,36 +9453,39 @@ private slots:
         }
         const auto after = held();
         const QDir place_aside(analysis.filePath(QStringLiteral(".edi-set-aside")));
-        const QStringList kept_in = place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs);
+        const QStringList kept_in = place_aside.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QCOMPARE(kept_in.size(), found == "row" ? 1 : 0);
         if (found == "row") {
             QCOMPARE(after.value(QStringLiteral("results.csv")).count('\n'), 2);
             QFile kept(place_aside.filePath(kept_in.first() + QStringLiteral("/results.csv")));
             QVERIFY(kept.open(QIODevice::ReadOnly));
             QCOMPARE(kept.readAll(), rows);
-            // A killed app marks nothing: the opening does. After Reset they stay away, and so do any others.
-            const QString aside = place_aside.filePath(kept_in.first());
-            if (closed) QVERIFY(QFile::remove(aside + QStringLiteral("/newer")));
-            else QVERIFY(QFileInfo::exists(aside + QStringLiteral("/kept")));
-            const QString other = place_aside.filePath(QStringLiteral("results-0"));
+            // An app that ends leaves the name: the next opening changes it. After Reset they stay away, and so do any
+            // others, those of 26.21 too.
+            const QString id = kept_in.first().section(QLatin1Char('-'), 1);
+            const QString stays = place_aside.filePath(QStringLiteral("kept-") + id);
+            QCOMPARE(kept_in.first(), (closed ? QStringLiteral("pass-") : QStringLiteral("kept-")) + id);
             {
                 Session session(nullptr);
                 QVERIFY2(opened(session), qPrintable(session.lastError()));
                 ProjectViewModel* project = session.project();
-                QVERIFY(QFileInfo::exists(aside + QStringLiteral("/kept")));
+                QCOMPARE(place_aside.entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList{QFileInfo(stays).fileName()});
                 QCOMPARE(project->scanSession()->index().fitted, std::size_t(1));
+                const QString other = place_aside.filePath(QStringLiteral("results-0"));
                 QVERIFY(QDir().mkpath(other));
                 QVERIFY(write(other + QStringLiteral("/results.csv"), rows));
                 project->fit()->reset();
                 QTRY_VERIFY_WITH_TIMEOUT(ended(project), 60000);
                 QCOMPARE(project->lastError(), QString());
             }
+            // No name 26.21 takes up is left.
+            QCOMPARE(place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs).size(), 0);
             Session session(nullptr);
             QVERIFY2(opened(session), qPrintable(session.lastError()));
             QCOMPARE(session.project()->scanSession()->index().fitted, std::size_t(0));
             QVERIFY(!held().contains(QStringLiteral("results.csv")));
-            QCOMPARE(bytes(aside + QStringLiteral("/results.csv")), rows);
-            QCOMPARE(bytes(other + QStringLiteral("/results.csv")), rows);
+            QCOMPARE(bytes(stays + QStringLiteral("/results.csv")), rows);
+            QCOMPARE(bytes(place_aside.filePath(QStringLiteral("kept-0/results.csv"))), rows);
             return;
         }
         QCOMPARE(after.keys(), results.keys());
@@ -9506,7 +9509,7 @@ private slots:
         };
         const auto copies = [&] {
             return QDir(analysis.filePath(QStringLiteral(".edi-set-aside")))
-                .entryList({QStringLiteral("results-*")}, QDir::Dirs)
+                .entryList(QDir::Dirs | QDir::NoDotAndDotDot)
                 .size();
         };
         Session session(nullptr);
@@ -9535,6 +9538,27 @@ private slots:
         QCOMPARE(copies(), 0);
         QVERIFY(held() == results);
         QVERIFY(!project->modified());
+
+        // Another file is newer although the table is the same: nothing is written over it, and both sets stay.
+        {
+            const QString record = analysis.filePath(QStringLiteral("scan-run.json"));
+            const QByteArray was = results.value(QStringLiteral("scan-run.json"));
+            QVERIFY(!was.isEmpty());
+            QCOMPARE(project->prepareScan(false, true), QString());
+            QVERIFY(write(record, was + "\n"));
+            project->scanNotStarted();
+            QCOMPARE(bytes(record), was + "\n");
+            const QDir place_aside(analysis.filePath(QStringLiteral(".edi-set-aside")));
+            const QStringList kept = place_aside.entryList({QStringLiteral("kept-*")}, QDir::Dirs);
+            QCOMPARE(kept.size(), 1);
+            QCOMPARE(copies(), 1);
+            QCOMPARE(bytes(place_aside.filePath(kept.first() + QStringLiteral("/scan-run.json"))), was);
+            QVERIFY(QDir(place_aside).removeRecursively());
+            QVERIFY(write(record, was));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+            QVERIFY(held() == results);
+        }
 
         QSignalSpy told(project, &ProjectViewModel::message);
         QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
@@ -9692,7 +9716,82 @@ private slots:
         QVERIFY(write(aside + QStringLiteral("/results.csv"), "older\n"));
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(held().value(QStringLiteral("results.csv")), results.value(QStringLiteral("results.csv")));
-        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFileInfo::exists(analysis.filePath(QStringLiteral(".edi-set-aside/kept-1/results.csv"))));
+    }
+
+    // Results set aside come back only when all of them are there and this computer set them aside. A synced folder
+    // brings them in parts: they stay as they are until then.
+    void onlyAWholeSetComesBack() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        const QDir analysis(place + QStringLiteral("/analysis"));
+        const QString table = analysis.filePath(QStringLiteral("results.csv"));
+        QByteArray rows;
+        QString aside;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            const auto settled = [&] {
+                return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            if (project->fit()->canReset()) project->fit()->reset();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            project->fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+            rows = bytes(table);
+            QCOMPARE(rows.count('\n'), 4);
+            QCOMPARE(project->prepareScan(false, true), QString());
+            const QDir place_aside(analysis.filePath(QStringLiteral(".edi-set-aside")));
+            const QStringList made = place_aside.entryList({QStringLiteral("pass-*")}, QDir::Dirs);
+            QCOMPARE(made.size(), 1);
+            // As an app that is killed now leaves it.
+            QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("copy"))));
+            for (const QString& name : QDir(place_aside.filePath(made.first())).entryList(QDir::Files))
+                if (name != QStringLiteral("held.lock"))
+                    QVERIFY(QFile::copy(place_aside.filePath(made.first() + QLatin1Char('/') + name),
+                                        root.filePath(QStringLiteral("copy/") + name)));
+            aside = place_aside.filePath(made.first());
+            project->scanNotStarted();
+        }
+        QVERIFY(!QFileInfo::exists(aside));
+        const QDir copy(root.filePath(QStringLiteral("copy")));
+        const QByteArray list = bytes(copy.filePath(QStringLiteral("files.txt")));
+        QVERIFY(list.startsWith("computer "));
+        QVERIFY(QDir().mkpath(aside));
+        for (const QString& name : copy.entryList(QDir::Files))
+            QVERIFY(QFile::copy(copy.filePath(name), aside + QLatin1Char('/') + name));
+        const QByteArray head = rows.left(rows.indexOf('\n') + 1);
+        QVERIFY(write(table, head));
+        const QString set = aside + QStringLiteral("/files.txt"), own = aside + QStringLiteral("/results.csv");
+        const auto opens = [&](const QByteArray& expected, int messages) {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            QSignalSpy told(session.project(), &ProjectViewModel::message);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->readyForEdit(), 60000);
+            int said = 0;
+            for (const auto& each : told) said += each.at(0).toString().contains(QStringLiteral("not complete")) ? 1 : 0;
+            QCOMPARE(said, messages);
+            QCOMPARE(bytes(table), expected);
+            QCOMPARE(QFileInfo::exists(aside), messages == 1);
+        };
+        QVERIFY(QFile::remove(set));
+        opens(head, 1);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(write(set, list));
+        QVERIFY(write(own, rows.left(rows.size() / 2)));
+        opens(head, 1);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(write(own, rows));
+        QVERIFY(write(set, "computer " + QByteArray(64, '0') + list.mid(list.indexOf('\n'))));
+        opens(head, 1);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(write(set, list));
+        opens(rows, 0);
     }
 
     // A series of two joint points, both fitted, in `root`.
@@ -9747,7 +9846,7 @@ private slots:
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(bytes(table), newer);
-        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFileInfo::exists(place + QStringLiteral("/analysis/.edi-set-aside/kept-1/results.csv")));
     }
 
     // The same row met by a stop, by closing and by a fit that did not start: it stays, and the earlier results are kept.
@@ -9792,8 +9891,9 @@ private slots:
         }
         QCOMPARE(bytes(table), newer);
         const QDir place_aside(place + QStringLiteral("/analysis/.edi-set-aside"));
-        const QStringList kept = place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs);
+        const QStringList kept = place_aside.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QCOMPARE(kept.size(), 1);
+        QVERIFY(kept.first().startsWith(end == QLatin1String("closed") ? QStringLiteral("pass-") : QStringLiteral("kept-")));
         QCOMPARE(bytes(place_aside.filePath(kept.first() + QStringLiteral("/results.csv"))), before);
     }
     void partialScanResultsAskFirst() {
