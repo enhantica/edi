@@ -31,13 +31,13 @@ structure or one experiment, or to undo every filter at once.
 5. **Counts are parameters.** Every number in brackets, in every picker and its list, is the number of parameters the
    entry covers under the selections above it, never a count of datablocks or categories.
 6. **No fit without measured data** (the owner, 2026-10-21). When no experiment in the project holds measured data (a
-   calculation-only project), the Fit button is disabled, and every "free" toggle is disabled: the parameter table's
-   checkboxes, its "free" header menu, and the free boxes of the parameter fields and cells on the other pages. The app's model refuses a free toggle that reaches it anyway. Values
+   calculation-only project), the Fit button is disabled, the parameter table has no free column, neither header nor
+   checkboxes, and the free boxes of the parameter fields and cells on the other pages are disabled. The app's model refuses a free toggle that reaches it anyway. Values
    stay editable and the calculated pattern follows them. Loading measured data enables all of these at once; removing
    the last experiment that holds it, or undoing its load, disables them again. Undo still restores free flags it
    recorded, since it returns the project to an earlier state. The filters stay shown in such a project; only the
-   free/fixed picker is disabled, its tooltip saying why. The table's free column and its header stay shown, disabled,
-   so the table keeps its layout when data arrive. The Settings tab's Parameters shown group, which chooses rows by
+   free/fixed picker is disabled, its tooltip saying why. The free column comes with the first measured data, header and boxes
+   together. The Settings tab's Parameters shown group, which chooses rows by
    why they cannot be fitted, is hidden there, as Pattern updates is.
 
 ## Consequences
