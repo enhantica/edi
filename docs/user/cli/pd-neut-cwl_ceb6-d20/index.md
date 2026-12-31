@@ -26,7 +26,8 @@ The app lists it as **CeB₆ [P_abam] · D20 @ ILL**.
   back; drop `--dry` to save the result into the project).
 - **App:** open it from the Examples on the Home page. The structure view draws each cerium moment as an arrow.
 
-Both read the same files, in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
+The app loads the example from the published data collection, which still has its earlier start.
 
 ## The start
 

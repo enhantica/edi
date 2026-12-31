@@ -27,7 +27,8 @@ The app lists it as **NiO [C_c2/c] · simulated**.
 - **Python:** the tutorial [pd-neut-cwl_nio-d20_synthetic](../../tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb) builds
   the same project from the collection and fits it.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

@@ -64,3 +64,9 @@ another start or result, the project's files and this section hold. One fit from
 | R<sub>wp</sub> | 4.76 % | 4.59 % |
 
 A second fit from the result changes χ² by less than 0.03 %.
+
+These values of the other program stay the reference, and the fit from the new start misses their limits:
+
+| | Reference | edi now | Limit |
+| --- | --- | --- | --- |
+| cell a | 10.81048 | 10.81028 | 0.0002 |

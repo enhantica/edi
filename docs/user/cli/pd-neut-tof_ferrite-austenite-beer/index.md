@@ -17,7 +17,8 @@ The app lists it as **Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-tof_ferrite-austenite-beer](../../tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project`.
+The command line reads the files in `docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

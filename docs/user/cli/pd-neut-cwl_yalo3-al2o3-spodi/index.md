@@ -17,7 +17,8 @@ The app lists it as **YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-cwl_yalo3-al2o3-spodi](../../tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

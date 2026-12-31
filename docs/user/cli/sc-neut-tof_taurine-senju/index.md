@@ -18,7 +18,8 @@ The app lists it as **Taurine [P2₁/c] · SENJU @ J-PARC**.
 - **Python:** the tutorial [sc-neut-tof_taurine-senju](../../tutorials/sc-neut-tof_taurine-senju.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-tof_taurine-senju/project`.
+The command line reads the files in `docs/user/cli/sc-neut-tof_taurine-senju/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

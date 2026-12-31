@@ -18,7 +18,8 @@ The app lists it as **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)**.
 - **Python:** the tutorial [sc-neut-cwl_tb2ti2o7-heidi](../../tutorials/sc-neut-cwl_tb2ti2o7-heidi.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project`.
+The command line reads the files in `docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

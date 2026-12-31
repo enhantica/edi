@@ -18,7 +18,8 @@ The app lists it as **Pr₂NiO₄ [Fmmm] · 5C2 @ LLB**.
 - **Python:** the tutorial [sc-neut-cwl_pr2nio4-5c2](../../tutorials/sc-neut-cwl_pr2nio4-5c2.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project`.
+The command line reads the files in `docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

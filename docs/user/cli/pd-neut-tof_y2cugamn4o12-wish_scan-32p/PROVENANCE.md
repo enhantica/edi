@@ -32,7 +32,8 @@ another start or result, the project's files and this section hold. One fit from
 | | Before | Now |
 | --- | --- | --- |
 | free parameters | 123 | 122 |
-| reduced χ² | 7.581 | 7.581 |
-| R<sub>wp</sub> | 4.59 % | 4.59 % |
+| reduced χ² of the first point, 1 K, fitted alone | 40.14 | 40.31 |
+| reduced χ² of the last point, 200 K | 7.581 | 7.581 |
+| R<sub>wp</sub> of the last point, 200 K | 4.59 % | 4.59 % |
 
-The A″ moment of Mn is tied to A′. The numbers are those of the last point, 200 K. The patterns at 1 K and 150 K were counted five and four times longer, so their χ² is higher, 40 and 28; the weighted profile R factors compare.
+The A″ moment of Mn is tied to A′. `expected.json` holds the first point, `live-quality.json` every point. The patterns at 1 K and 150 K were counted five and four times longer, so their χ² is higher, 40 and 28; the weighted profile R factors compare.

@@ -17,7 +17,8 @@ The app lists it as **La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III**
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-xray-cwl_lam7o3-p021](../../tutorials/pd-xray-cwl_lam7o3-p021.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-xray-cwl_lam7o3-p021/project`.
+The command line reads the files in `docs/user/cli/pd-xray-cwl_lam7o3-p021/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

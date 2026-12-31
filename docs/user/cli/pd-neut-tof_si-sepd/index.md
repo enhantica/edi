@@ -19,7 +19,8 @@ The app lists it as **Silicon [Fd-3m] · SEPD @ Argonne**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-tof_si-sepd](../../tutorials/pd-neut-tof_si-sepd.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-tof_si-sepd/project`.
+The command line reads the files in `docs/user/cli/pd-neut-tof_si-sepd/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

@@ -18,7 +18,8 @@ The app lists it as **Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ
 - **Python:** the tutorial [sc-neut-cwl_cosio-heidi](../../tutorials/sc-neut-cwl_cosio-heidi.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-cwl_cosio-heidi/project`.
+The command line reads the files in `docs/user/cli/sc-neut-cwl_cosio-heidi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

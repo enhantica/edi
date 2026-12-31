@@ -18,7 +18,7 @@
     "new_start": {
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
-      "reason": "The project now starts away from the result in every kind of parameter. Values that the fit from the new start no longer shares with the reference are pins of edi's own fit, not references."
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
@@ -29,10 +29,10 @@
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.01453117843,
-      "kind": "regression-pin",
+      "value": 0.017,
+      "kind": "reference",
       "tol_abs": null,
-      "tol_rel": 1e-06
+      "tol_rel": 0.05
     },
     "param.La.fract_x.value": {
       "value": 0.47683463,
@@ -47,15 +47,15 @@
       "tol_rel": null
     },
     "param.La.adp_iso.value": {
-      "value": 0.8328387972,
-      "kind": "regression-pin",
-      "tol_abs": 0.017352083338,
+      "value": 0.60778999,
+      "kind": "reference",
+      "tol_abs": 0.019896880628,
       "tol_rel": null
     },
     "param.Ti.adp_iso.value": {
-      "value": 0.5742617706,
-      "kind": "regression-pin",
-      "tol_abs": 0.02414063782,
+      "value": 0.39013162,
+      "kind": "reference",
+      "tol_abs": 0.02682343304,
       "tol_rel": null
     },
     "param.O1.fract_x.value": {
@@ -71,9 +71,9 @@
       "tol_rel": null
     },
     "param.O1.adp_iso.value": {
-      "value": 0.6641076072,
-      "kind": "regression-pin",
-      "tol_abs": 0.12185177356,
+      "value": 0.30796376,
+      "kind": "reference",
+      "tol_abs": 0.13420471622,
       "tol_rel": null
     },
     "param.O2.fract_x.value": {
@@ -107,9 +107,9 @@
       "tol_rel": null
     },
     "param.cell_length_c.value": {
-      "value": 5.490441145,
-      "kind": "regression-pin",
-      "tol_abs": 0.00019543532204,
+      "value": 5.490181,
+      "kind": "reference",
+      "tol_abs": 0.0002170218386,
       "tol_rel": null
     },
     "iterations": {

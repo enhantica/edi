@@ -17,7 +17,8 @@ The app lists it as **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-xray-cwl_pbso4-d1a-lab](../../tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project`.
+The command line reads the files in `docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 

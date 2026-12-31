@@ -22,7 +22,8 @@ The app lists it as **Co₂SiO₄ [Pnma.1] · D20 @ ILL**.
   toolbar shows or hides them, and the arrow length per Bohr magneton is set in the Structure page's Appearance group.
 - **Python:** `edi.Project.load("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project")`.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_cosio-d20_2k/project`.
+The command line reads the files in `docs/user/cli/pd-neut-cwl_cosio-d20_2k/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The model
 

@@ -63,3 +63,12 @@ another start or result, the project's files and this section hold. One fit from
 A second fit from the result changes χ² by less than 0.03 %.
 
 B iso of La and Ba is fixed at 0.2 Å² and that of Si at 0.89 Å², the values of diffraction-lib's tutorial; they were 0.5.
+
+These values of the other program stay the reference, and the fit from the new start misses their limits:
+
+| | Reference | edi now | Limit |
+| --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.0504 | 0.04575959 | 0.0025 |
+| lbco.O, B iso | 2.347119 | 2.1678 | 0.063 |
+
+The reference has the B iso of La, Ba and Si at 0.5 Å².

@@ -17,7 +17,8 @@ The app lists it as **Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS**.
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-neut-tof_ncaf-wish](../../tutorials/pd-neut-tof_ncaf-wish.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-neut-tof_ncaf-wish/project`.
+The command line reads the files in `docs/user/cli/pd-neut-tof_ncaf-wish/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
