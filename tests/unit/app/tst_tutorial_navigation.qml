@@ -1565,30 +1565,79 @@ TestCase {
             "authored_group_fields.json");
         return JSON.parse(fixture)[lesson] ?? [];
     }
-    function sidebarFieldBounds(item) {
+    function textInk(item) {
+        const spareWidth = Math.max(0, item.width - item.leftPadding - item.rightPadding - item.contentWidth);
+        const alignment = item.effectiveHorizontalAlignment;
+        const x = item.leftPadding + (alignment === Text.AlignRight ? spareWidth :
+            alignment === Text.AlignHCenter ? spareWidth / 2 : 0);
+        const spareHeight = Math.max(0, item.height - item.topPadding - item.bottomPadding - item.contentHeight);
+        const y = item.topPadding + (item.verticalAlignment === Text.AlignBottom ? spareHeight :
+            item.verticalAlignment === Text.AlignVCenter ? spareHeight / 2 : 0);
+        return item.mapToItem(app.contentItem, x, y, item.contentWidth, item.contentHeight);
+    }
+    function sidebarDrawnParts(item) {
+        if (item instanceof TypeTagsCell) {
+            const chips = Render.descendants(item).filter(child => child instanceof TagChip && child.visible);
+            verify(chips.length > 0, "The experiment type cell draws at least one chip: " + item.objectName);
+            const caret = chips[0].parent.children.filter(child => child instanceof Text && child.visible);
+            return [...chips.map(chip => ({item: chip, box: Geometry.rect(chip, app.contentItem)})),
+                ...caret.map(text => ({item: text, box: textInk(text)}))];
+        }
+        if (item.objectName.startsWith("constraint.remove.")) {
+            const icons = Render.texts(item);
+            verify(icons.length === 1, "The remove button draws one icon in its table row: " + item.objectName);
+            return [{item: icons[0], box: textInk(icons[0])}];
+        }
         const inputs = inputFields(item, true);
         let surface = item;
+        let title = null;
         if (Ui.rendered(item.tutorialFrame))
             surface = item.tutorialFrame;
         else if ((item instanceof Templates.CheckBox || item instanceof Templates.Switch)
-                && Ui.rendered(item.indicator))
+                && Ui.rendered(item.indicator)) {
             surface = item.indicator;
-        else if (inputs.length === 1)
-            surface = inputs[0].background;
-        else if (Ui.rendered(item.background) && item.backgroundAtRest !== false)
+            title = item.text ? item.contentItem : null;
+        } else if (inputs.length === 1) {
+            const input = inputs[0];
+            surface = input.background;
+            if (input.topInset > 0)
+                title = Array.from(input.children).find(child => child instanceof Text
+                    && child.text !== "" && child.y < input.topInset) ?? null;
+        } else if (Ui.rendered(item.background) && item.backgroundAtRest !== false)
             surface = item.background;
-        const box = Geometry.rect(surface, app.contentItem);
-        let left = box.left, right = box.right, top = box.top, bottom = box.bottom;
-        for (let parent = surface.parent; parent; parent = parent.parent) {
-            if (!parent.clip)
-                continue;
-            const clip = Geometry.rect(parent, app.contentItem);
-            left = Math.max(left, clip.left);
-            right = Math.min(right, clip.right);
-            top = Math.max(top, clip.top);
-            bottom = Math.min(bottom, clip.bottom);
+        title = title ?? item.tutorialCaption;
+        const parts = [{item: surface, box: Geometry.rect(surface, app.contentItem)}];
+        if (title)
+            parts.push({item: title, box: textInk(title)});
+        return parts;
+    }
+    function sidebarFieldBounds(item, label) {
+        const parts = sidebarDrawnParts(item);
+        for (const part of parts) {
+            const box = part.box;
+            verify(Ui.rendered(part.item) && box.width > 0 && box.height > 0,
+                "The control's drawn part is visible: " + label);
+            for (let parent = part.item.parent; parent; parent = parent.parent) {
+                if (!parent.clip && parent !== app.contentItem)
+                    continue;
+                const clip = Geometry.rect(parent, app.contentItem);
+                const top = clip.top + (parent.coveredAbove ?? 0);
+                const bottom = clip.bottom - (parent.coveredBelow ?? 0);
+                verify(box.left >= clip.left - 0.5 && box.right <= clip.right + 0.5
+                    && box.top >= top - 0.5 && box.bottom <= bottom + 0.5,
+                    "No viewport cuts off the drawn control: " + JSON.stringify({label, box, clip, top, bottom}));
+            }
         }
-        return {left, right, top, bottom};
+        const footprints = parts.map(part => part.box);
+        // An icon-only table control keeps its row height; only painted content sets its horizontal extent.
+        const row = item instanceof TypeTagsCell || item.objectName.startsWith("constraint.remove.")
+            ? Geometry.rect(item, app.contentItem) : null;
+        return {
+            left: Math.min(...footprints.map(box => box.left)),
+            right: Math.max(...footprints.map(box => box.right)),
+            top: row ? row.top : Math.min(...footprints.map(box => box.top)),
+            bottom: row ? row.bottom : Math.max(...footprints.map(box => box.bottom))
+        };
     }
     function expectSidebarArrival(step, group, route) {
         const label = route + " into " + group + " / " + step.target;
@@ -1602,7 +1651,7 @@ TestCase {
             return item && !sidebarFieldGroup(item).collapsed;
         }, 5000, "Arrival opens the owning sidebar group and exposes its one rendered field: " + label);
         settleCard();
-        const field = sidebarFieldBounds(item), frame = targetFrame();
+        const field = sidebarFieldBounds(item, label), frame = targetFrame();
         verify(Ui.exposed(item) && Ui.rendered(panel.outlineBox)
             && field.right > field.left && field.bottom > field.top,
             "The field and its frame are both exposed in the window: " + label);
