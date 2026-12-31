@@ -121,7 +121,7 @@ def test_comments_and_a_title_do_not_hide_the_pattern(tmp_path: Path, text: str)
 
 
 @pytest.mark.parametrize('points', [1, 2])
-@pytest.mark.parametrize('line', ['1 2 3 4 5', '# remark'])
+@pytest.mark.parametrize('line', ['5', '# remark'])
 def test_a_long_file_with_hardly_a_point_is_read_and_said(
     tmp_path: Path, points: int, line: str
 ) -> None:
