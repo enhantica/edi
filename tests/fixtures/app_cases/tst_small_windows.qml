@@ -418,6 +418,40 @@ TestCase {
         AppState.showSideBar(true);
         settled();
     }
+    // Only the button that started the movement answers during the pause.
+    SignalSpy {
+        id: answers
+        signalName: "clicked"
+    }
+    function test_the_button_that_started_it_answers_data() {
+        return [
+            {
+                tag: "sidebar"
+            },
+            {
+                tag: "assistant"
+            }
+        ];
+    }
+    function test_the_button_that_started_it_answers(data) {
+        duration = EaStyle.Times.translationChange;
+        InputPause.clock = () => 0;
+        startsMoving(data.tag, 4000);
+        const other = movements[data.tag === "sidebar" ? "assistant" : "sidebar"]();
+        for (const [pressed, times] of [[other, 0], [movements[data.tag](), 1]]) {
+            answers.target = pressed;
+            answers.clear();
+            verify(AppState.moving);
+            mouseClick(pressed);
+            compare(answers.count, times, pressed.objectName);
+        }
+        answers.target = null;
+        InputPause.clock = undefined;
+        AppState.changeContext();
+        moved();
+        AppState.showSideBar(true);
+        settled();
+    }
     // Stop answers all the time, and a second press on Next goes no step further.
     function test_stop_answers_while_the_card_changes_data() {
         return [
