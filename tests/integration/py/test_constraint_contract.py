@@ -12,6 +12,7 @@ from pathlib import Path
 import edi as engine
 import pytest
 from edi import __main__ as cli
+
 from tests.fixtures.constraint_expressions.freeze_unconstrained import legacy_writer_copy, snapshot
 from tests.fixtures.magnetic_pnma.reference import columns
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction

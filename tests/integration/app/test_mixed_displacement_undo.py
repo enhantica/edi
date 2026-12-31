@@ -3,9 +3,8 @@
 import os
 from pathlib import Path
 
-from tests.integration.app.test_assistant_misfit_workflow import replies, send
-
 from tests.fixtures.constraint_expressions.project import mixed_saved_fit
+from tests.integration.app.test_assistant_misfit_workflow import replies, send
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 ROOT = Path(__file__).resolve().parents[3]

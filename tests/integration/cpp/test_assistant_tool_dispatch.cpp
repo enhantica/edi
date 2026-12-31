@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/report_model.hpp"
 #include "json.hpp"
 
 // The refusal codes pin today's protocol: "edi.assistant." and the word the tool refuses with.
@@ -204,12 +206,37 @@ TEST_CASE("Assistant reading tools refuse an argument") {
 }
 
 TEST_CASE("Assistant list_parameters answers with the parameter rows") {
-    auto project = dispatch_project();
+    auto project =
+        edi::load_project((repo() / "docs/user/cli/pd-neut-cwl_lamn-3t2/project").string());
+    auto& coefficients = project.experiment().strain_coefficients;
+    const auto coefficient = std::ranges::find_if(
+        coefficients, [](const auto& row) { return row->label.value() == "S400"; });
+    REQUIRE_MESSAGE(coefficient != coefficients.end(), "The witness has a Stephens S400 term");
+    const double s400 = 1630 * 4e-12;
+    (*coefficient)->value.value = s400;
+
     DispatchHost host(project);
     host.start();
     const auto result = host.tool("list_parameters", O{});
     REQUIRE_MESSAGE(result.ok, "Reading the parameters needs no plan");
     const auto reply = edi::json::parse(result.value);
-    CHECK_FALSE_MESSAGE(reply.at("parameters").array("parameters").empty(),
-                        "The reply must list the project's parameters");
+    const auto& rows = reply.at("parameters").array("parameters");
+    const auto spoken = std::ranges::find_if(
+        rows, [](const auto& row) { return row.at("path").string("path").ends_with(".S400"); });
+    REQUIRE_MESSAGE(spoken != rows.end(), "The assistant lists the actual Stephens S400 path");
+    CHECK_MESSAGE(spoken->at("value").number("value") == doctest::Approx(s400).scale(0).epsilon(1e-10),
+                  "The assistant reports the authored S400 in plain units");
+    CHECK_MESSAGE(spoken->at("unit").string("unit") == "Å⁻⁴",
+                  "The assistant gives the plain Stephens strain unit");
+
+    const auto report = edi::build_report(project, {});
+    const auto displayed = std::ranges::find_if(report.parameters, [&](const auto& row) {
+        return row.unique_name == spoken->at("unique_name").string("unique_name");
+    });
+    REQUIRE_MESSAGE(displayed != report.parameters.end(),
+                    "The structured report contains the same Stephens coefficient");
+    CHECK_MESSAGE(displayed->value == doctest::Approx(s400).scale(0).epsilon(1e-10),
+                  "The report gives the authored S400 in plain units");
+    CHECK_MESSAGE(displayed->label == "S400", "The report names the coefficient by its basis");
+    CHECK_MESSAGE(displayed->units == "Å⁻⁴", "The report gives the plain Stephens strain unit");
 }
