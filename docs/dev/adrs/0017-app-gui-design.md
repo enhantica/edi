@@ -1516,6 +1516,9 @@ are required; source repair is not final browser or scientific acceptance.
   rows. The results a new run replaces are set aside until it has fitted a dataset or reached its end; before that they
   come back. Where the scan holds others by then, both stay and a message says where the earlier ones are. A new pass
   over fitted datasets starts each from its own row (crysta), so there a copy is set aside and the files stay in place.
+  A copy that cannot be made refuses the fit, with nothing changed. A stop, a failed start, closing and the next
+  opening decide alike, by what the project holds then. Earlier results once found beside newer ones never come back by
+  themselves, and *Reset fits* makes that so for all set aside.
 
 ### 20. The Correlations tab's toolbar
 

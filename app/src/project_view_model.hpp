@@ -2597,6 +2597,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool results_tried_ = false;                           // closing, they could not be put back
     // Why the results taken away for a run that did not start are not back yet: until they are, the project is held.
     QString results_missing_;
+    // Ends what was set aside for a run: put back, let go or kept in its folder (ScanSession::putBack).
     void putResultsBack();
     std::optional<QByteArray> run_note_;  // the result files as the run found them, until it changes one
     bool run_took_row_ = false;           // the run has reported a row
@@ -3324,11 +3325,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleUnreadRun(const ScanSession::Run& provenance);
     // Results an earlier app or another one set aside: taken back, or the project held until they can be.
     void takeSetAside();
+    void announceKeptResults(const QString& place);
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
-    // The run ended without a dataset: what was set aside for it comes back, or stays where it is
-    // when the files hold rows it did not report.
-    void returnResults();
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();
 

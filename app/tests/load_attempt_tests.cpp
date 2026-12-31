@@ -9460,6 +9460,29 @@ private slots:
             QFile kept(place_aside.filePath(kept_in.first() + QStringLiteral("/results.csv")));
             QVERIFY(kept.open(QIODevice::ReadOnly));
             QCOMPARE(kept.readAll(), rows);
+            // A killed app marks nothing: the opening does. After Reset they stay away, and so do any others.
+            const QString aside = place_aside.filePath(kept_in.first());
+            if (closed) QVERIFY(QFile::remove(aside + QStringLiteral("/newer")));
+            else QVERIFY(QFileInfo::exists(aside + QStringLiteral("/kept")));
+            const QString other = place_aside.filePath(QStringLiteral("results-0"));
+            {
+                Session session(nullptr);
+                QVERIFY2(opened(session), qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QVERIFY(QFileInfo::exists(aside + QStringLiteral("/kept")));
+                QCOMPARE(project->scanSession()->index().fitted, std::size_t(1));
+                QVERIFY(QDir().mkpath(other));
+                QVERIFY(write(other + QStringLiteral("/results.csv"), rows));
+                project->fit()->reset();
+                QTRY_VERIFY_WITH_TIMEOUT(ended(project), 60000);
+                QCOMPARE(project->lastError(), QString());
+            }
+            Session session(nullptr);
+            QVERIFY2(opened(session), qPrintable(session.lastError()));
+            QCOMPARE(session.project()->scanSession()->index().fitted, std::size_t(0));
+            QVERIFY(!held().contains(QStringLiteral("results.csv")));
+            QCOMPARE(bytes(aside + QStringLiteral("/results.csv")), rows);
+            QCOMPARE(bytes(other + QStringLiteral("/results.csv")), rows);
             return;
         }
         QCOMPARE(after.keys(), results.keys());
@@ -9529,10 +9552,49 @@ private slots:
         QCOMPARE(project->scanSession()->index().fitted, std::size_t(3));
         QCOMPARE(told.count(), 0);
 
-        QVERIFY2(again(), qPrintable(project->lastError()));
+        // Each dataset's own row tells itself apart, and its next fit starts there.
+        const auto table = [&] {
+            QList<QByteArrayList> out;
+            for (const QByteArray& line : held().value(QStringLiteral("results.csv")).split('\n'))
+                if (!line.isEmpty()) out << line.split(',');
+            return out;
+        };
+        QList<QByteArrayList> rows = table();
+        QCOMPARE(rows.size(), 4);
+        qsizetype start = -1, value = -1;
+        for (qsizetype at = 0; at < rows[0].size() && start < 0; ++at) {
+            if (!rows[0][at].startsWith("start.") || rows[1][at].isEmpty()) continue;
+            start = at;
+            value = rows[0].indexOf(rows[0][at].mid(6));
+        }
+        QVERIFY(start >= 0 && value >= 0);
+        QList<double> own;
+        for (int row = 1; row < 4; ++row) {
+            own << rows[row][value].toDouble() * (1.0 + 0.01 * row);
+            QVERIFY(own.last() != 0.0);
+            rows[row][value] = QByteArray::number(own.last(), 'g', 17);
+        }
+        QByteArray text;
+        for (const QByteArrayList& row : rows) text += row.join(',') + '\n';
+        QVERIFY(write(analysis.filePath(QStringLiteral("results.csv")), text));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        project = session.project();
+        fit = project->fit();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QSignalSpy asked_now(project, &ProjectViewModel::oneWayAsked);
+        fit->start();
+        QCOMPARE(asked_now.count(), 1);
+        project->answerOneWay(asked_now.last().at(0).toInt(), true);
+        QVERIFY2(fit->running(), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
         QCOMPARE(project->scanSession()->index().fitted, std::size_t(3));
-        QCOMPARE(held().value(QStringLiteral("results.csv")).count('\n'), 4);
+        rows = table();
+        QCOMPARE(rows.size(), 4);
+        for (int row = 1; row < 4; ++row) {
+            const double from = rows[row][start].toDouble();
+            QVERIFY2(std::abs(from - own[row - 1]) < 1e-9 * std::abs(own[row - 1]),
+                     qPrintable(QStringLiteral("%1 in row %2: %3, not %4").arg(QString::fromUtf8(rows[0][start])).arg(row).arg(from, 0, 'g', 12).arg(own[row - 1], 0, 'g', 12)));
+        }
         QCOMPARE(copies(), 0);
         QVERIFY(project->modified());
     }
@@ -9633,12 +9695,10 @@ private slots:
         QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
     }
 
-    // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
-    // results set aside stay where they are (was: they replaced it).
-    void aFittedPointWithoutAFileKeepsSetAsideResultsOut() {
-        const std::filesystem::path wish = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
-        QTemporaryDir root;
+    // A series of two joint points, both fitted, in `root`.
+    static void fittedJointScan(const QTemporaryDir& root) {
         QVERIFY(root.isValid());
+        const std::filesystem::path wish = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
         const QString place = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/app_cases/evolution_joint", place.toStdString(),
                               std::filesystem::copy_options::recursive);
@@ -9655,6 +9715,15 @@ private slots:
             project.minimizer_max_iterations = 2;
             (void)project.fit_sequential();
         }
+    }
+
+    // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
+    // results set aside stay where they are (was: they replaced it).
+    void aFittedPointWithoutAFileKeepsSetAsideResultsOut() {
+        QTemporaryDir root;
+        fittedJointScan(root);
+        if (QTest::currentTestFailed()) return;
+        const QString place = root.filePath(QStringLiteral("project"));
         const QString table = place + QStringLiteral("/analysis/results.csv"), banks = place + QStringLiteral("/analysis/results_experiments.csv");
         const QList<QByteArray> rows = bytes(table).split('\n'), parts = bytes(banks).split('\n');
         QCOMPARE(rows.size(), 4);  // the header, two points and the end
@@ -9679,6 +9748,53 @@ private slots:
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(bytes(table), newer);
         QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+    }
+
+    // The same row met by a stop, by closing and by a fit that did not start: it stays, and the earlier results are kept.
+    void aStoppedPassKeepsAJointPointWithoutAFile_data() {
+        QTest::addColumn<QString>("end");
+        for (const char* end : {"stopped", "closed", "not started"}) QTest::newRow(end) << QString::fromLatin1(end);
+    }
+    void aStoppedPassKeepsAJointPointWithoutAFile() {
+        QFETCH(QString, end);
+        QTemporaryDir root;
+        fittedJointScan(root);
+        if (QTest::currentTestFailed()) return;
+        const QString place = root.filePath(QStringLiteral("project"));
+        const QString table = place + QStringLiteral("/analysis/results.csv"), banks = place + QStringLiteral("/analysis/results_experiments.csv");
+        const QByteArray before = bytes(table);
+        const QList<QByteArray> rows = before.split('\n'), parts = bytes(banks).split('\n');
+        QCOMPARE(rows.size(), 4);
+        const QByteArray newer = rows.at(0) + '\n' + rows.at(1) + '\n';
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            FitViewModel* fit = project->fit();
+            const auto settled = [&] { return !fit->running() && !project->calculating() && project->readyForEdit(); };
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            if (end == QLatin1String("not started")) {
+                QCOMPARE(project->prepareScan(false, true), QString());
+            } else {
+                QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
+                fit->start();
+                QCOMPARE(asked.count(), 1);
+                project->answerOneWay(asked.last().at(0).toInt(), true);
+                QVERIFY2(fit->running(), qPrintable(project->lastError()));
+                fit->cancel();
+                QVERIFY(workerIsDone(project));
+            }
+            QVERIFY(write(table, newer));
+            QVERIFY(write(banks, parts.at(0) + '\n' + parts.at(1) + '\n' + parts.at(2) + '\n'));
+            QVERIFY(QFile::remove(place + QStringLiteral("/data/p000_wish_2_9.xye")));
+            if (end == QLatin1String("not started")) project->scanNotStarted();
+            if (end == QLatin1String("stopped")) QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 240000);
+        }
+        QCOMPARE(bytes(table), newer);
+        const QDir place_aside(place + QStringLiteral("/analysis/.edi-set-aside"));
+        const QStringList kept = place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs);
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(bytes(place_aside.filePath(kept.first() + QStringLiteral("/results.csv"))), before);
     }
     void partialScanResultsAskFirst() {
         QFETCH(bool, some);
