@@ -710,6 +710,8 @@ Item {
         }
         function test_selected_main_pane_survives_resize(data) {
             open("stacked");
+            Preferences.sideBarBeside = true;
+            Preferences.sideBarInstead = false;
             chart.destroy();
             chart = null;
 
@@ -740,7 +742,11 @@ Item {
 
             const wide = win.width;
             const narrow = 360;
-            verify(!body.sideBarBelow && wide > narrow, "The initial wide window has its sidebar alongside the chart");
+            verify(wide > narrow, "The wide witness has room for a sidebar beside the chart");
+            Ui.waitForWorkflowPage(test, win);
+            tryVerify(() => !body.sideBarBelow && Ui.exposed(body.displayedSidebarItem)
+                && body.displayedSidebarItem.width < wide, 2500,
+                "The settled wide window exposes its actual sidebar beside the chart");
 
             const observations = [];
             for (const end of [narrow, wide]) {
