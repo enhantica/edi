@@ -2742,6 +2742,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString experiment;             // whose detector the files below did not use
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
+        std::vector<bool> continued;    // PlainDataLoad::continued, of a load in the place of a dataset
         QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;

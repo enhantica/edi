@@ -7803,8 +7803,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
                              has_detector_settings(experiment);
     const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
+        const auto own = pattern.bank.empty() || !read.gsas ? banks.blocks.end() : banks.blocks.find(pattern.bank);
+        load.continued.push_back(rows.banks.empty() || own != banks.blocks.end() || &pattern == matched);
         if (!read.gsas) return;
-        const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
         if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
             forget_old_data(into);
