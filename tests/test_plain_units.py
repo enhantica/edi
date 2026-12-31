@@ -85,11 +85,13 @@ def with_constraint(folder: Path, constraint: str) -> Path:
     return folder
 
 
-def without_name(folder: Path) -> Path:
+def with_name(folder: Path, spelled: str | None) -> Path:
+    """Write the record's name as `spelled`, or leave its tag out."""
     record = folder / 'project.edi'
     lines = record.read_text('utf-8').splitlines(keepends=True)
-    kept = [line for line in lines if not line.startswith('_metadata.name')]
-    record.write_text(''.join(kept), 'utf-8')
+    at = next(i for i, line in enumerate(lines) if line.startswith('_metadata.name'))
+    lines[at : at + 1] = [] if spelled is None else [f'_metadata.name {spelled}\n']
+    record.write_text(''.join(lines), 'utf-8')
     return folder
 
 
@@ -97,14 +99,28 @@ def opened_as(kind: str, folder: Path) -> tuple[Path, str]:
     """Return what the user opens and the name a message gives the project."""
     if kind == 'named':
         return folder, 'pd-neut-cwl_lamn-3t2'
-    without_name(folder)
-    if kind == 'archive':
+    if kind == 'named as a new project':
+        return with_name(folder, 'untitled_project'), 'untitled_project'
+    with_name(folder, '?' if kind.startswith('empty') else None)
+    if kind.endswith('archive'):
         packed = shutil.make_archive(str(folder.parent / 'sent'), 'zip', folder)
         return Path(packed), 'sent.zip'
-    return (folder / 'project.edi' if kind == 'record' else folder), folder.name
+    return (folder / 'project.edi' if kind.endswith('record') else folder), folder.name
 
 
-@pytest.mark.parametrize('kind', ['named', 'folder', 'record', 'archive'])
+@pytest.mark.parametrize(
+    'kind',
+    [
+        'named',
+        'named as a new project',
+        'folder',
+        'record',
+        'archive',
+        'empty folder',
+        'empty record',
+        'empty archive',
+    ],
+)
 def test_a_changed_constraint_is_told_with_the_name_the_user_knows(
     kind: str, tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
