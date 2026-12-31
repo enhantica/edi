@@ -26,6 +26,7 @@ from tests.fixtures.tutorial_cases.presentation import (
     assert_tag_cell,
     chips,
     notebook,
+    prepared_notebook,
     section,
     text,
     title_parts,
@@ -125,8 +126,7 @@ def test_install_is_the_only_hidden_cell_and_buttons_are_not_notebook_content(ca
 def test_one_visible_font_derived_tag_cell_follows_the_case_title(case):
     record = record_for(case)
     title_parts(record)
-    document = notebook(case)
-    cells = document['cells']
+    cells = prepared_notebook(case)['cells']
     titles = [
         index
         for index, cell in enumerate(cells)

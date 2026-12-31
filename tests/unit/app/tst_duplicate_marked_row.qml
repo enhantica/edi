@@ -24,7 +24,7 @@ TestCase {
         appWindow.width = 1200;
         appWindow.height = 1000;
         verify(waitForRendering(appWindow.contentItem), "The window must render before input");
-        verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "An example with several atom sites must open");
+        verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "An example with several atom sites must open");
         tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted, 10000, "The opened project must build its pages");
     }
     function cleanup() {

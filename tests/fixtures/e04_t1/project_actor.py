@@ -21,6 +21,7 @@ from tests.fixtures.fast_chart_redraws.rendering import native_arguments
 from tests.fixtures.fast_chart_redraws.startup import split_renderer_reports
 from tests.fixtures.side_by_side import run_all
 from tools.data.build_collection import entries_of, export_scan
+from tools.testing.project_fixtures import fixture_project, live_case
 
 ROOT = Path(__file__).resolve().parents[3]
 ORACLE = json.loads(
@@ -39,7 +40,9 @@ LIVE = json.loads(
 )
 PROJECTS = ORACLE['projects']
 BY_ID = {project['id']: project for project in PROJECTS}
-REGISTRY = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text(encoding='utf-8'))
+REGISTRY = yaml.safe_load(
+    (ROOT / 'tests/fixtures/projects/projects.yml').read_text(encoding='utf-8')
+)
 VERIFICATION_IDS = {row['id'] for row in REGISTRY['projects'] if row.get('verification') is True}
 
 
@@ -126,8 +129,8 @@ def project_cases_for_session(session):
     )
 
 
-def project_collection(destination, cases):
-    """Expose the checkout's projects through the collection transport in ADR-0068."""
+def project_collection(destination, cases, *, published=False):
+    """Serve fixed projects by default through the collection transport in ADR-0068."""
     projects = destination / 'projects'
     projects.mkdir()
     (destination / 'data').mkdir()
@@ -137,13 +140,13 @@ def project_collection(destination, cases):
     if 'test_bundled_xray_example_opens_by_real_input' in cases:
         requested.add(XRAY_EXAMPLE)
     for identity in (case for case in APP_IDS if case in requested):
-        path = ROOT / BY_ID[identity]['path']
+        path = live_case(identity) / 'project' if published else fixture_project(identity)
         archive = projects / f'{identity}.zip'
         with ZipFile(archive, 'w', ZIP_DEFLATED) as zipped:
             for file in sorted(path.rglob('*')):
                 if file.is_file():
                     zipped.write(file, Path(identity) / file.relative_to(path))
-        # These scans keep their measured files linked to the published collection.
+        # These scans keep their measured files linked to the collection.
         if identity in {WISH_SERIES, 'pd-xray-cwl_latp-bm01_scan'}:
             export_scan(path, destination, identity, {})
     (destination / 'index.json').write_text(
@@ -234,7 +237,7 @@ def assert_case_passed(whole, case):
 def _projects_result(session, binary, reference, cases):
     binary = native_arguments([binary])[0]
     with TemporaryDirectory(prefix='edi-project-acceptance-') as scratch:
-        collection = project_collection(Path(scratch), cases)
+        collection = project_collection(Path(scratch), cases, published=True)
         return _run_project_cases(binary, reference, cases, collection, progress(session, cases))
 
 

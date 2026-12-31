@@ -191,7 +191,8 @@ def malformed_notes(case):
     header = 'file_path,negative_points,skipped_dataset,refusal\n'
     row = f'experiments/scan/01.xy,{case},True,\n'
     if case == 'torn':
-        row = 'experiments/scan/01.xy,1,True,'
+        # A partial final row can be recovered. The same damage inside the file is a refusal.
+        row = 'experiments/scan/01.xy,1,True\nexperiments/scan/02.xy,0,False,\n'
     elif case == 'duplicate':
         row = 'experiments/scan/01.xy,1,True,\n' * 2
     elif case == 'empty':

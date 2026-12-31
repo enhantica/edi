@@ -53,6 +53,7 @@
 #include "edi/nexus.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/scan.hpp"
+#include "edi/sharing.hpp"
 #include "edi/worker.hpp"
 #include "correlation_view_model.hpp"
 #include "evolution_view_model.hpp"
@@ -212,7 +213,8 @@ class ExperimentListModel : public RowTableModel {
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
 // light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
 // (the index of its first dataset among the project's experiment blocks, or a scan's datasets) `datasetsTag`, the
-// Datasets cell's ×N chip, and `pendingData`, where data not downloaded yet comes from.
+// Datasets cell's ×N chip, `pendingData`, where data not downloaded yet comes from, and `agreement`, the last fit's Rwp and
+// χ² of an experiment of one dataset.
 class ExperimentGroupListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -236,6 +238,7 @@ class ExperimentGroupListModel : public RowTableModel {
         int bank_count = 0;  // the single dataset's bank count, when it has several
         bool banked = false;  // a dataset of it is a bank group, even one left with a single bank
         QString pending_data{};  // where data not downloaded yet comes from; empty when it is here
+        QString agreement{};     // edi::reliability_text; empty without a fit, or with several datasets
     };
     void setGroups(const QList<Group>& groups);
 };
@@ -331,7 +334,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::StructureViewModel* currentStructure READ currentStructure NOTIFY currentStructureChanged)
     Q_PROPERTY(edi_app::ExperimentViewModel* currentExperiment READ currentExperiment NOTIFY currentExperimentChanged)
     // The most rows of Bragg ticks a pattern of the project's has: one per linked structure, two for a magnetic one.
-    Q_PROPERTY(int patternBraggRows READ patternBraggRows NOTIFY patternBraggRowsChanged)
     Q_PROPERTY(bool canLoadStructure READ canLoadStructure NOTIFY canLoadStructureChanged)
     // Create experiment adds an experiment without data, beside experiments with data too: a fit skips it, a
     // calculation covers it. A scan project keeps its one template experiment.
@@ -599,7 +601,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void setCurrentExperimentIndex(int index);
     StructureViewModel* currentStructure() const { return structure_models_.value(current_structure_); }
     ExperimentViewModel* currentExperiment() const { return experiment_models_.value(current_experiment_); }
-    int patternBraggRows() const { return pattern_bragg_rows_; }
     // A project holds any number of structures (phases); loading one is always possible.
     bool canLoadStructure() const { return true; }
     bool canCreateExperiment() const;
@@ -1152,6 +1153,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `countCarried`: the save writes every carried file even into the project's own folder (it is staged whole).
     // `followLinks`: the writer stores what each link to a file reaches (a .zip, a browser place, a download), so it
     // counts those bytes too.
+    // Whether the project links its data from `place`, or from inside it, whichever name or link leads there.
+    bool readsDataAt(const QString& place) const;
     Q_INVOKABLE edi_app::SaveDataPlan saveDataPlan(bool wholeTree = false, bool countCarried = false, bool followLinks = false) const;
     /// For a writer that stores what links reach (a .zip, a browser place, a download): each link in the checked stage
     /// replaced by the bytes it reaches, those bytes checked against the receipt as they are written; a link to a
@@ -1287,7 +1290,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply(const edi::Edit& change, bool structural) override;
     QString apply_undoable(const edi::Edit& change) override { return apply_undoable(change, {}); }
     QString apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) override;
-    QString assign_parameter_value(edi::Parameter& parameter, double value) override;
+    QString assign_parameter_value(edi::Parameter& parameter, double value, const std::string& text = {}) override;
     QString assign_parameter_free(edi::Parameter& parameter, bool free) override;
     bool parameter_shared(const edi::Parameter& parameter) const override;
     const edi::Parameter* parameter_shared_leader(const edi::Parameter& parameter) const override;
@@ -1465,7 +1468,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void currentExperimentGroupChanged();
     void currentDatasetIndexChanged();
     void currentExperimentChanged();
-    void patternBraggRowsChanged();
     void canLoadStructureChanged();
     void canCreateExperimentChanged();
     void newExperimentTargetChanged();
@@ -1989,6 +1991,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void recordReportFiles(const std::vector<edi::ReportFile>& rows, bool admitted);
     // The trial lock's own plain message while an assistant trial is open, else empty (edi ADR-0055).
     QString trialLockRefusal() const;
+    // Why the next Undo, of a saved fit, is refused; empty when it is not.
+    QString savedFitRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
     // Takes a refusal of that edit into the answer of the assistant's running call; false when no answer will hold it.
@@ -2141,6 +2145,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string fitted_dataset;  // the scan's dataset a fit made here is of, by file name
         std::uint64_t last_start = 0;  // the number no start typed before that fit has passed
         QString file;                // the Text tab's file, when the step was its apply
+        bool constraint_fails = false;  // an opened project's fit, not undone while a constraint does not hold
         bool fitted_values = false;  // a fit an edit with no way back left only the values of
         bool shown_only = false;     // the shown model took it, not the scan's template
         int shown_experiment = -1;   // the experiment shown before others were added
@@ -2412,6 +2417,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // Who waits to hear how the change ended: nothing when it stands, else why it went back.
         std::vector<std::function<void(const QString& refusal)>> told;
         int missing = 0;    // what the project lacked before it (missing_parts)
+        DisplacementTypes types;  // the displacement types before it (displacement_types)
         bool redo = false;  // a Redo: refused, its step goes back to the redo steps
         // The action before it, when its calculation was still due: decided once this one is taken back.
         std::shared_ptr<EditCalculation> earlier;
@@ -2469,8 +2475,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     PatternExport* pattern_export_;
     StructureViewOptions* structure_view_options_;
     int current_structure_ = -1;
-    int pattern_bragg_rows_ = 0;
-    void syncPatternBraggRows();
     int current_experiment_ = -1;
     int series_revision_ = 0;
     void syncSeries();
@@ -2736,6 +2740,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString experiment;             // whose detector the files below did not use
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
+        std::vector<bool> continued;    // PlainDataLoad::continued, of a load in the place of a dataset
         QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
@@ -2761,6 +2766,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string path;  // the project's save location the plan was built against
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
+        bool first_data = false;      // `produced` had no data before: see orderLoadedBanks
         std::vector<Reread> rereads;  // by `produced`: how its file is read again; empty, not known
         // By `produced`, found off the GUI thread before publishPlan; null for a plan completed in its own call.
         std::shared_ptr<std::vector<std::optional<edi::DataPlace>>> places;
@@ -3070,7 +3076,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
     // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
-    bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
+    static void orderLoadedBanks(LoadPlan& plan);
+    bool publishPlan(LoadPlan plan, const LoadNotes& notes);
     void keepLinkedOnSave(edi::History::Id load);
     void followLinkedLoad(edi::History::Id step, bool stands);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
@@ -3319,7 +3326,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void announceUnfittedEdits();
 
    private:
-    edi::Edit valueEdit(edi::Parameter& parameter, double value);
+    edi::Edit valueEdit(edi::Parameter& parameter, double value, const std::string& text = {});
     // What a held slider deferred, done once (release, or a save during the hold).
     void settleHeld();
     // On release the edit's and the calculation's publications run as one: the fields, texts and report once.
@@ -3338,6 +3345,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ScanDownloader* scan_downloader_ = nullptr;
     // Every parameter's share refusal while the registry publishes (publishRegistry), else none.
     std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
+    std::optional<std::unordered_map<const edi::Parameter*, edi::SharedMark>> shared_marks_;
     int view_waits_download_ = -1;
     // The scan demand whose template file was here but could not be read: reported once, not at every arrival.
     std::shared_ptr<edi::ScanDemand> template_refused_;

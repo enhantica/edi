@@ -49,7 +49,6 @@
 #include "edi/parameter_spec.hpp"
 
 namespace crysta {
-struct FitResultBase;
 struct SingleCrystalReduction;
 }  // namespace crysta
 
@@ -1305,6 +1304,9 @@ struct Parameter {
     // Set with them: idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale
     // and texture). Pages draw such a value fixed whatever its flag, which waits for a switch back to Rietveld.
     bool fit_method_idle = false;
+    // The value as a file or a person gave it, character for character. A save writes it while it still reads as the
+    // value held (crysta's own rule), so no write of the value has to clear it. Empty for a computed value.
+    std::string given;
     // A start value a new experiment is built with that nobody has set yet (edi ADR-0126): the wavelength or the
     // d-to-TOF conversion `simulation_experiment` writes. Every write clears it, whatever the value; a copy keeps it;
     // a file never carries it, so a loaded value is one somebody supplied.
@@ -1474,11 +1476,28 @@ inline bool set_free(Parameter& parameter, bool free) {
 // Whether `value` is the number `parameter` has already, in the digits its uncertainty gives it.
 bool same_number(const Parameter& parameter, double value);
 
+// The fewest digits that read back as `value`, without an exponent.
+std::string shortest_text(double value);
+// In place of a typed text: the program worked the number out, so it has none.
+inline constexpr std::string_view kComputedText = "computed";
+// `text` as the value of `parameter` as given, when it reads as the number it holds; any other text changes nothing.
+void give_text(Parameter& parameter, const std::string& text);
+// A number read from a file and kept unchanged, with its shortest text as the value as given. A converted number is set
+// without a text, and a save gives it six significant digits (ADR-0098).
+inline void take_value(Parameter& parameter, double value) {
+    parameter.value = value;
+    parameter.given = shortest_text(value);
+}
+// Whether `given` still reads as the number the parameter holds.
+bool holds_given(const Parameter& parameter);
+
 // The value of a parameter somebody sets, a number typed or dragged. The uncertainty was the old value's, so another
-// value has none (ADR-0152); the same number again keeps it.
+// value has none (ADR-0152); the same number again keeps it. Its shortest text is the value as given; a typed one
+// takes its place (give_text).
 inline void put_value(Parameter& parameter, double value) {
     if (!parameter.uncertainty.get().is_none() && !same_number(parameter, value))
         parameter.uncertainty = crysta::Uncertainty::none();
+    if (parameter.value.get() != value) parameter.given = shortest_text(value);
     parameter.value = value;
 }
 
@@ -1551,9 +1570,6 @@ void rename_alias_in_constraints(Project& project, const std::string& from, cons
 struct ProjectLink {
     Project* project = nullptr;
     std::shared_ptr<const SavedScanNames> saved_scan_names;
-    // The last fit's result, kept while its record (the two results files) is current, so a save writes the record
-    // again from the saved values. A copy of the project shares it; an undone fit clears it.
-    std::shared_ptr<const crysta::FitResultBase> fit_record;
     // What the project's files held when it was read from them or last saved (project_files.hpp).
     std::shared_ptr<const ProjectFiles> files;
     // Which values the project's files hold with every digit, while its numbers stay as they are (display.hpp).
@@ -1579,7 +1595,6 @@ class ProjectAnchor {
     ProjectAnchor(const ProjectAnchor& other) {
         open();
         link_->saved_scan_names = other.link_->saved_scan_names;
-        link_->fit_record = other.link_->fit_record;
         link_->files = other.link_->files;
         link_->digits = other.link_->digits;
     }
@@ -1587,7 +1602,6 @@ class ProjectAnchor {
     ProjectAnchor(ProjectAnchor&& other) {
         open();
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
-        link_->fit_record = std::move(other.link_->fit_record);
         link_->files = std::move(other.link_->files);
         link_->digits = std::move(other.link_->digits);
     }
@@ -1595,7 +1609,6 @@ class ProjectAnchor {
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
-        link_->fit_record = other.link_->fit_record;
         link_->digits = other.link_->digits;
         link_->keep_files(other.link_->files);
         return *this;
@@ -1604,7 +1617,6 @@ class ProjectAnchor {
     ProjectAnchor& operator=(ProjectAnchor&& other) noexcept {
         if (this != &other) {
             link_->saved_scan_names = std::move(other.link_->saved_scan_names);
-            link_->fit_record = std::move(other.link_->fit_record);
             link_->keep_files(std::move(other.link_->files));
         }
         return *this;
@@ -5198,6 +5210,10 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // A NeXus pattern a load holds in its file's own axis ("Q" or "d") until the load's popup gives the wavelength or
     // d-to-TOF conversion that turns it into the experiment's x (ADR-0126). Never saved; empty once converted.
     std::string pending_axis;
+    // The detector angle and DIFC that the bank's source declared: its data file, its block, an
+    // instrument file or a typed answer. For the order of banks loaded together (ADR-0134). Never
+    // saved; empty: not known.
+    std::optional<double> declared_angle, declared_difc;
     // The automatic background estimate's settings (`_background_estimate`, ADR-0040), each empty until
     // declared: the mode (`manual` or `auto`; empty is manual), the method (`auto`, `arpls`, `snip` or
     // `fabc`; empty is auto), the width, smoothness and point count (empty is derived from the data), the
@@ -5264,6 +5280,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
+    // What the fit's points were (fitted_points): the measured rows it used, or a single crystal's reflections and what
+    // chooses among them. None for a saved fit whose number of points is not that of the data. Never saved.
+    std::optional<std::uint64_t> fit_points;
     // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
     // where nothing of it was free.
     std::string fit_exit_reason;
@@ -5807,7 +5826,8 @@ struct FitResultBase : FitOutcome {
     std::string values_of;  // a parametric series: the dataset whose values are listed
     // How the fit itself ended, when the save changed that: the values it rounded make a roughness factor negative.
     std::string status_before_save;
-    // Why analysis/results.csv is still an earlier fit's, where the command could not replace it.
+    // Why analysis/results.csv is still an earlier fit's, where the command could not replace it; told as
+    // results_problem_text() has it.
     std::string results_problem;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
@@ -5835,6 +5855,9 @@ struct FitResultBase : FitOutcome {
     // The same crysta label for each edi identity path in `values`, so a report can name a value as the machine
     // record does (param.<label>) without re-deriving crysta's grammar.
     std::map<std::string, std::string> engine_labels;
+    // By unique name, what Auto fit fixed after this fit had it free or set by a relation of its own: the results files
+    // give it no uncertainty.
+    std::vector<std::string> fixed_at_end;
     // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
     // in the degrees of freedom; 0 for Rietveld and Le Bail.
     std::size_t intensity_columns = 0;

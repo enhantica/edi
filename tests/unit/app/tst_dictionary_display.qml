@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -109,7 +110,7 @@ TestCase {
         verify(field !== null, "Cell display is checked through its real field");
         Ui.scrollIntoView(field);
         const written = FileSpelling.parameter(Session.project.currentStructure.text.text, "cell.length_a");
-        compare(Number(written), 3.89092, "The file and the Text tab write six digits");
+        compare(written, "3.890915", "The fixed cell keeps its full input in the file and Text tab");
         tryCompare(field, "text", "3.890915", 2000, "The field shows every digit of a value that fits it");
         compare(field.label, "Length a", "The field has the sidebar title of the owner's table (ADR-0139)");
         verify(field.ToolTip.text.includes("Cell length a"), "The field tooltip has the parameter's full name");
@@ -205,7 +206,7 @@ TestCase {
         compare(instrument.token, "NativeInstrument", "A native instrument is filled from metadata");
         verify(!facility.enabled && !instrument.enabled, "Native metadata selectors remain disabled");
         Session.closeProject();
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project")),
+        verify(Session.openProject(ExampleRoots.fixedUrl("sc-neut-cwl_pr2nio4-5c2_basic/project")),
                "The sample-form control opens a single-crystal example");
         const single = Session.project.currentExperiment;
         single.facilityToken = "MLZ";
@@ -215,7 +216,7 @@ TestCase {
 
     // What a row shows (the owner's digits table, 2026-12-10): a field the value with every digit where it fits, and
     // fewer digits only where it does not; a table cell three digits outside 0.001 to 1000, and otherwise the text of
-    // the file, which has six digits.
+    // the file, including the authored digits of a fixed value.
     function test_category_data() {
         return [
             {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915, shown: "3.890915"},
@@ -223,6 +224,7 @@ TestCase {
             {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
             {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345, shown: "1.49412345"},
             {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, shown: "0.12345679", tooWide: "0.123456789"},
+            {tag: "peak-desktop", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, desktop: true},
             {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "0.0000123"},
             {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8, shown: "1230000"},
             {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456, shown: "0.036123456"},
@@ -230,6 +232,31 @@ TestCase {
         ];
     }
     function test_category(data) {
+        if (data.desktop) {
+            appWindow.width = 1280;
+            appWindow.height = 768;
+            tryCompare(appWindow, "width", 1280, 5000, "The peak field uses the ordinary desktop width");
+            appWindow.update();
+            verify(waitForRendering(appWindow.contentItem), "The desktop layout draws before peak inspection");
+        }
+        if (data.tooWide)
+            Ui.inCompactWindow(test, appWindow, () => checkCategory(data));
+        else
+            checkCategory(data);
+    }
+    function desktopPeakSpelling(value, field) {
+        // ADR-0017 §21: round to the most significant digits that fit.
+        const fits = text => field.fullMetrics.advanceWidth(text) <= field.room;
+        verify(!fits(value.toString()), "The full peak value is wider than the desktop field");
+        for (let digits = 8; digits >= 2; --digits) {
+            const rounded = value.toPrecision(digits);
+            if (fits(rounded))
+                return rounded;
+        }
+        verify(false, "The desktop field has room for a shorter plain peak value");
+    }
+
+    function checkCategory(data) {
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
                   2000, "The category's page reaches the viewport before sidebar interaction");
@@ -250,14 +277,24 @@ TestCase {
         field.item.value = data.value;
         verify(!field.item.hasUncertainty, "A typed value has no s.u.");
         const written = FileSpelling.parameter(FileSpelling.block(Session.project, field.item), data.uid);
-        compare(Number(written), Number(data.value.toPrecision(6)), "The file and the Text tab write six digits");
-        tryVerify(() => Review.descendants(field).some(item =>
-            Displayed.problem(item, data.shown || written, false) === ""), 2000,
-            "Every value is drawn with the digits of its place: " + (data.shown || written) + ", not " +
+        const expected = field.item.free ? Number(data.value.toPrecision(6)) : data.value;
+        compare(Number(written), expected, "The file keeps the fixed input or the existing free-value spelling");
+        const shown = data.desktop ? desktopPeakSpelling(data.value, field) : data.shown || String(expected);
+        let renderer;
+        tryVerify(() => {
+            renderer = Review.descendants(field).find(item => Displayed.problem(item, shown, false) === "");
+            return renderer !== undefined;
+        }, 2000, "Every value is drawn with the digits of its place: " + shown + ", not " +
             Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
-        if (data.tooWide)
+        if (data.desktop)
+            verify(renderer.contentWidth <= field.room,
+                   "The whole rounded peak value fits: ink " + renderer.contentWidth + " px, room " + field.room + " px");
+        if (data.tooWide) {
+            verify(field.fullMetrics.advanceWidth(data.shown) <= field.room,
+                   "The compact sidebar leaves room for the eight-digit value");
             verify(field.fullMetrics.advanceWidth(data.tooWide) > field.room,
                    "A field drops a digit only where the whole value does not fit: " + field.room);
+        }
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 
@@ -290,7 +327,7 @@ TestCase {
         if (!SettingsProof.fileFacts(Probe.referenceUrl("."), "instrument-group.qml").exists)
             skip("The system test provides the production instrument group");
         const single = data.form === "single";
-        const project = single ? "docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project"
+        const project = single ? ExampleRoots.fixed("sc-neut-cwl_pr2nio4-5c2_basic/project")
                                : "tests/fixtures/loop_parameter_ids/line-segment";
         verify(Session.openProject(Probe.repoUrl(project)), "The load-state witness opens its sample form");
         const directory = SettingsProof.copyProject(Probe.repoUrl(project));

@@ -57,6 +57,12 @@ import pytest
 import yaml
 
 from tools.checks.cli_projects import fit_template_only
+from tools.testing.project_fixtures import (
+    CLI_DIR,
+    fixture_manifest,
+    fixture_project,
+    live_examples,
+)
 
 try:
     import fcntl
@@ -233,11 +239,19 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     matches = [row for row in sites if row.get('file') == node_file]
     if len(matches) != 1 or matches[0].get('catalogue') is not True:
         return False
-    rows = yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
     actual = _catalogue_tree_bytes(staged)
     if not actual or 'project.edi' not in actual:
         return False
-    executing_projects = matches[0].get('executing_projects')
+    site = matches[0]
+    executing_projects = site.get('executing_projects')
+    if site.get('live_examples') is True:
+        rows = [{'id': case, 'user-facing': True} for case in live_examples(repo)]
+    else:
+        rows = fixture_manifest(repo)['cli']
+    return _registered_catalogue_matches(repo, site, actual, rows, executing_projects)
+
+
+def _registered_catalogue_matches(repo, site, actual, rows, executing_projects):
     for row in rows:
         admitted = (
             row.get('user-facing') is True
@@ -247,11 +261,15 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
             and row['id'] in executing_projects
         )
         if admitted:
-            source = repo / 'docs/user/cli' / row['id'] / 'project'
+            case = row['id']
+            if site.get('live_examples') is True:
+                source = repo / CLI_DIR / case / 'project'
+            else:
+                source = fixture_project(case, repo)
             canonical = _catalogue_tree_bytes(source)
             if actual == canonical:
                 return True
-            variant = matches[0].get('analysis_variants', {}).get(row['id'])
+            variant = site.get('analysis_variants', {}).get(case)
             if variant and 'analysis/analysis.edi' in canonical:
                 fixtures = repo / 'tests/fixtures'
                 analysis = (fixtures / variant).resolve()
@@ -259,9 +277,7 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
                     canonical['analysis/analysis.edi'] = analysis.read_bytes()
                     if actual == canonical:
                         return True
-            if row['id'] in matches[0].get('scan_templates', []) and actual == _template_bytes(
-                source
-            ):
+            if case in site.get('scan_templates', []) and actual == _template_bytes(source):
                 return True
     return False
 
@@ -271,7 +287,7 @@ def _template_bytes(source: Path) -> dict[str, bytes]:
     with tempfile.TemporaryDirectory() as folder:
         project = Path(folder) / 'project'
         shutil.copytree(source, project)
-        fit_template_only(project)
+        fit_template_only(project, source.parent)
         return _catalogue_tree_bytes(project)
 
 
@@ -318,7 +334,11 @@ def _generated_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
         name, files = staged.stem, _archive_bytes(staged)
     else:
         name, files = staged.name, _catalogue_tree_bytes(staged)
-    expected = generated_project(generator)['project_files'](name)
+    proposal = generated_project(generator)
+    if staged.suffix != '.zip' and 'staged_project_files' in proposal:
+        expected = proposal['staged_project_files'](staged)
+    else:
+        expected = proposal['project_files'](name)
     return bool(expected) and files == expected
 
 
@@ -542,11 +562,11 @@ def _check(entry: str, origin: str | None) -> None:
     root = _corpus_root()
     if root is not None and _declared_site_case(node_file, root) is not None:
         return
-    if root is not None and _declared_catalogue_origin(node_file, origin):
-        return
     if root is not None and _declared_tutorial_stage_origin(node_file, origin):
         return
     if root is not None and _declared_generated_origin(node_file, origin):
+        return
+    if root is not None and _declared_catalogue_origin(node_file, origin):
         return
     if root is not None and _declared_fullprof_origin(node_file, origin):
         return

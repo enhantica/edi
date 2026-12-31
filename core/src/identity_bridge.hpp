@@ -150,6 +150,8 @@ bool holds_older_units(std::string_view version);
 // and a reflection's strain. A number whose unit stayed comes back as it is.
 using NumberChange = std::function<double(double)>;
 NumberChange coefficient_unit_change(std::string_view category, std::string_view label);
+// A coefficient's text of such a file as the exact product, every digit kept, in the spelling the present file has.
+std::string coefficient_text_in_present_unit(std::string_view category, std::string_view label, const std::string& given);
 // The same for a program that takes a coefficient in those scaled units (FullProf's SZ, GSAS-II's microstrain): the
 // present number of one scaled unit, and a present number as the scaled one.
 double coefficient_unit(std::string_view category, std::string_view label);

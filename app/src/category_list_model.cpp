@@ -36,7 +36,8 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("metadata"), {T::Basic}},         {QStringLiteral("space_group"), {T::Basic}},
         {QStringLiteral("cell"), {T::Basic}},             {QStringLiteral("atom_site"), {T::Basic}},
         {QStringLiteral("atom_site_aniso"), {T::Basic}},  {QStringLiteral("experiment_type"), {T::Basic}},
-        // The magnetic structure's Main groups (edi ADR-0078); its operators, parent group and form factors are Extra.
+        // The magnetic structure's Main groups (edi ADR-0078); its form factors are on Extra, its
+        // operators and parent group on Info.
         {QStringLiteral("space_group_magn"), {T::Basic}},
         {QStringLiteral("parent_propagation_vector"), {T::Basic}},
         // The magnetic symmetry modes on Main, grouped by irrep with editable amplitudes (edi ADR-0078; the owner,
@@ -69,10 +70,10 @@ CategoryPresentation category_presentation(const QString& id) {
         // ISODISTORT's bookkeeping in a mode CIF, which the user only reads (category_read_only).
         {QStringLiteral("iso_deltamoment"), {T::Info}}, {QStringLiteral("iso_magneticmodematrix"), {T::Info}},
         {QStringLiteral("iso_magneticmodenorm"), {T::Info}}, {QStringLiteral("iso_moment"), {T::Info}},
-        // What the program writes (the dictionary marks it output, so category_read_only puts it on Info anyway).
+        // What the program writes (category_read_only puts it on Info anyway).
         {QStringLiteral("atom_sites_cartn_transform"), {T::Info}}, {QStringLiteral("data"), {T::Info}},
         {QStringLiteral("data_source"), {T::Info}}, {QStringLiteral("edi"), {T::Info}},
-        {QStringLiteral("fit_parameter"), {T::Info}},
+        {QStringLiteral("extracted_intensity"), {T::Info}}, {QStringLiteral("fit_parameter"), {T::Info}},
         {QStringLiteral("expanded_atom_site"), {T::Info}}, {QStringLiteral("expanded_atom_site_moment"), {T::Info}},
         {QStringLiteral("fit_parameter_correlation"), {T::Info}}, {QStringLiteral("fit_result"), {T::Info}},
         {QStringLiteral("fit_result_bank"), {T::Info}}, {QStringLiteral("fit_result_phase"), {T::Info}},
@@ -85,30 +86,30 @@ CategoryPresentation category_presentation(const QString& id) {
         // Every other category of the model, on Extra: settings, the program's records and blocks that show no group.
         {QStringLiteral("absorption"), {T::Extras}}, {QStringLiteral("surface_roughness"), {T::Extras}},
         {QStringLiteral("alias"), {T::Extras}},
-        {QStringLiteral("atom_type_scat"), {T::Extras}}, {QStringLiteral("calculator"), {T::Extras}},
+        {QStringLiteral("atom_type_scat"), {T::Extras}}, {QStringLiteral("calculator"), {T::Info}},
         {QStringLiteral("carried_refln"), {T::Extras}}, {QStringLiteral("constraint"), {T::Extras}},
-        {QStringLiteral("correlation_chart"), {T::Extras}}, {QStringLiteral("edi_crystal_identity"), {T::Extras}},
-        {QStringLiteral("edi_k_selection"), {T::Extras}}, {QStringLiteral("edi_parent_identity"), {T::Extras}},
+        {QStringLiteral("correlation_chart"), {T::Extras}}, {QStringLiteral("edi_crystal_identity"), {T::Info}},
+        {QStringLiteral("edi_k_selection"), {T::Extras}}, {QStringLiteral("edi_parent_identity"), {T::Info}},
         {QStringLiteral("evolution_chart"), {T::Extras}}, {QStringLiteral("excluded_reflection"), {T::Extras}},
         {QStringLiteral("experiment"), {T::Extras}}, {QStringLiteral("experiment_set"), {T::Extras}},
-        {QStringLiteral("experiment_set_member"), {T::Extras}}, {QStringLiteral("extracted_intensity"), {T::Extras}},
+        {QStringLiteral("experiment_set_member"), {T::Extras}},
         {QStringLiteral("geom"), {T::Extras}}, {QStringLiteral("geom_bond_rule"), {T::Extras}},
         {QStringLiteral("instrument_correction"), {T::Extras}},
-        {QStringLiteral("instrument_file"), {T::Extras}}, {QStringLiteral("instrument_file_item"), {T::Extras}},
-        {QStringLiteral("instrument_profile"), {T::Extras}}, {QStringLiteral("instrument_profile_table"), {T::Extras}},
+        {QStringLiteral("instrument_file"), {T::Info}}, {QStringLiteral("instrument_file_item"), {T::Info}},
+        {QStringLiteral("instrument_profile"), {T::Extras}}, {QStringLiteral("instrument_profile_table"), {T::Info}},
         {QStringLiteral("irrep"), {T::Extras}}, {QStringLiteral("magnetic_form_factor"), {T::Extras}},
         {QStringLiteral("microstructure"), {T::Extras}}, {QStringLiteral("microstructure_shape"), {T::Extras}},
         {QStringLiteral("microstructure_size_coefficient"), {T::Extras}},
         {QStringLiteral("microstructure_strain_coefficient"), {T::Extras}},
         {QStringLiteral("parametric_fit_shared"), {T::Extras}}, {QStringLiteral("parametric_fit_start"), {T::Extras}},
-        {QStringLiteral("parent_space_group"), {T::Extras}}, {QStringLiteral("pattern_chart"), {T::Extras}},
+        {QStringLiteral("parent_space_group"), {T::Info}}, {QStringLiteral("pattern_chart"), {T::Extras}},
         {QStringLiteral("peak_correction"), {T::Extras}}, {QStringLiteral("preferred_orientation"), {T::Extras}},
-        {QStringLiteral("project"), {T::Extras}}, {QStringLiteral("project_experiment"), {T::Extras}},
+        {QStringLiteral("project"), {T::Extras}}, {QStringLiteral("project_experiment"), {T::Info}},
         {QStringLiteral("project_structure_view"), {T::Extras}},
         {QStringLiteral("reflns"), {T::Extras}}, {QStringLiteral("rendering_plot"), {T::Extras}},
         {QStringLiteral("report"), {T::Extras}}, {QStringLiteral("scattering_length"), {T::Extras}},
         {QStringLiteral("scattering_source"), {T::Extras}}, {QStringLiteral("sequential_fit_experiment"), {T::Extras}},
-        {QStringLiteral("space_group_magn_transforms"), {T::Extras}},
+        {QStringLiteral("space_group_magn_transforms"), {T::Info}},
         {QStringLiteral("special_reflection"), {T::Extras}}, {QStringLiteral("structure"), {T::Extras}},
         {QStringLiteral("structure_view"), {T::Extras}}, {QStringLiteral("su_format"), {T::Extras}},
     };
@@ -294,7 +295,7 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     // tables mark the fitted values, and the Undo button reads the states. The bond settings and the bonds they give
     // have a designed group of their own
     // (the structure lists `geom`). Nor what another group shows (shown_elsewhere). The magnetic form factors have
-    // their own group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both
+    // their own group, which the core lists for a magnetic structure. The parent group gets a group in Info with both
     // its transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
     // A structure's calculation method is chosen in the Structures table (edi ADR-0114). The core lists the joint-fit
     // weights where there is something to weigh; the file holds them for every joint fit.

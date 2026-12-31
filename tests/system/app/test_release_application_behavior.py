@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,25 @@ from tests.fixtures.online_links.project import (
 from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
 
 ROOT = Path(__file__).resolve().parents[3]
+TAB_FIXTURES = (
+    {'tag': 'powder-cw', 'name': 'pd-neut-cwl_lbco-hrpt', 'measured': True, 'powder': True},
+    {'tag': 'powder-xray', 'name': 'pd-xray-cwl_pbso4-lab', 'measured': True, 'powder': True},
+    {'tag': 'powder-tof', 'name': 'pd-neut-tof_ncaf-wish', 'measured': True, 'powder': True},
+    {
+        'tag': 'powder-simulated',
+        'name': 'pd-neut-cwl_lbco_simulation',
+        'measured': False,
+        'powder': True,
+    },
+    {'tag': 'crystal-cw', 'name': 'sc-neut-cwl_tb2ti2o7-heidi', 'measured': True, 'powder': False},
+    {'tag': 'crystal-tof', 'name': 'sc-neut-tof_taurine-senju', 'measured': True, 'powder': False},
+    {
+        'tag': 'crystal-simulated',
+        'name': 'sc-neut-cwl_tb2ti2o7-heidi_simulation',
+        'measured': False,
+        'powder': False,
+    },
+)
 LOAD_DIALOG_CASES = (
     'test_pattern_choice_layout',
     'test_dataset_choice_layout',
@@ -28,9 +48,30 @@ LOAD_DIALOG_CASES = (
 )
 INVITATION_TABS = {
     'project': {'tools'},
-    'analysis': {'tools'},
-    'report': {'extras', 'tools', 'settings'},
+    'analysis': {'info', 'tools'},
+    'report': {'extras', 'info', 'tools', 'settings'},
 }
+# ADR-0017's workflow views and ADR-0118's six sidebar tabs are independent of QML discovery.
+REQUIRED_MAIN = {
+    'home': set(),
+    'project': {'description'},
+    'structure': {'structure', 'pattern'},
+    'experiment': {'pattern', 'meascalc', 'stacked', 'map'},
+    'analysis': {
+        'structure',
+        'pattern',
+        'meascalc',
+        'correlations',
+        'stacked',
+        'map',
+        'evolution',
+    },
+    'report': {'report'},
+}
+REQUIRED_SIDEBAR = {'basic', 'extras', 'info', 'text', 'tools', 'settings'}
+TAB_CASE_LIMIT = 120
+TAB_CENSUS_LIMIT = 300
+
 CASES = (
     (
         (
@@ -58,6 +99,16 @@ CASES = (
             'test_display_and_full_precision',
         ),
         (
+            'parameter_field_precision',
+            'ParameterFieldPrecision',
+            'test_idle_notation_follows_value',
+        ),
+        (
+            'parameter_field_precision',
+            'ParameterFieldPrecision',
+            'test_generated_parameter_cells_follow_value',
+        ),
+        (
             'visible_group_counts',
             'VisibleGroupCounts',
             'test_titles_follow_rows_hidden_by_the_structure_link',
@@ -76,10 +127,29 @@ CASES = (
 
 def write_inventory(directory):
     tabs = declared_tabs()
+    assert REQUIRED_MAIN.keys() <= tabs.keys(), 'The app declares all required workflow pages'
     for page, areas in tabs.items():
-        for tab in areas['sidebar']:
-            tab['invites_ideas'] = tab['key'] in INVITATION_TABS.get(page, ())
-    (directory / 'workflow-tabs.json').write_text(json.dumps(tabs), encoding='utf-8')
+        required = {
+            'main': REQUIRED_MAIN.get(page, set()),
+            'sidebar': REQUIRED_SIDEBAR if REQUIRED_MAIN.get(page) else set(),
+        }
+        for area, entries in areas.items():
+            missing = required[area] - {tab['key'] for tab in entries}
+            assert not missing, (
+                f'{page} {area} declares every required tab, missing {sorted(missing)}'
+            )
+            areas[area] = [
+                dict(
+                    tab,
+                    required=tab['key'] in required[area],
+                    invites_ideas=area == 'sidebar'
+                    and tab['key'] in INVITATION_TABS.get(page, ()),
+                )
+                for tab in entries
+            ]
+    (directory / 'workflow-tabs.json').write_text(
+        json.dumps({'pages': tabs, 'fixtures': TAB_FIXTURES}), encoding='utf-8'
+    )
 
 
 def write_legacy_series(directory):
@@ -109,13 +179,14 @@ def test_release_application_behavior(tmp_path, file, suite, case):
             collection = (ROOT / 'build/collection').as_uri()
             (tmp_path / 'collection.json').write_text(json.dumps(collection), encoding='utf-8')
     if case == 'test_tabs_have_content':
-        write_inventory(tmp_path)
+        run_tab_census(tmp_path, file, suite, case)
+        return
     if case == 'test_legacy_series_opens_without_observations':
         write_legacy_series(tmp_path)
-    run_release_case(tmp_path, file, suite, case)
+    run_release_case(tmp_path, file, suite, qt_selector(case))
 
 
-def run_release_case(tmp_path, file, suite, case):
+def run_release_case(tmp_path, file, suite, case, *, limit=120):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'The current production Qt acceptance runner must be available'
     environment = {
@@ -141,13 +212,38 @@ def run_release_case(tmp_path, file, suite, case):
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=limit,
     )
     output = result.stdout + result.stderr
     assert result.returncode == 0, (
         f'The requested production application check must pass:\n{output}'
     )
-    assert any(
-        line.startswith('PASS') and f'{suite}::{case}(' in line for line in output.splitlines()
-    ), f'The Qt runner must execute the requested application case:\n{output}'
+    function, _, tag = case.partition(':')
+    witness = f'{suite}::{function}({tag})' if tag else f'{suite}::{function}('
+    assert any(line.startswith('PASS') and witness in line for line in output.splitlines()), (
+        f'The Qt runner must execute the requested application case:\n{output}'
+    )
     assert '0 skipped' in output, f'The requested application case must not be skipped:\n{output}'
+
+
+def qt_selector(case):
+    # Qt reserves names ending in _data for data providers. Keep the pytest node IDs stable.
+    if case == 'test_wish_axis_padding_follows_the_drawn_data':
+        return 'test_wish_axis_padding_matches_drawn_samples'
+    if case == 'test_one_pattern_asks_about_copy_in_measured_data':
+        return 'test_one_pattern_asks_about_copy_in_measured_dialog'
+    return case
+
+
+def run_tab_census(tmp_path, file, suite, case):
+    deadline = time.monotonic() + TAB_CENSUS_LIMIT
+    for fixture in TAB_FIXTURES:
+        tag = fixture['tag']
+        directory = tmp_path / tag
+        directory.mkdir()
+        write_inventory(directory)
+        remaining = deadline - time.monotonic()
+        assert remaining > 0, f'The tab census must reach {tag} within {TAB_CENSUS_LIMIT} seconds'
+        run_release_case(
+            directory, file, suite, f'{case}:{tag}', limit=min(TAB_CASE_LIMIT, remaining)
+        )

@@ -175,13 +175,10 @@ steps:
   - python
   - cli
   python: structure.atom_sites['O1'].fract_x.free = True
-  cli: '# Free x of O1
-
-    perl -pi -e ''s/^O1 O 0.33 /O1 O 0.33() /'' tb/structures/tb2ti2o7.edi
-
-    grep ''^O1 O '' tb/structures/tb2ti2o7.edi
-
-    '
+  cli: |-
+    # Keep the fixed value's spelling and add the free marker.
+    perl -pi -e 's/^(O1 O 0\.330*) /$1() /' tb/structures/tb2ti2o7.edi
+    grep -E '^O1 O 0\.330*\(\) ' tb/structures/tb2ti2o7.edi
   callouts:
   - title: Show the Atomic coordinates parameters
     text: Choose **Atomic coordinates** as the category filter above the **Parameters** table.

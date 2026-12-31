@@ -35,29 +35,34 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "A fit now goes on to a limit of the model instead of stopping short of it. This one ends after 7 instead of 12 iterations, within the stop rule's tolerance. Reduced chi-square was 6.685732224 and the Co j2 coefficient 0.6941002942."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 31.0,
+      "value": 48.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 6.686314492,
+      "value": 5.679159765,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "iterations": {
-      "value": 7.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "param.Co.j2_coefficient.value": {
-      "value": 0.6969534443,
+      "value": 0.6362264604,
       "kind": "regression-pin",
       "tol_abs": 0.0001,
       "tol_rel": null
@@ -67,10 +72,10 @@
     "form-factor-j0": {
       "quantities": {
         "rwp": {
-          "value": 0.0491,
-          "kind": "reference",
+          "value": 0.04655245981,
+          "kind": "regression-pin",
           "tol_abs": null,
-          "tol_rel": 0.05
+          "tol_rel": 1e-06
         },
         "param.Co1.crystalaxis_x.value": {
           "value": 0.9827,

@@ -8,14 +8,14 @@ description: >-
 
 Sucrose at 100 K, measured on 11-BM at a wavelength of 0.413259 Å and fitted with a structure that has only a cell and
 a space group, `P 1 21 1`, and no atoms. Its calculation method is Pawley (`_structure.calc_method pawley`): every
-reflection's intensity is a fitted parameter with its own s.u. The fit also varies the cell, the 2θ zero, W, X, Y, the
+reflection's intensity is a fitted parameter with its own s.u. The fit also varies the cell, the 2θ zero, U, V, W, X, Y, the
 axial asymmetry and the 19 background points.
 
 This is how a Pawley fit is used before a structure is known: to check the cell and space group, and to extract
 intensities for structure solution. The scale cannot be fitted under Pawley, so it stays at 1. See the
 [Rietveld, Le Bail and Pawley](../../guides/rietveld-le-bail-and-pawley.md) guide.
 
-The project opens a little off: its cell is moved by about 0.001 Å, and the reflections start from the intensities of an
+The project opens a little off: its cell is moved by up to about 0.004 Å, the background is flat, the asymmetry and Y start at 0, and the reflections start from the intensities of an
 earlier fit, to three figures.
 
 The project has no instrument file: the peak profile is fitted with the rest. For a measurement with one, see

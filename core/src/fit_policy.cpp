@@ -235,9 +235,24 @@ bool mixed_experiments(const Project& project) {
 
 // A parameter's place in the model, the same in a project and in a copy holding fewer experiments: its identity
 // path is not, since one experiment is `experiment.*` and several are `experiments[name].*`.
-using ParameterKey = std::tuple<std::string, std::string, std::string, std::string, std::string>;
+// Size and strain coefficients of one structure share their row and item, so their basis label tells them apart.
+using ParameterKey = std::tuple<std::string, std::string, std::string, std::string, std::string, std::string>;
 ParameterKey key_of(const ParameterEntry& entry) {
-    return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.name};
+    return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.coefficient_label, entry.name};
+}
+
+// The entries by their place. Two with one place would take each other's fitted values, so they are refused.
+std::map<ParameterKey, const ParameterEntry*> by_place(const std::vector<ParameterEntry>& entries) {
+    std::map<ParameterKey, const ParameterEntry*> places;
+    for (const ParameterEntry& entry : entries) {
+        const auto [found, added] = places.emplace(key_of(entry), &entry);
+        if (!added) {
+            throw std::invalid_argument("edi fit: the parameters '" + found->second->path + "' and '" + entry.path +
+                                        "' are both named '" + edi_name_of(entry) +
+                                        "', so their fitted values could not be told apart; nothing was fitted");
+        }
+    }
+    return places;
 }
 
 // One path in the project's own form.
@@ -261,6 +276,26 @@ std::vector<std::string> translated(const std::vector<std::string>& listed, cons
     return out;
 }
 
+// Every path a fit of a copy with fewer experiments reports, in the project's own form: whoever compares a result with
+// the project then meets one form only.
+void name_as_in_project(FitResultBase& result, const std::map<std::string, std::string>& paths) {
+    for (auto* values : {&result.values, &result.uncertainty, &result.start, &result.background_positions}) {
+        *values = translated(*values, paths);
+    }
+    std::map<std::string, std::string> labels;
+    for (const auto& [path, label] : result.engine_labels) labels.emplace(translated(path, paths), label);
+    result.engine_labels = std::move(labels);
+    result.undetermined_columns = translated(result.undetermined_columns, paths);
+    result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
+    for (auto& columns : result.limit_columns) columns = translated(columns, paths);
+    for (SeriesPointResult& point : result.series_points) {
+        point.values = translated(point.values, paths);
+        point.uncertainty = translated(point.uncertainty, paths);
+        point.undetermined_columns = translated(point.undetermined_columns, paths);
+        point.zero_jacobian_columns = translated(point.zero_jacobian_columns, paths);
+    }
+}
+
 // A fit of a mixed project leaves the simulations out. It runs on a copy holding only the measured
 // experiments; every parameter it wrote (value, uncertainty, fit start) is copied back by its place in the model,
 // the paths it reports are translated to the project's own, its fit records are copied by experiment name, and the
@@ -279,6 +314,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     std::set<std::string> visible;
     for (const NamedSlot& slot : named_slots(measured)) {
         visible.insert(slot.unique_name);
+        visible.insert(slot.id);  // the other spelling an alias may have
     }
     for (const auto& alias : project.aliases) {
         if (!visible.contains(alias->parameter_unique_name.value())) {
@@ -287,11 +323,8 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
                                         "', a parameter of an experiment without measured data, which a fit leaves out");
         }
     }
-    std::map<ParameterKey, const ParameterEntry*> by_key;
     const std::vector<ParameterEntry> targets = parameter_entries(project);
-    for (const ParameterEntry& entry : targets) {
-        by_key.emplace(key_of(entry), &entry);
-    }
+    const std::map<ParameterKey, const ParameterEntry*> by_key = by_place(targets);
     const std::vector<ParameterEntry> sources = parameter_entries(measured);
     std::map<std::string, std::string> paths;  // the copy's path -> the project's
     for (const ParameterEntry& entry : sources) {
@@ -323,19 +356,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         target.start_value = source.start_value.get();
         target.start_uncertainty = source.start_uncertainty.get();
     }
-    result.values = translated(result.values, paths);
-    result.uncertainty = translated(result.uncertainty, paths);
-    result.start = translated(result.start, paths);
-    result.undetermined_columns = translated(result.undetermined_columns, paths);
-    result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
-    result.background_positions = translated(result.background_positions, paths);
-    for (auto& columns : result.limit_columns) columns = translated(columns, paths);
-    for (SeriesPointResult& point : result.series_points) {
-        point.values = translated(point.values, paths);
-        point.uncertainty = translated(point.uncertainty, paths);
-        point.undetermined_columns = translated(point.undetermined_columns, paths);
-        point.zero_jacobian_columns = translated(point.zero_jacobian_columns, paths);
-    }
+    name_as_in_project(result, paths);
     project.fit_result = measured.fit_result;
     for (const auto& target : project.experiments) {
         for (const auto& source : measured.experiments) {
@@ -461,28 +482,6 @@ std::vector<std::pair<Parameter*, std::string>> parameter_names(Project& project
 }
 }  // namespace
 
-namespace {
-
-// The sum of |y| over the points a powder experiment's fit used, and how many they are; none without a pattern.
-std::pair<double, std::size_t> observed_sum(const Project& project) {
-    const auto context = fit_context(project);
-    if (context.size() != 1 || !project.experiments[context.front()]->data) return {};
-    const auto source = capture_pattern(project, context.front());
-    if (!source.x || !source.meas || source.meas->size() != source.x->size()) return {};
-    std::pair<double, std::size_t> sum;
-    for (std::size_t i = 0; i < source.x->size(); ++i) {
-        const double x = (*source.x)[i], y = (*source.meas)[i];
-        if (!std::isfinite(x) || !std::isfinite(y) || std::any_of(source.excluded.begin(), source.excluded.end(), [&](const auto& band) {
-                return x >= band.x_min && x <= band.x_max;
-            })) continue;
-        sum.first += std::abs(y);
-        ++sum.second;
-    }
-    return sum;
-}
-
-}  // namespace
-
 namespace detail {
 
 namespace {
@@ -514,7 +513,10 @@ thread_local FitRecordLater* fit_record_later = nullptr;
 FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
 FitRecordLater::~FitRecordLater() { fit_record_later = before_; }
 bool FitRecordLater::active() { return fit_record_later != nullptr; }
-bool FitRecordLater::holds() { return fit_record_later != nullptr && fit_record_later->write_ != nullptr; }
+bool FitRecordLater::pending() { return active() && fit_record_later->write_; }
+std::string FitRecordLater::write_copy(const FitResultBase& outcome, const Project& saved) {
+    return pending() ? fit_record_later->write_(outcome, &saved) : std::string();
+}
 void FitRecordLater::keep(Write write) {
     if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
 }
@@ -621,6 +623,7 @@ constexpr std::size_t every_fit = static_cast<std::size_t>(-1);  // a constraint
 struct RelationOwners {
     std::map<std::string, std::optional<std::size_t>> alias_owner;  // alias id -> its experiment, if any
     std::map<std::string, std::size_t> constraint_owner;            // constraint id -> its experiment, or every_fit
+    std::map<std::string, std::string> alias_target;                // alias id -> its parameter's unique name
 };
 
 // Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
@@ -644,9 +647,15 @@ RelationOwners relation_owners(const Project& project, const std::string& surfac
             }
         }
     }
-    std::map<std::string, std::string> alias_target;
+    std::map<std::string, std::string>& alias_target = out.alias_target;
+    // An alias may name its parameter by its slot id, which does not begin with the datablock.
+    const ActiveView view(project);
+    std::map<const Parameter*, std::string> unique;
+    if (!project.aliases.empty())
+        for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) unique.emplace(slot.parameter, slot.unique_name);  // only read
     for (const auto& alias : project.aliases) {
-        const std::string& name = alias->parameter_unique_name.value();
+        std::string name = alias->parameter_unique_name.value();
+        if (const auto found = unique.find(view.resolve(name)); found != unique.end()) name = found->second;
         const auto found = datablock.find(name.substr(0, name.find('.')));
         alias_owner[alias->id.value()] = found == datablock.end() ? std::nullopt : std::optional(found->second);
         alias_target[alias->id.value()] = name;
@@ -702,7 +711,7 @@ struct One {
     FitResultBase result;
     bool varies = false;  // a parameter of its own is free
     bool fitted = false;  // an experiment with nothing free is left as it is, but for Le Bail or Pawley intensities
-    std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
+    std::optional<PresentAgreement> held;  // and still counts in the figures of the whole
 };
 
 FitFigures held_figures(const PresentAgreement& held) {
@@ -712,6 +721,12 @@ FitFigures held_figures(const PresentAgreement& held) {
 BankMetric held_bank(const One& one, const PresentAgreement& held) {
     return BankMetric{one.copy.experiment().name.value(), held.n_points,
                       rwp_of(held.chi_square.value_or(0.0), held.observation_weight), held.chi_square.value_or(0.0)};
+}
+
+void take_present_share(ExperimentBase& experiment, const std::optional<PresentAgreement>& held) {
+    clear_fit_share(experiment);
+    if (!held || held->n_points == 0) return;
+    experiment.fit_n_data_points = static_cast<int>(held->n_points);  // the engine gives its figures with the whole's
 }
 
 std::size_t loaded_points(const One& one) {
@@ -735,6 +750,8 @@ void build_copies(std::deque<One>& fits, const Project& project, const std::opti
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
             if (relations.alias_owner.at(alias->id.value()) == e) {
+                // A slot id depends on how many structures the project has, and the copy may have fewer.
+                alias->parameter_unique_name = relations.alias_target.at(alias->id.value());
                 own_aliases.push_back(alias);
             }
         }
@@ -853,6 +870,54 @@ void write_parameters_back(One& one, const std::map<ParameterKey, const Paramete
 
 }  // namespace
 
+BankMetric PhaseCurves::agreement() const {
+    double sum = 0, weight = 0;
+    for (std::size_t i = 0; i < residual.size(); ++i) sum += residual[i] * residual[i], weight += observed[i] * observed[i];
+    return {bank, residual.size(), rwp_of(sum, weight), sum};
+}
+
+std::optional<PhaseCurves> stored_phase_curves(const BraggPdExperiment& experiment) {
+    if (!experiment.data) return std::nullopt;
+    const PdDataBase& data = *experiment.data;
+    const auto& residual = data.residual.values();
+    const auto& order = data.component_order.values();
+    const auto& net = data.component_intensities_net.values();
+    const std::vector<double>&observed = data.intensity_meas.get(), &su = data.intensity_meas_su.get();
+    if (residual.empty() || observed.size() != residual.size() || su.size() != residual.size() || net.size() != residual.size() * order.size()) return std::nullopt;
+    PhaseCurves curves{.bank = experiment.name.value(), .rows = {}, .residual = {}, .observed = {}, .phases = {}};
+    for (std::size_t row = 0; row < residual.size(); ++row) {
+        if (!std::isfinite(residual[row]) || !(su[row] > 0)) continue;  // left out of the fit
+        curves.rows.push_back(row);
+        curves.residual.push_back(residual[row] / su[row]);
+        curves.observed.push_back(observed[row] / su[row]);
+    }
+    for (std::size_t phase = 0; phase < order.size(); ++phase) {
+        auto& curve = curves.phases[order[phase]];
+        curve.reserve(curves.rows.size());
+        for (const auto row : curves.rows) curve.push_back(net[row * order.size() + phase] / su[row]);
+    }
+    return curves;
+}
+
+std::optional<PhaseCurves> phase_curves(const Project& project, const std::string& name, const std::string& only) {
+    for (std::size_t at = 0; at < project.experiments.size(); ++at) {
+        if (project.experiments[at]->name.value() != name) continue;
+        try {
+            One one(project, at);
+            one.copy.constraints.assign({});  // the values are set; the caller moves none a constraint names
+            one.copy.aliases.assign({});
+            if (!only.empty())
+                for (const auto& link : one.copy.experiment().linked_structures)
+                    if (linked_name(project, *link) != only) link->enabled = false;
+            one.copy.calculate(DueEstimates::Defer);
+            return stored_phase_curves(one.copy.experiment());
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
 // and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
 // fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
@@ -873,11 +938,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::map<ParameterKey, const ParameterEntry*> by_key;
     std::vector<ParameterEntry> targets;
     const auto read_targets = [&](Project& from) {
-        by_key.clear();
         targets = parameter_entries(from);
-        for (const ParameterEntry& entry : targets) {
-            by_key.emplace(key_of(entry), &entry);
-        }
+        by_key = by_place(targets);
     };
     read_targets(project);
     std::deque<One> fits;  // each copy built in place, never moved
@@ -910,7 +972,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    if (pooled) {
+    if (!only) {
         hold_unfitted(fits, surface);
     }
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
@@ -975,8 +1037,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     FitResultRecord record;
     PooledFigures ended;
     std::vector<FitFigures> started;
-    double misfit = 0.0, observed = 0.0;  // the sums of |y - ycalc| and |y| over the fitted points, for the pooled Rp
-    bool pooled_rp = true;
     bool first = true;
     int dof = 0;
     std::optional<FitOutcome> ending;
@@ -986,6 +1046,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::vector<ItemVec<FittedParameter>::Ptr> members;
     std::vector<ItemVec<FitParameterCorrelation>::Ptr> correlations;
     for (One& one : fits) {
+        // An experiment with nothing free has the share of its model as it stands, not that of a fit before.
+        if (!one.fitted) {
+            for (const auto& target : project.experiments)
+                if (target->name.value() == one.copy.experiment().name.value()) take_present_share(*target, one.held);
+        }
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
             const int points = static_cast<int>(one.held->n_points);
@@ -999,19 +1064,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.n_points_fitted += one.held->n_points;
             record.n_data_points += points;
             dof += points;
-            // A held experiment adds its own |y - ycalc| on the same points the fit would use.
-            const auto [measured, summed] = observed_sum(one.copy);
-            if (one.held->rp && summed == one.held->n_points && measured > 0.0) {
-                misfit += *one.held->rp * measured;
-                observed += measured;
-            } else {
-                pooled_rp = false;
-            }
         }
         if (!one.fitted) {
             continue;
         }
         write_parameters_back(one, by_key);
+        name_as_in_project(one.result, one.paths);
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {
             if (target->name.value() == fitted.name.value()) {
@@ -1025,13 +1083,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         if (only) {
             FitResultBase alone = std::move(one.result);
-            alone.values = translated(alone.values, one.paths);
-            alone.uncertainty = translated(alone.uncertainty, one.paths);
-            alone.start = translated(alone.start, one.paths);
-            alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
-            alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
-            alone.background_positions = translated(alone.background_positions, one.paths);
-            for (auto& columns : alone.limit_columns) columns = translated(columns, one.paths);
             project.fit_result = one.copy.fit_result;
             // Which of several experiments was fitted, for the save and every later reader.
             if (project.experiments.size() > 1) {
@@ -1045,16 +1096,16 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             return alone;
         }
         const FitResultBase& result = one.result;
-        for (const auto& [path, value] : translated(result.values, one.paths)) {
+        for (const auto& [path, value] : result.values) {
             combined.values[path] = value;
         }
-        for (const auto& [path, value] : translated(result.uncertainty, one.paths)) {
+        for (const auto& [path, value] : result.uncertainty) {
             combined.uncertainty[path] = value;
         }
-        for (const auto& [path, value] : translated(result.start, one.paths)) {
+        for (const auto& [path, value] : result.start) {
             combined.start[path] = value;
         }
-        combined.background_positions.merge(translated(result.background_positions, one.paths));
+        combined.background_positions.insert(result.background_positions.begin(), result.background_positions.end());
         // The engine labels repeat across the experiments, so each carries its experiment's name.
         for (const auto& [label, value] : result.engine_values) {
             combined.engine_values[fitted.name.value() + "." + label] = value;
@@ -1063,9 +1114,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.engine_uncertainty[fitted.name.value() + "." + label] = value;
         }
         for (const auto& [path, label] : result.engine_labels) {
-            const auto mapped = one.paths.find(path);
-            combined.engine_labels[mapped != one.paths.end() ? mapped->second : path] =
-                fitted.name.value() + "." + label;
+            combined.engine_labels[path] = fitted.name.value() + "." + label;
         }
         combined.intensity_columns += result.intensity_columns;
         // An unknown rank in one experiment leaves the pooled one unknown.
@@ -1075,7 +1124,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         for (const auto& [paths, labels] :
              {std::pair{&FitResultBase::undetermined_columns, &FitResultBase::engine_undetermined_columns},
               std::pair{&FitResultBase::zero_jacobian_columns, &FitResultBase::engine_zero_jacobian_columns}}) {
-            for (const std::string& path : translated(result.*paths, one.paths)) {
+            for (const std::string& path : result.*paths) {
                 (combined.*paths).push_back(path);
             }
             for (const std::string& label : result.*labels) {
@@ -1083,7 +1132,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
         for (const auto& columns : result.limit_columns) {
-            combined.limit_columns.push_back(translated(columns, one.paths));
+            combined.limit_columns.push_back(columns);
         }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
@@ -1093,13 +1142,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi, result.iterations,
                                   result.converged ? std::string() : result.stopping_rule});
         ended.add(own_figures);
-        const auto [measured, points] = observed_sum(one.copy);
-        if (own.prof_r_factor && points == result.n_points_fitted && measured > 0.0) {
-            misfit += *own.prof_r_factor * measured;
-            observed += measured;
-        } else {
-            pooled_rp = false;
-        }
         pool_outcome(ending, result, fitted.name.value());
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
         started.push_back(figures_of(result.pre_fit));
@@ -1174,7 +1216,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.prof_wr_factor = combined.rwp;
         if (ended.weight > 0.0 && dof > 0) record.prof_wr_expected = std::sqrt(dof / ended.weight);
     }
-    if (pooled_rp && observed > 0.0) record.prof_r_factor = misfit / observed;
     project.fit_result = std::move(record);
     for (const auto& experiment : project.experiments) {
         experiment->fit_exit_reason.clear();
@@ -1183,6 +1224,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
+    // The figures of every experiment and of the whole, from the sums a save and the results table are made of. They keep
+    // all digits, as a staged fit compares them; a file or a page rounds them.
+    agreement_records_of_the_fit(project);
+    if (project.fit_result.prof_wr_factor) combined.rwp = *project.fit_result.prof_wr_factor;
+    if (project.fit_result.reduced_chi_square) combined.reduced_chi_square = *project.fit_result.reduced_chi_square;
+    combined.results_problem = write_independent_record(project, combined);
     return combined;
 }
 
@@ -1246,6 +1293,7 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
         }
         return warned(*this, detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, shown));
     }
+    if (mixed_experiments(*this)) by_place(parameter_entries(*this));  // refused before anything is written
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
     if (mixed_experiments(*this)) {  // only beside a declared scan: any other such project is scoped above
@@ -1278,6 +1326,7 @@ FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
                                  const PreambleCallback& on_start,
                                  const CancelCallback& should_cancel) {
     detail::require_shared_names(*this);
+    if (mixed_experiments(*this)) by_place(parameter_entries(*this));  // refused before anything is written
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     // Review-1 F4: the third native entry point gets the same refusal as fit(). A scan
     // project reaching fit_joint() would fit the template's banks once and write no

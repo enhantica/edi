@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 import edi.app
@@ -25,7 +26,7 @@ TestCase {
     function init() {
         oldAsk = Preferences.askDataLoadOptions;
         Preferences.askDataLoadOptions = true;
-        const template = Probe.repoUrl("docs/user/cli/pd-neut-tof_cecoal-polaris/project");
+        const template = FixedExamples.fixtureSource("pd-neut-tof_cecoal-polaris");
         verify(Session.openProject(SettingsProof.copyProject(template)),
                "The ordinary measured-data route starts in a saved TOF project");
         app = window.createObject(null);

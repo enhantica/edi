@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "source": {
+    "engine": "EasyDiffraction CLI (fast_descent, four threads)",
+    "artifact": "Ungrouped project at bea46d532, fitted with --report machine",
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 193.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 3.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 0.9830287268,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-05
+    },
+    "rwp": {
+      "value": 0.02056841688,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-05
+    }
+  }
+}

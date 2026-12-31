@@ -15,6 +15,8 @@ occ_Li1 lmo.atom_site.Li1.occupancy
 occ_Li2 lmo.atom_site.Li2.occupancy
 occ_Ni1 lmo.atom_site.Ni1.occupancy
 occ_Ni2 lmo.atom_site.Ni2.occupancy
+s_l echidna.instrument_profile.asym_fcj_sl
+d_l echidna.instrument_profile.asym_fcj_dl
 
 loop_
 _constraint.id
@@ -24,3 +26,4 @@ _constraint.expression
 3 "occ_Ni1 = 1 - occ_Li1"
 4 "occ_Li2 = 1 - occ_Li1"
 5 "occ_Ni2 = occ_Li1"
+6 "d_l = s_l"

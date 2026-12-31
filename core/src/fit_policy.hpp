@@ -121,13 +121,16 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
-    // Whether the innermost live one keeps a writing already.
-    static bool holds();
+    // Whether the innermost live one holds a fit that has just ended, its files not written yet.
+    static bool pending();
     // Into the innermost live one; the latest kept replaces an earlier one.
     // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
-    // Returns why the results table in the folder is still of an earlier fit, or nothing.
-    using Write = std::function<std::string(const FitResultBase&)>;
+    // A command that saved the project first gives it as `saved`: the files then describe the values it saved.
+    // Returns why the results table was not replaced, or nothing.
+    using Write = std::function<std::string(const FitResultBase&, const Project* saved)>;
     static void keep(Write write);
+    // Writes what the innermost live one keeps into the folder of `saved`, a copy of the project, and keeps it.
+    static std::string write_copy(const FitResultBase& outcome, const Project& saved);
     Write take() { return std::exchange(write_, {}); }
 
    private:
@@ -135,15 +138,34 @@ class FitRecordLater {
     Write write_;
 };
 
+// Writes the results files of an independent fit, one record of the whole run, or keeps the writing for later.
+// Returns why the results table was not replaced, or nothing.
+std::string write_independent_record(const Project& project, const FitResultBase& outcome);
+
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
 // fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
 struct PresentAgreement {
     std::optional<double> chi_square;
     double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
     std::size_t n_points = 0;
-    std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
+// The agreement records of a fit that has just ended, as refresh_agreement_records makes them, but with all digits.
+void agreement_records_of_the_fit(Project& project);
+// One powder pattern at the project's values: at each fitted point, over its uncertainty, the measured minus the
+// calculated intensity, the measured one, and the curve of each phase.
+struct PhaseCurves {
+    std::string bank;
+    std::vector<std::size_t> rows;  // the fitted points, by their place in the data
+    std::vector<double> residual, observed;
+    std::map<std::string, std::vector<double>, std::less<>> phases;
+    BankMetric agreement() const;
+};
+// Those of one experiment as its last calculation left them, whether or not that is still current; nothing without one.
+std::optional<PhaseCurves> stored_phase_curves(const BraggPdExperiment& experiment);
+// Those of the named experiment, calculated, or nothing where that cannot be. With `only`, that phase alone is
+// calculated: its curve is the same, and the residual then leaves the other phases out.
+std::optional<PhaseCurves> phase_curves(const Project& project, const std::string& name, const std::string& only = {});
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits

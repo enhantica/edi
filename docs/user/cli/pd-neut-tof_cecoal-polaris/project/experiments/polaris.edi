@@ -20,20 +20,20 @@ _instrument_profile.rise_alpha_1 0.2971
 _instrument_profile.decay_beta_0 0.043085
 _instrument_profile.decay_beta_1 0.002867
 _instrument_profile.broad_gauss_sigma_0 0
-_instrument_profile.broad_gauss_sigma_1 40()
+_instrument_profile.broad_gauss_sigma_1 50()
 _instrument_profile.broad_gauss_sigma_2 0
 _instrument_profile.broad_lorentz_gamma_0 0
-_instrument_profile.broad_lorentz_gamma_1 5()
+_instrument_profile.broad_lorentz_gamma_1 4()
 _instrument_profile.broad_lorentz_gamma_2 0
 
 _instrument.setup_twotheta_bank 145.0
 _instrument.calib_d_to_tof_offset 0()
 _instrument.calib_d_to_tof_linear 6176.03076
-_instrument.calib_d_to_tof_quadratic -1.92194()
+_instrument.calib_d_to_tof_quadratic -2()
 _instrument.calib_d_to_tof_reciprocal 0
 
 _absorption.type cylinder
-_absorption.abscor1 0()
+_absorption.abscor1 0.02()
 
 loop_
 _excluded_region.id
@@ -55,18 +55,18 @@ loop_
 _background.id
 _background.order
 _background.coef
-1 0 25000.0()
-2 1 0()
-3 2 0()
-4 3 0()
-5 4 0()
-6 5 0()
-7 6 0()
-8 7 0()
-9 8 0()
-10 9 0()
-11 10 0()
-12 11 0()
+1 0 27000()
+2 1 4600()
+3 2 2900()
+4 3 -210()
+5 4 590()
+6 5 420()
+7 6 460()
+8 7 250()
+9 8 390()
+10 9 670()
+11 10 530()
+12 11 160()
 13 12 0
 14 13 0
 15 14 0
@@ -79,18 +79,6 @@ _background.coef
 22 21 0
 23 22 0
 24 23 0
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"cecoal" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

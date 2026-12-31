@@ -582,6 +582,86 @@
         },
         "kind": "input-text hashes and second-save fixed-point invariant; no output pin"
       }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project": {
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "7d828f50cfa11d9e21c6493d25e287388293d6b0de36760c45f1eca6c8a3d84e",
+          "experiments/lab.edi": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+          "project.edi": "ddff60eb75c0edb21bdf324911e61a0ca249440d1839b7cc9bea9795da2db2a6",
+          "structures/pbso4.edi": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea"
+        }
+      },
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "7d828f50cfa11d9e21c6493d25e287388293d6b0de36760c45f1eca6c8a3d84e",
+          "experiments/lab.edi": "4d6c261702abb08e0cdf1cd64eb9bdb84ba4e221259701ba7c1c8b06c32a8982",
+          "project.edi": "ddff60eb75c0edb21bdf324911e61a0ca249440d1839b7cc9bea9795da2db2a6",
+          "structures/pbso4.edi": "bd29ca824c22f03890b201879ae15d7e5d6578d78f89a9ad7bc35021d0df4d9b"
+        }
+      },
+      "decision": "Edi ADR-0114, 32271138d; original experiment and structure bytes from 6c8a98e07"
+    },
+    "repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project": {
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "096d41c6eacb148afb1fec7b66d96e47602f65015f02537bdec28c611f0d525a",
+          "experiments/wish.edi": "6bf614e3b718f936eb4651838f20f73cb935720107dafd9765b200c0544e2ea8",
+          "project.edi": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
+          "structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
+          "structures/Ho2O3.edi": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa"
+        }
+      },
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "5929d1f4e5ea8292d4a2b10af2cc19def97d63a1118c76da5cf9f93c4c4a6011",
+          "experiments/wish.edi": "511d3429f03d40c4e58610266fa929e1efc22e585d7d7c7418e2deb3e32ccae9",
+          "project.edi": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
+          "structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
+          "structures/Ho2O3.edi": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa"
+        }
+      },
+      "kind": "Committed bank and structure changes after the retake, with the original retake bytes retained"
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project": {
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "a575e81b86031f731a73679b0e5e2cff984ddcd03bfa23965ca0d24d8cdc5a2c",
+          "experiments/sample.edi": "fb12f6324fd9bf775775f7b28062278c88f31808d1c9fb52b6d82712c0f1597d",
+          "experiments/standard.edi": "ca3712f087fb4a270fdc2912125cf2f838bc638f28812abfc4b6b31bbe7dec47",
+          "project.edi": "0febe956f033dff7e7cad05925a7dd0b0406058bbea1cd105ac01f6bcae9e217",
+          "structures/annealed.edi": "bd9a8528d5ace30dc56c19ffacfc6d8d343f15c48a4a51adfb7073adb0ff467e",
+          "structures/broadened.edi": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb"
+        }
+      },
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "experiments/standard.edi": "da0ea6e3cd6e49c82ac89728777e01a2cd33ec75f9ced292aa775cfb5eba375f",
+          "project.edi": "665996108bffe93de5d4be72a0f21de1f1935e9ac34ea58535c9ed6981b6e72d",
+          "structures/annealed.edi": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3"
+        }
+      },
+      "kind": "Committed joined and surface-roughness inputs, followed by a byte-exact second-save fixed point"
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project": {
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "experiments/sample.edi": "6175cf6832b318c648d64cf49e74985c050e7ba4e6b7b89ca6d52db02ba5010e",
+          "project.edi": "e053faa36dfd6272722026096bbfc45038c7577ea2113def0176c034652c2ef9",
+          "structures/broadened.edi": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb"
+        }
+      },
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "experiments/sample.edi": "080345259e177ea062ad91797f5d35e7fe40363624e06c22572f315b28a6b5a7",
+          "project.edi": "d3a47ad51240379f0cdea21e549081d6a5e48bdca8edade8882d6baa37e48702",
+          "structures/broadened.edi": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3"
+        }
+      },
+      "kind": "Committed joined and surface-roughness inputs, followed by a byte-exact second-save fixed point"
     }
   },
   "catalogue_identity_aliases": {
@@ -608,6 +688,26 @@
       "before": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
       "after": "7d828f50cfa11d9e21c6493d25e287388293d6b0de36760c45f1eca6c8a3d84e",
       "decision": "Crysta ADR-0124, af1fc0345"
+    },
+    "repo:docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project": {
+      "file": "project.edi",
+      "before": "0f2fce88f2dd8956903434153e8f60572b95c4e0be107155f1c70cc802882ff1",
+      "after": "3fb1c544cb089c835d895171a7607aeac0f916a7dfd7d8637b66e6c39411077a",
+      "decision": "bb418ccbb and 78b0296ab, NiO example description and simulated title",
+      "live_files": {
+        "analysis/analysis.edi": {
+          "sha256": "8bf977519369a7249c387bd0ff78b071935e039412e0288558cb28972437ccce",
+          "decision": "c41be5565, constrain the moment direction with moment_z = -2 * moment_y"
+        },
+        "experiments/d20.edi": {
+          "sha256": "569ebb6ccbbe1a51a17fe6702da63846dc26bcfda244358d85778fbfd9278952",
+          "decision": "126ad0a49 and 07fb53050, schema six and combined profile with Lorentzian Y = 0.02"
+        },
+        "structures/nio.edi": {
+          "sha256": "b0a82c96a9a447dfd31b0f19f4b1bfa6e50e4a17f9f6aec20850d740e94d67af",
+          "decision": "c41be5565, keep My free and remove the free mark from dependent Mz"
+        }
+      }
     },
     "repo:docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project": {
       "file": "analysis/analysis.edi",
@@ -1557,6 +1657,35 @@
         "project.edi": "90d31b729d7fc79d0340362e62f600dc0cf33d4cc022382f4edd630a301ce787",
         "structures/tb2ti2o7.edi": "745e6cd90c21ab52226e3dc3fc5693682b5570a4e0515fc0f780f4c47b3c499e"
       }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_sucrose-11bm/project": {
+      "input_sha256": {
+        "analysis/analysis.edi": "532dfa718a40bb9269debce3e7e59ea4e131b0d3d18f1a9cc7487c341cd9f924",
+        "experiments/bm11.edi": "fa34f3cb289e6ef9f97e1b1f15721843717570b2e976bf1f03d44363bbaab62f",
+        "project.edi": "396e2af52f0f32952cfebe0c4569796599e81d14efc58d6f1cc481fd339c1313",
+        "structures/sucrose.edi": "59f227c091136bf5a612e3c6645c82c7be59a758992dd4fa3a4e79b5451ccce5"
+      },
+      "source": "32271138d adds the project; eb628b6d7 sets the authored start; d02f2fcad packages it near the data",
+      "physical_files": true
+    },
+    "repo:docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project": {
+      "input_sha256": {
+        "analysis/analysis.edi": "80480df1471110e9e99cf0ef6bbbd737c8f5d51db80468a6baa985a947cf39e3",
+        "experiments/wish.edi": "45ce1e02bcd3b701a51d53e530645346494cec55f09e330092e3d346b8608734",
+        "project.edi": "aab69b5fb76ac98ff6cae59f81018928113497ad0a53562c30454ad972865b93",
+        "structures/y2cugamn4o12_137_513.edi": "7878e3305f80e076bdab0a5fe9b1312d90aa3ab39c0dbc6b3c3a1d4c30f9325b"
+      },
+      "historical_bank_sha256": {
+        "analysis/analysis.edi": "80480df1471110e9e99cf0ef6bbbd737c8f5d51db80468a6baa985a947cf39e3",
+        "experiments/wish_2_9.edi": "32bdd6367be0e94460239e8f33713716164e123876e5fef9fc033023e69bedd6",
+        "experiments/wish_3_8.edi": "9b5340bf735e92fd7811a878b03deec573be8372634cddad9f3f48945ae1b1a1",
+        "experiments/wish_4_7.edi": "2867c39fbe6052ecdce9cd37bff6568f4295a48178cc5290e39d757d09d72c18",
+        "experiments/wish_5_6.edi": "63c194ab218be7d28f8015b92ab2f709b5e1e5d85b496308716445555322a63c",
+        "project.edi": "aab69b5fb76ac98ff6cae59f81018928113497ad0a53562c30454ad972865b93",
+        "structures/y2cugamn4o12_137_513.edi": "a0aaa52898b4db099e637fb1e911f2a14bfc4f7cb8832c3f2fe13893a49b402c"
+      },
+      "source": "126ad0a49 adds the WISH scan; 5b2599f6c and bb418ccbb supply the current authored text",
+      "physical_files": true
     }
   },
   "assembly_seeds": {
@@ -1575,6 +1704,98 @@
       },
       "builder": "tools/cli_projects/build_srco2fe16o27_superhrpd.py",
       "decision": "25e22c946 places the raw-data assembly under the user guide"
+    }
+  },
+  "reviewed_project_edits": {
+    "corpus:si-sepd-ikeda-carpenter/project": {
+      "decision": "Crysta 51c497f31 and the linked source: schema-6 Ikeda–Carpenter profile names",
+      "files": {
+        "experiments/sepd.edi": {
+          "before": "a961c36ed6e3ca7d58e84531a276443590a2e893163e3999882067e2976fc346",
+          "after": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project": {
+      "decision": "126ad0a49: concise description",
+      "files": {
+        "project.edi": {
+          "before": "2e1e9e04250c3777dea1ef86b0d75d93de5140d019c9c9201a95dc24d2dd2506",
+          "after": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project": {
+      "decision": "d7a5a4d92 joins the two projects; 8ab67ad34 and Edi ADR-0154 encode format-7 roughness",
+      "files": {
+        "analysis/analysis.edi": {
+          "before": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "after": "a575e81b86031f731a73679b0e5e2cff984ddcd03bfa23965ca0d24d8cdc5a2c"
+        },
+        "experiments/sample.edi": {
+          "before": null,
+          "after": "fb12f6324fd9bf775775f7b28062278c88f31808d1c9fb52b6d82712c0f1597d"
+        },
+        "experiments/standard.edi": {
+          "before": "da0ea6e3cd6e49c82ac89728777e01a2cd33ec75f9ced292aa775cfb5eba375f",
+          "after": "ca3712f087fb4a270fdc2912125cf2f838bc638f28812abfc4b6b31bbe7dec47"
+        },
+        "project.edi": {
+          "before": "665996108bffe93de5d4be72a0f21de1f1935e9ac34ea58535c9ed6981b6e72d",
+          "after": "0febe956f033dff7e7cad05925a7dd0b0406058bbea1cd105ac01f6bcae9e217"
+        },
+        "structures/annealed.edi": {
+          "before": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3",
+          "after": "bd9a8528d5ace30dc56c19ffacfc6d8d343f15c48a4a51adfb7073adb0ff467e"
+        },
+        "structures/broadened.edi": {
+          "before": null,
+          "after": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project": {
+      "decision": "80d695ca8 frees roughness and B iso; 8ab67ad34 and Edi ADR-0154 encode format-7 roughness",
+      "files": {
+        "experiments/sample.edi": {
+          "before": "080345259e177ea062ad91797f5d35e7fe40363624e06c22572f315b28a6b5a7",
+          "after": "6175cf6832b318c648d64cf49e74985c050e7ba4e6b7b89ca6d52db02ba5010e"
+        },
+        "project.edi": {
+          "before": "d3a47ad51240379f0cdea21e549081d6a5e48bdca8edade8882d6baa37e48702",
+          "after": "e053faa36dfd6272722026096bbfc45038c7577ea2113def0176c034652c2ef9"
+        },
+        "structures/broadened.edi": {
+          "before": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3",
+          "after": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project": {
+      "decision": "126ad0a49 updates the profile names; 1a6917102 publishes fitted Pawley data under Edi ADR-0114",
+      "files": {
+        "experiments/lab.edi": {
+          "before": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+          "after": "4d6c261702abb08e0cdf1cd64eb9bdb84ba4e221259701ba7c1c8b06c32a8982"
+        },
+        "structures/pbso4.edi": {
+          "before": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea",
+          "after": "bd29ca824c22f03890b201879ae15d7e5d6578d78f89a9ad7bc35021d0df4d9b"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project": {
+      "decision": "126ad0a49 carries disabled per-phase broadening rows under ADR-0129; e177f640e and ADR-0096 shorten equivalent relations",
+      "files": {
+        "analysis/analysis.edi": {
+          "before": "5929d1f4e5ea8292d4a2b10af2cc19def97d63a1118c76da5cf9f93c4c4a6011",
+          "after": "096d41c6eacb148afb1fec7b66d96e47602f65015f02537bdec28c611f0d525a"
+        },
+        "experiments/wish.edi": {
+          "before": "511d3429f03d40c4e58610266fa929e1efc22e585d7d7c7418e2deb3e32ccae9",
+          "after": "6bf614e3b718f936eb4651838f20f73cb935720107dafd9765b200c0544e2ea8"
+        }
+      }
     }
   }
 }

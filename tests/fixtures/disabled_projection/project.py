@@ -35,7 +35,7 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
             )
         (root / 'structures' / (phase + '.edi')).write_text(text)
     experiment = (
-        ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
     ).read_text()
     links = '\n'.join(f'{phase} 1.817226() {str(phase == active).lower()}' for phase in PHASES)
     experiment = replace_once(
@@ -43,9 +43,13 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
         '_linked_structure.scale\ncosio 1.817226()',
         '_linked_structure.scale\n_linked_structure.enabled\n' + links,
     )
-    sizes = '\n'.join(f'{phase} isotropic none 0 0.017548()' for phase in PHASES)
-    experiment = replace_once(
-        experiment, '\ncosio isotropic none 0 0.017548()\n', '\n' + sizes + '\n'
+    # The source now puts 0.017548 in the instrument profile. Give each phase
+    # its own independently authored size rather than rewriting the instrument.
+    sizes = '\n'.join(f'{phase} isotropic none 0 0 0.017548()' for phase in PHASES)
+    experiment += (
+        '\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+        '_microstructure.strain_model\n_microstructure.strain_mixing\n'
+        '_microstructure.size_gauss\n_microstructure.size_lorentz\n' + sizes + '\n'
     )
     texture = '\n'.join(f'{phase} .92 .13 1 0 0' for phase in PHASES)
     (root / 'experiments/d20.edi').write_text(
@@ -72,7 +76,8 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
     aliases = '\n'.join(f'{name} {path}' for name, path in relation.items())
     scan = ''
     if sequential:
-        points = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan'
+        project = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project'
+        points = project / 'experiments/d20_scan'
         (root / 'scan').mkdir()
         for name in ('all594687.dat', 'all594791.dat'):
             shutil.copyfile(points / name, root / 'scan' / name)

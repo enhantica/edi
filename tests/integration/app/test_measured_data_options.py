@@ -10,11 +10,11 @@ import pytest
 
 from tests.fixtures import wish_banks
 from tests.fixtures.project_exports import powder
-from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows, write_xye
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, write_xye
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
-D20_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project'
+D20_PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project'
 WISH_BANK = wish_banks.bank_paths(ROOT / wish_banks.PROJECT)[0]
 
 
@@ -30,7 +30,7 @@ def write_wish_pattern(mailbox):
 
 
 def wavelength_refusal_inputs(mailbox):
-    source = ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
+    source = ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
     project = mailbox / 'missing-wavelength'
     shutil.copytree(source, project, ignore=shutil.ignore_patterns('analysis'))
     experiment = next((project / 'experiments').glob('*.edi'))
@@ -51,7 +51,7 @@ def wavelength_refusal_inputs(mailbox):
 
 
 def prepared_shared_xray(mailbox):
-    source = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab/project'
+    source = ROOT / 'tests/fixtures/projects/pd-xray-cwl_pbso4-lab/project'
     project = mailbox / 'shared-xray'
     shutil.copytree(source, project)
     lab = project / 'experiments/lab.edi'
@@ -129,8 +129,8 @@ def region_patterns(mailbox, d20):
             unmeasured[case] = {
                 'beamMode': beam_mode,
                 'path': path.as_uri(),
-                'observations': plain_bragg_rows(rows),
-                'skippedNonpositive': int(padded),
+                'observations': rows,
+                'measuredZero': [x for x, y, su in rows if y == 0 and su > 0],
                 'intervals': intervals,
             }
         rows, _ = observations(beam_mode, False)
@@ -143,7 +143,6 @@ def region_patterns(mailbox, d20):
             'path': path.as_uri(),
             'observations': rows,
             'intervals': [(x, x)],
-            'skippedNonpositive': 0,
         }
         # Runs of empty bins by row index: five places, six, and every second of the first 81 bins.
         five = [(10, 10), (20, 21), (30, 30), (45, 45), (60, 62)]
@@ -169,7 +168,6 @@ def region_patterns(mailbox, d20):
                     'points': sum(last - first + 1 for first, last in runs),
                     'places': len(runs),
                 },
-                'skippedNonpositive': 0,
             }
     for tag, beam_mode, source, interior in (
         ('cwl', BEAM_MODES[0], d20, 40),

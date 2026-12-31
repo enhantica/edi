@@ -37,6 +37,14 @@ struct EssentialValue {
     bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
 };
 
+/// The order in which the banks of a time-of-flight measurement become experiments when they are
+/// loaded (ADR-0134): the highest detector angle first; when some bank has none, the larger DIFC
+/// first; when some has none of these either, by name, with numbers counted. Both are the values
+/// the source declared. Banks alike keep the order given, and so does everything else. Banks with
+/// the same entry in `measurements` are one measurement, ordered among their own places.
+std::vector<std::size_t> loaded_bank_order(const std::vector<const BraggPdExperiment*>& loaded,
+                                           const std::vector<std::string>& measurements);
+
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
 /// data (for X-ray powder data with the second line and its intensity ratio), the d-to-TOF conversion of
 /// time-of-flight powder data (offset, linear, quadratic). None for a type that needs nothing a file lacks (a
@@ -172,6 +180,7 @@ struct DataLoadOutcome {
     bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
     std::vector<UnmeasuredLine> unmeasured;  ///< the points never measured, those a stored region covers included
     bool background_estimated = false;
+    bool background_replaced = false;  ///< the experiment had a background, and the estimate has other values
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
     std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data

@@ -880,6 +880,33 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
     return first != copies.end() ? *first : listed;
 }
 
+std::unordered_map<const Parameter*, SharedMark> shared_marks(const Project& project) {
+    std::unordered_map<const Parameter*, SharedMark> marks;
+    if (project.sequential_fit.shared.empty()) return marks;
+    const std::vector<NamedParameter> named = named_parameters(project);
+    std::unordered_map<const Parameter*, const std::string*> names;
+    for (const NamedParameter& each : named) names.try_emplace(each.parameter, &each.unique_name);
+    // Only read, as in shared_leader.
+    auto& held = const_cast<Project&>(project);
+    std::unordered_map<std::string, SharedMark> groups;
+    // A shared parameter is a member of the group of one of the listed names.
+    for (const auto& row : project.sequential_fit.shared) {
+        for (const Parameter* member : group_members(held, row->parameter_unique_name.value())) {
+            const auto name = names.find(member);
+            if (name == names.end() || marks.contains(member)) continue;
+            const std::string key = group_key(project, named, *name->second);
+            if (!shared_row(project, key)) continue;
+            auto group = groups.find(key);
+            if (group == groups.end()) {
+                const std::size_t copies = shared_group(held, const_cast<Parameter&>(*member)).size();
+                group = groups.emplace(key, SharedMark{shared_leader(project, *member), copies}).first;
+            }
+            marks.emplace(member, group->second);
+        }
+    }
+    return marks;
+}
+
 namespace {
 
 // A group a Shared action creates: the copy it was ticked on, the name it is listed under, and its copies.
@@ -966,6 +993,7 @@ void join_value(Parameter& member, const Parameter& source) {
     const bool same = same_number(member, source.value.get());
     assign_value(member, source.value.get());
     if (!same) member.uncertainty = source.uncertainty.get();
+    member.given = source.given;
 }
 
 // A planned group: its row, and, where sharing takes effect, the ticked copy's value and one free flag, free if any
@@ -1053,11 +1081,13 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         double value = 0.0;
         bool placeholder = false;
         crysta::Uncertainty uncertainty;
+        std::string given;
     };
     std::vector<PreviousValue> before;
     before.reserve(writes.size());
     for (const auto& [parameter, value] : writes) {
-        before.push_back({parameter, parameter->value.get(), parameter->placeholder, parameter->uncertainty.get()});
+        before.push_back({parameter, parameter->value.get(), parameter->placeholder, parameter->uncertainty.get(),
+                          parameter->given});
     }
     std::vector<Structure*> spherical;
     for (const auto& structure : project.structures) {
@@ -1092,8 +1122,9 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         for (const Structure* structure : spherical) check_spherical_moments(*structure);
         for (Structure* structure : moved) (void)follow_mode_amplitudes(*structure);
     } catch (const std::exception&) {
-        for (const auto& [parameter, value, placeholder, uncertainty] : before) {
+        for (const auto& [parameter, value, placeholder, uncertainty, given] : before) {
             parameter->value = value;
+            parameter->given = given;
             parameter->uncertainty = uncertainty;
             parameter->placeholder = placeholder;
         }
@@ -1155,6 +1186,7 @@ void equalize_phase_groups(Project& project) {
             auto* parameter = const_cast<Parameter*>(member.parameter);  // one of the project's own parameters
             if (!member.dependent && parameter != leader && parameter->value.get() != leader->value.get()) {
                 parameter->value = leader->value.get();
+                parameter->given = leader->given;
             }
         }
     }

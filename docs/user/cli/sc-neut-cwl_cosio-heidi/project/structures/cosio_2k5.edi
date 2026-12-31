@@ -38,12 +38,12 @@ _atom_site.multiplicity
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Co1 Co 0 0 0 a 4 1 0.003 Uani
-Co2 Co 0.27597() 0.25 0.99115() c 4 1 0.003 Uani
-Si Si 0.09479() 0.25 0.42838() c 4 1 0.003 Uani
-O1 O 0.0918() 0.25 0.76731() c 4 1 0.003 Uani
-O2 O 0.44854() 0.25 0.21605() c 4 1 0.003 Uani
-O3 O 0.164381() 0.03313() 0.28129() d 8 1 0.003 Uani
+Co1 Co 0 0 0 a 4 1 0.005 Uani
+Co2 Co 0.28() 0.25 0.99() c 4 1 0.005 Uani
+Si Si 0.09() 0.25 0.43() c 4 1 0.005 Uani
+O1 O 0.09() 0.25 0.77() c 4 1 0.005 Uani
+O2 O 0.45() 0.25 0.22() c 4 1 0.005 Uani
+O3 O 0.16() 0.03() 0.28() d 8 1 0.005 Uani
 
 loop_
 _atom_site_aniso.id
@@ -53,12 +53,12 @@ _atom_site_aniso.adp_33
 _atom_site_aniso.adp_12
 _atom_site_aniso.adp_13
 _atom_site_aniso.adp_23
-Co1 0.003() 0.003() 0.003() 0() 0() 0()
-Co2 0.003() 0.003() 0.003() 0 0() 0
-Si 0.003() 0.003() 0.003() 0 0() 0
-O1 0.003() 0.003() 0.003() 0 0() 0
-O2 0.003() 0.003() 0.003() 0 0() 0
-O3 0.003() 0.003() 0.003() 0() 0() 0()
+Co1 0.005() 0.005() 0.005() 0() 0() 0()
+Co2 0.005() 0.005() 0.005() 0 0() 0
+Si 0.005() 0.005() 0.005() 0 0() 0
+O1 0.005() 0.005() 0.005() 0 0() 0
+O2 0.005() 0.005() 0.005() 0 0() 0
+O3 0.005() 0.005() 0.005() 0() 0() 0()
 
 loop_
 _atom_site_moment.label
@@ -69,8 +69,8 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Co1 0() 0() 0() Mx,My,Mz 0 0 0
-Co2 0 0() 0 0,My,0 0 0 0
+Co1 1() 3() 0.6() Mx,My,Mz 3.2187 79.2566 71.5651
+Co2 0 3() 0 0,My,0 3 90 90
 
 loop_
 _magnetic_form_factor.type_symbol

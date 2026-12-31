@@ -70,20 +70,18 @@ TestCase {
     }
     function activate(item, name, localLayout = false) {
         verify(item !== null && item !== undefined, "The tutorial action exists before input: " + name);
-        tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000, "The tutorial action is exposed and enabled before input: " + name);
-        verify(waitForPolish(localLayout ? item : app), "The tutorial control and its required layout finish before input: " + name);
+        tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000,
+            "The tutorial action is exposed and enabled before input: " + name);
+        verify(waitForPolish(localLayout ? item : app, 2000), "The tutorial control and its required layout finish before input: " + name);
         app.update();
+        verify(waitForRendering(app.contentItem, 2000), "The exposed action reaches a rendered frame before input: " + name);
         const point = Ui.clickPoint(item);
         verify(point !== null, "The tutorial input point remains inside the exposed control: " + name);
-        if (item.objectName.startsWith("tutorials.row.")) {
-            mouseClick(item, point.x, point.y);
-        } else {
-            clickedSpy.target = item;
-            clickedSpy.clear();
-            verify(clickedSpy.valid, "The actual tutorial button exposes its clicked signal: " + name);
-            mouseClick(item, point.x, point.y);
-            compare(clickedSpy.count, 1, "The actual tutorial action is activated exactly once: " + name);
-        }
+        clickedSpy.target = item;
+        clickedSpy.clear();
+        verify(clickedSpy.valid, "The actual tutorial button exposes its clicked signal: " + name);
+        mouseClick(item, point.x, point.y);
+        compare(clickedSpy.count, 1, "The actual tutorial action is activated exactly once: " + name);
     }
     function clickControl(name) {
         activate(control(name), name);
@@ -94,15 +92,39 @@ TestCase {
             item.objectName === name && typeof item.clicked === "function" && Ui.exposed(item));
     }
 
-    function openIntroduction(id) {
-        const row = control("tutorials.row." + id);
+    function tutorialRow(id) {
         const table = control("tutorials.list");
-        for (let attempt = 0; attempt < table.count * 4 && !Ui.exposed(row); ++attempt) {
-            const direction = row.mapToItem(table, 0, 0).y < 0 ? 360 : -360;
-            mouseWheel(table, table.width / 2, table.height / 2, 0, direction);
-            verify(waitForPolish(table), "The wheel input lays out the current tutorial rows");
+        const index = Probe.rows(chooser.catalogue).findIndex(row => row.exampleId === id);
+        verify(index >= 0, "The requested lesson belongs to the actual Tutorials catalogue: " + id);
+        table.positionViewAtIndex(index, ListView.Contain);
+        let row;
+        tryVerify(() => {
+            OnboardingProbe.incubate(app);
+            row = table.itemAtIndex(index);
+            return row && row.objectName === "tutorials.row." + id && Ui.exposed(row);
+        }, 4000, "The current list creates and shows the delegate of the chosen lesson: " + id);
+        return row;
+    }
+    function showTutorialButton(id) {
+        const row = tutorialRow(id);
+        const table = control("tutorials.list");
+        function fullyVisible() {
+            const y = row.mapToItem(table, 0, 0).y;
+            return y >= -1 && y + row.height <= table.height + 1;
         }
-        activate(row, "Tutorial row " + id);
+        tryVerify(() => {
+            if (fullyVisible())
+                return true;
+            if (!table.moving) {
+                const direction = row.mapToItem(table, 0, 0).y < -1 ? 360 : -360;
+                mouseWheel(table, table.width / 2, table.height / 2, 0, direction);
+            }
+            return false;
+        }, 3000, "Real wheel input exposes the full tutorial row for " + id);
+        return control("tutorials.open." + id);
+    }
+    function openIntroduction(id) {
+        activate(showTutorialButton(id), "Tutorial row " + id);
         tryCompare(control("tutorials"), "visible", false, 2000, "The Tutorials chooser closes before the written-step controls receive input");
         tryCompare(control("tutorial"), "opened", true, 2000, "The written tutorial panel finishes opening before its steps are used");
         tryVerify(() => introButton("Start") !== undefined && introButton("Close") !== undefined,
@@ -110,16 +132,27 @@ TestCase {
     }
 
     function startTutorial(id) {
+        const original = Session.project;
         openIntroduction(id);
         activate(introButton("Start"), "Start the tutorial from its introduction");
+        const steps = tutorialEntries().find(entry => entry.id === id).steps;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(20);
+            OnboardingProbe.incubate(app);
+            return panel.underway && panel.shownStep === panel.firstStep && panel.shown?.target === steps[0].target && !panel.settling;
+        }, 10000, "Start shows the actual first card after tutorial entry settles: " + id);
+        verify(Session.hasProjectSetAside, "Starting the tutorial holds the user's own project apart");
         if (id !== "interface") {
             compare(Session.project, null, "Scientific tutorials wait for the learner to create a project");
-            const steps = tutorialEntries().find(entry => entry.id === id).steps;
             const createStep = steps.findIndex(step => step.target === "project.create");
             verify(createStep >= 0, "A scientific tutorial begins with the user's Create project action");
             compare(app.appBarCentralTabs.currentIndex, AppState.Page.Home, "The scientific lesson begins at Home Start");
             Ui.click(test, Probe, app, "home.start");
-            tryCompare(panel, "step", createStep + 1, 2000, "The learner's Start action advances to Project creation");
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(20);
+                OnboardingProbe.incubate(app);
+                return panel.shownStep === panel.firstStep + createStep && panel.shown?.target === "project.create" && !panel.settling;
+            }, 10000, "The learner's Start action advances to the rendered Project creation card");
             Ui.expandGroup(test, Probe, app, "group.getStarted");
             Ui.click(test, Probe, app, "project.create");
             const dialog = SettingsProof.creationDialog(app);
@@ -128,9 +161,16 @@ TestCase {
             dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
             const field = findChild(dialog, "createProject.name");
             const name = "owned_" + id.replace(/[^\w]/g, "_");
-            verify(field !== null && SettingsProof.type(field, name), "The ownership witness supplies a real learner-entered project name");
+            verify(field !== null, "The real Create form has a project-name field");
+            mouseClick(field, field.width / 2, field.height / 2);
+            tryCompare(field, "activeFocus", true, 2000, "The real Name field receives focus before typing");
+            verify(SettingsProof.type(field, name), "The ownership witness supplies a real learner-entered project name");
             activate(dialog.standardButton(Dialog.Ok), "Create learner project");
             tryVerify(() => Session.project !== null && Session.project.name === name, 3000, "The learner's project exists before its ownership is exercised");
+        } else {
+            tryVerify(() => Session.project !== null && Session.project !== original && panel.temporary &&
+                !Session.openingExample && !Session.project.calculating, 8000,
+                "The example finishes opening into a separate project before the ownership check");
         }
     }
     function nextStep(index, total) {
@@ -264,7 +304,7 @@ TestCase {
         verify(temporary !== null && temporary !== original, "Completion choices refer to the tutorial's temporary project");
         // Scientific progression has its own actor; this case exercises the real
         // completion actions after the learner has created the owned project.
-        panel.step = entry.steps.length;
+        panel.step = panel.firstStep + entry.steps.length - 1;
         panel.show();
         tryCompare(control("tutorial"), "atEnd", true, 2000, "The completion choices replace Next only at the final written step");
         const keep = control("tutorial.keep"), discard = control("tutorial.discard");
@@ -280,8 +320,13 @@ TestCase {
         tryVerify(() => Ui.control(Probe, app, name) !== null, 2000, "The requested app action is present before tutorial input: " + name);
         const item = Ui.control(Probe, app, name);
         activate(item, name, true);
-        if (name.includes(".tab."))
+        if (name.includes(".tab.")) {
             tryCompare(item, "checked", true, 2000, "The actual tutorial accident input selects its requested tab: " + name);
+            if (name.startsWith("appBar.tab."))
+                Ui.waitForWorkflowPage(test, app, () => OnboardingProbe.incubate(app));
+            tryVerify(() => !Ui.moving(app.contentItem), 2000,
+                "The selected page finishes moving before the next tutorial action: " + name);
+        }
     }
     function retainedProject() {
         verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"))), "Tutorial accidents start with a real user's saved project");
@@ -332,31 +377,38 @@ TestCase {
         startTutorial(data.first);
         clickApp("appBar.tab.home");
         tutorials();
-        const second = control("tutorials.row." + data.second);
-        if (second.enabled)
-            activate(second, "tutorials.row." + data.second);
-        else
-            keyClick(Qt.Key_Escape);
-        // A disabled entry or a consent question may legitimately block reentry.
-        // Cancel any such question through its real standard button; never consent to data loss.
-        const questions = Probe.objectsWithProperty(app, "standardButtons").filter(item => item.visible && typeof item.standardButton === "function");
-        for (const question of questions) {
-            const cancel = question.standardButton(Dialog.Cancel);
-            if (cancel && cancel.visible && cancel.enabled)
-                activate(cancel, "Cancel accidental tutorial replacement");
-        }
         verify(waitForPolish(app), "A second tutorial selection finishes its actual page layout");
+        const firstOwner = Session.project;
+        const firstCard = panel.shownStep;
+        const second = showTutorialButton(data.second);
+        const point = Ui.clickPoint(second);
+        verify(point !== null, "The disabled launch button is still physically exposed");
+        const hit = second.mapToItem(app.contentItem, point.x, point.y);
+        clickedSpy.target = second;
+        verify(clickedSpy.valid, "Observe the actual second tutorial launch button");
+        clickedSpy.clear();
+        const enabledBeforeClick = second.enabled;
+        mouseClick(app.contentItem, hit.x, hit.y);
+        app.update();
+        verify(waitForRendering(app.contentItem, 2000), "The window renders the outcome of the second pointer click");
+        verify(!enabledBeforeClick && !second.enabled, "Every running tutorial disables another launch");
+        compare(clickedSpy.count, 0, "The real click on the disabled row cannot activate it");
+        compare(chooser.opened, true, "The refused pointer click leaves the original chooser open");
+        compare(panel.tutorial.id, data.first, "The original tutorial still owns its panel");
+        compare(panel.shownStep, firstCard, "The second click leaves the original card in place");
+        compare(Session.project, firstOwner, "The second click keeps the first tutorial's project");
+
+        const admittedAgain = data.second === "interface"
+            ? Session.openExampleAside("pd-neut-cwl_lbco-hrpt") : Session.setProjectAside();
+        compare(admittedAgain, false, "The Session refuses a second set-aside independently of the button");
+        compare(Session.lastError, "a tutorial already holds a project aside");
+        compare(Session.hasProjectSetAside, true, "The initial set-aside is still held by Session");
+        compare(Session.project, firstOwner, "The refused Session request retains the active tutorial project");
         rememberedIntact(before);
-        // Refusing reentry, asking first, or keeping the first owner are all valid policies.
-        // No dialog receives Save/Discard consent from this gate.
-        if (panel.visible) {
-            if (panel.atEnd && !panel.temporary)
-                clickControl("tutorial.close");
-            else if (panel.atEnd && panel.temporary)
-                clickControl("tutorial.discard");
-            else
-                clickControl("tutorial.stop");
-        }
+        keyClick(Qt.Key_Escape);
+        tryCompare(chooser, "visible", false, 2000, "Escape closes only the still-open chooser");
+        clickControl("tutorial.stop");
+        tryCompare(panel, "visible", false, 2000, "Stopping closes the original tutorial");
         returnedIntact(before);
     }
     function test_unsaved_set_aside_project_blocks_replacement_and_quit_data() {

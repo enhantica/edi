@@ -4991,6 +4991,11 @@
       "not_storage": "a parameter: the cells of one parameter column bundle"
     },
     {
+      "member": "Parameter::given",
+      "type": "std::string",
+      "not_storage": "a parameter: the cells of one parameter column bundle"
+    },
+    {
       "member": "Parameter::placeholder",
       "type": "bool",
       "not_storage": "a parameter: the cells of one parameter column bundle"
@@ -5023,11 +5028,6 @@
     {
       "member": "ProjectLink::saved_scan_names",
       "type": "std::shared_ptr<const SavedScanNames>",
-      "not_storage": "the revocable record through which nested collections reach their project"
-    },
-    {
-      "member": "ProjectLink::fit_record",
-      "type": "std::shared_ptr<const crysta::FitResultBase>",
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
@@ -7833,6 +7833,16 @@
       "not_storage": "a NeXus axis held until the load's answers convert it"
     },
     {
+      "member": "ExperimentBase::declared_angle",
+      "type": "std::optional<double>",
+      "not_storage": "a bank's angle as its data file gives it, to order the banks of a load (ADR-0134)"
+    },
+    {
+      "member": "ExperimentBase::declared_difc",
+      "type": "std::optional<double>",
+      "not_storage": "a bank's DIFC as its data file gives it, to order the banks of a load (ADR-0134)"
+    },
+    {
       "member": "ExperimentBase::background_estimate_mode",
       "type": "std::optional<std::string>",
       "category": "_background_estimate"
@@ -8011,6 +8021,11 @@
       "member": "ExperimentBase::fit_chi_square",
       "type": "std::optional<double>",
       "category": "_fit_result_bank"
+    },
+    {
+      "member": "ExperimentBase::fit_points",
+      "type": "std::optional<std::uint64_t>",
+      "not_storage": "which points its last fit used, never saved"
     },
     {
       "member": "ExperimentBase::fit_exit_reason",
@@ -8649,6 +8664,11 @@
     {
       "member": "FitResultBase::engine_labels",
       "type": "std::map<std::string, std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::fixed_at_end",
+      "type": "std::vector<std::string>",
       "not_storage": "a fit report"
     },
     {

@@ -1,6 +1,8 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "UiInteraction.js" as Ui
 import QtTest
+import ReportAcceptance 1.0
 import edi.app
 import EdiAcceptance 1.0
 import EdiSymmetryReference 1.0
@@ -55,12 +57,12 @@ TestCase {
     }
     function open(path) {
         const url = path.startsWith("tests/fixtures/") ? Qt.resolvedUrl("../../fixtures/" + path.slice("tests/fixtures/".length)) : Probe.repoUrl(path);
-        Session.openProject(url);
+        Session.openProject(path.startsWith(ExampleRoots.fixed("")) ? SettingsProof.copyProject(url) : url);
         verify(Session.hasProject, "gate 3: committed project loads: " + path + " " + Session.lastError);
         return Session.project;
     }
     function example(index) {
-        const project = open("docs/user/cli/" + Oracle.frozen.examples[index].id + "/project");
+        const project = open(ExampleRoots.fixed("") + Oracle.frozen.examples[index].id + "/project");
         tryVerify(() => Probe.computedCurrent(project.currentExperiment), 10000, "I9: the committed example completes its initial calculation");
         return project;
     }
@@ -143,7 +145,7 @@ TestCase {
             });
             categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"], ["alias", "Extras"], ["constraint", "Extras"]]);
             // ADR-0053: Analysis lists every numerical input, and says of each whether a fit can free it.
-            const corpus = Oracle.frozen.corpus.find(entry => entry.project === "docs/user/cli/" + expected.id + "/project");
+            const corpus = Oracle.frozen.corpus.find(entry => entry.project.split("/").at(-2) === expected.id);
             const listed = rows(project.parameters);
             ordered(listed.map(row => row.path).sort(), analysisPaths(expected, corpus).sort(), "I15: Analysis lists exactly the project's numerical inputs: " + expected.id);
             // Those symmetry sets are supplied independently by crysta.
@@ -299,7 +301,7 @@ TestCase {
         project = example(1);
         compare(findParameter(project, "experiment.instrument.calib_d_to_tof_linear").value, 7476.91, "seam 1: TOF calibration retains stored units");
         // The starting values above have no uncertainties; these come from a fit: 8.4953(3).
-        const fitted = open("docs/user/cli/pd-xray-cwl_latp_scan-4f/project");
+        const fitted = open(ExampleRoots.fixed("pd-xray-cwl_latp_scan-4f/project"));
         const structures = rows(fitted.structures).map(row => row.name);
         verify(structures.includes("latp"), "seam 2: the project with fitted uncertainties holds its structure");
         fitted.currentStructureIndex = structures.indexOf("latp");
@@ -345,7 +347,7 @@ TestCase {
         compare((Probe.events(objectWatch).modifiedChanged || []).length, 1, "I3: first edit notifies the dirty flag exactly once");
         onlyEvents(experimentWatch, ["patternWentStale"], "I3/I9: edit publishes only the dependent pattern staleness signal");
         compare((Probe.events(experimentWatch).patternWentStale || []).length, 1, "I9: one edit stales the pattern exactly once");
-        const events = onlyEvents(tableWatch, ["dataChanged"], "I3: one table update, no reset/layout change");
+        const events = onlyEvents(tableWatch, ["dataChanged", "synced"], "I3: one table update and one sync completion, no reset/layout change");
         compare(events.dataChanged[0].first, targetRow, "I3: changed row starts at edited parameter");
         compare(events.dataChanged[0].last, targetRow, "I3: no other row is invalidated");
         ordered(events.dataChanged[0].roles, [Probe.roleNumber(project.parameters, "value")], "I3: only the changed value role is invalidated");
@@ -535,27 +537,27 @@ TestCase {
         verify(Session.hasProject, "D12: an empty project is available for block loading");
         const project = Session.project;
         verify(project.canLoadStructure, "D12: an empty project permits its first structure");
-        const base = "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project/";
-        verify(project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "D12: a committed .edi structure block loads through the core");
+        const base = "../../../" + ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project/");
+        verify(project.loadStructure(Qt.resolvedUrl(base + "structures/lbco.edi")), "D12: a committed .edi structure block loads through the core");
         verify(project.canLoadStructure, "Structure loading: a loaded project permits another distinct structure");
         compare(project.currentStructure.spaceGroup.nameHM, "P m -3 m", "D12: loaded structure categories retain file values");
-        verify(project.loadExperiments([Probe.repoUrl(base + "experiments/hrpt.edi")]), "D12: a complete .edi experiment loads with its declared type");
+        verify(project.loadExperiments([Qt.resolvedUrl(base + "experiments/hrpt.edi")]), "D12: a complete .edi experiment loads with its declared type");
         compare(project.currentExperiment.beamModeToken, "constant wavelength", "D12: loaded CW type is preserved");
         const oldCount = rows(project.experiments).length;
-        verify(!project.loadExperiments([Probe.repoUrl(base + "experiments/hrpt.edi")]), "D12: duplicate block identity is refused");
+        verify(!project.loadExperiments([Qt.resolvedUrl(base + "experiments/hrpt.edi")]), "D12: duplicate block identity is refused");
         compare(rows(project.experiments).length, oldCount, "D12: duplicate refusal does not mutate the collection");
-        const tof = "docs/user/cli/pd-neut-tof_si-sepd_start-2/project/";
-        verify(project.loadStructure(Probe.repoUrl(tof + "structures/si.edi")), "D12: the structure the TOF block links is loaded first");
-        verify(project.loadExperiments([Probe.repoUrl(tof + "experiments/sepd.edi")]), "D12: a complete TOF .edi block loads without changing its type");
+        const tof = "../../../" + ExampleRoots.fixed("pd-neut-tof_si-sepd_start-2/project/");
+        verify(project.loadStructure(Qt.resolvedUrl(tof + "structures/si.edi")), "D12: the structure the TOF block links is loaded first");
+        verify(project.loadExperiments([Qt.resolvedUrl(tof + "experiments/sepd.edi")]), "D12: a complete TOF .edi block loads without changing its type");
         compare(project.currentExperiment.beamModeToken, "time-of-flight", "D12: the newly loaded experiment becomes current");
         verify(!rows(project.currentExperiment.categories).some(r => r.categoryId === "preferred_orientation"), "I7: selecting the loaded TOF block removes the CW-only category");
         ordered(fieldNames(project.currentExperiment.instrument), Oracle.frozen.instrument.tof, "I7: block-file loading uses the same frozen TOF field expectation");
-        verify(!project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
+        verify(!project.loadStructure(Qt.resolvedUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
         compare(rows(project.structures).length, 2, "D12: a refused duplicate structure preserves the loaded ones");
     }
     function openWishImportTarget() {
-        const project = open("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
-        const structure = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
+        const project = open(ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project"));
+        const structure = ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
         verify(project.loadStructure(structure), "The import target holds the structure linked by the WISH banks: " + Session.lastError);
         return project;
     }
@@ -564,7 +566,7 @@ TestCase {
         const before = rows(project.experiments).map(r => r.name);
         const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const wish = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
+        const wish = ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
         const banks = ["wish_2_9", "wish_4_7", "wish_5_6"];
         ["d20.cif", "d20.edi"].forEach(file => {
             const watch = Probe.watch(project.experiments);
@@ -594,8 +596,8 @@ TestCase {
         const before = rows(project.experiments).map(r => r.name);
         const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const complete = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
-        const dream = Probe.repoUrl("docs/user/cli/pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi");
+        const complete = ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
+        const dream = ExampleRoots.fixedUrl("pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi");
         const incomplete = [dream].concat(["sample_form", "beam_mode", "radiation_probe", "scattering_type"].map(axis => Probe.referenceUrl("missing-" + axis + ".edi")));
         incomplete.forEach(file => {
             [[file], [complete, file]].forEach(batch => {
@@ -610,7 +612,7 @@ TestCase {
         verify(project.loadExperiments([complete]), "I18: the fully declared NCAF file is the positive control: " + Session.lastError);
         compare(project.experimentGroups.count, groups + 1, "I18: the valid declared file appends exactly one experiment group");
         ordered(rows(project.experiments).map(r => r.name), before.concat(["wish_2_9", "wish_4_7", "wish_5_6"]), "I18: the complete type preserves all three imported bank IDs");
-        const legacy = open("docs/user/cli/pd-neut-tof_diamond-dream_basic/project");
+        const legacy = open(ExampleRoots.fixed("pd-neut-tof_diamond-dream_basic/project"));
         compare(legacy.currentExperiment.beamModeToken, "time-of-flight", "I18 boundary: whole-project loading retains prior loader-derived type behavior");
     }
     function test_nonlocal_urls_preserve_project() {

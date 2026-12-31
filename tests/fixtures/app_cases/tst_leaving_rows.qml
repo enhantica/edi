@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // An Undo can replace every structure of the project, and a removal drop several datasets at once: the rows that are
@@ -13,7 +14,7 @@ Item {
     height: 700
 
     readonly property url fixtures: Qt.resolvedUrl("../magnetic_k_set/")
-    readonly property url wish: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project")
+    readonly property url wish: ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-5bank_start-5/project")
     // What each row gave whenever the list changed: a structure's mode families, a dataset's file.
     property var seen: []
 
@@ -89,7 +90,7 @@ Item {
         }
         function test_banks_stay_readable_while_removed() {
             for (let round = 0; round < 5; ++round) {
-                verify(Session.openProject(root.wish), Session.lastError);
+                verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(root.wish))), Session.lastError);
                 const project = Session.project;
                 compare(project.experiments.count, 5);
                 root.seen = [];

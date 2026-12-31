@@ -12,7 +12,7 @@ from typing import NamedTuple
 from tests.fixtures import experiment_blocks
 
 ROOT = Path(__file__).resolve().parents[3]
-CASES = ROOT / 'docs/user/cli'
+CASES = ROOT / 'tests/fixtures/projects'
 FULLPROF = ROOT / 'knowledge/fitting/fullprof'
 BEER_CASE = 'pd-neut-tof_ferrite-austenite-beer_joint'
 BEER_ARCHIVE = FULLPROF / 'pd-neut-tof_duplex-beer_pseudo-voigt'

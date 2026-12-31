@@ -184,7 +184,7 @@
         },
         {
           "title": "Open the POLARIS example",
-          "text": "Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.",
+          "text": "Click **CeCoAl₄ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_cecoal-polaris",
           "check": "example:pd-neut-tof_cecoal-polaris",

@@ -73,10 +73,10 @@ Rectangle {
     readonly property bool has3D: [GraphicsInfo.OpenGL, GraphicsInfo.Direct3D11, GraphicsInfo.Direct3D12, GraphicsInfo.Vulkan, GraphicsInfo.Metal].indexOf(GraphicsInfo.api) >= 0
     // The report's structure view has the chart figures' padding (the owner, 2026-11-24).
     readonly property real margin: view.report ? AppSizes.mainAreaMargin : EaStyle.Sizes.fontPixelSize
-    // The main area's margin, left of the legend and right of the toolbar (owner, 2026-10-05).
+    // The main area's margin, left of the legend and of the toolbar (owner, 2026-10-05).
     readonly property real sideMargin: AppSizes.mainAreaMargin
-    // How far the toolbar's right edge is from the view's: the block selector row above ends there too.
-    readonly property real toolbarRightInset: sideMargin
+    // Where the toolbar's span ends: with the block selector row above, which a report preview does not have.
+    readonly property real toolbarRightInset: view.report ? sideMargin : AppSizes.selectorRowRightMargin
     readonly property View3D view3d: scene.item as View3D
 
     objectName: "structure.view"

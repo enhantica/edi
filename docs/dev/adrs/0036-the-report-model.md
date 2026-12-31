@@ -75,8 +75,10 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    header, and each figure an image by its name. The app lays it out with `QTextDocument` on A4 pages with 2.5 cm
    margins and the page number below, keeps a heading with what follows it and a short table whole, lets a long table
    run on over pages with its header repeated on each, and draws the figures as images of copies of the preview's
-   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. When a
-   figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no file and names
+   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. A chart's
+   title, the fit's agreement or the parameter of an evolution chart, is text above its image, so it can be searched and
+   copied. When a figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no
+   file and names
    the figure: a report without one is easily taken for the whole one. An edit while the figures are taken refuses the
    save; the texts made in the background after a dataset is shown only make the report again once it is over. Its text
    is printed in the light theme's ink too, and its tables' borders are finer and lighter than the HTML report's, as

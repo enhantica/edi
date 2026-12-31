@@ -62,7 +62,7 @@ Item {
 
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real sideMargin: AppSizes.mainAreaMargin
-    readonly property real toolbarRightInset: sideMargin
+    readonly property real toolbarRightInset: AppSizes.selectorRowRightMargin
 
     // diffraction-lib's colour scale (plotly.py _correlation_colorscale_for_background).
     readonly property color negativeColor: "#d73027"
@@ -291,9 +291,10 @@ Item {
                 selectedTextColor: EaStyle.Colors.themeBackground
                 color: !box.enabled ? EaStyle.Colors.themeForegroundDisabled : box.hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
                 text: box.shown
-                onEditingFinished: ApplicationInfo.correlationNumberDone(() => {
-                    text = Qt.binding(() => box.shown);
-                })
+                onEditingFinished: if (!AppState.holds(number))
+                    ApplicationInfo.correlationNumberDone(() => {
+                        text = Qt.binding(() => box.shown);
+                    })
 
                 // The text cursor over the number, which is what is edited (owner, 2026-10-11).
                 HoverHandler {

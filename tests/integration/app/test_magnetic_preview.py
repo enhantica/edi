@@ -130,7 +130,7 @@ def magnetic_fit_starts():
 @pytest.mark.parametrize('start', ['baseline', 'fromZero'])
 def test_both_magnetic_starts_reach_the_independent_fullprof_interval(start, magnetic_fit_starts):
     expected = json.loads(
-        (ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json').read_text()
+        (ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/expected.json').read_text()
     )['variants']['form-factor-j0']['quantities']
     result = magnetic_fit_starts[start]
     assert abs(result['rwp'] - expected['rwp']['value']) <= (
@@ -151,7 +151,7 @@ def test_zero_magnetic_start_notice_and_minimum_agree(magnetic_fit_starts):
         'Info names the one-magneton adjustment only for the all-zero user start'
     )
     reference = json.loads(
-        (ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json').read_text()
+        (ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/expected.json').read_text()
     )['variants']['form-factor-j0']['quantities']['rwp']
     assert abs(before['rwp'] - zero['rwp']) <= reference['value'] * reference['tol_rel'], (
         'The zero and nonzero user starts reach the same minimum within the reference tolerance'

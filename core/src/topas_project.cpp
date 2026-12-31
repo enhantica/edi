@@ -269,7 +269,7 @@ AtomSite site(Inp& inp, std::vector<Tracked>& tracked, const std::string& struct
     bool occupancy = false;
     const auto put = [&](Parameter& parameter, const char* field) {
         const Value v = value(inp);
-        parameter.value = v.number;
+        take_value(parameter, v.number);
         parameter.free = v.free;
         tracked.push_back({v, structure, out.id.value(), field, {}});
     };
@@ -314,16 +314,17 @@ void cell_macro(Inp& inp, const std::string& macro, Structure& structure, std::v
     auto& cell = structure.cell;
     const std::string name = structure.name.value();
     const auto set = [&](Parameter& parameter, const Value& v, const char* field) {
-        parameter.value = v.number;
+        take_value(parameter, v.number);
         parameter.free = v.free;
         tracked.push_back({v, name, {}, field, {}});
     };
     if (macro == "Cubic" && values.size() == 1) {
         set(cell.length_a, values[0], "a");
-        cell.length_b.value = cell.length_c.value = values[0].number;
+        take_value(cell.length_b, values[0].number);
+        take_value(cell.length_c, values[0].number);
     } else if ((macro == "Tetragonal" || macro == "Hexagonal") && values.size() == 2) {
         set(cell.length_a, values[0], "a");
-        cell.length_b.value = values[0].number;
+        take_value(cell.length_b, values[0].number);
         set(cell.length_c, values[1], "c");
         if (macro == "Hexagonal") cell.angle_gamma.value = 120.;
     } else {
@@ -355,7 +356,7 @@ Phase phase(Inp& inp, std::vector<Tracked>& tracked, std::size_t count) {
             group = true;
         } else if (const auto length = lengths.find(key); length != lengths.end()) {
             const Value v = value(inp);
-            length->second->value = v.number;
+            take_value(*length->second, v.number);
             length->second->free = v.free;
             mine.push_back({v, {}, {}, key, {}});
         } else if (key == "Cubic" || key == "Tetragonal" || key == "Hexagonal") {
@@ -530,6 +531,7 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     if (lines.size() == 2) {
         bank.item("_instrument.setup_wavelength_2", lines[1].second);
         bank.item("_instrument.setup_wavelength_2_to_1_ratio", lines[1].first / lines[0].first);
+        if (lines[0].first != 1.) bank.computed({"_instrument.setup_wavelength_2_to_1_ratio"});
     }
     // TOPAS moves a peak by th2_offset: Zero_Error adds its value, as edi's zero does.
     bank.item("_instrument.calib_twotheta_offset", pattern.zero ? pattern.zero->number : 0., pattern.zero.has_value());
@@ -795,7 +797,7 @@ Project convert(const std::string& path) {
         PolynomialTerm term;
         term.id = std::to_string(i + 1);
         term.order = static_cast<int>(i);
-        term.coef.value = pattern.background[i].number;
+        take_value(term.coef, pattern.background[i].number);
         term.coef.free = pattern.background[i].free;
         experiment.background_terms.push_back(term);
     }

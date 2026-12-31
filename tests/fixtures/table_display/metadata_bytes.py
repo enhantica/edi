@@ -27,6 +27,7 @@ from tests.fixtures.metadata_transition.source_bytes import (
 )
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, units
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
+from tools.testing.project_fixtures import recorded_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
@@ -292,7 +293,7 @@ def pre_catalogue_bytes(path, *, source_bytes=None):
         return data
     if not path.is_relative_to(ROOT):
         return previous_content(data)
-    name = path.relative_to(ROOT).as_posix()
+    name = recorded_source_path(path.relative_to(ROOT))
     data = previous_bytes(name, data)
     pins = json.loads((HERE / 'metadata-inputs.json').read_text())['files']
     if name not in pins:
@@ -327,7 +328,7 @@ def restore(source, destination):
     packed = experiment_blocks.packed_experiment(source, root=ROOT)
     banks = []
     for path in experiment_blocks.source_files(source, root=ROOT):
-        name = path.relative_to(ROOT).as_posix()
+        name = recorded_source_path(path.relative_to(ROOT))
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
             bank = pre_catalogue_bytes(path)
             schema = re.search(rb'^_edi\.schema_version [^\n]+\n', bank, re.MULTILINE)
@@ -405,6 +406,29 @@ def expand_saved_banks(live_input, old, new):
         new[relative_bank] = experiment_blocks.historical_bank_bytes(new_banks[name], packed.stem)
 
 
+def check_added_descriptors(old_data, actual, relative):
+    before_input, after_input = pair(relative)
+    before_fields, after_fields = records(before_input), records(after_input)
+    added = after_fields.keys() - before_fields.keys()
+    assert records(actual) == after_fields, (
+        'Added experiment descriptors must save exactly their supplied scalar values'
+    )
+    lines = actual.splitlines(keepends=True)
+    for key, value, start, end in record_spans(actual, added):
+        assert re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*', value) and (
+            gemmi.cif.quote(value) == value
+        ), 'The added descriptor fixture must supply a bare CIF token'
+        line = f'{key} {value}\n'.encode()
+        assert end == start + 1 and lines[start] == line and actual.count(line) == 1, (
+            'Each added experiment descriptor must have one canonical saved line: ' + key
+        )
+    retained = records(old_data, added)
+    assert all(after_fields[key] == value for key, value in retained.items()), (
+        'A now-explicit default still saves the same scientific value as before'
+    )
+    return remainder(actual, added - retained.keys())
+
+
 def check_saved(live_input, old_saved, new_saved):
     old = {
         p.relative_to(old_saved).as_posix(): p.read_bytes()
@@ -425,24 +449,13 @@ def check_saved(live_input, old_saved, new_saved):
             expected_data = old_data
             actual = new[name]
             relative = (
-                (live_input / name).relative_to(ROOT).as_posix()
+                recorded_source_path((live_input / name).relative_to(ROOT))
                 if live_input.is_relative_to(ROOT)
                 else None
             )
             pins = json.loads((HERE / 'metadata-inputs.json').read_text())['files']
             if relative in pins and name.startswith('experiments/'):
-                before_input, after_input = pair(relative)
-                before_fields, after_fields = records(before_input), records(after_input)
-                added = after_fields.keys() - before_fields.keys()
-                assert records(actual) == after_fields, (
-                    'Added experiment descriptors must save exactly their supplied scalar values'
-                )
-                for key in added:
-                    line = (key + ' "' + after_fields[key] + '"\n').encode()
-                    assert actual.count(line) == 1, (
-                        'Each added experiment descriptor must have one canonical saved line'
-                    )
-                    actual = actual.replace(line, b'', 1)
+                actual = check_added_descriptors(old_data, actual, relative)
             if name.startswith('experiments/') and name.endswith('.edi'):
                 expected_descriptors = records(
                     wish_banks.read_source(live_input / name, root=ROOT), EXPERIMENT_DESCRIPTORS

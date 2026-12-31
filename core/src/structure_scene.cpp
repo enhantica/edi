@@ -1383,6 +1383,8 @@ SceneView view_along(const StructureScene& scene, int axis) {
     }
     view.direction = direction;
     view.up = up;
+    // The home view's middle counts its axis arrows, which from here are elsewhere: the cell stands in the middle.
+    view.on_cell = 1.0;
     return view;
 }
 
@@ -1397,9 +1399,15 @@ double fitted_scale(const StructureScene& scene, const Viewport& viewport, Proje
     return viewport.height / (2.0 * h * (1.0 + viewport.top_band / viewport.height));
 }
 
+Vec3 view_target(const StructureScene& scene, const SceneView& view) {
+    const auto& basis = scene.cell_basis;
+    const Vec3 cell = mul(add(add(basis[0], basis[1]), basis[2]), 0.5);
+    return add(scene.frame.target, mul(sub(cell, scene.frame.target), view.on_cell));
+}
+
 Projected project(const StructureScene& scene, const SceneView& view, const Viewport& viewport, const Vec3& point) {
     Projected out;
-    const Vec3 d = sub(point, scene.frame.target);
+    const Vec3 d = sub(point, view_target(scene, view));
     const Vec3 right = cross(view.up, view.direction);
     out.depth = dot(d, view.direction);
     const double fitted = fitted_scale(scene, viewport, view.projection);

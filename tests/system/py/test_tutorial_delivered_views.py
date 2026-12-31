@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+import shutil
 from copy import deepcopy
 
 import pytest
@@ -30,24 +31,11 @@ HOVER_COLOURS = {
 }
 
 
-@pytest.fixture(scope='module')
-def delivered_views(tmp_path_factory):
-    folder = tmp_path_factory.mktemp('shared-delivered-views')
-    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
-    project = api().Project.load(fixture)
-    project.analysis.calculate()
-    project.report.html_offline = True
-    report = project.report.as_html(offline=True, excluded=['data', 'reflections'])
+def native_notebook_views(folder, views):
     root = stage(folder / 'conversion')
     lesson = '3.2'
     notebook = {'nbformat': 4, 'nbformat_minor': 5, 'metadata': {}, 'cells': []}
-    for index, (expression, view) in enumerate(
-        (
-            ('project.display.pattern()', project.display.pattern()),
-            ('project.display.parameters.free()', project.display.parameters.free()),
-        ),
-        start=1,
-    ):
+    for index, (expression, view) in enumerate(views, start=1):
         notebook['cells'].append({
             'cell_type': 'code',
             'execution_count': index,
@@ -73,7 +61,25 @@ def delivered_views(tmp_path_factory):
     from bs4 import BeautifulSoup  # noqa: PLC0415 - parse the actual converted page
 
     frames = BeautifulSoup(page.read_text(), 'html.parser').find_all('iframe')
-    assert len(frames) == 2, 'Gate 9: the native page retains both actual view documents'
+    assert len(frames) == len(views), 'Gate 9: the native page retains every actual view document'
+    return [frame.get('srcdoc') or (page.parent / frame['src']).read_text() for frame in frames]
+
+
+@pytest.fixture(scope='module')
+def delivered_views(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('shared-delivered-views')
+    fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+    project = api().Project.load(fixture)
+    project.analysis.calculate()
+    project.report.html_offline = True
+    report = project.report.as_html(offline=True, excluded=['data', 'reflections'])
+    frames = native_notebook_views(
+        folder,
+        [
+            ('project.display.pattern()', project.display.pattern()),
+            ('project.display.parameters.free()', project.display.parameters.free()),
+        ],
+    )
     reference = {
         **REFERENCE,
         # The browser codec projects this app coordinate to seven significant figures.
@@ -82,14 +88,13 @@ def delivered_views(tmp_path_factory):
             button['tips'][0] for button in app_buttons() if button['id'].endswith('.hover')
         ),
     }
-    results = {'report': observe_html(report, folder / 'report', reference=reference)}
-    for index, frame in enumerate(frames):
-        source = frame.get('srcdoc')
-        if source is None:
-            source = (page.parent / frame['src']).resolve().read_text()
-        kind = 'pattern' if index == 0 else 'parameters'
+    # Offline Plotly and the converted notebook can each occupy a busy software Chromium.
+    results = {
+        'report': observe_html(report, folder / 'report', reference=reference, wall_timeout=90)
+    }
+    for index, (kind, page) in enumerate(zip(('pattern', 'parameters'), frames, strict=True)):
         results[kind] = observe_html(
-            source, folder / ('notebook-' + str(index)), reference=reference
+            page, folder / ('notebook-' + str(index)), reference=reference, wall_timeout=90
         )
     pattern = json.loads(project.report.model().to_json())['experiments'][0]['pattern']
     results['legend'] = pattern['legend']
@@ -242,24 +247,44 @@ def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_documen
     )
 
 
-def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(delivered_views):
-    notebook = delivered_views['parameters']['tables']
-    assert notebook, 'Gate 9: the native notebook page draws its actual parameter table'
-    for table in notebook:
-        matches = [
-            row
-            for row in delivered_views['report']['tables']
-            if row['headers'] == table['headers']
-        ]
-        assert matches, (
-            'Gate 9: the HTML report contains the same parameter table vocabulary. '
-            f'Notebook headers: {table["headers"]}; '
-            f'report headers: {[row["headers"] for row in delivered_views["report"]["tables"]]}'
-        )
-        assert any(
-            row['cells'] == table['cells'] and row['stripes'] == table['stripes']
-            for row in matches
-        ), 'Gate 9: report and notebook tables have identical computed padding and row stripes'
+def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(tmp_path):
+    fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+    copied = shutil.copytree(fixture, tmp_path / 'project')
+    project = api().Project.load(copied)
+    project.analysis.fit(verbosity='off')
+    model = json.loads(project.report.model().to_json())
+    assert model['fitted'] and model['parameters'], (
+        'Gate 9: the real fit supplies admitted parameters to both surfaces'
+    )
+    report = project.report.as_html(offline=True, excluded=['data', 'reflections'])
+    (native_page,) = native_notebook_views(
+        tmp_path, [('project.display.fit.results()', project.display.fit.results())]
+    )
+    report_tables = observe_html(report, tmp_path / 'report', reference=REFERENCE)['tables']
+    notebook_tables = observe_html(native_page, tmp_path / 'notebook', reference=REFERENCE)[
+        'tables'
+    ]
+    headers = [
+        '#',
+        'datablock',
+        'category',
+        'entry',
+        'parameter',
+        'units',
+        'start',
+        'value',
+        's.u.',
+        'change',
+    ]
+    notebook = [table for table in notebook_tables if table['headers'] == headers]
+    fitted = [table for table in report_tables if table['headers'] == headers]
+    assert len(notebook) == len(fitted) == 1, (
+        'Gate 9: the report and delivered notebook both render the same fitted-parameter columns'
+    )
+    assert (
+        notebook[0]['cells'] == fitted[0]['cells']
+        and notebook[0]['stripes'] == fitted[0]['stripes']
+    ), 'Gate 9: fitted-parameter tables have identical computed padding and row stripes'
 
 
 @pytest.mark.parametrize('surface', ['report', 'pattern'])

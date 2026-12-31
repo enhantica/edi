@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from urllib.parse import unquote
@@ -28,11 +29,12 @@ def document(view):
 
 
 @pytest.fixture(scope='module')
-def fitted_display_case():
+def fitted_display_case(tmp_path_factory):
     from conftest import corpus_case_dir  # noqa: PLC0415 - real pinned corpus admission
 
     source = corpus_case_dir('cosio-d20-s1') / 'project'
-    project = api().Project.load(source)
+    staged = shutil.copytree(source, tmp_path_factory.mktemp('fitted-display') / 'project')
+    project = api().Project.load(staged)
     project.analysis.fit()
     return source, project
 
@@ -52,6 +54,12 @@ def named_table(soup, headers):
     )
 
 
+def parameter_headers(route):
+    if route == 'fit':
+        return REFERENCE['fit']
+    return REFERENCE['free'] + (['free'] if route in {'all', 'fittable'} else [])
+
+
 @pytest.mark.parametrize('route', ['free', 'all', 'fittable'])
 def test_parameter_displays_use_the_published_free_columns_with_separate_su(
     route, fitted_display_case
@@ -62,7 +70,7 @@ def test_parameter_displays_use_the_published_free_columns_with_separate_su(
         'all': project.display.parameters.all,
         'fittable': project.display.parameters.fittable,
     }[route]
-    named_table(document(operation()), REFERENCE['free'])
+    named_table(document(operation()), parameter_headers(route))
 
 
 def test_fit_results_include_the_full_parameter_table_and_four_explanations(fitted_display_case):
@@ -98,7 +106,7 @@ def test_every_parameter_name_links_to_its_app_documentation_explanation(
         'all': project.display.parameters.all,
         'fittable': project.display.parameters.fittable,
     }
-    headers = REFERENCE['fit' if route == 'fit' else 'free']
+    headers = parameter_headers(route)
     table = named_table(document(operations[route]()), headers)
     links = json.loads(
         (ROOT / 'website/surfaces/docs/assets/reference/parameter-links.json').read_text()
@@ -165,9 +173,10 @@ def test_notebook_fit_streams_the_same_real_progress_rows_as_the_cli(
     tmp_path, fitted_display_case
 ):
     source, _project = fitted_display_case
+    notebook_start = shutil.copytree(source, tmp_path / 'notebook-start')
     code = (
         'import easydiffraction as edi\nproject = edi.Project.load('
-        + repr(str(source))
+        + repr(str(notebook_start))
         + ')\nproject.analysis.fit()'
     )
     notebook = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(code)])

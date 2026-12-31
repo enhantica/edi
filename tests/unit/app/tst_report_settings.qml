@@ -257,8 +257,8 @@ Item {
             verify(!texts.includes("Colour scheme"), "The opened preferences.tab.projects keeps Colour scheme on Appearance; visible text " + JSON.stringify(texts));
         }
         function test_scheme_and_library_defaults_persist_without_changing_an_open_project() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "A real project supplies the modified-state control");
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "A real project supplies the modified-state control");
+
             const modified = Session.project.modified;
             verify(typeof Approved.getScheme(Preferences) === "string" && typeof Preferences.newReportLibraries === "string", "Preferences exposes the shared figure palette and the declared library default");
             Approved.setScheme(Preferences, "colourBlindSafe");
@@ -315,17 +315,53 @@ Item {
             }
         }
         function test_window_geometry_restores_and_relocates_an_offscreen_position() {
-            for (const entry of [["x", 60], ["y", 40], ["width", 1100], ["height", 700]])
-                SettingsProof.seed(location, "Window", entry[0], entry[1]);
-            const restored = createTemporaryObject(mainFactory, null);
-            verify(restored !== null, "A fresh production Main restores its window from the actual app store");
-            compare(JSON.stringify([restored.x, restored.y, restored.width, restored.height]), JSON.stringify([60, 40, 1100, 700]), "Window restart retains nontrivial logical-pixel position and size");
-            restored.destroy();
-            SettingsProof.seed(location, "Window", "x", 5000);
-            const moved = createTemporaryObject(mainFactory, null);
-            verify(moved !== null, "A fresh production Main handles an unreachable saved position");
             const screen = SettingsProof.screen();
-            verify(moved.x >= screen.x && moved.x < screen.x + screen.width, "An offscreen saved position moves onto the primary screen rather than remaining at x 5000");
+            const x = screen.x + 60, y = screen.y + 40;
+            const width = Math.min(1100, screen.width - 80);
+            const height = Math.min(700, screen.height - 60);
+            const keys = ["x", "y", "width", "height", "state"];
+            const saved = keys.map(key => SettingsProof.value(location, "Window", key));
+            function restoredFrom(left, span) {
+                const values = [left, y, span, height, "windowed"];
+                keys.forEach((key, index) => SettingsProof.seed(location, "Window", key, values[index]));
+                const window = createTemporaryObject(mainFactory, null);
+                verify(window, "A fresh production Main loads its actual stored window geometry");
+                const actual = [window.x, window.y, window.width, window.height];
+                window.destroy();
+                return actual;
+            }
+            try {
+                compare(restoredFrom(x, width), [x, y, width, height],
+                        "Restart retains the exact position and size of a window that fits the screen");
+                const [movedX, movedY, movedWidth, movedHeight] = restoredFrom(screen.x + 1000000, width);
+                compare([movedWidth, movedHeight], [width, height],
+                        "Relocating an offscreen window preserves its size when it fits");
+                verify(movedX >= screen.x && movedX + width <= screen.x + screen.width &&
+                       movedY >= screen.y && movedY + height <= screen.y + screen.height,
+                       "The relocated window fits on the primary screen");
+                const [fittedX, fittedY, fittedWidth, fittedHeight] = restoredFrom(x, screen.width + 300);
+                compare([fittedWidth, fittedHeight], [screen.width, height],
+                        "An oversized saved window fits the available width and keeps its fitting height");
+                verify(fittedX >= screen.x && fittedX < screen.x + screen.width &&
+                       fittedY >= screen.y && fittedY < screen.y + screen.height,
+                       "The fitted window opens on the available screen");
+                const explicitWidth = width + 30;
+                const explicitHeight = height + 30;
+                const testWindow = Ui.createTestWindow(mainFactory, explicitWidth, explicitHeight);
+                verify(testWindow !== null, "The shared test setup opens a real application window");
+                try {
+                    compare([testWindow.width, testWindow.height], [explicitWidth, explicitHeight], "The test window uses its declared size despite a different saved size");
+                } finally {
+                    testWindow.destroy();
+                }
+            } finally {
+                keys.forEach((key, index) => {
+                    if (saved[index] === undefined || saved[index] === null)
+                        SettingsProof.erase(location, "Window", key);
+                    else
+                        SettingsProof.seed(location, "Window", key, saved[index]);
+                });
+            }
         }
         function test_each_workflow_page_exposes_a_settings_tab_data() {
             return ["project", "structure", "experiment", "analysis", "report"].map(name => ({
@@ -663,8 +699,8 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             verify(!restored.error, "A fresh production Preferences singleton carries the old new-project rule");
             compare(restored.rule, "iucr_99", "The old two-digit default carries to Projects without silently resetting it");
             compare(SettingsProof.value(location, "Projects", "newProjectSuRule"), "iucr_99", "The migrated default belongs to Projects in the new store");
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "An existing project's own uncertainty rule supplies the independence control");
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "An existing project's own uncertainty rule supplies the independence control");
+
             const rule = Session.project.suRule;
             const modified = Session.project.modified;
             Preferences.newProjectSuRule = "iucr_99";

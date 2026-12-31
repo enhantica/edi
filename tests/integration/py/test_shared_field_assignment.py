@@ -11,7 +11,7 @@ from pathlib import Path
 import edi
 import pytest
 
-_CLI = Path(__file__).resolve().parents[3] / 'docs/user/cli'
+_CLI = Path(__file__).resolve().parents[3] / 'tests/fixtures/projects'
 
 
 @pytest.fixture

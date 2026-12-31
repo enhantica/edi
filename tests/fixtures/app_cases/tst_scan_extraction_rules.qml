@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtCore
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick
 import QtTest
 
@@ -14,14 +16,23 @@ Item {
     width: 600
     height: 500
 
-    readonly property url cosio: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
-    readonly property url latp: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_latp_scan-4f/project")
-    readonly property url magnetic: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project")
+    readonly property url cosio: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url latp: ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project")
+    readonly property url magnetic: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f")
 
     SequentialExtractGroup {
         id: group
         width: root.width
         analysis: Session.project ? Session.project.analysis : null
+    }
+
+    DatasetsGroup {
+        id: datasets
+        y: 300
+        width: root.width
+        project: Session.project
+        collapsed: false
+        pageShown: true
     }
 
     SignalSpy {
@@ -157,6 +168,49 @@ Item {
             counts(2, () => findChild(group, "sequentialExtract.duplicate").clicked());
             compare(rules.text(1, "target"), "diffrn.ambient_temperature_1");
             verify(rules.text(1, "id") !== rules.text(0, "id"));
+        }
+        // The Datasets table's headings of the values the rules read stay in their columns, in the titles' size, and show
+        // their whole text on hover.
+        function test_i_headings_of_three_values_stay_apart() {
+            open(root.cosio);
+            for (const [row, name] of [[1, "pressure"], [2, "field"]]) {
+                counts(row + 1, () => findChild(group, "sequentialExtract.append").clicked());
+                edits(row, "id", name);
+            }
+            const table = findChild(datasets, "datasets.list");
+            const usual = table.width;
+            stayApart(table, ["Temperature", "Pressure", "Field"], [usual, 600, 410, 360, 330, 300]);
+            edits(2, "id", "applied_magnetic_field");
+            stayApart(table, ["Temperature", "Pressure", "Applied_magnetic_field"], [usual, 600, 410, 360, 330, 300]);
+        }
+        function stayApart(table, names, widths) {
+            tryVerify(() => JSON.stringify(Array.from(datasets.scanColumns)) === JSON.stringify(names), 10000);
+            const heading = index => findChild(table, `datasets.header.value.${index}`);
+            // The ends of the drawn text: it stands in the middle of its cell.
+            const ink = title => {
+                const middle = title.mapToItem(table, title.width / 2, 0).x;
+                return [middle - title.contentWidth / 2, middle + title.contentWidth / 2];
+            };
+            for (const width of widths) {
+                table.width = width;
+                tryVerify(() => heading(2) !== null && heading(0).width === table.valueWidth && table.valueWidth > 0, 10000);
+                wait(100);
+                let cut = 0;
+                for (let index = 0; index < 3; ++index) {
+                    const title = heading(index);
+                    verify(title.contentWidth <= title.width + 0.5, `${width}: ${title.text} takes ${title.contentWidth} of ${title.width}`);
+                    compare(title.font.pixelSize, findChild(table, "datasets.header.fitted").font.pixelSize);
+                    compare(title.fullText, datasets.scanColumns[index]);
+                    compare(title.shortened, title.truncated);
+                    cut += title.truncated ? 1 : 0;
+                    if (index > 0)
+                        verify(ink(heading(index - 1))[1] <= ink(title)[0], `${width}: ${heading(index - 1).text} runs into ${title.text}`);
+                }
+                if (width === 300)
+                    verify(cut >= 2, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+                else if (width === 600 && names[2] === "Field")
+                    compare(cut, 0, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+            }
         }
         function test_e_saved_and_read_back() {
             open(root.cosio);

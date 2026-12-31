@@ -91,7 +91,7 @@ def test_the_reference_pages_list_the_three_descents():
 
 def test_the_examples_that_need_both_methods_name_combined():
     for example in ('pd-xray-cwl_pbso4-lab', 'sc-neut-tof_taurine-senju'):
-        analysis = text(f'docs/user/cli/{example}/project/analysis/analysis.edi')
+        analysis = text(f'tests/fixtures/projects/{example}/project/analysis/analysis.edi')
         assert '_minimizer.descent combined\n' in analysis
     named = {
         line.split()[1]

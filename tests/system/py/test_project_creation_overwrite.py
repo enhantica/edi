@@ -40,7 +40,7 @@ def inputs(host, parent):
 
 def existing_project(host, parent):
     target = inputs(host, parent)
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', target)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', target)
     metadata = target / 'project.edi'
     text = re.sub(
         r'(?m)^_metadata.name\s+.*$', '_metadata.name ' + VALUES['name'], metadata.read_text()

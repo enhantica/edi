@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "../../tests/fixtures/projects/example_roots.hpp"
+
 #include "crysta/analysis.hpp"
 
 // Qt defines slots as a macro.
@@ -241,7 +243,7 @@ class ScanRefreshTests : public QObject {
     // Six points of five banks each, the banks named as the project's datablocks.
     void seriesNamesItsBanksAndLeavesNoneBehind() {
         const auto project = edi::load_project(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
             edi::ProjectLoadMode::Construction);
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the series must load");
@@ -276,7 +278,7 @@ class ScanRefreshTests : public QObject {
     // A joint fit's rows carry the names of its two datablocks, and a scan set later takes them away.
     void jointRowsCarryTheirDatablockNames() {
         const auto project = edi::load_project(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ferrite-austenite-beer_joint/project",
             edi::ProjectLoadMode::Construction);
         edi_app::ScanViewModel model(nullptr);
         model.setJoint(&project);
@@ -301,7 +303,7 @@ class ScanRefreshTests : public QObject {
         QVERIFY(root.isValid());
         const std::filesystem::path base = root.path().toStdString();
         std::filesystem::copy(EDI_SOURCE_DIR
-                              "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+                              "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
                               base / "project", std::filesystem::copy_options::recursive);
         std::filesystem::rename(base / "project" / "data", base / "source");
         qputenv("EDI_CACHE_DIR", QByteArray::fromStdString((base / "cache").string()));
@@ -352,10 +354,124 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(index.fitted, std::size_t(6));
     }
 
+    // A run that ended while it wrote leaves a cut last row in either results file of a series, or in its notes: what is
+    // complete is read, and the fit goes on with the point that row was for.
+    void cutLastRowsOfASeriesAreFittedAgain() {
+        const QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const std::string copy = folder.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(kSeries, copy, std::filesystem::copy_options::recursive);
+        const auto analysis = std::filesystem::path(copy) / "analysis";
+        const auto read = [&](const char* name) {
+            std::ifstream input(analysis / name, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(input), {});
+        };
+        const auto write = [&](const char* name, const std::string& text) {
+            std::ofstream(analysis / name, std::ios::binary) << text;
+        };
+        const auto index = [&] {
+            const auto project = edi::load_project(copy, edi::ProjectLoadMode::Construction);
+            return edi::index_scan_results(project, edi::scan_datasets(project));
+        };
+        const auto fit = [&] {
+            auto project = edi::load_project(copy, edi::ProjectLoadMode::Construction);
+            project.minimizer_max_iterations = 2;
+            std::size_t kept = 0;
+            project.fit_sequential({}, {}, [&](const edi::ScanPreamble& start) { kept = start.completed_rows.size(); });
+            return kept;
+        };
+        fit();
+        const std::string points = read("results.csv"), banks = read("results_experiments.csv");
+        const std::size_t all = index().fitted;
+        QVERIFY(all > 2);
+        const std::string before = points.substr(0, points.rfind('\n', points.size() - 2) + 1);
+
+        write("results.csv", points.substr(0, points.size() - 3));
+        QVERIFY2(index().error.empty(), index().error.c_str());
+        QVERIFY(index().cut_row && index().fitted == all - 1);
+        QCOMPARE(fit(), all - 1);
+        QVERIFY(read("results.csv").starts_with(before));
+        QCOMPARE(index().fitted, all);
+        QVERIFY(!index().cut_row);
+
+        // The point's own row comes last, so the point of a cut experiment row has none.
+        write("results.csv", before);
+        write("results_experiments.csv", banks.substr(0, banks.size() - 3));
+        QVERIFY2(index().error.empty(), index().error.c_str());
+        QCOMPARE(index().fitted, all - 1);
+        QCOMPARE(fit(), all - 1);
+        QCOMPARE(index().fitted, all);
+
+        // A point with its own row has every experiment row, whole.
+        write("results.csv", points);
+        write("results_experiments.csv", banks.substr(0, banks.rfind('\n', banks.size() - 2) + 1));
+        QVERIFY(QString::fromStdString(index().error).contains(QStringLiteral("is fitted but has rows for")));
+        write("results_experiments.csv", banks.substr(0, banks.size() - 3));
+        QVERIFY(QString::fromStdString(index().error).contains(QStringLiteral("no dataset still to be fitted")));
+
+        for (const char* name : {"results.csv", "results_experiments.csv"}) {
+            write("results.csv", points);
+            write("results_experiments.csv", banks);
+            const std::string first = read(name).substr(read(name).find('\n') + 1, 30);
+            write(name, read(name) + first);
+            QVERIFY2(QString::fromStdString(index().error).contains(QStringLiteral("no dataset still to be fitted")), name);
+        }
+
+        write("results.csv", points);
+        write("results_experiments.csv", banks);
+        write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\nexperiments/sc");
+        QVERIFY2(index().error.empty(), index().error.c_str());
+        QCOMPARE(index().fitted, all);
+
+        // The last point was skipped, and the run ended while it noted that for a later bank: the point is still to be
+        // fitted. One noted for every bank stays skipped beside a cut note of another point.
+        const auto series = edi::load_project(copy, edi::ProjectLoadMode::Construction);
+        const edi::ScanDatasets datasets = edi::scan_datasets(series);
+        std::string last;
+        for (const std::string& file : datasets.point_files[all - 1])
+            last += series.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+        const std::string head = "file_path,negative_points,skipped_dataset,refusal\n";
+        const std::string point = "\n" + points.substr(before.size(), points.find(',', before.size()) - before.size() + 1);
+        write("results.csv", before);
+        write("results_experiments.csv", banks.substr(0, banks.find(point) + 1));
+        for (const auto& [text, skipped] : {std::pair{last, 1}, {last.substr(0, last.size() - 4), 0},
+                                            {last.substr(0, last.find('\n') + 9), 0}, {last + last.substr(0, 9), 1}}) {
+            write("scan-notes.csv", head + text);
+            QVERIFY2(index().error.empty(), index().error.c_str());
+            QCOMPARE(index().fitted, all - 1);
+            QCOMPARE(static_cast<int>(index().skipped), skipped);
+            QCOMPARE(index().rows[all - 1].skipped, skipped == 1);
+        }
+        // The last point's data were repaired, and the run ended while it wrote its results row: the notes of the earlier
+        // skip do not make it done, also when the row was cut in its name or a note was cut too. Another skip stays.
+        const std::string row = points.substr(before.size()), key = row.substr(0, row.find(','));
+        const std::string fewer = before.substr(0, before.rfind('\n', before.size() - 2) + 1);
+        const std::string other = "\n" + before.substr(fewer.size(), before.find(',', fewer.size()) - fewer.size() + 1);
+        std::string both;
+        for (const std::string& file : datasets.point_files[all - 2])
+            both += series.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+        both += last;
+        write("results_experiments.csv", banks.substr(0, banks.find(other) + 1) + banks.substr(banks.find(point) + 1));
+        for (const std::string& cut : {row.substr(0, row.size() - 3), key + ",", row.substr(0, 1)}) {
+            for (const std::string& note : {std::string(), last.substr(0, 9)}) {
+                write("results.csv", fewer + cut);
+                write("scan-notes.csv", head + both + note);
+                QVERIFY2(index().error.empty(), index().error.c_str());
+                QCOMPARE(index().fitted, all - 2);
+                QCOMPARE(index().skipped, std::size_t{1});
+                if (cut.size() > 1) QVERIFY(index().rows[all - 2].skipped && !index().rows[all - 1].noted);
+            }
+        }
+        write("results.csv", points);
+        write("results_experiments.csv", banks);
+        write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\na,1\nb,1,False,\n");
+        QVERIFY(!index().error.empty());
+    }
+
     // A file padded from before the time-of-flight offset: the padding has no d, and its range must not move onto the
     // first measured point, on any axis made from d.
     void paddingWithoutADSpacingHidesNoMeasuredPoint() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project",
                                          edi::ProjectLoadMode::Construction);
         auto& experiment = *project.experiments.front();
         experiment.excluded_regions.clear();
@@ -678,7 +794,7 @@ class ScanRefreshTests : public QObject {
         };
         // Whether the function says that they follow, and the factor the scale and each background point then have.
         const auto check = [](const edi::PdDataBase& held, const edi::PdDataBase& loaded, bool follows) {
-            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+            auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project",
                                              edi::ProjectLoadMode::Construction);
             auto& experiment = *project.experiments.front();
             const auto values = [&experiment] {
@@ -854,8 +970,8 @@ class ScanRefreshTests : public QObject {
     }
 
    private:
-    static constexpr const char* kTwoBanks = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project";
-    static constexpr const char* kSeries = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project";
+    static constexpr const char* kTwoBanks = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project";
+    static constexpr const char* kSeries = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project";
     static edi::Project seriesOfBanks(const std::string& path = kSeries) {
         auto project = edi::load_project(path, edi::ProjectLoadMode::Construction);
         for (const auto& experiment : project.experiments) experiment->excluded_regions.clear();

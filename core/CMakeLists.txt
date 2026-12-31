@@ -84,6 +84,10 @@ target_include_directories(c09_t8_locale_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DI
 add_executable(c09_t7_internal_probe ${CMAKE_SOURCE_DIR}/tests/unit/cpp/c09_t7_internal_probe.cpp)
 target_link_libraries(c09_t7_internal_probe PRIVATE edi_core)
 target_include_directories(c09_t7_internal_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+# It compiles adapter.cpp itself, so it needs the vendored headers as edi_core does.
+target_include_directories(c09_t7_internal_probe SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz
+                                                                  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/pugixml)
+target_compile_definitions(c09_t7_internal_probe PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES PUGIXML_NO_XPATH)
 
 # Each latency probe carries the commit it was built from (`-dirty` when tracked files differed) as bytes
 # tools/ci/latency_bank.py reads from the executable it is about to run, so a bank row names the revision the timed
@@ -148,7 +152,8 @@ find_package(doctest CONFIG QUIET)
 set(EDI_TEST_SOURCES "")
 if(doctest_FOUND)
     file(GLOB EDI_TEST_SOURCES CONFIGURE_DEPENDS
-        ${CMAKE_SOURCE_DIR}/tests/unit/cpp/test_*.cpp)
+        ${CMAKE_SOURCE_DIR}/tests/unit/cpp/test_*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)  # those written with the code
 endif()
 if(EDI_TEST_SOURCES)
     add_executable(edi_tests EXCLUDE_FROM_ALL

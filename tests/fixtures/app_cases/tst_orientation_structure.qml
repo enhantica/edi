@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 import QtQuick.Controls
 
@@ -55,7 +56,7 @@ Item {
             return found;
         }
         function test_the_structure_column() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_yalo3-al2o3-spodi"), Session.lastError);
             settled();
             const rows = root.experiment.preferredOrientation;
             const names = [0, 1].map(row => findChild(linked, `linkedStructure.structureId.${row}`).displayText);

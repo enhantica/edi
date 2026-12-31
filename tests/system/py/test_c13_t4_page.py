@@ -70,7 +70,7 @@ def test_lbco_page_rejects_unwitnessed_random_grid(tmp_path, setup, reason):
 
 
 def test_cli_extension_consumes_free_march_ratio(tmp_path):
-    root = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2'
+    root = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2'
     project = edi.Project.load(root / 'project')
     experiment = project.experiments[0]
     assert hasattr(experiment, 'preferred_orientation'), (

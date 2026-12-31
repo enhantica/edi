@@ -31,7 +31,7 @@ def saved_state(tmp_path, monkeypatch, shown):
         f'easydiffraction={(sources / "easydiffraction").as_uri()}/',
     )
     project = tmp_path / 'working'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
     binary = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
     actor = DRIVER.MainActor(binary, tmp_path, {'turns': [[]]}, shown)
     try:
@@ -88,7 +88,7 @@ def relation_state(tmp_path, monkeypatch, shown):
         f'easydiffraction={(sources / "easydiffraction").as_uri()}/',
     )
     project = tmp_path / 'working'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
     binary = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
     actor = DRIVER.MainActor(binary, tmp_path, {'turns': [[]]}, shown)
     try:
@@ -226,7 +226,7 @@ def working_state(tmp_path, monkeypatch, *, intermediate_fault=False, completion
         f'easydiffraction={(sources / "easydiffraction").as_uri()}/',
     )
     project = tmp_path / 'working'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
     binary = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
     finish = tmp_path / 'finish-turn'
     complete = tmp_path / 'complete-turn'

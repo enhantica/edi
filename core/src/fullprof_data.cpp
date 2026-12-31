@@ -58,12 +58,12 @@ int integer(double value, const std::string& where) {
     return static_cast<int>(value);
 }
 
-std::ifstream input(const fs::path& path) {
+std::ifstream input(const fs::path& path, std::ios::openmode mode) {
     std::error_code error;
     if (!fs::is_regular_file(path, error)) {
         throw IoError("Missing or unreadable FullProf input " + path.string());
     }
-    std::ifstream file(path);
+    std::ifstream file(path, mode);
     file.imbue(std::locale::classic());
     if (!file) {
         throw IoError("Unable to read FullProf input " + path.string());
@@ -237,12 +237,11 @@ Data two_axis_data(const fs::path& path, const std::string& where) {
     // FullProf makes a small uncertainty 1. A zero beside others says that the point was not measured, and stays.
     const bool weighted = std::any_of(uncertainties.begin(), uncertainties.end(), [](double value) { return value != 0.; });
     for (std::size_t i = 0; i < grid.count; ++i) {
-        const auto intensity = supplied ? std::max(y[i], 0.0001) : y[i];
-        const auto sigma = !supplied                              ? std::sqrt(intensity * monitor_ratio)
+        const auto sigma = !supplied                              ? std::sqrt(y[i] * monitor_ratio)
                            : weighted && uncertainties[i] == 0.   ? 0.
                            : std::abs(uncertainties[i]) < 0.001 ? 1.
                                                                   : std::abs(uncertainties[i]);
-        result.push(grid.first + static_cast<double>(i) * grid.step, intensity, sigma);
+        result.push(grid.first + static_cast<double>(i) * grid.step, y[i], sigma);
     }
     return result;
 }

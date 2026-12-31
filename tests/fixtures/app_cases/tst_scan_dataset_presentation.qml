@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtCore
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick
 import QtTest
 
@@ -15,8 +17,8 @@ Item {
     width: 1400
     height: 900
 
-    readonly property url scan: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project")
-    readonly property url wish: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project")
+    readonly property url scan: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f")
+    readonly property url wish: ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-5bank_start-5/project")
 
     DatasetsGroup {
         id: datasetsTable

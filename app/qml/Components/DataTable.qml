@@ -469,12 +469,13 @@ EaComponents.ListView {
     property var columnSamples: ({})
     onColumnSamplesChanged: fitKinds()
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
-    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
-    // column names one, the
-    // widths come from the kinds, the headers and the model alone: no row is made to measure them, so they are known
-    // while the table's group is folded and a first unfold changes nothing (edi ADR-0105). A table
-    // whose text is not a plain role (icons, a selector, a derived text) is measured from its rows.
+    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels, or {role, bare: true} for
+    // cells that draw it without the cell margins. A text put together from roles is a function of the row, in place of
+    // the role. When every text column names one, the widths come from the kinds, the headers and the model alone: no row
+    // is made to measure them, so they are known while the table's group is folded and a first unfold changes nothing (edi
+    // ADR-0105). A table whose text comes with more than its letters (icons, a selector) is measured from its rows.
     property var columnTexts: []
+    onColumnTextsChanged: Qt.callLater(refit)
     readonly property bool kindModel: columnKinds.length > 0
     function kindIsControl(kind: var): bool {
         return kind === "control" || kind === "mark";
@@ -621,7 +622,7 @@ EaComponents.ListView {
             EaElements.MenuItem {
                 objectName: "table.copyValue"
                 text: copyMenu.hidden ? qsTr("Copy value %1").arg(copyMenu.value) : qsTr("Copy value")
-                enabled: copyMenu.value !== ""
+                allowed: copyMenu.value !== ""
                 onTriggered: ApplicationInfo.copyText(copyMenu.value)
             }
             EaElements.MenuItem {
@@ -766,6 +767,30 @@ EaComponents.ListView {
         if (kindModel && contentWidths.length > 0)
             Qt.callLater(combineWidths);
     }
+    // Another title in a header cell: the rows' widths are used again as measured, but only while that measure holds. It
+    // is these columns', and neither runs nor has been asked for again; else the rows are measured again.
+    function measureHolds(): bool {
+        return contentWidths.length > 0 && measuredKinds === kindsInOrder && !measureRunning && !refitting && !unfitted;
+    }
+    function refitTitles() {
+        if (measureHolds())
+            Qt.callLater(fitHeader);
+        else
+            refit();
+    }
+    // Late, when all that changed with the title is known. A measure asked for since then takes the title in.
+    function fitHeader() {
+        if (!columnFitLife.alive)
+            return;
+        if (measureHolds())
+            combineWidths();
+        else if (!measureRunning && !refitting)
+            refit();
+    }
+    // The columns' kinds, a fixed column's without its width, and those the measured widths are of.
+    readonly property string kindsInOrder: columnKinds.map(kind => typeof kind === "number" ? "fixed" : kind).join()
+    property string measuredKinds: ""
+    onContentWidthsChanged: measuredKinds = kindsInOrder
     // A change of the content fits the columns afresh to every row of the model (fitWholeModel), once the table shows.
     function refit() {
         ApplicationInfo.tableRefit();
@@ -894,8 +919,12 @@ EaComponents.ListView {
     property string flexLayout: ""
     onColumnsChanged: {
         ApplicationInfo.tableColumnLayoutChanged();
-        if (fittedWidths.length !== columns.length)
+        if (fittedWidths.length !== columns.length) {
+            // At once, for the frame painted before the later fit, which takes the new titles too.
+            if (kindModel && contentWidths.length > 0)
+                combineWidths();
             fitKinds();
+        }
     }
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
     onColumnWidthsChanged: ApplicationInfo.tableColumnsChanged(true)
@@ -907,7 +936,7 @@ EaComponents.ListView {
         snapIntoBounds();
         numbersStale = true;
         Qt.callLater(readNumbers);
-        if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
+        if (count !== measuredCount || modelRevision !== measuredRevision || !(measureRunning || measureHolds()))
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
         Qt.callLater(readRowHeights);

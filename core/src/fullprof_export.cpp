@@ -272,7 +272,7 @@ struct Bank {
     bool texture = false;
     double step = 0.;
     double origin = 0.;
-    bool wide_chebyshev = false;
+    bool chebyshev_to_data = false;  // written over the ends of the data, not over its own interval
     double range_min = 0.;
     double range_max = 0.;
     double cthm = 0.;
@@ -383,21 +383,22 @@ void set_background(BraggPdExperiment& experiment, const std::string& prefix, Ba
                         [](const auto& term) { return term->order.get() >= 6; })) {
             bank.nba = -3;
         }
-    } else if (experiment.background_type == "chebyshev" &&
-               experiment.background_x_min && experiment.background_x_max &&
-               *experiment.background_x_min <= x.front() + detail::fullprof_range_tolerance(x.front()) &&
-               *experiment.background_x_max >= x.back() - detail::fullprof_range_tolerance(x.back())) {
+    } else if (experiment.background_type == "chebyshev" && experiment.background_x_min && experiment.background_x_max) {
         bank.nba = -5;
-        // For a measured pattern FullProf takes the interval of the data file; a wider one is rewritten for that.
-        bank.wide_chebyshev =
-            !experiment.calculation_only && (*experiment.background_x_min < x.front() - detail::fullprof_range_tolerance(x.front()) ||
-                                             *experiment.background_x_max > x.back() + detail::fullprof_range_tolerance(x.back()));
-        if (!bank.wide_chebyshev) {
-            bank.range_min = *experiment.background_x_min;
-            bank.range_max = *experiment.background_x_max;
+        const double low = *experiment.background_x_min;
+        const double high = *experiment.background_x_max;
+        const double at_low = detail::fullprof_range_tolerance(x.front());
+        const double at_high = detail::fullprof_range_tolerance(x.back());
+        // For a measured pattern FullProf takes the interval of the data file; another one, as the data in use have,
+        // is rewritten for that. A calculation takes its range from here, so only a narrower one is.
+        bank.chebyshev_to_data = low > x.front() + at_low || high < x.back() - at_high ||
+                                 (!experiment.calculation_only && (low < x.front() - at_low || high > x.back() + at_high));
+        if (!bank.chebyshev_to_data) {
+            bank.range_min = low;
+            bank.range_max = high;
         }
     } else {
-        unsupported(prefix + "background basis or Chebyshev interval");
+        unsupported(prefix + "background " + experiment.background_type + " without its interval or origin");
     }
     if (bank.nba == 0 && bank.origin == 0.) {
         // A line-segment background of fewer than two points is written as a constant: any origin gives it, and
@@ -756,12 +757,12 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index, program
     }
 }
 
-// The same Chebyshev series over the narrower interval of the data. A term of the old interval gives terms of its own
+// The same Chebyshev series over the interval of the data. A term of the old interval gives terms of its own
 // order and below, so a fit stays the same one when the free terms are the lowest ones. The other programs take all
 // terms free or none (program_export's chebyshev_background); FullProf has a code for each.
 void fit_chebyshev_to_data(std::vector<Field>& terms, const Bank& bank, const Codes& codes) {
     const auto& experiment = *bank.model;
-    // bank_for takes the wide interval only where both ends are given.
+    // set_background takes the interval only where both ends are given.
     const double low = experiment.background_x_min.value_or(bank.range_min);
     const double high = experiment.background_x_max.value_or(bank.range_max);
     const auto fixed = std::find_if(terms.begin(), terms.end(), [](const Field& term) { return term.code == 0.; });
@@ -829,7 +830,7 @@ void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::si
         }
         fields[static_cast<std::size_t>(term->order.get())] = codes.field(term->coef);
     }
-    if (bank.wide_chebyshev) {
+    if (bank.chebyshev_to_data) {
         fit_chebyshev_to_data(fields, bank, codes);
     }
     out << "! Background coefficients/codes for Pattern# " << index << '\n';

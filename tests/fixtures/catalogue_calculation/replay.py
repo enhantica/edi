@@ -15,8 +15,9 @@ from edi import __main__ as cli
 
 from tests.fixtures.metadata_transition import yap_padding
 from tests.fixtures.rank_deficiency.catalogue import CERIA, materialize
-from tools.checks.cli_projects import CLI_DIR, ROOT, archived, registry
+from tools.checks.cli_projects import ROOT, archived
 from tools.ci.crysta_sdk import pinned
+from tools.testing.project_fixtures import FIXTURES, fixture_manifest
 
 PINS = Path(__file__).with_name('patterns.json')
 HEIDI = 'sc-neut-cwl_cosio-heidi'
@@ -26,7 +27,7 @@ CHANGED = {CERIA, HEIDI, 'pd-neut-cwl_yap-spodi_3k', 'pd-xray-cwl_sucrose-11bm'}
 
 
 def entries():
-    return [row['id'] for row in registry(ROOT) if row['executing']]
+    return [row['id'] for row in fixture_manifest()['cli'] if row['executing']]
 
 
 def _digest(values):
@@ -37,7 +38,7 @@ def _digest(values):
 
 def calculate(name):
     """Run the actual CLI and record each bank's ordered calculated intensities."""
-    case = ROOT / CLI_DIR / name
+    case = ROOT / FIXTURES / name
     if name not in CHANGED:
         return calculated(name, case / ('project.h5' if archived(case) else 'project'))
     with TemporaryDirectory() as scratch:
@@ -46,7 +47,7 @@ def calculate(name):
 
 def earlier_example(root, name):
     """The example as it was when its pattern was recorded."""
-    materialize(root, {'id': name, 'path': Path(CLI_DIR) / name / 'project'})
+    materialize(root, {'id': name, 'path': FIXTURES / name / 'project'})
     for path in root.glob('experiments/*.edi'):
         path.write_bytes(yap_padding.previous_bytes(path.read_bytes()))
     if name == HEIDI:

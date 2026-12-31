@@ -13,7 +13,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLE = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+EXAMPLE = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 VALUE, UNCERTAINTY = 0.5, 0.59
 
 

@@ -870,7 +870,6 @@ BEFORE_ANY_FIT = (
     'mixed_site_relation_refused',
     'magnetic_scale_relation_refused',
     'no_tie',
-    'relation_only',
     'no_eligible_parameter',
     'nothing_to_fit',
     'cancelled',

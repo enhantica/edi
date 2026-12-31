@@ -1,7 +1,7 @@
 # 0134. Experiments hold datasets
 
 - **Status:** Accepted
-- **Date:** 2026-12-07
+- **Date:** 2026-12-07, amended 2026-12-31 (the Experiments table in a narrow window)
 - **Implementation:** The model, reader, writer, Python and app use the file's block grouping.
 - **Priority:** High
 - **Forward constraint (binding on new features):** an experiment is its file `experiments/<experiment>.edi`.
@@ -54,6 +54,13 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
    `ExperimentGroup` has `name`, `datasets` in file order and the attributes of its first dataset.
    A banked dataset exposes its ordered `banks`; a block name still finds the original block.
    Assigning an attribute to a group or a banked dataset is refused, naming the banks or datasets to set it on.
+8. **Banks loaded together are put in order once.** `loaded_bank_order` puts the time-of-flight banks that one load
+   makes by detector angle, the highest first; if one has no angle, by DIFC, the larger first; else by name with
+   numbers counted. The app, experiment files loaded together, a file of several banks and
+   `ExperimentFactory.banks_from_data_path` call it. The reader hands both on as the source
+   declared them (data file, block, instrument file or typed answer); they are not saved. Banks alike and data that are
+   not time of flight keep the order given. A saved project, a bank added later, replaced data and a changed angle move
+   nothing.
 
 ## Consequences
 
@@ -72,6 +79,11 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
   takes its icon from the group's fitting mode. Selecting Single to fit one scan dataset leaves the group's
   last scan mode on the chip. An experiment without measured data has no count chip anywhere: its Datasets cell offers
   Load ▾.
+- In a window too narrow for its columns the Experiments table keeps them all and its remove button whole: Fitted gives
+  way down to its mark and Instrument file down to its arrow, each under an icon whose tooltip has the title, then the
+  name is cut in its middle (the owner, 2026-12-31). With a larger font or longer titles the name gives way further, then
+  the space around the chips and the remove icon; the remove button never does. The arrow keeps a press area of 24 px by
+  the row's height.
 
 ## Alternatives considered
 

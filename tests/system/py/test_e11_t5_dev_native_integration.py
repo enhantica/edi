@@ -679,12 +679,12 @@ def main_actor(tmp_path, frozen_actor_probe):
     )
 
 
-def wait_positive_tab(actor, name):
+def wait_positive_tab(actor, name, *, seconds=10):
     "Normal setup only: wait for the actual loader-backed enabled tab, without revealing controls."
     if _unique_input_control(actor.last, 'home.start') is not None:
         actor.command('click', name='home.start')
         actor.until(lambda row: _unique_input_control(row, 'home.start') is None)
-    actor.until(lambda row: _unique_input_control(row, name) is not None)
+    actor.until(lambda row: _unique_input_control(row, name) is not None, seconds=seconds)
 
 
 def copied_estimate_project(tmp_path, *, overrides=True):
@@ -1868,7 +1868,7 @@ def test_actual_native_outgoing_context_keeps_published_single_crystal_measureme
 ):
     actor = main_actor([[]])
     project = tmp_path / 'single-crystal-native'
-    shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects' / name / 'project', project)
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'Required: actual native outgoing context keeps published single crystal measurements.'
     )
@@ -2338,7 +2338,9 @@ def set_up_pattern(name, folder):
         return ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
     data = folder / f'{name}.xye'
     if name == 'd20':
-        example = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        example = (
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        )
         rows = example.read_text(encoding='utf-8').partition('_data.intensity_meas_su\n')[2]
         data.write_text(rows.partition('\n\n')[0] + '\n')
         return data
@@ -3408,9 +3410,9 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'for(const child of item.children||[]){const found=seek(child);'
                 'if(found)return found;}return null;};const tab=seek(page);const '
                 'point=tab?tab.mapToItem(contentItem,0,0):null;o.rows=o.rows.concat([{'
-                'assistant_visible:assistantPanel.visible,logical_selected:assistantTo'
-                'ggle.assistantSelected,formula_correct:assistantToggle.assistantSelec'
-                'ted===(ApplicationInfo.assistantAvailable&&assistantPanel.shown)'
+                'assistant_visible:assistantPanel.visible,formula_correct:'
+                'assistantToggle.fontIcon==="ed:assistant"&&'
+                'assistantToggle.highlighted===assistantPanel.visible'
                 ',normal_exposed:!!page&&page.current&&page.ena'
                 'bled&&!!tab&&tab.visible&&tab.enabled&&point.x>=0&&point.y>=0&&point.'
                 'x+tab.width<=contentItem.width&&point.y+tab.height<=contentItem.heigh'
@@ -3418,8 +3420,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'true;})()'
             ),
         ), (
-            'The same Main observer reads physical normal controls and the original logical '
-            'preference formula at the real Fit cue'
+            'The same Main observer reads the actual normal controls and robot highlight '
+            'at the real Fit cue'
         )
     actor.request(
         'Fit the current independent polynomial background using its existing free parameters.'
@@ -3450,8 +3452,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
             row['normal_exposed'] and not row['assistant_visible'] and row['formula_correct']
             for row in physical
         ), (
-            'Real current normal controls are exposed at every Fit cue while the retained '
-            'selected-bit observation follows its original return/preference formula'
+            'Real normal controls are exposed at every Fit cue and the hidden Assistant '
+            'keeps its unhighlighted robot'
         )
         qml(
             actor,
@@ -3520,7 +3522,9 @@ def test_native_single_crystal_extinction_matches_current_selectors_and_direct_m
 ):
     actor = main_actor([[]], show_actions=show_actions)
     project = tmp_path / 'sc-extinction'
-    shutil.copytree(ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project
+    )
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'The independently published SC fixture opens through the current ordinary owner'
     )
@@ -3681,7 +3685,7 @@ def test_sc_raw_columns_invalidate_only_actual_input_consent_and_cache(main_acto
     for name in ['sc-neut-cwl_tb2ti2o7-heidi_basic', 'sc-neut-tof_taurine-unknown_basic']:
         actor = main_actor([[]])
         path = tmp_path / name
-        shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', path)
+        shutil.copytree(ROOT / 'tests/fixtures/projects' / name / 'project', path)
         assert actor.command('open', path=str(path))['reply']['opened'], (
             'The raw-input scope witness uses genuinely published CW and TOF SC observations'
         )
@@ -4170,7 +4174,8 @@ def test_fresh_native_experiment_selects_real_sample_form_before_reflection_impo
     # The published Tb2Ti2O7 structure and its reflections measured on HEiDi (PROVENANCE.md there).
     supplied = {
         'tbti.cif': ROOT / 'tests/fixtures/dictionary_display/owner_tbti.cif',
-        'heidi.dat': ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/data/tbti-heidi.xye',
+        'heidi.dat': ROOT
+        / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi/data/tbti-heidi.xye',
     }
     retained = tmp_path / 'retained-sc-inputs'
     retained.mkdir()
@@ -4868,7 +4873,9 @@ def test_native_simulation_snapshot_preserves_grid_without_inventing_observation
 def test_snapshot_preserves_unequal_sc_columns_as_invalid_without_padding(main_actor, tmp_path):
     actor = main_actor([[]])
     path = tmp_path / 'unequal-sc'
-    shutil.copytree(ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project', path)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project', path
+    )
     original = {str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*.edi')}
     assert actor.command('open', path=str(path))['reply']['opened'], (
         'The mismatched-column witness starts from genuine published native SC observations'
@@ -5324,7 +5331,9 @@ def test_model_visible_background_ownership_settings_and_terms_match_real_native
 def test_model_visible_sc_choices_follow_actual_applicable_native_family(main_actor, tmp_path):
     actor = main_actor([[]])
     project = tmp_path / 'sc-visible-options'
-    shutil.copytree(ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project', project
+    )
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'Model-visible SC metadata uses the independently published measured single-crystal '
         'fixture'
@@ -12010,7 +12019,7 @@ def test_abandoned_original_deferred_open_settles_intent_and_unblocks_real_attac
 # Exact genuine app/provider persistence is copied into normal fresh paths before
 # Session construction. Scientific inputs and their physical identities stay put.
 def _capture_exact_cache_manifest(actor, label):
-    app_root = Path(actor.last['test_settings']['app_local_data'])
+    app_root = _app_local_data(actor)
     folder = actor.folder / ('genuine-cache-' + label)
     folder.mkdir()
     entries = []
@@ -13609,6 +13618,9 @@ def test_declining_unapproved_other_project_session_preserves_original_before_op
         turns = len(_session_wire(actor, 'turn/start'))
         actor.command('click', name='assistant.composer')
         actor.command('manual_text', text='Go on with the first project.')
+        actor.until(
+            lambda row: _unique_input_control(row, 'assistant.send', fully=True) is not None
+        )
         actor.command('click', name='assistant.send')
         actor.until(_original_context_disclosure_present)
         assert len(_session_wire(actor, 'turn/start')) == turns, (
@@ -14075,11 +14087,52 @@ def _archive_after_pending_history(actor, thread_id, release, original_history):
     qml(actor, f'({dialog})?.close()')
 
 
-@pytest.mark.parametrize('entrance', ['root_ack', 'actual_notice'])
+def _second_send_during_archived_history(actor, release, start_count):
+    def new_thread():
+        starts = _session_wire(actor, 'thread/start')[start_count:]
+        if not starts:
+            return None
+        for line in actor.trace.with_suffix('.sent.jsonl').read_text().splitlines():
+            reply = json.loads(line)
+            if reply.get('id') == starts[0]['id']:
+                return reply.get('result', {}).get('thread', {}).get('id')
+        return None
+
+    actor.until(
+        lambda value: (
+            value['ui']['state'] == 'idle'
+            and not value['ui']['can_cancel']
+            and bool(new_thread())
+            and qml(actor, 'Session.assistant.draftAdmissionReady')
+        )
+    )
+    thread = new_thread()
+    assert not release.exists(), 'A history is still held when the user presses Send again'
+    text = 'My second Send after the archive notice must reach the new conversation.'
+    actor.request(text)
+
+    def second_turns():
+        return [
+            row['params']
+            for row in _session_wire(actor, 'turn/start')
+            if any(item.get('text') == text for item in row['params']['input'])
+        ]
+
+    actor.until(lambda value: value['ui']['state'] == 'idle' and bool(second_turns()))
+    turns = second_turns()
+    assert len(turns) == 1 and [item.get('text') for item in turns[0]['input']].count(text) == 1, (
+        'The second Send reaches the provider exactly once and keeps the full typed text'
+    )
+    assert turns[0]['threadId'] == thread, 'The second Send goes to the replacement B thread'
+    return thread
+
+
+@pytest.mark.parametrize('entrance', ['root_ack', 'actual_notice', 'actual_notice_second_send'])
 def test_archive_retires_original_inflight_history_before_later_same_current_read(
     main_actor, entrance
 ):
-    actor = main_actor([[], []])
+    second_send = entrance == 'actual_notice_second_send'
+    actor = main_actor([[], [], []] if second_send else [[], []])
     _session_configure(
         actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
     )
@@ -14104,6 +14157,7 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
     assert original_history['params']['threadId'] == original_thread, (
         'The deliberately held history request belongs to the exact original current A thread'
     )
+    start_count = len(_session_wire(actor, 'thread/start'))
     try:
         if entrance == 'root_ack':
             _archive_after_pending_history(actor, original_thread, release, original_history)
@@ -14117,9 +14171,15 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
             actor.command('refresh_usage')
         actor.until(lambda value: not value['ui']['can_cancel'] and value['ui']['connected'])
         prompt = 'A new explicit B conversation after original A was archived'
-        if entrance == 'actual_notice':
+        if entrance != 'root_ack':
             prompt += ' with history still outstanding'
         actor.request(prompt + '.')
+        if second_send:
+            assert (
+                _second_send_during_archived_history(actor, release, start_count)
+                != original_thread
+            ), 'The second Send reaches the new conversation while the archived read is still held'
+            return
         actor.until(
             lambda value: (
                 value['ui']['state'] == 'idle' and len(_session_state(actor)['inputs']) == 2
@@ -14129,7 +14189,7 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
         assert current_thread != original_thread, (
             'The later history owner is a genuinely different actually submitted B thread'
         )
-        if entrance == 'actual_notice':
+        if entrance != 'root_ack':
             _release_pending_archive_history(actor, release, original_history)
         actor.command('click', name='assistant.sessions')
         _session_wait(actor)
@@ -17384,7 +17444,8 @@ def _original_toolbar_pane_state(actor):
     return qml(
         actor,
         '({visible:assistantPanel.visible,opened:assistantPanel.opened,selected:assistantToggle.assistantSelected,'
-        'icon:assistantToggle.fontIcon,project:String(Session.project),showingActions:Session.assistant.showingActions})',
+        'highlighted:assistantToggle.highlighted,icon:assistantToggle.fontIcon,'
+        'project:String(Session.project),showingActions:Session.assistant.showingActions})',
     )
 
 
@@ -17453,9 +17514,8 @@ def test_manual_original_assistant_toolbar_keeps_exact_visible_prefix_then_new_r
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
-        'After the actual manual Open Assistant action, pane and toolbar icon must agree on '
-        'the visible Assistant'
+    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
+        'Manual Open Assistant displays the pane and highlights the unchanged robot in the toolbar'
     )
     actor.until(
         lambda value: bool(actor.responses()) and value['ui']['state'] == 'idle',
@@ -17542,7 +17602,7 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
     )
     project = tmp_path / 'ordinary-original-fit'
     # Five long patterns: their fit runs long enough for a press of the toolbar.
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-tof_ncaf-wish/project', project)
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'The background-Fit toolbar witness opens the unchanged existing native fit fixture'
     )
@@ -17636,8 +17696,8 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
-        'Manual Assistant visibility and its real toolbar icon agree while a native Fit runs'
+    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
+        'The visible Assistant has its highlighted robot while a native Fit runs'
     )
     actor.until(
         lambda _value: bool(actor.responses()) and not qml(actor, 'Session.project.fit.running'),
@@ -18463,7 +18523,7 @@ def _assert_exact_original_admitted_user_input(
 # scroll forcing. Native search draft and physical option input remain original.
 def _watch_original_alias_search_focus(actor, marker):
     source = r"""(function(){const project=Session.project,vm=Session.assistant;
-        const probe=Qt.createQmlObject('import QtQuick; Item {id:focusProbe;property var facts:[];property var boxes:[];property var fields:[];property var groups:[];property var groupFacts:[];property var groupGaps:[];property var connections:[];property bool finished:false;property var scan:null;property var ready:null;Timer {interval:16;repeat:true;running:!focusProbe.finished;onTriggered:if(focusProbe.scan)focusProbe.scan();}}',window.contentItem);probe.objectName=MARKER;
+        const probe=Qt.createQmlObject('import QtQuick; Item {id:focusProbe;property var facts:[];property var boxes:[];property var popups:[];property var fields:[];property var groups:[];property var groupFacts:[];property var groupGaps:[];property var connections:[];property bool finished:false;property var scan:null;property var ready:null;property var settled:null;property var notice:null;Timer {interval:16;repeat:true;running:!focusProbe.finished;onTriggered:if(focusProbe.scan)focusProbe.scan();}}',window.contentItem);probe.objectName=MARKER;
         function current(){return Qt.isQtObject(project)&&Qt.isQtObject(vm)&&Session.project===project&&Session.assistant===vm;}
         function rect(x){if(!Qt.isQtObject(x))return null;const p=x.mapToItem(null,0,0);return {x:p.x,y:p.y,width:x.width,height:x.height};}
         function inside(x,owner){for(let p=x;p;p=p.parent)if(p===owner)return true;return false;}
@@ -18539,7 +18599,9 @@ def _watch_original_alias_search_focus(actor, marker):
         function viewFor(box){for(let p=box;p;p=p.parent)if(typeof p.contentY==='number'&&typeof p.contentHeight==='number')return p;return null;}
         function viewports(box){const out=[];for(let p=box;p;p=p.parent)if(typeof p.contentY==='number'&&typeof p.contentHeight==='number')out.push({object:String(p),name:p.objectName,contentY:p.contentY,originY:p.originY,contentHeight:p.contentHeight,height:p.height,interactive:p.interactive,atYBeginning:p.atYBeginning,atYEnd:p.atYEnd,clip:p.clip,bounds:rect(p)});return out;}
         function snap(kind,box,field){const popup=box.popup,list=popup?popup.contentItem:null,focus=window.activeFocusItem,group=groupFor(box),view=viewFor(box);
+            if(popup&&probe.popups.indexOf(popup)<0)probe.popups.push(popup);
             return {kind:kind,control:box.objectName,ownerCurrent:current(),box:String(box),popup:String(popup),field:field?String(field):null,
+                boxId:probe.boxes.indexOf(box),popupId:probe.popups.indexOf(popup),
                 popupVisible:popup?popup.visible:false,popupOpened:popup?popup.opened:false,searchable:box.searchable,
                 sameWindow:box.Window.window===window&&(!field||field.Window.window===window),fieldInOriginalPopup:!!field&&!!list&&inside(field,list),
                 fieldName:field?field.objectName:null,fieldActiveFocus:field?field.activeFocus:false,fieldVisible:field?field.visible:false,fieldEnabled:field?field.enabled:false,actualFocusIsField:!!field&&focus===field,
@@ -18570,6 +18632,15 @@ def _watch_original_alias_search_focus(actor, marker):
             const fact=snap('original_popup_passive_binding',box,search(box));fact.passiveBindingsComplete=showingBound&&openedBound&&closedBound&&activatedBound;probe.facts.push(fact);bindField(box);}
         probe.scan=function(){if(!observing())return;observeGroupLifetimes();if(!current())return;for(const x of descendants(window.contentItem)){if(String(x.objectName).startsWith('alias.parameter.'))bind(x);if(x.objectName==='group.alias'||x.objectName==='group.constraint')bindGroup(x);}for(const box of probe.boxes)if(Qt.isQtObject(box))bindField(box);};
         probe.ready=function(control){if(!current())return null;probe.scan();for(const box of probe.boxes)if(Qt.isQtObject(box)&&box.objectName===control){const field=search(box);return snap('current_search_readiness',box,field);}return null;};
+        probe.settled=function(boxId,popupId){const box=probe.boxes[boxId],popup=probe.popups[popupId];
+            if(!current()||!Qt.isQtObject(box)||!Qt.isQtObject(popup)||box.popup!==popup)return null;
+            return snap('settled_original_search',box,search(box));};
+        probe.notice=function(item){if(!item)return null;
+            const label=descendants(item).find(x=>x.visible&&x.width>0&&x.height>0&&
+                typeof x.text==='string'&&x.text===item.noticeText);
+            if(!label)return null;
+            for(let p=label;p;p=p.parent)if(!p.visible||p.opacity<=0)return null;
+            return label.text;};
         probe.scan();return true;})()""".replace('MARKER', json.dumps(marker))  # noqa: E501
     assert qml(actor, source), (
         'The read-only alias focus witness binds only the actual original current-window '
@@ -18780,15 +18851,27 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'owner.'
             ),
         }
+        observed_input = (input_receipt or {}).get('before') or {}
+        typed = interference == 'user_search'
+        notice = _scene_control_expression('assistant.currentNotice', exposed=True)
         if not getattr(actor, '_stream_unusable', None) and actor.process.poll() is None:
             try:
                 observation = qml(
                     actor,
                     '(function(){const o='
                     + witness
+                    + ';if(!o)return null;const search='
                     + (
-                        ';if(!o)return null;o.finished=true;return '
-                        '{focus:o.facts,groups:o.groupFacts,gaps:o.groupGaps};})()'
+                        f'o.settled({json.dumps(observed_input.get("boxId"))},'
+                        f'{json.dumps(observed_input.get("popupId"))})'
+                        if typed
+                        else 'null'
+                    )
+                    + ';const notice='
+                    + (f'o.notice({notice})' if typed else 'null')
+                    + (
+                        ';o.finished=true;return {focus:o.facts,groups:o.groupFacts,'
+                        'gaps:o.groupGaps,search:search,notice:notice};})()'
                     ),
                 )
                 if observation is not None:
@@ -18836,6 +18919,8 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'actual_interference_boundary': input_receipt,
                 'original_project': before,
                 'after_project': after,
+                'search_after_settlement': observation.get('search') if observation else None,
+                'visible_alias_notice': observation.get('notice') if observation else None,
                 'scope': (
                     'Existing real search-header focus/choice owners only. Prior filter was '
                     'visited/closed; changed filter or overflow is '
@@ -18923,9 +19008,13 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'before its scientific choice; otherwise this channel is unreached'
         )
         if interference == 'user_search':
+            assert boundary['boxId'] >= 0 and boundary['popupId'] >= 0, (
+                'Input begins in an observed row item and its observed popup'
+            )
             assert any(
                 fact['kind'] == 'search_text_changed'
-                and fact['control'] == 'alias.parameter.0'
+                and fact['boxId'] == boundary['boxId']
+                and fact['popupId'] == boundary['popupId']
                 and fact['fieldText'] == 'x'
                 and fact['ownerCurrent']
                 and fact['sameWindow']
@@ -18945,6 +19034,47 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'Original user input or Stop retires the active search after the two actual '
             'append/rename steps and before making the scientific choice'
         )
+        if interference == 'user_search':
+            search = observation.get('search') or {}
+            assert (
+                search.get('boxId') == boundary['boxId']
+                and search.get('popupId') == boundary['popupId']
+                and search.get('ownerCurrent')
+                and search.get('sameWindow')
+                and search.get('popupVisible')
+                and search.get('popupOpened')
+                and search.get('fieldInOriginalPopup')
+                and search.get('fieldVisible')
+                and search.get('fieldEnabled')
+                and search.get('fieldActiveFocus')
+                and search.get('actualFocusIsField')
+                and search.get('fieldText') == 'x'
+            ), 'The original alias search remains visible, enabled and focused with x'
+            assert (
+                after['aliases'] == before['aliases'] + [provisional]
+                and after['constraints'] == before['constraints']
+                and after['parameters'] == before['parameters']
+                and len(actor.responses()) == 1
+                and not any(fact['kind'] == 'choice_activated' for fact in facts)
+            ), 'Manual takeover keeps the first target and makes no later choice or relation'
+            unfinished = value.get('incomplete_alias_left') or {}
+            assert (
+                value.get('status') == 'partial'
+                and unfinished.get('id') == provisional['id']
+                and unfinished.get('parameter') == provisional['parameter']
+                and re.search(
+                    r'\b(working|edit\w*|typ\w*|takeover|took over|manual input)\b',
+                    unfinished.get('reason') or '',
+                    re.IGNORECASE,
+                )
+            ), 'The partial answer identifies the retained alias and explains the manual takeover'
+            notice = observation.get('notice') or ''
+            assert (
+                provisional['id'] in notice
+                and provisional['parameter'] in notice
+                and unfinished['reason'] in notice
+            ), 'The visible Assistant notice identifies the alias, its target and why it stayed'
+            return
         assert (
             after['aliases'] == before['aliases']
             and after['constraints'] == before['constraints']
@@ -20891,235 +21021,9 @@ def test_original_usage_ready_loading_coalescing_empty_error_and_zero_keep_truth
                 pass
 
 
-def _release_original_owned_usage_gate(actor, fifo, ready, token):
-    actor.until(lambda _value: ready.is_file())
-    proof = json.loads(ready.read_text())
-    owned = actor.command('usage_transport_snapshot')['reply']
-    assert (
-        proof['pid'] == owned['peer_pid']
-        and proof['parent_pid'] == owned['peer_parent']
-        and owned['original_vm_child']
-        and fifo.parent == actor.folder
-    ), 'Required:  release original owned usage gate.'
-    descriptor = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
-    try:
-        assert os.write(descriptor, token) == 1, 'Required:  release original owned usage gate.'
-    finally:
-        os.close(descriptor)
-    return proof
-
-
-def test_original_usage_waiting_last_drain_before_same_account_reply_continues_without_replay(  # noqa: PLR0914, PLR0915
-    main_actor,
-):
-    actor = main_actor([[], []])
-
-    def fifo(name):
-        path = actor.folder / name
-        os.mkfifo(path, 0o600)
-        return path
-
-    drain = fifo('original-usage-stdin-drain.fifo')
-    notify_fifo = fifo('original-usage-mode-notification.fifo')
-    drain_ready = actor.folder / 'original-usage-stdin-held.json'
-    notify_ready = actor.folder / 'original-usage-notification-held.json'
-    confirm = _original_usage_fifo_reply(
-        actor,
-        'same-account-read',
-        result={
-            'account': {
-                'type': 'chatgpt',
-                'email': 'integration@example.invalid',
-                'planType': 'plus',
-            },
-            'requiresOpenaiAuth': False,
-        },
-    )
-    final = _original_usage_fifo_reply(
-        actor, 'after-same-account', result=_original_usage_window(19)
-    )
-    block = {
-        'result': _original_usage_window(37),
-        'hold_stdin_after_reply': {
-            'drain_fifo': str(drain),
-            'ready': str(drain_ready),
-            'notification_fifo': str(notify_fifo),
-            'notification_ready': str(notify_ready),
-            'notification': {
-                'method': 'account/updated',
-                'params': {'authMode': 'chatgpt', 'planType': None},
-            },
-        },
-    }
-    _session_configure(
-        actor,
-        session_fixture={'threads': [], 'page_size': 12},
-        fixture_usage_default_response={'result': _original_usage_window(37)},
-        final_text='The original read-only transport scheduling observation is complete.',
-    )
-    facts = {
-        'status': 'UNREACHED',
-        'original_mode_notification': block['hold_stdin_after_reply']['notification'],
-    }
-
-    def retain(stage):
-        row = {
-            'stage': stage,
-            'usage': _original_usage_value(actor),
-            'transport': actor.command('usage_transport_snapshot')['reply'],
-            'wire': _session_wire(actor),
-        }
-        facts.setdefault('boundaries', []).append(row)
-        (actor.folder / 'original-usage-last-drain-account-order.json').write_text(
-            json.dumps(facts, indent=2) + '\n'
-        )
-        return row
-
-    try:
-        actor.connect()
-        actor.until(lambda _value: _original_usage_value(actor)['state'] == 'ready')
-        original_account = qml(actor, 'Session.assistant.account')
-        assert original_account.get('email') == 'integration@example.invalid', (
-            'The independent same-account fixture reaches its actual original correlated identity'
-        )
-        _session_request_with_original_disclosure(
-            actor,
-            (
-                'Establish the actual ordinary retained thread before this separate read-only '
-                'transport scheduling witness.'
-            ),
-        )
-        _session_completed(actor, 1)
-        actor.until(
-            lambda _value: (
-                actor.command('usage_transport_snapshot')['reply']['actual_bytes_to_write'] == 0
-                and not actor.command('usage_transport_snapshot')['reply'][
-                    'pending_turn_start_ids'
-                ]
-            )
-        )
-        retain('before_real_transport_hold')
-        _session_configure(actor, fixture_usage_responses=[block, final])
-        actor.command('refresh_usage')
-        actor.until(
-            lambda _value: (
-                drain_ready.is_file()
-                and notify_ready.is_file()
-                and _original_usage_value(actor)['state'] == 'ready'
-            )
-        )
-        # A genuine ordinary bounded user turn fills the owned child pipe while
-        # its real stdin reader is held. No QProcess/private queue value is set.
-        large = 'Read-only original usage transport scheduling witness.\n' + '.' * (1048576 // 2)
-        facts['original_user_bytes'] = len(large.encode())
-        facts['original_user_sha256'] = hashlib.sha256(large.encode()).hexdigest()
-        _session_request_with_original_disclosure(actor, large)
-        actor.command('refresh_usage')
-        waiting = retain('actual_unadmitted_usage_waiting')
-        assert (
-            waiting['usage']['state'] == 'waiting'
-            and waiting['transport']['optional_usage_backpressured']
-            and waiting['transport']['actual_bytes_to_write'] > 0
-            and waiting['transport']['pending_turn_start_ids']
-            and not waiting['transport']['pending_usage_ids']
-        ), (
-            'A real nonempty physical queue and unadmitted optional read must reach waiting; '
-            'otherwise this permutation is UNREACHED'
-        )
-        _session_configure(actor, fixture_account_read_response=confirm)
-        facts['notification_release'] = _release_original_owned_usage_gate(
-            actor, notify_fifo, notify_ready, b'N'
-        )
-        actor.until(
-            lambda _value: bool(
-                actor.command('usage_transport_snapshot')['reply']['pending_account_read_ids']
-            )
-        )
-        pending = retain('same_account_read_really_issued_before_drain')
-        assert (
-            pending['transport']['pending_account_read_ids']
-            and pending['usage']['state'] == 'waiting'
-        ), (
-            'Required: original usage waiting last drain before same account '
-            'reply continues without replay.'
-        )
-        facts['drain_release'] = _release_original_owned_usage_gate(
-            actor, drain, drain_ready, b'D'
-        )
-        actor.until(lambda _value: Path(confirm['ready']).is_file())
-        before_reply = retain('last_real_drain_before_account_reply')
-        account_id = json.loads(Path(confirm['ready']).read_text(encoding='utf-8'))['request_id']
-        hints = [
-            event
-            for event in before_reply['transport']['events']
-            if event['kind'] == 'optional_usage_ready'
-            and event['current_owner']
-            and not event['backpressured']
-            and account_id in event['pending_account_read_ids']
-        ]
-        assert (
-            hints
-            and before_reply['transport']['actual_bytes_to_write'] == 0
-            and not before_reply['transport']['pending_usage_ids']
-            and before_reply['usage']['state'] == 'waiting'
-        ), (
-            'The LAST actual original drain hint arrives while the exact account/read is still '
-            'pending and optional usage is not admitted'
-        )
-        assert not any(
-            row.get('id') == account_id and 'result' in row
-            for row in map(
-                json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines()
-            )
-        ), (
-            'The original same-account confirmation response is genuinely withheld, not an '
-            'already-settled flag'
-        )
-        before_count = len(_session_wire(actor, 'account/rateLimits/read'))
-        _release_original_usage_reply(actor, confirm, account_id, method='account/read')
-        # No refresh/replayed send or synthetic ready hint after confirmation.
-        actor.until(
-            lambda _value: len(_session_wire(actor, 'account/rateLimits/read')) == before_count + 1
-        )
-        resumed = retain('account_completion_alone_admits_waiting_usage')
-        assert qml(actor, 'Session.assistant.account') == original_account, (
-            'Required: original usage waiting last drain before same account '
-            'reply continues without replay.'
-        )
-        assert (
-            resumed['usage']['state'] == 'loading'
-            and len(resumed['transport']['pending_usage_ids']) == 1
-        ), (
-            'Required: original usage waiting last drain before same account '
-            'reply continues without replay.'
-        )
-        request = _session_wire(actor, 'account/rateLimits/read')[-1]
-        _release_original_usage_reply(actor, final, request['id'])
-        actor.until(lambda _value: _original_usage_value(actor)['state'] == 'ready')
-        facts['status'] = 'REACHED_REAL_QUEUE_DRAIN_BEFORE_SAME_ACCOUNT_REPLY'
-        retain('original_waiting_operation_settled_once')
-    finally:
-        # Release only owned descriptors; no RPC or model input retry. Original
-        # commands/child teardown retain any failed or uncertain boundary.
-        for path, ready, token in [
-            (drain, drain_ready, b'D'),
-            (notify_fifo, notify_ready, b'N'),
-            (Path(confirm['release_fifo']), Path(confirm['ready']), b'R'),
-            (Path(final['release_fifo']), Path(final['ready']), b'R'),
-        ]:
-            if not ready.is_file():
-                continue
-            try:  # noqa: PLW0717
-                descriptor = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
-                try:
-                    os.write(descriptor, token)
-                finally:
-                    os.close(descriptor)
-            except OSError:
-                pass
-        (actor.folder / 'original-usage-last-drain-account-order.json').write_text(
-            json.dumps(facts, indent=2) + '\n'
-        )
+# Holding the provider's stdin leaves the guard free to buffer 1 MiB. This
+# fixture cannot test whether a usage read resumes once, without replay, when
+# the app's own last pending write drains before an account confirmation.
 
 
 @pytest.mark.parametrize(
@@ -23951,7 +23855,7 @@ def test_actual_compact_inspection_uses_original_native_cells_keeps_full_raw_and
         ROOT / 'tests/fixtures/background_estimate/projects/hrpt'
         if kind == 'powder'
         else ROOT
-        / 'docs/user/cli'
+        / 'tests/fixtures/projects'
         / (
             'sc-neut-cwl_tb2ti2o7-heidi_basic'
             if kind == 'single-crystal-cwl'
@@ -25224,7 +25128,7 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
         'reply'
     ]['opened'], 'Written display controls retain real input and scientific ownership'
     actor.until(lambda row: not row['ui']['project']['calculating'])
-    wait_positive_tab(actor, 'appBar.tab.analysis')
+    wait_positive_tab(actor, 'appBar.tab.analysis', seconds=20)
     actor.command('click', name='appBar.tab.analysis')
     label = 'label: "";' if consumer == 'ParameterField' else ''
     source = (
@@ -25240,7 +25144,17 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
         f'(function(){{Qt.createQmlObject({json.dumps(source)}, contentItem); return null;}})()',
     )
     editor = control_expression('e11.precision.editor')
+    popup_editor = (
+        'e11.precision.editor.popup.value'
+        if consumer == 'ParameterCell'
+        else 'e11.precision.editor.menu.popup.value'
+    )
+
+    def popup_has_focus(_row):
+        return actor.command('focused_input')['reply']['name'] == popup_editor
+
     actor.command('click', name='e11.precision.editor')
+    actor.until(popup_has_focus)
     actor.command('manual_key', key='select_all')
     actor.command('manual_text', text='9.125')
     actor.command('manual_ime', preedit='7', commit='')
@@ -25252,8 +25166,12 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
     )
     actor.command('manual_ime', preedit='', commit='')
     actor.command('manual_key', key='escape')
+    actor.until(lambda _row: qml(actor, f'{editor}.popupOpen') is False)
     actor.command('click', name='e11.precision.editor')
-    assert float(actor.command('focused_input')['reply']['text']) == 5.375, (
+    actor.until(popup_has_focus)
+    focused = actor.command('focused_input')['reply']
+    assert focused['name'] == popup_editor, 'The same parameter popup receives keyboard focus'
+    assert float(focused['text']) == 5.375, (
         'Cancelling real composition exposes the current full canonical value'
     )
     original_b = next(
@@ -25584,7 +25502,9 @@ def test_show_on_two_biso_alias_popups_reach_original_constraints_group_once(mai
     actor = main_actor([[]], show_actions=True)
     try:
         project = tmp_path / 'ordinary-biso-group'
-        shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project', project)
+        shutil.copytree(
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project', project
+        )
         assert actor.command('open', path=str(project))['reply']['opened'], (
             'The group regression starts with the unchanged declared CoSiO project, not a '
             'failed-cell postimage'

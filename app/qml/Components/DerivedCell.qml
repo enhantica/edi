@@ -146,6 +146,7 @@ EaComponents.ListViewParameter {
             id: field
 
             objectName: cell.objectName + ".popup.value"
+            readonly property Item popupOwner: cell
             // The unit inside the field, and the mark before it, as in a parameter's own popup.
             rightPadding: unit.width + markSpace
             readonly property real markSpace: popupMark.implicitWidth > 0 ? Math.ceil(popupMark.implicitWidth) + popupMark.cursorWidth : 0
@@ -185,14 +186,14 @@ EaComponents.ListViewParameter {
                 value: cell.editable ? cell.editText : cell.menuValue
             }
             onEditingFinished: {
-                if (!cell.editable || !edited)
+                if (!cell.editable || !edited || AppState.holds(field))
                     return;
                 edited = false;
                 if (text === cell.editText)
                     return;
                 refusal = TypedInput.refusal(text, "number");
                 if (refusal === "")
-                    cell.committed(Number(text));
+                    cell.committed(Number(NumberText.typed(text)));
                 text = cell.editText;
             }
             // The unit one size smaller, on the value's baseline, as in a parameter's own field.

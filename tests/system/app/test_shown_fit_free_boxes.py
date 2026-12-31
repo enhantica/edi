@@ -110,8 +110,7 @@ WATCH = r"""
         if (disconnect)
             disconnect();
         const objects = testAppObjects.snapshot();
-        const clear = objects.find(o => (o.objectName === 'parameters.clearFilters'
-            || o.objectName === 'parameters.clearFiltersBelow') && hit(o));
+        const clear = objects.find(o => o.objectName === 'parameters.clearFilters' && hit(o));
         if (clear) {
             watchClick(clear, 'clearFilters');
             return;

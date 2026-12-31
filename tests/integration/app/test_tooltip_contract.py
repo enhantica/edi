@@ -210,7 +210,7 @@ ACTOR_STARTUP = {
     'tst_magnetic_mode_support.qml': (
         'direct',
         'selector',
-        '618cd20343359378ef87e4752f129e061750fb0e366a2c163fdc3c239a4dfdca',
+        '8933d65eb558f1ff5dd0dec623ffebc8a4a7435e2ca905b3b23782a3d4d83a04',
     ),
     'tst_magnetic_operator_workflow.qml': (
         'direct',
@@ -235,7 +235,7 @@ ACTOR_STARTUP = {
     'tst_post_release_stability.qml': (
         'direct',
         'gateTurnSelector',
-        '55a4772b8fc6c45245c609aeb64094e18a7a614d721deb41bedb68b686c039a3',
+        'f7e1a48cb174ef4eb59a1d1e68a89b73062563c8dc2badee0a4d06936a0db4f7',
     ),
     'tst_shown_press_hits.qml': (
         'default',
@@ -250,7 +250,7 @@ ACTOR_STARTUP = {
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        '99cc8d3652c84c4650292a657db72430e01bf6f98a72f0168a2ef74308b9f609',
+        '37f1e49edb306f5b2afce07be577f0ec931d163b3489f3a1c0634fb9b8a6b5e0',
     ),
     'tst_untitled_work.qml': (
         'direct',

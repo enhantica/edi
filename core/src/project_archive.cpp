@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -19,19 +20,25 @@
 #include <mutex>
 #include <optional>
 #include <random>
+#include <regex>
 #include <sstream>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 #include "crysta/analysis.hpp"
 #include "crysta/model.hpp"
 #include "crysta/project_output.hpp"
 #include "edi/display.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
+#include "environment.hpp"
+#include "file_lock.hpp"
 #include "miniz.h"
 #include "whole_file.hpp"
 
@@ -44,7 +51,6 @@
 #include <fcntl.h>
 
 #include <cerrno>
-#include <csignal>
 #endif
 
 namespace fs = std::filesystem;
@@ -626,13 +632,15 @@ bool links_marked(const std::string& path) {
 
 namespace {
 #if !defined(_WIN32)
-// The mode and group of `made`. Where the group cannot be given, its own gets no more than every user has.
-void give_access(const fs::path& made, mode_t mode, gid_t group) {
+// The mode and group of `made`, or of the open file `fd`. Where the group cannot be given, its own gets no more than
+// every user has.
+void give_access(const fs::path& made, mode_t mode, gid_t group, int fd = -1) {
     struct stat own{};
-    if (::stat(made.c_str(), &own) != 0) return;
-    if (own.st_gid != group && ::lchown(made.c_str(), static_cast<uid_t>(-1), group) != 0)
+    if ((fd < 0 ? ::stat(made.c_str(), &own) : ::fstat(fd, &own)) != 0) return;
+    const auto same = static_cast<uid_t>(-1);
+    if (own.st_gid != group && (fd < 0 ? ::lchown(made.c_str(), same, group) : ::fchown(fd, same, group)) != 0)
         mode = static_cast<mode_t>(mode & (~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3)));
-    if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
+    if ((fd < 0 ? ::chmod(made.c_str(), mode) : ::fchmod(fd, mode)) != 0) return;  // a file system without modes, or it stays private
 }
 #endif
 
@@ -704,9 +712,18 @@ void flush_name(const fs::path& target) {
 }
 }  // namespace
 
+namespace {
+std::string locked_directory(const std::string& kind, const fs::path& base);
+}
+static void remove_stale_in(const fs::path& base, bool drafts = false);
+
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
-static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
-                                       const Project* project = nullptr, const std::string& source = {}) {
+// `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays. It keeps the
+// name `kept`, made before that look: the file looked at is the one that stays.
+// What was written, read before anyone else can reach it, for a fresh archive and one over `seen`.
+static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
+                                       const Project* project = nullptr, const std::string& source = {},
+                                       const ProjectFiles* seen = nullptr, const std::string& kept = {}) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
     const fs::path target=replace?fs::weakly_canonical(requested)
@@ -739,7 +756,7 @@ static void write_project_archive_impl(const std::string& directory, const std::
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
     // the last rename differs.
-    const std::string private_root=detail::fresh_archive_directory_at("publish",target.parent_path().string());
+    const std::string private_root=locked_directory("publish", target.parent_path());
     struct Release {std::string root;~Release() noexcept {try{if(!root.empty())remove_archive_directory(root);}catch(...){}}} release{private_root};
     const fs::path staged = fs::path(private_root)/"archive";
     if (h5) {
@@ -770,18 +787,49 @@ static void write_project_archive_impl(const std::string& directory, const std::
     // Nobody else reaches the draft in its private folder, so its permissions are set before it gets its name.
     set_archive_access(staged, target, source, replace);
     flush_draft(staged, archive);
-    if (!replace) {
-        detail::publish_fresh_project_path(staged.string(), target.string());
-        flush_name(target);
-        return;
+    std::shared_ptr<ProjectFiles> written;
+    if (!replace || seen != nullptr) {
+        written = std::make_shared<ProjectFiles>(*read_project_files(staged.string()));
+        written->place = fs::weakly_canonical(target).string();
+        written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
+        written->members = members;
     }
+    if (!replace) detail::publish_fresh_project_path(staged.string(), target.string());
+    std::shared_ptr<void> archive_lock;
     std::error_code error;
-    fs::rename(staged, target, error);
-    if (error) {
+    if (seen != nullptr) {
+        archive_lock = lock_project(target.string());
+        fs::create_hard_link(target, kept, error);
+        if (const fs::path copied = fs::path(private_root) / "earlier";
+            error && error != std::errc::file_exists && fs::copy_file(target, copied, error)) {
+            flush_draft(copied, archive);
+            detail::publish_fresh_project_path(copied.string(), kept);
+        }
+        if (error == std::errc::no_such_file_or_directory)
+            throw detail::NameTakenError(archive + " is gone after it was chosen to be replaced");
+        if (error) throw IoError("cannot keep the earlier " + archive + " as " + kept + ": nothing was replaced");
+        flush_name(kept);
+        if (target.string() != seen->place || !fs::is_regular_file(fs::symlink_status(requested)) ||
+            stopped_save_beside(target.string(), true) ||
+            read_project_files(target.string())->digests != seen->digests) {
+            fs::remove(kept, error);
+            throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
+        }
+    }
+    if (replace) fs::rename(staged, target, error);
+    if (replace && error) {
+        // A network drive can report a failure after it replaced the file, so the second name stays.
         fs::remove(staged, error);
-        throw IoError("cannot write " + archive);
+        throw IoError(seen == nullptr ? "cannot write " + archive
+                                      : "edi could not check whether the new " + archive +
+                                            " was written. The earlier file is kept as " + kept + ".");
     }
     flush_name(target);
+    try {
+        remove_stale_in(fs::path(private_root).parent_path(), true);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the save is done; the next one looks again
+    }
+    return written;
 }
 
 void write_project_archive(const std::string& directory,const std::string& archive) {
@@ -793,9 +841,14 @@ void detail::write_project_archive_fresh(const std::string& directory,const std:
 void write_project_archive(const std::string& directory, const std::string& archive, const Project& project) {
     write_project_archive_impl(directory, archive, true, &project);
 }
-void detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
-                                         const Project& project, const std::string& source) {
-    write_project_archive_impl(directory, archive, false, &project, source);
+std::shared_ptr<const ProjectFiles> detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
+                                                                       const Project& project, const std::string& source) {
+    return write_project_archive_impl(directory, archive, false, &project, source);
+}
+std::shared_ptr<const ProjectFiles> detail::write_project_archive_over(const std::string& directory, const std::string& archive,
+                                                                      const Project& project, const ProjectFiles& seen,
+                                                                      const std::string& kept) {
+    return write_project_archive_impl(directory, archive, true, &project, {}, &seen, kept);
 }
 
 namespace {
@@ -982,6 +1035,11 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
         throw IoError("the file is not a .zip archive");
     }
     reader.open = true;
+    // The end record's last two bytes give the length of the comment after it, which miniz does not check. The record is
+    // the one miniz took: the last with that mark and all its 22 bytes.
+    const std::string_view end = bytes.substr(bytes.rfind("PK\x05\x06", bytes.size() - 22));
+    if (end.size() - 22 < static_cast<unsigned char>(end[20]) + 256U * static_cast<unsigned char>(end[21]))
+        throw IoError("the .zip archive is not complete");
     const mz_uint count = mz_zip_reader_get_num_files(&reader.zip);
     if (count == 0) {
         throw IoError("the .zip archive is empty");
@@ -1093,9 +1151,43 @@ std::string unpack_project_file(const std::string& path, const std::string& targ
 
 namespace {
 
-fs::path archive_base() {
+fs::path temporary_base() {
     std::error_code error;
     return fs::temp_directory_path(error) / "edi-archives";
+}
+
+// Where opened archives are unpacked: the user's state folder, which stays while a project is open however long. A
+// temporary folder is cleaned by the system after some days, and a cache whenever it likes. Empty where there is none.
+fs::path own_base() {
+    if (const std::string chosen = detail::environment("EDI_WORK_DIR"); !chosen.empty()) return fs::absolute(chosen);
+#if defined(__EMSCRIPTEN__)
+    return {};
+#else
+    fs::path base;
+#if defined(_WIN32)
+    base = detail::environment("LOCALAPPDATA");
+#elif defined(__APPLE__)
+    base = fs::path(detail::environment("HOME")) / "Library" / "Application Support";
+#else
+    base = detail::environment("XDG_STATE_HOME");
+    if (!base.is_absolute()) base = fs::path(detail::environment("HOME")) / ".local" / "state";
+#endif
+    return base.is_absolute() ? base / "EasyDiffraction" / "EasyDiffraction" / "projects" : fs::path();
+#endif
+}
+
+// This computer's folder there: a home folder can be shared by several, and a process id tells of one alone.
+std::string computer_name() {
+#if defined(_WIN32)
+    std::string name = detail::environment("COMPUTERNAME");
+#else
+    std::string name(256, '\0');
+    if (::gethostname(name.data(), name.size() - 1) != 0) name.assign(1, '\0');
+    name.resize(name.find('\0'));
+#endif
+    std::string plain = "on-";
+    for (const char c : name) plain += std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' ? c : '_';
+    return plain;
 }
 
 long this_process() {
@@ -1106,38 +1198,33 @@ long this_process() {
 #endif
 }
 
-bool running(long pid) {
-#if defined(_WIN32)
-    HANDLE process =
-        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
-    if (process == nullptr) {
-        return false;
-    }
-    DWORD code = 0;
-    const bool alive = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-    CloseHandle(process);
-    return alive;
-#else
-    return kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
-#endif
-}
-
 // The directories this process made, removed when it ends normally.
 struct Made {
     std::mutex mutex;
     std::vector<fs::path> paths;
     // The files an archive unpacked into one of them held beside its project's folder.
     std::map<fs::path, std::vector<std::string>> beside;
+    std::map<fs::path, std::vector<std::string>> results;  // the scan results edi read or wrote in them last
+    std::map<fs::path, std::map<std::string, std::string>> scan_folders;  // archived_scan_folder, by the declared one
+    std::map<fs::path, detail::LockHandle> locks;
+
+    // One that could not be removed whole keeps its lock file, so a later start removes the rest.
+    void remove(const fs::path& path) {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+        const auto held = locks.find(path);
+        if (held == locks.end()) return;
+        detail::drop_lock(held->second);
+        locks.erase(held);
+        if (!fs::exists(path, ignored)) fs::remove(path.string() + ".lock", ignored);
+    }
     Made() = default;
     Made(const Made&) = delete;
     Made& operator=(const Made&) = delete;
     Made(Made&&) = delete;
     Made& operator=(Made&&) = delete;
     ~Made() {
-        for (const fs::path& path : paths) {
-            std::error_code ignored;
-            fs::remove_all(path, ignored);
-        }
+        for (const fs::path& path : paths) remove(path);
     }
 };
 
@@ -1190,16 +1277,97 @@ std::string files_beside_project(const std::string& folder) {
     return found == made().beside.end() ? std::string{} : first_names(found->second);
 }
 
+// The names in a .zip's list of members.
+static std::vector<std::string> zip_members(Reader& reader) {
+    std::vector<std::string> names;
+    for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
+        mz_zip_archive_file_stat entry{};
+        if (!mz_zip_reader_file_stat(&reader.zip, index, &entry)) return {};
+        names.emplace_back(entry.m_filename);
+    }
+    return names;
+}
+
+// The names in the list of the archive at `path`, read without its files; none for a file of another kind. IoError when
+// the list cannot be read.
+static std::vector<std::string> archive_names(const std::string& path) {
+    std::vector<std::string> names;
+    try {
+        if (h5_name(path)) {
+            nexus::read_project_h5(
+                path,
+                [&names](const std::vector<nexus::ProjectH5Member>& members) {
+                    for (const nexus::ProjectH5Member& member : members) names.push_back(member.name);
+                    throw std::invalid_argument("listed");  // the list is all that is asked for
+                },
+                {});
+        } else {
+            // Only the list at the end is read, and miniz gets no memory for one of more than 64 MiB.
+            std::ifstream in(path, std::ios::binary);
+            Reader reader;
+            reader.zip.m_pIO_opaque = &in;
+            reader.zip.m_pRead = [](void* file, mz_uint64 at, void* to, std::size_t size) -> std::size_t {
+                auto& from = *static_cast<std::ifstream*>(file);
+                from.seekg(static_cast<std::streamoff>(at)).read(static_cast<char*>(to), static_cast<std::streamsize>(size));
+                return from ? size : 0;
+            };
+            reader.zip.m_pRealloc = [](void*, void* had, std::size_t items, std::size_t size) {
+                return items * size > (std::size_t{64} << 20U) ? nullptr : std::realloc(had, items * size);
+            };
+            reader.open = mz_zip_reader_init(&reader.zip, fs::file_size(path), 0) != 0;
+            if (reader.open) names = zip_members(reader);
+            else if (!in || mz_zip_get_last_error(&reader.zip) == MZ_ZIP_ALLOC_FAILED) throw IoError("cannot read the list of " + path);
+        }
+    } catch (const IoError&) {
+        throw;
+    } catch (const nexus::UnreadableHdf5&) {
+        std::ifstream in(path, std::ios::binary);
+        std::string start(4, '\0');
+        // A damaged HDF5 file may be a project.
+        if (!in.is_open() || (in.read(start.data(), 4) && start == "\x89HDF")) throw IoError("cannot read the list of " + path);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
+    }
+    std::erase_if(names, [](const std::string& name) { return system_member(name); });
+    return names;
+}
+
+std::vector<std::string> project_members_in(const std::string& path) {
+    std::vector<std::string> names;
+    try {
+        names = archive_names(path);
+    } catch (const IoError&) {  // NOLINT(bugprone-empty-catch): it was read or written whole just now
+    }
+    std::string top;
+    for (const std::string& name : names) {
+        if (name == "project.edi") {
+            top.clear();
+            break;
+        }
+        if (const std::size_t cut = name.find('/'); cut != std::string::npos && name.substr(cut) == "/project.edi")
+            top = name.substr(0, cut + 1);
+    }
+    std::vector<std::string> members;
+    for (const std::string& name : names)
+        if (name.starts_with(top) && !name.ends_with('/')) members.push_back(name.substr(top.size()));
+    return members;
+}
+
+bool holds_project(const std::string& path) {
+    const std::vector<std::string> names = archive_names(path);
+    if (names.empty()) return false;
+    if (std::ranges::find(names, "project.edi") != names.end()) return true;
+    const std::string folder = names.front().substr(0, names.front().find('/')) + '/';
+    return std::ranges::find(names, folder + "project.edi") != names.end() &&
+           std::ranges::all_of(names, [&folder](const std::string& name) { return name.starts_with(folder); });
+}
+
 std::string files_beside_project_in(std::string_view zip) {
     Reader reader;
     if (zip.empty() || !mz_zip_reader_init_mem(&reader.zip, zip.data(), zip.size(), 0)) return {};
     reader.open = true;
     bool in_folder = false;
     std::vector<std::string> names;
-    for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
-        mz_zip_archive_file_stat entry{};
-        if (!mz_zip_reader_file_stat(&reader.zip, index, &entry)) return {};
-        std::string name = entry.m_filename;
+    for (std::string& name : zip_members(reader)) {
         if (name == "project.edi") return {};
         const std::size_t cut = name.find('/');
         if (cut != std::string::npos) in_folder = in_folder || name.substr(cut) == "/project.edi";
@@ -1215,8 +1383,157 @@ void drop_files_beside_project(const std::string& folder) {
     if (root != made().paths.end()) made().beside.erase(*root);
 }
 
+namespace {
+
+// What the lock file of the work folder `path` holds: nothing else is ever removed as a leftover.
+std::string work_folder_mark(const fs::path& path) { return "edi work folder " + path.filename().string() + "\n"; }
+
+// A directory in `base`, with a lock beside it that this process holds as long as it uses the directory.
+std::string locked_directory(const std::string& kind, const fs::path& base) {
+    static std::once_flag cleaned;
+    std::call_once(cleaned, remove_stale_archive_directories);
+    std::string path = detail::fresh_archive_directory_at(kind, base.string());
+    std::ofstream(path + ".lock", std::ios::binary) << work_folder_mark(path);
+    const detail::LockHandle held = detail::take_lock(path + ".lock");
+    if (held == detail::kNoLock) {  // never to be taken for one a crash left
+        std::error_code ignored;
+        fs::remove(path + ".lock", ignored);
+        return path;
+    }
+    const std::lock_guard lock(made().mutex);
+    made().locks[path] = held;
+    return path;
+}
+
+// Where an opened archive's project is worked on: the user's own folder, or the temporary one.
+std::string fresh_working_directory(const std::string& kind) {
+    try {
+        if (const fs::path own = own_base(); !own.empty()) return locked_directory(kind, own / computer_name());
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the temporary folder is left
+    }
+    return fresh_archive_directory(kind);
+}
+
+}  // namespace
+
+ScanResultFiles scan_result_files(const std::string& folder) {
+    ScanResultFiles files;
+    for (const char* file : crysta::kScanRowFiles) {
+        std::error_code error;
+        std::string name = std::string("analysis/") + file;
+        if (const fs::file_time_type time = fs::last_write_time(fs::path(folder) / name, error); !error) files.emplace(std::move(name), time);
+    }
+    return files;
+}
+
+std::string archived_scan_folder(const Project& project, const std::vector<std::string>& members) {
+    const std::string& folder = link_folder(project);
+    const std::string& declared = project.sequential_fit.data_dir;
+    if (folder.empty() || declared.empty()) return {};
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    std::map<std::string, std::string> none;
+    std::map<std::string, std::string>& known = root == made().paths.end() ? none : made().scan_folders[*root];
+    if (const auto found = known.find(declared); found != known.end()) return found->second;
+    const std::string file = linked_data_file(folder, declared);
+    std::error_code error;
+    const fs::path real = fs::weakly_canonical(file, error);
+    std::string name = (real.lexically_relative(fs::weakly_canonical(folder, error)) / "").generic_string();
+    if (name == "./") name.clear();
+    if (!fs::is_directory(file, error)) return name;
+    std::string seen = "/";  // the last member's folder; members of one folder follow each other
+    for (const std::string& member : members) {
+        const std::string in = member.substr(0, member.rfind('/') + 1);
+        if (in == seen) continue;
+        seen = in;
+        if (!fs::equivalent(fs::path(folder) / fs::path(in), file, error)) continue;
+        name = in;
+        break;
+    }
+    known[declared] = name;
+    return name;
+}
+
+std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning) {
+    std::string made = fresh_working_directory("open");
+    for (bool again = true;; again = false) {
+        try {
+            std::string folder = unpack_project_file(path, made, on_warning);
+            note_scan_results(folder);
+            return folder;
+        } catch (const IoError&) {
+            remove_archive_directory(made);
+            if (!again) throw;
+        }
+        made = fresh_archive_directory("open");  // the user's own folder may be full
+    }
+}
+
+std::string keep_working_folder(Project& project, const std::string& folder) {
+    const fs::path from = fs::path(folder).lexically_normal();
+    const auto stays = [&](const std::string& declared) {
+        if (declared.empty() || fs::path(declared).is_absolute()) return false;
+        const fs::path file = fs::path(linked_data_file(folder, declared)).lexically_normal();
+        return std::mismatch(from.begin(), from.end(), file.begin(), file.end()).first != from.end();
+    };
+    bool linked = stays(project.sequential_fit.data_dir);
+    for (const auto& experiment : project.experiments) linked = linked || stays(experiment->data_path);
+    std::string kept = folder;
+    std::string root;
+    try {
+        if (!linked) {
+            root = fresh_working_directory("saved");
+            const fs::path to = fs::path(root) / from.filename();
+            std::error_code error;
+            fs::rename(from, to, error);
+            if (error) fs::copy(from, to, fs::copy_options::recursive);  // another drive
+            kept = to.string();
+        }
+    } catch (const std::exception&) {
+        if (!root.empty()) remove_archive_directory(root);
+    }
+    if (kept != folder) {
+        for (std::string* path : {&project.path, &project.metadata.path, &project.scan_data_root})
+            if (*path == folder) *path = kept;
+        remove_archive_directory(folder);
+    }
+    note_scan_results(kept);
+    (void)archived_scan_folder(project, {});  // the archive was written from this disk
+    return kept;
+}
+
+void note_scan_results(const std::string& folder, const std::vector<std::string>& lost) {
+    std::vector<std::string> names = lost;
+    for (const auto& [name, time] : scan_result_files(folder))
+        if (std::ranges::find(names, name) == names.end()) names.push_back(name);
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    if (root != made().paths.end()) made().results[*root] = std::move(names);
+}
+
+std::vector<std::string> lost_scan_results(const std::string& folder) {
+    std::vector<std::string> names;
+    {
+        const std::lock_guard lock(made().mutex);
+        const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+        if (root == made().paths.end()) return {};
+        if (const auto found = made().results.find(*root); found != made().results.end()) names = found->second;
+    }
+    for (const auto& [name, time] : scan_result_files(folder)) std::erase(names, name);
+    return names;
+}
+
+bool in_archive_directories(const std::string& path) {
+    std::error_code error;
+    const fs::path given = fs::weakly_canonical(fs::path(path), error);
+    return std::ranges::any_of(std::array{own_base(), temporary_base()}, [&](const fs::path& base) {
+        const fs::path real = fs::weakly_canonical(base, error);
+        return !real.empty() && std::mismatch(real.begin(), real.end(), given.begin(), given.end()).first == real.end();
+    });
+}
+
 std::string fresh_archive_directory(const std::string& kind) {
-    return detail::fresh_archive_directory_at(kind,archive_base().string());
+    return locked_directory(kind, temporary_base());
 }
 std::string detail::fresh_archive_directory_at(const std::string& kind,const std::string& parent) {
     static std::atomic<unsigned> counter{0};
@@ -1247,6 +1564,57 @@ std::string detail::fresh_archive_directory_at(const std::string& kind,const std
 
 namespace detail {
 namespace {
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+struct Descriptor {
+    int fd;
+    explicit Descriptor(int opened) : fd(opened) {}
+    Descriptor(const Descriptor&) = delete;
+    Descriptor& operator=(const Descriptor&) = delete;
+    ~Descriptor() {
+        if (fd >= 0) ::close(fd);
+    }
+};
+// A finished file's new name on a drive with neither a rename that refuses an existing one nor hard links (ADR-0052):
+// copied into a file made new there. False, with errno, when it cannot be made. Nothing there is replaced or removed.
+bool copy_to_new_name(const fs::path& from, int parent, const fs::path& to) {
+    const Descriptor in(::open(from.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+    if (in.fd < 0) return false;
+    Descriptor out(::openat(parent, to.filename().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+    if (out.fd < 0) return false;
+    std::vector<char> bytes(std::size_t{1} << 20);
+    ssize_t got = 0;
+    bool whole = true;
+    while (whole && (got = ::read(in.fd, bytes.data(), bytes.size())) > 0)
+        for (ssize_t done = 0, put = 0; whole && done < got; done += put) {
+            put = ::write(out.fd, bytes.data() + done, static_cast<std::size_t>(got - done));
+            whole = put > 0;
+        }
+    struct stat finished{};
+    struct stat made{};
+    struct stat named{};
+    whole = whole && got == 0 && ::fstat(in.fd, &finished) == 0;
+    if (whole) give_access(to, finished.st_mode & 07777, finished.st_gid, out.fd);
+    whole = whole && ::fsync(out.fd) == 0 && ::fstat(out.fd, &made) == 0;
+    // Somebody may have moved it, or its folder, and put another there meanwhile. Some shares make the file number from
+    // the name, so the size and the time of the last change count too. The time only before the close, which may set it.
+    const auto changed = [](const struct stat& file) {
+#if defined(__APPLE__)
+        return std::pair(file.st_mtimespec.tv_sec, file.st_mtimespec.tv_nsec);
+#else
+        return std::pair(file.st_mtim.tv_sec, file.st_mtim.tv_nsec);
+#endif
+    };
+    const auto still_there = [&] {
+        return ::lstat(to.c_str(), &named) == 0 && named.st_dev == made.st_dev && named.st_ino == made.st_ino &&
+               named.st_size == finished.st_size;
+    };
+    whole = whole && still_there() && changed(named) == changed(made);
+    if (::close(std::exchange(out.fd, -1)) != 0 || !whole || !still_there())
+        throw IoError("The copy at " + to.string() + " could not be saved completely. Save under another name.");
+    return true;
+}
+bool not_supported(int code) { return code == ENOTSUP || code == EOPNOTSUPP || code == ENOSYS; }
+#endif
 // The one move of a stage to its final name, refusing a name that exists.
 void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] const fs::path& to) {
 #if defined(_WIN32)
@@ -1257,22 +1625,28 @@ void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] con
         throw IoError("cannot publish "+to.string()+": "+std::system_category().message(static_cast<int>(code)));
     }
 #elif !defined(__EMSCRIPTEN__)
-    struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
-        ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(to.parent_path());
+    const Descriptor source(::open(from.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC));
+    const Descriptor output(::open(to.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC));
     const bool open=source.fd>=0 && output.fd>=0;
     if(!open || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false)) {
-        const int code=errno;
+        int code=errno;
+        if(open && not_supported(code) && fs::is_regular_file(from)) {
+            // Copied only when the hard link itself says so too.
+            if(publish_by_link(source.fd,from.filename().c_str(),output.fd,to.filename().c_str())==0)return;
+            if(not_supported(errno) && copy_to_new_name(from,output.fd,to))return;
+            code=errno;
+        }
         // The reason, so a folder made read-only is not reported as another writer.
         if(open && (code==EEXIST || code==ENOTEMPTY || code==ENOTDIR))
             throw NameTakenError("cannot publish "+to.string()+" without replacing an existing entry");
-        if(open && code==ENOTSUP)
-            throw IoError("this drive cannot add a folder without the risk of replacing one; save as a .zip or .h5 file "
-                          "there, or to a folder on this computer");
+        if(open && (code==ENOTSUP || code==EOPNOTSUPP || code==ENOSYS))
+            throw NoReplaceUnsupportedError("this drive cannot add a folder without the risk of replacing one; save as a .zip or .h5 file "
+                                            "there, or to a folder on this computer");
         throw IoError("cannot publish "+to.string()+": "+std::generic_category().message(code));
     }
 #else
     (void)from;(void)to;
-    throw IoError("atomic folder publication is unavailable on this platform");
+    throw NoReplaceUnsupportedError("atomic folder publication is unavailable on this platform");
 #endif
 }
 }  // namespace
@@ -1318,31 +1692,58 @@ void remove_archive_directory(const std::string& path) {
     auto& paths=made().paths;
     const auto found=recorded_root(paths,given);
     if(found!=paths.end()) {
-        std::error_code ignored;fs::remove_all(*found,ignored);made().beside.erase(*found);paths.erase(found);
+        made().remove(*found);made().beside.erase(*found);made().results.erase(*found);made().scan_folders.erase(*found);paths.erase(found);
+    }
+}
+
+// Whether `path`, a file or a folder with all in it, was written in the last 30 days, or cannot be told. Links are not
+// followed.
+static bool written_lately(const fs::path& path) {
+    const auto since = fs::file_time_type::clock::now() - std::chrono::hours(24 * 30);
+    std::error_code error;
+    if (fs::last_write_time(path, error) > since || error) return true;
+    if (!fs::is_directory(path, error)) return static_cast<bool>(error);
+    for (fs::recursive_directory_iterator it(path, error), end; !error && it != end; it.increment(error))
+        if (!it->is_symlink(error) && (fs::last_write_time(it->path(), error) > since || error)) return true;
+    return static_cast<bool>(error);
+}
+
+// `drafts`: `base` is a folder of the user's, where only what a stopped save of an archive left goes: a folder with
+// nothing in it but the draft.
+static void remove_stale_in(const fs::path& base, bool drafts) {
+    std::error_code error;
+    if (!fs::is_directory(fs::symlink_status(base, error))) return;
+    const std::regex own_name((drafts ? "publish" : "[a-z0-9-]+") + std::string(R"(-\d+-\d+-\d+\.lock)"));  // fresh_archive_directory_at's
+    std::vector<fs::path> locks;
+    for (fs::directory_iterator it(base, error), end; !error && it != end; it.increment(error))
+        if (std::regex_match(it->path().filename().string(), own_name) &&
+            fs::is_regular_file(fs::symlink_status(it->path(), error)) && fs::file_size(it->path(), error) < 1000 &&
+            detail::whole_file(it->path()) == work_folder_mark(fs::path(it->path()).replace_extension()))
+            locks.push_back(it->path());
+    for (const fs::path& lock : locks) {
+        const fs::path folder = fs::path(lock).replace_extension();
+        const detail::LockHandle held = detail::take_lock(lock);
+        if (held == detail::kNoLock) continue;  // in use
+        const fs::file_type there = fs::symlink_status(folder, error).type();
+        const auto draft = [](const fs::directory_entry& entry) {
+            std::error_code unread;
+            return entry.path().filename() == "archive" && fs::is_regular_file(entry.symlink_status(unread));
+        };
+        const bool old = !written_lately(lock) &&
+                         (there == fs::file_type::not_found ||
+                          (there == fs::file_type::directory && !written_lately(folder) &&
+                           (!drafts || std::all_of(fs::directory_iterator(folder, error), fs::directory_iterator(), draft))));
+        if (old) fs::remove_all(folder, error);
+        detail::drop_lock(held);
+        if (old && !fs::exists(fs::symlink_status(folder, error))) fs::remove(lock, error);
     }
 }
 
 void remove_stale_archive_directories() {
-    std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(archive_base(), error)) {
-        // <kind>-<pid>-<random>-<count>
-        const std::string name = entry.path().filename().string();
-        const std::size_t first = name.find('-');
-        const std::size_t second =
-            first == std::string::npos ? std::string::npos : name.find('-', first + 1);
-        if (second == std::string::npos) {
-            continue;
-        }
-        long pid = 0;
-        try {
-            pid = std::stol(name.substr(first + 1, second - first - 1));
-        } catch (const std::exception&) {
-            continue;
-        }
-        if (pid > 0 && pid != this_process() && !running(pid)) {
-            std::error_code ignored;
-            fs::remove_all(entry.path(), ignored);
-        }
+    try {
+        remove_stale_in(temporary_base());
+        if (const fs::path own = own_base(); !own.empty()) remove_stale_in(own / computer_name());
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): what stays is asked about at the next start
     }
 }
 

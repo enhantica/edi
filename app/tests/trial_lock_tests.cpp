@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "../../tests/fixtures/projects/example_roots.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -175,7 +177,7 @@ constexpr auto recoveryRefusalFailure =
 
 // The LaMnO3 example with free Isotropic size terms, or strain terms, and no other model of that kind.
 static edi::Project isotropicTerms(bool size) {
-    edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+    edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project");
     edi::ExperimentBase& experiment = *project.experiments[0];
     edi::SampleBroadening& row = *experiment.sample_broadening[0];
     if (!size) edi::select_sample_broadening(experiment, *project.structures[0], "strain_model", "isotropic");
@@ -347,10 +349,10 @@ private slots:
     }
     // The shipped LBCO project (HRPT's 1.494 Å) before any data, its phase scale back at 1 and no background points,
     // as a new experiment starts; `wavelength` replaces the instrument's.
-    // A copy of an example project under docs/user/cli in `dir`, every file and folder, so a fit, which writes its
+    // A copy of an example project under tests/fixtures/projects in `dir`, every file and folder, so a fit, which writes its
     // results next to the project, leaves docs/ as it is.
     static QString exampleCopy(const QTemporaryDir& dir, const QString& example) {
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/" + example + "/project");
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/" + example + "/project");
         QDirIterator files(source.path(), QDir::Files, QDirIterator::Subdirectories);
         while (files.hasNext()) {
             const QString from = files.next();
@@ -363,7 +365,7 @@ private slots:
     static edi::Project lbcoProject(std::optional<double> wavelength) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR);
         edi::Project value =
-            edi::load_project((root + "/docs/user/cli/pd-neut-cwl_lbco_simulation/project/project.edi").toStdString());
+            edi::load_project((root + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project/project.edi").toStdString());
         edi::ExperimentBase& experiment = *value.experiments[0];
         experiment.background.clear();
         experiment.linked_structures[0]->scale.value = 1.0;
@@ -499,7 +501,7 @@ private slots:
 
     void textKeepsEachWishBanksMeasuredFiles() {
         const auto path = std::string(EDI_SOURCE_DIR) +
-            "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi";
+            "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi";
         ProjectViewModel project(edi::load_project(path), nullptr);
         const std::string analysis = "analysis/analysis.edi";
         const std::string original = project.savedFile(analysis);
@@ -554,7 +556,7 @@ private slots:
     // The Analysis slider of a size or strain coefficient spans numbers of its own scale, and a drag from zero or from the
     // example's value stays among them.
     void sliderMovesInACoefficientsScale() {
-        ProjectViewModel project(edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project"), nullptr);
+        ProjectViewModel project(edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project"), nullptr);
         const auto strain = [&](const char* basis) {
             return project.parameterNamed(QStringLiteral("pattern.microstructure_strain_coefficient.LaMnO3.%1.value").arg(QLatin1String(basis)));
         };
@@ -583,7 +585,7 @@ private slots:
     // A fitted coefficient in a field of the Peak profile group is as its file has it, not in plain decimals; the
     // Analysis table has its own form.
     void fittedCoefficientHasAPowerOfTenInItsField() {
-        edi::Project fitted = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        edi::Project fitted = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project");
         for (const auto& row : fitted.experiments.begin()->get()->strain_coefficients)
             if (row->label.value() == "S040") row->value.uncertainty = edi::Uncertainty::known(8.4e-10);
         ProjectViewModel project(std::move(fitted), nullptr);
@@ -598,7 +600,7 @@ private slots:
     void fieldShowsEveryDigitThatASaveKeeps() {
         const QTemporaryDir directory;
         const std::string source = directory.filePath("source").toStdString(), saved = directory.filePath("saved").toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project", source, std::filesystem::copy_options::recursive);
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project", source, std::filesystem::copy_options::recursive);
         std::ofstream(source + "/analysis/analysis.edi", std::ios::app)
             << "\nloop_\n_alias.id\n_alias.parameter_unique_name\ns040 pattern.microstructure_strain_coefficient.LaMnO3.S040.value\n"
                "occ LaMnO3.atom_site.La.occupancy\n\nloop_\n_constraint.id\n_constraint.expression\n"
@@ -638,7 +640,7 @@ private slots:
         QFETCH(QString, model);
         QFETCH(QString, form);
         QFETCH(double, half);
-        edi::Project held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        edi::Project held = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project");
         auto& experiment = *held.experiments[0];
         experiment.sample_broadening[0]->broad_lorentz_size.value = 0.0;
         experiment.sample_broadening[0]->broad_lorentz_size.free = false;
@@ -762,14 +764,15 @@ private slots:
         QFETCH(bool, size);
         QFETCH(bool, reopened);
         QFETCH(int, bank);
+        const auto bankIndex = static_cast<std::size_t>(bank);
         // A fit writes its results beside the project, so it runs on a copy.
         const QTemporaryDir directory;
         const std::string source = directory.filePath("source").toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project", source, std::filesystem::copy_options::recursive);
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ferrite-austenite-beer_joint/project", source, std::filesystem::copy_options::recursive);
         edi::Project project = edi::load_project(source);
         const std::string item = size ? "size_model" : "strain_model";
         const auto member = size ? &edi::SampleBroadening::broad_lorentz_size : &edi::SampleBroadening::broad_lorentz_strain;
-        const auto term = [&](int at, std::size_t phase) -> edi::Parameter& {
+        const auto term = [&](std::size_t at, std::size_t phase) -> edi::Parameter& {
             return (*edi::phase_row(project.experiments[at]->sample_broadening, project.structures[phase]->name)).*member;
         };
         const auto name_of = [&](const edi::Parameter& parameter) {
@@ -778,40 +781,40 @@ private slots:
             return std::string();
         };
         const auto choose = [&](const char* token) {
-            edi::select_sample_broadening(*project.experiments[bank], *project.structures[0], item, token, edi::LeftTerms::SetToZero);
+            edi::select_sample_broadening(*project.experiments[bankIndex], *project.structures[0], item, token, edi::LeftTerms::SetToZero);
         };
-        for (const int at : {0, 1}) {
+        for (const std::size_t at : {0U, 1U}) {
             for (std::size_t phase : {0U, 1U}) {
                 edi::select_sample_broadening(*project.experiments[at], *project.structures[phase], item, "isotropic");
-                term(at, phase).value = at == bank ? 0.5 : 0.25;
-                term(at, phase).free = at == bank;
+                term(at, phase).value = at == bankIndex ? 0.5 : 0.25;
+                term(at, phase).free = at == bankIndex;
             }
         }
         const auto listed = std::make_shared<edi::ParametricSharedParameter>();
-        listed->parameter_unique_name = name_of(term(bank, 0));
+        listed->parameter_unique_name = name_of(term(bankIndex, 0));
         project.sequential_fit.shared.push_back(listed);
         choose("none");
-        term(bank, 1).value = 0.75;
+        term(bankIndex, 1).value = 0.75;
         if (reopened) {
             const std::string saved = directory.filePath("saved").toStdString();
             edi::save_project(project, saved);
             project = edi::load_project(saved);
         }
         choose("isotropic");
-        QCOMPARE(term(bank, 0).value.get(), 0.75);
-        QVERIFY(term(bank, 0).free.get());
-        QCOMPARE(term(bank, 1).value.get(), 0.75);
-        QVERIFY(term(bank, 1).free.get());
-        const std::vector<std::vector<std::string>> led{{name_of(term(bank, 1)), name_of(term(bank, 0))}};
+        QCOMPARE(term(bankIndex, 0).value.get(), 0.75);
+        QVERIFY(term(bankIndex, 0).free.get());
+        QCOMPARE(term(bankIndex, 1).value.get(), 0.75);
+        QVERIFY(term(bankIndex, 1).free.get());
+        const std::vector<std::vector<std::string>> led{{name_of(term(bankIndex, 1)), name_of(term(bankIndex, 0))}};
         QVERIFY(edi::phase_ties(project) == led);
         project.minimizer_max_iterations = 1;
         (void)project.fit_joint();
-        QVERIFY(term(bank, 1).value.get() != 0.75);
-        QCOMPARE(term(bank, 0).value.get(), term(bank, 1).value.get());
-        for (std::size_t phase : {0U, 1U}) QCOMPARE(term(1 - bank, phase).value.get(), 0.25);
+        QVERIFY(term(bankIndex, 1).value.get() != 0.75);
+        QCOMPARE(term(bankIndex, 0).value.get(), term(bankIndex, 1).value.get());
+        for (std::size_t phase : {0U, 1U}) QCOMPARE(term(1U - bankIndex, phase).value.get(), 0.25);
         // When the last phase that uses the term leaves, no group is left to come back to, as after a save.
         choose("none");
-        edi::select_sample_broadening(*project.experiments[bank], *project.structures[1], item, "none", edi::LeftTerms::SetToZero);
+        edi::select_sample_broadening(*project.experiments[bankIndex], *project.structures[1], item, "none", edi::LeftTerms::SetToZero);
         QVERIFY(project.sequential_fit.shared.empty());
     }
     // A size or strain model that cannot take the Isotropic terms over sets them to 0 and fixed as it is chosen; one Undo
@@ -908,7 +911,7 @@ private slots:
         // A fit writes its results beside the project, so it runs on a copy.
         const QTemporaryDir copy;
         const std::string source = copy.filePath("source").toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project", source, std::filesystem::copy_options::recursive);
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ferrite-austenite-beer_joint/project", source, std::filesystem::copy_options::recursive);
         edi::Project project = edi::load_project(source);
         QVERIFY2(project.fitting_mode == "joint" && project.experiments.size() == 2 && project.structures.size() == 2,
                  "The shared broadening fixture has two phases and two banks in a joint fit");
@@ -924,7 +927,7 @@ private slots:
             for (const auto& structure : project.structures) {
                 edi::select_sample_broadening(bank, *structure, model, "isotropic");
                 edi::Parameter& parameter = term(bank, structure->name);
-                parameter.value = (size ? 0.5 : 0.03) * (index + 1);
+                parameter.value = (size ? 0.5 : 0.03) * static_cast<double>(index + 1U);
                 parameter.free = true;
             }
             const auto named = edi::named_slots(project);
@@ -961,6 +964,17 @@ private slots:
             QVERIFY2(other.value.get() == before && other.free.get(), "Choosing None preserves the surviving phase's width and Free state");
             other.value = before * 0.9;
             surviving.push_back(other.value.get());
+        }
+        QCOMPARE(project.sequential_fit.shared.size(), std::size_t(2));
+        for (const auto& bank : project.experiments) {
+            const auto named = edi::named_slots(project);
+            const auto survivor = std::ranges::find_if(named, [&](const edi::NamedSlot& slot) {
+                return slot.parameter == &term(*bank, second);
+            });
+            QVERIFY(survivor != named.end());
+            QVERIFY(std::ranges::any_of(project.sequential_fit.shared, [&](const auto& shared) {
+                return shared->parameter_unique_name.value() == survivor->unique_name;
+            }));
         }
         QVERIFY2(edi::phase_ties(project).empty(), "The fit excludes both inactive terms from their phase ties");
         edi::equalize_phase_groups(project);
@@ -1422,7 +1436,7 @@ private slots:
     void aDoubletChecksOnlySizeTermsItCarries() {
         QFETCH(bool, shareGaussian);
         QFETCH(bool, shareLorentzian);
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_lif_single/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-xray-cwl_lif_single/project");
         auto& bank = project.experiment();
         auto& returning = *project.structures[0];
         edi::select_sample_broadening(bank, returning, "size_model", "none", edi::LeftTerms::SetToZero);
@@ -1474,7 +1488,7 @@ private slots:
     void textEditSettlesTheOpensWarning() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
             QVERIFY(QDir(dir.path()).mkpath(folder));
@@ -2459,7 +2473,7 @@ private slots:
     }
     void stagedResultsWaitForADialog() {
         QFETCH(const QString, ending);
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         project.path = directory.path().toStdString();
@@ -2528,7 +2542,7 @@ private slots:
     }
     void stoppedStageLeavesTheFittedMarks() {
         QFETCH(const bool, final);
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         project.path = directory.path().toStdString();
@@ -2913,7 +2927,7 @@ private slots:
     // The LBCO simulation calculating up to 50 degrees, where V tan + W stays positive; the loaded pattern reaches 165, and
     // above about 77 degrees the width is negative, so the first calculation with the data refuses.
     static QString refusingSimulationCopy(const QString& dir, bool refusing = true) {
-        const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco_simulation/project";
+        const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project";
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
             if (!QDir(dir).mkpath(folder)) return QStringLiteral("cannot make ") + folder;
@@ -3527,7 +3541,7 @@ private slots:
         const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
         const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
         qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
-        const std::filesystem::path example(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project");
+        const std::filesystem::path example(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_scan-3f/project");
         const std::filesystem::path place = places.path().toStdString();
         std::filesystem::copy(example, place / "project", std::filesystem::copy_options::recursive);
         std::filesystem::rename(place / "project/experiments/d20_scan", place / "data");
@@ -4592,7 +4606,7 @@ private slots:
         // A project whose measured data stay linked in a file beside it: a save asks what to do with them.
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString from = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project";
+        const QString from = QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_nexus/project";
         const QString data = dir.filePath(QStringLiteral("hrpt.nxs")), project = dir.filePath(QStringLiteral("project"));
         std::filesystem::copy(from.toStdString(), project.toStdString(), std::filesystem::copy_options::recursive);
         QVERIFY(QFile::rename(project + "/data/hrpt.nxs", data));
@@ -4876,7 +4890,7 @@ private slots:
     void structureShownDuringAFitKeepsItsLastFrame() {
         Session session(nullptr);
         // Two structures, one edited: the Ho2BaNiO5 example kept only its magnetic structure (95928da87).
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ceb6-d20/project")),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_ceb6-d20/project")),
                  qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -4911,7 +4925,7 @@ private slots:
     void projectOpenedUnableToCalculateKeepsTheChartText() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
             QVERIFY(QDir(dir.path()).mkpath(folder));
@@ -5216,7 +5230,7 @@ private slots:
     }
     // Undetermined parameters that share a short name are told apart, so a list has as many names as its count is about.
     void repeatedUndeterminedNamesAreToldApart() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         project.fit_result.rank_undetermined.clear();
         for (const auto& slot : edi::named_slots(project)) {
             if (slot.parameter->spec == nullptr) continue;
@@ -5246,7 +5260,7 @@ private slots:
     // A background point near which the fit used no data is named by its position, with what to do. The fit says so, not the
     // regions excluded since.
     void aBackgroundPointWithoutDataIsNamed() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_hs-hrpt/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_hs-hrpt/project");
         edi::ExperimentBase& experiment = *project.experiments[0];
         auto& last = *experiment.background[experiment.background.size() - 1];
         auto region = std::make_shared<edi::ExcludedRegion>(160.0, 180.0);
@@ -5294,7 +5308,7 @@ private slots:
     }
     // A size or strain coefficient is named with its basis label, with the project and without it.
     void aBroadeningCoefficientIsNamedByItsBasis() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project");
         edi::FitResultBase outcome;
         outcome.rank_deficiency = 1;
         project.fit_result.rank_undetermined.clear();
@@ -5434,7 +5448,7 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         // A batch formerly selected Joint; loading the experiments now leaves Analysis in Single.
         QCOMPARE(model.fitting_mode, std::string("single"));
-        QCOMPARE(project.currentExperimentIndex(), 2);
+        QCOMPARE(project.currentExperimentIndex(), 1);  // the first of the files loaded (ADR-0134)
         int estimated = 0;
         for (const auto& note : notes) estimated += note.at(0).toString().contains("estimated automatically") ? 1 : 0;
         QCOMPARE(estimated, 2);

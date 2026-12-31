@@ -1,7 +1,7 @@
 # pd-neut-tof_cecoal-polaris — provenance
 
-CeCoAl₃ on POLARIS (ISIS), one time-of-flight bank, Jorgensen–Von Dreele profile, cylinder absorption, a 24-term
-Chebyshev background. The example catalogue's CeCoAl₃ case, started the way a user's own measurement would be.
+CeCoAl₄ on POLARIS (ISIS), one time-of-flight bank, Jorgensen–Von Dreele profile, cylinder absorption, a 24-term
+Chebyshev background. The example catalogue's CeCoAl₄ case, started the way a user's own measurement would be.
 
 ## Sources
 
@@ -44,3 +44,18 @@ after two consecutive iterations), and the project no longer declares the Shift/
 runs fast descent and the ladder for three iterations each from the start and continues with the one at the lower χ².
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 6 → 2. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 32 | 31 |
+| reduced χ² | 2.853 | 2.858 |
+| R<sub>wp</sub> | 2.08 % | 2.08 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+The occupancy of Al3 is fixed at 1; free, it ended at 1.020(8). The name is CeCoAl₄, the composition of the cell (Moze et al., 1997); it was CeCoAl₃ until this date.

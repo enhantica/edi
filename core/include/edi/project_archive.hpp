@@ -3,12 +3,15 @@
 
 #include <map>
 #include <optional>
+#include <memory>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "edi/io.hpp"
+#include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
 
 // A project's `.zip` archive (edi ADR-0052): one archive of the whole project folder, its members
@@ -68,11 +71,41 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 // Whether `path` names a project archive: a regular file whose name ends in `.zip`, or `.h5` for a project saved as
 // HDF5 (ADR-0130), in any case.
 bool is_project_archive(const std::string& path);
+/// Whether the file at `path` is itself a project, as an open finds one, and nothing else: its list of members has
+/// `project.edi` at the top, or in its one top folder with no file beside that. False for a file of another kind.
+/// IoError when the list of a `.zip` cannot be read or takes more than 64 MiB, and for a damaged HDF5 file.
+bool holds_project(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
 std::string unpack_project_file(const std::string& path, const std::string& target,
                                 const WarningSink& on_warning = {});
+
+/// The same into a new folder of edi's own, for a project that is opened: in the user's state folder (`EDI_WORK_DIR`,
+/// when set), which no system cleans while a project is open, or a temporary one where that cannot be written (ADR-0052).
+std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning = {});
+
+/// After a save to an archive from the stage `folder`, which `project` works in from now on: moves it to such a folder
+/// too and returns its new place. It stays where it is when that fails or when a relative link leads out of it.
+std::string keep_working_folder(Project& project, const std::string& folder);
+
+/// The files of a scan's results in the project folder `folder`, relative to it, with their times.
+using ScanResultFiles = std::map<std::string, std::filesystem::file_time_type>;
+ScanResultFiles scan_result_files(const std::string& folder);
+/// The scan results in `folder`, an opened archive's, are as edi read or wrote them last: after an open, a run, a Reset or
+/// a save. Those in `lost` stay lost. Nothing for a folder of the user's.
+void note_scan_results(const std::string& folder, const std::vector<std::string>& lost = {});
+/// Those noted that are gone, by nothing edi did: a save of the archive would lose them.
+std::vector<std::string> lost_scan_results(const std::string& folder);
+
+/// The scan's folder relative to the project's, spelled as on the disk and in the archive (`Scans/` where the project
+/// declares `scans` on Windows or Mac), empty for the project's own. Taken from the archive's `members`, or from the disk,
+/// at the first call that finds the folder, and the same from then on, whatever the folder is later.
+std::string archived_scan_folder(const Project& project, const std::vector<std::string>& members);
+
+/// The files of the project in the archive at `path`, relative to the project, read from the archive's list alone. None
+/// when it cannot be read.
+std::vector<std::string> project_members_in(const std::string& path);
 
 /// The files an opened archive holds beside its project's folder, for a message: the first three names and how many
 /// more there are. Empty when it holds none, or when `folder` is not the one it was unpacked into. A save writes the
@@ -100,9 +133,8 @@ bool scan_results_name(const std::string& folder, const std::string& root, const
 /// project. Ask scan_results_name first: rows of another folder are never to take this name.
 std::vector<std::string> move_scan_results(const std::string& folder, const std::string& data);
 
-// A new, empty directory under the system's temporary directory for an unpacked archive; `kind`
-// starts its name, which also carries this process's id. Each one this process makes is removed
-// when the process ends normally.
+// A new, empty directory under the system's temporary directory; `kind` starts its name, which also carries this
+// process's id. Each one this process makes is removed when the process ends normally.
 std::string fresh_archive_directory(const std::string& kind);
 
 // Remove the temporary directory fresh_archive_directory made that holds `path` (an unpacked
@@ -117,8 +149,17 @@ std::string fresh_archive_directory_at(const std::string& kind, const std::strin
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
 /// `source`: the project's own folder or archive. The new archive takes its mode, no more open than the umask allows,
 /// readable and writable by its owner and run by nobody, and its group as a new folder does (set_new_folder_access).
-void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
+/// What was written, for accept_project_files.
+std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
                                  const std::string& source = {});
+/// The archive over the file at `archive` that `seen` (read_project_files) was read from when the user confirmed it.
+/// What was written, for accept_project_files. NameTakenError, with nothing replaced, when that file changed since or is
+/// gone, a link is there, or a stopped save keeps its project beside it. The earlier file stays as `kept`, a free name
+/// beside it: a second name of the same file, or a copy where the disk has none; without it nothing is replaced. It
+/// stays also when the replacing fails: IoError names it.
+std::shared_ptr<const ProjectFiles> write_project_archive_over(const std::string& directory, const std::string& archive,
+                                                               const Project& project, const ProjectFiles& seen,
+                                                               const std::string& kept);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);
@@ -127,8 +168,13 @@ class NameTakenError : public IoError {
 public:
     using IoError::IoError;
 };
+/// The drive has no rename that refuses a taken name.
+class NoReplaceUnsupportedError : public IoError {
+public:
+    using IoError::IoError;
+};
 /// Rename `from` to `to`, refusing (NameTakenError) when anything already exists at `to`: what a save publishes never
-/// replaces something made meanwhile.
+/// replaces something made meanwhile. A drive that cannot promise that is refused too (NoReplaceUnsupportedError).
 void rename_directory_no_replace(const std::string& from, const std::string& to);
 /// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group
 /// of the project folder `source`, no more open than the umask allows, and its owner may write; a folder that hands its
@@ -145,7 +191,11 @@ std::string archive_directory_root(const std::string& path);
 }
 
 
-// Remove the temporary directories whose process is no longer running: what a crash left behind.
+/// Whether `path` is in one of the folders edi unpacks archives in.
+bool in_archive_directories(const std::string& path);
+
+// Remove what a crash left behind on this computer: a directory edi made and marked, whose lock no process holds and that
+// nothing was written in for 30 days, since it may hold the results of a scan. A process does so before it makes its first one.
 void remove_stale_archive_directories();
 
 }  // namespace edi

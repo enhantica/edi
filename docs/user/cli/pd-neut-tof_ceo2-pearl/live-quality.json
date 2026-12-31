@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "dc0176ba7b8fc633da2211c95a0c3d1f66f88695a9b87990dba23e04b146d389",
+  "chi_square": "3.87614",
+  "points": {
+    "fit": {"ceo2.atom_site.Ce.adp_iso":["0.302","0.011"],"ceo2.atom_site.O.adp_iso":["0.4950","0.0075"]}
+  }
+}

@@ -1,5 +1,16 @@
 .pragma library
 
+function createTestWindow(component, width, height) {
+    const window = component.createObject(null, {width, height, visible: true});
+    if (window) {
+        // Main restores saved geometry during creation, including geometry left by an earlier data row.
+        window.showNormal();
+        window.width = width;
+        window.height = height;
+    }
+    return window;
+}
+
 // The base keeps non-current SwipeView pages alive. Scope lookups to the selected
 // page, then test clipping geometry. A decorative z:2 TabBar background does not
 // accept input, so stacking order alone is not an exposure oracle.
@@ -7,7 +18,18 @@ function page(window) {
     return window.contentArea[window.appBarCentralTabs.currentIndex];
 }
 
-function waitForWorkflowPage(testCase, window, advanceClock = null) {
+// Readiness checks which share a budget must never pass zero to Qt Quick Test:
+// several of its wait functions interpret zero as the default five seconds.
+function readinessDeadline(testCase, timeout, description) {
+    const deadline = Date.now() + timeout;
+    return (limit = timeout) => {
+        const remaining = deadline - Date.now();
+        testCase.verify(remaining > 0, "Readiness deadline expired: " + description);
+        return Math.min(remaining, limit);
+    };
+}
+
+function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = ms => ms) {
     testCase.tryVerify(() => {
         if (advanceClock)
             advanceClock();
@@ -16,7 +38,7 @@ function waitForWorkflowPage(testCase, window, advanceClock = null) {
         const viewport = selected?.parent?.parent;
         return viewport && viewport.currentItem === selected &&
             Math.abs(selected.mapToItem(viewport, 0, 0).x) < 1;
-    }, 5000, "The selected workflow page is aligned with its viewport before input");
+    }, timeLeft(5000), "The selected workflow page is aligned with its viewport before input");
 }
 
 function windowRoot(window) {
@@ -72,6 +94,54 @@ function scrollIntoView(control) {
                 parent.contentY + rect.y + rect.height / 2 - (top + bottom) / 2));
         }
     }
+}
+
+// Resize the real window after its startup geometry was restored.
+function inCompactWindow(testCase, window, testBody, timeLeft = ms => ms) {
+    const [width, height] = [window.width, window.height];
+    try {
+        window.width = 800;
+        window.height = 800;
+        testCase.tryCompare(window, "width", 800, timeLeft(5000));
+        testCase.tryCompare(window, "height", 800, timeLeft(5000));
+        window.update();
+        testCase.verify(testCase.waitForRendering(window.contentItem, timeLeft(5000)), "The 800 × 800 window draws after resizing");
+        testBody();
+    } finally {
+        window.width = width;
+        window.height = height;
+    }
+}
+
+// Wheel over a scrollable viewport, leaving its clipping and overlay rules active.
+function compactClickPoint(testCase, item) {
+    for (let viewport = item.parent; viewport; viewport = viewport.parent) {
+        if (typeof viewport.contentY !== "number" || !viewport.interactive)
+            continue;
+        for (let step = 0; step < 12; ++step) {
+            const center = item.mapToItem(viewport, item.width / 2, item.height / 2);
+            const top = viewport.coveredAbove || 0;
+            const bottom = viewport.height - (viewport.coveredBelow || 0);
+            const dx = viewport.contentWidth <= viewport.width ? 0 :
+                center.x < 0 ? 120 : center.x >= viewport.width ? -120 : 0;
+            const dy = viewport.contentHeight <= viewport.height ? 0 :
+                center.y < top ? 120 : center.y >= bottom ? -120 : 0;
+            if ((!dx && !dy) || bottom <= top)
+                break;
+            const point = clickPoint(viewport);
+            if (!point)
+                break;
+            const x = viewport.contentX;
+            const y = viewport.contentY;
+            testCase.mouseWheel(viewport, point.x, point.y, dx, dy);
+            testCase.tryCompare(viewport, "moving", false, 2000, "The compact viewport finishes scrolling");
+            if (viewport.contentX === x && viewport.contentY === y)
+                break;
+        }
+    }
+    const point = clickPoint(item);
+    testCase.verify(item.enabled && point, "The 800 × 800 window exposes the scrolled control: " + item.objectName);
+    return point;
 }
 
 function rendered(item) {
@@ -139,17 +209,21 @@ function groupNames(root) {
     return names;
 }
 
-function selectSidebarTab(testCase, page, suffix, sidebar = null) {
+function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null) {
     const name = "sideBar.tab." + suffix;
+    const timeLeft = window ? readinessDeadline(testCase, 5000, name + " before input") : ms => ms;
+    if (window)
+        waitForWorkflowPage(testCase, window, null, timeLeft);
     let tab;
     testCase.tryVerify(() => {
         tab = find(page, name);
         return tab && tab.visible && tab.enabled;
-    }, 5000, "The real sidebar exposes " + name + " after its page arrives");
-    if (!tab.checked)
-        testCase.mouseClick(tab, tab.width / 2, tab.height / 2);
+    }, timeLeft(5000), "The real sidebar exposes " + name + " after its page arrives");
+    if (!tab.checked) {
+        const point = window ? pointerAfterFrame(testCase, window, tab, null, timeLeft, true) : {x: tab.width / 2, y: tab.height / 2};
+        testCase.mouseClick(tab, point.x, point.y);
+    }
     testCase.tryCompare(tab, "checked", true, 2000, "Pointer input selects " + name);
-    testCase.tryVerify(() => !moving(page), 2000, "The selected sidebar pane finishes sliding");
     let owner = sidebar;
     for (let item = tab.parent; !owner && item; item = item.parent) {
         if (item.tabs !== undefined && Array.from(item.tabs).includes(tab))
@@ -159,6 +233,9 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null) {
     const index = Array.from(owner.tabs).indexOf(tab);
     testCase.verify(index >= 0, "The clicked tab is one of that sidebar's declared tabs: " + name);
     const pane = owner.items[index];
+    testCase.tryVerify(() => !moving(page) &&
+        (!window || (pane && Math.abs(pane.mapToItem(owner, 0, 0).x) < 1)),
+        2000, "The selected sidebar pane finishes sliding: " + name);
     testCase.verify(pane && pane.opacity === 1, "The selected sidebar pane is drawn: " + name);
     return pane;
 }
@@ -189,9 +266,19 @@ function preparingWorkflowTabs(window) {
     return preparing;
 }
 
-function click(testCase, probe, window, name, localLayout = false, advanceClock = null) {
+// Preserve the Qt ListView's declared press delay for pointer input to a delegate.
+function pressDelayFor(item) {
+    let delay = 0;
+    for (let parent = item.parent; parent; parent = parent.parent) {
+        if (typeof parent.pressDelay === "number")
+            delay = Math.max(delay, parent.pressDelay + 1);
+    }
+    return delay;
+}
+
+function click(testCase, probe, window, name, localLayout = false, advanceClock = null, timeLeft = ms => ms) {
     if (preparingWorkflowTabs(window).length > 0)
-        testCase.tryVerify(() => preparingWorkflowTabs(window).length === 0, 15000,
+        testCase.tryVerify(() => preparingWorkflowTabs(window).length === 0, timeLeft(15000),
                            "ADR-0052: declared workflow-page preparation completes before layout/input settling");
     if (localLayout) {
         // C18 callers explicitly request the target's layout while another live view keeps polishing.
@@ -202,63 +289,58 @@ function click(testCase, probe, window, name, localLayout = false, advanceClock 
             for (let ancestor = item; ancestor; ancestor = ancestor.parent)
                 if (ancestor.moving === true || testCase.isPolishScheduled(ancestor)) return false;
             return true;
-        }, 5000, "The enabled, exposed input and its containing layouts settle: " + name);
+        }, timeLeft(5000), "The enabled, exposed input and its containing layouts settle: " + name);
     } else {
         testCase.tryVerify(() => {
             if (advanceClock)
                 advanceClock();
             return !moving(window.contentItem);
-        }, 2000,
+        }, timeLeft(2000),
                            "I10/I19: viewports finish moving before locating the next real input");
-        testCase.verify(testCase.waitForPolish(window, 2000),
+        testCase.verify(testCase.waitForPolish(window, timeLeft(2000)),
                         "I10/I19: layout updates finish before locating real input");
         window.update();
-        testCase.verify(testCase.waitForRendering(window.contentItem),
+        testCase.verify(testCase.waitForRendering(window.contentItem, timeLeft(5000)),
                         "I10/I19: the settled layout renders before locating real input");
         testCase.tryVerify(() => {
             const found = control(probe, window, name);
             return found !== null && found.enabled && exposed(target(found));
-        }, 2000, "I10/I19: real input target is enabled and inside the visible viewport: " + name);
+        }, timeLeft(2000), "I10/I19: real input target is enabled and inside the visible viewport: " + name);
     }
     const item = target(control(probe, window, name));
-    // A ListView can deliberately defer presses (the pinned base uses pressDelay).
-    // Exercise that real event path with its declared delay, not a zero-duration click.
-    let inputDelay = 0;
-    for (let parent = item.parent; parent; parent = parent.parent)
-        if (typeof parent.pressDelay === "number")
-            inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
     const point = clickPoint(item);
-    testCase.mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
+    timeLeft(2000);
+    testCase.mouseClick(item, point.x, point.y, undefined, undefined, pressDelayFor(item));
     if (advanceClock)
         advanceClock();
     window.update();
-    testCase.verify(testCase.waitForRendering(window.contentItem),
+    testCase.verify(testCase.waitForRendering(window.contentItem, timeLeft(5000)),
                     "I10/I19: real input is followed by a rendered frame");
     if (name.includes(".tab."))
-        testCase.tryCompare(item, "checked", true, 2000,
+        testCase.tryCompare(item, "checked", true, timeLeft(2000),
                             "I10/I19: real input selects the requested tab: " + name);
     testCase.tryVerify(() => {
         if (advanceClock)
             advanceClock();
         return !moving(window.contentItem);
-    }, 2000,
+    }, timeLeft(2000),
                        "I10/I19: the selected viewport finishes moving before the next input");
 }
 
-function expandGroup(testCase, probe, window, name, localLayout = false) {
+function expandGroup(testCase, probe, window, name, localLayout = false, timeLeft = ms => ms) {
     let group = null;
     testCase.tryVerify(() => {
         // Discover a vertical scroll target only in the active horizontal pane.
         // Input still uses the fully clipped control() lookup after scrolling.
         group = find(page(window), name, true);
         return group !== null;
-    }, 2000, "I10/I19: the group exposure target belongs to the active visible pane: " + name);
+    }, timeLeft(2000), "I10/I19: the group exposure target belongs to the active visible pane: " + name);
     testCase.verify(group !== null, "I10/I19: the selected page owns the requested group: " + name);
     scrollIntoView(target(group));
-    if (group.collapsed) click(testCase, probe, window, name, localLayout);
+    if (group.collapsed) click(testCase, probe, window, name, localLayout, null, timeLeft);
     testCase.tryVerify(() => !group.collapsed && Math.abs(group.height -
         (group.titleArea.height + group.spacing + group.contentHeight + group.bottomPadding)) < 0.01,
-        2000, "I10/I19: group expansion finishes before its content is positioned or used: " + name);
+        timeLeft(2000), "I10/I19: group expansion finishes before its content is positioned or used: " + name);
 }
 
 function experimentDialog(testCase, window, name) {
@@ -313,13 +395,14 @@ function openAtomType(test, root, cell) {
     return experimentDialog(test, root, "atomType.dialog");
 }
 
-function openedParameterPopup(test, control) {
+function openedParameterPopup(test, control, timeLeft = ms => ms) {
     let popup = null;
     test.tryVerify(() => {
         popup = test.findChild(control, parameterPopupName(control));
         return popup !== null && popup.visible;
-    }, 2000, "Real pointer input shows the selected parameter's popup");
-    test.tryCompare(popup, "opened", true, 2000, "The selected parameter's popup finishes its opening animation");
+    }, timeLeft(2000), "Real pointer input shows the selected parameter's popup");
+    test.tryCompare(popup, "opened", true, timeLeft(2000), "The selected parameter's popup finishes its opening animation");
+    timeLeft(2000);
     return popup;
 }
 
@@ -331,11 +414,7 @@ function parameterPopup(test, cell, button) {
     scrollIntoView(cell);
     const point = clickPoint(cell);
     test.verify(point !== null, "The parameter number exposes a real pointer target");
-    let delay = 0;
-    for (let parent = cell.parent; parent; parent = parent.parent)
-        if (typeof parent.pressDelay === "number")
-            delay = Math.max(delay, parent.pressDelay + 1);
-    test.mouseClick(cell, point.x, point.y, button ?? Qt.LeftButton, Qt.NoModifier, delay);
+    test.mouseClick(cell, point.x, point.y, button ?? Qt.LeftButton, Qt.NoModifier, pressDelayFor(cell));
     return openedParameterPopup(test, cell);
 }
 
@@ -384,15 +463,19 @@ function checkPopupValueMark(test, control, popup, editor, kind) {
     }
 }
 
-function shorterThreeDigitNumber(number) {
+function threeDigitDisplay(number, keepDecimals = false) {
     const [mantissa, exponent] = number.toExponential(2).split("e");
     const power = Number(exponent);
     const decimal = Number(mantissa + "e" + exponent).toFixed(Math.max(0, 2 - power));
-    return shorterRoundedNumber(decimal, mantissa + "e" + power);
+    const text = roundedDisplay(decimal, mantissa + "e" + power);
+    return keepDecimals ? text : text.replace(/(\.\d*?)0+(?=×|$)/, "$1").replace(/\.(?=×|$)/, "");
 }
 
-function shorterRoundedNumber(decimal, exponentForm) {
+function roundedDisplay(decimal, exponentForm) {
     const scientific = scientificText(exponentForm);
+    const power = Number(exponentForm.split("e")[1]);
+    if (power < 0)
+        return power < -4 ? scientific : decimal;
     return scientific && scientific.length < decimal.length ? scientific : decimal;
 }
 
@@ -511,32 +594,91 @@ function pointerCover(window, item, point, paintOnly = false) {
     return path.join(" in ");
 }
 
-// A newly enabled item can already have geometry before its viewport paints it.
-function pointerAfterFrame(testCase, window, item, at = null) {
-    const ready = () => {
-        if (!visiblePointerPoint(window, item, at))
+function fullPointerTarget(window, item) {
+    const fits = viewport => {
+        const rect = item.mapToItem(viewport, 0, 0, item.width, item.height);
+        return rect.x >= 0 && rect.y >= 0 &&
+            rect.x + rect.width <= viewport.width && rect.y + rect.height <= viewport.height;
+    };
+    if (!fits(window.contentItem))
+        return false;
+    for (let ancestor = item.parent; ancestor; ancestor = ancestor.parent) {
+        if (ancestor.clip && !fits(ancestor))
             return false;
+    }
+    return true;
+}
+
+// A single frame can look stationary in the middle of a slide.
+function pointerAfterFrame(testCase, window, item, at = null, timeLeft = ms => ms, whole = false) {
+    const position = () => {
+        const point = visiblePointerPoint(window, item, at);
+        if (!point || (whole && !fullPointerTarget(window, item)))
+            return null;
         for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
             if (ancestor.opacity < 0.99 || ancestor.moving === true || ancestor.folding === true || ancestor.underway === true
                 || testCase.isPolishScheduled(ancestor))
-                return false;
+                return null;
         }
-        return true;
+        return {point, scene: item.mapToItem(window.contentItem, point.x, point.y),
+                bounds: item.mapToItem(window.contentItem, 0, 0, item.width, item.height)};
     };
     const name = pointerName(item);
-    let drawn;
-    testCase.tryVerify(() => {
-        if (!ready()) return false;
-        const point = visiblePointerPoint(window, item, at);
-        const scene = item.mapToItem(window.contentItem, point.x, point.y);
+    const deadline = Date.now() + timeLeft(2000);
+    const distance = (first, last) => Math.max(
+        Math.hypot(last.scene.x - first.scene.x, last.scene.y - first.scene.y),
+        Math.hypot(last.bounds.x - first.bounds.x, last.bounds.y - first.bounds.y),
+        Math.abs(last.bounds.width - first.bounds.width),
+        Math.abs(last.bounds.height - first.bounds.height));
+    let previous = null;
+    let first = null;
+    let still = 0;
+    let drewFrame = false;
+    let lastMovement = "none observed";
+    let state = "waiting for a drawn frame";
+    while (Date.now() < deadline) {
         window.update();
-        if (!testCase.waitForRendering(item, 100) || !ready()) return false;
-        drawn = visiblePointerPoint(window, item, at);
-        const drawnScene = item.mapToItem(window.contentItem, drawn.x, drawn.y);
-        return Math.hypot(drawnScene.x - scene.x, drawnScene.y - scene.y) <= 0.5;
-    }, 2000, "The pointer target is drawn at a settled click position: " + name);
-    testCase.compare(pointerCover(window, item, drawn), "", "The click on " + name + " is covered by");
-    return drawn;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0 || !testCase.waitForRendering(window.contentItem, remaining)) {
+            state = drewFrame ? "no further frame was drawn before the deadline" : "no frame was drawn before the deadline";
+            break;
+        }
+        drewFrame = true;
+        const next = position();
+        if (previous && next) {
+            // Check the whole run of frames as well as each step. A gradual slide can otherwise pass.
+            const movement = Math.max(distance(previous, next), distance(first, next));
+            if (movement > 0.5) {
+                lastMovement = movement.toFixed(2) + " px";
+                first = next;
+                still = 0;
+            } else {
+                ++still;
+            }
+            state = "only " + still + " consecutive stationary frames";
+            if (still >= 2 && Date.now() <= deadline) {
+                testCase.compare(pointerCover(window, item, next.point), "", "The click on " + name + " is covered by");
+                return next.point;
+            }
+        } else {
+            first = next;
+            still = 0;
+            state = next ? "first drawn position" : "target clipped, hidden, disabled or unsettled";
+        }
+        previous = next;
+    }
+    testCase.fail("The pointer target is drawn at a settled click position: " + name +
+        " (" + state + ", last movement: " + lastMovement + ")");
+}
+
+function clickDrawn(testCase, window, item, button = Qt.LeftButton, timeLeft = ms => ms) {
+    testCase.tryVerify(() => {
+        scrollIntoView(item);
+        const point = visiblePointerPoint(window, item);
+        return point !== null && pointerCover(window, item, point) === "";
+    }, timeLeft(3000), "The sidebar exposes the enabled, uncovered control: " + pointerName(item));
+    const point = pointerAfterFrame(testCase, window, item, null, timeLeft);
+    testCase.mouseClick(item, point.x, point.y, button, Qt.NoModifier, pressDelayFor(item));
 }
 
 // Software-rendered CI presses at the first callback seeing the exposed target.

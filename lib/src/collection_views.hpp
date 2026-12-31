@@ -60,23 +60,31 @@ struct KeyedView {
         }
         return -1;
     }
+    // The item set_item replaces under `name`: an empty name counts as the collection's own.
+    std::ptrdiff_t place_of(const std::string& name) const {
+        const std::string wanted = KeyTraits<T>::canonical(name);
+        const ItemVec<T>& items = vec();
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (KeyTraits<T>::canonical(key_of(*items[i])) == wanted)
+                return static_cast<std::ptrdiff_t>(i);
+        }
+        return -1;
+    }
     // Insert or replace in place under `name`. A file calibration is installed on a new experiment.
     void set_item(const std::string& name, std::shared_ptr<T> item) {
         validate_insert(*this, *item);  // per-collection admission (ADL; a no-op by default)
-        const std::string wanted = KeyTraits<T>::canonical(name);
         ItemVec<T>& items = vec();
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            if (KeyTraits<T>::canonical(key_of(*items[i])) == wanted) {
-                if constexpr (std::is_same_v<T, BraggPdExperiment>) {
-                    if (items[i].get() != item.get() &&
-                        (has_instrument_calibration(*items[i]) || has_instrument_calibration(*item))) {
-                        throw std::invalid_argument("experiment '" + wanted +
-                                                    "': add a new experiment for an instrument calibration");
-                    }
+        if (const std::ptrdiff_t place = place_of(name); place >= 0) {
+            const auto i = static_cast<std::size_t>(place);
+            if constexpr (std::is_same_v<T, BraggPdExperiment>) {
+                if (items[i].get() != item.get() &&
+                    (has_instrument_calibration(*items[i]) || has_instrument_calibration(*item))) {
+                    throw std::invalid_argument("experiment '" + KeyTraits<T>::canonical(name) +
+                                                "': add a new experiment for an instrument calibration");
                 }
-                items.replace_at(i, std::move(item));
-                return;
             }
+            items.replace_at(i, std::move(item));
+            return;
         }
         items.push_back(std::move(item));
     }

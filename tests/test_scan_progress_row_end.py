@@ -12,7 +12,7 @@ import edi
 import pytest
 from edi import __main__ as command
 
-SCAN = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project'
+SCAN = Path(__file__).parents[1] / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project'
 
 
 class _Terminal(io.StringIO):

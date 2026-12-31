@@ -125,7 +125,7 @@ auto members(ExperimentBase& e, Part<Section::Data> /*part*/) {
 }
 auto members(ExperimentBase& e, Part<Section::FitShare> /*part*/) {
     return std::tie(e.fit_n_data_points, e.fit_prof_r_factor, e.fit_prof_wr_factor, e.fit_prof_wr_expected,
-                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.fit_exit_reason, e.extracted_intensities,
+                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.fit_points, e.fit_exit_reason, e.extracted_intensities,
                     e.extracted_intensities_before_fit, e.admission);
 }
 
@@ -397,13 +397,18 @@ struct Values final : SectionState {
         crysta::Uncertainty start_uncertainty = crysta::Uncertainty::none();
         bool free = false;
         bool placeholder = false;
+        std::string given;
     };
     std::size_t parameters = 0;  // in the part, so a part of another shape is refused
     std::vector<Value> values;
     std::size_t bytes() const noexcept override { return sizeof(*this) + held_bytes_of_values(); }
 
    private:
-    std::size_t held_bytes_of_values() const noexcept { return values.capacity() * sizeof(Value); }
+    std::size_t held_bytes_of_values() const noexcept {
+        std::size_t bytes = values.capacity() * sizeof(Value);
+        for (const Value& value : values) bytes += value.given.capacity();
+        return bytes;
+    }
 };
 
 Values::Value value_of(const Parameter& parameter, std::size_t index) {
@@ -413,12 +418,13 @@ Values::Value value_of(const Parameter& parameter, std::size_t index) {
             parameter.start_value.get(),
             parameter.start_uncertainty.get(),
             parameter.free.get(),
-            parameter.placeholder};
+            parameter.placeholder,
+            parameter.given};
 }
 bool same_value(const Values::Value& a, const Values::Value& b) {
     return same_shape(a.value, b.value) && a.uncertainty == b.uncertainty &&
            same_shape(a.start_value, b.start_value) && a.start_uncertainty == b.start_uncertainty &&
-           a.free == b.free && a.placeholder == b.placeholder;
+           a.free == b.free && a.placeholder == b.placeholder && a.given == b.given;
 }
 void write_value(Parameter& parameter, const Values::Value& state) {
     parameter.value = state.value;
@@ -427,6 +433,7 @@ void write_value(Parameter& parameter, const Values::Value& state) {
     parameter.start_uncertainty = state.start_uncertainty;
     parameter.free = state.free;
     parameter.placeholder = state.placeholder;
+    parameter.given = state.given;
 }
 
 // A part ready to be written: nothing it does can fail.
@@ -1023,7 +1030,10 @@ void prepare_slot(const SectionState& state, Section section, Owner& owner, cons
         const std::vector<Parameter*> live = live_parameters(owner, section);
         if (live.size() != changed->parameters)
             throw std::invalid_argument("the parameters the step changed are no longer the project's");
-        for (const Values::Value& value : changed->values) values.emplace_back(live[value.index], &value);
+        for (const Values::Value& value : changed->values) {
+            live[value.index]->given.reserve(value.given.size());  // so that writing it back cannot fail
+            values.emplace_back(live[value.index], &value);
+        }
         return;
     }
     parts.push_back(static_cast<const PartState<Owner>&>(state).prepare(owner, from, to));

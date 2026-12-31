@@ -117,7 +117,7 @@ EaElements.Menu {
             id: line
 
             objectName: line.modelData.name
-            enabled: loadMenu.canLoad && (!line.modelData.folder || loadMenu.canLoadFolder)
+            allowed: loadMenu.canLoad && (!line.modelData.folder || loadMenu.canLoadFolder)
             labelWidth: loadMenu.labelWidth
             rightPadding: leftPadding
             fontIcon: line.modelData.icon

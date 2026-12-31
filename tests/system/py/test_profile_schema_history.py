@@ -12,7 +12,7 @@ import pytest
 from tests.fixtures.c11_t4_cw_selection.profile_names import CW_PROFILE_TAGS
 from tests.fixtures.cif_import_baseline.generate_readers import saved_columns
 from tests.fixtures.project_save.reference import declared_rule
-from tests.fixtures.report_units.iucr_reference import saved_record
+from tests.fixtures.report_units.iucr_reference import rounded_record
 from tests.fixtures.saved_spelling.fit_state import assert_written_parameters, parameter_state
 from tools.testing.fit_policy import generated_project
 
@@ -33,6 +33,7 @@ LEGACY_TERMS = {
     'axis_l': 'size_index_l',
 }
 COMBINED_D20_VERSIONS = {'v2', 'v3', 'v4'}
+D20_FIT_ENDPOINTS = {'v2', 'v3'}
 D20_PHASE_WIDTHS = {
     'broad_lorentz_size': 'broad_lorentz_y',
     'broad_lorentz_strain': 'broad_lorentz_x',
@@ -140,8 +141,25 @@ def _check_save(path, settings):
             )
 
 
-def _expected_parameters(reference, name):
-    parameters = reference['parameters']
+def _expected_parameters(reference, name, source):
+    # The old capture used zero as its missing-uncertainty sentinel. These
+    # archived inputs do not declare a numerical zero uncertainty.
+    explicit_zero = re.compile(rb'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\(0+\)')
+    assert all(not explicit_zero.search(path.read_bytes()) for path in source.rglob('*.edi')), (
+        'The archived starts contain no explicit zero-uncertainty token'
+    )
+    parameters = [
+        [
+            member,
+            value,
+            None if su == 0 else su,
+            free,
+            constrained,
+            start,
+            None if start_su == 0 and start is None else start_su,
+        ]
+        for member, value, su, free, constrained, start, start_su in reference['parameters']
+    ]
     if name not in COMBINED_D20_VERSIONS:
         return [[_identity(member), *values] for member, *values in parameters]
 
@@ -188,8 +206,8 @@ def _check_combined_d20(project, name):
     )
 
 
-def _check_model(project, reference, name):
-    expected = _expected_parameters(reference, name)
+def _check_model(project, reference, name, source):
+    expected = _expected_parameters(reference, name, source)
     assert GENERATOR['model_values'](project) == expected, (
         'Migration must retain every parameter value, uncertainty, freedom and starting value'
     )
@@ -229,6 +247,52 @@ def _check_explicit_separate_pattern(tmp_path, profiles):
     _check_pattern(project, profiles, 'v4')
 
 
+def _check_fit_values(name, outcome, target):
+    values = {_fit_identity(key, name): value for key, value in target['values'].items()}
+    assert outcome.values.keys() == values.keys(), (
+        'Migration must retain exactly the fitted parameter identities'
+    )
+    if name not in D20_FIT_ENDPOINTS:
+        assert outcome.values == pytest.approx(values, rel=1e-10, abs=1e-12), (
+            'Migration must preserve every fitted value under its current name'
+        )
+        return
+
+    uncertainty = target['uncertainty']
+    assert uncertainty.keys() == values.keys(), (
+        'The D20 fit reference gives an uncertainty for every fitted identity'
+    )
+    for key, expected in values.items():
+        su = uncertainty[key]
+        assert np.isfinite(su) and su > 0, f'{key}: the recorded D20 uncertainty is positive'
+        assert outcome.values[key] == pytest.approx(expected, rel=0, abs=su), (
+            f'{key}: migration keeps the D20 fit within its recorded standard uncertainty'
+        )
+
+
+def _expected_reduced_chi_square(name, profiles, target):
+    if name != 'v5' and name not in D20_FIT_ENDPOINTS:
+        return target['reduced_chi_square']
+    # ADR-0124 defines the objective as weighted residuals per degree of freedom.
+    bank = 'dream' if name == 'v5' else 'd20'
+    prefix = f'{name}/{bank}/'
+    fitted = profiles[prefix + 'fit']
+    used = np.isfinite(fitted)
+    points = np.count_nonzero(used)
+    nfree = len(target['values'])
+    if name == 'v5':
+        assert points == 1948 and nfree == 1, (
+            'The archived DREAM fit has 1948 weighted observations and one free scale'
+        )
+    else:
+        assert points == target['observations_used'], (
+            f'{name}: the archived D20 endpoint must retain its weighted observations'
+        )
+    observed = profiles[prefix + 'meas'][used]
+    sigma = profiles[prefix + 'su'][used]
+    return np.sum(((observed - fitted[used]) / sigma) ** 2) / (points - nfree)
+
+
 @pytest.mark.parametrize('name', GENERATOR['VERSIONS'])
 def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, name):
     source, expected = _stage(tmp_path, name)
@@ -238,7 +302,7 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
         sorted(experiment.name for experiment in project.experiments) == expected['experiments']
     ), 'Migration must preserve every original bank'
     _check_profile_settings(project, settings)
-    _check_model(project, expected, name)
+    _check_model(project, expected, name, source)
     _check_combined_d20(project, name)
     rule = declared_rule(source)
     assert project.su_rule == rule, 'The loaded project uses the archived or default IUCr rule'
@@ -258,14 +322,14 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
         assert not list(block.find_values('_microstructure.structure_id')), (
             'The saved D20 bank does not introduce a phase width identity'
         )
-    assert_written_parameters(reopened, before_save, rule=rule, round_plain=True)
+    assert_written_parameters(reopened, before_save, rule=rule)
     assert GENERATOR['relation_state'](reopened) == GENERATOR['relation_state'](project), (
         'The schema-six reopen must preserve all migrated aliases and constraints'
     )
     # Save applies written precision to the live model. Replay the archived fit at
     # its original precision through an independently loaded project.
     project = edi.Project.load(source)
-    _check_model(project, expected, name)
+    _check_model(project, expected, name, source)
     with np.load(FIXTURE / 'profiles.npz', allow_pickle=False) as profiles:
         project.analysis.calculate()
         _check_pattern(project, profiles, name)
@@ -276,12 +340,9 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
         assert outcome.converged == target['converged'], (
             'Migration must preserve the historical fit termination'
         )
-        values = {_fit_identity(key, name): value for key, value in target['values'].items()}
-        assert outcome.values == pytest.approx(values, rel=1e-10, abs=1e-12), (
-            'Migration must preserve every fitted value under its current name'
-        )
+        _check_fit_values(name, outcome, target)
         assert outcome.reduced_chi_square == pytest.approx(
-            target['reduced_chi_square'], rel=1e-10, abs=1e-12
+            _expected_reduced_chi_square(name, profiles, target), rel=1e-10, abs=1e-12
         ), 'Migration must preserve the least-squares objective'
         _check_pattern(project, profiles, name, fit=True)
 
@@ -406,8 +467,8 @@ def _assert_loaded_cw_widths(experiment, mode):
     else:
         assert not rows, 'Combined keeps the legacy widths without creating phase rows'
         x, y = profile.broad_lorentz_x, profile.broad_lorentz_y
-    assert (x.value, x.free, x.uncertainty) == (0.031, False, 0.0), (
-        'The authored fixed X retains its value and freedom'
+    assert (x.value, x.free, x.uncertainty) == (0.031, False, None), (
+        'The authored fixed X retains its value, freedom and absent uncertainty'
     )
     assert (y.value, y.free) == (0.05451, True), 'The authored Y retains its value and freedom'
     assert y.uncertainty == pytest.approx(0.00012), 'The authored Y retains its uncertainty'
@@ -425,7 +486,9 @@ def _assert_written_cw_profile(source_text, experiment_text, phase, mode):
     ), 'The pinned CW source must provide all seven unique historical cells'
     assert len(saved_widths) == len(CW_PROFILE_TAGS), 'The save must write seven unique bank cells'
     expected = {
-        CW_PROFILE_TAGS[tag]: saved_record(f'{tag} {value}'.encode()).decode().split(maxsplit=1)[1]
+        CW_PROFILE_TAGS[tag]: rounded_record(f'{tag} {value}'.encode(), 'iucr_99')
+        .decode()
+        .split(maxsplit=1)[1]
         for tag, value in source_widths
     }
     block = gemmi.cif.read_string(experiment_text).sole_block()
@@ -436,7 +499,7 @@ def _assert_written_cw_profile(source_text, experiment_text, phase, mode):
             'Separate writes the migrated widths under the linked phase ID'
         )
         assert list(block.find_values('_microstructure.strain_lorentz')) == [expected[x_tag]], (
-            'The saved phase strain retains the independently rounded X token'
+            'The saved phase strain retains the unchanged authored X token'
         )
         assert list(block.find_values('_microstructure.size_lorentz')) == [expected[y_tag]], (
             'The saved phase size retains the independently rounded Y token and uncertainty'
@@ -447,5 +510,5 @@ def _assert_written_cw_profile(source_text, experiment_text, phase, mode):
             'Combined saves both widths on the instrument without a microstructure loop'
         )
     assert dict(saved_widths) == expected, (
-        'The saved bank retains the exact mapped set and independently rounded instrument values'
+        'The saved bank keeps the exact mapped set, authored digits and IUCr uncertainties'
     )

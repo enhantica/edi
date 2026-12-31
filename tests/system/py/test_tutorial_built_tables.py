@@ -137,7 +137,7 @@ def built_table_style(tmp_path_factory):
     from tests.fixtures.tutorial_cases.browser import observe_html  # noqa: PLC0415
     from tests.integration.py.test_tutorial_empty_project import api  # noqa: PLC0415
 
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    project = api().Project.load(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project')
     project.report.html_offline = True
     project.analysis.calculate()
     outputs = [

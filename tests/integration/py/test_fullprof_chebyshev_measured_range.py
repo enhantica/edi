@@ -18,7 +18,7 @@ import pytest
 
 _PROJECT = (
     Path(__file__).resolve().parents[3]
-    / 'docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project'
+    / 'tests/fixtures/projects/pd-neut-tof_cecoal-polaris_chebyshev/project'
 )
 _LAST = '19004.658 3693 36387.0 4476.0\n'
 _REGION = '2 19000.0 20000.0\n'

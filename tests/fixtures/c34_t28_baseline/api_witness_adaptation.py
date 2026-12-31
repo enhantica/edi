@@ -78,6 +78,12 @@ SAVE_EDITS = [
 ]
 
 
+# Bind the approved full replacement lists separately from the mutable receipt.
+SAVE_OBSERVATION_EDITS_PIN = '711a31fbe1bb66e8c51634411a22763ddd4907ed935f13f281177a1701ecd39b'
+COMBINED_WIDTH_EDITS_PIN = 'cdae90b6823ba726a467a90ce0d9d2b13da1ef273886544536d3a33441bacc60'
+EQUAL_GUI_EDITS_PIN = '56553bea3b53f72e90032c1b42c746fd2f90420dd0231c6d8a9df3721eaf4e89'
+
+
 def tokens(text):
     # Keep string contents and every code token; ignore only comments and whitespace.
     pattern = r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*[\s\S]*?\*/|\w+|[^\s]'
@@ -107,7 +113,7 @@ def adapted_blob(original):
     assert hashlib.sha256(result).hexdigest() == receipt['adapted_sha256'], (
         'the adapted witness matches the fixed syntactic regression receipt'
     )
-    return result
+    return project_current_witness(result, receipt, COMBINED_WIDTH_EDITS_PIN)
 
 
 def adapted_gui_blob(original):
@@ -128,6 +134,26 @@ def adapted_gui_blob(original):
     result = before.replace(GUI_BEFORE, GUI_AFTER, 1).encode()
     assert hashlib.sha256(result).hexdigest() == receipt['adapted_sha256'], (
         'every other GUI witness byte remains bound to the original archive'
+    )
+    return project_current_witness(result, receipt, EQUAL_GUI_EDITS_PIN)
+
+
+def apply_approved_edits(text, edits, pin):
+    encoded = json.dumps(edits, separators=(',', ':')).encode()
+    assert hashlib.sha256(encoded).hexdigest() == pin, (
+        'Only the reviewed setup and documented equal-write policy may update a frozen witness'
+    )
+    for edit in edits:
+        before = edit['before']
+        assert text.count(before) == 1, 'Each approved update reaches one frozen source site'
+        text = text.replace(before, edit['after'], 1)
+    return text
+
+
+def project_current_witness(previous, receipt, pin):
+    result = apply_approved_edits(previous.decode(), receipt['current_replacements'], pin).encode()
+    assert hashlib.sha256(result).hexdigest() == receipt['current_sha256'], (
+        'The updated witness still binds every unaffected byte to the archive'
     )
     return result
 
@@ -150,7 +176,9 @@ def adapted_save_blob(original):
             'Each authorized Save adaptation reaches one original site'
         )
         result = result.replace(before, after, 1)
-    projected = result.encode()
+    projected = apply_approved_edits(
+        result, receipt['observation_replacements'], SAVE_OBSERVATION_EDITS_PIN
+    ).encode()
     assert hashlib.sha256(projected).hexdigest() == receipt['adapted_sha256'], (
         'Every other original currentness witness byte remains bound to its archive'
     )

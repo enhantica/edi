@@ -32,7 +32,7 @@ learn:
 - Read the domain and coefficients of a Chebyshev background and check the fitted residual.
 start:
   note: The Herbertsmithite example measured on HRPT. You fit it once, then estimate its background twice from the same fitted
-    pattern. Then switch to CeCoAl₃ measured on POLARIS for a Chebyshev background fit.
+    pattern. Then switch to CeCoAl₄ measured on POLARIS for a Chebyshev background fit.
   cases:
   - case: pd-neut-cwl_hs-hrpt
     files:
@@ -334,7 +334,7 @@ steps:
     The command line shows 520.175 for the last point, because it reads the fit back from the saved file, where the fitted
     values are rounded.'
 - id: step-10
-  action: Open the CeCoAl₃ example measured on POLARIS.
+  action: Open the CeCoAl₄ example measured on POLARIS.
   interfaces:
   - app
   - python
@@ -360,7 +360,7 @@ steps:
     check: examples-search:pd-neut-tof_cecoal-polaris
     tab: basic
   - title: Open the POLARIS example
-    text: Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.
+    text: Click **CeCoAl₄ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.
     page: project
     target: examples.open.pd-neut-tof_cecoal-polaris
     check: example:pd-neut-tof_cecoal-polaris
@@ -531,7 +531,7 @@ results:
   for the last point in `hs_subtract/experiments/hrpt.edi`, because it reads the rounded fitted values back from the saved
   project.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
-- For CeCoAl₃, the 24 orders span 3001.5891–19004.6582 µs and orders 0–11 vary. The fit ends at reduced χ² 2.85 and Rwp 2.08
+- For CeCoAl₄, the 24 orders span 3001.5891–19004.6582 µs and orders 0–11 vary. The fit ends at reduced χ² 2.85 and Rwp 2.08
   %, within ±0.02 and ±0.02 percentage points.
 - At 15,930.377 µs, the fitted residual is about +14,600 counts (within ±200) and the fitted background is about 28,420 counts
   (within ±50). The CLI recalculates from saved values, which are rounded to the reported precision.

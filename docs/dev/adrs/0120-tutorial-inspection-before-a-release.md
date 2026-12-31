@@ -33,7 +33,9 @@ same class kept coming back in lessons not yet looked at.
    card must resolve to a visible element. The outline is a 2 px line completely outside its element (the owner,
    2026-12-29, replacing 2 px in): 1 px clear of an element that draws a box, and 4 px clear of one that is only text
    or icons, across no wider than its text and icons, unless it draws a tick or a circle beside its text or is a row
-   as wide as its menu, which is framed whole. A box is one the element always draws, a table's border included, not one that shows under the
+   as wide as its menu, which is framed whole. A control and the text that names it share one frame: the text beside a
+   tick, the label above a field, and the name in front of a value on the Project page. The arrow still points at
+   the control itself. A box is one the element always draws, a table's border included, not one that shows under the
    pointer. Its corners are concentric with the element's. At the border of the window, or of the open menu a row is in,
    a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
    sides stay outside; its corners are square, but in a rounded window corner it takes that rounding. An element cut by
@@ -55,8 +57,8 @@ same class kept coming back in lessons not yet looked at.
    leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty
-   space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
-   the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
+   space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. In
+   a small window the step brings the side its control is on (ADR-0103 W7). A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The card stays anchored to the same midpoint as its rendered height changes when text reflows. The learner can move the card by its header grip.
    Try a wider or narrower card with the same font. The card floats over the current layout. Its placement never

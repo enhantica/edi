@@ -9,7 +9,7 @@ from pathlib import Path
 import edi
 import pytest
 
-SOURCE = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_y2o3-spodi/project'
+SOURCE = Path(__file__).parents[1] / 'tests/fixtures/projects/pd-neut-cwl_y2o3-spodi/project'
 SHIFTS = ('calib_sample_displacement', 'calib_sample_transparency')
 
 

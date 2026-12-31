@@ -23,6 +23,8 @@ import edi
 import pytest
 from edi import __main__ as cli
 
+from tools.testing.project_fixtures import fixture_project
+
 FIXTURE = Path(__file__).parent / 'fixtures' / 'fit_quality' / 'joint_fit_record_repro.py'
 OBSERVED = {'east': (8, 8, 12, 12), 'west': (17, 17, 23, 23)}
 EXCLUDED = (
@@ -346,15 +348,22 @@ def test_a_single_crystal_fit_keeps_the_reflections_it_fitted(tmp_path: Path) ->
     assert int(report['n_points_fitted']) == used
 
 
-def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None:
+def test_independent_fits_record_the_whole_run(tmp_path: Path) -> None:
     root = _project(tmp_path / 'independent', ('east', 'west'), 'independent')
     structure = (root / 'structures/crystal.edi').read_text()
     (root / 'structures/other.edi').write_text(structure.replace('data_crystal', 'data_other'))
     west = root / 'experiments/west.edi'
     west.write_text(west.read_text().replace('\ncrystal 1\n', '\nother 1\n'))
     _edi('fit', root, '--report', 'machine')
-    assert not (root / 'analysis/results.csv').exists()
-    assert not (root / 'analysis/results_experiments.csv').exists()
+    (pooled,) = _rows(root, 'results.csv')
+    assert (pooled['point'], pooled['fit_result.success']) == ('fit', 'True'), (
+        'The independent record describes both converged fits as one run'
+    )
+    banks = _rows(root, 'results_experiments.csv')
+    assert [(row['point'], row['experiment']) for row in banks] == [
+        ('fit', 'east'),
+        ('fit', 'west'),
+    ], 'Both independent experiments have their own result row'
 
 
 def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:
@@ -373,7 +382,7 @@ def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:
     assert not any(f'experiments/{bank}.edi' in text for bank in OBSERVED)
 
 
-CERIA = Path(__file__).parents[1] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/project'
+CERIA = fixture_project('pd-xray-cwl_ceo2-round-robin')
 LINKED = '20 100 10\n21 121 11\n22 144 12\n'
 
 
@@ -790,7 +799,6 @@ def test_export_to_a_bare_file_name_writes_it_in_the_working_folder(tmp_path: Pa
 # Every expected value below is the sum of the experiments' own weighted residuals over the sum of
 # their own degrees of freedom: the points each one uses, less the parameters named here that its
 # fit varies.
-CASES = Path(__file__).resolve().parents[1] / 'docs/user/cli'
 
 
 def _all_fixed(root: Path) -> edi.Project:
@@ -834,7 +842,7 @@ def _runs(records: list[tuple[int, float]]) -> list[list[float]]:
 def powders(tmp_path: Path) -> edi.Project:
     """The PbSO4 example, the laboratory pattern with a structure of its own: each fits alone."""
     root = tmp_path / 'project'
-    shutil.copytree(CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project', root)
+    shutil.copytree(fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab'), root)
     structure = (root / 'structures/pbso4.edi').read_text(encoding='utf-8')
     (root / 'structures/pbso4_lab.edi').write_text(
         structure.replace('data_pbso4', 'data_pbso4_lab'), encoding='utf-8'
@@ -1018,8 +1026,8 @@ def test_an_independent_fit_estimates_only_the_background_it_fits(powders):
 def settled(tmp_path: Path) -> edi.Project:
     """A Le Bail pattern whose fit settles intensities after its last iteration, then another."""
     root = tmp_path / 'project'
-    shutil.copytree(CASES / 'pd-neut-cwl_lbco-hrpt_le-bail/project', root)
-    other = CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project'
+    shutil.copytree(fixture_project('pd-neut-cwl_lbco-hrpt_le-bail'), root)
+    other = fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab')
     shutil.copy(other / 'structures/pbso4.edi', root / 'structures')
     shutil.copy(other / 'experiments/lab.edi', root / 'experiments')
     (root / 'analysis').mkdir(exist_ok=True)

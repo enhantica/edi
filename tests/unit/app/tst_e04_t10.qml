@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -9,8 +10,8 @@ import "E04Review.js" as Review
 import "AtomsSelector.js" as Atoms
 
 //  I17-I20. Hand-run while app-test is owner-disabled.
-// Buttons and tooltips are transcribed from diffraction-lib structure.html.j2,
-// not from the StructureToolbar under test.
+// The structure counts are independent of the production view. The toolbar
+// follows the application layout, with features before the camera controls.
 TestCase {
     id: test
     name: "E04T10StructureView"
@@ -23,7 +24,7 @@ TestCase {
     }
     function init() {
         Session.closeProject();
-        appWindow = application.createObject(null);
+        appWindow = Ui.createTestWindow(application, 1440, 900);
         verify(appWindow !== null, " gate 5 requires the production app window");
         appWindow.requestActivate();
         tryCompare(appWindow, "active", true, 2000, " gate 5 real pointer input reaches the active production window");
@@ -46,8 +47,8 @@ TestCase {
         return result;
     }
     function click(name) {
-        const button = object("structure.toolbar." + name);
-        mouseClick(button, button.width / 2, button.height / 2);
+        const deadline = Ui.readinessDeadline(test, 2000, "Structure toolbar " + name);
+        Ui.clickDrawn(test, appWindow, object("structure.toolbar." + name), Qt.LeftButton, deadline);
     }
     function test_committed_structure_counts_data() {
         // Counts are independently measured crysta API values in packet P0 table 1.
@@ -73,40 +74,73 @@ TestCase {
         ];
     }
     function test_committed_structure_counts(data) {
-        open("docs/user/cli/" + data.path + "/project");
+        open(ExampleRoots.fixed(data.path + "/project"));
         compare(view.atomCount, data.atoms, " I3 root count is independent crysta position count");
         compare(view.bondCount, data.bonds, " I7 root count is independent crysta bond count");
         compare(view.cellEdgeCount, 12, " I2 root count exposes twelve cell edges");
         verify(view.revision > 0, " I12 a visible first scene has a publication revision");
-        ["spheres", "cylinders", "shared", "labels", "legend", "hover", "hint"].forEach(name => object("structure.view." + name));
-        compare(object("structure.view.hint").text.split(/\n|,\s*/), ["drag = rotate", "wheel = zoom", "right-drag = pan"], " I19 hint retains the three independent pointer rules across line layout");
+        ["spheres", "cylinders", "shared", "labels", "legend", "hover"].forEach(name => object("structure.view." + name));
+        const plot = object("structure.view.plot");
+        const point = plot.mapToItem(view, plot.width / 2, plot.height / 2);
+        verify(waitForRendering(view, 2000), " I19 the actual Structure plot draws before pointer input");
+        const controller = view.controller;
+        const rotation = String(controller.cameraRotation);
+        mouseDrag(view, point.x, point.y, 24, 12);
+        verify(String(controller.cameraRotation) !== rotation, " I19 a left drag rotates the actual view");
+        const zoom = controller.magnification;
+        mouseWheel(view, point.x, point.y, 0, 120);
+        verify(controller.magnification > zoom, " I19 wheel input zooms the actual view");
+        const centre = controller.projectedCentre(0);
+        mouseDrag(view, point.x, point.y, 24, 12, Qt.RightButton);
+        const moved = controller.projectedCentre(0);
+        verify(moved.x !== centre.x && moved.y !== centre.y, " I19 a right drag pans the actual view");
     }
     function test_toolbar_buttons_tooltips_order_placement_and_defaults() {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
-        const buttons = [["projection", "Parallel (orthographic) view"], ["a", "View along a"], ["b", "View along b"], ["c", "View along c"], ["reset", "Reset view"], ["atoms", "Atoms: all / asymmetric unit / none"], ["labels", "Labels"], ["bonds", "Bonds"], ["cell", "Cell"], ["axes", "Axes"]];
-        let right = -1;
-        buttons.forEach(row => {
-            const button = object("structure.toolbar." + row[0]);
-            verify(button.visible, " I18 available features have visible buttons");
-            compare(button.toolTip, row[1], " I18 tooltip is the diffraction-lib button's tooltip");
-            compare(button.width, button.height, " I18 reused chart buttons keep their square shape");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
+        const toolbar = object("structure.toolbar");
+        const buttons = [["atoms", "Atoms: All"], ["labels", "Labels"], ["bonds", "Bonds"],
+                         ["cell", "Cell"], ["axes", "Axes"], ["projection", "Parallel (orthographic) view"],
+                         ["a", "View along a"], ["b", "View along b"], ["c", "View along c"], ["reset", "Reset view"]];
+        const deadline = Ui.readinessDeadline(test, 2000, "Structure toolbar layout");
+        verify(waitForPolish(toolbar, deadline()), " I18 the Structure toolbar completes layout");
+        appWindow.update();
+        verify(waitForRendering(toolbar, deadline()), " I18 the Structure toolbar actually draws");
+        let previous = Qt.point(-1, -1);
+        for (const [name, tooltip] of buttons) {
+            const button = object("structure.toolbar." + name);
+            verify(button.visible && Ui.exposed(button), " I18 available features have visible buttons: " + name);
+            compare(button.toolTip, tooltip, " I18 the ordered Structure control has its published tooltip: " + name);
+            if (name !== "atoms")
+                compare(button.width, button.height, " I18 the icon buttons keep their square shape");
             const point = button.mapToItem(view, 0, 0);
-            verify(point.x > right && point.y > 0 && point.y < view.height / 3, " I18 buttons follow the reference order inside the view's top band");
-            right = point.x;
-        });
-        verify(!findChild(view, "structure.toolbar.moments"), " I18 no unused moments feature is offered");
-        ["atoms", "bonds", "cell", "axes"].forEach(name => verify(object("structure.toolbar." + name).checked, " I18 default available geometry features are on"));
+            verify(point.y > 0 && point.y + button.height < view.height / 3 &&
+                   (point.y > previous.y + 1 || (Math.abs(point.y - previous.y) <= 1 && point.x > previous.x)),
+                   " I18 features precede the camera controls in the view's top band: " + name);
+            previous = point;
+        }
+        const moments = findChild(view, "structure.toolbar.moments");
+        verify(!moments || !moments.visible, " I18 no unused moments feature is offered");
+        const atoms = object("structure.toolbar.atoms");
+        Atoms.checkEntries(test, atoms, ["All", "Asymmetric unit (crystal)", "None"]);
+        Atoms.checkSelected(test, atoms, "All");
+        compare(view.options.atoms, "all", " I18 the default shows all atoms");
+        ["bonds", "cell", "axes"].forEach(name => verify(object("structure.toolbar." + name).checked, " I18 default available geometry features are on"));
         verify(!object("structure.toolbar.labels").checked, " I18 labels start off");
         const colors = object("structure.toolbar.colors");
-        compare(colors.currentText, "jmol", " I18 colour scheme defaults to the base's Jmol palette");
+        compare(colors.currentText, "Jmol", " I18 colour scheme defaults to the base's Jmol palette");
         compare(colors.count, 2, " I18 colour selector offers exactly the two published schemes");
-        compare(colors.textAt(0), "jmol", " I18 Jmol is the first colour scheme");
-        compare(colors.textAt(1), "vesta", " I18 VESTA is the second colour scheme");
-        const download = object("structure.toolbar.download");
-        compare(download.toolTip, "Download PNG", " I18 download action names the PNG output");
-        const at = download.mapToItem(view, 0, 0);
-        verify(at.x > view.width / 2 && at.y > view.height / 2, " I18 standalone download sits inside the bottom-right corner");
+        compare(colors.textAt(0), "Jmol", " I18 Jmol is the first colour scheme");
+        compare(colors.textAt(1), "VESTA", " I18 VESTA is the second colour scheme");
+        const save = Ui.control(Probe, appWindow, "mainArea.saveImage");
+        const button = Ui.control(Probe, appWindow, "mainArea.saveImage.button");
+        verify(save && button && Ui.exposed(button), " I18 the actual Structure view offers its Save image action");
+        compare(button.toolTip, "Save image", " I18 the shared image action names its purpose");
+        compare(save.target, view.imageItem, " I18 Save image targets the currently drawn structure");
+        const at = button.mapToItem(view, 0, 0);
+        verify(at.x >= 0 && at.x < view.width / 2 && at.y > view.height / 2,
+               " I18 the shared Save image action sits in the view's bottom-left corner");
     }
+
     function test_opened_popup_shows_its_entries_data() {
         return [
             {
@@ -138,7 +172,7 @@ TestCase {
     function test_opened_popup_shows_its_entries(data) {
         // I18 and D11's externally declared choices must be drawn, not only counted.
         EaStyle.Colors.theme = data.dark ? EaStyle.Colors.DarkTheme : EaStyle.Colors.LightTheme;
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         const combo = object(data.control);
         verify(combo !== null, " I18/D11 real selected page owns the popup control");
         Ui.scrollIntoView(combo);
@@ -182,7 +216,7 @@ TestCase {
         tryCompare(combo.popup, "opened", false, 2000, " I18/D11 selecting a visible entry closes the popup");
     }
     function test_nuclear_atom_choices() {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         tryVerify(() => Ui.control(Probe, appWindow, "structure.toolbar.atoms") !== null, 5000,
                   "The nuclear Atoms selector is exposed after the toolbar settles");
         const atoms = object("structure.toolbar.atoms");
@@ -197,15 +231,17 @@ TestCase {
         tryCompare(view.controller.spheres, "count", all, 2000, "All restores the nuclear spheres");
     }
     function test_projection_reset_and_feature_behaviour() {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         const projection = object("structure.toolbar.projection");
         click("projection");
-        compare(projection.toolTip, "Perspective view", " I18 projection button toggles to the real perspective camera");
+        tryCompare(view.controller, "projection", "perspective", 2000, " I18 one click selects the real perspective camera");
+        compare(projection.toolTip, "Perspective view", " I18 the tooltip describes the actual perspective camera");
         ["a", "b", "c"].forEach(name => click(name));
         click("reset");
         compare(projection.toolTip, "Perspective view", " I18 reset preserves the selected projection");
         click("projection");
-        compare(projection.toolTip, "Parallel (orthographic) view", " I18 opposite toggle restores orthographic projection");
+        tryCompare(view.controller, "projection", "orthographic", 2000, " I18 a second click selects the real orthographic camera");
+        compare(projection.toolTip, "Parallel (orthographic) view", " I18 the tooltip describes the actual orthographic camera");
         ["labels", "bonds", "cell", "axes"].forEach(name => {
             const button = object("structure.toolbar." + name);
             const before = button.checked;

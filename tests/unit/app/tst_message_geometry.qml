@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import edi.app
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 Item {
@@ -49,9 +50,15 @@ Item {
         function test_wrapping_and_repeated_empty_transitions_settle() {
             let shortHeight = 0;
             let fixedWidth = 0;
-            const fixtures = ["e04_t1/warning-project", "message_wrapping", "message_wrapping"];
+            const short = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/e04_t1/warning-project"));
+            const analysis = "analysis/analysis.edi";
+            const source = SettingsProof.text(short, analysis);
+            verify(source.includes('"legacy-e04-warning-witness"'), "The short warning uses the real unsupported-minimizer witness");
+            verify(SettingsProof.write(short, analysis, source.replace('"legacy-e04-warning-witness"', '"old"')), "The short witness changes only the invalid token");
+            const long = Qt.resolvedUrl("../../fixtures/message_wrapping");
+            const fixtures = [short, long, long];
             for (let pass = 0; pass < fixtures.length; ++pass) {
-                verify(Session.openProject(Qt.resolvedUrl("../../fixtures/" + fixtures[pass])), Session.lastError);
+                verify(Session.openProject(fixtures[pass]), Session.lastError);
                 compare(Session.loadWarnings.count, 1);
                 const message = Session.loadWarnings.text(0, "message");
                 dialog.open();

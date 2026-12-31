@@ -237,7 +237,9 @@ AppDialog {
         id: fieldSlot
         property string key: ""
         readonly property var options: dialog.fieldsRevision >= 0 ? dialog.fieldOptions(key) : []
-        readonly property var choices: [""].concat(options)
+        // What was typed before the values came stays, also when it is none of them.
+        readonly property string typed: dialog.values[key] ?? ""
+        readonly property var choices: ["", ...options, ...(options.includes(typed) || typed === "" ? [] : [typed])]
         width: column.cellWidth
         height: options.length > 0 ? box.height : textField.height
         EaElements.TextField {

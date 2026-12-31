@@ -15,12 +15,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/online_popup_contract'
 FORMULA = 'Ba0.5 Co La0.5 O3'
+DECLARED_FORMULA = 'Ba0.25 Co La0.75 O3'
 ELEMENTS = ['Ba', 'Co', 'La', 'O']
 REFERENCE = {
     'authors': 'Smith; Jones',
     'journal': 'Phys. Rev. B',
     'volume': '40',
-    'firstpage': '34',
+    'first_page': '34',
     'year': '2026',
     'doi': '10.5555/edi.fixture.2026.34',
 }
@@ -111,10 +112,13 @@ def generated(tmp_path_factory):
     for declaration in (False, True):
         case = root / str(declaration)
         project = case / 'examples/witness/project'
-        shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+        shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
         text = (FIXTURE / 'occupancy.cif').read_text()
+        sample = project / 'structures/lbco.edi'
+        sample.write_text(sample.read_text() + "\n_chemical_formula_sum '" + FORMULA + "'\n")
         if declaration:
-            text += "\n_chemical_formula_sum 'La Co O3'\n"
+            # The deposited order differs from the publication's Hill order.
+            text += "\n_chemical_formula_sum 'La0.75 Ba0.25 Co O3'\n"
         tutorials = case / 'tutorials'
         tutorials.mkdir()
         (tutorials / 'lbco.cif').write_text(text)
@@ -134,6 +138,8 @@ def generated(tmp_path_factory):
         module.EXAMPLES = case / 'examples'
         module.METADATA = metadata
         module.TUTORIAL_FILES = tutorials
+        module.COLLECTION_STRUCTURES = case / 'unrelated-structures'
+        module.COLLECTION_STRUCTURES.mkdir()
         output = case / 'collection'
         assert module.populate(output) == 0, (
             'The actual producer accepts the independent input corpus'
@@ -151,13 +157,18 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
     _, value = generated[declared]
     rows = [entry for entry in value['entries'] if entry['kind'] == kind]
     assert rows, 'The producer corpus actually exercises every owner-declared collection kind'
-    assert all(
-        entry.get('formula')
-        == ('Co La O3' if declared and entry['id'].startswith('tutorial-') else FORMULA)
-        and entry.get('elements')
-        == (['Co', 'La', 'O'] if declared and entry['id'].startswith('tutorial-') else ELEMENTS)
-        for entry in rows
-    ), 'Every entry derives formula and elements from sample files rather than its display name'
+    tutorial_id = {'structure': 'tutorial-lbco', 'data': 'tutorial-hrpt'}.get(kind)
+    if tutorial_id is not None:
+        assert sum(entry['id'] == tutorial_id for entry in rows) == 1, (
+            f'The authored tutorial witness {tutorial_id} occurs exactly once in {kind}'
+        )
+    for entry in rows:
+        expected = DECLARED_FORMULA if declared and entry['id'] == tutorial_id else FORMULA
+        assert entry.get('formula') == expected and entry.get('elements') == ELEMENTS, (
+            'Entries publish the full Hill formula from the sample or its declared formula: '
+            f'{entry["id"]} has {entry.get("formula")!r} and {entry.get("elements")!r}; '
+            f'expected {expected!r} and {ELEMENTS!r}'
+        )
 
 
 def check(folder):
@@ -185,13 +196,23 @@ def test_check_refuses_missing_composition_when_files_define_a_structure(tmp_pat
         'The independently complete composition is a valid check control'
     )
     damaged = copy.deepcopy(value)
-    for field in ('formula', 'elements') if missing == 'both' else (missing,):
+    fields = ('formula', 'elements') if missing == 'both' else (missing,)
+    for field in fields:
         damaged['entries'][0].pop(field)
     index.write_text(json.dumps(damaged))
     result = check(tmp_path)
     assert result.returncode != 0 and 'Traceback' not in result.stderr, (
-        'Check cleanly refuses absent formula or elements when the entry files define a structure'
+        'Publication cleanly refuses absent composition fields when the source defines them'
     )
+    reported_field = 'elements' if missing == 'elements' else 'formula'
+    assert f'no {reported_field}' in result.stderr, (
+        f'The publication refusal identifies the missing {reported_field} field: {result.stderr}'
+    )
+    if missing == 'elements':
+        entry = edi.load_collection(tmp_path).find('witness')
+        assert (entry['formula'], entry['elements']) == (FORMULA, ELEMENTS), (
+            'The reader derives Hill-ordered symbols from a legacy index with a retained formula'
+        )
 
 
 @pytest.mark.parametrize('present', [False, True])

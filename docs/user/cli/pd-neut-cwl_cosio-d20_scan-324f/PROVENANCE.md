@@ -64,3 +64,9 @@ magnetic moment is retried at the length a quadratic model of the residual predi
 descent and the ladder for three iterations each from the start and continues with the one at the lower χ². Measured
 with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`, `OMP_NUM_THREADS=4`:
 iterations 3 → 1. No `reference` value moved.
+
+**Re-pinned 2026-12-30.** The pinned crysta program at `2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd` fitted the
+exact staged template with `crysta fit <copy> --dry --verbosity full` and `OMP_NUM_THREADS=1`.
+The edi run agreed at machine-report precision. `iterations` 1 → 3.
+The original reference quantities and all comparison bounds still apply.
+Raw crysta record SHA-256 `d19d250c62a0839bc6f18e1938c9f01d3c044ce684bed85e3a84a5e3f256804f`.

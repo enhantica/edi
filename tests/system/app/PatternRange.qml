@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -132,7 +133,7 @@ Item {
             Preferences.resetToDefaults();
             Preferences.patternMeasuredStyle = "band";
             Preferences.patternYScale = "linear";
-            const parameter = open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project");
+            const parameter = open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-4/project"));
             const original = parameter.value, initial = bounds();
             edit(original * 1000);
             verify(curve().high > initial.high, "The independently excessive scale makes the calculated curve far higher than the initial data range");
@@ -178,7 +179,7 @@ Item {
             verify(bounds().high > initial.high && bounds().high < high.high, "A discrete parameter step refits directly instead of retaining an earlier enlarged range");
             verify(maximumChanges.count <= 1 && minimumChanges.count <= 1, "A discrete parameter step fits each endpoint at most once");
             fitMatchesReset(bounds());
-            const bankScale = open("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+            const bankScale = open(ExampleRoots.fixed("pd-neut-tof_ncaf-wish-2bank_start-3/project"));
             edit(bankScale.value * 1000);
             const beforeDataset = bounds();
             Session.project.currentExperimentIndex = 1;
@@ -189,7 +190,7 @@ Item {
             field = fieldFactory.createObject(app.contentItem, {item: replacement});
             edit(replacement.value * 1000);
             const beforeModel = bounds();
-            open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project");
+            open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-4/project"));
             verify(bounds().high - bounds().low < beforeModel.high - beforeModel.low, "Opening another model recomputes its range instead of retaining the previous model's expanded bounds");
             fitMatchesReset(bounds());
         }

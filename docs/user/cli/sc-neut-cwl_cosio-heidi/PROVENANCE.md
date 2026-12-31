@@ -60,3 +60,18 @@ magnetic moment is retried at the length a quadratic model of the residual predi
 descent and the ladder for three iterations each from the start and continues with the one at the lower χ². Measured
 with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`, `OMP_NUM_THREADS=4`:
 iterations 14 → 7. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 142 | 133 |
+| reduced χ² | 0.6191 | 0.6273 |
+| R<sub>wp</sub> | 4.18 % | 4.21 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+The mixed extinction terms 12, 13 and 23 are fixed at 0; free, the tensor at 55 K had a negative eigenvalue.

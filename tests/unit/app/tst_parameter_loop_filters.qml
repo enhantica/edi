@@ -146,8 +146,8 @@ TestCase {
         console.log("PARAMETER_LOOP_FILTERS " + kind + " groups=" + groups.length + " background=" + expectedCount + " variability=all,free,fixed,not-fittable ids=" + (numeric ? "numeric" : "named") + " chunk=" + chunk + " checked=" + visited);
     }
     function hot(kind, example, automatic) {
-        verify(Examples.bundled(this, Session, example), "The hot category control must load the actual published measured-data example: " + example);
-        Examples.waitForOpen(this, Session, example);
+        verify(Examples.fixture(Session, example), "The hot category control must load the actual published measured-data example: " + example);
+
         tryVerify(() => !Session.project.calculating, 1000, "The actual example calculation must settle before replacing background rows");
         Session.project.currentExperiment.backgroundEstimateMode = "manual";
         group = parameters.createObject(appWindow.contentItem, {

@@ -24,7 +24,7 @@ SEEDS = {
 def project_path(seed):
     if LIB.__name__ == 'crysta':
         return ROOT / 'tests/fitting' / seed / 'project'
-    return ROOT / 'docs/user/cli' / SEEDS[seed] / 'project'
+    return ROOT / 'tests/fixtures/projects' / SEEDS[seed] / 'project'
 
 
 def calculators(path):

@@ -11,7 +11,8 @@ import edi
 import pytest
 
 EXAMPLE = (
-    Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/project'
+    Path(__file__).resolve().parents[3]
+    / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin/project'
 )
 # A fit of the CeO2 standard of this example. At its last reflection the squared width is a small
 # difference of large terms, and it turns negative when the three are cut at their uncertainties.

@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "17e5a317b0be21d89a498a8947a568a892de4e3e33a418cf817e0c3e7890698e",
+  "chi_square": "4.15171",
+  "points": {
+    "fit": {"cosio.cell.length_a":["10.32055","0.00025"],"cosio.cell.length_b":["6.01449","0.00015"],"cosio.cell.length_c":["4.79094","0.00012"],"cosio.atom_site.Co1.adp_iso":["0.356","0.079"],"cosio.atom_site.Co2.fract_x":["0.27923","0.00068"],"cosio.atom_site.Co2.fract_z":["0.9802","0.0015"],"cosio.atom_site.Si.fract_x":["0.09393","0.00039"],"cosio.atom_site.Si.fract_z":["0.42972","0.00083"],"cosio.atom_site.Si.adp_iso":["0.494","0.063"],"cosio.atom_site.O1.fract_x":["0.09144","0.00031"],"cosio.atom_site.O1.fract_z":["0.76913","0.00066"],"cosio.atom_site.O1.adp_iso":["0.858","0.062"],"cosio.atom_site.O2.fract_x":["0.44878","0.00026"],"cosio.atom_site.O2.fract_z":["0.21534","0.00068"],"cosio.atom_site.O2.adp_iso":["0.713","0.062"],"cosio.atom_site.O3.fract_x":["0.16396","0.00023"],"cosio.atom_site.O3.fract_y":["0.03192","0.00034"],"cosio.atom_site.O3.fract_z":["0.27888","0.00051"],"cosio.atom_site.O3.adp_iso":["0.994","0.051"]}
+  }
+}

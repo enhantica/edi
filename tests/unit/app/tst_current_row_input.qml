@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -9,6 +10,7 @@ import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "../../fixtures/current_row_style/reference.js" as RowStyle
 import "RenderedTable.js" as Render
+import "CurrentRowColumns.js" as Columns
 import "UiInteraction.js" as Ui
 
 Item {
@@ -191,7 +193,7 @@ Item {
         function prepare(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             if (data.table === "scatteringLengths.list") {
-                const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20/project"));
+                const root = SettingsProof.copyProject(Examples.fixtureSource("pd-neut-cwl_cosio-d20"));
                 const path = "structures/cosio.edi";
                 const source = SettingsProof.text(root, path);
                 verify(source.length > 0 && !source.includes("_scattering_length.type_symbol"),
@@ -229,12 +231,12 @@ Item {
                 return;
             }
             if (data.type === "SingleCrystalTable") {
-                const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
+                const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
                 verify(Session.openProject(root), "Single-crystal row input uses the actual loaded reflection model");
             } else {
                 const example = "pd-neut-cwl_cosio-d20";
-                verify(Examples.bundled(this, Session, example), "Real input uses a loaded scientific project");
-                Examples.waitForOpen(this, Session, example);
+                verify(Examples.fixture(Session, example), "Real input uses a loaded scientific project");
+
             }
             const project = Session.project, structure = project.currentStructure, experiment = project.currentExperiment;
             if (data.table === "structures.list" || data.table === "linkedStructure.list")
@@ -348,6 +350,13 @@ Item {
         function editCell(data, row, column, preferPopup) {
             const name = data.editControls?.[column];
             return name ? Ui.find(table.itemAtIndex(row), name + "." + row, true) : cellAt(row, column, preferPopup);
+        }
+        function verifyEditorColumn(data, column, editor) {
+            if (data.editControls?.[column]) {
+                const heading = data.editHeaders?.[column];
+                verify(heading, "Each named editor declares its expected header independently of its position");
+                compare(Columns.namedError(table, editor, heading), "", "The editor appears in its own rendered column");
+            }
         }
         function numberInput(cell) {
             return Render.descendants(cell).find(item => item.popupOpen !== undefined && item.item && item.editText !== undefined);
@@ -465,6 +474,12 @@ Item {
         }
         function test_input(data) {
             prepare(data);
+            for (let index = 0; index < Math.min(2, table.count); ++index) {
+                const row = table.itemAtIndex(index);
+                verify(row !== null, "The production row is laid out before checking its numeric cells");
+                compare(Columns.numericErrors(table, row).join("; "), "",
+                    "Every visible numeric cell is under its own column in " + data.table);
+            }
             if (data.table === "structures.list" && data.mode === "cursor" && !data.dark) {
                 const names = ["2104226", "1e5"];
                 for (const [index, name] of names.entries()) {
@@ -517,6 +532,7 @@ Item {
                 const index = data.cursorRow ?? target;
                 const lookup = () => editCell(data, index, column);
                 const cell = inputTarget(lookup);
+                verifyEditorColumn(data, column, cell);
                 const number = numberInput(cell);
                 click(lookup);
                 const popup = number ? Ui.openedParameterPopup(this, number) : null;
@@ -576,7 +592,10 @@ Item {
                 if (target)
                     click(() => cellAt(0, 0));
                 const lookup = () => editing ? editCell(data, target, column, true) : cellAt(target, column, true);
-                const number = editing ? numberInput(inputTarget(lookup)) : null;
+                const cell = editing ? inputTarget(lookup) : null;
+                if (editing)
+                    verifyEditorColumn(data, column, cell);
+                const number = editing ? numberInput(cell) : null;
                 const readOnlyPopup = editing && column === data.readOnlyPopupColumn;
                 if (readOnlyPopup)
                     verify(number && number.readOnly, "The second ADP row exposes the tied Co2 parameter");

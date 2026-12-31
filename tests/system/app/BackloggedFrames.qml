@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -71,7 +72,7 @@ Item {
             verify(app !== null, "The backlog gate opens the actual application");
             app.requestActivate();
             tryCompare(app, "active", true, 2000, "The backlog actor owns real application input");
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project"));
+            const root = SettingsProof.copyProject(Probe.repoUrl(ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-162f/project")));
             verify(Session.openProject(root), "The backlog gate uses every independently saved file of the real scan");
             Ui.click(test, Probe, app, "appBar.tab.analysis");
             settled();

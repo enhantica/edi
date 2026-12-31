@@ -25,6 +25,7 @@ from edi_highlight import looks_like_cif
 from render_experiments import badge, filter_bar, replace, tag_registry
 from render_notebook_pages import NOT_RUN, SKIPPED, colab_url, page
 from render_notebook_pages import _Views as Views  # noqa: PLC2701 - same site, same rules
+from render_verification import _error as cell_error  # noqa: PLC2701 - same site, same rules
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'website/surfaces/docs'
@@ -221,6 +222,10 @@ def _python_page(
     run = any(cell.get('outputs') for cell in notebook['cells'])
     if not run and require_outputs:
         raise SystemExit(f'{source} has no outputs: run `pixi run lessons-run` first')
+    if require_outputs:
+        for number, cell in enumerate(notebook['cells'], 1):
+            if (error := cell_error({'cells': [cell]})) is not None:
+                raise SystemExit(f'{source}: cell {number} ended with an error: {error}')
     downloads = DOCS / 'assets/tutorials/lessons'
     downloads.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, downloads / source.name)

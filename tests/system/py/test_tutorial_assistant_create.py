@@ -155,17 +155,10 @@ def test_empty_current_session_uses_normal_create_load_and_current_save(  # noqa
             'Show ON exposes the actual normal Project control and hides Assistant before '
             'locating or cueing Create'
         )
-        # FIRST77 Main.qml175 defines assistantSelected as the return/preference
-        # icon state. It may stay true while native presentation hides Assistant.
-        # Preserve that observation and check its documented formula separately.
         assert qml(
             actor,
-            'assistantToggle.assistantSelected === (assistantPanel.shown || '
-            '(Session.assistant.showingActions && Preferences.assistantShown))',
-        ), (
-            'The original selected-bit observation retains its documented return/preference '
-            'icon semantics'
-        )
+            'assistantToggle.fontIcon === "ed:assistant" && !assistantToggle.highlighted',
+        ), 'The hidden Assistant keeps its robot and gives up the active toolbar colour'
         assert any(
             row['kind'] == 'mouse_press'
             and row.get('create_contains_press')

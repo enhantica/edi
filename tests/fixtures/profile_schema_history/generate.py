@@ -142,7 +142,73 @@ def capture(sources):
     np.savez_compressed(HERE / 'profiles.npz', **profiles)
 
 
+def _record_d20_endpoint(project, prefix, row, profiles, points):
+    project.analysis.calculate()
+    columns = ('axis', 'meas', 'su', 'calculated')
+    for column, actual in zip(columns, observations(project.experiment), strict=True):
+        expected = profiles[prefix + column]
+        if column == 'calculated':
+            np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)
+        else:
+            np.testing.assert_array_equal(actual, expected)
+
+    result = project.analysis.fit()
+    fitted = project.experiment.data.intensity_calc.copy()
+    included = np.isfinite(fitted)
+    assert np.count_nonzero(included) == points, 'The D20 fit keeps its observations'
+    assert result.converged and len(result.values) == len(row['fit']['values']), (
+        'The D20 fit ends with the original number of fitted values'
+    )
+    residuals = (profiles[prefix + 'meas'][included] - fitted[included]) / profiles[prefix + 'su'][
+        included
+    ]
+    objective = float(np.sum(residuals**2) / (points - len(result.values)))
+    np.testing.assert_allclose(result.reduced_chi_square, objective, rtol=1e-10, atol=1e-12)
+    row['fit'] = {
+        'values': result.values,
+        'uncertainty': result.uncertainty,
+        'observations_used': points,
+        'reduced_chi_square': objective,
+        'converged': result.converged,
+    }
+    profiles[prefix + 'fit'] = fitted
+    print(prefix, result.iterations, objective, flush=True)
+
+
+def refresh_d20_fit_endpoints():
+    """Update just the two terminal D20 regression pins from the named edi build."""
+    reference_path = HERE / 'reference.json'
+    profiles_path = HERE / 'profiles.npz'
+    reference = json.loads(reference_path.read_text())
+    with np.load(profiles_path, allow_pickle=False) as archive:
+        profiles = dict(archive)
+
+    with tempfile.TemporaryDirectory() as temp:
+        for name, points in [('v2', 1418), ('v3', 1438)]:
+            files = project_files(name)
+            row = reference['projects'][name]
+            assert input_digests(files) == row['inputs'], 'The archived project bytes are fixed'
+            root = Path(temp) / name
+            for relative, content in files.items():
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+
+            _record_d20_endpoint(edi.Project.load(root), f'{name}/d20/', row, profiles, points)
+
+    reference['d20_fit_endpoint_build'] = edi.__build_commit__
+    reference_path.write_text(json.dumps(reference, indent=2, allow_nan=False) + '\n')
+    np.savez_compressed(profiles_path, **profiles)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('sources', type=Path)
-    capture(parser.parse_args().sources.resolve())
+    parser.add_argument('sources', type=Path, nargs='?')
+    parser.add_argument('--refresh-d20-endpoints', action='store_true')
+    args = parser.parse_args()
+    if args.refresh_d20_endpoints and args.sources is None:
+        refresh_d20_fit_endpoints()
+    elif not args.refresh_d20_endpoints and args.sources is not None:
+        capture(args.sources.resolve())
+    else:
+        parser.error('Supply either the full source directory or --refresh-d20-endpoints')

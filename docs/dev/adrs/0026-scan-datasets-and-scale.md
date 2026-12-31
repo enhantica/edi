@@ -61,7 +61,7 @@ a long experiment.
 
 crysta writes no `results.csv` row for a file with no intensity above zero or one whose fit was refused before its
 first step, records a file whose fit was refused after the solver ran as a failed row, and lists them all, with
-each file's skipped negative points, in `analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
+each file's points skipped for an intensity at or below zero without an uncertainty, in `analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
 as rows arrive, and `edi fit`): the header, complete lines of four cells, `negative_points` a decimal integer of at
 most 12 digits, `skipped_dataset` `True` or `False`, each scan file named once. A file that breaks the rule is an
 explicit refusal of the index, not a silently different state. A dataset is **processed** when it has a row or is
@@ -200,12 +200,18 @@ A series of joint fits (ADR-0088) fits each point jointly over several experimen
    experiment-level derived values. A cell of a parameter an experiment does not have is empty.
 
 The two are joined by `point`. A point's experiment rows are written before its `results.csv` row, so a point is done
-when it has a `results.csv` row; experiment rows of a point without one are a torn tail. A scan of one experiment
-writes `results.csv` as before, with derived values after the condition columns, and no second file. Every reader
-(the results index, the live index, Reset, Undo, Continue, `edi fit`, the report) reads both by the same rule: both
-headers crysta's, every `results.csv` point having all its experiment rows, a last line without its line break left
-out while a run writes. A live point event carries both files' row offsets, so each new row is read from the end of
-its file. Reset fits sets both files aside together and has no Undo (ADR-0149).
+when it has a `results.csv` row; experiment rows of a point without one are a torn tail. A scan of one experiment writes
+`results.csv` as before, with derived values after the condition columns, and no second file. Every reader (the results
+index, the live index, Reset, Undo, Continue, Save Patterns, `edi fit`, the report) reads both by the same rule: both headers crysta's,
+every `results.csv` point having all its experiment rows, a cut last row left out. A run that ends while it writes
+leaves such a row: one without its line break, whatever its cells look like, or with too few cells. crysta gives edi the
+test, so both decide alike. Its point counts as not fitted, the fit results say that the row is incomplete
+while the fit button reads Continue, and Continue fits it. One rule counts a point as done, in crysta and in edi: it has a
+whole results row, or the skip notes of all its files and neither the cut row nor a cut note is its own. A refused point
+whose note was lost says that the run ended before the reason was written, and the status bar does not name the notes
+when a reason is missing. Any other damage refuses the file. A live point event carries both files'
+row offsets, so each new row is read from the end of its file. Reset fits sets both files aside together and has no Undo
+(ADR-0149).
 
 The scale gate extends to a series: a seeded series of 100 points × 5 patterns (the five WISH banks of the NCAF
 example), run on the producer path the app uses, with peak memory after point 100 within 10 % of the peak after point
@@ -217,13 +223,16 @@ example data. Views draw from per-pattern summaries (ADR-0089).
 
 A single fit and a Joint fit of experiments write the same two files as a record of themselves: one `results.csv` row
 for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per experiment, whose `file_path` is the
-experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
-scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
-or Python, writes the record into its scratch folder, as it writes a scan's results.
+experiment's own `.edi` file. An independent fit of several experiments (ADR-0081) is one such record too: the row
+`fit` holds the run's pooled figures, and each experiment has its own row in the second file. The record is never read
+back: the fitted values are the model in the `.edi` files. The scan readers treat such a record as no results, and a
+scan fit removes it before it starts. A dry run, from `edi fit` or Python, writes the record into its scratch folder,
+as it writes a scan's results.
 
-A save that adopts the values it wrote (ADR-0052) writes the record again from them, as it writes the `_fit_result`
-record, while the project still holds the fit whose record it is; an undone fit ends that. The files, the record and a
-reopened project then agree, and `edi fit` writes the same tables as `crysta fit`, which writes them after its save.
+The fit writes its record once, and no save changes it, whatever was edited since. Its values are rounded to their
+uncertainties. Its agreement factors are of the values before that, so their last digits can differ from the ones a save
+calculates from the rounded values (ADR-0052). The fit commands write it after their save, from the values they saved, so
+`edi fit` writes the same tables as `crysta fit`.
 
 The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
 edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit

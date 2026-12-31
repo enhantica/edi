@@ -748,14 +748,96 @@ def test_a_split_qt_file_applies_the_qt_deadline_and_continues(tmp_path, monkeyp
 
     monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
     target = outcomes.Writer(tmp_path, 'qt 1/1')
-    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (2, False), (
-        'A timed-out selector leaves the part red and the following selector has its own outcome'
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (3, False), (
+        'The timed-out selector and missing totals both count, and the next selector still runs'
     )
     rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
-    assert ran == names and [row['outcome'] for row in rows] == ['failed', 'passed'], (
-        'Every independent process runs even when a previous selector reaches its own deadline'
-    )
+    prefix = 'tests/unit/app/tst_saves.qml::'
+    assert ran == names and [(row['id'], row['outcome']) for row in rows] == [
+        (prefix + 'Saves::test_first', 'failed'),
+        (prefix + 'tst_saves::totals', 'failed'),
+        (prefix + 'Saves::test_second', 'passed'),
+    ], 'Every independent process runs even when a previous selector reaches its own deadline'
     assert '240 s limit' in rows[0]['message'], 'The timed-out outcome names its selector deadline'
+
+
+@pytest.mark.parametrize(
+    ('rows', 'ends', 'left', 'expected'),
+    [
+        ([(1, 'one'), (2.5, 'two')], 3.5, None, (0, False)),
+        ([(1, 'one'), (2, 'one'), (2.5, '')], 6, None, (None, False)),
+        ([(1, 'one'), (2, 'two')], 6, 2.5, (None, True)),
+    ],
+)
+def test_an_aggregate_qt_deadline_follows_completed_data_rows(
+    tmp_path, monkeypatch, rows, ends, left, expected
+):
+    log = tmp_path / 'report.txt'
+    clock = 0.0
+    schedule = iter(rows)
+    next_row = next(schedule, None)
+
+    class Process:
+        returncode = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, *, timeout):
+            nonlocal clock, next_row
+            clock += timeout
+            while next_row and next_row[0] <= clock:
+                row = next_row[1]
+                with log.open('a', encoding='utf-8') as report:
+                    if row:
+                        report.write(f'PASS   : edi_app::Tabs::test_rows({row})\n')
+                    else:
+                        report.write('QINFO  : edi_app::Tabs::test_rows(two) still busy\n')
+                next_row = next(schedule, None)
+            if clock < ends:
+                raise subprocess.TimeoutExpired('runner', timeout)
+            self.returncode = 0
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    def start_process(command, *, env, start_new_session):
+        assert env == {'CASE': 'its own'}, 'The case runs in the environment it was given'
+        assert command == ['runner'] and start_new_session is False, (
+            'The synthetic aggregate uses the unchanged command without a new session'
+        )
+        return Process()
+
+    monkeypatch.setattr(qt_tier.time, 'monotonic', lambda: clock)
+    monkeypatch.setattr(qt_tier.subprocess, 'Popen', start_process)
+    result = qt_tier.execute_with_row_progress(
+        ['runner'], log, 'Tabs::test_rows', 2, left, {'CASE': 'its own'}
+    )
+    assert result == expected, (
+        'Distinct completed data rows buy their own interval, chatter cannot extend it, '
+        'and the job deadline always wins'
+    )
+
+
+def test_qt_uses_long_allowances_only_for_named_functions(tmp_path, monkeypatch):
+    case = tmp_path / 'tst_navigation.qml'
+    monkeypatch.setattr(
+        qt_tier, 'limits', lambda: {case.name: {'limit': 30, 'long_functions': {'test_walk': 240}}}
+    )
+    ordinary = qt_tier.invocation_limit(case, separately=True, selector='Test::test_step')
+    long_function = qt_tier.invocation_limit(case, separately=True, selector='Test::test_walk')
+    long_row = qt_tier.invocation_limit(case, separately=True, selector='Test::test_walk:last')
+    assert (ordinary, long_function, long_row) == (30, 240, 240), (
+        'Whole walks retain their measured allowance by function or tag and ordinary rows '
+        'keep their deadline'
+    )
 
 
 def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
@@ -780,8 +862,8 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
 
     monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
     target = outcomes.Writer(tmp_path, 'qt 1/1')
-    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (4, False), (
-        'A crash must leave its part red, and every function of the file with an outcome'
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (5, False), (
+        'A crash records missing totals and leaves every function of the file with an outcome'
     )
     rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
     assert {row['id'].rpartition('::')[2]: row['outcome'] for row in rows} == {
@@ -789,8 +871,40 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
         'test_b': 'passed',
         'test_c': 'failed',
         'test_d': 'passed',
-    }, 'Only the function in which the program ends may be red'
+        'totals': 'failed',
+    }, 'The function in which the program ends and the missing totals are each red'
     assert max(ran.count(batch) for batch in ran) == 1, 'No batch may run twice after a crash'
+
+
+def test_passing_qt_functions_leave_the_part_red_without_closing_totals(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_window.qml'
+    names = ['Window::test_first', 'Window::test_last']
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', dict)
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: names)
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+
+    def exits_without_totals(command, **_options):
+        Path(command[4].removesuffix(',txt')).write_text(
+            ''.join(f'PASS   : edi_app::{name}()\n' for name in names), encoding='utf-8'
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', exits_without_totals)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (3, False), (
+        'Passing functions and a zero exit still require the closing totals'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    prefix = 'tests/unit/app/tst_window.qml::'
+    assert [(row['id'], row['outcome']) for row in rows] == [
+        (prefix + names[0], 'passed'),
+        (prefix + names[1], 'passed'),
+        (prefix + 'tst_window::totals', 'failed'),
+    ], 'Each function keeps its pass and the file gets one failed totals row'
+    assert "without Qt's closing totals" in rows[-1]['message'], (
+        'The failed file outcome says that Qt did not write its closing totals'
+    )
 
 
 @pytest.mark.parametrize(

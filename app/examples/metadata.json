@@ -794,7 +794,7 @@
     },
     "pd-neut-tof_cecoal-polaris": {
       "samples": [
-        "CeCoAl₃ [Pmma]"
+        "CeCoAl₄ [Pmma]"
       ],
       "origin": "POLARIS @ ISIS",
       "detail": "Cerium intermetallic · Background as a polynomial",
@@ -838,7 +838,7 @@
       },
       "searchAliases": [
         "pd-neut-tof_cecoal-polaris",
-        "CeCoAl₃ [Pmma] · POLARIS @ ISIS",
+        "CeCoAl₄ [Pmma] · POLARIS @ ISIS",
         "Cerium intermetallic · Background as a polynomial"
       ],
       "sources": [

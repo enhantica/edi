@@ -52,7 +52,9 @@ class TimeLeftTests : public QObject {
         QCOMPARE(values[1], kNone);
         QVERIFY(values[2] != kNone);
         QVERIFY(calm(values, 0, 2));
-        for (int t = 3; t < 95; ++t) QVERIFY2(std::abs(values[t] - (100 - t)) <= 2, qPrintable(QString::number(t)));
+        for (std::size_t t = 3; t < 95; ++t)
+            QVERIFY2(std::abs(values[t] - (100 - static_cast<int>(t))) <= 2,
+                     qPrintable(QString::number(t)));
     }
     void aSteadyPaceTicksWithTheClock() {
         // Files of a steady length, whatever the clock's phase and the delivery's delay: a second a second, every one.
@@ -62,7 +64,7 @@ class TimeLeftTests : public QObject {
                     const int files = static_cast<int>(200 / length);
                     const auto values = shown([&](double t) { return static_cast<int>(t / length); }, files, 190, 0,
                                               phase, late);
-                    for (int t = 12; t < 185; ++t)
+                    for (std::size_t t = 12; t < 185; ++t)
                         QVERIFY2(values[t - 1] - values[t] == 1,
                                  qPrintable(QStringLiteral("%1 s files, phase %2, late %3, at %4: %5 then %6")
                                                 .arg(length).arg(phase).arg(late).arg(t).arg(values[t - 1]).arg(values[t])));
@@ -75,7 +77,9 @@ class TimeLeftTests : public QObject {
         const auto values = shown([](double t) { return t < 8 ? 0 : static_cast<int>(t - 7); }, 400, 380);
         QCOMPARE(values[8], kNone);  // nothing from its time alone
         QVERIFY(calm(values, 0, 5));
-        for (int t = 10; t < 380; ++t) QVERIFY2(std::abs(values[t] - (407 - t)) <= 12, qPrintable(QString::number(t)));
+        for (std::size_t t = 10; t < 380; ++t)
+            QVERIFY2(std::abs(values[t] - (407 - static_cast<int>(t))) <= 12,
+                     qPrintable(QString::number(t)));
     }
     void slowFirstFilesAreCaughtUpAtABoundedPace() {
         // 8 s for each of the first four files, then one a second: 400 files.
@@ -95,7 +99,9 @@ class TimeLeftTests : public QObject {
         QCOMPARE(values[15], kNone);
         QVERIFY(values[16] != kNone);
         QVERIFY(calm(values, 0, 2));
-        for (int t = 20; t < 150; ++t) QVERIFY2(std::abs(values[t] - (160 - t)) <= 8, qPrintable(QString::number(t)));
+        for (std::size_t t = 20; t < 150; ++t)
+            QVERIFY2(std::abs(values[t] - (160 - static_cast<int>(t))) <= 8,
+                     qPrintable(QString::number(t)));
     }
     void twiceAsFastFallsSooner() {
         // One file a second to 60 s, then two: 60 + 70 s for 200.
@@ -108,7 +114,7 @@ class TimeLeftTests : public QObject {
         const auto values = shown([](double t) { return static_cast<int>(t < 40 ? 2 * t : 80 + (t - 40)); }, 200, 159);
         QVERIFY(calm(values, 5, 2));
         int grew = 0;
-        for (int t = 41; t < 160; ++t) grew += values[t] > values[t - 1] ? 1 : 0;
+        for (std::size_t t = 41; t < 160; ++t) grew += values[t] > values[t - 1] ? 1 : 0;
         QVERIFY(grew > 0);
         QVERIFY(std::abs(values[130] - 30) <= 8);
     }

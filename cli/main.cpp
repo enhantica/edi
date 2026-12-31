@@ -277,7 +277,7 @@ std::string skipped_lines(const edi::Project& project) {
     if (report.skipped > 0 || report.negative_points > 0)
         out += "Skipped: " + std::to_string(report.skipped) +
                " file(s) with no intensity above zero or whose fit could not start, " +
-               std::to_string(report.negative_points) + " point(s) with a negative intensity\n";
+               std::to_string(report.negative_points) + " point(s) with a zero or negative intensity\n";
     const std::size_t refused = report.refused.size(), named = std::min<std::size_t>(refused, 10);
     if (refused > 0)
         out += "Refused: " + std::to_string(refused) + " file(s), skipped or recorded as failed\n";
@@ -439,7 +439,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
                 edi::save_fitted_project(project, fitted, overwrite);
                 unsaved = left_out.note();
             }
-            if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
+            if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted, dry ? nullptr : &project);
             return fitted;
         } catch (...) {
             end_row();
@@ -472,7 +472,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
         }
         if (result.status != edi::FitStatus::CANCELLED) std::cout << edi::fit_notes_text(edi::fit_notes(project));
         if (!result.results_problem.empty())
-            std::cout << "The results table was not replaced: " << result.results_problem << '\n';
+            std::cout << edi::results_problem_text(result.results_problem) << '\n';
     }
     std::cout << std::flush;
     // A value without a physical meaning is said beside the result, below its table or, where none is printed, on stderr;

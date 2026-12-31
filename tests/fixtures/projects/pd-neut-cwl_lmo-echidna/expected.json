@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "ec587609746b50823c048463f353b1767cbfa5f9",
+      "reason": "Existing published pin source: Survey, GUI and docs updates for the next release. See PROVENANCE.md for the original conditions; no fit rerun.",
+      "kind": "committed-document",
+      "record_sha256": "247fb05cc20dac20c1da7e96d03fcc41f07e54968cc5f801f1de25a1e958d3ea"
+    },
+    "engine": "FullProf 8.40 (references); edi (regression pins)",
+    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_lmo-echidna/reference.json",
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so the one with asymmetry off takes 8 iterations instead of 12."
+    }
+  },
+  "quantities": {
+    "n_free": {
+      "value": 24.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.0507,
+      "kind": "reference",
+      "tol_abs": null,
+      "tol_rel": 0.05
+    },
+    "iterations": {
+      "value": 5.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 2.385610491,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  },
+  "variants": {
+    "asymmetry-off": {
+      "quantities": {
+        "n_free": {
+          "value": 24.0,
+          "kind": "reference",
+          "tol_abs": 0.0,
+          "tol_rel": null
+        },
+        "param.O.fract_z.value": {
+          "value": 0.25855899,
+          "kind": "reference",
+          "tol_abs": 0.0001948848057,
+          "tol_rel": null
+        },
+        "param.O.adp_iso.value": {
+          "value": 0.71153456,
+          "kind": "reference",
+          "tol_abs": 0.0753135479,
+          "tol_rel": null
+        },
+        "param.Li1.adp_iso.value": {
+          "value": 0.79825544,
+          "kind": "reference",
+          "tol_abs": 0.2894986896,
+          "tol_rel": null
+        },
+        "param.Ni2.adp_iso.value": {
+          "value": 0.21087939,
+          "kind": "reference",
+          "tol_abs": 0.04454202256,
+          "tol_rel": null
+        },
+        "param.cell_length_a.value": {
+          "value": 2.872489,
+          "kind": "reference",
+          "tol_abs": 0.00017961847522,
+          "tol_rel": null
+        },
+        "param.cell_length_c.value": {
+          "value": 14.170136,
+          "kind": "reference",
+          "tol_abs": 0.0010743935514,
+          "tol_rel": null
+        },
+        "iterations": {
+          "value": 8.0,
+          "kind": "regression-pin",
+          "tol_abs": 0.0,
+          "tol_rel": null
+        },
+        "reduced_chi_square": {
+          "value": 5.162670215,
+          "kind": "regression-pin",
+          "tol_abs": 1e-06,
+          "tol_rel": null
+        }
+      }
+    }
+  }
+}

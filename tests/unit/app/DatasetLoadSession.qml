@@ -256,38 +256,73 @@ ExperimentWorkflowSession {
         }
     }
     function check_save_policy() {
-        const project = prepareDatasets();
-        MeasuredLoad.run(this, app, project, () =>
-            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The save policy starts with external linked datasets"), {uncheck: ["excludedRegions", "background", "scale"]});
-        tryCompare(project, "scan", true, 5000, "The linked scan is published before its save policy is chosen");
+        const loaded = prepareDatasets();
+        MeasuredLoad.run(this, app, loaded, () =>
+            verify(loaded.loadDatasets(loaded.currentExperiment, datasetInputs.files, true, false), "The save policy starts with external linked datasets"), {uncheck: ["excludedRegions", "background", "scale"]});
+        tryCompare(loaded, "scan", true, 5000, "The linked scan is published before its save policy is chosen");
+        compare(loaded.includeDataOnSave, "linked", "Choosing a link while loading keeps it linked for this session");
+        selectDataset(loaded, loaded.templateIndex);
+        verify(Session.save(), "The temporary link choice saves the scan with its original links");
+        const path = loaded.path;
+        verify(Session.openProject("file://" + path), "Reopening ends the temporary link choice without setting a preference");
+        const project = Session.project;
+        verify(project !== loaded && project.scan, "The fresh project still opens the linked scan");
         AppState.open(AppState.Page.Project);
         settle();
-        const labels = Probe.objectsWithProperty(app, "text");
-        const label = labels.find(item => String(item.text).replace(/<[^>]*>/g, "").trim() === "Include data on save");
-        verify(label !== undefined, "The project exposes its Include data on save setting");
-        let selector;
-        for (let parent = label.parent, depth = 0; parent && depth < 3 && !selector; parent = parent.parent, ++depth)
-            selector = Render.descendants(parent).find(item => typeof item.textAt === "function" && item.count >= 3);
-        verify(selector !== undefined, "The include-data setting offers its three choices through a real selector");
-        const options = Array.from({length:selector.count}, (_, index) => selector.textAt(index).toLowerCase());
-        for (const required of ["all", "linked only", "ask"])
-            verify(options.some(option => option === required), "The save policy offers all, linked only and ask");
+        const page = Ui.page(app);
+        click(pageControl("sideBar.tab.settings"));
+        const pane = Ui.selectSidebarTab(this, page, "settings");
+        const group = findChild(pane, "group.save_data");
+        verify(group !== null, "The Project Settings pane contains Data on save");
+        if (group.collapsed)
+            click(Ui.target(group));
+        Ui.expandGroup(this, Probe, app, "group.save_data", true);
+        const selector = findChild(pane, "project.includeDataOnSave");
+        verify(selector && Ui.exposed(selector) && selector.enabled, "Data on save exposes a real usable selector");
+        const options = ["Include all data", "Keep linked data linked", "Ask on every save"];
+        compare(Array.from({length:selector.count}, (_, index) => selector.textAt(index)), options,
+                "The save policy offers all, linked only and ask");
         const small = datasetInputs.files.length <= 20 && datasetInputs.bytes <= 50*1024*1024;
-        compare(selector.currentText.toLowerCase(), small ? "all" : "linked only", "Include-data defaults obey the same twenty-file and fifty-MiB boundaries as Copy");
+        compare(selector.currentText, options[small ? 0 : 1], "Include-data defaults obey the same twenty-file and fifty-MiB boundaries as Copy");
         if (!datasetInputs.warning) return;
-        const all = options.indexOf("all");
-        selector.currentIndex = all;
-        selector.activated(all);
-        verify(Session.save(), "The ordinary save action starts the chosen all-data save or its warning");
-        const dialogs = Probe.objectsWithProperty(app, "text");
-        const warning = dialogs.find(item => String(item.text).includes("Keep the data linked instead?"));
-        compare(warning !== undefined, datasetInputs.bytes > 100*1024*1024, "Save warns only above the hundred-MiB threshold");
-        if (warning !== undefined) {
-            const actions = Probe.objectsWithProperty(app, "text").filter(item => typeof item.clicked === "function" && Ui.exposed(item));
-            for (const text of ["Keep linked", "Copy anyway", "Cancel"])
-                verify(actions.some(item => item.text === text), "The large-save warning provides every owner-declared decision");
-            click(actions.find(item => item.text === "Cancel"));
-        }
+        selector.currentIndex = 0;
+        selector.activated(0);
+        const plan = project.saveDataPlan(false, true, false);
+        compare(plan.mode, "all", "The warning witness explicitly includes the linked data");
+        compare(plan.linkedBytes, datasetInputs.bytes, "The plan counts the independently sized linked files");
+        verify(SettingsProof.write(mailbox, "save-plan.json", JSON.stringify({path: project.path})),
+               "The host identifies the original linked project");
+    }
+
+    function check_save_warning_reference() {
+        verify(Session.save(), "The unpadded reference uses the same ordinary Save as the warning");
+        Session.closeProject();
+        verify(Session.project === null, "The reference project is closed before restoring its linked inputs");
+    }
+
+    function check_save_warning() {
+        const receipt = JSON.parse(SettingsProof.fileObservation(mailbox, "save-plan.json").text);
+        verify(Session.openProject("file://" + receipt.path), "The boundary Save reopens the original linked project");
+        settle();
+        const plan = Session.project.saveDataPlan(false, true, false);
+        compare(plan.mode, "all", "The saved preference still includes the original linked data");
+        compare(plan.linkedBytes, datasetInputs.bytes, "The boundary Save still has the original independent links");
+        compare(plan.bytes, receipt.target, "The authored carried file puts the complete save at the exact test size");
+        compare(plan.files, receipt.files, "The plan counts the additional carried file exactly once");
+        const warns = receipt.target > 100 * 1024 * 1024;
+        const saved = Session.save();
+        settle();
+        const dialog = findChild(app, "save.dataChoice");
+        tryCompare(dialog, "opened", warns, 3000, "Save warns only above a hundred MiB of planned output");
+        compare(saved, !warns, "An ordinary save publishes immediately below the limit and waits for an answer above");
+        if (!warns) return;
+        compare(dialog.bytes, receipt.target, "The warning quotes the independently targeted output size");
+        compare(dialog.files, receipt.files, "The warning includes the added carried file");
+        verify(Ui.text(dialog.contentItem).includes("Keep the data linked instead?"), "The warning asks which linked data to keep");
+        const actions = ["linked", "copy", "cancel"].map(name => findChild(dialog, "save.dataChoice." + name));
+        verify(actions.every(item => item && Ui.exposed(item) && item.enabled), "The large-save warning provides all three usable decisions");
+        compare(actions.map(item => item.text), ["Keep linked", "Copy anyway", "Cancel"]);
+        click(actions[2]);
     }
 
 }

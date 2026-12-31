@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Window
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -28,7 +29,6 @@ Item {
         property var datasets: null
         property var publication: null
         property bool observingWidths: false
-        property var repeatedWidthPasses
 
         Connections {
             target: test.table ? test.table.rowsMirror : null
@@ -49,49 +49,30 @@ Item {
             }
         }
 
-        function observedDatasets() {
-            const path = "app/qml/Pages/Experiment/DatasetsGroup.qml";
-            let source = Probe.readFile(path);
-            // Count real reads and font calls in the production width pass, including passes that
-            // publish no rowTexts change. Each call still uses the original model and font.
-            const start = source.indexOf("function widestText(");
-            const end = source.indexOf("readonly property real nameLeast:", start);
-            verify(start >= 0 && end > start, "The Datasets group still owns its measured text pass");
-            let pass = source.slice(start, end);
-            verify(pass.includes("let widest =") && pass.includes("return Math.ceil(widest)") &&
-                   pass.includes("group.project.datasets.text(row,"), "The Datasets width-pass observer binds to its real reader and measurement");
-            pass = pass.replace(/advance\(/g, "measure(").replace("let widest =",
-                "let reads = 0, measures = 0; const measure = text => { ++measures; return advance(text); }; let widest =")
-                .replace("group.project.datasets.text(row,", "(++reads, group.project.datasets.text(row,")
-                .replace('role) : "";', 'role)) : "";')
-                .replace("return Math.ceil(widest)", "group.widthPass(role, cut, count, reads, measures); return Math.ceil(widest)");
-            source = (source.slice(0, start) + pass + source.slice(end)).replace("id: group",
-                "id: group\n    signal widthPass(string role, bool cut, int count, int reads, int measures)");
-            const group = Qt.createQmlObject(source, surface, Probe.repoUrl(path));
-            group.widthPass.connect((role, cut, count, reads, measures) => {
-                if (publication && count > 1000)
-                    publication.passes.push({role, cut, reads, measures});
-            });
-            group.width = 630;
-            group.pageShown = true;
-            group.collapsed = false;
-            group.project = Qt.binding(() => Session.project);
-            return group;
-        }
-
         function init() {
             Session.closeProject();
-            repeatedWidthPasses = [];
         }
 
         function showDatasets(instrumented) {
             observingWidths = instrumented;
-            datasets = instrumented ? observedDatasets() : freshDatasets.createObject(surface, {
+            datasets = freshDatasets.createObject(surface, {
                 width: 630, project: Qt.binding(() => Session.project)
             });
             verify(datasets !== null, "The Datasets group can be observed");
             table = findChild(datasets, "datasets.list");
             verify(table !== null, "The production Datasets table is present before any rows arrive");
+            if (observingWidths) {
+                // A width pass rebuilds the natural Name cache even when all resulting
+                // widths are unchanged. Observe the actual sample written to the cache.
+                table.rowWidths = new Proxy(table.rowWidths, {
+                    set: (cache, role, widths) => {
+                        cache[role] = widths;
+                        if (publication && role === "name")
+                            publication.measurements.push(widths.length);
+                        return true;
+                    }
+                });
+            }
         }
 
         function cleanup() {
@@ -105,17 +86,34 @@ Item {
 
         function begin(action) {
             publication = {action, inserted: 0, removed: 0, moved: 0, reset: 0,
-                           widthInputs: [], remeasurements: 0, passes: []};
+                           widthInputs: [], remeasurements: 0, measurements: []};
         }
 
         function finish() {
+            if (observingWidths) {
+                const remaining = Ui.readinessDeadline(test, 5000, "Dataset widths after " + publication.action);
+                verify(waitForPolish(surface, remaining()), "The open Datasets page finishes laying out after " + publication.action);
+                surface.Window.window.update();
+                verify(waitForRendering(surface, remaining()), "The resulting Datasets layout reaches a drawn frame");
+            }
             const receipt = publication;
             publication = null;
             receipt.cachedNameWidths = (table.rowWidths.name ?? []).length;
             const shapeChanges = rowSignals(receipt);
             verify(shapeChanges > 0 && shapeChanges <= 2, "A scan change publishes neighbouring rows in groups: " + receipt.action);
-            if (observingWidths)
+            if (observingWidths) {
                 checkBound(receipt);
+                if (receipt.action === "undo" || receipt.action === "replace") {
+                    const fresh = freshWidths();
+                    tryCompare(table, "nameColumnWidth", fresh.nameWidth, 5000,
+                               "The settled Name width matches a fresh page after " + receipt.action);
+                    tryCompare(table, "fileColumnWidth", fresh.fileWidth, 5000,
+                               "The settled Data file width matches a fresh page after " + receipt.action);
+                    if (datasets.visible)
+                        tryVerify(() => JSON.stringify(shownWidths(table)) === JSON.stringify(fresh.columns), 5000,
+                                  "Every drawn Datasets column matches a fresh page after " + receipt.action);
+                }
+            }
             return receipt;
         }
 
@@ -125,7 +123,7 @@ Item {
             verify(Session.project.createExperiment(), Session.project.lastError);
             ready();
             verify(Session.saveAs(folder) || Session.lastError === "", Session.lastError);
-            tryVerify(() => !Session.needsSaveAs && Session.projectLocation === SettingsProof.localPath(folder) &&
+            tryVerify(() => !Session.needsSaveAs && SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(folder)) &&
                 Session.projectDirectoryExists(Session.projectLocation), 15000,
                 "Save As publishes the empty scan project at the chosen location");
             return folder;
@@ -233,15 +231,24 @@ Item {
             tryCompare(reference, "count", table.count, 5000,
                        "The fresh table measures the same complete listing");
             compare(reference.width, table.width, "Both Datasets tables measure the same available width");
-            tryVerify(() => reference.laidOut && !reference.refitting && !reference.measureRunning &&
-                      shownWidths(reference).every(width => Number.isFinite(width)), 5000,
-                      "The new table settles its widths with no previous project layout");
-            const expected = shownWidths(reference);
-            verify(expected.length > 0 && reference.nameColumnWidth > 0,
-                   "Independent layout produces both visible columns and a positive Name width");
+            let columns = [];
+            if (datasets.visible) {
+                tryVerify(() => reference.laidOut && !reference.refitting && !reference.measureRunning &&
+                          shownWidths(reference).every(width => Number.isFinite(width)), 5000,
+                          "The new table settles every drawn column with no previous project layout");
+                columns = shownWidths(reference);
+                verify(columns.length > 0, "Independent layout produces visible columns");
+            } else {
+                // Undo restores a single calculation row, which hides the group.
+                // Its text pass still determines the widths, before any delegates are drawn.
+                tryVerify(() => (reference.rowWidths.name ?? []).length === reference.count, 5000,
+                          "The fresh hidden table measures its single calculation row");
+            }
             const nameWidth = reference.nameColumnWidth;
+            const fileWidth = reference.fileColumnWidth;
+            verify(nameWidth > 0 && fileWidth > 0, "Independent measurement determines positive Name and Data file widths");
             fresh.destroy();
-            return {nameWidth, columns: expected};
+            return {nameWidth, fileWidth, columns};
         }
 
         function reopen(folder, name, count, level) {
@@ -268,23 +275,8 @@ Item {
                    result.cachedNameWidths <= 200, "The published width sample and cache stay bounded: " + result.action);
             verify(result.remeasurements <= 1, "A scan change requests at most one remeasurement: " + result.action);
 
-            const counts = {"name/true": 0, "file/true": 0, "file/false": 0};
-            for (const pass of result.passes) {
-                const form = pass.role + "/" + pass.cut;
-                verify(form in counts, "Only the Name and Data file columns read rows to size their cells: " + form);
-                verify(pass.reads <= 200 && pass.measures >= pass.reads && pass.measures <= 2 * pass.reads + 1,
-                       "No width pass reads more than 200 texts or repeats their measurements: " + JSON.stringify(pass));
-                if (pass.reads > 0)
-                    ++counts[form];
-            }
-            const passes = Object.values(counts);
-            if (result.action !== "undo")
-                verify(passes.every(count => count > 0), "The observer sees every width form for the large scan: " + result.action);
-            const limit = result.action === "replace" || result.action === "undo" ? 3 : 1;
-            verify(passes.every(count => count <= limit),
-                   "Scan width passes stay within the per-change bound: " + result.action + " " + JSON.stringify(counts));
-            if (passes.some(count => count > 1))
-                repeatedWidthPasses.push(result.action + " " + JSON.stringify(counts));
+            compare(result.measurements, [Math.min(table.count, 200)],
+                    "Each open-table change measures a single bounded Name sample: " + result.action);
         }
 
         function test_scan_changes_publish_bounded_rows_and_width_work() {
@@ -305,7 +297,6 @@ Item {
                    "The longer reopened names require more room, so the short scan's widths cannot pass");
             compare(rowSignals(longNames.result), rowSignals(shortNames.result),
                     "Reopening either scan emits the same bounded number of row signals");
-            compare(repeatedWidthPasses, [], "Undo and replacement measure each Name and Data file width once");
         }
 
         function redoWidths() {

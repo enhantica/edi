@@ -262,7 +262,7 @@
   },
   {
    "file": "app/src/app_info.cpp",
-   "match": "return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true)));",
+   "match": "return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true, true)));",
    "reason": "the single-crystal normalised residual (measured minus calculated)/s.u., which has no dictionary item; the same two decimals as the report table"
   },
   {
@@ -294,6 +294,11 @@
    "file": "core/src/adapter.cpp",
    "match": "text << '+' << std::setprecision(std::numeric_limits<double>::max_digits10) << shift;",
    "reason": "an operation's translation written into its symmetry text when no small fraction matches it, at full precision; not a displayed value of an item"
+  },
+  {
+   "file": "core/src/adapter.cpp",
+   "match": "const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);",
+   "reason": "the shortest text that reads back as the same number, kept as the digits a value was given for a save; it rounds nothing"
   },
   {
    "file": "core/src/fullprof_export.cpp",
@@ -336,6 +341,11 @@
    "reason": "the agreement factors in the plain-text fit summary beside an exported project; a file writer"
   },
   {
+   "file": "app/src/demo_documentation.cpp",
+   "match": "const auto shortest = [](double value) { return QString::number(value, 'f', QLocale::FloatingPointShortest); };",
+   "reason": "the tutorial's measured XYE file uses shortest round-trip digits to preserve the measurements exactly; a file writer"
+  },
+  {
    "file": "app/src/generated_category.cpp",
    "match": ": QString::number(parameter->value.get(), 'f', QLocale::FloatingPointShortest) + QStringLiteral(\"()\");",
    "reason": "a typed value stored with its Free mark, every digit kept; not a displayed value"
@@ -369,16 +379,6 @@
    "file": "app/src/demo_driver.cpp",
    "match": "QString::number(inputs[i]->x()",
    "reason": "the layout check, pixels, in the demo summary, not a displayed value"
-  },
-  {
-   "file": "app/src/demo_driver.cpp",
-   "match": "QString::number(share * 100, 'f', 1)",
-   "reason": "the layout check, a share of the window, in the demo summary"
-  },
-  {
-   "file": "app/src/demo_driver.cpp",
-   "match": "QString::number(100 * height / pageHeight, 'f', 1)",
-   "reason": "the layout check, a share of the page, in the demo summary"
   },
   {
    "file": "app/src/scan_view_model.cpp",
@@ -421,6 +421,11 @@
    "reason": "plain-decimal text for a derived value that has no dictionary item and no s.u. (mode bookkeeping, derived moments), to the significant digits the caller passes"
   },
   {
+   "file": "app/qml/Globals/NumberText.qml",
+   "match": "return staysPlain(value.toPrecision(digits)) ? plainDigits(value, digits) : poweredDigits(value, digits);",
+   "reason": "chooses between the plain and the power-of-ten form by the size of the rounded number; the text itself comes from the two functions it calls"
+  },
+  {
    "file": "core/src/gsas_project.cpp",
    "match": "const auto number = [](double v) { return std::format(\"{:.17g}\", v); };",
    "reason": "a GSAS-II relation's numbers turned into project text at full precision, so nothing is lost; not a displayed value"
@@ -457,8 +462,23 @@
   },
   {
    "file": "app/tests/load_attempt_tests.cpp",
+   "match": "const QString exponential = QString::number(std::abs(value), 'e', places - 1);",
+   "reason": "the number-mark test independently computes candidate significant digits before measuring their widths"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "match": "forms.append(sign + QString::number(exponential.toDouble(), 'f', std::clamp(places - 1 - power, 0, 100)));",
+   "reason": "the number-mark test independently spells candidate plain decimals to measure whether they would fit"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
    "match": "value.get(), 'g', 12)",
    "reason": "a test's record of what the project holds, compared with itself after an undo, never shown"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "match": "QString::number(taken(), 'g', 17)",
+   "reason": "every digit of the number a failed test received, in its message"
   }
  ],
  "names": [
@@ -466,6 +486,11 @@
    "file": "core/src/instrument_file.cpp",
    "literal": "CIF",
    "reason": "the name of the instrument file format in the import and export registry"
+  },
+  {
+   "file": "core/src/instrument_data.cpp",
+   "literal": "CIF",
+   "reason": "the name of a measured data file's format, beside the diffractometer makers' names"
   },
   {
    "file": "core/src/maud_instrument.cpp",
@@ -736,6 +761,21 @@
    "file": "app/tests/scan_save_tests.cpp",
    "literal": "All",
    "reason": "the tooltip level that shows every tooltip (ADR-0076), not a dictionary name"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "Le Bail",
+   "reason": "the name of a test row, not a label"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "Pawley",
+   "reason": "the name of a test row, not a label"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "instrument file",
+   "reason": "the name of a test row, not a label"
   },
   {
    "file": "app/src/assistant_native_create.cpp",

@@ -570,7 +570,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -579,7 +579,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -588,7 +588,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -597,7 +597,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:417"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:420"
 issue = "355"
 
 [[test]]
@@ -606,7 +606,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -615,7 +615,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -624,7 +624,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -633,7 +633,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -642,7 +642,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:451"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:454"
 issue = "355"
 
 [[test]]
@@ -651,7 +651,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -660,7 +660,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -669,7 +669,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -678,7 +678,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -687,7 +687,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -696,7 +696,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -705,7 +705,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:339"
+error = "SyntaxValidationError tests/system/py/test_c34_t28_saved_bytes.py:342"
 issue = "355"
 
 [[test]]
@@ -714,7 +714,7 @@ owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:155"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:158"
 issue = "355"
 
 [[test]]
@@ -1049,13 +1049,3 @@ expires = 2027-01-19
 platforms = ["Linux"]
 error = "KeyError tests/system/py/test_scalar_reflection_setup.py:82"
 issue = "357"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lif-xray-s1]"
-owner = "slot B"
-reason = "The processor changes the final stopping step from five iterations to four at the same fit minimum (run 52515211469)."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:79"
-message_contains = "The fit takes the stored iterations"
-issue = "355"

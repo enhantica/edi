@@ -31,4 +31,5 @@ python -m edi fit docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project -
 ```
 
 Fitting all 32 points takes about six minutes. Every point refines the moments, so above 115 K the moments left
-are what the fit finds without magnetic order.
+are what the fit finds without magnetic order. The patterns at 1 K and 150 K were counted five and four times longer, so
+their chi-square is higher; compare R<sub>wp</sub>.

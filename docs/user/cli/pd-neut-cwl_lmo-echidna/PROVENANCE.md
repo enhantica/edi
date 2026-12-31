@@ -67,3 +67,16 @@ agrees with it (a 2.872489 Å, c 14.170136 Å in FullProf's).
 start and continues with the one at the lower χ². Measured with `python -m edi fit --report machine --verbosity full`
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 5 → 3; asymmetry-off iterations 15 → 9. No `reference`
 value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 24 | 22 |
+| reduced χ² | 2.386 | 2.435 |
+| R<sub>wp</sub> | 4.99 % | 5.05 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

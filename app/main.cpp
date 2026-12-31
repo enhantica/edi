@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QUrl>
 #include <QQmlApplicationEngine>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -30,6 +31,7 @@
 #include "neutral_formats.hpp"
 #include "online_fetch.hpp"
 #include "run_log.hpp"
+#include "scan_downloader.hpp"
 #include "stall_probe.hpp"
 #include "ui_probe.hpp"
 #include "test_observer.hpp"
@@ -203,6 +205,8 @@ int main(int argc, char* argv[]) {
     edi_app::install_ui_probe(app);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &run_log, &edi_app::RunLog::finish);
     edi_app::quit_on_termination_signals();
+    // Last, once the engine and its projects are gone.
+    const auto settled = qScopeGuard([] { edi_app::ScanDownloader::settle(); });
     QQmlApplicationEngine engine;
     edi_app::configure_engine(engine);
     edi_app::configure_test_observer(engine);

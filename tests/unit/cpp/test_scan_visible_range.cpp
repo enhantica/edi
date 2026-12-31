@@ -12,7 +12,7 @@ TEST_CASE("Visible scan columns retain every in-range minimum and maximum") {
         y.push_back((i * 73) % 257);
     }
     for (const auto bounds : {std::pair{-3.25, 5.75}, std::pair{-0.9375, 0.8125}}) {
-        for (const std::size_t columns : {8, 32, 64}) {
+        for (const std::size_t columns : {8u, 32u, 64u}) {
             const auto actual = edi::scan_columns(x, y, bounds.first, bounds.second, columns);
             REQUIRE_MESSAGE((actual.low.size() == columns && actual.high.size() == columns),
                             "Visible-range reduction has exactly the requested pixel columns");
@@ -44,8 +44,8 @@ TEST_CASE("A resolved scan range retains its measured samples without a full-ran
     const auto zoomed = edi::scan_columns(x, y, 7, 7.5, 16);
     int represented = 0;
     bool interior = false;
-    for (int i = 112; i <= 120; ++i) {
-        const std::size_t column = std::min<std::size_t>(15, (x[i] - 7) / 0.5 * 16);
+    for (std::size_t i = 112; i <= 120; ++i) {
+        const std::size_t column = static_cast<std::size_t>(std::min(15.0, (x[i] - 7) / 0.5 * 16));
         CHECK_MESSAGE((zoomed.low[column] == y[i] && zoomed.high[column] == y[i]),
                       "Below pixel resolution the visible reduction preserves each original sample");
         ++represented;

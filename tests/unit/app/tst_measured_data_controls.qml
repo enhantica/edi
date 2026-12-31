@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ProjectTextAcceptance 1.0
+import ReportAcceptance 1.0
 import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
@@ -112,9 +113,7 @@ TestCase {
         mouseMove(appWindow.contentItem, 1, 1);
         tryVerify(() => !renderedReason(), 1500, "The measured-data tooltip disappears after leaving Estimate");
     }
-    function experimentControls(measured, projectMeasured) {
-        if (projectMeasured === undefined)
-            projectMeasured = measured;
+    function experimentControls(measured) {
         const basic = page("experiment", "basic");
         const background = groups(basic, "background");
         compare(background.length, 1, "A simulation retains its main Background points group");
@@ -130,7 +129,7 @@ TestCase {
         verify(extras !== null, "A simulation keeps its Extras tab for calculation settings");
         exclusions += groups(extras, "excluded_region").length;
         compare(exclusions > 0, measured, "Excluded regions are hidden without measurements and return after loading data");
-        const cutoff = active(extras, item => item.titleArea && (item.categoryId === "peak" || item.objectName === "group.peak" || Render.descendants(item).some(child => child.objectName === "peak_profile.cutoff_widths")));
+        const cutoff = groups(extras, "peak_profile");
         compare(cutoff.length, 1, "The peak cutoff group remains available with and without measured data");
         exposed(cutoff[0]);
         verify(cutoff[0].title.trim().length > 0 && cutoff[0].title.trim().toLowerCase() !== "peak profile", "The cutoff group has its own name instead of appearing as a second Peak profile group");
@@ -141,17 +140,19 @@ TestCase {
         const analysis = page("analysis", "basic");
         const correlations = active(analysis, item => item.objectName === "mainArea.tab.correlations");
         compare(correlations.length, 1, "The real Analysis page retains its Correlations tab");
-        compare(correlations[0].enabled, projectMeasured, "Correlations depends on measured data anywhere in the project rather than only the selected experiment");
+        verify(Session.project.correlations.available < 2, "These measured-data transitions have no completed correlation matrix");
+        compare(correlations[0].enabled, false, "The Correlations tab stays disabled before a fit produces a matrix");
         const tools = page("experiment", "tools");
-        verify(tools !== null, "The Experiment Tools tab can be opened");
-        compare(groups(tools, "background_estimate").length > 0, measured,
-                "Experiment Tools offers Background estimation exactly when measurements are loaded");
+        compare(tools !== null, measured, "Experiment Tools can be opened only when the experiment has measured data");
+        if (measured)
+            compare(groups(tools, "background_estimate").length, 1, "Experiment Tools exposes the measured-data Background estimation group");
     }
     function listingControls(root) {
         return active(root, item => /^(?:parameters\.(?:datablock|category|variability|nameFilter|clearFilters|shown|listing)|group\.(?:shownParameters|shown_parameters))$/.test(item.objectName) || String(item).startsWith("ShownParametersGroup"));
     }
-    function freeMenuOpen() {
-        return Probe.visiblePopups(appWindow).some(popup => Render.descendants(popup.contentItem ?? popup).some(item => /^parameters\.freeHeader\.(free|fixed|mixed)$/.test(item.objectName)));
+    function freeMenu() {
+        return Probe.visiblePopups(appWindow).find(popup =>
+            Render.descendants(popup.contentItem ?? popup).some(item => /^parameters\.freeHeader\.(free|fixed|mixed)$/.test(item.objectName)));
     }
     function analysisControls(measured) {
         const basic = page("analysis", "basic");
@@ -172,10 +173,11 @@ TestCase {
         verify(typeof row.units === "string", "The retained parameter row still carries its units");
         if (row.units !== "")
             verify(Render.texts(first).some(item => item.text === row.units), "The retained parameter row actually displays its units");
-        const header = active(table.headerItem, item => item.objectName === "parameters.freeHeader");
-        const free = active(table, item => /^parameters\.free\.\d+$/.test(item.objectName));
-        compare(header.length > 0, measured, "The free-column header is hidden without measured data and restored afterwards");
-        compare(free.length > 0, measured, "Free checkboxes are hidden without measured data and restored afterwards");
+        const drawn = (root, predicate) => active(root, predicate).filter(item => item.width > 0 && Ui.exposed(item));
+        const headers = () => drawn(table.headerItem, item => item.objectName === "parameters.freeHeader");
+        const checks = () => drawn(table, item => /^parameters\.free\.\d+$/.test(item.objectName));
+        tryVerify(() => (headers().length > 0) === measured && (checks().length > 0) === measured, 1000,
+                  "The settled Free header and Free checkboxes are drawn only when measured data is loaded");
         verify(listingControls(basic).length > 0, "The parameter listing filters remain visible for simulation and measured data");
         const variability = active(basic, item => item.objectName === "parameters.variability");
         compare(variability.length, 1, "The variability selector remains visible without measured data");
@@ -183,15 +185,18 @@ TestCase {
         if (!measured)
             verify(String(variability[0].toolTip || variability[0].ToolTip.text || "").trim().length > 0, "The disabled simulation variability selector explains why in its tooltip");
         if (measured) {
-            exposed(header[0]);
+            exposed(headers()[0]);
             click("parameters.freeHeader");
-            tryVerify(freeMenuOpen, 1000, "Measured data restores the real free-header menu");
-            keyClick(Qt.Key_Escape);
-            tryVerify(() => !freeMenuOpen(), 1000, "The measured-data free menu closes before navigation");
+            let menu;
+            tryVerify(() => (menu = freeMenu()) && menu.opened, 2000, "Measured data restores the real free-header menu");
+            const target = menu.contentItem ?? menu;
+            target.forceActiveFocus();
+            verify(SettingsProof.key(target, Qt.Key_Escape), "A real Escape reaches the Free header popup");
+            tryVerify(() => !freeMenu(), 2000, "The measured-data free menu closes before navigation");
         } else {
             exposed(table.headerItem);
             mouseClick(table.headerItem, table.headerItem.width - 2, table.headerItem.height / 2);
-            verify(!freeMenuOpen(), "A reparented or hidden header input area cannot expose the free menu without data");
+            verify(!freeMenu(), "A reparented or hidden header input area cannot expose the free menu without data");
         }
         const fit = active(Ui.windowRoot(appWindow), item => item.objectName === "statusBar.fit.button");
         compare(fit.length, 1, "The status-bar Fit action remains discoverable while Analysis shows a simulation");
@@ -225,7 +230,8 @@ TestCase {
         for (const category of ["alias", "constraint"])
             verify(extras !== null && groups(extras, category).length > 0, "Aliases and constraints can affect calculations, so their editors remain available even before the first relation is added");
         const settings = page("analysis", "settings");
-        compare(settings ? groups(settings, "patternUpdates").length > 0 : false, measured, "Pattern updates is hidden without measurements and restored after loading data");
+        compare(settings ? groups(settings, "patternUpdates").length : 0, 0,
+                "A single experiment does not show the scan-only Pattern updates setting after loading data");
         if (!measured && settings) {
             compare(groups(settings, "shownParameters").length, 0, "The fit-only Parameters shown settings stay hidden without measurements; the general parameter filter bar remains available");
             for (const category of hidden)
@@ -263,7 +269,7 @@ TestCase {
         verify(Session.project.fit.measured, "The mixed project retains measurements in its original experiment");
         Session.project.currentExperiment.backgroundEstimateMode = "manual";
         ready();
-        experimentControls(false, true);
+        experimentControls(false);
     }
     function test_calculation_constraints_remain_available() {
         const project = Session.project;

@@ -80,7 +80,7 @@ TestCase {
         }
     }
     function chosen(ref, column) {
-        return Ui.shorterRoundedNumber(ref[column + "_text"], ref[column + "_scientific"]);
+        return Ui.roundedDisplay(ref[column + "_text"], ref[column + "_scientific"]);
     }
     function compareStableCell(cell, width, expected) {
         compare(cell.width, width, "A precision transition retains the same cell width without resizing");

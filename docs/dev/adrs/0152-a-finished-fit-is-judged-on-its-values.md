@@ -111,9 +111,23 @@ a value outside its documented range.
    its list included, and says "changed since the fit" with the names of the listed values that have another number
    now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
    after a change of the template, with the names in its tooltip, the window of fit results has the note above its
-   table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
-   the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
-   number typed back.
+   table, and the report has a line in its fit result. The line above the chart gives Rwp and χ² only while the status
+   bar shows that fit's result: not when it says Outdated, nor after a fit that was refused or stopped. The mark is
+   worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
+   opening too; Undo ends it, and so does the fit's number typed back.
+   The same holds for the points the fit used (`fit_points_changed`): the result is outdated after a region or a
+   reflection was excluded or taken back, in one experiment of a joint fit too. The session remembers the fitted
+   points, and an applied text keeps them. The file does not hold them: an opened project compares the number of points
+   in the fit's record with that of its powder data, so a region moved over as many points is not noticed there. A
+   single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
+   one over a limit, so the numbers can differ after a fit that is not outdated. While a fit is outdated, by a value,
+   its points or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
+   (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
+   tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
+   data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
+   In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
+   points. Refit and the note over Evolution stay about the whole scan. With another dataset on screen that fit's
+   values are not held, so nothing is said of them.
 6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
    parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that
@@ -121,6 +135,21 @@ a value outside its documented range.
    an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
    Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
    correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
+7. **A value nobody fitted keeps the digits it was given** (the owner, 2026-12-25). A saved project opened again gives
+   the same fit, so a value without an uncertainty is saved as the file or the person gave it, character for character:
+   `54902.1875`, `0.50`, `1.50e-3`. `Parameter::given` holds that text beside the number, and crysta writes it only
+   while it reads back as exactly the number held, so nothing has to clear it and Undo makes it count again. A number
+   set in Python or by the assistant has its shortest exact digits. A free value no fit has reached keeps its text too,
+   before its `()`. A fitted value that is fixed keeps the digits its last uncertainty gives it. A computed value has
+   six significant digits, one converted to another type or unit included. So has a number a slider sets: it is
+   rounded where it is set, so the open project holds what a save writes. The components of a moment typed in another form
+   keep every digit, and typing one leaves the others as they are.
+   A slider's limit is taken as it is. The change of units of an older file keeps every digit
+   ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). A conversion and a constraint drop the text
+   a value was given with, whatever number they give; a copy of another parameter takes that one's text. An
+   uncertainty comes first: beside one, a value has the digits it gives, typed again or not. In the Text tab a number
+   whose digits are changed is
+   taken as typed; one whose digits stay keeps its exact value, also when its uncertainty is changed.
 
 ## Consequences
 

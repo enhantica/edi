@@ -96,12 +96,12 @@ Placement placement(const std::string& destination, const Entry& entry, const Fi
 /// Store verified bytes at their placement and answer the path a user opens: the unpacked project folder for an
 /// archive, else the file. An existing file or folder is kept unless `overwrite`; a kept data file must still match
 /// the index or it is replaced, while an existing tutorial is kept as it is, since the user may have edited it. A
-/// project folder named by its id alone is never replaced unless `overwrite` (see `stored`).
+/// project folder that is not a complete download is never replaced unless `overwrite` (see `stored`).
 std::string store(const Placement& where, const File& file, std::string_view bytes, bool overwrite);
 
 /// The path `store` would answer if a placement can be used without reading anything: the unpacked project folder, or
-/// the file when it exists and matches the index; empty otherwise. Throws IoError when the index records no digest for
-/// a project and its folder exists without being a complete download, since it may be the user's own.
+/// the file when it exists and matches the index; empty otherwise. Throws IoError when a project's
+/// folder exists without being a complete download, since it may hold the user's own work.
 std::string stored(const Placement& where, const File& file);
 
 

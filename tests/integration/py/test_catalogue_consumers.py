@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 from tests.fixtures.example_catalogue.current_selection import SYNTHETIC_WISH_SERIES
 from tests.integration.py.test_example_catalogue import app_cases
 
@@ -37,6 +39,7 @@ def requests(source):
     return found
 
 
+@pytest.mark.live_examples('Release actors must request only example IDs actually shipped.')
 def test_live_actors_request_only_bundled_example_ids():
     bundled = set(app_cases(ROOT))
     assert bundled, 'Catalogue precondition: the independent registry declares bundled cases'

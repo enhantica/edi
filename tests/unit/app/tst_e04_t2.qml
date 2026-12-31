@@ -1,3 +1,5 @@
+// live_examples: The visible example filters must agree with the release vocabulary.
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -87,7 +89,13 @@ TestCase {
         click("appBar.tab." + page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
                   2000, ": workflow page reaches the main viewport before sidebar input");
-        const tab = Ui.control(Probe, appWindow, "sideBar.tab." + tier);
+        let tab = Ui.control(Probe, appWindow, "sideBar.tab." + tier);
+        if (tier === "text") {
+            tryVerify(() => {
+                tab = Ui.control(Probe, appWindow, "sideBar.tab.text");
+                return tab && tab.enabled;
+            }, 2000, "The sidebar has drawn and enabled its Text tab before input");
+        }
         if (tab && !tab.checked) {
             click("sideBar.tab." + tier);
             verify(waitForRendering(appWindow.contentItem), ": sidebar transition starts rendering");
@@ -124,6 +132,13 @@ TestCase {
     }
     function test_analysis_groups_fixed_and_untitled(data) {
         open(); pane("analysis", "basic");
+        if (data.group === "fitting") {
+            verify(Review.findGroup(Ui.page(appWindow), "group.fitting") === null,
+                   "Analysis Basic leaves fitting controls to the status bar");
+            tryVerify(() => Ui.control(Probe, appWindow, "statusBar.fit.button") !== null, 2000,
+                      "The actual status bar retains the Fit action while Analysis is open");
+            return;
+        }
         const box = Review.findGroup(Ui.page(appWindow), "group." + data.group);
         verify(box !== null, "note 8: Analysis retains the requested group content");
         compare(box.title, "", "note 8: original Analysis groups have no title");
@@ -201,7 +216,7 @@ TestCase {
         compare(Number(field.text), 1e-6, "note 10: absent override uses independent crysta default 1e-6");
     }
     function test_explicit_tolerance_override() {
-        open("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-tof_si-sepd_start-2/project"));
         pane("analysis", "extras");
         const field = Review.find(group("minimizer"), "minimizer.chiSquareTolerance");
         verify(field !== null, "note 10: explicit project tolerance has a rendered field");
@@ -550,8 +565,14 @@ TestCase {
     }
     function test_text_tabs_selector_and_alignment(data) {
         open(); pane(data.page, "text");
-        const view = Ui.control(Probe, appWindow, "text.view");
-        verify(view !== null, "note 12: each Text tab renders its block text");
+        let view;
+        tryVerify(() => {
+            const tab = Ui.control(Probe, appWindow, "sideBar.tab.text");
+            if (!tab || !tab.checked)
+                return false;
+            view = Ui.control(Probe, appWindow, "text.view");
+            return view !== null;
+        }, 2000, "Each selected Text tab renders its block text after its pane opens");
         verify(Ui.control(Probe, appWindow, "sideBar.blocks") === null,
                "ADR-0017: the Text tab has no separate block selector");
         const selector = Ui.control(Probe, appWindow, "mainArea.blocks");
@@ -718,14 +739,14 @@ TestCase {
         measured: ["#618ec8", "#6e92cb"]
     })
     readonly property var tagTones: ({
-        // The families in app/examples/tags.json. Keyed by the displayed
+        // The families in the published tag vocabulary. Keyed by the displayed
         // tag identity below, independently of TagChip.ink.
         type: ["#0168a6", "#64b5f6"],
         structure: ["#ad1457", "#f48fb1"],
         workflow: ["#276b2b", "#81c784"],
         neutral: ["#424242", "#dedede"]
     })
-    readonly property var tags: JSON.parse(Probe.readFile("app/examples/tags.json")).tags
+    readonly property var tags: JSON.parse(Probe.readFile(ExampleRoots.liveApp("tags.json"))).tags
 
     function kind(item) {
         return item ? String(item).split("_QML")[0].split("(")[0] : "";
@@ -799,6 +820,9 @@ TestCase {
         const mark = kind(parent) === "ValueMark" ? fieldRole(parent) : null;
         const axis = figureAxisPair(item);
         const figure = inReportFigure(item);
+        if (item.objectName === "structure.view.unavailable"
+            && owner(item, node => kind(node) === "StructureView"))
+            return [figure ? printPair(ink.secondary) : ink.secondary];
         if (atom || axis)
             return [figure ? printPair(atom ?? axis) : atom ?? axis];
         if (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free")

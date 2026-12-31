@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -175,7 +176,7 @@ TestCase {
     }
 
     function test_loaded_example(data) {
-        const folder = Probe.repoUrl("docs/user/cli/" + data.tag + "/project");
+        const folder = ExampleRoots.fixedUrl(data.tag + "/project");
         verify(Session.openProject(folder), "The production loader opens the shipped project: " + data.tag + " " + Session.lastError);
         tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 5000,
             "The Experiment page is built for the shipped example: " + data.tag);

@@ -47,8 +47,10 @@ TestCase {
     }
 
     function openWindow() {
-        app = application.createObject(null, { width: 1280, height: 900, visible: true });
-        verify(app && waitForRendering(app.contentItem), "The file tests use the rendered application window");
+        app = Ui.createTestWindow(application, 1280, 900);
+        verify(app, "The file tests use the application window");
+        tryCompare(app.contentItem, "width", 1280, 3000, "The file fixtures begin with their wide layout after restore");
+        verify(waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
     function loadProgress(file) {
@@ -83,7 +85,11 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
+        const loadName = "experiments.loadData." + project.currentExperimentGroup;
+        let load;
+        tryVerify(() => (load = Ui.find(Ui.page(app), loadName, true)) !== null, 3000,
+                  "The selected experiment has its own Load button");
+        Ui.clickDrawn(test, app, load);
         // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
@@ -91,8 +97,7 @@ TestCase {
                 .find(item => item.objectName === "experiments.load.dataFiles" && Ui.exposed(item));
             return !!menu;
         }, 2000, "The existing experiment's menu shows the local-files action");
-        const point = Ui.clickPoint(menu);
-        mouseClick(menu, point.x, point.y);
+        Ui.clickDrawn(test, app, menu);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
@@ -394,6 +399,6 @@ TestCase {
         compare(present.toolTip, "Found", "The saved Unicode folder is available under its original name");
         Ui.click(test, Probe, app, "recentProjects.path.1");
         tryVerify(() => Session.hasProject, 15000, "The Found Unicode row reopens the real project");
-        compare(Session.projectLocation, target, "Recent Projects opens the exact file-system path");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, target), "Recent Projects opens the exact file-system path");
     }
 }

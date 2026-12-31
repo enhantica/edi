@@ -165,7 +165,7 @@ namespace {
 // Whether the project shows a fit of what it holds, or of its scan; one of a dataset it does not hold is history, and one
 // from before a change is outdated, as Fit Results says.
 bool fit_is_current(edi_app::ProjectViewModel& project) {
-    return project.fit()->results()->rowCount() > 0 && project.fit()->changedSinceFit().isEmpty() &&
+    return project.fit()->results()->rowCount() > 0 && !project.fit()->outdated() &&
            edi::recorded_fit(project.project()).of != edi::FitReading::Of::dataset;
 }
 
@@ -5437,8 +5437,7 @@ struct AssistantViewModel::State {
             // Presentation navigation is not a project edit. Its real effects
             // may retire the current tool target, but not the official turn.
             if (item->inherits("QQuickTabButton") || name == "parameters.nameFilter" ||
-                name == "parameters.category" || name == "parameters.variability" || name == "parameters.clearFilters" ||
-                name == "parameters.clearFiltersBelow") return false;
+                name == "parameters.category" || name == "parameters.variability" || name == "parameters.clearFilters") return false;
             if (item->inherits("QQuickGroupBox")) {
                 const auto label = item->property("label").value<QQuickItem*>();
                 if (label && (label == target || label->isAncestorOf(target))) return false;
@@ -8172,12 +8171,6 @@ struct AssistantViewModel::State {
         if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
         control_start(run->call,control_target(run),std::move(request));
     }
-    // The button that clears the filters: with the sidebar below the main view it ends the pickers' row, and the other
-    // one is hidden with the name filter.
-    QString widget_filter_reset(const std::shared_ptr<NativeWidget>& run) const {
-        const auto* filters=widget_analysis_control(run,"parameters.filters");
-        return filters && filters->property("below").toBool()?QStringLiteral("parameters.clearFiltersBelow"):QStringLiteral("parameters.clearFilters");
-    }
     void widget_reset_parameter_filters(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -8190,7 +8183,7 @@ struct AssistantViewModel::State {
         if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All && filter->inDatablock(run->parameter)) {
             widget_filter_parameter(run);return;
         }
-        const QString reset=widget_filter_reset(run);
+        const QString reset=QStringLiteral("parameters.clearFilters");
         bool ambiguous=false;const QPointer<QQuickItem> target(widget_analysis_control(run,reset,&ambiguous));
         if(!widget_entry_current(run,entry))return;
         if(!target && !ambiguous){widget_await(run,reset);return;}
@@ -8201,21 +8194,15 @@ struct AssistantViewModel::State {
         if(!widget_reveal_parameter(run,target))return;
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Navigate; request.target = target;
-        request.current = [this,run,entry,table,filter,target] {
+        request.current = [this,run,entry,table,filter,target,reset] {
             return widget_entry_current(run,entry) && table && filter && target &&
                 widget_analysis_control(run,"parameters.list")==table && table->property("sourceModel").value<QObject*>()==filter &&
-                filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,widget_filter_reset(run))==target;
+                filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,reset)==target;
         };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-        request.completed = [this, run, entry, reset](bool delivered, const QString& message, ControlCause cause) noexcept {
+        request.completed = [this, run, entry](bool delivered, const QString& message, ControlCause cause) noexcept {
             if (!widget_entry_owned(run, entry)) return;
             try {
-                // The window changed its layout before the click: the other button is the one shown now.
-                if (!delivered && (cause == ControlCause::Superseded || cause == ControlCause::Unavailable) &&
-                    widget_entry_current(run, entry) && widget_filter_reset(run) != reset) {
-                    widget_await(run, widget_filter_reset(run), &State::widget_reset_parameter_filters);
-                    return;
-                }
                 if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
                 if (!delivered) { widget_refuse(run, message); return; }
                 shown_later(shown_settle_ms, [this, run, entry] {
@@ -9860,6 +9847,7 @@ struct AssistantViewModel::State {
 
         if (!widget_current(run)) { if (widget_owned(run)) widget_refuse(run, widget_outcome_error); return; }
         if (const auto lock = (trial_undo && trial_undo->record == run->call.record) || project->fit()->trialToUndo(generation) ? QString() : run->project->trialLockRefusal(); !lock.isEmpty()) { widget_refuse(run, lock); return; }
+        if (const auto refusal = run->project->savedFitRefusal(); !refusal.isEmpty()) { widget_refuse(run, refusal); return; }
         if (!native_prepare_fit_undo(run, undo, receiver)) return;
          // Original tracked frame now owns the prepared variants.
         if (!receiver || receiver->state_.get() != this || !widget_current(run)) return;
@@ -12323,12 +12311,12 @@ struct AssistantViewModel::State {
     // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
     // 2 its Free flag.
     static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
-        if (field == 0) return a.value == b.value && a.placeholder == b.placeholder;
+        if (field == 0) return a.value == b.value && a.placeholder == b.placeholder && a.given == b.given;
         if (field == 1) return a.uncertainty == b.uncertainty;
         return a.free == b.free;
     }
     static void visible_copy_field(edi::RelationsUndo::ParameterState& to, const edi::RelationsUndo::ParameterState& from, int field) {
-        if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; }
+        if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; to.given = from.given; }
         else if (field == 1) to.uncertainty = from.uncertainty;
         else to.free = from.free;
     }
@@ -12671,8 +12659,8 @@ struct AssistantViewModel::State {
             native_start_fit_undo();
             return;  // settles in visible_sequence_step
         }
-        // Stopped: nothing is adopted, and the last cleanup takes back what the playback wrote.
-        if (!run->target && !(finished && fit->stagedSequenceCancelled())) {
+        // Stopped or given back: nothing is adopted, and the last cleanup takes back what the playback wrote.
+        if (!run->target && !(finished && fit->stagedSequenceRestored())) {
             if (finished) {
                 if (const auto* accepted = fit->stagedAccepted()) run->target = std::make_shared<edi::Project>(*accepted);
                 const auto* kept = fit->stagedFree();
@@ -12683,6 +12671,12 @@ struct AssistantViewModel::State {
                 qCInfo(lcApp, "fit sequence: next fit: %s (%s)", inputs->name.c_str(), inputs->kind.c_str());
                 fit->announceStagedFit(*inputs);
                 visible_sequence_show_fitted(inputs->experiments);
+                for (const auto& note : inputs->notes) {
+                    if (run->conversation != conversation) break;
+                    const auto line = QString::fromStdString(note);
+                    (void)generic_present(public_row(QStringLiteral("activity"), line,
+                        {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
+                }
                 run->target = std::move(inputs->project);
                 run->target_free = std::move(inputs->free);
             }

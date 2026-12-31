@@ -17,7 +17,6 @@ from tests.fixtures.project_save.reference import (
     saved_parameters,
     six_digits,
 )
-from tests.fixtures.project_save.rounded_input import materialize as rounded_input
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/anisotropic_adps'
@@ -171,12 +170,7 @@ def test_each_declared_type_survives_load_and_two_saves(tmp_path, cell, kind):
     project = load_project(tmp_path / 'input', structure_text(kind, reference))
     site = project.structure.atom_sites[0]
     assert site.adp_type == kind, 'Loading must preserve each declared ADP type'
-    first = pattern(project)
-    rounded = engine.Project.load(rounded_input(tmp_path / 'input', tmp_path / 'rounded-input'))
-    expected_pattern = pattern(rounded)
-    assert first.shape == expected_pattern.shape, (
-        'Independent decimal projection retains every observed pattern coordinate'
-    )
+    expected_pattern = pattern(project)
     previous = None
     previous_files = None
     previous_modified = None
@@ -191,7 +185,7 @@ def test_each_declared_type_survives_load_and_two_saves(tmp_path, cell, kind):
         if kind in {'Uani', 'Bani', 'beta'}:
             np.testing.assert_array_equal(
                 tensor_from_saved(text),
-                [six_digits(value) for value in reference['values'][kind]],
+                [float(f'{value:.17g}') for value in reference['values'][kind]],
                 err_msg='All six declared tensor components must survive serialization',
             )
         if generation:
@@ -225,7 +219,7 @@ def test_each_declared_type_survives_load_and_two_saves(tmp_path, cell, kind):
             expected_pattern,
             rtol=3e-7,
             atol=1e-7,
-            err_msg='A saved ADP pattern matches the independently rounded input model',
+            err_msg='The authored ADP model keeps its original calculated pattern across Save',
         )
 
 
@@ -288,7 +282,10 @@ def test_user_type_change_converts_with_cctbx_and_saves_current_type(tmp_path, s
     if target in {'Uani', 'Bani', 'beta'}:
         np.testing.assert_array_equal(
             tensor_from_saved(text),
-            [six_digits(value) for value in expected],
+            [
+                float(f'{value:.17g}') if source == target else six_digits(value)
+                for value in expected
+            ],
             err_msg='Type changes must use the noncubic cctbx conversion',
         )
 

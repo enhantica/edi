@@ -1,9 +1,11 @@
 import QtQuick
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import EdiChartReference 1.0
 import EdiStructureReference 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "../../../app/qml/Components" as Components
@@ -61,8 +63,9 @@ TestCase {
         appWindow.destroy();
     }
     function open(path) {
-        verify(Session.openProject(Probe.repoUrl(path || "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project")), " amended M1 project fixture opens through the real app: " + Session.lastError);
-        if (path && path.indexOf("docs/user/cli/") < 0) {
+        const source = path && ExampleRoots.fixedArchivePath(path);
+        verify(Session.openProject(Probe.repoUrl(source || ExampleRoots.fixed("pd-neut-tof_ncaf-wish-2bank_start-3/project"))), " amended M1 project fixture opens through the real app: " + Session.lastError);
+        if (source && !source.startsWith(ExampleRoots.fixed(""))) {
             const experiments = Probe.rows(Session.project.experiments);
             compare(experiments.length, 1, " amended M1 saved fixture retains exactly one experiment");
             verify(Session.project.currentExperiment.calculationOnly, " amended M1 saved fixture retains a calculation-only grid");
@@ -70,6 +73,8 @@ TestCase {
         Ui.click(test, Probe, appWindow, "appBar.tab.structure");
         tryVerify(() => Review.find(Ui.page(appWindow), "structure.view") !== null, 5000, " I16 selected page contains the actual Quick 3D view");
         view = Review.find(Ui.page(appWindow), "structure.view");
+        tryVerify(() => view.view3d !== null && Ui.rendered(view.view3d), 3000,
+                  "Drawn Structure requires a visible View3D");
         tryCompare(Session.project, "calculating", false, 10000, " I12 initial project calculation completes before the drawn scenario");
         tryVerify(() => view.current, 10000, " I12 drawn view waits for actual current publication");
         settledView();
@@ -91,6 +96,7 @@ TestCase {
     // This also keeps animation frames outside A1/A2's existing measured intervals.
     function settledView() {
         tryCompare(view.controller, "animating", false, 5000, " animated view reaches its final state before measurement or picking");
+        appWindow.update();
         verify(waitForRendering(view), " animated view final state reaches the real rendered frame");
     }
     function clickViewButton(name) {
@@ -179,6 +185,7 @@ TestCase {
         controller.viewAnimationDuration = 0;
         clickViewButton(data.button);
         compare(controller.animating, false, " zero-duration view button takes the instant path");
+        settledView();
         const instant = cameraState();
         verifyCubicTarget(data.button, instant);
         disturbCamera();
@@ -230,9 +237,11 @@ TestCase {
             clickViewButton("projection");
         controller.viewAnimationDuration = 0;
         clickViewButton(data.next);
+        settledView();
         const target = cameraState();
         verifyCubicTarget(data.next, target);
         clickViewButton(data.first);
+        settledView();
         const abandoned = cameraState();
         disturbCamera();
         const start = cameraState();
@@ -259,10 +268,14 @@ TestCase {
     }
     function test_instance_readback_and_drag_retains_buffers() {
         open();
-        const expected = StructureOracle.reference("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+        const expected = StructureOracle.reference(ExampleRoots.fixed("pd-neut-tof_ncaf-wish-2bank_start-3/project"));
+        verify(expected.length > 0, " I16 the independent engine reference includes spheres");
         const spheres = object("structure.view.spheres");
-        const actual = StructureOracle.instances(spheres);
-        compare(actual.length, expected.length, " I16 C++ sphere buffer covers the independent engine positions");
+        let actual;
+        tryVerify(() => {
+            actual = StructureOracle.instances(spheres);
+            return actual.length === expected.length;
+        }, 5000, " I16 C++ sphere buffer covers the independent engine positions");
         actual.forEach((row, i) => ["x", "y", "z"].forEach(key => compare(row[key], Math.fround(expected[i][key]), " seam 11 Qt's float readback is the nearest float to the engine coordinate")));
         verify(StructureOracle.watch(spheres), " I16 buffer signal is observable on the real table");
         mouseDrag(view, view.width * .4, view.height * .5, 24, 12);
@@ -273,10 +286,21 @@ TestCase {
         const list = colors.popup.contentItem;
         tryVerify(() => list.itemAtIndex(1) !== null, 2000, " I18 opened palette popup materialises VESTA");
         const vesta = list.itemAtIndex(1);
-        compare(vesta.text, "vesta", " I18 input selects the independently named palette entry");
+        compare(vesta.text, "VESTA", " I18 input selects the independently named palette entry");
+        compare(view.options.colorScheme, "jmol", " I18 the first palette is different from the one selected");
         mouseClick(vesta, vesta.width / 2, vesta.height / 2);
         tryCompare(colors, "currentIndex", 1, 2000, " O1 palette change reached the production control");
+        compare(view.options.colorScheme, "vesta", " O1 the production view uses the selected palette");
         tryVerify(() => StructureOracle.changes() === 1, 2000, " I16 one changed palette repacks each table exactly once");
+    }
+    function typeCoordinate(editor, value) {
+        Ui.focusParameter(test, editor);
+        editor.selectAll();
+        const text = String(value);
+        for (const character of text)
+            verify(SettingsProof.key(editor, character.toUpperCase().charCodeAt(0)),
+                " O1 each character is delivered through the parameter editor's own window");
+        compare(editor.text, text, " O1 real keyboard input reaches the focused coordinate editor before Return");
     }
     function test_real_edit_to_synchronised_sphere_frame() {
         open();
@@ -284,13 +308,12 @@ TestCase {
         verify(parameter !== undefined, " M2 real atom-site model exposes the first independent coordinate");
         const target = parameter.value + .001;
         inputField(parameter);
-        const expected = StructureOracle.reference("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project", target)[0];
+        const expected = StructureOracle.reference(ExampleRoots.fixed("pd-neut-tof_ncaf-wish-2bank_start-3/project"), target)[0];
         verify(StructureOracle.arm(appWindow, view, expected), " O2 observer watches real synchronisation and swapped-frame signals");
         verify(StructureOracle.watchPublication(Session.project), " I12 actual publication signal is observed directly");
         const popup = Ui.parameterPopup(test, editField);
         const editor = Ui.parameterValue(test, editField, popup);
-        Ui.focusParameter(test, editor);
-        editor.text = String(target);
+        typeCoordinate(editor, target);
         StructureOracle.start();
         verify(StructureOracle.returnKey(appWindow, editor), " O1 Return is delivered through the real production window to its focused parameter field");
         compare(parameter.value, target, " O1 Return committed the independently requested input");
@@ -317,22 +340,32 @@ TestCase {
     }
     function test_shared_site_hover_uses_hit_surface(data) {
         open(StructureOracle.pickFixture(data.near));
-        const along = object("structure.toolbar.c");
         clickViewButton("c");
+        tryCompare(view.controller.shared, "siteCount", 2, 5000, " I15 the renderer receives both authored shared sites");
         settledView();
-        tryVerify(() => Math.abs(view.controller.cameraPosition.x - 5) < .02, 2000, " I15 real c-axis input reaches the independently aligned camera");
-        const top = along.mapToItem(view, 0, 0).y;
-        const band = along.height + 2 * top;
-        const x = view.width / 2 + 1;
-        const y = view.height / 2 + band / (2 * (1 + band / view.height)) + 1;
+        verifyCubicTarget("c", cameraState());
         // P1 cell, positions at (5,5,5) and (5,5,5+near), view along c.
         // A's .4316-Angstrom surface encloses B for near=.2, although B's
         // centre is nearer that front surface. For .7 B is exposed in front.
-        // A one-pixel offset avoids the shared mesh's pole and still passes
-        // through both spheres under M1's independent radius/fit formulas.
-        verify(waitForRendering(view), " I15 the selected c-axis camera reaches an actual rendered frame before picking");
-        const hit = view.view3d.pick(x, y);
-        verify(hit.objectHit !== null, " I15 independently placed hover ray reaches real rendered geometry");
+        // Project the known position through the real camera, including its
+        // toolbar and legend insets. A one-pixel offset avoids the mesh pole.
+        let x, y, hit, point;
+        tryVerify(() => {
+            if (view.controller.animating)
+                return false;
+            const centre = view.view3d.mapFrom3DScene(Qt.vector3d(5.04, 4.96, 5));
+            x = Math.round(centre.x);
+            y = Math.round(centre.y);
+            verify(x > 0 && x < view.view3d.width && y > 0 && y < view.view3d.height,
+                " I15 the independently placed ray is within the actual 3D viewport");
+            point = view.view3d.mapToItem(view, x, y);
+            mouseMove(view, point.x, point.y);
+            appWindow.update();
+            if (!waitForRendering(view.view3d) || view.controller.animating)
+                return false;
+            hit = view.view3d.pick(x, y);
+            return hit.objectHit !== null;
+        }, 5000, " I15 the independently placed hover ray reaches rendered geometry after the c-axis camera stops");
         console.log(" pick diagnostic " + JSON.stringify({
             expected: data.label,
             point: [x, y],
@@ -340,7 +373,6 @@ TestCase {
             uv: [hit.uvPosition.x, hit.uvPosition.y],
             position: [hit.scenePosition.x, hit.scenePosition.y, hit.scenePosition.z]
         }));
-        mouseMove(view, x, y);
         tryVerify(() => object("structure.view.hover").text.indexOf(data.label) >= 0, 3000, " I15 hover identity follows the actual hit triangle rather than the nearest centre; expected=" + data.label + "; actual=" + object("structure.view.hover").text);
     }
     function test_rotating_frame_measurement_data() {
@@ -394,8 +426,7 @@ TestCase {
             verify(StructureOracle.arm(appWindow, view, expected), " A2 completion watches the real requested sphere at synchronisation");
             const popup = Ui.parameterPopup(test, editField);
             const editor = Ui.parameterValue(test, editField, popup);
-            Ui.focusParameter(test, editor);
-            editor.text = String(requested);
+            typeCoordinate(editor, requested);
             StructureOracle.start();
             verify(StructureOracle.returnKey(appWindow, editor), " O1 each Return is delivered through the real production window to its focused parameter field");
             compare(parameter.value, requested, " O1 each Return committed the independently requested input");
@@ -403,7 +434,7 @@ TestCase {
             const result = StructureOracle.result();
             verify(!result.superseded, " I12 no superseded current scene is counted as an update");
             popup.close();
-            tryCompare(popup, "opened", false, 2000, "The next update starts with a fresh parameter popup");
+            tryCompare(popup, "visible", false, 2000, "The next update starts with a fully closed parameter popup");
             if (i >= 5)
                 samples.push(result.update_ms);
             renderer = result.renderer;

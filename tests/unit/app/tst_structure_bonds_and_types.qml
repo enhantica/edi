@@ -232,29 +232,41 @@ Item {
         }
         function typeInText(symbol, firstDrawn = false) {
             click(findChild(page, "sideBar.tab.text"));
-            let editor;
-            tryVerify(() => (editor = findChild(page, "text.view")) !== null && !editor.readOnly, 1000, "Structure Text opens its actual editable block");
+            const tab = findChild(page, "sideBar.content.text");
+            const sidebar = findChild(page, "workflow.structure.manualSidebar");
+            const window = surface.Window.window;
+            let editor, apply;
+            // A loader can expose the editor before the Text pane has slid into place.
+            const paneReady = () => {
+                if (!tab || !sidebar || page.displayedSidebarItem !== tab ||
+                    Math.abs(tab.mapToItem(sidebar, 0, 0).x) >= 1)
+                    return false;
+                editor = findChild(tab, "text.view");
+                apply = findChild(tab, "text.apply");
+                return editor !== null && !editor.readOnly && apply !== null && Ui.exposed(apply);
+            };
+            const deadline = Date.now() + 1000;
+            tryVerify(() => {
+                if (!paneReady())
+                    return false;
+                const remaining = deadline - Date.now();
+                if (remaining <= 0)
+                    return false;
+                window.update();
+                return waitForRendering(tab, remaining) && Date.now() <= deadline && paneReady();
+            }, 1000, "The editable Text pane and Apply are in place and drawn within one second");
             const before = editor.text;
-            const apply = findChild(page, "text.apply");
             const edit = () => {
                 editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
                 verify(editor.text !== before, "The isotope edit changes the actual atom row");
             };
-            const window = surface.Window.window;
             if (firstDrawn) {
-                // Establish the editable Text view while Apply is still disabled.
-                const tab = findChild(page, "sideBar.content.text");
-                const sidebar = findChild(page, "workflow.structure.manualSidebar");
-                tryVerify(() => page.displayedSidebarItem === tab && sidebar &&
-                    Math.abs(tab.mapToItem(sidebar, 0, 0).x) < 1 && Ui.exposed(apply), 2000,
-                    "The visible Text pane is in position before editing");
-                verify(waitForRendering(tab), "The ready Text pane is drawn before the edit");
                 verify(!apply.enabled, "Apply starts disabled before the edit");
                 Ui.pressFirstDrawn(test, window, () => apply, edit, "Structure Text Apply");
             } else {
                 edit();
                 tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
-                const point = Ui.pointerAfterFrame(test, window, apply);
+                const point = Ui.pointerAfterFrame(test, window, apply, null, ms => ms, true);
                 mouseClick(apply, point.x, point.y);
             }
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");

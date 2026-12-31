@@ -55,3 +55,18 @@ Measured with `python -m edi fit --report machine --verbosity full` linked again
 The BEER experiment is stored in `project/experiments/beer.edi`. Its bank blocks are
 `expt_n2`, `expt_s2`. Their block IDs still identify the bank-specific settings
 and parameters in the analysis and fit results.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 73 | 73 |
+| reduced χ² | 13.78 | 13.78 |
+| R<sub>wp</sub> | 7.13 % | 7.13 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+The background stays high between the two strongest peaks, and B iso of iron ends at 1.7 Å²: both are in the simulated pattern.

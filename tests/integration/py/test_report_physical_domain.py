@@ -82,10 +82,7 @@ def test_rounded_cell_must_remain_readable_or_refuse_before_publication(
 ):
     path = project(tmp_path, '4()', rule)
     values, uncertainties = CASES[case]
-    rounded = [
-        rounded_pair(v, u, rule)[0] if state != 'fixed' else v
-        for v, u in zip(values, uncertainties, strict=True)
-    ]
+    rounded = [rounded_pair(v, u, rule)[0] for v, u in zip(values, uncertainties, strict=True)]
     assert realizable(values), 'The authored cell starts inside the independent metric domain'
     cell_input(path, values, state)
     loaded = engine.Project.load(path)

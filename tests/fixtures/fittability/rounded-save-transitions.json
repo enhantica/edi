@@ -3529,6 +3529,2214 @@
       "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
       "after": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
       "evidence": "The example ties the B of Ba to the B of La: Ba's B is saved as 0.5 instead of the free 0.5(), nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20/project",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "57822558fe27714015e75a78a950157f0170241b701d3c150bee28bdf876844a",
+      "after": "9f3649feec4b1aad34ce31c0a0d5c4b41c4c6baa262f836b8fffed68f123d591",
+      "reason": "Historical hash recovered by reversing only unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20/project",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "b66e7de8e8cbb05618088a68198499e2e8c9405c2a2f8519c97734c52e4a4797",
+      "after": "250dc78f9362dbc2240d43adda0f7ff9f6c4e14569cda804c5b3bc7d188b707a",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20/project",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "57822558fe27714015e75a78a950157f0170241b701d3c150bee28bdf876844a",
+      "after": "9f3649feec4b1aad34ce31c0a0d5c4b41c4c6baa262f836b8fffed68f123d591",
+      "reason": "Historical hash recovered by reversing only unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20/project",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "b66e7de8e8cbb05618088a68198499e2e8c9405c2a2f8519c97734c52e4a4797",
+      "after": "250dc78f9362dbc2240d43adda0f7ff9f6c4e14569cda804c5b3bc7d188b707a",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "e8ddeddca22e78a88bc520360d532bce6e893374d2d79fd32189845bba996fa1",
+      "after": "de68a73a09b336aaad2ddbefd166e372bd562e7bd8ea8d13f92aed162b19852b",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "442d9f36e51b28ab6c6f7387086eca318a93357e5ab9ead200e70b3452bbe8ae",
+      "after": "d048575ee55db28f9beac7924e48d1a87da676b27735ec689c546cfa11ae92dd",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "e8ddeddca22e78a88bc520360d532bce6e893374d2d79fd32189845bba996fa1",
+      "after": "de68a73a09b336aaad2ddbefd166e372bd562e7bd8ea8d13f92aed162b19852b",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "442d9f36e51b28ab6c6f7387086eca318a93357e5ab9ead200e70b3452bbe8ae",
+      "after": "d048575ee55db28f9beac7924e48d1a87da676b27735ec689c546cfa11ae92dd",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan/project",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "6b71af5750b9d70a2c818bd28429012f1740cad905864d7c805e3484f11e7ceb",
+      "after": "a2aff2b81b3e40880be6f096f17b83b3f29f0065081da8246857663ff7e61697",
+      "reason": "Historical hash recovered by reversing only unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan/project",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "e0a6d377480e968efcb6b4160f372bce57656472ffa785ab97efbfef3957e394",
+      "after": "2413a99d60f59374b0e9da1b96bf981bc1830dce1174ebbbacb0b040041224f5",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan/project",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "6b71af5750b9d70a2c818bd28429012f1740cad905864d7c805e3484f11e7ceb",
+      "after": "a2aff2b81b3e40880be6f096f17b83b3f29f0065081da8246857663ff7e61697",
+      "reason": "Historical hash recovered by reversing only unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_scan/project",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "e0a6d377480e968efcb6b4160f372bce57656472ffa785ab97efbfef3957e394",
+      "after": "2413a99d60f59374b0e9da1b96bf981bc1830dce1174ebbbacb0b040041224f5",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "70420e0bcdcaefb31e952564ed182999f2916dc39e36188b240a3ec3f1948ad1",
+      "after": "854b7f1d85114f803c0c3136eb382b25999f9737c5e8e7c47219cb58e7582972",
+      "reason": "Historical hash recovered by reversing only unfitted-given (16)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "5fbd9ae0e69ed434c72cfa9f5a774d2b95d87414edc244a5d5b16c33b1a312af",
+      "after": "d1536cfd7c2072b0c8d0d4662811f55160a63a3812dae2aa0d5848a059c055e5",
+      "reason": "Historical hash recovered by reversing only fixed-given (9), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "70420e0bcdcaefb31e952564ed182999f2916dc39e36188b240a3ec3f1948ad1",
+      "after": "854b7f1d85114f803c0c3136eb382b25999f9737c5e8e7c47219cb58e7582972",
+      "reason": "Historical hash recovered by reversing only unfitted-given (16)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "5fbd9ae0e69ed434c72cfa9f5a774d2b95d87414edc244a5d5b16c33b1a312af",
+      "after": "d1536cfd7c2072b0c8d0d4662811f55160a63a3812dae2aa0d5848a059c055e5",
+      "reason": "Historical hash recovered by reversing only fixed-given (9), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "17c42101f0f7771b739b9092044e79811886b2a41d22953d47e1a7bab100d51d",
+      "after": "9640a97db573b105c0b7537df05bd3d700ec774e73aa60e2a79e6fb92d561e9a",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "5fbd9ae0e69ed434c72cfa9f5a774d2b95d87414edc244a5d5b16c33b1a312af",
+      "after": "d1536cfd7c2072b0c8d0d4662811f55160a63a3812dae2aa0d5848a059c055e5",
+      "reason": "Historical hash recovered by reversing only fixed-given (9), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "17c42101f0f7771b739b9092044e79811886b2a41d22953d47e1a7bab100d51d",
+      "after": "9640a97db573b105c0b7537df05bd3d700ec774e73aa60e2a79e6fb92d561e9a",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "5fbd9ae0e69ed434c72cfa9f5a774d2b95d87414edc244a5d5b16c33b1a312af",
+      "after": "d1536cfd7c2072b0c8d0d4662811f55160a63a3812dae2aa0d5848a059c055e5",
+      "reason": "Historical hash recovered by reversing only fixed-given (9), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_hs-hrpt/project",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "578642d1c6afb01316309c08c1476fe3c18d79025abaf5f0db46ca0f167ca82b",
+      "after": "0c72605ee2b3b0ab61d921c7f2a5538f6ea693f55c07c9281931ab5be196b6ca",
+      "reason": "Historical hash recovered by reversing only unfitted-given (10)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_hs-hrpt/project",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "578642d1c6afb01316309c08c1476fe3c18d79025abaf5f0db46ca0f167ca82b",
+      "after": "0c72605ee2b3b0ab61d921c7f2a5538f6ea693f55c07c9281931ab5be196b6ca",
+      "reason": "Historical hash recovered by reversing only unfitted-given (10)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project",
+      "rule": "iucr_19",
+      "path": "experiments/echidna.edi",
+      "before": "8a5ed3b6afdb484ab8b401dcd1d38125741f48c2d01b62c1d47046f475d37ccb",
+      "after": "987147a099c2f7d7ab7a74c9bf6070a9936ac1e689f498e0b662afeef54e5fad",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project",
+      "rule": "iucr_19",
+      "path": "structures/lab6.edi",
+      "before": "2ecbd7190ad9a1f1b47841b67c8ee3abb83a409c4483e03e4a2d8da72a8257e4",
+      "after": "cf6cf2604cefe4c94ca077f483393c2e4b925da9baa851d82a85eb366f294cfa",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project",
+      "rule": "iucr_99",
+      "path": "experiments/echidna.edi",
+      "before": "8a5ed3b6afdb484ab8b401dcd1d38125741f48c2d01b62c1d47046f475d37ccb",
+      "after": "987147a099c2f7d7ab7a74c9bf6070a9936ac1e689f498e0b662afeef54e5fad",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project",
+      "rule": "iucr_99",
+      "path": "structures/lab6.edi",
+      "before": "2ecbd7190ad9a1f1b47841b67c8ee3abb83a409c4483e03e4a2d8da72a8257e4",
+      "after": "cf6cf2604cefe4c94ca077f483393c2e4b925da9baa851d82a85eb366f294cfa",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project",
+      "rule": "iucr_19",
+      "path": "experiments/echidna.edi",
+      "before": "04e13b6604ba17842ce59e7df0b97b83df071dda65ab64c32010cf6587a5fe5d",
+      "after": "5c5305c806f80d922bd96d7e68b9df20d687d0d60b0c7cf845b05d72fc5ee653",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project",
+      "rule": "iucr_19",
+      "path": "structures/lab6.edi",
+      "before": "a745c7cfc180d8addee361ed9e05c4082fcec88e66a647a6c5cc6e4d37c63cec",
+      "after": "5f1819d3035658b04353c482b7132b6e7230e9f187c109821e71f409d9629ac0",
+      "reason": "Historical hash recovered by reversing only fixed-given (11)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project",
+      "rule": "iucr_99",
+      "path": "experiments/echidna.edi",
+      "before": "04e13b6604ba17842ce59e7df0b97b83df071dda65ab64c32010cf6587a5fe5d",
+      "after": "5c5305c806f80d922bd96d7e68b9df20d687d0d60b0c7cf845b05d72fc5ee653",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project",
+      "rule": "iucr_99",
+      "path": "structures/lab6.edi",
+      "before": "a745c7cfc180d8addee361ed9e05c4082fcec88e66a647a6c5cc6e4d37c63cec",
+      "after": "5f1819d3035658b04353c482b7132b6e7230e9f187c109821e71f409d9629ac0",
+      "reason": "Historical hash recovered by reversing only fixed-given (11)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project",
+      "rule": "iucr_19",
+      "path": "experiments/echidna.edi",
+      "before": "540d13e3c856552535887afff71181249a1aa4f81fd3c4411803f867349da3db",
+      "after": "6ac681481f4cd689be8519cea3616b25ddac3b24aab0e7f5828aa9a8212daa56",
+      "reason": "Historical hash recovered by reversing only fixed-given (2867), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project",
+      "rule": "iucr_19",
+      "path": "structures/lab6.edi",
+      "before": "84d95fe347757312356b8bcc2640a26f7dfc0048bb443cac3825d584c932a1a8",
+      "after": "70ec0b2ee84952cd507b62dfb574162842821e91b1ffc141edff4c6e34fd69ee",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project",
+      "rule": "iucr_99",
+      "path": "experiments/echidna.edi",
+      "before": "540d13e3c856552535887afff71181249a1aa4f81fd3c4411803f867349da3db",
+      "after": "6ac681481f4cd689be8519cea3616b25ddac3b24aab0e7f5828aa9a8212daa56",
+      "reason": "Historical hash recovered by reversing only fixed-given (2867), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project",
+      "rule": "iucr_99",
+      "path": "structures/lab6.edi",
+      "before": "84d95fe347757312356b8bcc2640a26f7dfc0048bb443cac3825d584c932a1a8",
+      "after": "70ec0b2ee84952cd507b62dfb574162842821e91b1ffc141edff4c6e34fd69ee",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "cfe4114c0df32f675acc8aa6d728696e433b053634beb3f7643d24c3cd5191e2",
+      "after": "180d5429a5e651ab665417c996a65cb44d6583556ee0c7cbb993c9bfb8b9c0d3",
+      "reason": "Historical hash recovered by reversing only unfitted-given (5)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "cfe4114c0df32f675acc8aa6d728696e433b053634beb3f7643d24c3cd5191e2",
+      "after": "180d5429a5e651ab665417c996a65cb44d6583556ee0c7cbb993c9bfb8b9c0d3",
+      "reason": "Historical hash recovered by reversing only unfitted-given (5)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "after": "26ee9100093b40a3072aadd53e1b754e126e3beaa1f69efc9004b282dee86d63",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "after": "26ee9100093b40a3072aadd53e1b754e126e3beaa1f69efc9004b282dee86d63",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "ed0b8651b6842a8892c9ea5e4cd90a532a2f55303be53d5873b3accee339bbac",
+      "after": "9393b6cdf91b185b1aa513e250e53cef5e35efb5d2b7d5deb974723d6f0bec56",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (6)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "after": "26ee9100093b40a3072aadd53e1b754e126e3beaa1f69efc9004b282dee86d63",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "ed0b8651b6842a8892c9ea5e4cd90a532a2f55303be53d5873b3accee339bbac",
+      "after": "9393b6cdf91b185b1aa513e250e53cef5e35efb5d2b7d5deb974723d6f0bec56",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (6)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "after": "26ee9100093b40a3072aadd53e1b754e126e3beaa1f69efc9004b282dee86d63",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lmo-echidna/project",
+      "rule": "iucr_19",
+      "path": "experiments/echidna.edi",
+      "before": "99667b765142091f6f680658840252d1b6a5c7bc6aca730237afa3bb3b63683c",
+      "after": "cf95d6f36c5f0f2e341d76bf2ab7df2c7bd12391707b116ab803f3304706ed0a",
+      "reason": "Historical hash recovered by reversing only unfitted-given (9)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lmo-echidna/project",
+      "rule": "iucr_99",
+      "path": "experiments/echidna.edi",
+      "before": "99667b765142091f6f680658840252d1b6a5c7bc6aca730237afa3bb3b63683c",
+      "after": "cf95d6f36c5f0f2e341d76bf2ab7df2c7bd12391707b116ab803f3304706ed0a",
+      "reason": "Historical hash recovered by reversing only unfitted-given (9)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project",
+      "rule": "iucr_19",
+      "path": "experiments/d1a.edi",
+      "before": "012f1618107225d1f43d8432d666194a56ae4c8b9a6f37c7625ea14987441fdc",
+      "after": "1165414faa14fb5d3dba64a3e0e7dd6db63389d1fe0130232f9579fb1bb9b8a4",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project",
+      "rule": "iucr_19",
+      "path": "structures/pbso4.edi",
+      "before": "6569dd1bc1c999cdf0dd2986dd2401259ed54d124851322ae30d1962bd84ff41",
+      "after": "63529cb776c443c0d6361d8ff96553d390a360f1164705c6a21ddc29bffa8700",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project",
+      "rule": "iucr_99",
+      "path": "experiments/d1a.edi",
+      "before": "012f1618107225d1f43d8432d666194a56ae4c8b9a6f37c7625ea14987441fdc",
+      "after": "1165414faa14fb5d3dba64a3e0e7dd6db63389d1fe0130232f9579fb1bb9b8a4",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project",
+      "rule": "iucr_99",
+      "path": "structures/pbso4.edi",
+      "before": "6569dd1bc1c999cdf0dd2986dd2401259ed54d124851322ae30d1962bd84ff41",
+      "after": "63529cb776c443c0d6361d8ff96553d390a360f1164705c6a21ddc29bffa8700",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_y2o3-spodi/project",
+      "rule": "iucr_19",
+      "path": "experiments/spodi.edi",
+      "before": "6148dbab1cb3bd28f934c6bb3182156a3079c0c97ab3ec0d4d1796165cd0cd82",
+      "after": "86e75a2126064c766449d09d1f59cdef90a24060e6828941b90505e58f504509",
+      "reason": "Historical hash recovered by reversing only unfitted-given (21)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_y2o3-spodi/project",
+      "rule": "iucr_99",
+      "path": "experiments/spodi.edi",
+      "before": "6148dbab1cb3bd28f934c6bb3182156a3079c0c97ab3ec0d4d1796165cd0cd82",
+      "after": "86e75a2126064c766449d09d1f59cdef90a24060e6828941b90505e58f504509",
+      "reason": "Historical hash recovered by reversing only unfitted-given (21)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_y2o3_beta-adp/project",
+      "rule": "iucr_19",
+      "path": "experiments/y2o3.edi",
+      "before": "38dfc23621f271082d027924d4bc0e4a21c0262f72d22806f346742a57b3f8a5",
+      "after": "024b4826bcdb8531cae83af85deb71afa8aabbf064c6b306c05a9f275c3f430a",
+      "reason": "Historical hash recovered by reversing only fixed-given (21)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_y2o3_beta-adp/project",
+      "rule": "iucr_99",
+      "path": "experiments/y2o3.edi",
+      "before": "38dfc23621f271082d027924d4bc0e4a21c0262f72d22806f346742a57b3f8a5",
+      "after": "024b4826bcdb8531cae83af85deb71afa8aabbf064c6b306c05a9f275c3f430a",
+      "reason": "Historical hash recovered by reversing only fixed-given (21)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project",
+      "rule": "iucr_19",
+      "path": "experiments/spodi.edi",
+      "before": "8bad54e5d99ada8fa6599cd97b568402aea1a31918744a430c7f6bd8e7703485",
+      "after": "a0fc7c55a9b26dc81def3963b7a4ab3e423f3bf36e26988f5f2d61dea5c5a25b",
+      "reason": "Historical hash recovered by reversing only unfitted-given (25)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project",
+      "rule": "iucr_99",
+      "path": "experiments/spodi.edi",
+      "before": "8bad54e5d99ada8fa6599cd97b568402aea1a31918744a430c7f6bd8e7703485",
+      "after": "a0fc7c55a9b26dc81def3963b7a4ab3e423f3bf36e26988f5f2d61dea5c5a25b",
+      "reason": "Historical hash recovered by reversing only unfitted-given (25)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project",
+      "rule": "iucr_19",
+      "path": "experiments/spodi.edi",
+      "before": "7f67c4b4df71fc2d671e099afaa43b1de11b281f2733a4e75b6ba7908982615f",
+      "after": "d14123d2c09b8e0bcc6f868426ada334ef1dc5def7180b165d5a592aa4a0e1f9",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), unfitted-given (26)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project",
+      "rule": "iucr_19",
+      "path": "structures/Al2O3.edi",
+      "before": "011f17a0522b179b7cfa15d644d70fc24c4d8209cc60d9c778ccd012e0a09b81",
+      "after": "4370682ceaeddf07b5f8248fc3b34a8e5e110a3fc509d48583d4af81d0c15e16",
+      "reason": "Historical hash recovered by reversing only fixed-given (4), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project",
+      "rule": "iucr_19",
+      "path": "structures/YAlO3.edi",
+      "before": "52ab07dc384c0fde51c08f5baaf0342483bbf366c2fee9254bf2aa38d8572ecd",
+      "after": "dd8bbe6e600a02428233150d72265eeb90384820015c6c7bdd05e308f4d982a4",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project",
+      "rule": "iucr_99",
+      "path": "experiments/spodi.edi",
+      "before": "7f67c4b4df71fc2d671e099afaa43b1de11b281f2733a4e75b6ba7908982615f",
+      "after": "d14123d2c09b8e0bcc6f868426ada334ef1dc5def7180b165d5a592aa4a0e1f9",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), unfitted-given (26)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project",
+      "rule": "iucr_99",
+      "path": "structures/Al2O3.edi",
+      "before": "011f17a0522b179b7cfa15d644d70fc24c4d8209cc60d9c778ccd012e0a09b81",
+      "after": "4370682ceaeddf07b5f8248fc3b34a8e5e110a3fc509d48583d4af81d0c15e16",
+      "reason": "Historical hash recovered by reversing only fixed-given (4), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project",
+      "rule": "iucr_99",
+      "path": "structures/YAlO3.edi",
+      "before": "52ab07dc384c0fde51c08f5baaf0342483bbf366c2fee9254bf2aa38d8572ecd",
+      "after": "dd8bbe6e600a02428233150d72265eeb90384820015c6c7bdd05e308f4d982a4",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_cecoal-polaris/project",
+      "rule": "iucr_19",
+      "path": "experiments/polaris.edi",
+      "before": "f46a3004e6bd1b2072f60e346d0937af60037c652c1beb4fd04bea6aa220fb8f",
+      "after": "65629f11ad318275705cf7cd1922506a50317cc54a6bb4b7dbf09bbc2145be89",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_cecoal-polaris/project",
+      "rule": "iucr_99",
+      "path": "experiments/polaris.edi",
+      "before": "f46a3004e6bd1b2072f60e346d0937af60037c652c1beb4fd04bea6aa220fb8f",
+      "after": "65629f11ad318275705cf7cd1922506a50317cc54a6bb4b7dbf09bbc2145be89",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project",
+      "rule": "iucr_19",
+      "path": "experiments/polaris.edi",
+      "before": "7aaf96afe98d5761efd102924240248808d666903e2ce8abbe62e9f1ccfbbdb0",
+      "after": "b155f8a534037c612e5d38a78939b072caf8e642496ea7a06e2960ab196d451f",
+      "reason": "Historical hash recovered by reversing only fixed-given (20), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project",
+      "rule": "iucr_19",
+      "path": "structures/cecoal.edi",
+      "before": "0ab4a853ea6a50c4f78f3c16d17573d4dfcaddf2a250bf62fb711ddd8e22ec47",
+      "after": "73ea62dbaee676653d10c5d0185ff7b3d84eb91f2dd1a0941066317bed0c1f3b",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project",
+      "rule": "iucr_99",
+      "path": "experiments/polaris.edi",
+      "before": "7aaf96afe98d5761efd102924240248808d666903e2ce8abbe62e9f1ccfbbdb0",
+      "after": "b155f8a534037c612e5d38a78939b072caf8e642496ea7a06e2960ab196d451f",
+      "reason": "Historical hash recovered by reversing only fixed-given (20), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project",
+      "rule": "iucr_99",
+      "path": "structures/cecoal.edi",
+      "before": "0ab4a853ea6a50c4f78f3c16d17573d4dfcaddf2a250bf62fb711ddd8e22ec47",
+      "after": "73ea62dbaee676653d10c5d0185ff7b3d84eb91f2dd1a0941066317bed0c1f3b",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl/project",
+      "rule": "iucr_19",
+      "path": "experiments/pearl.edi",
+      "before": "04429e71eca711d075c1e11be3de2e39b4269f5af13274a57939e9f4fb0c71aa",
+      "after": "4ed196c03e6203877c6e8ea7db28dfd9e3795abebdfb4f3bfd8fba3e691bcf4f",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl/project",
+      "rule": "iucr_19",
+      "path": "structures/ceo2.edi",
+      "before": "39e011b4330f9110887761995d6fc67805a8a04317fad6597380d90e87afd527",
+      "after": "c71e53cc9436b43ec02d4cfba052294a18dbe07d1d75bef73cd1a5bd4bf8ee06",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl/project",
+      "rule": "iucr_99",
+      "path": "experiments/pearl.edi",
+      "before": "04429e71eca711d075c1e11be3de2e39b4269f5af13274a57939e9f4fb0c71aa",
+      "after": "4ed196c03e6203877c6e8ea7db28dfd9e3795abebdfb4f3bfd8fba3e691bcf4f",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl/project",
+      "rule": "iucr_99",
+      "path": "structures/ceo2.edi",
+      "before": "39e011b4330f9110887761995d6fc67805a8a04317fad6597380d90e87afd527",
+      "after": "c71e53cc9436b43ec02d4cfba052294a18dbe07d1d75bef73cd1a5bd4bf8ee06",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl_polynomial/project",
+      "rule": "iucr_19",
+      "path": "experiments/pearl.edi",
+      "before": "23d4ea1ef4cfc767f48bcf381397b18ce6c4dd4535c4b177e69210fd1f5507a9",
+      "after": "99c2af2af41adddb85e82833ed0efdd3d90a83db22c7738e5f7328a0c24e320c",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl_polynomial/project",
+      "rule": "iucr_19",
+      "path": "structures/ceo2.edi",
+      "before": "def940714068fe03f3079aa46624ad0f383edbd2d31cb68c7a87d6e2a16d74af",
+      "after": "2c3b13ba4b918eb64b649d01e9d0ddc6c18dad94c18471c291fdf4ec31349ccd",
+      "reason": "Historical hash recovered by reversing only fixed-given (11)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl_polynomial/project",
+      "rule": "iucr_99",
+      "path": "experiments/pearl.edi",
+      "before": "23d4ea1ef4cfc767f48bcf381397b18ce6c4dd4535c4b177e69210fd1f5507a9",
+      "after": "99c2af2af41adddb85e82833ed0efdd3d90a83db22c7738e5f7328a0c24e320c",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ceo2-pearl_polynomial/project",
+      "rule": "iucr_99",
+      "path": "structures/ceo2.edi",
+      "before": "def940714068fe03f3079aa46624ad0f383edbd2d31cb68c7a87d6e2a16d74af",
+      "after": "2c3b13ba4b918eb64b649d01e9d0ddc6c18dad94c18471c291fdf4ec31349ccd",
+      "reason": "Historical hash recovered by reversing only fixed-given (11)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_diamond-dream_basic/project",
+      "rule": "iucr_19",
+      "path": "experiments/dream.edi",
+      "before": "88ad63a9cdeb79adb259545d72b0c5c086b26413fe7951ff70b1f27fb5f99a8b",
+      "after": "1b52b64355a532cb8ff173baa407f897473004221cdcdb3b72fdc15588788cbe",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_diamond-dream_basic/project",
+      "rule": "iucr_99",
+      "path": "experiments/dream.edi",
+      "before": "88ad63a9cdeb79adb259545d72b0c5c086b26413fe7951ff70b1f27fb5f99a8b",
+      "after": "1b52b64355a532cb8ff173baa407f897473004221cdcdb3b72fdc15588788cbe",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project",
+      "rule": "iucr_19",
+      "path": "experiments/beer.edi",
+      "before": "071bc0e64bdfe1fdba94c51951f6b907e8f3384f40559f4135090f75a60ec819",
+      "after": "d002721af751423f775ad863cb6028e7c69edc98891626414834932920e648f5",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project",
+      "rule": "iucr_99",
+      "path": "experiments/beer.edi",
+      "before": "071bc0e64bdfe1fdba94c51951f6b907e8f3384f40559f4135090f75a60ec819",
+      "after": "d002721af751423f775ad863cb6028e7c69edc98891626414834932920e648f5",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_19",
+      "path": "experiments/expt_n2.edi",
+      "before": "44de2314d0116c46dddbd334afd39588d6d9748908ed902e69c68aa39ea27faf",
+      "after": "f6f1d752a1b53210e38df0f8a2ecddfef8166f175c49c9bc3eb202df1bb024b7",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (5)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_19",
+      "path": "experiments/expt_s2.edi",
+      "before": "1270c311d760ee3c8510121f80c4ea8c5ddce02343545803d8a038ed10ddbacc",
+      "after": "8bafab6288c60a60a98504b328eda6e232b48ff1633a36f7ac682d69d9b14bee",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (8)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_19",
+      "path": "structures/austenite.edi",
+      "before": "532b1bd63b4a41fb36225012406f9515e27dd7ebba29ff91e172c2d71d91ed55",
+      "after": "a86b6c85d555ee50d24df0905c130b3630a696eeca9680eb036612df2c437f6c",
+      "reason": "Historical hash recovered by reversing only fixed-given (7)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_19",
+      "path": "structures/ferrite.edi",
+      "before": "4fabbab797e18d37e967d38828382fe83de7c1628ba7eb6a16de5380abb6de97",
+      "after": "f3c04aa4b70421a808668c009eb6db05b11ea901ab5bc1140e8679561788cfdd",
+      "reason": "Historical hash recovered by reversing only fixed-given (7)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_99",
+      "path": "experiments/expt_n2.edi",
+      "before": "44de2314d0116c46dddbd334afd39588d6d9748908ed902e69c68aa39ea27faf",
+      "after": "f6f1d752a1b53210e38df0f8a2ecddfef8166f175c49c9bc3eb202df1bb024b7",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (5)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_99",
+      "path": "experiments/expt_s2.edi",
+      "before": "1270c311d760ee3c8510121f80c4ea8c5ddce02343545803d8a038ed10ddbacc",
+      "after": "8bafab6288c60a60a98504b328eda6e232b48ff1633a36f7ac682d69d9b14bee",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (8)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_99",
+      "path": "structures/austenite.edi",
+      "before": "532b1bd63b4a41fb36225012406f9515e27dd7ebba29ff91e172c2d71d91ed55",
+      "after": "a86b6c85d555ee50d24df0905c130b3630a696eeca9680eb036612df2c437f6c",
+      "reason": "Historical hash recovered by reversing only fixed-given (7)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+      "rule": "iucr_99",
+      "path": "structures/ferrite.edi",
+      "before": "4fabbab797e18d37e967d38828382fe83de7c1628ba7eb6a16de5380abb6de97",
+      "after": "f3c04aa4b70421a808668c009eb6db05b11ea901ab5bc1140e8679561788cfdd",
+      "reason": "Historical hash recovered by reversing only fixed-given (7)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "c603d0d7f288fe4ed7546d2d2cd1bf95c5668866bfc52795eb31b40cb3a46728",
+      "after": "2e8089c24f626f4a7d0cb3c698ba2c71948beda8627979b83e5f3182456167c5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (5545), fixed-given (2), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "b6b0de8234f5457bf2280cd786cb75b2a9b946a2d94ca70f3ede50406cea1f79",
+      "after": "56816a21c136d95827bba8b361123c12d0dbf86237570389cbcab6695279b9b8",
+      "reason": "Historical hash recovered by reversing only calculated-proven (6735), fixed-given (3), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "a205e018a6343e82ba25296c8dfed38def7a6342805344c5ec6f4d4cc8c7c893",
+      "after": "5f60621bc7bc574f13ba4b12f9eab99143fc0857c4bfd704cfb24b83daa44724",
+      "reason": "Historical hash recovered by reversing only calculated-proven (367), fixed-given (13), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "c603d0d7f288fe4ed7546d2d2cd1bf95c5668866bfc52795eb31b40cb3a46728",
+      "after": "2e8089c24f626f4a7d0cb3c698ba2c71948beda8627979b83e5f3182456167c5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (5545), fixed-given (2), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "b6b0de8234f5457bf2280cd786cb75b2a9b946a2d94ca70f3ede50406cea1f79",
+      "after": "56816a21c136d95827bba8b361123c12d0dbf86237570389cbcab6695279b9b8",
+      "reason": "Historical hash recovered by reversing only calculated-proven (6735), fixed-given (3), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "a205e018a6343e82ba25296c8dfed38def7a6342805344c5ec6f4d4cc8c7c893",
+      "after": "5f60621bc7bc574f13ba4b12f9eab99143fc0857c4bfd704cfb24b83daa44724",
+      "reason": "Historical hash recovered by reversing only calculated-proven (367), fixed-given (13), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "08d58b503eb0c4763440e83c01def34877de5c1e6d8bcbb29671c9dc64a3b179",
+      "after": "d4f7aef05bbb8b81ef18ca62b0b511684e77f171d82016697a66e54647a1e3c9",
+      "reason": "Historical hash recovered by reversing only fixed-given (4), unfitted-given (18)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "c2afced1b070f3128af2233a888436089e68c3abf5bc91bdefc9f1f1eec8e62a",
+      "after": "30326e0fe10c1bb34cdf40b7561a9839ff84a46aa3620c033acd8eb68cb0ae52",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (24)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "8206cd9d82c2ebc36e11a41f0e37b542247b5afce03fea1dfe5b5afa29e6ac1c",
+      "after": "4cc37bc838134aa197d6979829e0cbc807fd5c720dd7397ccf4e245c546c01e2",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (25)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "f8f5f255441b7c2f106fe48f9e3f5e39f886ca3d3d5c6c2cff8b62a11cf38a49",
+      "after": "2162275aa2c99b0c85c5ecd1ffdd622d235c61ed4547faaa6185c22b6246ba51",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (6)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "08d58b503eb0c4763440e83c01def34877de5c1e6d8bcbb29671c9dc64a3b179",
+      "after": "d4f7aef05bbb8b81ef18ca62b0b511684e77f171d82016697a66e54647a1e3c9",
+      "reason": "Historical hash recovered by reversing only fixed-given (4), unfitted-given (18)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "c2afced1b070f3128af2233a888436089e68c3abf5bc91bdefc9f1f1eec8e62a",
+      "after": "30326e0fe10c1bb34cdf40b7561a9839ff84a46aa3620c033acd8eb68cb0ae52",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (24)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "8206cd9d82c2ebc36e11a41f0e37b542247b5afce03fea1dfe5b5afa29e6ac1c",
+      "after": "4cc37bc838134aa197d6979829e0cbc807fd5c720dd7397ccf4e245c546c01e2",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (25)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "f8f5f255441b7c2f106fe48f9e3f5e39f886ca3d3d5c6c2cff8b62a11cf38a49",
+      "after": "2162275aa2c99b0c85c5ecd1ffdd622d235c61ed4547faaa6185c22b6246ba51",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (6)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_1_10.edi",
+      "before": "9ae6c1bc0b343560a065d8dfd8c104de627fb37ece701cc662df9e50f8aab381",
+      "after": "09511033340ce06da80e56a5c779a6c1cf2d3d0255695d7089859f102e593232",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "b797ba51449d497b379c78908835708df847f1739f58bf657c6dc73080126fef",
+      "after": "f5f868b35b14cd73db4a4c2cd1401cc2936b4f81a883be73cafa20ce8107cd43",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_3_8.edi",
+      "before": "debd9b8cf33fa9cf4d3f0d20051db23371a19f86eabb22703760000f9b064d22",
+      "after": "d48d6976dce6f224f29bff5e627d897e816660f3f98307833dc8aace9da9eb28",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "962fb63f5b2b0870551595d359df098bc5e4c559a1918c1c3e41e588cf69a7d5",
+      "after": "618148f7cf1e27125809ad1517e5f78b2e5a78804a53e59730b321ba1ca200bd",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "fdfe788d06629b46f036d1e26587b6149dce3af47dcc38e82537f88b868fced8",
+      "after": "34e906ad68b4b554b7554916a80ab86901159f47e4b485793cee063bfd9d722a",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "f8f5f255441b7c2f106fe48f9e3f5e39f886ca3d3d5c6c2cff8b62a11cf38a49",
+      "after": "2162275aa2c99b0c85c5ecd1ffdd622d235c61ed4547faaa6185c22b6246ba51",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (6)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_1_10.edi",
+      "before": "9ae6c1bc0b343560a065d8dfd8c104de627fb37ece701cc662df9e50f8aab381",
+      "after": "09511033340ce06da80e56a5c779a6c1cf2d3d0255695d7089859f102e593232",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "b797ba51449d497b379c78908835708df847f1739f58bf657c6dc73080126fef",
+      "after": "f5f868b35b14cd73db4a4c2cd1401cc2936b4f81a883be73cafa20ce8107cd43",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_3_8.edi",
+      "before": "debd9b8cf33fa9cf4d3f0d20051db23371a19f86eabb22703760000f9b064d22",
+      "after": "d48d6976dce6f224f29bff5e627d897e816660f3f98307833dc8aace9da9eb28",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "962fb63f5b2b0870551595d359df098bc5e4c559a1918c1c3e41e588cf69a7d5",
+      "after": "618148f7cf1e27125809ad1517e5f78b2e5a78804a53e59730b321ba1ca200bd",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "fdfe788d06629b46f036d1e26587b6149dce3af47dcc38e82537f88b868fced8",
+      "after": "34e906ad68b4b554b7554916a80ab86901159f47e4b485793cee063bfd9d722a",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "f8f5f255441b7c2f106fe48f9e3f5e39f886ca3d3d5c6c2cff8b62a11cf38a49",
+      "after": "2162275aa2c99b0c85c5ecd1ffdd622d235c61ed4547faaa6185c22b6246ba51",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (6)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_1_10.edi",
+      "before": "8fb70b05a90f9f99d632eb7cc77d9b254f9ec2091863297341a2c4c0794836df",
+      "after": "b3283ea4bc00da06c41f66dcc8bba89fd1e259dbc76e167fa55d1e5918c5dc10",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (37)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "6238c405e67de5380c33bf449252dd406dfc0b7f5300d28eb8d3351c09792bc7",
+      "after": "ae6c9272e07c7121f3d92963bf7151081d55a626cba5e322908fef44aa51ed1a",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (26)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_3_8.edi",
+      "before": "b087f516020bd07c36bd50013d7180e27a1956fd45aeabaa35209ad3ca2d3540",
+      "after": "141ea21649b0ef3288e6325de41091de28570990ed0f473fca2cdd93882faa62",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (27)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "4cf0051796548fa27e95957838cc3c56b261e59da6633ad76503c18338eb74f9",
+      "after": "ac052d1b8c975d88514f328bcbff07c7fabd8261277ed62c293775eacfc1fa50",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (33)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "2d591080d4853a73448ef1a20fc4bfc7839d16b5ae6ce0c8474acec48ec3dc58",
+      "after": "3d1a5527051759c496b0dd1f4a03d85dd62dd60508e61f133a441ea8eebd368c",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (32)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "8a93a9d0d2240bf02f88fa06f2d5518853ff3f9e2edb811375312be513dc4095",
+      "after": "e93a2eb2270952692e9ad3f6602c7e7b9359a8a45c2718b126382d223f0239df",
+      "reason": "Historical hash recovered by reversing only fixed-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_1_10.edi",
+      "before": "8fb70b05a90f9f99d632eb7cc77d9b254f9ec2091863297341a2c4c0794836df",
+      "after": "b3283ea4bc00da06c41f66dcc8bba89fd1e259dbc76e167fa55d1e5918c5dc10",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (37)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "6238c405e67de5380c33bf449252dd406dfc0b7f5300d28eb8d3351c09792bc7",
+      "after": "ae6c9272e07c7121f3d92963bf7151081d55a626cba5e322908fef44aa51ed1a",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (26)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_3_8.edi",
+      "before": "b087f516020bd07c36bd50013d7180e27a1956fd45aeabaa35209ad3ca2d3540",
+      "after": "141ea21649b0ef3288e6325de41091de28570990ed0f473fca2cdd93882faa62",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (27)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "4cf0051796548fa27e95957838cc3c56b261e59da6633ad76503c18338eb74f9",
+      "after": "ac052d1b8c975d88514f328bcbff07c7fabd8261277ed62c293775eacfc1fa50",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (33)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "2d591080d4853a73448ef1a20fc4bfc7839d16b5ae6ce0c8474acec48ec3dc58",
+      "after": "3d1a5527051759c496b0dd1f4a03d85dd62dd60508e61f133a441ea8eebd368c",
+      "reason": "Historical hash recovered by reversing only fixed-given (2), unfitted-given (32)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "8a93a9d0d2240bf02f88fa06f2d5518853ff3f9e2edb811375312be513dc4095",
+      "after": "e93a2eb2270952692e9ad3f6602c7e7b9359a8a45c2718b126382d223f0239df",
+      "reason": "Historical hash recovered by reversing only fixed-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish/project",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "ed83de33f7e90292816b72c10d23370c216f63fc216fbca9c9e6dfd705642694",
+      "after": "c26173bb580df3da704290608bb038a327dc6bf6d3539376657893d545a230ba",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish/project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "ed83de33f7e90292816b72c10d23370c216f63fc216fbca9c9e6dfd705642694",
+      "after": "c26173bb580df3da704290608bb038a327dc6bf6d3539376657893d545a230ba",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd/project",
+      "rule": "iucr_19",
+      "path": "experiments/sepd.edi",
+      "before": "c4aff6f680f60782d23f9dc7f118f9535ae7e6e75a8e97ebb2ee5e4b89f27032",
+      "after": "383bbd1abc2e233580b8a90df486fa86a1dbf0239511d9e6db272273a151a73a",
+      "reason": "Historical hash recovered by reversing only unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd/project",
+      "rule": "iucr_99",
+      "path": "experiments/sepd.edi",
+      "before": "c4aff6f680f60782d23f9dc7f118f9535ae7e6e75a8e97ebb2ee5e4b89f27032",
+      "after": "383bbd1abc2e233580b8a90df486fa86a1dbf0239511d9e6db272273a151a73a",
+      "reason": "Historical hash recovered by reversing only unfitted-given (14)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
+      "rule": "iucr_19",
+      "path": "experiments/sepd.edi",
+      "before": "0bc3c8f425f2975e6bdf7a6d69fd1ce8552fa737a92ad73440a248ac510c361c",
+      "after": "fc023c230e09a8bd7d458596ff074ed7e5c623cddd25e0d0dee3ef131cb85e23",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (17)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
+      "rule": "iucr_19",
+      "path": "structures/si.edi",
+      "before": "d7de0d1762a575427160e96acb59b2e5c35f7e37ebd1bb279a8f1c98df52bf65",
+      "after": "73122dddbd8a3c68d54e9e74466b62ccc189d5a4769315a9c270bccd197db0fc",
+      "reason": "Historical hash recovered by reversing only fixed-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
+      "rule": "iucr_99",
+      "path": "experiments/sepd.edi",
+      "before": "0bc3c8f425f2975e6bdf7a6d69fd1ce8552fa737a92ad73440a248ac510c361c",
+      "after": "fc023c230e09a8bd7d458596ff074ed7e5c623cddd25e0d0dee3ef131cb85e23",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (17)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
+      "rule": "iucr_99",
+      "path": "structures/si.edi",
+      "before": "d7de0d1762a575427160e96acb59b2e5c35f7e37ebd1bb279a8f1c98df52bf65",
+      "after": "73122dddbd8a3c68d54e9e74466b62ccc189d5a4769315a9c270bccd197db0fc",
+      "reason": "Historical hash recovered by reversing only fixed-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/sepd.edi",
+      "before": "cfc28f65236040fc3ddb1ed6d5b6ce431dfcb0e0c339f5a78cc18e29e6d708cd",
+      "after": "a7a73402e36a4fdab58e72cd7c7dca8d41fe12ad7bd0887be78448876b4055a9",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (16)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-5/project",
+      "rule": "iucr_19",
+      "path": "structures/si.edi",
+      "before": "d7de0d1762a575427160e96acb59b2e5c35f7e37ebd1bb279a8f1c98df52bf65",
+      "after": "73122dddbd8a3c68d54e9e74466b62ccc189d5a4769315a9c270bccd197db0fc",
+      "reason": "Historical hash recovered by reversing only fixed-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/sepd.edi",
+      "before": "cfc28f65236040fc3ddb1ed6d5b6ce431dfcb0e0c339f5a78cc18e29e6d708cd",
+      "after": "a7a73402e36a4fdab58e72cd7c7dca8d41fe12ad7bd0887be78448876b4055a9",
+      "reason": "Historical hash recovered by reversing only fixed-given (5), unfitted-given (16)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-5/project",
+      "rule": "iucr_99",
+      "path": "structures/si.edi",
+      "before": "d7de0d1762a575427160e96acb59b2e5c35f7e37ebd1bb279a8f1c98df52bf65",
+      "after": "73122dddbd8a3c68d54e9e74466b62ccc189d5a4769315a9c270bccd197db0fc",
+      "reason": "Historical hash recovered by reversing only fixed-given (4)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project",
+      "rule": "iucr_19",
+      "path": "experiments/d1a.edi",
+      "before": "d8c6ada44d4d7240c24b0d5af7bfdb238f5985768798d51d577617ee77ae45cb",
+      "after": "0e861bb548f9836531466ebbc363e08e03e3faea42b300ff8ee0fb64c32adf24",
+      "reason": "Historical hash recovered by reversing only unfitted-given (8)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project",
+      "rule": "iucr_19",
+      "path": "experiments/lab.edi",
+      "before": "e3a64b5b5ba971be05d4f4f064567630094cff7547e7732dea0c626d8a11bc99",
+      "after": "af1c0f97a53b248d19d20b6a52835dec4ba41e955038fb43ff82be8e999b8b29",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project",
+      "rule": "iucr_99",
+      "path": "experiments/d1a.edi",
+      "before": "d8c6ada44d4d7240c24b0d5af7bfdb238f5985768798d51d577617ee77ae45cb",
+      "after": "0e861bb548f9836531466ebbc363e08e03e3faea42b300ff8ee0fb64c32adf24",
+      "reason": "Historical hash recovered by reversing only unfitted-given (8)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project",
+      "rule": "iucr_99",
+      "path": "experiments/lab.edi",
+      "before": "e3a64b5b5ba971be05d4f4f064567630094cff7547e7732dea0c626d8a11bc99",
+      "after": "af1c0f97a53b248d19d20b6a52835dec4ba41e955038fb43ff82be8e999b8b29",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_lam7o3-p021/project",
+      "rule": "iucr_19",
+      "path": "structures/lam7o3.edi",
+      "before": "547d918e3905b4c25d9f048830606be8f11bf9d23f15ff6471a32ca98d8229ab",
+      "after": "7c458911ccfd44696bfd568dd6f951b860ab744c43a3a111a8eac3c88367b37f",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_lam7o3-p021/project",
+      "rule": "iucr_99",
+      "path": "structures/lam7o3.edi",
+      "before": "547d918e3905b4c25d9f048830606be8f11bf9d23f15ff6471a32ca98d8229ab",
+      "after": "7c458911ccfd44696bfd568dd6f951b860ab744c43a3a111a8eac3c88367b37f",
+      "reason": "Historical hash recovered by reversing only unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab/project",
+      "rule": "iucr_19",
+      "path": "experiments/lab.edi",
+      "before": "dff4139ea1fe618cf7786c83cf4632191f584bc1fec1412f4b69b41518063dca",
+      "after": "16f5482eaf6ecd22cd2fa1c277dedf323125d12824f5a063e482f4edeb196a15",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab/project",
+      "rule": "iucr_99",
+      "path": "experiments/lab.edi",
+      "before": "dff4139ea1fe618cf7786c83cf4632191f584bc1fec1412f4b69b41518063dca",
+      "after": "16f5482eaf6ecd22cd2fa1c277dedf323125d12824f5a063e482f4edeb196a15",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project",
+      "rule": "iucr_19",
+      "path": "experiments/pbsox.edi",
+      "before": "54dfd53db42a415c19068d68133d3fd33b984ba611917485bbe11bfa193d8317",
+      "after": "7a387f83ff4bddfb7d048431d8a49db1a85577a96ab0a25fecbf0b8517f77af4",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project",
+      "rule": "iucr_19",
+      "path": "structures/pbso4.edi",
+      "before": "a14c0c79a3ee3e34c1a11e47249ee305ad7f73c3ac708bd5f4f97a64a9587760",
+      "after": "d780333f409c6e20c71ca5d040e168cc12294109364bfcfab08274379d209731",
+      "reason": "Historical hash recovered by reversing only fixed-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project",
+      "rule": "iucr_99",
+      "path": "experiments/pbsox.edi",
+      "before": "54dfd53db42a415c19068d68133d3fd33b984ba611917485bbe11bfa193d8317",
+      "after": "7a387f83ff4bddfb7d048431d8a49db1a85577a96ab0a25fecbf0b8517f77af4",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project",
+      "rule": "iucr_99",
+      "path": "structures/pbso4.edi",
+      "before": "a14c0c79a3ee3e34c1a11e47249ee305ad7f73c3ac708bd5f4f97a64a9587760",
+      "after": "d780333f409c6e20c71ca5d040e168cc12294109364bfcfab08274379d209731",
+      "reason": "Historical hash recovered by reversing only fixed-given (2)"
+    },
+    {
+      "case": "tests/fixtures/analysis_filters/project",
+      "rule": "iucr_19",
+      "path": "experiments/east.edi",
+      "before": "875852edf1ff2212c6347e40d85adedaf638f59ef9a9a57163fcbacc50287ccf",
+      "after": "387d9e72a9c3c2bf6d155bdf315cd07d758e5e3074727bb7721061d440e8df16",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/analysis_filters/project",
+      "rule": "iucr_19",
+      "path": "experiments/west.edi",
+      "before": "7388596be08c6991bc51df485cd2d3640b008a1898c98c3a24cab63064be428d",
+      "after": "be7a5b4d708c3d19c7f99634e5bb79a6d25d9113f173b8c031ed4c0959f42062",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/analysis_filters/project",
+      "rule": "iucr_99",
+      "path": "experiments/east.edi",
+      "before": "875852edf1ff2212c6347e40d85adedaf638f59ef9a9a57163fcbacc50287ccf",
+      "after": "387d9e72a9c3c2bf6d155bdf315cd07d758e5e3074727bb7721061d440e8df16",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/analysis_filters/project",
+      "rule": "iucr_99",
+      "path": "experiments/west.edi",
+      "before": "7388596be08c6991bc51df485cd2d3640b008a1898c98c3a24cab63064be428d",
+      "after": "be7a5b4d708c3d19c7f99634e5bb79a6d25d9113f173b8c031ed4c0959f42062",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-excluded",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-excluded",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-model",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-model",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-chebyshev",
+      "rule": "iucr_19",
+      "path": "experiments/bank.edi",
+      "before": "2f40ba5a614be9e83321d7ba3e528ba3d947d1360aa464dacad197c818659d87",
+      "after": "afcbc2df481b64fa29b832ea6b52b4dfa180708192da31f2e8210450308528c1",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-chebyshev",
+      "rule": "iucr_19",
+      "path": "structures/phase.edi",
+      "before": "4d030e0e52daee13687d44a11e220b473dc2d6404470be9b8a6665fe425bbf6d",
+      "after": "6e49dfe8cadff4008d5eed34ef791a63c66a935de0c68ca08c4b1bffd8f3ba39",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-chebyshev",
+      "rule": "iucr_19",
+      "path": "structures/phase2.edi",
+      "before": "36a2684b6043e7a1cb87b199f36e24be3d20f819e312b391b9933e7e85ba7b84",
+      "after": "5f23b83548aeba5f2ea68f9c005a3dea8e327678a651b3139932f864d54b9fe0",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-chebyshev",
+      "rule": "iucr_99",
+      "path": "experiments/bank.edi",
+      "before": "2f40ba5a614be9e83321d7ba3e528ba3d947d1360aa464dacad197c818659d87",
+      "after": "afcbc2df481b64fa29b832ea6b52b4dfa180708192da31f2e8210450308528c1",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-chebyshev",
+      "rule": "iucr_99",
+      "path": "structures/phase.edi",
+      "before": "4d030e0e52daee13687d44a11e220b473dc2d6404470be9b8a6665fe425bbf6d",
+      "after": "6e49dfe8cadff4008d5eed34ef791a63c66a935de0c68ca08c4b1bffd8f3ba39",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-chebyshev",
+      "rule": "iucr_99",
+      "path": "structures/phase2.edi",
+      "before": "36a2684b6043e7a1cb87b199f36e24be3d20f819e312b391b9933e7e85ba7b84",
+      "after": "5f23b83548aeba5f2ea68f9c005a3dea8e327678a651b3139932f864d54b9fe0",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-line-segment",
+      "rule": "iucr_19",
+      "path": "structures/phase.edi",
+      "before": "4d030e0e52daee13687d44a11e220b473dc2d6404470be9b8a6665fe425bbf6d",
+      "after": "6e49dfe8cadff4008d5eed34ef791a63c66a935de0c68ca08c4b1bffd8f3ba39",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-line-segment",
+      "rule": "iucr_19",
+      "path": "structures/phase2.edi",
+      "before": "36a2684b6043e7a1cb87b199f36e24be3d20f819e312b391b9933e7e85ba7b84",
+      "after": "5f23b83548aeba5f2ea68f9c005a3dea8e327678a651b3139932f864d54b9fe0",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-line-segment",
+      "rule": "iucr_99",
+      "path": "structures/phase.edi",
+      "before": "4d030e0e52daee13687d44a11e220b473dc2d6404470be9b8a6665fe425bbf6d",
+      "after": "6e49dfe8cadff4008d5eed34ef791a63c66a935de0c68ca08c4b1bffd8f3ba39",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-line-segment",
+      "rule": "iucr_99",
+      "path": "structures/phase2.edi",
+      "before": "36a2684b6043e7a1cb87b199f36e24be3d20f819e312b391b9933e7e85ba7b84",
+      "after": "5f23b83548aeba5f2ea68f9c005a3dea8e327678a651b3139932f864d54b9fe0",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-polynomial",
+      "rule": "iucr_19",
+      "path": "experiments/bank.edi",
+      "before": "35a56be6a40c83de9320f39c7a3dd6f82d9f5a03ce67ecfd8d84fba4a228973b",
+      "after": "ab6fddc4f83eab7cb68818f95b0cd6ccffe181b10dfee6e917028db77049d968",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-polynomial",
+      "rule": "iucr_19",
+      "path": "structures/phase.edi",
+      "before": "4d030e0e52daee13687d44a11e220b473dc2d6404470be9b8a6665fe425bbf6d",
+      "after": "6e49dfe8cadff4008d5eed34ef791a63c66a935de0c68ca08c4b1bffd8f3ba39",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-polynomial",
+      "rule": "iucr_19",
+      "path": "structures/phase2.edi",
+      "before": "36a2684b6043e7a1cb87b199f36e24be3d20f819e312b391b9933e7e85ba7b84",
+      "after": "5f23b83548aeba5f2ea68f9c005a3dea8e327678a651b3139932f864d54b9fe0",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-polynomial",
+      "rule": "iucr_99",
+      "path": "experiments/bank.edi",
+      "before": "35a56be6a40c83de9320f39c7a3dd6f82d9f5a03ce67ecfd8d84fba4a228973b",
+      "after": "ab6fddc4f83eab7cb68818f95b0cd6ccffe181b10dfee6e917028db77049d968",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-polynomial",
+      "rule": "iucr_99",
+      "path": "structures/phase.edi",
+      "before": "4d030e0e52daee13687d44a11e220b473dc2d6404470be9b8a6665fe425bbf6d",
+      "after": "6e49dfe8cadff4008d5eed34ef791a63c66a935de0c68ca08c4b1bffd8f3ba39",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/readonly-polynomial",
+      "rule": "iucr_99",
+      "path": "structures/phase2.edi",
+      "before": "36a2684b6043e7a1cb87b199f36e24be3d20f819e312b391b9933e7e85ba7b84",
+      "after": "5f23b83548aeba5f2ea68f9c005a3dea8e327678a651b3139932f864d54b9fe0",
+      "reason": "Historical hash recovered by reversing only fixed-given (6), unfitted-given (6)"
+    },
+    {
+      "case": "tests/fixtures/e04_t1/editable-project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t1/editable-project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t1/reference/p q/project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t1/reference/p q/project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/irregular",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/irregular",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/messages",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/messages",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/overflow",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/overflow",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/uniform",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t4/uniform",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t5/independent",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t5/independent",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t5/joint",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t5/joint",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t5/sequential",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e04_t5/sequential",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "4c7b191129515e939ef4751b8486b84c31b40fc9f8a77c26bfd355c4941edc05",
+      "after": "62424b5c7cb74c8797444cf4605f5f795c5c40e53c831904794ed8c487103443",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e05_t1/stop-maxiter/project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/e05_t1/stop-maxiter/project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/fit_quality/fcj",
+      "rule": "iucr_19",
+      "path": "experiments/echidna.edi",
+      "before": "540d13e3c856552535887afff71181249a1aa4f81fd3c4411803f867349da3db",
+      "after": "6ac681481f4cd689be8519cea3616b25ddac3b24aab0e7f5828aa9a8212daa56",
+      "reason": "Historical hash recovered by reversing only fixed-given (2867), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/fit_quality/fcj",
+      "rule": "iucr_19",
+      "path": "structures/lab6.edi",
+      "before": "84d95fe347757312356b8bcc2640a26f7dfc0048bb443cac3825d584c932a1a8",
+      "after": "70ec0b2ee84952cd507b62dfb574162842821e91b1ffc141edff4c6e34fd69ee",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/fit_quality/fcj",
+      "rule": "iucr_99",
+      "path": "experiments/echidna.edi",
+      "before": "540d13e3c856552535887afff71181249a1aa4f81fd3c4411803f867349da3db",
+      "after": "6ac681481f4cd689be8519cea3616b25ddac3b24aab0e7f5828aa9a8212daa56",
+      "reason": "Historical hash recovered by reversing only fixed-given (2867), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/fit_quality/fcj",
+      "rule": "iucr_99",
+      "path": "structures/lab6.edi",
+      "before": "84d95fe347757312356b8bcc2640a26f7dfc0048bb443cac3825d584c932a1a8",
+      "after": "70ec0b2ee84952cd507b62dfb574162842821e91b1ffc141edff4c6e34fd69ee",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "7c3934ea50c86074199e24dbff5fd1e168cefcb5806a16de75379afd9a254f9d",
+      "after": "c7bca37b2421512b16a9a54159765bd98e8f2bce5a60d1d1b73700f5ba5afbb2",
+      "reason": "Historical hash recovered by reversing only calculated-proven (367), fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "1d6220d4fff7ae20001bee2efc10c5f85ac8cbc825c753190d5f3c7678a2bae4",
+      "after": "e2ed8f63c101c11c36cca9b189c009dd3de4b736f3638f9cd54298dfa2063654",
+      "reason": "Historical hash recovered by reversing only calculated-proven (367), fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "7c3934ea50c86074199e24dbff5fd1e168cefcb5806a16de75379afd9a254f9d",
+      "after": "c7bca37b2421512b16a9a54159765bd98e8f2bce5a60d1d1b73700f5ba5afbb2",
+      "reason": "Historical hash recovered by reversing only calculated-proven (367), fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "1d6220d4fff7ae20001bee2efc10c5f85ac8cbc825c753190d5f3c7678a2bae4",
+      "after": "e2ed8f63c101c11c36cca9b189c009dd3de4b736f3638f9cd54298dfa2063654",
+      "reason": "Historical hash recovered by reversing only calculated-proven (367), fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_19",
+      "path": "structures/austenite.edi",
+      "before": "fee197f1f24b84f7f7044a465089939e798860d0a763f8348f11ab0032b9b5be",
+      "after": "7388678c09019eee824bca9fae63ef032d0f0b1444ad6b9ff490f1a27c73a42b",
+      "reason": "Historical hash recovered by reversing only fixed-given (7), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_19",
+      "path": "structures/ferrite.edi",
+      "before": "4a36d4ff5daf2f3867f023422177aeb3b33c762dc85813e468b706e06587ba3b",
+      "after": "f86e07f57fc1a4453c4e2a2b3bce7e7c488c188fe242b13d47499f07508f2d2c",
+      "reason": "Historical hash recovered by reversing only fixed-given (7), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_99",
+      "path": "structures/austenite.edi",
+      "before": "fee197f1f24b84f7f7044a465089939e798860d0a763f8348f11ab0032b9b5be",
+      "after": "7388678c09019eee824bca9fae63ef032d0f0b1444ad6b9ff490f1a27c73a42b",
+      "reason": "Historical hash recovered by reversing only fixed-given (7), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_99",
+      "path": "structures/ferrite.edi",
+      "before": "4a36d4ff5daf2f3867f023422177aeb3b33c762dc85813e468b706e06587ba3b",
+      "after": "f86e07f57fc1a4453c4e2a2b3bce7e7c488c188fe242b13d47499f07508f2d2c",
+      "reason": "Historical hash recovered by reversing only fixed-given (7), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/scan_template/project",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "442d9f36e51b28ab6c6f7387086eca318a93357e5ab9ead200e70b3452bbe8ae",
+      "after": "d048575ee55db28f9beac7924e48d1a87da676b27735ec689c546cfa11ae92dd",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/scan_template/project",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "442d9f36e51b28ab6c6f7387086eca318a93357e5ab9ead200e70b3452bbe8ae",
+      "after": "d048575ee55db28f9beac7924e48d1a87da676b27735ec689c546cfa11ae92dd",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/shared_correlations/scan-input",
+      "rule": "iucr_19",
+      "path": "structures/cosio.edi",
+      "before": "442d9f36e51b28ab6c6f7387086eca318a93357e5ab9ead200e70b3452bbe8ae",
+      "after": "d048575ee55db28f9beac7924e48d1a87da676b27735ec689c546cfa11ae92dd",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/shared_correlations/scan-input",
+      "rule": "iucr_99",
+      "path": "structures/cosio.edi",
+      "before": "442d9f36e51b28ab6c6f7387086eca318a93357e5ab9ead200e70b3452bbe8ae",
+      "after": "d048575ee55db28f9beac7924e48d1a87da676b27735ec689c546cfa11ae92dd",
+      "reason": "Historical hash recovered by reversing only fixed-given (12), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/shared_correlations/single-input",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/shared_correlations/single-input",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797",
+      "reason": "Historical hash recovered by reversing only fixed-given (12)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project",
+      "rule": "iucr_19",
+      "path": "experiments/experiment.edi",
+      "before": "172a537944c21952f4e52443bd6f7867a5cb86626ba76a8022d61a6db1f0d064",
+      "after": "20c64612212e8d7be79f6e3f25425f4c03130eba41519f26f08d740fe7ff577c",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "91d25bca84b09e659b49c30469025a9aae3da54dad48c3aaf0cae1a5d05a34eb",
+      "after": "98e90a36f2a5281c7d9c4d36f698b1a2db294dce2dc27c7f25910d02020b6c2e",
+      "reason": "Historical hash recovered by reversing only fixed-given (23)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project",
+      "rule": "iucr_99",
+      "path": "experiments/experiment.edi",
+      "before": "172a537944c21952f4e52443bd6f7867a5cb86626ba76a8022d61a6db1f0d064",
+      "after": "20c64612212e8d7be79f6e3f25425f4c03130eba41519f26f08d740fe7ff577c",
+      "reason": "Historical hash recovered by reversing only fixed-given (1), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "91d25bca84b09e659b49c30469025a9aae3da54dad48c3aaf0cae1a5d05a34eb",
+      "after": "98e90a36f2a5281c7d9c4d36f698b1a2db294dce2dc27c7f25910d02020b6c2e",
+      "reason": "Historical hash recovered by reversing only fixed-given (23)"
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_19",
+      "path": "experiments/experiment.edi",
+      "before": "90ac674ec547d5af155d70e3ee9ce619301f16c433e3c680b7a17e75276eadae",
+      "after": "01012041fee773257ae950a5b2f7dc56845a92a5be19f5e1ea79359ed9ee9ae0",
+      "reason": "Historical hash recovered by reversing only fixed-given (1)"
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "2fef5314fe0a03e4e602e769981e6d803d1fde63fce1e1e33789c5dac6a6f6ae",
+      "after": "1a917f2c5f9d37385c0b46a41cbb48f01bfebefe8ae0d3d56e69726ec23afabc",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_99",
+      "path": "experiments/experiment.edi",
+      "before": "90ac674ec547d5af155d70e3ee9ce619301f16c433e3c680b7a17e75276eadae",
+      "after": "01012041fee773257ae950a5b2f7dc56845a92a5be19f5e1ea79359ed9ee9ae0",
+      "reason": "Historical hash recovered by reversing only fixed-given (1)"
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "2fef5314fe0a03e4e602e769981e6d803d1fde63fce1e1e33789c5dac6a6f6ae",
+      "after": "1a917f2c5f9d37385c0b46a41cbb48f01bfebefe8ae0d3d56e69726ec23afabc",
+      "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_pr2nio4-5c2_basic/project",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_pr2nio4-5c2_basic/project",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/powder",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/powder",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/projects/sc-neut-cwl_pr2nio4_basic",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/projects/sc-neut-cwl_pr2nio4_basic",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "c94b03a055ee915d480827e012d56ef5770c64f82d19ac291e6a60f76510a5d0",
+      "after": "bdf7cd69b09981551e84643a3a5f357324a1bad49d4b46ef6d7924f6095332a1",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "c94b03a055ee915d480827e012d56ef5770c64f82d19ac291e6a60f76510a5d0",
+      "after": "bdf7cd69b09981551e84643a3a5f357324a1bad49d4b46ef6d7924f6095332a1",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "experiments/wish_1_10.edi",
+      "before": "82fe196006da9875a086d1e97a59dffc4004795172214e74a6cd84ee8752cd0a",
+      "after": "a846013ad8228eba5cc0ce239de8649f0977d383967588fb3c820a84806d200d",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1608), fixed-given (2)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "a59db88dee0e1c595467ac9615b5387fc354cb9ea6d4fb66b416d4f5e67893b5",
+      "after": "aa494cfa476091af82c17441f13051bf963b5035cc89e8332f1ccc8e89b8100c",
+      "reason": "Historical hash recovered by reversing only calculated-proven (3993)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "experiments/wish_3_8.edi",
+      "before": "ad7cfe15058f79730079765ff40af4153daa1e78c3e13460ad43fb996eb2869a",
+      "after": "2c47b514fcc7dee52567feffab65fb67bd87ac659d3e1a00b51ac82434dff673",
+      "reason": "Historical hash recovered by reversing only calculated-proven (4700)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "3f25907c633a78aa6bc8f621c143bc4df05d6858462ff10957e44fef39834171",
+      "after": "117c5bfb303e21c684b732354c98c711915c986d1e2fc02074c400076c368b15",
+      "reason": "Historical hash recovered by reversing only calculated-proven (6840)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "9339034018cb05e54264fea56704315606dd5efee47f95b2c3d9d7a9deef6744",
+      "after": "7f27b46c67a31748596412c7e53d793d2cd20db8469e27113785d4a650b6e09e",
+      "reason": "Historical hash recovered by reversing only calculated-proven (8365)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "experiments/wish_1_10.edi",
+      "before": "32832d0b3b3c72189033daa5553142da3a4882816fef93d934bbdbe83a6608f7",
+      "after": "aab007fb998cf0897b5e54ff27fa2a99b4ddbc2f84f39593d79d293b7bbd45a4",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1608), fixed-given (2)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "acc493c530f376354709456eb687a5ce8b0266a5553eb83ab5298ff8422fbd29",
+      "after": "ce0fa9fd429dc28ec84a8396050192641ae318561569891b7a27c6dbf25477ec",
+      "reason": "Historical hash recovered by reversing only calculated-proven (3993)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "experiments/wish_3_8.edi",
+      "before": "c83ce5045ffde7ad3f4b7da87b0d77d9e55f14931e3fb3f4a4dbbe44641cd612",
+      "after": "934450c0f31e7aa4fc87a6a684b3d5be9d814f5b3f107dc1cc6980523b8c314c",
+      "reason": "Historical hash recovered by reversing only calculated-proven (4700)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "daf64d454cd40452d228df87cb6266f9a7e544210e8304a4da939d5e0572d8f8",
+      "after": "f522f3e44e4944e2b5bc2d39c1eadb68037601f395d8ebd32a667b3dc99e28e9",
+      "reason": "Historical hash recovered by reversing only calculated-proven (6840)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "e0c16e21569f7008b649ddc99019772866a6a200545e2029c51350b7d074f45b",
+      "after": "b2c7cef20ce3c28403e2edba66a20e1b80ebf8b050196999858731952afa85bd",
+      "reason": "Historical hash recovered by reversing only calculated-proven (8365)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_19",
+      "path": "experiments/wish_1_10.edi",
+      "before": "82fe196006da9875a086d1e97a59dffc4004795172214e74a6cd84ee8752cd0a",
+      "after": "a846013ad8228eba5cc0ce239de8649f0977d383967588fb3c820a84806d200d",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1608), fixed-given (2)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_99",
+      "path": "experiments/wish_1_10.edi",
+      "before": "32832d0b3b3c72189033daa5553142da3a4882816fef93d934bbdbe83a6608f7",
+      "after": "aab007fb998cf0897b5e54ff27fa2a99b4ddbc2f84f39593d79d293b7bbd45a4",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1608), fixed-given (2)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_y2o3_beta-adp/project",
+      "rule": "iucr_19",
+      "path": "structures/y2o3.edi",
+      "before": "cef40526868e5c12e13e5d5749f93623ca0d27d3f30541842216014de85cdb47",
+      "after": "5955ac09089fce9d5aeb151746c02294950646c43a6184b036637060858bb628",
+      "reason": "Historical hash recovered by reversing only calculated-proven (3), fixed-given (3)"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_y2o3_beta-adp/project",
+      "rule": "iucr_99",
+      "path": "structures/y2o3.edi",
+      "before": "cef40526868e5c12e13e5d5749f93623ca0d27d3f30541842216014de85cdb47",
+      "after": "5955ac09089fce9d5aeb151746c02294950646c43a6184b036637060858bb628",
+      "reason": "Historical hash recovered by reversing only calculated-proven (3), fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-chebyshev",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "98271f0945aa1639ed1c41efc033ec38d6240d6f24a95fc3e7318cc251755f4e",
+      "after": "12b02622580c5190f08a5033aa7f3b006f5ce40d87af13d26b3ca003d983101a",
+      "reason": "Historical hash recovered by reversing only calculated-proven (601), unfitted-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-chebyshev",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "98271f0945aa1639ed1c41efc033ec38d6240d6f24a95fc3e7318cc251755f4e",
+      "after": "12b02622580c5190f08a5033aa7f3b006f5ce40d87af13d26b3ca003d983101a",
+      "reason": "Historical hash recovered by reversing only calculated-proven (601), unfitted-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-fast-chebyshev",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "14ff01f467549476d71992dea6a3164d3f0d196a08c886aa43b4066157064b27",
+      "after": "3ea6495e2feca9c1e51c8407d3fdc52360fa546340a45475d3549e58f7da8d32",
+      "reason": "Historical hash recovered by reversing only calculated-proven (175), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-fast-chebyshev",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "14ff01f467549476d71992dea6a3164d3f0d196a08c886aa43b4066157064b27",
+      "after": "3ea6495e2feca9c1e51c8407d3fdc52360fa546340a45475d3549e58f7da8d32",
+      "reason": "Historical hash recovered by reversing only calculated-proven (175), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "bbb8ecf30b78ca4f707aa3ebd38209e956b05918661cbcd1aeef16a6025e85c6",
+      "after": "3b16a39535dec29f0038ad59c45c996604e13978ebaa8e5e999841bcc7af7525",
+      "reason": "Historical hash recovered by reversing only calculated-proven (192), unfitted-given (9)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "bbb8ecf30b78ca4f707aa3ebd38209e956b05918661cbcd1aeef16a6025e85c6",
+      "after": "3b16a39535dec29f0038ad59c45c996604e13978ebaa8e5e999841bcc7af7525",
+      "reason": "Historical hash recovered by reversing only calculated-proven (192), unfitted-given (9)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-fast-polynomial",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "9b5ead6e1bfc28ace7598348675aafb9e966ad549ab9ff0dc83f9b5630f4f210",
+      "after": "c3017dec4db4aed8903a1a28d37444105e33fae812da36e50f07133a58c351ae",
+      "reason": "Historical hash recovered by reversing only calculated-proven (123), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-fast-polynomial",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "9b5ead6e1bfc28ace7598348675aafb9e966ad549ab9ff0dc83f9b5630f4f210",
+      "after": "c3017dec4db4aed8903a1a28d37444105e33fae812da36e50f07133a58c351ae",
+      "reason": "Historical hash recovered by reversing only calculated-proven (123), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-line-segment",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "f35a6b3cbcd0d7ad1f4a748cfa1e64e04eccfe3e4c80e3f30dfd38203185b4c3",
+      "after": "6102090e229874c30c68722139c4ac10e287920e1a50a710f03c81a7f738b705",
+      "reason": "Historical hash recovered by reversing only calculated-proven (632), unfitted-given (9)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-line-segment",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "f35a6b3cbcd0d7ad1f4a748cfa1e64e04eccfe3e4c80e3f30dfd38203185b4c3",
+      "after": "6102090e229874c30c68722139c4ac10e287920e1a50a710f03c81a7f738b705",
+      "reason": "Historical hash recovered by reversing only calculated-proven (632), unfitted-given (9)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-polynomial",
+      "rule": "iucr_19",
+      "path": "experiments/d20.edi",
+      "before": "9886b886a82016bd1c399d39ed8b2886572b7779bd83a906bc69297ccc6e6f21",
+      "after": "030184844a995025d77956f542b526fa55c1dbb20e218c65abdf4d665bca10ce",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1219), unfitted-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/fitted-auto-polynomial",
+      "rule": "iucr_99",
+      "path": "experiments/d20.edi",
+      "before": "9886b886a82016bd1c399d39ed8b2886572b7779bd83a906bc69297ccc6e6f21",
+      "after": "030184844a995025d77956f542b526fa55c1dbb20e218c65abdf4d665bca10ce",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1219), unfitted-given (3)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-excluded",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "5ce3bc991a096ce7dc91a06932d1523dc952ff3b85a6c6a94b5d56e294d18b9a",
+      "after": "829b9fca3a13cdeab120b7a666a5fc60d8003126c2264c65674b0d8be2b6aaa7",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-excluded",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "5ce3bc991a096ce7dc91a06932d1523dc952ff3b85a6c6a94b5d56e294d18b9a",
+      "after": "829b9fca3a13cdeab120b7a666a5fc60d8003126c2264c65674b0d8be2b6aaa7",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (2)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-guided",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "3290f3af84cc3d44398d27d2a74ac0b3d0c513cff699f0124d95a30c2825f36a",
+      "after": "ab86927d67a80e4c4ef6d7a15f8e195506494f63369378a2e04721a32fe056ed",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1798), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-guided",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "3290f3af84cc3d44398d27d2a74ac0b3d0c513cff699f0124d95a30c2825f36a",
+      "after": "ab86927d67a80e4c4ef6d7a15f8e195506494f63369378a2e04721a32fe056ed",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1798), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-saved-placed",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "54c3e1f94e5c70e31a9b59f8308d244393c4550d97458a69208603f541e51037",
+      "after": "57f7f6ab5bba3fa8c03c252c293d47725d8eb617801e8153d2a0ff4aeb00586a",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-saved-placed",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "54c3e1f94e5c70e31a9b59f8308d244393c4550d97458a69208603f541e51037",
+      "after": "57f7f6ab5bba3fa8c03c252c293d47725d8eb617801e8153d2a0ff4aeb00586a",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-scan-independent",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+      "after": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (34), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-scan-independent",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+      "after": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (34), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-scan-sequential",
+      "rule": "iucr_19",
+      "path": "experiments/hrpt.edi",
+      "before": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+      "after": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (34), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/background_estimate/projects/lifecycle-scan-sequential",
+      "rule": "iucr_99",
+      "path": "experiments/hrpt.edi",
+      "before": "329af2b505b58da7fade3ca2bec28fd96afb78784ba89cce1544bdee40f31758",
+      "after": "ed98738594c973c6290429431174839773a9909c1a3a61f4ffe71e5b4938e3e5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (34), fixed-given (5)"
+    },
+    {
+      "case": "tests/fixtures/e04_t1/reference/unused-free",
+      "rule": "iucr_19",
+      "path": "experiments/dream.edi",
+      "before": "a46314d2c05afc3296f0e07c401e541d065deff758e94e92b7c18dc8a12e655b",
+      "after": "8cebcdbabc338041149a195e249ed3215062eff7c96493181e174acf6f8fd8f5",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/e04_t1/reference/unused-free",
+      "rule": "iucr_99",
+      "path": "experiments/dream.edi",
+      "before": "a46314d2c05afc3296f0e07c401e541d065deff758e94e92b7c18dc8a12e655b",
+      "after": "8cebcdbabc338041149a195e249ed3215062eff7c96493181e174acf6f8fd8f5",
+      "reason": "Historical hash recovered by reversing only fixed-given (3), unfitted-given (1)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_19",
+      "path": "experiments/expt_n2.edi",
+      "before": "b7cee21b6cce36b83885b925da48374968de13f6f5a13fd64a69aff6877ca4ee",
+      "after": "832cc735bf3639f7213ac927be3d830314febdc0db18583af0fcbc44d77575d2",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (25)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_19",
+      "path": "experiments/expt_s2.edi",
+      "before": "21f7ccd36c17ca8b4602ed77d791a167a3b30ecd9aba23820192d05315ecfd3e",
+      "after": "fa83f19f8a3743f87d756938e6a9a991aa25b6d7d3d1f093f1ee5888a196618b",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (25)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_99",
+      "path": "experiments/expt_n2.edi",
+      "before": "b7cee21b6cce36b83885b925da48374968de13f6f5a13fd64a69aff6877ca4ee",
+      "after": "832cc735bf3639f7213ac927be3d830314febdc0db18583af0fcbc44d77575d2",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (25)"
+    },
+    {
+      "case": "tests/fixtures/multiphase/beer/projects/initial",
+      "rule": "iucr_99",
+      "path": "experiments/expt_s2.edi",
+      "before": "21f7ccd36c17ca8b4602ed77d791a167a3b30ecd9aba23820192d05315ecfd3e",
+      "after": "fa83f19f8a3743f87d756938e6a9a991aa25b6d7d3d1f093f1ee5888a196618b",
+      "reason": "Historical hash recovered by reversing only calculated-proven (2), fixed-given (6), unfitted-given (25)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/example_fits/taurine_converged/project",
+      "rule": "iucr_19",
+      "path": "structures/taurine.edi",
+      "before": "1534241ae0f8495edb1bf9fdbf45a7dec66bd66fd642e04138e62e028ae3369e",
+      "after": "89329d8778c4544e89eb144cda287dd11404be8b5ad5b81e4a07729ed55ec3d5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1), fixed-given (4), unfitted-given (9)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/example_fits/taurine_converged/project",
+      "rule": "iucr_99",
+      "path": "structures/taurine.edi",
+      "before": "1534241ae0f8495edb1bf9fdbf45a7dec66bd66fd642e04138e62e028ae3369e",
+      "after": "89329d8778c4544e89eb144cda287dd11404be8b5ad5b81e4a07729ed55ec3d5",
+      "reason": "Historical hash recovered by reversing only calculated-proven (1), fixed-given (4), unfitted-given (9)"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "b7190a6d7d339b9b58380c1bb8c14f0e5660c93ec9b4e233530819071e891682",
+      "after": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+      "reason": "The old input precision recovers all 27 frozen fit-result fields exactly; reversing 41 changed cells recovers the historical byte pin."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "b7190a6d7d339b9b58380c1bb8c14f0e5660c93ec9b4e233530819071e891682",
+      "after": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+      "reason": "The old input precision recovers all 27 frozen fit-result fields exactly; reversing 41 changed cells recovers the historical byte pin."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "23ea08623650011931fb36e629c5fa7355e38947f43d8bacdfba57dab07af120",
+      "after": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+      "reason": "The old input precision recovers all 27 frozen fit-result fields exactly; reversing 13 changed cells recovers the historical byte pin."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "23ea08623650011931fb36e629c5fa7355e38947f43d8bacdfba57dab07af120",
+      "after": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+      "reason": "The old input precision recovers all 27 frozen fit-result fields exactly; reversing 13 changed cells recovers the historical byte pin."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish/project",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
+      "after": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
+      "reason": "Joint weights follow the banks in the committed experiment file; reversing only those rows recovers the historical byte pin."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish/project",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
+      "after": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
+      "reason": "Joint weights follow the banks in the committed experiment file; reversing only those rows recovers the historical byte pin."
     }
   ],
   "retained_path_mismatches": [],

@@ -28,6 +28,7 @@
 #include "crysta/project_output.hpp"
 #include "crysta/results_publication.hpp"
 #include "edi/io.hpp"
+#include "edi/project_archive.hpp"
 
 namespace edi_app {
 namespace {
@@ -201,9 +202,7 @@ void ScanSession::migrateRunIdentity(const edi::Project& project, std::string cu
         return;
     }
     try {
-        // A run from before the plain units of size and strain names the template as the program of its time wrote it.
-        if (edi::saved_scan_template_identity(project) == run_.identity ||
-            edi::older_scan_template_identity(project) == run_.identity) {
+        if (edi::saved_scan_template_identity(project) == run_.identity) {
             migrated_run_.emplace(MigratedRunIdentity{run_.identity, std::move(current)});
             run_.identity = migrated_run_->after;
         }
@@ -321,12 +320,13 @@ QString ScanSession::changedFile(const edi::Project& project) const {
     if (indexed_stamp_.empty()) return {};
     const crysta::PublicationReadLock reading(analysis_dir(project));
     const auto now = stampOf(project);
+    QString gone;  // told only when no other file changed
     for (std::size_t at = 0; at < now.size(); ++at) {
-        if (at >= indexed_stamp_.size() || now[at] != indexed_stamp_[at]) {
-            return QString::fromLatin1(kStampedFiles[at]);
-        }
+        if (at < indexed_stamp_.size() && now[at] == indexed_stamp_[at]) continue;
+        if (now[at]) return QString::fromLatin1(kStampedFiles[at]);
+        if (gone.isEmpty()) gone = QString::fromLatin1(kStampedFiles[at]);
     }
-    return {};
+    return gone;
 }
 
 void ScanSession::adoptWrittenSet(const edi::Project& project) {
@@ -656,6 +656,7 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
             return {};
         }
         edi::change_project_files(working_root(project).string(), taken.files, {});
+        edi::note_scan_results(working_root(project).string(), taken.lost);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -749,6 +750,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         locked.emplace(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
+        taken.lost = edi::lost_scan_results(working_root(project).string());
         std::vector<std::string> removed;
         for (const char* name : kResultFiles) {
             std::optional<std::string> text = read_file(directory / name);
@@ -791,6 +793,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         }
         return why;
     }
+    edi::note_scan_results(working_root(project).string());  // nothing is expected of a Reset, nor of a run in its place
     taken.run = std::exchange(run_, {});
     return {};
 }

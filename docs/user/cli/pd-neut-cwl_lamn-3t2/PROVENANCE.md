@@ -47,3 +47,16 @@ fitted curve. The comparison recomputes the agreement factors from the saved int
 FullProf references (`kind: reference`): n_free; Rwp within 2 %; every free coordinate and Biso within FullProf's σ;
 S040 within FullProf's σ, converted to edi's units; the cell lengths within twice FullProf's σ, for the zero-shift
 correlation above. Regression pins from the check run: iterations, points fitted and reduced χ².
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 27 | 27 |
+| reduced χ² | 2.476 | 2.476 |
+| R<sub>wp</sub> | 6.25 % | 6.25 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

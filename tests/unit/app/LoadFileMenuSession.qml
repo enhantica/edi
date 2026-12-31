@@ -667,16 +667,21 @@ OnlineLoadSession {
             app.height = 760;
             prepare("powder");
             app.width = data.width;
-            app.height = data.width === 360 ? 640 : 760;
+            app.height = data.width === 360 ? 600 : 760;
             tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
             Ui.waitForWorkflowPage(this, app, () => settle());
             const narrow = data.width === 360;
+            const sidebar = findChild(Ui.page(app), "workflow.experiment.sidebarHost");
+            if (narrow && !Ui.exposed(sidebar))
+                Ui.click(this, Probe, app, "appBar.button.sideBar");
             tryVerify(() => {
                 settle();
                 const page = Ui.page(app)?.item;
                 const sidebar = page && Ui.find(page, "workflow.experiment.sidebarHost");
-                return page?.sideBarBelow === narrow && sidebar && (!narrow || sidebar.width === data.width);
-            }, 5000, "The Experiment sidebar is laid out for the requested window");
+                const main = page && Ui.find(page, "workflow.experiment.mainContent");
+                return sidebar && Ui.exposed(sidebar) &&
+                    (narrow ? Math.abs(sidebar.width - data.width) <= 1 && !Ui.exposed(main) : Ui.exposed(main));
+            }, 5000, "The actual Experiment sidebar is usable in the selected single-pane or two-pane layout");
             const create = pageControl("experiments.create");
             tryVerify(() => {
                 settle();
@@ -1095,6 +1100,155 @@ OnlineLoadSession {
                     measured(project, input().rows[data.rows]);
                 }
             }
+        }
+    }
+
+    function backgroundPoints(experiment) {
+        return Probe.rows(experiment.background).map(row =>
+            [String(row.id), row.position, row.intensity.value, row.intensity.free]);
+    }
+
+    function check_picker_calculation_takes_back_load() {
+        const project = prepare("powder", "neutron");
+        verify(project.loadStructure(fixture({file: "easydiffraction/structures/lbco.cif"})),
+               "The ordinary experiment has a real structure to calculate");
+        const experiment = project.currentExperiment;
+        experiment.name = "picker_target";
+        experiment.instrument.parameterNamed("calib_twotheta_offset").value = 5;
+        decided(project);
+        verify(experiment.calculationOnly, "The original simulation can calculate before any measurement is chosen");
+        compare(experiment.instrument.parameterNamed("calib_twotheta_offset").value, 5,
+                "The offset makes every point of the chosen low-angle file fall below zero");
+        for (const [id, position, intensity] of [["old-left", 10, 47], ["old-right", 90, 83]]) {
+            const change = experiment.background.changeDefined("add", id, position, intensity, false);
+            verify(change.applied, "The simulation accepts the old background point " + id + ": " + change.message);
+            decided(project);
+        }
+        const originalBackground = backgroundPoints(experiment);
+        verify(originalBackground.some(row => row[0] === "old-left" && row[2] === 47) &&
+               originalBackground.some(row => row[0] === "old-right" && row[2] === 83),
+               "The rollback begins with both distinct manual background points");
+        const before = [project.canUndo, project.undoLabel, experiment.name, experiment.dataFile];
+        const expected = "The data were not loaded, as the pattern cannot be calculated with them: experiment 'picker_target': " +
+                         "no point remains to calculate after the excluded regions and the points the 2theta offset moves outside 0 to 180 degrees";
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        try {
+            const chooser = visibleChooser(sourceRows(openMenu("table-load"), "powder")[0]);
+            choose(chooser, "low-angle.xye", null, accept => accept());
+            MeasuredLoad.confirm(this, app);
+            const receipt = project.startedDataLoad();
+            verify(receipt > 0, "The picked file reaches the numbered load");
+            tryVerify(() => { settle(); return openMessages().includes(expected); }, 14000,
+                      "The actual refusal dialog explains that the file's first calculation took back the load");
+            tryVerify(() => settlements.length > 0, 5000, "The picked file reaches a terminal decision");
+            compare(settlements, [[receipt, false]], "The picked file is refused by its own calculation");
+            const restored = project.currentExperiment;
+            verify(restored.calculationOnly, "The restored experiment is still a simulation");
+            compare(backgroundPoints(restored), originalBackground,
+                    "The reversed load restores every old background point, value and Free flag");
+            compare(openMessages(), [expected], "The visible notice reports only the calculated load rollback");
+            compare([project.canUndo, project.undoLabel, restored.name, restored.dataFile], before,
+                    "The reversed load leaves the prior experiment and Undo in place");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
+    }
+
+    function requestBackgroundReplacement(project, experiment, file) {
+        const answer = () => Probe.objectsNamed(app, "datasets.replaceData").find(item => item.opened);
+        project.loadDataInto(experiment, input().paths[file]);
+        tryVerify(() => { settle(); return answer() !== undefined; }, 5000,
+                  "Replacing the named dataset's observations asks first");
+        MeasuredLoad.answerOneWay(this, answer(), true);
+        tryVerify(() => project.dataLoadQuestion.active, 5000, "The new file reaches its numbered load question");
+        const receipt = project.startedDataLoad();
+        verify(receipt > 0, "The replacement owns its own load receipt");
+        return receipt;
+    }
+
+    function check_rapid_background_notices() {
+        const project = prepare("powder", "neutron");
+        const targets = ["first_target", "second_target"];
+        for (let index = 0; index < targets.length; ++index) {
+            if (index > 0)
+                verify(project.createExperiment(), "The other replacement has a separate experiment");
+            project.currentExperimentIndex = index;
+            const experiment = project.currentExperiment;
+            experiment.name = targets[index];
+            experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
+            experiment.backgroundEstimateMode = "manual";
+            experiment.backgroundEstimateUseModel = "ignore";
+            MeasuredLoad.run(this, app, project, () => project.loadDataInto(experiment, input().paths["values.xye"]));
+        }
+        const backgroundMessages = () => Probe.rows(Session.loadWarnings).map(row => row.message).filter(text =>
+            text.startsWith("Loading new data replaced the background") || /^Background of .* estimated automatically/.test(text));
+        const start = backgroundMessages().length;
+        const get = index => {
+            project.currentExperimentIndex = index;
+            return project.currentExperiment;
+        };
+        const before = [0, 1].map(index => Probe.rows(get(index).background).map(row => row.intensity.value));
+        verify(before.every(values => values.length > 0), "Both experiments have independently replaceable backgrounds");
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        const firstFile = "first-replacement.xye";
+        let first = 0;
+        let second = 0;
+        let overlap = false;
+        const startSecond = () => {
+            if (!project.calculating || first === 0 || second !== 0 ||
+                project.currentExperiment.dataFile !== firstFile ||
+                settlements.some(([id]) => id === first))
+                return;
+            second = -1;
+            const answerReplacement = (question, name) => {
+                if (name === "datasets.replaceData") {
+                    project.answerOneWay(question, true);
+                    second = project.startedDataLoad();
+                    overlap = project.calculating && !settlements.some(([id]) => id === first);
+                }
+            };
+            project.oneWayAsked.connect(answerReplacement);
+            try {
+                project.loadDataInto(get(1), input().paths["second-replacement.xye"]);
+            } finally {
+                project.oneWayAsked.disconnect(answerReplacement);
+            }
+        };
+        project.dataLoadSettled.connect(record);
+        project.calculatingChanged.connect(startSecond);
+        try {
+            first = requestBackgroundReplacement(project, get(0), firstFile);
+            MeasuredLoad.confirm(this, app);
+            tryVerify(() => second > first, 8000, "The second numbered load starts from the first calculation");
+            verify(overlap, "The first replacement is calculating and has no terminal receipt when the second load begins");
+            // The one-way answer was already delivered in the calculating notification.
+            closeOpen(["datasets.replaceData"]);
+            MeasuredLoad.confirm(this, app);
+            tryVerify(() => settlements.length >= 2, 12000, "Both numbered loads settle");
+            verify(second > first, "The nearby loads have independent receipts");
+            compare(settlements, [[first, true], [second, true]], "Both requested inputs are kept");
+            const keptNotices = backgroundMessages().slice(start);
+            const after = [0, 1].map(index => Probe.rows(get(index).background).map(row => row.intensity.value));
+            verify(after.every((values, index) => JSON.stringify(values) !== JSON.stringify(before[index])) &&
+                   JSON.stringify(after[0]) !== JSON.stringify(after[1]), "The two inputs produce different new backgrounds");
+
+            const cancelled = requestBackgroundReplacement(project, get(0), "second-replacement.xye");
+            const options = findChild(app, "dataLoad.options");
+            tryVerify(() => { settle(); return options?.opened; }, 5000, "The cancellable load reaches the visible options");
+            click(options.standardButton(Dialog.Cancel));
+            tryVerify(() => settlements.length === 3, 5000, "Cancel settles its own receipt");
+            compare(settlements[2], [cancelled, false], "The third numbered load is cancelled");
+            compare(get(0).dataFile, "first-replacement.xye", "Cancel keeps the first experiment's applied input");
+            compare(Probe.rows(get(0).background).map(row => row.intensity.value), after[0], "Cancel keeps its applied background");
+            compare(backgroundMessages().slice(start), keptNotices, "Cancellation adds no replacement or estimate notice");
+            const expected = targets.map(name => "Loading new data replaced the background for " + name + ".");
+            compare(keptNotices, expected, "Each load gives one exact replacement notice for its own dataset");
+        } finally {
+            project.calculatingChanged.disconnect(startSecond);
+            project.dataLoadSettled.disconnect(record);
         }
     }
 

@@ -25,7 +25,6 @@ from tests.integration.py.test_scan_app_contract import (
     experiment_column_bindings,
     item,
     javascript,
-    number_label_display,
     object_id,
     property_value,
     require,
@@ -374,8 +373,8 @@ def test_scan_explorer_header_has_declared_columns_in_order():
     )
     model = property_value(repeater, 'model')
     refresh = 'group.scanColumns=(' + property_value(qml, 'scanColumns') + ');'
-    label = block(repeater, 'NumberLabel {')
-    label_display = number_label_display(property_value(label, 'number'))
+    label = block(repeater, 'EaComponents.ListViewLabel {')
+    label_text = property_value(label, 'text')
     program = (
         context
         + 'Object.assign(group,{scan:true,series:false,startColumnWidth:31,fitColumnWidth:24});'
@@ -390,20 +389,23 @@ def test_scan_explorer_header_has_declared_columns_in_order():
         + ');'
         'const naturalTextColumnWidth=()=>90,widestText=()=>90,qsTr=s=>s;'
         'const rowPadding=3,contentGap=14,controlColumnWidth=25,advance=s=>8*s.length;'
-        'const column={modelData:"field (T)"};const modelData=column.modelData;'
         + refresh
         + experiment_column_bindings(table)
+        + 'const captions=()=>('
+        + model
+        + ').map(modelData=>{const column={modelData};'
+        'return ('
+        + label_text
+        + ');});'
         + 'const observed={connected:('
         + table_id
         + '.model===rowsMirror && rowsMirror.source===project.datasets),'
         'width:(' + property_value(table, 'columns') + ')[0],'
-        'columns:(' + model + '),label:(' + label_display + ')};'
+        'columns:(' + model + '),labels:captions()};'
         'project.datasets.columns=["pressure (bar)"];'
         'project.datasets.extractColumns=["pressure (bar)"];'
         + refresh
-        + 'observed.changed=('
-        + model
-        + ');'
+        + 'observed.changed=captions();'
         'console.log(JSON.stringify(observed));'
     )
     observed = javascript(program)
@@ -418,12 +420,9 @@ def test_scan_explorer_header_has_declared_columns_in_order():
         'Dataset list wiring: the displayed header uses every extract rule '
         'label and unit in model order'
     )
-    wide, narrow = observed['label']
-    assert wide == ['field (T)', 14, 'field (T)', False], (
-        'Dataset list wiring: each repeated extract header displays its own label and unit'
-    )
-    assert narrow == wide, (
-        'A narrow extract header keeps its label and unit at the same size: words lose no digits'
+    assert observed['labels'] == ['temperature (K)', 'field (T)'], (
+        'Dataset list wiring: each repeated extract header displays its own label and unit '
+        'in model order'
     )
     assert observed['changed'] == ['pressure (bar)'], (
         'Dataset list wiring: changing the selected table model changes its '
@@ -783,6 +782,7 @@ def assert_source_inventory(actual, count):
 
 
 @pytest.mark.parametrize('count', [162, 324])
+@pytest.mark.live_examples('The shipped inventory and registry must match the measured runs.')
 def test_scan_examples_have_exact_source_file_inventory_and_checksums(count):
     assert_source_inventory(example_inventory(count), count)
     project_id = f'pd-neut-cwl_cosio-d20_scan-{count}f'

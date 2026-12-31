@@ -101,23 +101,68 @@ def test_strict_converter_refuses_unrun_or_failed_notebooks(tmp_path, invalid):
     root = stage(tmp_path / 'source')
     lesson = '3.3'
     lesson_inputs(root, unrun=lesson if invalid == 'unrun' else None)
+    source = root / f'build/lessons/lesson-{lesson}.ipynb'
     if invalid == 'error':
-        # A failed notebook is never written by lessons-run, so no lesson shows it as a result;
-        # notebooks-run can keep one for reading, and the converter refuses only a missing output.
         run = run_failing_lesson(root, lesson)
         assert run.returncode != 0 and 'DELIBERATE_NOTEBOOK_CELL_FAILURE' in run.stderr, (
             'Gate 3: the lesson runner reaches the failing cell and fails'
         )
-        assert not (root / f'build/lessons/lesson-{lesson}.ipynb').exists(), (
-            'Gate 3: a failed lesson leaves no notebook to publish'
+        assert not source.exists(), 'Gate 3: a failed lesson leaves no notebook to publish'
+
+        run = run_failing_lesson(root, lesson, keep_failed=True)
+        assert run.returncode != 0 and 'DELIBERATE_NOTEBOOK_CELL_FAILURE' in run.stderr, (
+            'Gate 3: the retained notebook must come from the failing execution'
         )
-    result = convert(root, require_outputs=True)
-    assert result.returncode != 0 and f'lesson-{lesson}.ipynb' in result.stderr, (
-        'Gate 3: strict publication conversion refuses unrun or failed notebooks and names them'
-    )
-    assert 'pixi run lessons-run' in result.stderr, (
-        'Gate 3: conversion refusal tells the user to run the separate notebook task'
-    )
+        notebook = json.loads(source.read_text())
+        cells = notebook['cells']
+        failed_cells = [
+            (number, cell)
+            for number, cell in enumerate(cells, start=1)
+            if cell.get('execution_count') is not None
+            and any(
+                output['output_type'] == 'error'
+                and output['evalue'] == 'DELIBERATE_NOTEBOOK_CELL_FAILURE'
+                for output in cell['outputs']
+            )
+        ]
+        assert len(failed_cells) == 1, 'Gate 3: the notebook must contain the executed cell error'
+        failed_number, failed_cell = failed_cells[0]
+        assert any(
+            output['output_type'] == 'stream'
+            and 'OUTPUT_BEFORE_THE_FAILURE' in text({'source': output['text']})
+            for cell in cells[: failed_number - 1]
+            for output in cell.get('outputs', [])
+        ), 'Gate 3: a successful cell leaves output in the same notebook as the failed cell'
+        results = {'visible': convert(root, require_outputs=True)}
+        failed_cell['metadata'].setdefault('tags', []).append('hide-in-docs')
+        source.write_text(json.dumps(notebook))
+        results['hidden'] = convert(root, require_outputs=True)
+        published = [location for location, result in results.items() if result.returncode == 0]
+        assert not published, (
+            f'Gate 3: strict conversion published {source.name} with an executed cell error '
+            f'({", ".join(published)}). Check for errors before dropping hidden cells.'
+        )
+    else:
+        results = {'unrun': convert(root, require_outputs=True)}
+        assert 'has no outputs' in results['unrun'].stderr, (
+            'Gate 3: strict conversion must reach the existing notebook with no outputs'
+        )
+
+    for location, result in results.items():
+        assert result.returncode != 0 and source.name in result.stderr, (
+            f'Gate 3: strict conversion must refuse and name {source.name} ({location})'
+        )
+        if invalid == 'error':
+            assert re.search(rf'\bcell\s+#?{failed_number}\b', result.stderr, re.IGNORECASE), (
+                f'Gate 3: the refusal must identify notebook cell {failed_number} ({location})'
+            )
+            assert 'RuntimeError: DELIBERATE_NOTEBOOK_CELL_FAILURE' in result.stderr, (
+                f'Gate 3: the refusal reports the cell error type and text ({location})'
+            )
+        else:
+            assert 'pixi run lessons-run' in result.stderr, (
+                'Gate 3: the unrun notebook refusal tells the user to run the notebook task'
+            )
 
 
 def test_conversion_preserves_outputs_drops_hidden_cells_and_never_executes(tmp_path):

@@ -1,4 +1,5 @@
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 import "UiInteraction.js" as Ui
@@ -12,6 +13,7 @@ TestCase {
     name: "ProjectPageReadiness"
     when: windowShown
     property var app: null
+    property var observedStatusBar: null
     property bool recording: false
     property double started: 0
     property var frames: []
@@ -79,7 +81,8 @@ TestCase {
                 enabledAt[i] = Date.now() - started;
             busy.push(Boolean(tab && Render.descendants(tab).some(item => item.visible && item.running === true && String(item).includes("BusyIndicator"))));
         }
-        const status = Render.texts(app.statusBar).map(item => item.text).filter(text => /^Opening project/.test(text));
+        const statusLabels = Render.texts(observedStatusBar).map(item => item.text);
+        const status = statusLabels.filter(text => /^Opening project/.test(text));
         // A page placeholder is in the page shell; do not traverse thousands of table cells per frame.
         const placeholders = [];
         let shell = [Ui.page(app)];
@@ -95,8 +98,8 @@ TestCase {
             }
             shell = next;
         }
-        const statusText = Render.texts(app.statusBar).map(item => item.text).join(" ");
-        const bars = Render.descendants(app.statusBar).filter(item => item.visible && typeof item.fraction === "number" && typeof item.indeterminate === "boolean").map(item => ({
+        const statusText = statusLabels.join(" ");
+        const bars = Render.descendants(observedStatusBar).filter(item => item.visible && typeof item.fraction === "number" && typeof item.indeterminate === "boolean").map(item => ({
                     fraction: item.fraction,
                     indeterminate: item.indeterminate
                 }));
@@ -135,7 +138,7 @@ TestCase {
             && loader.item === projectPageBeforeOpening;
     }
     function runOpening(route, phase) {
-        const source = Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project");
+        const source = FixedExamples.fixtureSource("sc-neut-tof_taurine-senju");
         const input = route === "folder" ? source : route === "project.edi" ? source + "/project.edi" : Probe.repoUrl("tests/fixtures/project_archive/sc-neut-tof_taurine-senju.zip");
         begin();
         const opened = route === "example" ? Session.openExample("sc-neut-tof_taurine-senju") : Session.openProject(input);
@@ -194,6 +197,8 @@ TestCase {
             visible: true
         });
         verify(app !== null, "Readiness gates use the actual application Main window");
+        observedStatusBar = findChild(app, "statusBar");
+        verify(observedStatusBar !== null, "Opening progress is observed in the actual status bar");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "Readiness gates deliver input to the actual active window");
         // Display Project before the measured request, as in the retained baseline.
@@ -220,6 +225,7 @@ TestCase {
             app.destroy();
         }
         app = null;
+        observedStatusBar = null;
         projectPageBeforeOpening = null;
         Session.closeProject();
     }

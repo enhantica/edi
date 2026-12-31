@@ -41,7 +41,7 @@ _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
 _atom_site.signed_site_symmetry
-BA Ba 0.25 0.5 0 d 8 1 0.53582(0) Biso -x+1/2,-y,-z,-1;x,y,z,+1
+BA Ba 0.25 0.5 0 d 8 1 0.5() Biso -x+1/2,-y,-z,-1;x,y,z,+1
 HO Ho 0.25 0 0.101315 e 16 1 0.53582 Biso x,y,z,+1
 NI Ni 0 0 0 a 8 1 0.53582 Biso -x,-y,-z,+1;x,y,z,+1
 O1_1 O 0 0.2439 0.0748 e 16 1 0.53582 Biso x,y,z,+1
@@ -57,8 +57,8 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-HO -0.15199967368386 1.11099910353249 9.01399925666737 Mx,My,Mz 9.08348 7.09121 97.7905
-NI 0.495 0.794 1.339 Mx,My,Mz 1.63352 34.9449 58.0595
+HO 0 -0 8.838834764831843 Mx,My,Mz 8.838834764831843(0) 0(0) 0
+NI 0.65 -0 1.2499999999999998 Mx,My,Mz 1.408900280360537(0) 27.47443162627715(0) 0(0)
 
 loop_
 _magnetic_form_factor.type_symbol
@@ -92,12 +92,12 @@ loop_
 _iso_magneticmode_ID
 _iso_magneticmode_label
 _iso_magneticmode_value
-1 Immm[1/2,0,1/2]mR1+(a;0)[HO:j:mag]m1(a) -3.14238()
-2 Immm[1/2,0,1/2]mR2+(0;a)[HO:j:mag]m1(a) -0.42992()
-3 Immm[1/2,0,1/2]mR2+(0;a)[HO:j:mag]m2(a) 25.49544()
-4 Immm[1/2,0,1/2]mR1+(a;0)[NI:a:mag]m1(a) -1.58800()
-5 Immm[1/2,0,1/2]mR2+(0;a)[NI:a:mag]m1(a) 0.99000()
-6 Immm[1/2,0,1/2]mR2+(0;a)[NI:a:mag]m2(a) 2.67800()
+1 Immm[1/2,0,1/2]mR1+(a;0)[HO:j:mag]m1(a) 0
+2 Immm[1/2,0,1/2]mR2+(0;a)[HO:j:mag]m1(a) 0
+3 Immm[1/2,0,1/2]mR2+(0;a)[HO:j:mag]m2(a) 25()
+4 Immm[1/2,0,1/2]mR1+(a;0)[NI:a:mag]m1(a) 0
+5 Immm[1/2,0,1/2]mR2+(0;a)[NI:a:mag]m1(a) 1.3()
+6 Immm[1/2,0,1/2]mR2+(0;a)[NI:a:mag]m2(a) 2.5()
 
 loop_
 _iso_magneticmodenorm_ID
@@ -113,12 +113,12 @@ loop_
 _iso_deltamoment_ID
 _iso_deltamoment_label
 _iso_deltamoment_value
-1 HO_dmx -0.02024
-2 HO_dmy 0.19389
-3 HO_dmz 0.39994
-4 NI_dmx 0.06593
-5 NI_dmy 0.13857
-6 NI_dmz 0.05941
+1 HO_dmx 0.00000
+2 HO_dmy 0.00000
+3 HO_dmz 8.83883
+4 NI_dmx 0.65000
+5 NI_dmy 0.00000
+6 NI_dmz 1.25000
 
 loop_
 _iso_moment_label
@@ -140,3 +140,5 @@ _iso_magneticmodematrix_value
 4 5 1.00000
 5 4 -1.0000006980863707
 6 6 1.0000001774733123
+
+_edi_structure.mode_families mag

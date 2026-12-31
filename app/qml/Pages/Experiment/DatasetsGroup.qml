@@ -75,9 +75,11 @@ SideBarGroup {
             property var rowTexts: []
             // How many rows the widths are read from: every row up to 1000, as DataTable reads a text column, and of a
             // longer scan its first and last, since numbered files grow longer towards the end.
-            readonly property int rowsRead: count > 1000 ? measuredAtOnce : count
+            readonly property int rowsRead: datasetCount > 1000 ? measuredAtOnce : datasetCount
+            // The list's own count: reading the view's lays the view out, which asks for the widths again.
+            readonly property int datasetCount: group.project?.datasets?.count ?? 0
             function readPlace(place: int): int {
-                return place < rowsRead / 2 ? place : count - rowsRead + place;
+                return place < rowsRead / 2 ? place : datasetCount - rowsRead + place;
             }
             function readRow(row: int): string {
                 const rows = group.project?.datasets;
@@ -85,9 +87,14 @@ SideBarGroup {
                     return "";
                 return rows.text(row, "name") + "\n" + rows.text(row, "file") + (table.empty(row) ? "\n" : "");
             }
-            onCountChanged: rowTexts = group.project ? Array.from({
-                length: rowsRead
-            }, (_, place) => readRow(readPlace(place))) : []
+            onDatasetCountChanged: {
+                rowTexts = Array.from({
+                    length: rowsRead
+                }, (_, place) => readRow(readPlace(place)));
+                Qt.callLater(measureTexts);
+            }
+            onModelRevisionChanged: Qt.callLater(measureTexts)
+            Component.onCompleted: measureTexts()
             Connections {
                 target: group.project ? group.project.datasets : null
                 function onDataChanged(topLeft, bottomRight) {
@@ -101,7 +108,7 @@ SideBarGroup {
                         table.rowTexts[place] = text;
                     }
                     if (changed)
-                        table.remeasure();
+                        Qt.callLater(table.measureTexts);
                 }
             }
             // The row's room beside the columns of one width: what the name, the data file and the scan values share.
@@ -147,12 +154,22 @@ SideBarGroup {
                 id: caretMetrics
                 font: caretShape.font
             }
-            readonly property real nameLeast: widestText("name", qsTr("Name"), true)
+            // Measured once after the rows or the font changed, never by a binding: a list is filled in several steps, and its
+            // rows have no text before the last.
+            function measureTexts(): void {
+                forgetWidths();
+                nameLeast = widestText("name", qsTr("Name"), true);
+                nameNatural = naturalTextColumnWidth("name", qsTr("Name"));
+                fileLeast = widestText("file", qsTr("Data file"), true);
+                fileNatural = widestText("file", qsTr("Data file"), false);
+            }
+            property real nameLeast: 0
+            property real nameNatural: 0
             // The data file column at its narrowest, and with every file's name whole (T5), each as its cell shows it (only
             // ".dat" for a scan file named after its dataset) with its ▾: no room beyond (the owner, 2026-12-08). A scan's
             // Start column follows the data file: Fit, Name and the file lead, as in every Datasets table.
-            readonly property real fileLeast: widestText("file", qsTr("Data file"), true)
-            readonly property real fileNatural: widestText("file", qsTr("Data file"), false)
+            property real fileLeast: 0
+            property real fileNatural: 0
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
             // does not hold them all, the values narrow first, their numbers with fewer digits, then the files and then the
             // names give way down to ten characters (T10). A row narrower than that closes the gaps between the values,
@@ -162,7 +179,7 @@ SideBarGroup {
                 let gap = contentGap;
                 const room = () => sharedRoom - (values > 0 ? 2 * AppSizes.tableCellMargin + (values - 1) * gap : 0);
                 const most = Math.ceil(Math.max(...group.scanColumns.concat("0000.000 K").map(text => advance(text))));
-                const names = naturalTextColumnWidth("name", qsTr("Name"));
+                const names = nameNatural;
                 let value = values > 0 ? Math.min(most, Math.max(Math.ceil(advance("000 K")), Math.floor((room() - names - fileNatural) / values))) : 0;
                 let file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
                 let name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
@@ -249,14 +266,17 @@ SideBarGroup {
                             delegate: Item {
                                 id: column
                                 required property string modelData
+                                required property int index
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
-                                // A scan value fitted to its column, in full on hover (NumberLabel).
-                                NumberLabel {
-                                    anchors.fill: parent
+                                // The rule's name, given by the user: cut in its middle where its column is narrower, whole
+                                // on hover (ADR-0103 T10).
+                                EaComponents.ListViewLabel {
+                                    objectName: `datasets.header.value.${column.index}`
+                                    width: parent.width
                                     horizontalAlignment: column.horizontalAlignment
-                                    number: column.modelData
+                                    text: column.modelData
                                 }
                             }
                         }
@@ -419,6 +439,7 @@ SideBarGroup {
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
+                                // A scan value fitted to its column, in full on hover (NumberLabel).
                                 NumberLabel {
                                     anchors.fill: parent
                                     horizontalAlignment: value.horizontalAlignment

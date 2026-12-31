@@ -10,12 +10,12 @@ would have been. The reference is a plain fit of the same project, never Auto fi
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
 
 import edi
 import pytest
 
-EXAMPLES = Path(__file__).resolve().parents[3] / 'docs/user/cli'
+from tools.testing.project_fixtures import fixture_project
+
 MIXED = 'pd-neut-cwl_yalo3-al2o3-spodi'
 ROUGH = 'pd-xray-cwl_ceo2-round-robin_sample'
 WEAK = 'structures[Al2O3].atom_sites[Al1].adp_iso'
@@ -24,7 +24,7 @@ REPEAT = 1e-4
 
 
 def opened(folder, case):
-    shutil.copytree(EXAMPLES / case / 'project', folder)
+    shutil.copytree(fixture_project(case), folder)
     return edi.Project.load(str(folder))
 
 

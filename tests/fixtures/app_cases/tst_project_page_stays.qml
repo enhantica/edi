@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import EasyApplication.Gui.Globals as EaGlobals
@@ -16,8 +17,8 @@ TestCase {
     when: windowShown
 
     property var window: null
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
-    readonly property url y2o3: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_y2o3-spodi/project")
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
+    readonly property url y2o3: FixedExamples.fixtureSource("pd-neut-cwl_y2o3-spodi")
 
     function find(name) {
         return findChild(window, name);

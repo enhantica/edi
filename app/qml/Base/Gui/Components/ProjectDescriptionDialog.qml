@@ -134,6 +134,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
+                id: projectNameLabel
+
                 color: EaStyle.Colors.textTitle
                 font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Short name · Folder")
@@ -141,6 +143,8 @@ AppDialog {
 
             EaElements.TextField {
                 id: projectNameField
+
+                readonly property Item tutorialCaption: projectNameLabel
 
                 objectName: "createProject.name"
 
@@ -160,6 +164,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
+                id: projectTitleLabel
+
                 color: EaStyle.Colors.textTitle
                 font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Title")
@@ -167,6 +173,8 @@ AppDialog {
 
             EaElements.TextField {
                 id: projectTitleField
+
+                readonly property Item tutorialCaption: projectTitleLabel
 
                 objectName: "createProject.title"
 
@@ -183,6 +191,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
+                id: projectAuthorsLabel
+
                 color: EaStyle.Colors.textTitle
                 font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Authors")
@@ -190,6 +200,8 @@ AppDialog {
 
             EaElements.TextField {
                 id: projectAuthorsField
+
+                readonly property Item tutorialCaption: projectAuthorsLabel
 
                 objectName: "createProject.authors"
 

@@ -149,7 +149,13 @@ def with_tenfold_error(row):
 def magnetic_tie_project_files():
     files = source_files(CEB6)
     experiment = 'experiments/d20.edi'
-    files[experiment] = files[experiment].replace(b'ceb6 1 false .', b'ceb6 3(4) true .')
+    # Keep the tie-only note and refusal cases within the two-percent limit for a fixed moment.
+    entered = 0.99 * 3 / CELL_SCALE_DIVISOR
+    files[experiment] = (
+        files[experiment]
+        .replace(b'ceb6 1 false .', b'ceb6 3(4) true .')
+        .replace(b'ceb6_55_360 0.0317392578125', f'ceb6_55_360 {entered:.12g}'.encode())
+    )
     files['analysis/analysis.edi'] += b"""
 _fit_result.result_kind deterministic
 _fit_result.success true

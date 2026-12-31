@@ -31,8 +31,10 @@
 #include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/fittability.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/report.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
@@ -126,6 +128,12 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 }  // namespace
 
 QString recorded_outcome(const edi::FitReading& fit) { return fit.ended ? outcome_key(shown_status(fit)) : QString(); }
+
+bool dataset_fitted(const QString& outcome) {
+    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
+                                      QStringLiteral("failed"), QStringLiteral("refused"), QStringLiteral("notApplied")};
+    return !unfitted.contains(outcome);
+}
 
 // ---- FitResultListModel --------------------------------------------------------------------------
 
@@ -487,8 +495,15 @@ QString outcome_word(const QString& key) {
 
 }  // namespace
 
-void FitResultListModel::setScan(const ScanSummary& summary) {
-    setWords({}, {}, {});
+void FitResultListModel::sayCutRow(bool goes_on) {
+    QList<FitNoteRow> notes;
+    if (goes_on)
+        notes.append({tr("The last results row is incomplete"), tr("Continue goes on from the finished results."), false});
+    setWords(std::move(notes), {}, {});
+}
+
+void FitResultListModel::setScan(const ScanSummary& summary, bool goes_on) {
+    sayCutRow(summary.cut_row && goes_on);
     agreement_->clear();  // a scan's agreement factors are in the Evolution tab
     if (summary.processed() == 0 && summary.outcome.isEmpty()) {
         clear();
@@ -510,6 +525,8 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         // One fit of every pattern: its size, iterations and joint χ², never files converged or failed.
         row(QStringLiteral("copy"), tr("Patterns fitted together"), QString::number(summary.fitted));
         if (!summary.iterations.isEmpty()) row(QStringLiteral("sync-alt"), tr("Iterations"), summary.iterations);
+        if (summary.data_points) row(QString(), tr("Data points"), QString::number(*summary.data_points));
+        if (summary.free_parameters) row(QString(), tr("Free parameters"), QString::number(*summary.free_parameters));
         if (!summary.joint_chi.isEmpty()) {
             row(QStringLiteral("thumbs-up"), tr("Joint %1").arg(chi_label()), summary.joint_chi);
         }
@@ -525,7 +542,7 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("minus-circle"), tr("Skipped (not fitted)"), QString::number(summary.skipped));
     }
     if (summary.negative_points > 0) {
-        row(QStringLiteral("minus-circle"), tr("Points skipped (negative intensity)"),
+        row(QStringLiteral("minus-circle"), tr("Points skipped (zero or negative intensity)"),
             QString::number(summary.negative_points));
     }
     if (summary.fitted > 0) {
@@ -590,6 +607,12 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     frame_timer_.setSingleShot(true);
     frame_timer_.setInterval(16);
     connect(&frame_timer_, &QTimer::timeout, this, &FitViewModel::showFrame);
+    connect(&owner_, &ProjectViewModel::readingDataChanged, this, &FitViewModel::syncCutRow);
+    connect(this, &FitViewModel::outOfDateChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::changedSinceFitChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::scanSummaryChanged, this, &FitViewModel::outdatedChanged);
+    connect(this, &FitViewModel::outdatedChanged, this, &FitViewModel::currentChanged);
+    connect(this, &FitViewModel::outcomeChanged, this, &FitViewModel::currentChanged);
     follow_timer_.setSingleShot(true);
     connect(&follow_timer_, &QTimer::timeout, this, &FitViewModel::followLatest);
     clock_timer_.setInterval(1000);
@@ -641,6 +664,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.record_writing = [this] {
         if (!std::exchange(record_writing_, true)) ++finishing_;
     };
+    hooks.record_problem = [this](const std::string& problem) {
+        if (owner_.retired_) return;
+        emit owner_.message(QString::fromStdString(edi::results_problem_text(problem)));
+    };
     hooks.record_written = [this] {
         if (std::exchange(record_writing_, false)) --finishing_;
     };
@@ -688,6 +715,7 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
     setScanRefused(false);
     sync();
     emit scanSummaryChanged();
+    emit reasonLostChanged();
     emit scanFilesChanged();
     emit scanOkChanged();
     emit scanFailedChanged();
@@ -707,7 +735,7 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
         setProgress(QString(), QString(), scan_.outcome.isEmpty() ? QString() : outcome_word(scan_.outcome),
                     scan_.outcome);
         setElapsed(scan_.seconds >= 0.0 ? duration(scan_.seconds) : QString());
-        results_->setScan(jointView(scan_));
+        results_->setScan(jointView(scan_), offersContinue());
         return;
     }
     // A parametric fit is one fit: its last iteration and joint χ² stay, with its one outcome.
@@ -717,19 +745,21 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
         setProgress(QString(), chi_range(scan_), outcome_word(scan_.outcome), scan_.outcome);
     }
     setElapsed(scan_.seconds >= 0.0 ? duration(scan_.seconds) : QString());
-    results_->setScan(jointView(scan_));
+    results_->setScan(jointView(scan_), offersContinue());
 }
 
 void FitViewModel::showScanRefused(const QString& error, const QString& run_outcome, double seconds) {
     scan_.outcome = run_outcome.isEmpty() ? QStringLiteral("refused") : run_outcome;
     scan_.seconds = seconds;
+    scan_.data_points.reset();  // an earlier run's
+    scan_.free_parameters.reset();
     scan_last_ = true;
     setScanRefused(true);
     sync();
     emit scanSummaryChanged();
     setProgress(QString(), QString(), outcome_word(scan_.outcome), scan_.outcome);
     setElapsed(seconds >= 0.0 ? duration(seconds) : QString());
-    results_->setScan(jointView(scan_));
+    results_->setScan(jointView(scan_), offersContinue());
     if (!scan_index_refused_) {
         scan_index_refused_ = true;
         emit refused(error);
@@ -1940,6 +1970,8 @@ void FitViewModel::setWaitingForData(bool waiting) {
     if (waiting == waiting_for_data_) return;
     waiting_for_data_ = waiting;
     const QPointer<FitViewModel> self(this);
+    syncAction();
+    if (!self) return;
     if (waiting) startFitStep(FitStep::Preparing);
     if (self) emit waitingForDataChanged();
 }
@@ -2504,6 +2536,9 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     if (parametric_) {
         view.iterations = iterations_;
         view.joint_chi = goodness_of_fit_;
+    } else {
+        view.data_points.reset();
+        view.free_parameters.reset();
     }
     return view;
 }
@@ -2847,7 +2882,26 @@ void FitViewModel::setContinuable(bool continuable) {
     if (continuable != continuable_) {
         continuable_ = continuable;
         emit continuableChanged();
+        syncAction();
     }
+}
+
+void FitViewModel::syncAction() {
+    const QString action = running_ || waiting_for_data_ ? QStringLiteral("stop")
+                           : out_of_date_                ? QStringLiteral("refit")
+                           : continuable_                ? QStringLiteral("continue")
+                                                         : QStringLiteral("fit");
+    if (action == action_) return;
+    action_ = action;
+    syncCutRow();
+    emit actionChanged();
+}
+
+// The button reads Stop while a data load runs (StatusBar.qml), whatever the fit's own action is.
+bool FitViewModel::offersContinue() const { return action_ == QLatin1String("continue") && owner_.readingData().isEmpty(); }
+
+void FitViewModel::syncCutRow() {
+    if (scan_last_ && scan_.cut_row) results_->sayCutRow(offersContinue());
 }
 
 bool FitViewModel::replacesResults() const {
@@ -2895,7 +2949,8 @@ void FitViewModel::syncScanState() {
     setContinuable(scan && scan_.processed() > 0 && scan_.processed() < scan_.files);
     const ScanSession* session = owner_.scanSession();
     const bool unreadable = session != nullptr && (!session->index().error.empty() || session->run().invalid);
-    const bool can_reset = scan && !running_ && (scan_.processed() > 0 || unreadable);
+    const bool can_reset = scan && !running_ && (scan_.processed() > 0 || unreadable ||
+                                                 !edi::lost_scan_results(edi::link_folder(project_)).empty());
     if (can_reset != can_reset_) {
         can_reset_ = can_reset;
         emit canResetChanged();
@@ -2906,6 +2961,7 @@ void FitViewModel::setOutOfDate(bool out_of_date) {
     if (out_of_date != out_of_date_) {
         out_of_date_ = out_of_date;
         emit outOfDateChanged();
+        syncAction();
         sync();  // outdated results make a fully fitted scan fittable again
     }
 }
@@ -3213,8 +3269,11 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
                                  : not_physical ? outcome_word(outcome)
                                                 : status_text(shown_status(report.status, result.stopping_rule));
     // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
-    const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
-    setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
+    // Where a magnetic scale was tied it is the report's figure, or none.
+    const bool opened = report.sequence && report.sequence->start_as_opened;
+    const double before = opened ? report.sequence->reduced_chi_square_start
+                          : report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+    setProgress(steps, opened && !std::isfinite(before) ? chi(result.reduced_chi_square) : QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
                 outcome_text, outcome);
     if (owner_.retired_) return;
     // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
@@ -3317,6 +3376,8 @@ void FitViewModel::setRunning(bool running) {
     if (owner_.retired_) return;
     if (running != running_) {
         running_ = running;
+        syncAction();
+        if (owner_.retired_) return;
         if (!running) {
             qCInfo(lcApp, "fit finished");
             owner_.parameters()->setFitCounts(std::nullopt);

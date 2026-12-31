@@ -19,8 +19,10 @@ from tests.fixtures.example_catalogue.fullprof_profile import read_profile
 from tests.fixtures.metadata_transition import descent_sources, schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.integration.py.test_example_catalogue import REFERENCE_SELECTED as SELECTED
+from tools.testing.project_fixtures import FIXTURES, fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
+CLI = ROOT / FIXTURES
 SINGLE_CRYSTAL = {
     'sc-neut-cwl_tb2ti2o7-heidi',
     'sc-neut-cwl_pr2nio4-5c2',
@@ -76,8 +78,8 @@ def test_fullprof_reference_binds_all_committed_start_inputs_and_outputs(case):
     assert record['program'] == 'FullProf' and record['same_start'], (
         'Reference provenance must name FullProf and the exact unmodified start'
     )
-    project = ROOT / record['start_project']
-    descent_sources.check_current(case, ROOT)
+    project = ROOT / fixed_source_path(record['start_project'])
+    descent_sources.check_current(case, ROOT, examples=FIXTURES)
     inputs = {
         p.relative_to(project).as_posix(): sha256(p)
         for p in experiment_blocks.source_files(project)
@@ -123,7 +125,7 @@ def test_fullprof_reference_binds_all_committed_start_inputs_and_outputs(case):
 @pytest.mark.parametrize('case', [case for case in SELECTED if case not in SINGLE_CRYSTAL])
 def test_fullprof_fixed_start_agrees_before_fitting_can_absorb_a_mapping_error(case):
     record = reference(case)
-    project = edi.Project.load(ROOT / record['start_project'])
+    project = edi.Project.load(ROOT / fixed_source_path(record['start_project']))
     comparisons = []
     for index, bank in enumerate(record['banks'], 1):
         suffix = '' if len(record['banks']) == 1 else f'_{index}'
@@ -203,7 +205,7 @@ def test_diffraction_library_tch_witness_uses_the_same_simulation_model():
         'The diffraction-lib witness must retain its independent calculated profile'
     )
     values = np.load(profile)
-    project = edi.Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco_simulation/project')
+    project = edi.Project.load(CLI / 'pd-neut-cwl_lbco_simulation/project')
     verification.set_reference_as_measured(project.experiment, values['x'], values['calculated'])
     project.calculate()
     verification.assert_patterns_agree([
@@ -231,7 +233,7 @@ def test_diffraction_library_marks_the_beba_model_gap_instead_of_comparing_minim
 
 
 def assert_shared_references(values, source, regression_pins=frozenset()):
-    project = ROOT / source['start_project']
+    project = ROOT / fixed_source_path(source['start_project'])
     structures = len(list((project / 'structures').glob('*.edi')))
     expected = {}
     for unique, code in source['parameter_codes'].items():
@@ -352,7 +354,7 @@ def assert_latp_provenance(reason):
 
 
 def test_latp_disposition_provenance_names_the_resume_cap():
-    reason = (ROOT / 'docs/user/cli' / LATP_CASE / 'PROVENANCE.md').read_text()
+    reason = (CLI / LATP_CASE / 'PROVENANCE.md').read_text()
     assert_latp_provenance(reason)
 
 
@@ -366,9 +368,10 @@ def _assert_cosio_hold_y(case):
     assert b'_peak.broad_lorentz_y 0.01()\n' in before and (
         b'_peak.broad_lorentz_y 0.0114\n' in after
     ), 'The independent source transition removes exactly the one free Y driver'
-    raw = (ROOT / name).read_bytes()
+    input_file = ROOT / fixed_source_path(name)
+    raw = input_file.read_bytes()
     task_inputs.previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, raw))
-    project = edi.Project.load((ROOT / name).parent.parent)
+    project = edi.Project.load(input_file.parent.parent)
     width = project.experiment.instrument_profile.broad_lorentz_y
     assert width.value == 0.0114 and not width.free, (
         'The declared fixed scan Y stays fixed on the instrument'
@@ -559,7 +562,7 @@ def test_single_crystal_parameters_retain_fullprof_values_and_independent_report
     assert record['fullprof_parameters'] == parameters, (
         'Every external parameter and uncertainty must match the actual final FullProf table'
     )
-    project = ROOT / record['start_project']
+    project = ROOT / fixed_source_path(record['start_project'])
     structure = next((project / 'structures').glob('*.edi')).read_text()
     axes = [
         float(re.search(r'_cell\.length_' + axis + r'\s+(\S+)', structure)[1]) for axis in 'abc'
@@ -678,7 +681,7 @@ def assert_single_crystal_expectations(case, expected, record):
 )
 def test_single_crystal_comparison_refuses_reference_and_model_gap_escapes(escape):
     case = MODEL_GAP if escape == 'unlabelled-model-gap' else 'sc-neut-cwl_pr2nio4-5c2'
-    expected = json.loads((ROOT / 'docs/user/cli' / case / 'expected.json').read_text())
+    expected = json.loads((CLI / case / 'expected.json').read_text())
     record = reference(case)
     assert_single_crystal_expectations(case, expected, record)
     bad = copy.deepcopy(expected)
@@ -706,7 +709,7 @@ def test_single_crystal_comparison_refuses_reference_and_model_gap_escapes(escap
 
 @pytest.mark.parametrize('case', [case for case in SELECTED if not case.endswith('_simulation')])
 def test_cli_fit_expectations_retain_independent_factors_and_reference_kinds(case):
-    path = ROOT / 'docs/user/cli' / case / 'expected.json'
+    path = CLI / case / 'expected.json'
     assert path.is_file(), 'Every measured example must execute against an expected-result record'
     assert_cli_expectations(case, json.loads(path.read_text()))
     if case == 'pd-neut-cwl_lmo-echidna':
@@ -718,7 +721,7 @@ def test_cli_fit_expectations_retain_independent_factors_and_reference_kinds(cas
 
 
 def test_a_freed_wavelength_keeps_the_fullprof_comparison():
-    path = ROOT / 'docs/user/cli' / FREE_WAVELENGTH_CASE / 'expected.json'
+    path = CLI / FREE_WAVELENGTH_CASE / 'expected.json'
     expected = json.loads(path.read_text())
     changes = [
         ('quantities', 'rwp', 'kind', 'reference'),
@@ -767,7 +770,7 @@ def test_comparison_contract_refuses_missing_or_relabelled_references(escape):  
         case = 'pd-xray-cwl_latp-bm01_scan'
     elif escape == 'ordinary-case-moved-to-variant':
         case = 'pd-neut-cwl_lbco-hrpt'
-    path = ROOT / 'docs/user/cli' / case / 'expected.json'
+    path = CLI / case / 'expected.json'
     expected = json.loads(path.read_text())
     assert_cli_expectations(case, expected)
     bad = copy.deepcopy(expected)
@@ -836,7 +839,7 @@ def test_comparison_contract_refuses_missing_or_relabelled_references(escape):  
 )
 def test_latp_minor_phase_disposition_cannot_escape_its_case_and_bounds(escape):  # noqa: PLR0912, PLR0915 - explicit disposition escapes
     case = 'pd-neut-cwl_hs-hrpt' if 'other-case' in escape else LATP_CASE
-    path = ROOT / 'docs/user/cli' / case / 'expected.json'
+    path = CLI / case / 'expected.json'
     expected = json.loads(path.read_text())
     assert_cli_expectations(case, expected)
     bad = copy.deepcopy(expected)
@@ -889,7 +892,7 @@ def test_latp_minor_phase_disposition_cannot_escape_its_case_and_bounds(escape):
     elif escape == 'wrong-provenance-link':
         bad['source']['provenance'] = 'README.md'
     elif escape == 'missing-resume-explanation':
-        reason = (ROOT / 'docs/user/cli' / LATP_CASE / 'PROVENANCE.md').read_text()
+        reason = (CLI / LATP_CASE / 'PROVENANCE.md').read_text()
         for missing in [
             reason.replace('two resumed', 'three resumed'),
             reason.replace('max_iter', 'done'),

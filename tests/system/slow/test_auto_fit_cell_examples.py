@@ -13,6 +13,7 @@ from tests.fixtures.auto_fit_cell.examples import (
     profile_terms,
     without_use,
 )
+from tools.testing.project_fixtures import fixture_project
 
 # Examples the catalogue lists as not to be fitted by tests: a scale-only check of a parameter set,
 # or a profile of an earlier version.
@@ -36,7 +37,7 @@ with TABLE.open(encoding='utf-8', newline='') as _file:
 
 @pytest.mark.parametrize('example', FITTED)
 def test_auto_fit_keeps_useful_profile_terms(tmp_path, example):
-    shutil.copytree(EXAMPLES / example / 'project', tmp_path / 'auto')
+    shutil.copytree(fixture_project(example), tmp_path / 'auto')
     auto = edi.Project.load(str(tmp_path / 'auto'))
     if example not in AS_SHIPPED:
         for parameter in auto.free_parameters:

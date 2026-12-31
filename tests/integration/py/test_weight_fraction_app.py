@@ -440,7 +440,8 @@ def fraction_bridge(tmp_path_factory):
     sdk_match = re.search(r'^crysta_DIR:(?:PATH|UNINITIALIZED)=(.+)$', cache, re.MULTILINE)
     assert sdk_match, 'The actual consumer cache declares its SDK package directory'
     sdk = sdk_match[1]
-    compiler = re.search(r'^CMAKE_CXX_COMPILER:FILEPATH=(.+)$', cache, re.MULTILINE)[1]
+    compiler = re.search(r'^CMAKE_CXX_COMPILER:[^=]*=(.+)$', cache, re.MULTILINE)
+    assert compiler, 'The actual consumer cache names the compiler used by the native bridge'
     core = native_static_library(build / 'core/libedi_core.a')
     assert core.is_file(), 'The display bridge must link the actual prepared native Edi core'
     output = tmp_path / 'build'
@@ -454,7 +455,7 @@ def fraction_bridge(tmp_path_factory):
             '-G',
             'Ninja',
             '-DCMAKE_BUILD_TYPE=Release',
-            '-DCMAKE_CXX_COMPILER=' + compiler,
+            '-DCMAKE_CXX_COMPILER=' + compiler[1],
             '-Dcrysta_DIR=' + sdk,
             '-DEDI_INCLUDE=' + str(ROOT / 'core/include'),
             '-DEDI_CORE=' + str(core),

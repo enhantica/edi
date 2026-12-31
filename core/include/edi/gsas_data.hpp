@@ -34,6 +34,11 @@ struct GsasHeader {
 /// record or holds two banks of one number. Safe to call from several threads.
 GsasHeader read_gsas_header(const std::string& path);
 
+/// The angle and DIFC in the lines before the points of a text file, which Mantid writes into
+/// an .xye file: `# tth 152.911deg, DIFC 20752.1`. Either may be missing, and both are for a file
+/// that cannot be opened.
+GsasBankHeader read_bank_heading(const std::string& path);
+
 /// One bank's points: x in degrees of 2θ, or the centre of the bin in µs with the intensity per µs.
 struct GsasPattern {
     GsasBankHeader bank;

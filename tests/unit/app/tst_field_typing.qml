@@ -6,6 +6,8 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import TooltipAcceptance 1.0
 import "UiInteraction.js" as Ui
+import "FileSpelling.js" as FileSpelling
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -166,6 +168,142 @@ TestCase {
     function dismiss(input) {
         keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
         tryCompare(input.popup, "visible", false, 2000, "Escape closes this popup");
+    }
+
+    function test_fixed_value_keeps_the_typed_zero_and_undo_restores_the_old_token() {
+        const location = Session.projectDirectoryUrl(Session.project.path);
+        const file = "experiments/hrpt.edi";
+        const original = SettingsProof.text(location, file);
+        const tag = "instrument.setup_wavelength";
+        const authored = /^_instrument\.setup_wavelength 1\.494$/m;
+        verify(authored.test(original), "The scratch project has the authored fixed wavelength");
+        Session.closeProject();
+        verify(SettingsProof.write(location, file, original.replace(authored, "_" + tag + " 0.5")),
+               "The input copy gives the wavelength as exactly 0.5");
+        verify(Session.openProject(location), "The real window reopens the authored input");
+        const identity = "hrpt." + tag;
+        const field = findControl({page: "experiment", group: "instrument", control: tag,
+                                   parameter: identity, original: 0.5});
+        verify(!field.item.free, "The wavelength is fixed before typing");
+        verify(waitForPolish(appWindow), "The fixed field is laid out before the press");
+        const input = openValue(field, true);
+        verifySelected(input, "0.5");
+        typeDigits("0.50");
+        compare(input.editor.text, "0.50", "Physical typing puts the extra zero in the draft");
+        keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+        tryCompare(field.item, "fileEditValue", "0.50", 2000,
+                   "Return commits the typed spelling, even though its numerical value is unchanged");
+        if (input.popup.visible)
+            dismiss(input);
+        verify(Session.project.canUndo, "Changing the spelling alone records a real edit");
+        compare(field.item.value, 0.5, "The spelling edit keeps the numerical wavelength");
+        compare(field.text, "0.50", "The wide fixed input shows the exact typed token");
+
+        const cell = findControl({page: "analysis", group: "parameters", table: "parameters.list",
+                                  parameter: identity, original: 0.5});
+        compare(cell.text, "0.50", "The Analysis value shows the same fixed token");
+        Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.click(test, Probe, appWindow, "sideBar.tab.text");
+        let editor = null;
+        tryVerify(() => {
+            editor = Ui.find(Ui.page(appWindow), "text.view", true);
+            return editor && Ui.rendered(editor) && editor.text.includes("_" + tag);
+        }, 2000, "The real rendered Experiment Text tab presents its authored wavelength");
+        compare(FileSpelling.parameter(editor.text, tag), "0.50",
+                "The Text tab shows the exact same typed zero");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "Save writes the typed token");
+        compare(FileSpelling.parameter(SettingsProof.text(location, file), tag), "0.50",
+                "The actual written file contains the typed zero");
+
+        Ui.click(test, Probe, appWindow, "appBar.button.undo");
+        tryVerify(() => FileSpelling.parameter(editor.text, tag) === "0.5", 2000,
+                  "Undo restores the original spelling in the Text tab");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "Save writes the original token after Undo");
+        compare(FileSpelling.parameter(SettingsProof.text(location, file), tag), "0.5",
+                "The actual written file contains the original spelling after Undo");
+    }
+
+    function test_fitted_value_retyped_with_one_zero_uses_its_uncertainty_when_fixed() {
+        Session.closeProject();
+        const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        verify(Session.openProject(source), "The pinned LBCO example opens in a disposable copy");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => Session.project.fit.status !== "" && !Session.project.fit.running,
+                  20000, "The real fit publishes a terminal result before the spelling edit");
+        const dialog = findChild(appWindow, "fit.results");
+        if (dialog && dialog.visible)
+            dialog.close();
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        const structure = Session.project.currentStructure;
+        const length = structure.cell.lengthA;
+        verify(length.free && length.uncertainty > 0,
+               "The cell length really carries uncertainty from the completed LBCO fit");
+        const field = findControl({page: "structure", group: "cell", control: "cell.length_a",
+                                   parameter: "lbco.cell.length_a", original: length.value});
+        const input = openValue(field, true);
+        verify(input.editor.activeFocus && input.editor.selectedText === input.editor.text,
+               "The fitted value editor selects its current token for replacement");
+        const typed = String(length.value) + "0";
+        compare(Number(typed), length.value, "The typed zero changes spelling without moving the fitted value");
+        typeDigits(typed);
+        compare(input.editor.text, typed, "The full fitted value and extra zero reach the actual editor");
+        keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+        if (input.popup.visible)
+            dismiss(input);
+        verify(length.uncertainty > 0, "Retyping the same double preserves the fit uncertainty");
+
+        findControl({page: "analysis", group: "parameters", table: "parameters.list",
+                     parameter: "lbco.cell.length_a", original: length.value});
+        const table = Ui.find(Ui.page(appWindow), "parameters.list", true);
+        const row = Probe.rows(table.sourceModel).findIndex(entry =>
+            entry.parameter.fullName === "lbco.cell.length_a");
+        verify(row >= 0, "The named fitted cell length has an Analysis Free check box");
+        const free = Ui.find(table, "parameters.free." + row, true);
+        verify(free && free.checked, "The actual Free check box starts checked");
+        Ui.scrollIntoView(free);
+        Ui.clickDrawn(test, appWindow, free);
+        tryCompare(length, "free", false, 2000, "The actual Free check box fixes the retyped fitted value");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "The fixed fit result is saved");
+        const text = SettingsProof.text(source, "structures/lbco.edi");
+        compare(["a", "b", "c"].map(axis => FileSpelling.values(text, "_cell.length_" + axis)[0]),
+                ["3.890790", "3.890790", "3.890790"],
+                "The old uncertainty gives the final digits to the fixed value and its pure cubic copies");
+    }
+
+    function test_dragging_the_analysis_slider_keeps_the_same_six_digits_in_the_model_and_file() {
+        const input = Session.projectDirectoryUrl(Session.project.path);
+        const file = "experiments/hrpt.edi";
+        const text = SettingsProof.text(input, file);
+        const tag = "instrument.setup_wavelength";
+        const pattern = /^_instrument\.setup_wavelength 1\.494$/m;
+        verify(pattern.test(text), "The scratch input has the independently named fixed wavelength");
+        Session.closeProject();
+        verify(SettingsProof.write(input, file, text.replace(pattern, "_" + tag + " 12.9405601")),
+               "The disposable input gives the fixed wavelength more than six significant digits");
+        verify(Session.openProject(input), "The slider starts with the authored scratch model");
+        const cell = findControl({page: "analysis", group: "parameters", table: "parameters.list",
+                                  parameter: "hrpt." + tag, original: 12.9405601});
+        cell.forceActiveFocus(Qt.TabFocusReason);
+        const group = Ui.control(Probe, appWindow, "group.parameters");
+        tryCompare(group, "selected", cell.item, 2000, "The slider is bound to the named fixed wavelength row");
+        verify(!cell.item.free, "The slider adjusts a fixed parameter");
+        const slider = Ui.control(Probe, appWindow, "parameters.slider");
+        verify(slider && slider.enabled, "The real Analysis slider is available");
+        Ui.scrollIntoView(slider);
+        verify(Ui.exposed(slider), "The slider is reachable in the rendered window");
+        const from = slider.leftPadding + slider.availableWidth * slider.visualPosition;
+        const to = slider.leftPadding + slider.availableWidth * 0.62;
+        mouseDrag(slider, from, slider.height / 2, to - from, 0);
+        tryVerify(() => cell.item.value !== 12.9405601, 2000, "One real drag changes the model");
+        const value = cell.item.value;
+        verify(value >= slider.from && value <= slider.to, "The effective value lies within the slider bounds");
+        const rounded = Number(slider.value.toPrecision(6));
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "The slider's effective value is saved");
+        const written = Number(FileSpelling.parameter(SettingsProof.text(input, file), tag));
+        const adopted = Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength").value;
+        compare([value, written, adopted], [rounded, rounded, rounded],
+                "The slider assigns six significant digits before Save and both the file and model keep them");
     }
 
     function test_replaces_or_cancels_the_selected_value(data) {

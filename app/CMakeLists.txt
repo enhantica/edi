@@ -151,6 +151,7 @@ qt_add_qml_module(edi_app_module
         src/item_locator.hpp src/item_locator.cpp
         src/view_rows.hpp src/view_rows.cpp
         src/popup_retirement.hpp src/popup_retirement.cpp
+        src/input_pause.hpp
         src/toolbar_row.hpp src/toolbar_row.cpp
         src/user_action_log.hpp src/user_action_log.cpp
         src/build_version.hpp
@@ -203,7 +204,7 @@ qt_add_qml_module(edi_app_module
         src/report_pdf.hpp src/report_pdf.cpp
         src/project_view_model.hpp src/project_view_model.cpp src/new_experiment.cpp
         src/recovery_copy.hpp src/recovery_copy.cpp
-        src/session.hpp src/session.cpp
+        src/save_as_request.hpp src/session.hpp src/session.cpp
         src/untitled_operation.hpp src/untitled_operation.cpp
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
@@ -231,6 +232,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/LikesBar.qml
         qml/Components/AttentionEntrance.qml
         qml/Components/RecoveryDialog.qml
+        qml/Components/ReplaceProjectDialog.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
@@ -701,7 +703,7 @@ if(NOT EMSCRIPTEN)
     target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
         QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp tests/set_aside_folder_tests.cpp)
+    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp tests/set_aside_folder_tests.cpp tests/held_lock.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(edi_scan_save_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -768,7 +770,8 @@ file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/uni
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_project.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_download_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uploads.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_download_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uploads.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pen.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
@@ -818,7 +821,7 @@ add_custom_target(edi_app_build_marker
 target_sources(edi_app PRIVATE "${EDI_APP_BUILD_MARKER_CPP}")
 add_dependencies(edi_app edi_app_build_marker)
 target_link_libraries(edi_app_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
-                                            Qt6::QuickTest Qt6::QmlPrivate)
+                                            Qt6::QuickTest Qt6::QmlPrivate Qt6::GuiPrivate)
 # The demo and the test observers open test projects the app does not bundle from the source tree (ADR-0048).
 # The session opens a project in that folder as a copy, so a run never writes into a committed example.
 set_source_files_properties(src/demo_driver.cpp src/demo_documentation.cpp src/session.cpp PROPERTIES

@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "948498cc062df7ebe81721a09619cb34ec7331617badd3c49fe16dbc336d24e5",
+  "chi_square": "9.74946",
+  "points": {
+    "fit": {"pr2nio4.atom_site.Pr.fract_z":["0.359740","0.000076"],"pr2nio4.atom_site.O2.fract_z":["0.173834","0.000095"],"pr2nio4.atom_site.Od.fract_x":["0.0797","0.0022"],"pr2nio4.atom_site.Od.fract_y":["0.0739","0.0019"],"pr2nio4.atom_site.Od.fract_z":["0.17352","0.00069"],"pr2nio4.atom_site.Od.adp_iso":["2.57","0.16"],"pr2nio4.atom_site_aniso.Pr.adp_11":["0.821","0.031"],"pr2nio4.atom_site_aniso.Pr.adp_22":["0.833","0.030"],"pr2nio4.atom_site_aniso.Pr.adp_33":["0.519","0.024"],"pr2nio4.atom_site_aniso.Ni.adp_11":["0.316","0.020"],"pr2nio4.atom_site_aniso.Ni.adp_22":["0.334","0.019"],"pr2nio4.atom_site_aniso.Ni.adp_33":["0.938","0.018"],"pr2nio4.atom_site_aniso.O1.adp_11":["0.581","0.028"],"pr2nio4.atom_site_aniso.O1.adp_22":["0.585","0.027"],"pr2nio4.atom_site_aniso.O1.adp_33":["2.570","0.032"],"pr2nio4.atom_site_aniso.O1.adp_12":["-0.164","0.017"],"pr2nio4.atom_site_aniso.O2.adp_11":["2.121","0.068"],"pr2nio4.atom_site_aniso.O2.adp_22":["2.178","0.065"],"pr2nio4.atom_site_aniso.O2.adp_33":["0.297","0.033"],"pr2nio4.atom_site_aniso.Oi.adp_11":["1.27","0.38"],"pr2nio4.atom_site_aniso.Oi.adp_22":["1.37","0.36"],"pr2nio4.atom_site_aniso.Oi.adp_33":["0.62","0.23"]}
+  }
+}

@@ -13,7 +13,7 @@ import pytest
 from fixtures import instrument_cif_source as native
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / 'docs/user/cli'
+EXAMPLES = ROOT / 'tests/fixtures/projects'
 CW = EXAMPLES / 'pd-neut-cwl_lbco-hrpt/project'
 TOF = EXAMPLES / 'pd-neut-tof_si-sepd/project'
 XRAY = EXAMPLES / 'pd-xray-cwl_ceo2-round-robin/project'

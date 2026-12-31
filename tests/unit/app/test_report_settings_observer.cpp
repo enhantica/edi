@@ -1225,6 +1225,12 @@ public:
     Q_INVOKABLE QString localPath(const QUrl& location) const {
         return absoluteLocalFileUrl(location) ? location.toLocalFile() : QString();
     }
+    Q_INVOKABLE bool sameExistingPath(const QString& actual, const QString& expected) const {
+        const QFileInfo found(actual), chosen(expected);
+        if (!found.isAbsolute() || !chosen.isAbsolute()) return false;
+        const auto canonical = found.canonicalFilePath();
+        return !canonical.isEmpty() && canonical == chosen.canonicalFilePath();
+    }
     Q_INVOKABLE QVariantMap palette(bool safe) const { return paletteForScheme(safe ? "colourBlindSafe" : "default"); }
     Q_INVOKABLE QVariantMap paletteForScheme(const QString& scheme) const {
         QDir root(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath());

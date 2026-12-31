@@ -313,7 +313,13 @@ TestCase {
         project.dataLoadSettled.connect(settleLoad);
         try {
             const entry = "lbco-hrpt-xye";
+            // This cancellation exercise owns its index and payload. The public
+            // collection can rename entries independently of the two load routes.
+            Session.onlineSources.add();
+            Session.onlineSources.setKinds("new-source", ["data"]);
+            Session.onlineSources.setUrl("new-source", String(fixture({ file: "easydiffraction/" })));
             openOnline({ page: AppState.Page.Experiment, group: "experiments", action: "dataWeb" });
+            Session.onlineSearch.sourceId = "new-source";
             searchFor(entry);
             result(entry, "Data");
             const dialog = onlineDialog;

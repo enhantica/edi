@@ -170,6 +170,8 @@ class PatternChartController : public QObject {
     // the table it draws with, as the legend and the Bragg row labels are.
     Q_PROPERTY(QColor measuredColor READ measuredColor NOTIFY measuredColorChanged)
     Q_PROPERTY(QColor calculatedColor READ calculatedColor NOTIFY calculatedColorChanged)
+    // The calculated bars' outline: their structure's colour as thin lines. The legend's entry has it too.
+    Q_PROPERTY(QColor calculatedBarColor READ calculatedBarColor NOTIFY calculatedBarColorChanged)
     Q_PROPERTY(QColor backgroundColor READ backgroundColor NOTIFY backgroundColorChanged)
     Q_PROPERTY(QColor residualColor READ residualColor NOTIFY residualColorChanged)
     Q_PROPERTY(QColor excludedColor READ excludedColor NOTIFY excludedColorChanged)
@@ -305,6 +307,7 @@ class PatternChartController : public QObject {
     ChartBandModel* excludedBands() const { return excluded_bands_; }
     QColor measuredColor() const { return measured_color_; }
     QColor calculatedColor() const { return calculated_color_; }
+    QColor calculatedBarColor() const { return calculated_bar_color_; }
     QColor backgroundColor() const { return background_color_; }
     QColor residualColor() const { return residual_color_; }
     QColor excludedColor() const { return excluded_color_; }
@@ -418,6 +421,7 @@ class PatternChartController : public QObject {
     void hiddenFitsRangeChanged();
     void measuredColorChanged();
     void calculatedColorChanged();
+    void calculatedBarColorChanged();
     void backgroundColorChanged();
     void residualColorChanged();
     void excludedColorChanged();
@@ -606,7 +610,7 @@ class PatternChartController : public QObject {
     QPointer<ExperimentViewModel> trace_tab_experiment_;
 #endif
     QString x_title_, y_title_, residual_title_;
-    QColor measured_color_, calculated_color_, background_color_, residual_color_, excluded_color_;
+    QColor measured_color_, calculated_color_, calculated_bar_color_, background_color_, residual_color_, excluded_color_;
     QList<QColor> bragg_colors_;
     QList<BraggLabel> bragg_labels_;
     ChartLegendModel* legend_;

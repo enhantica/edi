@@ -14,7 +14,7 @@ def test_scan_performance_proves_complete_work_controls_and_the_owner_bound():
         'The actual CLI and demo-driver measurements and real negative controls must be recorded'
     )
     receipt = json.loads(path.read_text())
-    spec = subject(ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project')
+    spec = subject(ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-162f/project')
     result = compare(receipt, spec)
     assert receipt['builds']['fixed']['source_sha256'] == source_hashes(ROOT), (
         'The measurement must cover all of the current product and timing observer source bytes'

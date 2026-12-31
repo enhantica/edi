@@ -122,9 +122,15 @@ def _restore_regeneration(name, data, regenerated, prior_digest):
 
 def _before_refit(name, later):
     """The capture as the format changes knew it: a later engine's refit replaced all of them."""
-    return _restore_regeneration(
+    data = _restore_regeneration(
         name,
         project_stephens_units(name, (ROOT / name).read_bytes(), inverse=True),
+        later['wish_constraint_recapture']['sha256'],
+        later['refit']['after_sha256'].get(name),
+    )
+    return _restore_regeneration(
+        name,
+        data,
         later['refit']['after_sha256'],
         later['refit']['before_sha256'].get(name),
     )
@@ -139,6 +145,12 @@ def _restore_recaptures(name, data, later, original_digest):
 
 
 def _check_schema_nine_captures(later):
+    wish = later['wish_constraint_recapture']
+    assert wish['source_commit'] == 'e177f640e' and wish['sha256'].keys() == {
+        'tests/fixtures/e05_t1/cli.json',
+        'tests/fixtures/e05_t1/cli.hpp',
+        'tests/fixtures/e05_t1/pd-neut-tof_ho2bacuo5-wish.record',
+    }, 'The constraint recapture covers only the WISH fit and its two projections'
     regeneration = later['ho2banio5_regeneration']
     assert regeneration['source_commit'] == '8db1db016' and regeneration['sha256'].keys() == {
         'tests/fixtures/e05_t1/cli.json',

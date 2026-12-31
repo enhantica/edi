@@ -68,8 +68,8 @@ Item {
                     "The production formatter skips the outcome and hidden metrics and preserves the visible values in order");
         }
         function test_fitted_numbers_share_rendered_baseline_and_arrow_ink() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_lbco-hrpt"), "The independent bundled baseline fixture opens through the real Session: " + Session.lastError);
-            Examples.waitForOpen(this, Session, "pd-neut-cwl_lbco-hrpt");
+            verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The independent bundled baseline fixture opens through the real Session: " + Session.lastError);
+
             const fit = Session.project.fit;
             tryCompare(Session.project, "calculating", false, 10000, "The actual baseline project finishes its initial calculation");
             verify(fit.available, "The baseline fixture can execute its real fit");

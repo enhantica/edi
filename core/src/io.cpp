@@ -74,6 +74,11 @@
 #include <utility>
 #include <vector>
 #include <iomanip>
+#if defined(_WIN32)
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "cif_lexer.hpp"
 
@@ -937,7 +942,9 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const std::string uncertainty = match[3].str();
         const double value = to_double(mantissa + exponent, where);
         if (uncertainty.empty()) {
-            return Parameter(value, Uncertainty::none(), true);  // refinable, no prior esd
+            Parameter unfitted(value, Uncertainty::none(), true);  // refinable, no prior esd
+            unfitted.given = mantissa + exponent;
+            return unfitted;
         }
         const bool absolute = uncertainty.find('.') != std::string::npos;
         if (absolute && !exponent.empty()) {
@@ -948,11 +955,15 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const int power = exponent.empty() ? 0 : std::stoi(exponent.substr(1));
         const double esd = absolute ? to_double(uncertainty, where)
                                     : scaled_uncertainty(uncertainty, power - fractional_digits(mantissa), token, where);
-        return Parameter(value, esd, true);
+        Parameter fitted(value, esd, true);
+        fitted.given = mantissa + exponent;  // a save asks the s.u. first
+        return fitted;
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
     // rejects it as an invalid number.
-    return Parameter(to_double(token, where));
+    Parameter fixed(to_double(token, where));
+    fixed.given = token;
+    return fixed;
 }
 
 // , review-9 F13: a cell the engine's metric refuses is a physical domain it refuses at every
@@ -1720,10 +1731,15 @@ void refuse_superspace(const Block& block, const std::string& where) {
 }
 
 bool keep_text_parameter(Parameter& edited, const Parameter& live, const Parameter& shown) {
-    const bool keep_value = edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
+    // A number typed again is the edit's own, also in other digits that are equal; its uncertainty is asked by itself.
+    const bool retyped = holds_given(shown) && edited.given != shown.given;
+    const bool keep_value = !retyped && edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
     const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
                          edited.uncertainty.get() != live.uncertainty.get();
-    if (keep_value) edited.value = live.value.get();
+    if (keep_value) {
+        edited.value = live.value.get();
+        edited.given = live.given;
+    }
     if (keep_su) edited.uncertainty = live.uncertainty.get();
     return keep_value || keep_su;
 }
@@ -4185,6 +4201,11 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
                 const auto change = detail::coefficient_unit_change(category, item->label.value());
                 value.value = change(value.value);
                 value.uncertainty = in_present_unit(value.uncertainty, change);
+                if (value.value != 0.0) {
+                    // The exact product counts as given, so a save writes all its digits (edi ADR-0152 point 7).
+                    value.given = detail::coefficient_text_in_present_unit(category, item->label.value(), value.given);
+                    value.value = to_double(value.given, where);
+                }
             }
             read_into(item->value, value, where);
             rows.push_back(std::move(item));
@@ -6127,11 +6148,19 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
         }
         experiment.data_path = linked;
     }
+    // The bank's place as its block states it, unless the file it links states it.
+    const InstrumentBase& instrument = experiment.instrument;
+    if (!experiment.declared_angle &&
+        block.find(spec::instrument_twotheta_bank.edi_names[0]) != nullptr)
+        experiment.declared_angle = instrument.setup_twotheta_bank.value;
+    if (const Parameter& difc = instrument.calib_d_to_tof_linear;
+        block.find(difc.spec->edi_names[0]) != nullptr && !difc.placeholder)
+        experiment.declared_difc = difc.value;
     return experiment;
 }
 
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
-                                         const std::function<void(const std::string&)>& warn);
+                                         const std::function<void(const std::string&)>& warn, const Structure* edited = nullptr);
 
 bool experiment_edi_is_grouped(const std::string& path) {
     return reading_file(path, [&] {
@@ -6164,6 +6193,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                           (held ? "in the project" : "in this load"));
         }
     };
+    std::vector<std::string> measurements;  // of each: its file and dataset, or its own name
     for (const std::string& path : paths) {
         if (going && !going()) return loaded;
         const std::vector<std::string> texts =
@@ -6189,6 +6219,9 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
             require_held_links(project, experiment, path + ": ");
             settle_extracted_intensities(project, experiment, path + ": ", on_warning);
             taken(path, experiment.name);
+            measurements.push_back(
+                path + '\n' +
+                (shared_dataset.empty() ? experiment.name.value() : '\n' + shared_dataset));
             if (grouped) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
@@ -6200,7 +6233,15 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
         }
         if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
-    return loaded;
+    // Files of one experiment each are one measurement.
+    if (loaded.size() == paths.size()) measurements.assign(loaded.size(), {});
+    std::vector<const BraggPdExperiment*> banks(loaded.size());
+    std::ranges::transform(loaded, banks.begin(), [](const auto& bank) { return &bank; });
+    std::vector<BraggPdExperiment> ordered;
+    ordered.reserve(loaded.size());
+    for (const std::size_t at : loaded_bank_order(banks, measurements))
+        ordered.push_back(*banks[at]);
+    return ordered;
 }
 
 void add_loaded_structure(Project& project, Structure structure) {
@@ -6222,9 +6263,13 @@ void add_loaded_structure(Project& project, Structure structure) {
     project.structures.push_back(structure);
 }
 
-bool same_structure_content(const Structure& one, const Structure& other) {
+namespace {
+
+bool same_structure(const Structure& one, const Structure& other, bool with_state) {
     Project first;
     Project second;
+    first.structures.clear();  // a new project holds one named "structure"
+    second.structures.clear();
     first.structures.push_back(one);
     second.structures.push_back(other);
     (void)apply_relations(first);
@@ -6240,11 +6285,16 @@ bool same_structure_content(const Structure& one, const Structure& other) {
         return x == y || (std::isnan(x) && std::isnan(y)) ||
                std::abs(x - y) <= 1e-15 + 1e-12 * std::max(std::abs(x), std::abs(y));
     };
-    const auto same_numbers = [&near](auto& x, auto& y) {
+    const auto same_state = [](const Parameter& p, const Parameter& q) {
+        return p.free.get() == q.free.get() && p.uncertainty.get() == q.uncertainty.get() &&
+               p.start_value.get() == q.start_value.get() &&
+               p.start_uncertainty.get() == q.start_uncertainty.get();
+    };
+    const auto same_numbers = [&near, &same_state, with_state](auto& x, auto& y) {
         const std::vector<Parameter*> left = x.parameters();
         const std::vector<Parameter*> right = y.parameters();
-        return std::ranges::equal(left, right, [&near](const Parameter* p, const Parameter* q) {
-            return near(p->value.get(), q->value.get());
+        return std::ranges::equal(left, right, [&](const Parameter* p, const Parameter* q) {
+            return near(p->value.get(), q->value.get()) && (!with_state || same_state(*p, *q));
         });
     };
     // Rows in the same order, with the same ids, numbers and the given texts.
@@ -6266,22 +6316,49 @@ bool same_structure_content(const Structure& one, const Structure& other) {
            a.space_group.it_number == b.space_group.it_number && a.calc_method == b.calc_method &&
            a.mode_families == b.mode_families && magnetic(a) == magnetic(b) &&
            std::ranges::equal(a.scattering_lengths_fm.get(), b.scattering_lengths_fm.get(),
-                              [&near](const auto& p, const auto& q) { return p.first == q.first && near(p.second, q.second); }) &&
+                              [&near](const auto& p, const auto& q) {
+                                  return p.first == q.first && near(p.second, q.second);
+                              }) &&
            same_numbers(a.cell, b.cell) &&
            same_rows(a.atom_sites, b.atom_sites, &AtomSite::type_symbol, &AtomSite::wyckoff_letter,
                      &AtomSite::signed_site_symmetry, &AtomSite::adp_type) &&
            same_rows(a.atom_site_aniso, b.atom_site_aniso) &&
            same_rows(a.atom_site_moment, b.atom_site_moment, &AtomSiteMoment::symmform) &&
-           std::ranges::equal(a.atom_site_moment, b.atom_site_moment, [&near](const auto& p, const auto& q) {
-               // A spherical form has its own numbers; the components follow them.
-               if (!p->spherical_form.get() || !q->spherical_form.get()) return true;
-               return near(p->spherical_modulus.value.get(), q->spherical_modulus.value.get()) &&
-                      near(p->spherical_polar.value.get(), q->spherical_polar.value.get()) &&
-                      near(p->spherical_azimuthal.value.get(), q->spherical_azimuthal.value.get());
-           }) &&
+           std::ranges::equal(a.atom_site_moment, b.atom_site_moment,
+                              [&](const auto& p, const auto& q) {
+                                  // The form decides which numbers are fitted. A spherical one has
+                                  // its own; the components follow them.
+                                  if (p->spherical_form.get() != q->spherical_form.get())
+                                      return false;
+                                  if (!p->spherical_form.get()) return true;
+                                  const auto same = [&](const Parameter& x, const Parameter& y) {
+                                      return near(x.value.get(), y.value.get()) &&
+                                             (!with_state || same_state(x, y));
+                                  };
+                                  return same(p->spherical_modulus, q->spherical_modulus) &&
+                                         same(p->spherical_polar, q->spherical_polar) &&
+                                         same(p->spherical_azimuthal, q->spherical_azimuthal);
+                              }) &&
            same_rows(a.magnetic_form_factors, b.magnetic_form_factors, &MagneticFormFactor::ion,
                      &MagneticFormFactor::approximation) &&
-           same_rows(a.mode_amplitudes, b.mode_amplitudes);
+           same_rows(a.mode_amplitudes, b.mode_amplitudes) &&
+           (!with_state ||
+            (a.fixed_target_uncertainty_companions == b.fixed_target_uncertainty_companions &&
+             a.preserve_crystal_identity == b.preserve_crystal_identity &&
+             a.view.get() == b.view.get() &&
+             a.geom.min_bond_distance_cutoff.get() == b.geom.min_bond_distance_cutoff.get() &&
+             a.geom.bond_distance_inc.get() == b.geom.bond_distance_inc.get() &&
+             a.geom.bond_rules.get() == b.geom.bond_rules.get()));
+}
+
+}  // namespace
+
+bool same_structure_content(const Structure& one, const Structure& other) {
+    return same_structure(one, other, false);
+}
+
+bool same_structure_state(const Structure& one, const Structure& other) {
+    return same_structure(one, other, true);
 }
 
 void require_held_links(const Project& project, const BraggPdExperiment& experiment, const std::string& where,
@@ -6327,7 +6404,7 @@ static void require_structure_axes(const Project& project, const BraggPdExperime
 // structure the project holds and is moved to its orbit's key, one row per orbit. A Rietveld structure's rows are not
 // read, with one warning.
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
-                                         const std::function<void(const std::string&)>& warn) {
+                                         const std::function<void(const std::string&)>& warn, const Structure* edited) {
     if (experiment.extracted_intensities.empty()) {
         return;
     }
@@ -6341,6 +6418,7 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
         }
         return nullptr;
     };
+    std::vector<std::array<int, 3>> orbit(experiment.extracted_intensities.size());
     // The rows of each structure, so its symmetry is resolved once.
     std::map<const Structure*, std::vector<std::size_t>> rows_of;
     std::set<std::string> dropped;
@@ -6355,9 +6433,13 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
             dropped.insert(structure->name.value());
             continue;
         }
+        // The rows stand for the symmetry before the edit, which joins them (project_with_file_text).
+        if (edited != nullptr && datablock_key(edited->name, "structure") == datablock_key(structure->name, "structure")) {
+            orbit[index] = {row.index_h.get(), row.index_k.get(), row.index_l.get()};
+            continue;
+        }
         rows_of[structure].push_back(index);
     }
-    std::vector<std::array<int, 3>> orbit(experiment.extracted_intensities.size());
     for (const auto& [structure, indices] : rows_of) {
         std::vector<std::array<int, 3>> written;
         written.reserve(indices.size());
@@ -6372,13 +6454,16 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
             throw IoError(named + "_extracted_intensity of the structure '" +
                           detail::printable_id(structure->name.value()) + "': " + error.what());
         }
-        std::set<std::array<int, 3>> seen;
+        const auto spelled = [](const std::array<int, 3>& hkl) {
+            return std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) + " " + std::to_string(hkl[2]);
+        };
+        std::map<std::array<int, 3>, std::size_t> seen;
         for (std::size_t at = 0; at < indices.size(); ++at) {
-            if (!seen.insert(keys.at(at)).second) {
+            if (const auto [first, fresh] = seen.emplace(keys.at(at), at); !fresh) {
                 throw IoError(named + "_extracted_intensity gives two rows of the reflection " +
-                              std::to_string(keys[at][0]) + " " + std::to_string(keys[at][1]) + " " +
-                              std::to_string(keys[at][2]) + " of the structure '" +
-                              detail::printable_id(structure->name.value()) + "'");
+                              spelled(keys[at]) + " of the structure '" +
+                              detail::printable_id(structure->name.value()) + "': " +
+                              spelled(written[first->second]) + " and " + spelled(written[at]));
             }
             orbit[indices[at]] = keys[at];
         }
@@ -6719,6 +6804,16 @@ Project empty_project(const std::string& name, const std::string& description) {
     project.metadata.description = description;
     // A new project declares no stop rules and takes crysta's default set, the one every project shares.
     return project;
+}
+
+std::optional<std::pair<double, double>> parameter_text_value(const std::string& text) {
+    try {
+        const Parameter read = parse_parameter(text, "text");
+        const Uncertainty& su = read.uncertainty.get();
+        return std::pair{read.value.get(), su.is_known() ? *su : 0.0};
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
 }
 
 void register_peak_type(const std::string& token, BeamModeEnum mode) {
@@ -7506,13 +7601,17 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         result.last_shift_su = factor("_fit_result.last_shift_su");
         result.scope = text("_fit_result.scope");
         const bool scoped = !result.scope.empty();
+        const std::string message = result.message;
+        const bool each_fitted_alone = message.empty() ? project.fitting_mode == "independent"
+                                                       : message.find(", reduced chi-square ") != std::string::npos;
         if (!scoped) {
             // A record written before the item, as crysta reads it: beside a scan nothing says whether the scan or
-            // its template was fitted. The next save writes the answer, so no reader asks again.
-            result.scope = project.sequential_fit.declared()       ? "unknown"
-                           : project.experiments.size() < 2       ? "single"
-                           : project.fitting_mode == "independent" ? "independent"
-                                                                   : "joint";
+            // its template was fitted. The next save writes the answer, so no reader asks again. Only the
+            // message of independent fits gives each one's own chi-square, whatever the mode and the names are now.
+            result.scope = project.sequential_fit.declared() ? "unknown"
+                           : project.experiments.size() < 2 ? "single"
+                           : each_fitted_alone              ? "independent"
+                                                            : "joint";
         } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
                    result.scope != "scan" && result.scope != "series" && result.scope != "unknown") {
             throw IoError("malformed _fit_result.scope '" + result.scope +
@@ -7564,7 +7663,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 }
             }
             // Before the item, a fit of one chosen experiment left numbers for that one alone.
-            if (!scoped && result.of_own_values() && project.experiments.size() > 1) {
+            if (!scoped && !each_fitted_alone && result.of_own_values() && project.experiments.size() > 1) {
                 ExperimentBase* only = nullptr;
                 int held = 0;
                 for (const auto& experiment_item : project.experiments) {
@@ -7858,7 +7957,7 @@ static void read_experiment_files(Project& project, const std::string& directory
                                   bool assistant_result, std::string& source, const WarningSink& warn,
                                   detail::LegacyWidthTerms& legacy_isotropic,
                                   std::map<std::string, int>& experiment_versions,
-                                  std::map<std::string, std::string>& experiment_source) {
+                                  std::map<std::string, std::string>& experiment_source, const Structure* edited) {
     const bool whole = policy == ProjectLoadPolicy::Complete;
     // `crysta` is the one calculator. Any other `_calculator.type` warns naming it, once per distinct
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
@@ -7972,7 +8071,7 @@ static void read_experiment_files(Project& project, const std::string& directory
             if (policy!=ProjectLoadPolicy::SavedValues) {
                 require_held_links(project, experiment, "project " + directory + ": ", file.string());
                 require_structure_axes(project, experiment, file.string());
-                settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
+                settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn, edited);
             }
             experiment_source[datablock_key(experiment.name, "experiment")] = source;
             std::string shared_dataset = shared_dataset_id(experiment_block, file.string());
@@ -8192,12 +8291,13 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
 
 }  // namespace
 
-// `opened`: what the user opened when it is not `directory`; empty when that is a copy of the program's own.
-static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
+// `opened`: what the user opened when it is not `given`; empty when that is a copy of the program's own.
+static Project load_project_folder(const std::string& given, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr,
                                    const std::optional<std::string>& opened = std::nullopt) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
+    const std::string directory = real_project_folder(given);
     // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
     // settled; one that cannot be settled refuses the load.
     // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
@@ -8259,7 +8359,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
     std::map<std::string, int> experiment_versions;
     read_experiment_files(project, directory, root, experiment_files, policy, assistant_result, source, file_warning,
-                          legacy_isotropic, experiment_versions, experiment_source);
+                          legacy_isotropic, experiment_versions, experiment_source,
+                          prepared != nullptr ? prepared->edited : nullptr);
 
     read_report_settings(project, root, assistant_result, source);
 
@@ -8349,6 +8450,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // unfittable marks are cleared from the flags the groups end with, and a group stays one flag (the group rule).
     source.clear();
     settle_read_uncertainties(project);
+    know_saved_fit_points(project);
     for (const std::string& note : settle_parametric_shared(project)) {
         warn("crysta.domain.shared_ignored: " + note);
     }
@@ -8443,15 +8545,17 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::shared_ptr<const ProjectFiles> files = read_project_files(path);
-        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"), notes);
+        auto files = std::make_shared<ProjectFiles>(*read_project_files(path));
+        files->members = project_members_in(path);
+        const std::string folder = unpack_project_to_open(path, notes);
         Project project = load_project_folder(folder, on_warning, policy, false, {}, nullptr, file);
         project.link()->files = files;
-        // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
+        // The unpacked folder is edi's own: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
         project.scan_data_root = folder;
         project.path.clear();
         project.metadata.path.clear();
+        (void)archived_scan_folder(project, files->members);  // while the folder is there
         if (const std::string others = files_beside_project(folder); !others.empty()) {
             notes(file + " also holds files beside the project: " + others +
                   ". Saving into this archive would remove them, so save the project under another name.");
@@ -8939,7 +9043,6 @@ UndoFitOutcome restore_fit_start(Project& project) {
         restore_dependents(project, restored);
         // The undone fit's result goes with it, and the uncertainties just restored stay, an unknown one included.
         detail::clear_fit_record(project);
-        project.link()->fit_record.reset();
         // A dependent that neither its start row nor this session gives one (a project of 26.20 has no row for a
         // symmetry follower) takes the one that follows from the restored values.
         restore_dependent_uncertainties(project, true);
@@ -8951,7 +9054,6 @@ void copy_fit_result(Project& to, const Project& from) {
     FitResultRecord prepared = from.fit_result;
     static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
     to.fit_result = std::move(prepared);
-    to.link()->fit_record = from.link()->fit_record;  // what a save writes the fit's result files from
     for (std::size_t index = 0; index < to.experiments.size() && index < from.experiments.size(); ++index) {
         copy_fit_share(*to.experiments[index], *from.experiments[index]);
         record_fitted_background(*to.experiments[index]);  // the fitted points, written before (ADR-0040)
@@ -8966,6 +9068,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.fit_points = from.fit_points;
     to.fit_exit_reason = from.fit_exit_reason;
     to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
@@ -8984,6 +9087,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
+    experiment.fit_points.reset();
     experiment.admission.reset();
     experiment.fit_exit_reason.clear();
     for (std::optional<double>* field :
@@ -9098,7 +9202,6 @@ void clear_fit_result(Project& project) {
     const std::set<const Parameter*> fitted = detail::fitted_parameters(project);  // the list goes with the record
     detail::clear_fit_record(project);
     detail::clear_undefined_uncertainties(project);
-    project.link()->fit_record.reset();
     detail::clear_fit_starts(project, fitted);
 }
 
@@ -9151,6 +9254,7 @@ static void save_project_impl(const Project& project, const std::string& directo
 }
 
 void save_project(const Project& project, const std::string& directory) {
+    require_same_place(project);
     save_project_impl(project, directory, nullptr);
 }
 
@@ -9165,6 +9269,7 @@ void save_project_as(Project& project, const std::string& directory) {
 
 void save_project_as(Project& project, const std::string& directory,
                      std::vector<std::string>& migrated_results) {
+    require_same_place(project);
     const std::string previous = project.metadata.last_modified;
     project.metadata.update_last_modified();
     try {
@@ -9229,6 +9334,8 @@ bool adopt_values(Project& project, const Project& saved) {
             parameter.value = found->second->value.get();
             changed = true;
         }
+        // Without its uncertainty in the file, a fitted value that was fixed has only its text to say its digits.
+        if (!found->second->given.empty()) parameter.given = found->second->given;
         (void)take_saved_uncertainty(parameter, *found->second);
     }
     // And the fit's own list the digits written; which parameters it names never changes.
@@ -9304,7 +9411,7 @@ bool adopt_values(Project& project, const Project& saved) {
             }
         }
     }
-    // A time-of-flight bank angle is a setting, not a fit parameter: the project takes the six digits its file holds.
+    // A time-of-flight bank angle is a setting, not a fit parameter: the project takes the digits its file holds.
     for (const auto& experiment : project.experiments) {
         for (const auto& stored : saved.experiments) {
             Parameter& bank = experiment->instrument.setup_twotheta_bank;
@@ -9642,10 +9749,8 @@ void settle_saved_values(Project& project, const std::function<Project()>& read,
     if (adopt_values(project, read())) write();
 }
 
-// The save sequence after its first write, over files that `read` reads back and `write` writes again. `finish` runs
-// after the last write, and its refusal is the save's.
-bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write,
-                 const std::function<void()>& finish = {}) {
+// The save sequence after its first write, over files that `read` reads back and `write` writes again.
+bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write) {
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
@@ -9679,11 +9784,13 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             const std::shared_ptr<void> known = hold_known_warnings(project);
             project.refresh_calculated_pattern(DueEstimates::Defer);
         }
-        refresh_agreement_records(project);
+        // A new fit's figures settle with its results files, which are written next. A later save leaves those files, so
+        // it leaves the figures of an outdated fit too, and those of independent fits (ADR-0026, ADR-0152).
+        if (detail::FitRecordLater::pending() || (project.fit_result.scope != "independent" && !fit_outdated(project)))
+            refresh_agreement_records(project);
         write();
         settle_saved_values(project, read, write);
         require_saved_parameters(project, read());
-        if (finish) finish();
     } catch (...) {
         // The recalculation, the records or the second write refused: the project holds what the first write
         // left, the values it took with the results and records that write carried, and the save fails.
@@ -9698,8 +9805,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
 
 }  // namespace
 
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten,
-                         std::vector<std::string>* fit_records) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
     return settle_save(
         project, [&directory] { return read_saved_project(directory); },
         [&project, &directory, rewritten] {
@@ -9708,10 +9814,6 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
             std::vector<std::string> changed;
             save_project_impl(project, directory, &changed);
             if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
-        },
-        [&project, &directory, fit_records] {
-            auto records = write_fit_record_again(project, directory);
-            if (fit_records != nullptr) *fit_records = std::move(records);
         });
 }
 
@@ -9832,7 +9934,9 @@ class ScratchSave {
     Project read(ProjectLoadPolicy policy, const PreparedTextEdit* prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
-        const auto local = [&folder](std::string message) {
+        const std::string named = "project " + (root_ / "project").string() + ": ";
+        const auto local = [&folder, &named](std::string message) {
+            if (message.starts_with(named)) message.erase(0, named.size());
             for (std::size_t at = message.find(folder); at != std::string::npos; at = message.find(folder, at)) {
                 message.erase(at, folder.size());
             }
@@ -9874,14 +9978,13 @@ void save_settled_project(Project& project, const std::string& directory) {
     }
     save_project(project, directory);
     remember_project_files(project, directory);
-    // Into the folder itself, once its files are final: the scratch folder is gone.
-    write_fit_record_again(project, directory);
 }
 
 void save_copy_in_place(const Project& project, Project& copy, const std::string& directory, bool overwrite,
                         const std::string& advice) {
     // One lock from the look at the files to the write, so no other save, fit or calculation comes between.
     const std::shared_ptr<void> held = lock_project(directory);
+    require_same_place(project);  // before anything there is touched
     recover_project_writes(directory);
     if (!overwrite) require_unchanged_files(project, directory, advice);
     try {
@@ -9902,7 +10005,8 @@ void save_project_in_place(Project& project, bool overwrite) {
     adopt_settled_project(project, candidate);
 }
 
-std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal) {
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal,
+                            const FitResultBase* outcome) {
     fs::path own = fs::absolute(fs::path(place)).lexically_normal();
     if (own.filename().empty()) own = own.parent_path();
     std::error_code error;
@@ -9920,12 +10024,28 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
             Project copy = project;
             const UnsavedCorrelations left_out;
             save_project_as(copy, beside.string());
+            std::string table;  // the fit's results files belong to the copy as well
+            if (outcome != nullptr) {
+                FitResultBase ended = *outcome;
+                (void)take_saved_outcome(copy, ended);
+                table = detail::FitRecordLater::write_copy(ended, copy);
+            }
             return refusal.found() + " The fitted project is kept in " + beside.string() +
                    ". To save it over the changed files instead, run the fit again with --overwrite" +
-                   (left_out.note().empty() ? std::string() : ". " + left_out.note());
+                   (left_out.note().empty() ? std::string() : ". " + left_out.note()) +
+                   (table.empty() ? std::string() : ". " + results_problem_text(table));
         } catch (const std::exception& failed) {
-            fs::remove_all(beside, error);
             problem = failed.what();
+            // Only an empty folder goes, never a file or a link: a save can fail after the project is written, and the
+            // fit is in it then.
+#if defined(_WIN32)
+            if (fs::is_directory(fs::symlink_status(beside, error))) ::_wrmdir(beside.c_str());
+#else
+            ::rmdir(beside.c_str());
+#endif
+            if (const fs::file_status left = fs::symlink_status(beside, error); fs::is_directory(left) || !fs::status_known(left))
+                problem += ". The folder " + (fs::is_directory(left) ? beside.string() + " remains" : "may remain at " + beside.string()) +
+                           "; the fitted copy in it may be incomplete, check it before you use it.";
             break;
         }
     }
@@ -9936,7 +10056,7 @@ void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrit
     try {
         save_project_in_place(project, overwrite);
     } catch (const ChangedElsewhere& refusal) {
-        throw IoError(keep_fit_beside(project, project.path, refusal));
+        throw IoError(keep_fit_beside(project, project.path, refusal, &outcome));
     }
     (void)take_saved_outcome(project, outcome);
 }
@@ -10493,6 +10613,18 @@ void end_typed_uncertainties(Project& read, const std::map<std::string, Paramete
     }
     if (ended) (void)apply_relations(read);
 }
+
+// Which points the fit used is in no file, so the project read from the text takes it from the open one: by an
+// experiment's name, or its place where the text renamed it.
+void keep_fitted_points(const Project& live, Project& read) {
+    const bool same_places = live.experiments.size() == read.experiments.size();
+    for (std::size_t index = 0; index < read.experiments.size(); ++index) {
+        ExperimentBase& experiment = *read.experiments[index];
+        const auto named = std::ranges::find_if(live.experiments, [&experiment](const auto& item) { return item->name.value() == experiment.name.value(); });
+        const ExperimentBase* const own = named != live.experiments.end() ? &**named : same_places ? &*live.experiments[index] : nullptr;
+        if (own != nullptr && own->fit_share_held() && experiment.fit_share_held()) experiment.fit_points = own->fit_points;
+    }
+}
 }  // namespace
 
 Project project_with_file_text(const Project& project, const std::string& given, const std::string& text,
@@ -10609,6 +10741,12 @@ Project project_with_file_text(const Project& project, const std::string& given,
     Project read = without_obsolete_state
         ? ScratchSave(*without_obsolete_state, SaveFor::Project).load_with(prepared, text, on_warning)
         : save.load_with(prepared, text, on_warning);
+    if (edited) {
+        // A symmetry typed in the text joins the extracted intensities as one chosen on the page does.
+        for (const auto& structure : read.structures)
+            if (datablock_key(structure->name, "structure") == datablock_key(edited->name, "structure")) rekey_extracted_intensities(*structure);
+        for (const auto& experiment : read.experiments) settle_extracted_intensities(read, *experiment, "", {});
+    }
     end_typed_uncertainties(read, said);
     // The files the text was read with hold no row of what was gone before.
     if (fit_lost_part(project)) read.fit_result.lost_part = true;
@@ -10628,6 +10766,7 @@ Project project_with_file_text(const Project& project, const std::string& given,
     };
     keep_order(project.structures, read.structures);
     keep_order(project.experiments, read.experiments);
+    keep_fitted_points(project, read);
     if (check_sources) {
         if (before_source_edit) keep_order(project.experiments, before_source_edit->experiments);
         protect_experiment_text_edits(project, before_source_edit ? *before_source_edit : read, read, changed_data);

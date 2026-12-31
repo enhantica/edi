@@ -1090,7 +1090,6 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
         if (units[i].value_only) value_reading_[units[i].index] = false;
     }
     if (series_) boundSeries();
-    placeRange();
     if (series_) publishBackground();
     planReads();
     // File-index rows and labels stay fixed while batches arrive; extracted values reorder them once every dataset's
@@ -1109,6 +1108,7 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
 }
 
 void ScanViewModel::publishDelivery() {
+    placeRange();  // with the patterns it is of, so the views draw a batch once
     emit loadedChanged();
     ++revision_;
     emit revisionChanged();

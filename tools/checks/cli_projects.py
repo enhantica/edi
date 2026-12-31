@@ -64,8 +64,11 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/checks'))
 import case_records  # noqa: E402
+
+from tools.testing.project_fixtures import fixture_case, fixture_manifest  # noqa: E402
 
 CLI_DIR = Path('docs') / 'user' / 'cli'
 REGISTRY = CLI_DIR / 'projects.yml'
@@ -322,7 +325,7 @@ def fix_asymmetry_off(project: Path) -> None:
         raise ValueError('asymmetry-off: the project has no asymmetry coefficients')
 
 
-def fit_template_only(project: Path) -> None:
+def fit_template_only(project: Path, source: Path | None = None) -> None:
     """Make a scan copy fit its template file alone: a single fit, or a joint one of its banks."""
     analysis = project / 'analysis' / 'analysis.edi'
     text = analysis.read_text(encoding='utf-8')
@@ -333,7 +336,9 @@ def fit_template_only(project: Path) -> None:
     text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
     for path in (project / 'experiments').glob('*.edi'):
-        path.write_text(_template_file_linked(path.read_text(encoding='utf-8')), encoding='utf-8')
+        path.write_text(
+            _template_file_linked(path.read_text(encoding='utf-8'), source), encoding='utf-8'
+        )
 
 
 _SCAN_LINK = re.compile(
@@ -342,15 +347,15 @@ _SCAN_LINK = re.compile(
 )
 
 
-def _template_file_linked(experiment: str) -> str:
+def _template_file_linked(experiment: str, source: Path | None = None) -> str:
     """The experiment reading its template file from the case's `scan` folder."""
-    return _SCAN_LINK.sub(
-        lambda link: (
-            f'_data_source.file_name {link[1]}\n'
-            f'_data_source.path "{(ROOT / CLI_DIR / link[2] / "scan" / link[1]).as_posix()}"\n'
-        ),
-        experiment,
-    )
+
+    def link_source(link: re.Match[str]) -> str:
+        case = source or ROOT / CLI_DIR / link[2]
+        path = (case / 'scan' / link[1]).as_posix()
+        return f'_data_source.file_name {link[1]}\n_data_source.path "{path}"\n'
+
+    return _SCAN_LINK.sub(link_source, experiment)
 
 
 def form_factor_j0(project: Path) -> None:
@@ -673,9 +678,9 @@ def archived(case: Path) -> bool:
     return (case / 'project.h5').is_file() and not (case / 'project').exists()
 
 
-def run_project(root: Path, pid: str) -> list[str]:
+def run_project(root: Path, pid: str, *, fixed: bool = False) -> list[str]:
     """Run every unit of one project; return its deviations (empty ⇒ it agrees)."""
-    source = root / CLI_DIR / pid
+    source = fixture_case(pid, root) if fixed else root / CLI_DIR / pid
     expected = json.loads((source / 'expected.json').read_text(encoding='utf-8'))
     deviations: list[str] = []
     for label, conditions, quantities, change, status in _units(expected):
@@ -693,7 +698,7 @@ def run_project(root: Path, pid: str) -> list[str]:
                 project = Path(scratch) / 'project'
                 shutil.copytree(source / 'project', project, symlinks=True)
             if expected.get('template') is True:
-                fit_template_only(project)
+                fit_template_only(project, source)
             if change is not None:
                 change(project)
             declare_conditions(project, conditions)
@@ -747,6 +752,7 @@ def main(argv: list[str] | None = None) -> int:
         action='store_true',
         help='run the offline executing projects (slow; never part of CI or pixi run verify)',
     )
+    parser.add_argument('--fixed', action='store_true', help='use the fixed test inputs and pins')
     parser.add_argument('--bank', type=Path, help='write per-project elapsed seconds (TSV) here')
     parser.add_argument(
         '--settings', type=Path, metavar='PROJECT_DIR', help='print loaded_settings() as JSON'
@@ -758,8 +764,8 @@ def main(argv: list[str] | None = None) -> int:
 
     root = args.root.resolve()
     try:
-        projects = registry(root)
-    except (OSError, ValueError, TypeError, yaml.YAMLError) as exc:
+        projects = fixture_manifest(root)['cli'] if args.fixed else registry(root)
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
         print(f'cli-projects: REFUSED — {exc}', file=sys.stderr)
         return 1
     executing = [row['id'] for row in projects if row['executing']]
@@ -775,7 +781,9 @@ def main(argv: list[str] | None = None) -> int:
     for pid in selected:
         start = time.monotonic()
         try:
-            deviations = run_project(root, pid)
+            deviations = (
+                run_project(root, pid, fixed=True) if args.fixed else run_project(root, pid)
+            )
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             deviations = [f'unrunnable: {exc}']
         elapsed = time.monotonic() - start

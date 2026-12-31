@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.system.py.project_output_source_scan import cpp_violations, python_violations, scan
+from tests.system.py.project_output_source_scan import (
+    cpp_tokens,
+    cpp_violations,
+    python_violations,
+    recorded_cpp_sites,
+    recorded_python_site,
+    scan,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CPP = [
@@ -162,6 +169,23 @@ def test_user_selected_result_exception_cannot_hide_an_additional_writer():
         'The result exception covers only its exact user-output open '
         'and cannot exempt another writer in that function'
     )
+    shorten = 'values.erase(std::remove(values.begin(), values.end(), value), values.end());'
+    assert not cpp_violations(shorten), 'The three-argument standard algorithm mutates a list'
+    assert cpp_violations(shorten + ' std::remove(path);') == ['remove'], (
+        'The one-argument file removal stays forbidden next to a legitimate list mutation'
+    )
+    assert cpp_violations('std::remove(path<int, char, short>());') == ['remove'], (
+        'Commas inside a template do not turn one filesystem path into three arguments'
+    )
+    assert cpp_violations('fs::remove(path, error);') == ['remove'], (
+        'A filesystem removal with an error output remains a file operation'
+    )
+    assert not cpp_violations('Q_INVOKABLE QString remove(int row);'), (
+        'The Qt model declares its row edit independently of file removal'
+    )
+    assert cpp_violations(
+        'QString AliasListModel::remove(int row) { QFile::remove(path); return {}; }'
+    ) == ['remove'], 'A row edit may be declared, and its body still rejects raw file removal'
 
 
 def test_output_contract_keeps_its_exact_scope_and_helper_allow_list():
@@ -302,3 +326,32 @@ def test_operation_catalog_retains_each_reviewed_bounded_exception():
         item['source'] == 'core/include/edi/model.hpp' and item['limit'] == 1
         for item in extensions
     ), 'Row-membership additions admit one reviewed occurrence each in the existing model header'
+    review = json.loads((folder / 'source_boundary_review.json').read_text())
+    assert all(not group['decision'] for group in review['native']), (
+        'The added receipts admit only non-file operations until an approved writer owns its path'
+    )
+    info = next(group for group in review['native'] if group['source'] == 'app/src/app_info.cpp')
+    memory_png = next(entry for entry in info['sites'] if 'buffer . open' in entry[2])
+    repeated = ';\n'.join([memory_png[2]] * (memory_png[1] + 1))
+    allowed = recorded_cpp_sites(cpp_tokens(repeated), [memory_png])
+    extra = [word for index, word in cpp_violations(repeated, sites=True) if index not in allowed]
+    assert extra == ['WriteOnly'], (
+        'A repeated open beyond the reviewed in-memory PNG occurrence is still reported'
+    )
+    disk_png = memory_png[2].replace('QBuffer buffer ( & data )', 'QFile buffer ( path )')
+    disk_receipt = recorded_cpp_sites(cpp_tokens(disk_png), [memory_png])
+    assert disk_png != memory_png[2] and not disk_receipt, (
+        'The PNG receipt requires the memory buffer declaration before the write'
+    )
+    assert 'WriteOnly' in cpp_violations(disk_png), (
+        'Switching the PNG receiver to a filesystem file remains a reported write'
+    )
+    python = review['python'][0]
+    original = python['function']
+    assert recorded_python_site(original, python) in python_violations(original), (
+        'The reviewed Python body admits only its own list removal'
+    )
+    changed = original.replace('rows = list(self)', 'rows = filesystem')
+    assert recorded_python_site(changed, python) is None and python_violations(changed), (
+        'A changed receiver cannot inherit the in-memory Python list exception'
+    )

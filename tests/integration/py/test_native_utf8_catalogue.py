@@ -7,7 +7,13 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
+
+pytestmark = pytest.mark.live_examples(
+    'The packaged catalogue must preserve its actual non-ASCII labels.'
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 

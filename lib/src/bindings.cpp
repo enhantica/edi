@@ -170,6 +170,22 @@ static void warn_text(const std::string& message) {
     }
 }
 
+// The fit stands, and the results table in its folder is not its own.
+static void warn_of_old_results(const edi::FitResultBase& outcome) {
+    if (!outcome.results_problem.empty()) warn_text(edi::results_problem_text(outcome.results_problem));
+}
+
+// Of a site added while displacive or occupancy modes are on: they keep the sites they were made for.
+static void warn_left_out_of_modes(const edi::Structure& structure, const std::string& site) {
+    std::string modes;
+    for (const auto& [token, name] : {std::pair{"displ", "displacive"}, std::pair{"occ", "occupancy"}})
+        if (std::ranges::find(structure.mode_families, token) != structure.mode_families.end())
+            modes += (modes.empty() ? "" : " and ") + std::string(name);
+    if (!modes.empty())
+        warn_text(site + " is outside the current " + modes + " modes. Rebuilding those modes resets their fitted "
+                         "amplitudes and removes constraints that use them.");
+}
+
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached
 // a spec to has no metadata to report, and answering with a placeholder would hide exactly the
 // defect the substrate gate exists to catch.
@@ -521,6 +537,7 @@ static void follow_shared_field(const std::vector<edi::Parameter*>& copies,
                                 const edi::Parameter& field) {
     for (edi::Parameter* copy : copies) {
         copy->value = field.value.get();
+        copy->given = field.given;
         copy->uncertainty = field.uncertainty.get();
         copy->placeholder = field.placeholder;
         copy->free = field.free.get();
@@ -593,12 +610,14 @@ static bool write_spherical_moment_parameter(edi::Parameter& parameter, double v
         } else {
             const double before = parameter.value.get();
             const crysta::Uncertainty before_uncertainty = parameter.uncertainty.get();
+            const std::string before_text = parameter.given;
             edi::put_value(parameter, value);
             try {
                 edi::check_spherical_moments(*structure);
             } catch (...) {
                 parameter.value = before;
                 parameter.uncertainty = before_uncertainty;
+                parameter.given = before_text;
                 throw;
             }
             parameter.placeholder = false;
@@ -919,6 +938,7 @@ static edi::LeastSquaresFitResult fit_with_callbacks(const std::optional<nb::cal
         nb::gil_scoped_release release;
         outcome = run(it, st, cn);
     }
+    warn_of_old_results(outcome);
     // GIL restored. `it`/`st` and both anchors die below → the paired Py_DECREFs happen here. The
     // least-squares leaf: edi's one minimizer path, typed as such.
     return edi::LeastSquaresFitResult(std::move(outcome));
@@ -978,6 +998,7 @@ static edi::LeastSquaresFitResult fit_with_scan_callbacks(
         nb::gil_scoped_release release;
         outcome = run(it, st, sc, fc, cn);
     }
+    warn_of_old_results(outcome);
     // GIL restored. The trampolines and all four anchors die below → the paired Py_DECREFs
     // happen here. The least-squares leaf.
     return edi::LeastSquaresFitResult(std::move(outcome));
@@ -1445,6 +1466,14 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
     edi::remember_project_files(self, where);
 }
 
+static void warn_python(const std::string& message);
+
+// Before anything is written at a new name: a save there goes through with the files that are left.
+static void warn_missing_files(const edi::Project& self) {
+    if (const std::string missing = edi::missing_files_text(self, self); !missing.empty())
+        warn_python("The new project is incomplete: " + missing + " can no longer be found.");
+}
+
 // The folder or archive the project was opened from or last saved to, whose permissions a new archive of it takes.
 static const std::string& own_place(const edi::Project& self) { return self.archive.empty() ? self.path : self.archive; }
 
@@ -1470,6 +1499,7 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         candidate.metadata.update_last_modified();
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
+        edi::require_same_place(candidate);
         // The project keeps the checksum of each outside file the archive links, so later saves keep that file.
         edi::record_linked_file_digests(candidate);
         edi::save_project(candidate, stage);
@@ -1489,7 +1519,7 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
     // The archive now holds the candidate's final bytes: the project takes the candidate's settled state without a
     // further read or write, so nothing after publication can fail half done.
     self.metadata.last_modified = modified;
-    edi::adopt_save_location(self, stage);
+    edi::adopt_save_location(self, edi::keep_working_folder(*settled, stage));
     edi::adopt_settled_project(self, *settled);
     self.archive = archive;
     edi::remember_project_files(self, archive);
@@ -1515,6 +1545,7 @@ static void resave_archive(edi::Project& self, bool overwrite, const std::string
                                    ". " + beside_advice);
             }
         }
+        edi::require_project_files(self, self);
         edi::recover_project_writes(self.path);
         edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
@@ -2079,6 +2110,25 @@ static void add_experiment_checked(edi::views::ExperimentsView& view, const std:
     });
 }
 
+// A loaded structure replaces the one of its name (R15). Two files can name their blocks alike,
+// and a fitted structure's own file does, so what goes is told, before it goes: a warning raised
+// as an error leaves the project as it was.
+static void add_loaded_structure_told(edi::views::StructuresView& view,
+                                      std::shared_ptr<edi::Structure> item) {
+    const std::string key = view.key_of(*item);
+    const std::ptrdiff_t at = view.place_of(key);
+    const auto goes_unchanged = [&](const edi::Structure& held) {
+        return edi::same_structure_state(held, *item) ||
+               edi::same_structure_state(held, edi::Structure{});  // a new project's own
+    };
+    if (at >= 0 && !goes_unchanged(*view.vec()[static_cast<std::size_t>(at)]))
+        warn_text("the project holds another structure named '" +
+                  edi::KeyTraits<edi::Structure>::canonical(key) +
+                  "', and the loaded one replaces it with its values, uncertainties, Free marks "
+                  "and settings. To keep both, give one of them another name first");
+    view.set_item(key, std::move(item));
+}
+
 // Experiments read from a file or a text, and their membership rows, added as one change: a name the project holds is
 // refused, so no experiment is lost to an import, and the change is proven on a copy of the project first.
 static void add_loaded_checked(edi::views::ExperimentsView& view, const std::vector<edi::BraggPdExperiment>& loaded,
@@ -2164,6 +2214,7 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
             "add",
             [](View& self, std::shared_ptr<ItemT> item) {
                 const std::string name = self.key_of(*item);
+                const bool added = self.find_first(name) < 0;
                 change_collection_membership(self, [&](View& target, auto trial) {
                     if constexpr (decltype(trial)::value) {
                         target.set_item(name, std::make_shared<ItemT>(*item));
@@ -2171,6 +2222,8 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                         target.set_item(name, std::move(item));
                     }
                 });
+                if constexpr (std::is_same_v<ItemT, edi::AtomSite>)
+                    if (added) warn_left_out_of_modes(*self.owner, name);
             },
             "item"_a,
             "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
@@ -2277,8 +2330,7 @@ static void def_collection_views(nb::module_& m) {
             nb::object built =
                 nb::module_::import_("edi").attr("StructureFactory").attr("from_cif_str")(cif_str);
             auto item = nb::cast<std::shared_ptr<edi::Structure>>(built);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_loaded_structure_told(self, std::move(item));
         },
         "cif_str"_a,
         "Create a structure from CIF content and add it (upstream Structures.add_from_cif_str).");
@@ -2288,8 +2340,7 @@ static void def_collection_views(nb::module_& m) {
             nb::object built =
                 nb::module_::import_("edi").attr("StructureFactory").attr("from_cif_path")(cif_path);
             auto item = nb::cast<std::shared_ptr<edi::Structure>>(built);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_loaded_structure_told(self, std::move(item));
         },
         "cif_path"_a,
         "Create a structure from a CIF file and add it (upstream Structures.add_from_cif_path).");
@@ -2299,8 +2350,7 @@ static void def_collection_views(nb::module_& m) {
             nb::object built =
                 nb::module_::import_("edi").attr("StructureFactory").attr("from_cif_path")(edi_path);
             auto item = nb::cast<std::shared_ptr<edi::Structure>>(built);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_loaded_structure_told(self, std::move(item));
         },
         "edi_path"_a,
         "Create a structure from an .edi file and add it (upstream Structures.add_from_edi_path).");
@@ -2435,7 +2485,9 @@ static void def_collection_views(nb::module_& m) {
             // The key is copied BEFORE the move: argument evaluation order is unspecified, so
             // `set_item(built->id, std::move(built))` may null `built` first.
             const std::string key = built->id;
+            const bool added = self.find_first(key) < 0;
             self.set_item(key, std::move(built));
+            if (added) warn_left_out_of_modes(*self.owner, key);
         },
         "Create a new atom site from keyword attributes and add it (upstream "
         "CategoryCollection.create).");
@@ -3436,14 +3488,23 @@ NB_MODULE(_edi, m) {
         "experiment"_a, "path"_a);
     m.def("_is_gsas_data_file", [](const std::string& path) { return edi::is_gsas_data_file(core_path_text(path)); }, "path"_a);
     m.def("_is_bruker_data_file", [](const std::string& path) { return edi::is_bruker_data_file(core_path_text(path)); }, "path"_a);
-    m.def("_instrument_data_maker", [](const std::string& path) { return edi::instrument_data_maker(core_path_text(path)); }, "path"_a);
+    m.def(
+        "_instrument_data_maker",
+        [](const std::string& path) {
+            return edi::maker_name(edi::instrument_data_maker(core_path_text(path)));
+        },
+        "path"_a);
     // Every pattern of a NeXus or GSAS file, one experiment per bank (`<name>_bank<k>`), or the one pattern it holds.
     m.def(
         "_experiments_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
             edi::PlainDataLoad load = load_made_for_file(experiment, path);
-            std::vector<edi::BraggPdExperiment> all{load.experiment};
-            for (const edi::BraggPdExperiment& more : load.more) all.push_back(more);
+            std::vector<const edi::BraggPdExperiment*> banks{&load.experiment};
+            for (const edi::BraggPdExperiment& more : load.more) banks.push_back(&more);
+            std::vector<edi::BraggPdExperiment> all;
+            for (const std::size_t at :
+                 edi::loaded_bank_order(banks, std::vector<std::string>(banks.size())))
+                all.push_back(*banks[at]);
 #if defined(_WIN32)
             for (edi::BraggPdExperiment& each : all) each.data_file = utf8_text(path_from_utf8(path).filename());
 #endif
@@ -3519,6 +3580,7 @@ NB_MODULE(_edi, m) {
     // The blocking download flow lives in the core (ADR-0075); Python supplies only the transport.
     const auto python_transport = [](const nb::callable& transport) {
         return edi::online::Transport([transport](const std::string& url, std::uint64_t limit) {
+            const nb::gil_scoped_acquire gil;
             const nb::tuple answer = nb::cast<nb::tuple>(transport(url, limit));
             edi::online::Reply reply;
             if (answer[0].is_none()) {
@@ -3565,16 +3627,16 @@ NB_MODULE(_edi, m) {
              nb::rv_policy::reference)
         .def("__exit__", [](HeldFitRecord& self, const nb::args&) { self.later.reset(); })
         .def("write",
-             [](HeldFitRecord& self, edi::FitResultBase& outcome) {
+             [](HeldFitRecord& self, edi::FitResultBase& outcome, const edi::Project* saved) {
                  if (!self.later) return;
                  if (const auto write = self.later->take()) {
                      const nb::gil_scoped_release unlocked;
-                     outcome.results_problem = write(outcome);
+                     outcome.results_problem = write(outcome, saved);
                  }
              },
-             "outcome"_a,
+             "outcome"_a, "saved"_a.none() = nb::none(),
              "Internal: write the results files of the last fit, once its project is saved, with the outcome the save "
-             "left.");
+             "left and from the values of `saved`, the project it saved.");
 
     nb::class_<CoresForFit>(m, "_cores_for_fit")
         .def(nb::init<const std::string&>(), "mode"_a)
@@ -3598,9 +3660,14 @@ NB_MODULE(_edi, m) {
                                                      const std::string& name, const std::string& kind,
                                                      const std::string& format, const std::string& destination,
                                                      bool overwrite, const nb::callable& transport) {
-        return python_path_text(edi::online::download(sources, text, name, kind, format,
-                                                      core_path_text(destination), overwrite,
-                                                      python_transport(transport)));
+        const edi::online::Transport read = python_transport(transport);
+        std::string stored;
+        {
+            // It waits for the folder's lock: another Python thread may hold it while it needs the interpreter.
+            const nb::gil_scoped_release unlocked;
+            stored = edi::online::download(sources, text, name, kind, format, core_path_text(destination), overwrite, read);
+        }
+        return python_path_text(stored);
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
     m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
                                                   const nb::callable& transport, const nb::object& ranges,
@@ -3800,6 +3867,7 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument(refusal);
                 const double before = p.value.get();
                 const crysta::Uncertainty before_uncertainty = p.uncertainty.get();
+                const std::string before_text = p.given;
                 edi::put_value(p, value);
                 p.placeholder = false;
                 try {
@@ -3807,6 +3875,7 @@ NB_MODULE(_edi, m) {
                 } catch (...) {
                     p.value = before;
                     p.uncertainty = before_uncertainty;
+                    p.given = before_text;
                     throw;
                 }
                 complete_tensors_of(p.category.get());
@@ -6707,6 +6776,12 @@ NB_MODULE(_edi, m) {
           "The header line + iteration-table header + pre-fit starting row, from a FitPreamble.");
     m.def("sample_broadening_summary", &edi::sample_broadening_summary, "project"_a,
           "Per experiment and phase with a size or strain model: the models and a shape's LVol and LArea per axis.");
+    m.def(
+        "_copy_scan_file",
+        [](const std::string& from, const std::string& directory) {
+            return edi::copy_scan_file(from, directory, edi::BeamModeEnum::CONSTANT_WAVELENGTH);
+        },
+        "source"_a, "directory"_a);
     m.def("_scan_outcome_line", &edi::scan_outcome_line, "outcome"_a);
     m.def("_fit_notes_text", [](const edi::Project& project) { return edi::fit_notes_text(edi::fit_notes(project)); }, "project"_a);
     m.def("summary_line", &edi::summary_line, "outcome"_a, "variant"_a = "",
@@ -6852,7 +6927,9 @@ NB_MODULE(_edi, m) {
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
-        .def_ro("_results_problem", &edi::FitResultBase::results_problem)
+        .def_prop_ro("_results_problem", [](const edi::FitResultBase& self) {
+            return self.results_problem.empty() ? std::string() : edi::results_problem_text(self.results_problem);
+        })
         .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
                 "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,
@@ -7702,9 +7779,12 @@ NB_MODULE(_edi, m) {
                 suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
                     refuse_taken_name(new_name_target(directory));
+                    warn_missing_files(self);
                     save_archive_then_adopt(self, archive_stage(),
                                             core_path(new_name_target(directory)), true);
                 } else {
+                    refuse_taken_name(new_name_target(directory));
+                    warn_missing_files(self);
                     save_to_new_folder(self, directory);
                 }
                 warn_unsaved(left_out);
@@ -7721,6 +7801,7 @@ NB_MODULE(_edi, m) {
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
                 warn_unfitted_edits(self);
+                warn_missing_files(self);
                 save_archive_then_adopt(self, archive_stage(),
                                         core_path(std::filesystem::absolute(archive)), true);
             },
@@ -7807,7 +7888,9 @@ NB_MODULE(_edi, m) {
                 // opened from an archive exports the folder it was unpacked into; one with no folder yet is written
                 // to a temporary folder first. Both lock waits, for the name and for the folder the archive is read
                 // from, may wait for another Python thread, so they run without the interpreter.
+                warn_missing_files(self);
                 const nb::gil_scoped_release unlocked;
+                edi::require_same_place(self);
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");
@@ -7862,7 +7945,7 @@ NB_MODULE(_edi, m) {
                 try {
                     save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                 } catch (const edi::ChangedElsewhere& refusal) {
-                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
+                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal, &outcome));
                 }
                 (void)edi::take_saved_outcome(self, outcome);
                 return left_out.note();
@@ -7999,6 +8082,7 @@ NB_MODULE(_edi, m) {
                     // estimate waits for the next calculation.
                     if (!report.project_restored) self.refresh_calculated_pattern(edi::DueEstimates::Defer);
                 }
+                if (report.result) warn_of_old_results(*report.result);
                 nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
                 result["table"] = edi::fit_sequence_report_text(report);
                 result["notes"] = fit_note_rows(edi::fit_notes(self, &report));

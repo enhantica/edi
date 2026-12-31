@@ -5,6 +5,7 @@
 #include <QVariantMap>
 #include <QPair>
 #include <QByteArray>
+#include <QFile>
 #include <QJSValue>
 #include <QList>
 #include <QObject>
@@ -32,6 +33,7 @@
 #include "project_view_model.hpp"
 #include "recovery_copy.hpp"
 #include "row_table_model.hpp"
+#include "save_as_request.hpp"
 #include "untitled_operation.hpp"
 // The assistant, in a build that carries it (EDI_APP_ASSISTANT, ADR-0023 §6); its reset inputs type is named here
 // so the replacement contract reads the same either way.
@@ -353,6 +355,8 @@ class Session : public QObject {
     Q_INVOKABLE void answerSaveOverwrite(int request, bool overwrite);
     /// Save as's Measured data row (edi ADR-0088 point 5): the next save copies linked data into the project ("copy") or
     /// keeps it linked ("linked"), answering its question in advance; anything else clears it. Used by that save only.
+    // How a replaced file goes to the system's trash; a test puts its own here.
+    static inline std::function<bool(const QString&)> trashFile = [](const QString& file) { return QFile::moveToTrash(file); };
     Q_INVOKABLE void setNextSaveData(const QString& choice);
     /// Export a FullProf copy under the selected parent directory and keep the EDI project open.
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
@@ -378,6 +382,18 @@ class Session : public QObject {
     // there as it stands and stays where it is: a copy. `target` is a name
     // nothing has yet (ADR-0052). False, with `lastError` saying why, when it cannot be written.
     Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy);
+    // The same for a place a person chooses in the system's dialog and, where a file is there, confirms replacing: a
+    // .zip or .h5 file is replaced, and the project's own place is a Save. The request begins as the dialog opens and
+    // takes the answer to the data question given before.
+    Q_INVOKABLE int beginSaveAs(bool copy);
+    // Whether `request` is still the last one, for the open project.
+    Q_INVOKABLE bool saveAsCurrent(int request) const;
+    // The dialog's answer; `ending` is added to a name without one. The path to ask about, when that names a file the
+    // dialog did not ask about; else empty.
+    Q_INVOKABLE QString answerSaveAs(int request, const QUrl& target, bool zip, const QString& ending);
+    Q_INVOKABLE bool finishSaveAs(int request);
+    // Ends `request`; false when it had ended.
+    Q_INVOKABLE bool cancelSaveAs(int request);
     // A project opened from or saved as a .zip keeps its reports inside it: after Save report wrote them into the folder
     // the project works in, the archive is rewritten from that folder (the owner, 2026-10-27). Nothing to do for a
     // folder project. An empty string, else why the archive could not be written.
@@ -473,7 +489,7 @@ class Session : public QObject {
     // any other key's is the registry's. Empty for a key neither holds.
     Q_INVOKABLE ShownLabel labelForms(const QString& key, const QString& variant = QString()) const;
     // A value of item `uid` as a save writes it, for an input field or an editable cell (edi ADR-0051).
-    Q_INVOKABLE QString written(const QString& uid, double value) const;
+    Q_INVOKABLE QString written(const QString& uid, double value, bool exact = false) const;
     Q_INVOKABLE QString display(const QString& uid, double value, const QString& variant = QString()) const;
     // The number `display` writes, a ratio shown in percent times a hundred, for a shorter or a fuller text of it.
     Q_INVOKABLE double displayNumber(const QString& uid, double value) const;
@@ -606,7 +622,8 @@ class Session : public QObject {
     void leaveTemporaryOrigin();
     // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
     // is staged whole (publishStaged), so a refused save leaves it as it was.
-    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
+    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false,
+                            const std::shared_ptr<const SaveAsRequest>& asked = {});
 
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
@@ -717,8 +734,13 @@ class Session : public QObject {
     struct OverwriteQuestion {
         int request = 0;
         std::shared_ptr<const edi::ProjectFiles> seen;
+        QString data;  // the save's own answer about its linked data
     };
     std::optional<OverwriteQuestion> overwrite_question_;
+    // The file another program put at the archive's place, once the user let a save replace it, and the
+    // replacement_generation_ of that answer: the save that replaces it keeps it as a Save as does.
+    std::shared_ptr<const edi::ProjectFiles> confirmed_file_;
+    quint64 confirmed_for_ = 0;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
     std::shared_ptr<UntitledOperation> current_untitled_;
     quint64 untitled_ids_ = 0;
@@ -731,10 +753,11 @@ class Session : public QObject {
     // operation, settled saved, for the same project and replacement. What waited for it runs only then.
     bool untitledSaveCurrent(quint64 id) const;
     // Desktop: names and saves `id` at `location`, as a folder or a .zip (`zip`, never over an existing file).
-    bool acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip);
+    bool acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip,
+                          const std::shared_ptr<const SaveAsRequest>& asked = {});
     // A Save as of untitled work: the project is named and saved by an untitled operation of its own, never by the
     // generic Save as handoff.
-    bool saveUntitledAs(const QUrl& target, bool zip);
+    bool saveUntitledAs(const QUrl& target, bool zip, const std::shared_ptr<const SaveAsRequest>& asked);
     void settleUntitled(const std::shared_ptr<UntitledOperation>& op, UntitledOperation::State state);
     // The open operation gives way (a newer request, the project replaced or the session gone).
     void supersedeUntitled();
@@ -744,6 +767,9 @@ class Session : public QObject {
     // `adopted` false: the project changed after its snapshot was published, so nothing that waited for it runs.
     void untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool adopted = true);
     QString next_save_data_;  // setNextSaveData's answer for the next save, then cleared
+    bool saveAnswered(const QString& choice, const std::function<bool()>& save);  // `save` with `choice` for it alone
+    std::optional<SaveAsRequest> save_as_;
+    int save_as_requests_ = 0;
     int save_questions_ = 0;
     quint64 save_operations_ = 0;
     // The operation for a save starting now, or none when it stops here: asked (no message) or refused (`lastError`).
@@ -785,8 +811,13 @@ class Session : public QObject {
     quint64 save_open_untitled_ = 0;  // the untitled operation that ends it, for a Save as that names the project
     bool replanning_ = false;
     bool saveNow();
+    // Why a save of `saved` into the project's own archive would lose files the archive holds; empty when it would not.
+    // Whether a link turned since the opening leads the project elsewhere; the last error then says so.
+    bool leadsElsewhere();
+    QString lossRefusal(const edi::Project& saved) const;
     bool rowAsksFirst();
-    bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace);
+    bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace,
+                          const std::shared_ptr<const SaveAsRequest>& asked);
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.
     bool saveOwnFolder(const SaveOperation& operation, const QUrl& directory);
@@ -799,7 +830,8 @@ class Session : public QObject {
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
-                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
+                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false,
+                                const std::shared_ptr<const SaveAsRequest>& asked = {});
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
     void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);
@@ -879,7 +911,7 @@ class Session : public QObject {
     // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
     // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
     // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
-    void moveZipStageToTemporary(Staged& staged);
+    void keepWorkFolder(Staged& staged);
     // Whether linked data the stage declares would name another file once the stage is at `where`.
     static bool linkedDataMoves(const Staged& staged, const QString& where);
     // After a fresh save to `where`: the project takes what was written and works there, or for a .zip in its stage.
@@ -914,13 +946,14 @@ class Session : public QObject {
     bool stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,
                    const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
-    bool publishArchive(const Staged& staged, const QString& archive);
+    bool publishArchive(Staged& staged, const QString& archive);
     // What a save to the project's own place would destroy: files another program changed there since the project was
     // opened or last saved, and files its archive holds beside the project (edi ADR-0137). Empty when there is nothing.
     // `seen` receives the place's files as they are now. Throws when they cannot be read.
     QString foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen = nullptr) const;
     // Stops a save that would: the user is asked, the assistant and the browser get the refusal. Whether it stopped.
-    bool askAboutForeignFiles();
+    // `operation`: the save under way, whose answer about linked data stays when it goes on.
+    bool askAboutForeignFiles(const SaveOperation* operation = nullptr);
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was
     // edited since `revision` or a fit started. `Taken` when it did, `Refused` when it did not (the stage is the
     // caller's to remove), `Lost` when the session or its project went away while it took it (the stage is no longer

@@ -19,7 +19,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 
 ## Decision
 
-1. **Layouts.** The last word of the `BANK` record is the record type, `STD` when left out.
+1. **Layouts.** The last word of the `BANK` record is the record type, `STD` when left out. The title line may hold any
+   byte, as some programs fill it up; an ASCII control character is read as a blank.
 
    | Steps | STD, ESD | ALT, FXY, FXYE | Beam mode |
    |---|---|---|---|
@@ -52,13 +53,14 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    once per call. Mantid does not multiply `ALT` records, so `ALT` with that comment is refused.
    Constant-wavelength intensities stay as written.
 7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are
-   kept. An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
+   kept. An intensity of zero or below is left out, as from every data file, when it has no uncertainty of its own (`STD` and
+   `FXY` give none), and so is a positive one without an uncertainty.
    A zero uncertainty given beside positive ones (`ESD`, `ALT`, `FXYE`) marks a point that was not measured: it is kept and
    left out of the fit (ADR-0126). A practically zero uncertainty (ADR-0126) is read as a zero one; a larger one
    stays as it is, however small. A column with one value for every row, or without a usable one, counts as missing, and the
    square roots of the counts take its place (ADR-0126). This is judged on the numbers of the file, before the division by
    the bin width: afterwards one value for every row would no longer be one, and the square root would not be that of the
-   counts.
+   counts. A bin that this leaves out stays out, also where counts replace the uncertainties of the others.
 8. **Banks.** Each bank is a dataset block of one experiment (ADR-0134), named `<name>_bank<n>`. Bank 0, the incident beam
    monitor, is left out. Two banks of one number are refused.
 9. **Header values.** The angle and DIFC from Mantid's comment fill the instrument of an experiment without a calibration. They

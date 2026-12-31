@@ -98,6 +98,8 @@ std::optional<std::string> check_mode_family(Structure& structure);
 // Whether the accepted magnetic modes can follow `structure` to the cell and the coordinates it has now: why not, or
 // nothing when they can or when it has no such modes. Changes nothing.
 std::optional<std::string> modes_refuse(const Structure& structure);
+// Whether every moment and mode amplitude is one a fit may reach.
+bool moments_admissible(const Structure& structure);
 
 // The moments as crysta's load completes them (its acceptance rule): each component the site
 // symmetry ties or fixes set from the free ones, and the symmetry form crysta derives; crysta
@@ -136,8 +138,16 @@ void settle_read_uncertainties(Project& project);
 bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row);
 // The parameters of the fit's list, by unique name, that have another value now: the result is from before the change.
 std::vector<std::string> changed_since_fit(const Project& project);
+// The experiments of the fit, by index, whose points are others now than it used: a region or reflection was excluded or
+// taken back, or the measured data are new. A saved fit is known by its number of points alone.
+std::vector<std::size_t> fit_points_changed(const Project& project);
+// After a fit, and after a load where the saved number of points is that of the data: what the points were.
+void know_fitted_points(const Project& project, ExperimentBase& experiment);
+void know_saved_fit_points(Project& project);
 // Whether the model lost something the fit used: its mark (FitResultRecord::lost_part), or a parameter of its list gone since.
 bool fit_lost_part(const Project& project);
+// Whether the fit's result is of other values, points or parts than the project has now ("Outdated").
+bool fit_outdated(const Project& project);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space

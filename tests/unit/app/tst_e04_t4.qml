@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -116,7 +117,7 @@ TestCase {
         });
         pane("project", "basic");
         const location = named(Ui.page(appWindow), "project.location");
-        compare(location.text, decodeURIComponent(String(Qt.resolvedUrl("../../fixtures/e04_t4/uniform")).replace(/^file:\/\//, "")), "idea 21: project Location always displays the opened directory");
+        verify(SettingsProof.sameExistingPath(location.text, SettingsProof.localPath(Qt.resolvedUrl("../../fixtures/e04_t4/uniform"))), "idea 21: project Location always displays the opened directory");
         ["structures", "experiments"].forEach(kind => {
             const name = "project." + kind;
             const list = Ui.find(Ui.page(appWindow), name, true);
@@ -256,7 +257,7 @@ TestCase {
 
     function test_measured_tof_points_keep_the_authored_digits() {
         checkMeasuredPointDigits({
-            source: "docs/user/cli/pd-neut-tof_si-sepd/project", file: "sepd.edi",
+            source: ExampleRoots.fixed("pd-neut-tof_si-sepd/project"), file: "sepd.edi",
             rows: ["2000. 213.8 3.3", "2005. 213.8 3.3"],
             positions: ["2000.123400", "2000.123401"]
         });
@@ -268,7 +269,7 @@ TestCase {
         // The plain XYE fixture below independently prescribes the tokens for both reader and writer.
         Session.closeProject();
         appWindow.width = 1280;
-        const source = gsas ? "docs/user/cli/pd-neut-tof_si-sepd/project" :
+        const source = gsas ? ExampleRoots.fixed("pd-neut-tof_si-sepd/project") :
                               "tests/fixtures/loop_parameter_ids/line-segment";
         const folder = SettingsProof.copyProject(Probe.repoUrl(source));
         verify(Session.openProject(folder), "The private project supplies the appropriate beam mode");

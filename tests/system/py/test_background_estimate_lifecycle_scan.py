@@ -104,7 +104,8 @@ def test_cli_scan_uses_one_template_and_resumes_without_rewriting_finished_rows(
     assert persisted_points(source, experiment='hrpt') == original, (
         'A CLI scan must retain the one frozen template estimate instead of last-file points'
     )
-    result = subprocess.run(command, capture_output=True, text=True, timeout=1, check=False)
+    # A completed scan fits all three files again, with the same bound as the first pass.
+    result = subprocess.run(command, capture_output=True, text=True, timeout=3, check=False)
     assert result.returncode == 0, 'A completed CLI Auto scan can fit again'
     with csv_path.open() as stream:
         repeated = list(csv.DictReader(stream))

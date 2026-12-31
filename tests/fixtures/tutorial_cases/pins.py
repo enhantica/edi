@@ -5,6 +5,7 @@ import math
 import re
 import subprocess
 
+from tests.fixtures.metadata_transition import linked_crysta_pins
 from tests.fixtures.tutorial_cases.contract import CONTRACT, ROOT, pin_quantities
 
 
@@ -56,11 +57,14 @@ def states_a_reason(after, before):
     )
 
 
-def pinned_start(case, root=ROOT):
-    directory = root / 'docs/user/cli' / case
+def pinned_start(case, root=ROOT, *, fixed=None):
+    if fixed is None:
+        fixed = root == ROOT
+    directory = root / ('tests/fixtures/projects' if fixed else 'docs/user/cli') / case
     path = directory / 'expected.json'
     assert path.is_file(), 'Gate 2: every case has a committed regression-pin document: ' + case
-    expected = json.loads(path.read_text())
+    expected_bytes = path.read_bytes()
+    expected = json.loads(expected_bytes)
     source = expected.get('source', {}).get('pins')
     assert isinstance(source, dict), (
         'Gate 2: regression pins name their source commit and re-pin reason'
@@ -101,16 +105,21 @@ def pinned_start(case, root=ROOT):
             value is None or (type(value) in {int, float} and math.isfinite(value) and value >= 0)
             for value in tolerances
         ), 'Gate 2: every cross-platform comparison has stated finite nonnegative bounds'
-    require_explicit_repin(root, case, expected, simulation=simulation)
+    require_explicit_repin(root, case, expected_bytes, simulation=simulation, fixed=fixed)
     return quantities
 
 
-def require_explicit_repin(root, case, document, *, simulation):
+def require_explicit_repin(root, case, current_bytes, *, simulation, fixed=False):
     relative = 'docs/user/cli/' + case + '/expected.json'
-    history = git(root, 'log', '--format=%H', '--', relative)
+    revision = 'HEAD'
+    if fixed:
+        revision = json.loads((root / 'tests/fixtures/projects/manifest.json').read_text())[
+            'source'
+        ]
+    history = git(root, 'log', '--format=%H', revision, '--', relative)
     assert history.returncode == 0, 'Gate 2: regression-pin change history must be readable'
     renewals = listed(root)['renewals']
-    current, changed_by = document, None
+    current, changed_by = json.loads(current_bytes), None
     for commit in history.stdout.decode().splitlines():
         previous = git(root, 'show', commit + ':' + relative)
         assert previous.returncode == 0, (
@@ -125,11 +134,13 @@ def require_explicit_repin(root, case, document, *, simulation):
             assert (
                 states_a_reason(current['source'], old['source'])
                 or renewals.get(changed_by, '').strip()
+                or linked_crysta_pins.documents_renewal(relative, previous.stdout, current_bytes)
             ), (
                 'Gate 2: changing pin values or tolerance requires '
                 'fresh source provenance and a re-pin reason'
             )
         current, changed_by = old, commit
+        current_bytes = previous.stdout
 
 
 def machine_values(text):
@@ -150,13 +161,20 @@ def compare_regression_pin(actual, quantities):
         assert name in actual, (
             'Gate 2: every pinned quantity must be observed on each interface: ' + name
         )
-        value = float(actual[name])
+        value, expected = float(actual[name]), row['value']
         assert math.isfinite(value), (
-            'Gate 2: a nonfinite result never agrees with a regression pin'
+            f'Gate 2: a regression pin requires a finite result: {name}, observed {value!r}'
         )
         assert math.isclose(
-            value, row['value'], abs_tol=row.get('tol_abs') or 0, rel_tol=row.get('tol_rel') or 0
+            value, expected, abs_tol=row.get('tol_abs') or 0, rel_tol=row.get('tol_rel') or 0
         ), (
             'Gate 2: each real result agrees with its labelled regression pin '
-            'within only its stated tolerance: ' + name
+            f'within only its stated tolerance: {name}, observed {value!r}, '
+            f'expected {expected!r}, relative difference {relative_difference(value, expected)}'
         )
+
+
+def relative_difference(value, expected):
+    if expected == 0:
+        return 'undefined (zero reference)'
+    return f'{(value - expected) / abs(expected):+.9g}'

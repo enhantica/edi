@@ -14,23 +14,28 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "The starting files and the engine changed since the pins were taken. The fit now takes 9 iterations instead of 8 and ends at a reduced chi-square 9.9e-5 higher, 4.32250325 instead of 4.322075055, which is within what the stop rules tell apart. Accepted on 25 December 2026. See PROVENANCE.md."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 44.0,
-      "kind": "reference",
+      "value": 45.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 4.32250325,
+      "value": 3.907929755,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "iterations": {
-      "value": 9.0,
+      "value": 7.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

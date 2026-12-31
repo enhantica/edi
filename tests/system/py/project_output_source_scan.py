@@ -182,6 +182,39 @@ def unsafe_open(atoms, index):
     return not re.fullmatch(r'(?:L)?"r(?:b)?"', mode)
 
 
+def qualified_remove_algorithm(atoms, index):
+    """Distinguish the three-argument std::remove algorithm from std::remove(path)."""
+    if atoms[index - 2 : index + 2] != ['std', '::', 'remove', '(']:
+        return False
+    depth = 0
+    separators = 0
+    for atom in atoms[index + 2 :]:
+        if depth == 0:
+            if atom == ')':
+                return separators == 2
+            if atom == '<':
+                return False  # A template here may contain commas inside one argument.
+            separators += atom == ','
+        if atom in {'(', '[', '{'}:
+            depth += 1
+        elif atom in {')', ']', '}'}:
+            depth -= 1
+    return False
+
+
+def row_removal_declaration(atoms, index):
+    """A QString result from the model's remove(int row) is an edit receipt."""
+    if atoms[index + 1 : index + 5] != ['(', 'int', 'row', ')']:
+        return False
+    before = atoms[max(0, index - 3) : index]
+    return before[-2:] == ['Q_INVOKABLE', 'QString'] or (
+        len(before) == 3
+        and before[0] == 'QString'
+        and before[1].endswith('ListModel')
+        and before[2] == '::'
+    )
+
+
 def cpp_violations(source, excluded=(), *, sites=False):
     atoms = without_functions(cpp_tokens(source), excluded)
     aliases = dict(re.findall(r'namespace\s+(\w+)\s*=\s*([\w:]+)\s*;', source))
@@ -210,6 +243,10 @@ def cpp_violations(source, excluded=(), *, sites=False):
                 or any(prefix.endswith(alias + '::') for alias in safe_aliases)
             )
         ):
+            if atom == 'remove' and (
+                qualified_remove_algorithm(atoms, index) or row_removal_declaration(atoms, index)
+            ):
+                continue
             if (
                 call
                 and atom in {'fprintf', 'fputs', 'fputc', 'fflush', 'fwrite', 'write'}
@@ -292,11 +329,52 @@ def python_violations(source):
     return result
 
 
+def recorded_cpp_sites(atoms, contexts):
+    allowed = set()
+    for offset, limit, text in contexts:
+        context = cpp_tokens(text)
+        first = context[0]
+        matched = 0
+        for index, atom in enumerate(atoms):
+            if atom == first and atoms[index : index + len(context)] == context:
+                allowed.add(index + offset)
+                matched += 1
+                if matched == limit:
+                    break
+    return allowed
+
+
+def recorded_python_site(source, record):
+    # Match the entire harmless function, including the receiver's construction as a list.
+    # A reassignment, a second call or a changed body cannot inherit the receipt.
+    shape = ast.dump(ast.parse(record['function']).body[0])
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.FunctionDef) and ast.dump(node) == shape:
+            return next(
+                (call.lineno, record['operation'])
+                for call in ast.walk(node)
+                if isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr == record['operation']
+            )
+    return None
+
+
 def scan(root=ROOT):
-    contract = json.loads((ROOT / 'tests/fixtures/project_output/contract.json').read_text())
-    operations = json.loads(
-        (ROOT / 'tests/fixtures/project_output/non_project_operations.json').read_text()
-    )
+    fixtures = ROOT / 'tests/fixtures/project_output'
+    contract = json.loads((fixtures / 'contract.json').read_text())
+    operations = json.loads((fixtures / 'non_project_operations.json').read_text())
+    review = json.loads((fixtures / 'source_boundary_review.json').read_text())
+    native_sites = {}
+    for item in operations:
+        native_sites.setdefault(item['source'], []).append((
+            item['offset'],
+            item['limit'],
+            item['context'],
+        ))
+    for group in review['native']:
+        native_sites.setdefault(group['source'], []).extend(group['sites'])
+    python_sites = {item['source']: item for item in review['python']}
     files = set(contract['project_output'])
     for folder in contract['roots']:
         files.update(
@@ -314,20 +392,15 @@ def scan(root=ROOT):
             {'write_results', 'write_joint_results'} if name == 'src/cli/main.cpp' else set()
         )
         source = path.read_text()
-        permitted = [item for item in operations if item['source'] == name]
         if path.suffix == '.py':
             violations = python_violations(source)
+            if (reviewed := python_sites.get(name)) is not None:
+                protected = recorded_python_site(source, reviewed)
+                if protected in violations:
+                    violations.remove(protected)
         else:
             atoms = without_functions(cpp_tokens(source), excluded)
-            allowed = set()
-            for item in permitted:
-                context = cpp_tokens(item['context'])
-                matches = [
-                    index + item['offset']
-                    for index in range(len(atoms) - len(context) + 1)
-                    if atoms[index : index + len(context)] == context
-                ]
-                allowed.update(matches[: item['limit']])
+            allowed = recorded_cpp_sites(atoms, native_sites.get(name, ()))
             violations = [
                 atom
                 for index, atom in cpp_violations(source, excluded, sites=True)

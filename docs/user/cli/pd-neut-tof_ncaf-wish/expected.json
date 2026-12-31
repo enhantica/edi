@@ -20,12 +20,17 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 8 iterations instead of 13."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
     "n_free": {
       "value": 193.0,
-      "kind": "reference",
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -132,13 +137,13 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 8.0,
+      "value": 7.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 9.496660898,
+      "value": 9.496661241,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

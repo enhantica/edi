@@ -8,7 +8,12 @@ from html.parser import HTMLParser
 import gemmi
 import pytest
 
-from tests.fixtures.project_save.boundaries import bank_angle, ordinary_position, special_position
+from tests.fixtures.project_save.boundaries import (
+    bank_angle,
+    base,
+    ordinary_position,
+    special_position,
+)
 from tests.integration.py.test_anisotropic_adps import loop_rows
 
 ENGINE = importlib.import_module('edi')
@@ -112,7 +117,7 @@ def test_nonterminating_special_positions_remain_exact_on_every_saved_surface(
 
 @pytest.mark.parametrize('operation', ['save', 'save-as'])
 @pytest.mark.parametrize('surface', ['file', 'adopted', 'reopened'])
-def test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule(tmp_path, operation, surface):
+def test_an_ordinary_fixed_coordinate_keeps_its_given_digits(tmp_path, operation, surface):
     source = ordinary_position(tmp_path / 'input')
     project = ENGINE.Project.load(source)
     assert (
@@ -122,13 +127,14 @@ def test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule(tmp_path, operati
     project.save() if operation == 'save' else project.save_as(destination)
     if surface == 'file':
         row = loop_rows((destination / 'structures/phase.edi').read_text(), '_atom_site')[0]
-        actual = float(row['_atom_site.fract_x'])
-    else:
-        owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
-        actual = owner.structures['phase'].atom_sites[0].fract_x.value
-    assert actual.hex() == float('0.123457').hex(), (
-        'An ordinary fixed coordinate follows six significant digits '
-        'rather than the symmetry exception'
+        assert row['_atom_site.fract_x'] == '0.123456789', (
+            'The file keeps the given fixed coordinate token exactly'
+        )
+        return
+    owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
+    actual = owner.structures['phase'].atom_sites[0].fract_x.value
+    assert actual.hex() == float('0.123456789').hex(), (
+        'The open and reopened fixed coordinate retains every bit of the authored value'
     )
 
 
@@ -142,18 +148,68 @@ def test_bank_angle_file_adoption_and_reopen_honor_exact_fallback(
     project = ENGINE.Project.load(source)
     destination = source if operation == 'save' else tmp_path / 'saved'
     project.save() if operation == 'save' else project.save_as(destination)
-    expected = float('94.90931761529106' if exact else '94.9093')
+    expected = '94.90931761529106'
     if surface == 'file':
-        actual = float(
+        assert (
             decimal_cell(
                 (destination / 'experiments/bank.edi').read_text(),
                 '_instrument.setup_twotheta_bank',
             )
-        )
-    else:
-        owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
-        actual = number(owner.experiments['bank'].instrument.setup_twotheta_bank)
-    assert actual.hex() == expected.hex(), (
-        'The setting is six digits normally and the exact original double '
-        'in the all-exact save fallback'
+            == expected
+        ), 'Both save modes keep the complete authored bank angle token'
+        return
+    owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
+    actual = number(owner.experiments['bank'].instrument.setup_twotheta_bank)
+    assert actual.hex() == float(expected).hex(), (
+        'Both save modes adopt and reopen the same exact authored bank angle'
     )
+
+
+def test_equal_structures_keep_each_projects_fixed_digits(tmp_path):
+    short = ('0.25', '1', '0.5')
+    long = ('0.2500', '1.0', '0.5000000000000000000001')
+    assert tuple(map(float, short)) == tuple(map(float, long))
+
+    def source(name, length, digits):
+        folder = base(tmp_path / name)
+        structure = folder / 'structures/phase.edi'
+        text = structure.read_text(encoding='utf-8')
+        coordinate, occupancy, adp = digits
+        text = text.replace('_cell.length_a 4.1\n', f'_cell.length_a {length}\n')
+        text = text.replace(
+            'A La a Biso 0.17 0.23 0.31 0.7 0.3',
+            f'A La a Biso {coordinate} 0.23 0.31 {occupancy} {adp}',
+        )
+        structure.write_text(text, encoding='utf-8')
+        return folder
+
+    def save_and_read(folder, name):
+        destination = tmp_path / name
+        ENGINE.Project.load(folder).save_as(destination)
+        text = (destination / 'structures/phase.edi').read_text(encoding='utf-8')
+        atom = next(row for row in loop_rows(text, '_atom_site') if row['_atom_site.id'] == 'A')
+        tokens = tuple(
+            atom['_atom_site.' + field] for field in ('fract_x', 'occupancy', 'adp_iso')
+        )
+        return (decimal_cell(text, '_cell.length_a'), *tokens)
+
+    saved = {}
+    expected = {}
+    for length, order in [('6.125', (short, long)), ('6.375', (long, short))]:
+        # Each order starts with its own cell so neither order warms the other's cache.
+        for index, digits in enumerate(order):
+            name = f'{length}-{index}'
+            saved[name] = save_and_read(source(name, length, digits), f'{name}-saved')
+            expected[name] = (length, *digits)
+
+    reopened = source('reopened', '10.25', short)
+    saved['before edit'] = save_and_read(reopened, 'before-edit')
+    expected['before edit'] = ('10.25', *short)
+    structure = reopened / 'structures/phase.edi'
+    text = structure.read_text(encoding='utf-8')
+    structure.write_text(
+        text.replace('_cell.length_a 10.25\n', '_cell.length_a 10.250\n'), encoding='utf-8'
+    )
+    saved['after edit'] = save_and_read(reopened, 'after-edit')
+    expected['after edit'] = ('10.250', *short)
+    assert saved == expected, f'Given {expected}; saved {saved}'

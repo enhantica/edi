@@ -32,10 +32,12 @@ from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
 from tests.fixtures.project_save import fit_scope
+from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.reference import expected_pair
 from tests.fixtures.saved_spelling.reference import decode
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.metadata_bytes import record_spans, records
+from tools.testing.project_fixtures import fixed_source_path, recorded_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 # The archived single-crystal input frees the linked scale and the domain radius.
@@ -69,7 +71,7 @@ def staged(source, target, rule, *, link_data=False, hold_scan=True):
         scan_links.held_project(source, target)
     analysis = target / 'analysis/analysis.edi'
     if analysis.is_file() and source.is_relative_to(ROOT):
-        name = (source / 'analysis/analysis.edi').relative_to(ROOT).as_posix()
+        name = recorded_source_path((source / 'analysis/analysis.edi').relative_to(ROOT))
         # Both BEER writer pins already cover the current Shared relations.
         # The older descriptive-input witnesses still use the archival projection.
         if name != example_inputs.BEER_ANALYSIS:
@@ -241,8 +243,27 @@ def pinned_digest(content, relative, pinned):
     return digest
 
 
-def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
-    result = {}
+def authored_digest(content, relative, pinned, source):
+    digest = pinned_digest(content, relative, pinned)
+    if (
+        pinned is None
+        or digest == pinned
+        or source is None
+        or not relative.startswith(('structures/', 'experiments/'))
+        or not relative.endswith('.edi')
+    ):
+        return digest
+    original = scan_links.source_file(Path(source) / relative)
+    try:
+        given = experiment_blocks.read_source(original)
+    except FileNotFoundError:
+        return digest
+    earlier = restore_frozen_spelling(content, given)
+    return pinned_digest(earlier, relative, pinned)
+
+
+def normalized_saved_files(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
+    """Apply the existing checked historical projections before inspecting any hashes."""
     for relative, raw in saved_files(root, source, order_reference):
         content = raw
         if relative.endswith('.edi'):
@@ -272,7 +293,7 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
                 rb'(?m)^(_fit_result.fitting_time[ \t]+)[^\r\n]+', rb'\1<CLOCK>', content
             )
         if relative == 'README.md' and source is not None and Path(source).is_relative_to(ROOT):
-            name = (Path(source) / relative).relative_to(ROOT).as_posix()
+            name = recorded_source_path((Path(source) / relative).relative_to(ROOT))
             content = schema_six_inputs.previous_bytes(name, content)
         if (
             order_reference is not None
@@ -281,18 +302,26 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
         ):
             origin = scan_links.source_file(Path(source) / relative)
             if origin.is_relative_to(ROOT):
+                source_name = recorded_source_path(origin.relative_to(ROOT))
                 content = example_constraints.held_again(
                     content, experiment_blocks.read_source(origin)
                 )
-            if origin == ROOT / latp_scan.EXPERIMENT:
-                content = latp_scan.saved_experiment(content)
-            if origin == ROOT / yap_padding.EXPERIMENT:
-                content = yap_padding.restore_saved(content)
+                if source_name == latp_scan.EXPERIMENT.as_posix():
+                    content = latp_scan.saved_experiment(content)
+                if source_name == yap_padding.EXPERIMENT:
+                    content = yap_padding.restore_saved(content)
             content = saved_experiment(content, origin)
             content = saved_absorption(content, origin)
-        pinned = (order_reference or {}).get(relative)
-        result[relative] = pinned_digest(content, relative, pinned)
-    return result
+        yield relative, content
+
+
+def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
+    return {
+        relative: authored_digest(content, relative, (order_reference or {}).get(relative), source)
+        for relative, content in normalized_saved_files(
+            root, order_reference=order_reference, source=source, fitted_ids=fitted_ids
+        )
+    }
 
 
 def sources(root):
@@ -313,7 +342,14 @@ def sources(root):
 
 def snapshot(api, source, scratch, rule, *, order_reference=None):
     # The archived save comparison checks that LATP keeps its collection link.
-    linked_scan = source == ROOT / latp_scan.CASE / 'project' and order_reference is not None
+    linked_scan = (
+        source
+        in {
+            ROOT / latp_scan.CASE / 'project',
+            ROOT / fixed_source_path(latp_scan.CASE) / 'project',
+        }
+        and order_reference is not None
+    )
     with warnings.catch_warnings(record=True) as notes:
         warnings.simplefilter('always')
         project = api.Project.load(

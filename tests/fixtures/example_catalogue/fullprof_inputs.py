@@ -118,8 +118,8 @@ def multiplicities(structure):
     }[group]
 
 
-def load_case(case):
-    project = ROOT / 'docs/user/cli' / case / 'project'
+def load_case(case, examples=None):
+    project = (examples if examples is not None else ROOT / 'docs/user/cli') / case / 'project'
     structures = []
     for path in sorted((project / 'structures').glob('*.edi')):
         values, loops = read_cif(path)
@@ -254,14 +254,14 @@ def dispersion_records(case, structures, experiments):
 class Writer:
     """Write the documented PCR records with their value/code pairs together."""
 
-    def __init__(self, case, fixed, cycles=200, epsilon=0.1):
+    def __init__(self, case, fixed, cycles=200, epsilon=0.1, *, examples=None):
         if cycles < 1:
             raise ValueError('The FullProf cycle budget must be positive')
         self.cycles = cycles
         if not math.isfinite(epsilon) or epsilon <= 0:
             raise ValueError('The FullProf shift tolerance must be finite and positive')
         self.epsilon = epsilon
-        self.project, self.structures, self.experiments = load_case(case)
+        self.project, self.structures, self.experiments = load_case(case, examples)
         self.dispersion = dispersion_records(case, self.structures, self.experiments)
         self.codes = Codes(self.project / 'analysis/analysis.edi', fixed)
         self.parameters = register_parameters(self.codes, self.structures, self.experiments)

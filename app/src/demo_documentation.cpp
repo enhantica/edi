@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QLocale>
 #include <QMap>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -19,7 +20,6 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
-#include <limits>
 #include "edi/io.hpp"
 #include "edi/categories.hpp"
 #include "item_locator.hpp"
@@ -266,14 +266,15 @@ bool DemoDriver::prepareDocumentationInputs(const QJSValue& declaration, QJSValu
             QFile data_output(output_dir_.filePath(data_name));
             if (!data_output.open(QIODevice::WriteOnly)) return refuse("cannot write the measured data file");
             QTextStream stream(&data_output);
-            stream.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
             stream << "# 2theta(deg) intensity standard_uncertainty\n";
             const auto& x = *experiment.data->two_theta.get();
             const auto& y = experiment.data->intensity_meas.get();
             const auto& sigma = experiment.data->intensity_meas_su.get();
             if (x.size() != y.size() || x.size() != sigma.size()) return refuse("measured data columns differ in length");
+            // The shortest digits that read back to the same number: the app shows positions as the file writes them.
+            const auto shortest = [](double value) { return QString::number(value, 'f', QLocale::FloatingPointShortest); };
             for (std::size_t row = 0; row < x.size(); ++row)
-                stream << x[row] << ' ' << y[row] << ' ' << sigma[row] << '\n';
+                stream << shortest(x[row]) << ' ' << shortest(y[row]) << ' ' << shortest(sigma[row]) << '\n';
             stream.flush();
             if (stream.status() != QTextStream::Ok) return refuse("cannot flush measured data");
             data_output.close();

@@ -293,7 +293,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.34,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **Strain S₀₄₀** has fallen to about 0 with an s.u. near 300.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **Strain S₀₄₀** has fallen to about 0.",
           "page": "analysis",
           "target": "fit.results.list"
         },

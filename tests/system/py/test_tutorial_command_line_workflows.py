@@ -1,154 +1,174 @@
-"""Owner 4cf15ae54: execute visible Command line stages against Python and regression pins."""
+"""Run the authored CLI successors of the retired case-page workflows (ADR-0119)."""
 
 import json
 import os
-import subprocess
+import re
+import shlex
 import sys
-from itertools import accumulate
+from pathlib import Path
 
+import gemmi
 import pytest
+import yaml
 
-from tests.fixtures.tutorial_cases.command_line import (
-    actions,
-    compare_staged_regression_pin,
-    delete_loop,
-    edit_project,
-    loop_schemas,
-    setup_action,
-    visible_flag_edits,
-    write_project,
-)
 from tests.fixtures.tutorial_cases.contract import ROOT, interfaces_for
-from tests.fixtures.tutorial_cases.notebook_fit import local_collection
-from tests.fixtures.tutorial_cases.pins import machine_values, pinned_start
-from tests.fixtures.tutorial_cases.stages import group, observe
+from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
 from tests.integration.py.test_tutorial_empty_project import api
-from tests.integration.py.test_tutorial_fit_stages import FITTING, source
+from tests.integration.py.test_tutorial_fit_stages import FITTING
+from tools.docs import lesson_cli, lesson_execution, lesson_pages
+
+LBCO = 'pd-neut-cwl_lbco-hrpt'
+SCALE_CELL_OFFSET = {
+    'hrpt.linked_structure.lbco.scale',
+    'hrpt.instrument.calib_twotheta_offset',
+    'lbco.cell.length_a',
+}
+BACKGROUND = SCALE_CELL_OFFSET | {f'hrpt.background.{row}.intensity' for row in range(1, 6)}
+PEAK_WIDTHS = BACKGROUND | {
+    f'hrpt.instrument_profile.{width}'
+    for width in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y')
+}
+DISPLACEMENTS = PEAK_WIDTHS | {f'lbco.atom_site.{site}.adp_iso' for site in ('La', 'Co', 'O')}
+LA_BA_TIE = [('biso_Ba', 'biso_Ba = biso_La')]
+# The stories and their CLI result declarations give these stage inputs and displayed outcomes.
+LBCO_CHECKPOINTS = {
+    '3.3': {
+        'step-05': (SCALE_CELL_OFFSET, LA_BA_TIE, (3.85, 3.89)),
+        'step-07': (BACKGROUND, LA_BA_TIE, (2.93, 2.97)),
+        'step-09': (PEAK_WIDTHS, LA_BA_TIE, (2.84, 2.88)),
+        'step-11': (DISPLACEMENTS, LA_BA_TIE, (1.29, 1.31)),
+    },
+    '3.5': {
+        'step-01': (DISPLACEMENTS | {'lbco.atom_site.Ba.adp_iso'}, [], (1.28, 1.32)),
+        'step-06': (DISPLACEMENTS, LA_BA_TIE, (1.29684, 1.29686)),
+    },
+}
+FIT_LBCO = re.compile(r'^([ \t]*python -m edi fit lbco(?:[ \t].*)?)$', re.MULTILINE)
+
+
+def record_lbco_fits(record, snapshots):
+    steps = []
+    observed = []
+    for step in record['steps']:
+        ident = step['id']
+        before = shlex.quote(str(snapshots / ident))
+        after = shlex.quote(str(snapshots / f'{ident}-result.edi'))
+        commands = step.get('cli') or ''
+        fits = list(FIT_LBCO.finditer(commands))
+        if not fits:
+            steps.append(step)
+            continue
+        assert len(fits) == 1, 'Each LBCO checkpoint captures one actual fit command'
+        observed.append(ident)
+        match = fits[0]
+        witnessed = (
+            commands[: match.start()] + f'cp -R lbco {before}\n{match[1]}\n'
+            f'cp lbco/analysis/analysis.edi {after}' + commands[match.end() :]
+        )
+        steps.append({**step, 'cli': witnessed})
+    assert observed == list(LBCO_CHECKPOINTS[record['id']]), (
+        f'Lesson {record["id"]} executes precisely its authored fit stages in order'
+    )
+    return {**record, 'steps': steps}
+
+
+def read_analysis(path):
+    source = path.read_text()
+    # Project analysis records can be CIF fragments without a data block header.
+    if not source.lstrip().lower().startswith('data_'):
+        source = 'data_analysis\n' + source
+    return gemmi.cif.read_string(source).sole_block()
+
+
+def check_lbco_fits(lesson, snapshots):
+    engine = api()
+    for step, (free, constraints, chi_square) in LBCO_CHECKPOINTS[lesson].items():
+        label = f'Lesson {lesson} {step}'
+        before = snapshots / step
+        project = engine.Project.load(before)
+        parameters = json.loads(project.report.model(excluded=['data', 'reflections']).to_json())
+        actual = {row['unique_name'] for row in parameters['parameters'] if row['free']}
+        assert actual == free, f'{label} fits exactly its independently named free parameters'
+        analysis = read_analysis(before / 'analysis/analysis.edi')
+        ties = [
+            tuple(map(gemmi.cif.as_string, row))
+            for row in analysis.find('_constraint.', ['id', 'expression'])
+        ]
+        assert ties == constraints, f'{label} applies exactly its declared constraint equations'
+        result = read_analysis(snapshots / f'{step}-result.edi')
+        assert result.find_value('_fit_result.success') == 'true', (
+            f'{label} saves a successful result from the actual fit'
+        )
+        assert int(result.find_value('_fit_result.n_free_parameters')) == len(free), (
+            f'{label} saves the count from its exact fitted set'
+        )
+        assert (
+            chi_square[0]
+            <= float(result.find_value('_fit_result.reduced_chi_square'))
+            <= (chi_square[1])
+        ), f'{label} reaches the reduced chi-square stated for that fit checkpoint'
 
 
 @pytest.fixture(scope='module')
-def collection(tmp_path_factory):
-    return local_collection(tmp_path_factory.mktemp('visible-cli-collection'))
+def cli_successors(tmp_path_factory):
+    start = ROOT / 'docs/user/lessons/case-successors.yml'
+    successors = yaml.safe_load(start.read_text())['successors']
+    _, lessons = lesson_pages.load()
+    declarations = lesson_execution.declarations()
+    root = tmp_path_factory.mktemp('visible-cli-successors')
+    collection = local_collection(root / 'collection')
+    env = {
+        **os.environ,
+        'PATH': f'{Path(sys.executable).parent}{os.pathsep}{os.environ.get("PATH", "")}',
+        'EDI_COLLECTION': str(collection),
+        'OMP_NUM_THREADS': '1',
+        'OPENBLAS_NUM_THREADS': '1',
+    }
+    receipts = {}
+
+    def run_lesson(lesson):
+        contract = declarations[lesson]['cli']
+        assert contract.get('result') or contract.get('saved_result'), (
+            f'The successor has an independent displayed or saved result expectation: {lesson}'
+        )
+        if lesson not in receipts:
+            reasons = []
+            record = lessons[lesson]
+            snapshots = root / f'{lesson}-fits'
+            if lesson in LBCO_CHECKPOINTS:
+                snapshots.mkdir()
+                record = record_lbco_fits(record, snapshots)
+            outcome = lesson_cli.run_lesson(record, root / lesson, env, reasons)
+            if outcome[0] and lesson in LBCO_CHECKPOINTS:
+                with environment(env):
+                    check_lbco_fits(lesson, snapshots)
+            receipts[lesson] = lesson, outcome, reasons
+        return receipts[lesson]
+
+    def run(case):
+        entry = successors.get(case, {})
+        main = entry.get('lesson')
+        assert main in lessons and 'cli' in lessons[main]['interfaces'], (
+            f'Every retired CLI case reaches the numbered lesson designated for it: {case}'
+        )
+        if case != LBCO:
+            return [run_lesson(main)]
+        constraint = entry['fragments']['constrain-la-and-ba']
+        assert (main, constraint['lesson'], constraint['step']) == ('3.3', '3.5', 'step-05'), (
+            'The LBCO successor map reaches both its staged fit and the authored constraint action'
+        )
+        return [run_lesson(main), run_lesson(constraint['lesson'])]
+
+    return run
 
 
 @pytest.mark.parametrize('case', [case for case in FITTING if 'cli' in interfaces_for(case)])
-def test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin(  # noqa: PLR0912, PLR0914, PLR0915 - whole visible workflow
-    case, tmp_path, collection
+def test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin(
+    case, cli_successors
 ):
-    page = ROOT / 'website/surfaces/docs/cli/tutorials/cases' / (case + '.md')
-    assert page.is_file(), (
-        'Gate 5: the executable Command line lesson is a local user page: ' + case
-    )
-    text = page.read_text()
-    steps = actions(text)
-    fits = [step for step in steps if step[0] == 'fit']
-    assert len(fits) >= 2 and any(
-        step[0] == 'download' for step in steps[: steps.index(fits[0])]
-    ), 'Gate 5: the visible lesson gets its case and runs successive actual edi fit stages'
-    assert any(step[0] in {'edit', 'free-rows'} and '()' in step[2] for step in steps), (
-        'Gate 5: the Command line lesson teaches selecting free parameters with empty brackets'
-    )
-    assert {'mkdir', 'write', 'move', 'download'} <= {
-        step[0] for step in steps[: steps.index(fits[0])]
-    }, 'Gate 5: the lesson constructs its project from visible files and downloaded blocks'
-    quantities = pinned_start(case)
-    first_arguments = fits[0][1]
-    assert first_arguments and not first_arguments[0].startswith('-'), (
-        'Gate 5: each visible fit names its project'
-    )
-    project = tmp_path / first_arguments[0]
-    assert project.resolve().is_relative_to(tmp_path), (
-        'Gate 5: tutorial commands stay in their fresh work folder'
-    )
-    expected = (
-        observe(source(case, 'script'))['cycles'] if 'python' in interfaces_for(case) else None
-    )
-    totals = list(accumulate(cycle['constraints'] for cycle in expected)) if expected else None
-    actual = []
-    final = None
-    schemas = {}
-    for operation, argument, body in steps:
-        if operation in {'mkdir', 'move', 'unpack'}:
-            setup_action(tmp_path, operation, argument)
-        elif operation == 'write':
-            write_project(project, argument, body)
-        elif operation == 'download':
-            run = subprocess.run(
-                [sys.executable, '-m', 'edi', *argument],
-                cwd=tmp_path,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=120,
-                env={**os.environ, 'EDI_COLLECTION': str(collection)},
-            )
-            assert run.returncode == 0, (
-                'Gate 5: the displayed download obtains its actual collection member: '
-                + run.stderr
-            )
-        elif operation == 'delete-loop':
-            delete_loop(project, argument, body)
-        elif operation == 'edit':
-            schemas.setdefault(argument, loop_schemas((project / argument).read_text()))
-            edit_project(project, argument, body, schemas=schemas[argument])
-        elif operation in {'clear-free', 'free-rows'}:
-            schemas.setdefault(argument, loop_schemas((project / argument).read_text()))
-            visible_flag_edits(
-                project,
-                argument,
-                body if operation == 'free-rows' else None,
-                schemas=schemas[argument],
-            )
-        elif operation in {'fit', 'calc'}:
-            for path in sorted(project.rglob('*.edi')):
-                schemas.setdefault(
-                    path.relative_to(project).as_posix(), loop_schemas(path.read_text())
-                )
-            if operation == 'fit':
-                loaded = api().Project.load(project)
-                parameters = json.loads(
-                    loaded.report.model(excluded=['data', 'reflections']).to_json()
-                )['parameters']
-                active = sorted({group(row['unique_name']) for row in parameters if row['free']})
-                actual.append({'active': active, 'constraints': len(loaded.analysis.constraints)})
-            # Report selection only changes presentation. Preserve every scientific option
-            # and execute exactly one real fit per displayed stage, retaining full precision.
-            arguments = list(argument)
-            assert (tmp_path / arguments[0]).resolve() == project.resolve(), (
-                'Gate 5: every stage fits the same progressively edited project'
-            )
-            arguments[0] = str(project.resolve())
-            for option in ['--report', '--verbosity']:
-                if option in arguments:
-                    at = arguments.index(option)
-                    del arguments[at : at + 2]
-            run = subprocess.run(
-                [
-                    sys.executable,
-                    '-m',
-                    'edi',
-                    operation,
-                    *arguments,
-                    '--report',
-                    'machine',
-                    '--verbosity',
-                    'full',
-                ],
-                cwd=tmp_path,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=3600,
-                env={**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'},
-            )
-            assert run.returncode == 0, (
-                'Gate 5: every visible stage executes successfully: ' + run.stderr
-            )
-            if operation == 'fit':
-                final = run.stdout
-    if expected is not None:
-        assert actual == [
-            {'active': cycle['active'], 'constraints': total}
-            for cycle, total in zip(expected, totals, strict=True)
-        ], 'Gate 5: declared Command line and Python lessons share their exact stage sequence'
-    compare_staged_regression_pin(machine_values(final), quantities)
+    # Keep the archived node identity while the public authoring system uses numbered lessons.
+    for lesson, (passed, completed, declared), reasons in cli_successors(case):
+        assert passed and completed == declared and declared > 0, (
+            f'Every command of successor {lesson} runs and its independent result holds '
+            f'for {case}: {completed}/{declared} commands passed. ' + '\n'.join(reasons)
+        )

@@ -499,7 +499,7 @@ Caption excerpts cut only between Unicode scalar values. “Run combined actions
 
 ### Stable sidebar sheet and return action
 
-The sole app-bar opener uses the actual bundled Font Awesome 5 columns ligature (U+F0DB) while Assistant is shown, naming its action Show project sidebar; while hidden it uses robot/Open assistant. Home/unavailable enablement, same toggle, preferences and focus semantics remain. Font metadata was checked in the pinned bundled OTF, including the lowercase columns GSUB ligature.
+The app-bar opener is the robot whether the assistant is shown or not, blue while it is; it reads Open assistant or Close assistant. The sidebar has a button of its own beside it (ADR-0103 W7; the owner, 2026-12-30). Home/unavailable enablement, same toggle, preferences and focus semantics remain.
 
 The existing fixed assistantFallbackHost is the popup's visual parent on every workflow page, not only Home. It already matches the window's app-bar-to-status-bar strip, current sidebar width/side and clipping. Previously rehostAssistant reparented Popup.Item into the target page's sideBar.parent; ContentArea is a real SwipeView, so the target page's moving transform also moved the popup during navigation. Keep activeAssistantHost and the initiating/current page/project references as logical focus/currentness identities, but use the existing stable window-content strip for rendering. Both main-page animations and the assistant's own enter/exit remain enabled. Actual reciprocal-transition geometry qualification is required; this source rationale is not a captured runtime claim.
 

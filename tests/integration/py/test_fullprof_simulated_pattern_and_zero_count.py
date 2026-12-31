@@ -13,8 +13,8 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parents[3]
 _CASE = _ROOT / 'tests/fixtures/instrument_resolution/fullprof/cw-1'
-_SIMULATION = _ROOT / 'docs/user/cli/pd-neut-cwl_lbco_simulation/project'
-_MEASURED = _ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+_SIMULATION = _ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project'
+_MEASURED = _ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 _POINTS = 4801  # 24 to 120 degrees in steps of 0.02
 _CODES = {'zero': 1, 'displacement': 3, 'transparency': 5, 'wavelength': 7}
 

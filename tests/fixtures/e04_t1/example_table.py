@@ -35,7 +35,7 @@ from tests.fixtures.example_catalogue.current_selection import (
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 HEAD = '// Made by example_table.py from the example projects. Never edit it by hand.\n'
-CLI = Path('docs/user/cli')
+CLI = Path('tests/fixtures/projects')
 CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
 # The peak shapes as the app names them.
 # The app lists the wavelengths, the offset, the polarization, then the sample's shifts.
@@ -495,7 +495,7 @@ def table():
         path = HERE.relative_to(ROOT) / f'{shape}-project'
         corpus += [experiment(block, path) for block in blocks(ROOT / path / 'experiments')]
     return {
-        'source': 'project files under docs/user/cli; field lists of diffraction-lib 0ffba46f',
+        'source': 'fixed example project files; field lists of diffraction-lib 0ffba46f',
         'profiles': PROFILES,
         'instrument': INSTRUMENT,
         'examples': [detailed_example(example, corpus) for example in EXAMPLES],
