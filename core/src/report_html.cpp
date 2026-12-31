@@ -1022,8 +1022,9 @@ private:
             return;
         }
         for (std::size_t index = 0; index < count; ++index) {
+            const ReportEvolution& series = (*model_.evolution)[index];
             const DocumentCell cell{
-                "<img src=\"evolution-" + whole(index) + "\" width=\"" + fixed2(figure_width_.value_or(0.0)) + "\">", "left", 1, 0.0,
+                figure_title_html(series.name + (series.units.empty() ? "" : " (" + series.units + ")")) + "<br><img src=\"evolution-" + whole(index) + "\" width=\"" + fixed2(figure_width_.value_or(0.0)) + "\">", "left", 1, 0.0,
                 0.0};
             document_table(nullptr, {{cell}}, false, false);
         }

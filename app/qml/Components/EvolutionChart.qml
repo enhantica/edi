@@ -44,6 +44,8 @@ Item {
     // One series of the report model's `evolution`: a parameter's name, units, x title and points ({x, y, su, text}).
     property var reportSeries: null
     readonly property bool fromReport: reportSeries !== null
+    // The PDF writes the title as text over the figure.
+    property bool titleInText: false
     readonly property var reportPoints: fromReport ? reportSeries.points : []
     // The report model's pattern styles: a report's points take its measured row (`meas.0`), as the HTML report draws
     // them, never the app's colour scheme or project.
@@ -279,7 +281,7 @@ Item {
         x: chart.sideMargin
         y: chart.sideMargin - baselineOffset - titleInk.tightBoundingRect.y
         width: chart.width - 2 * chart.sideMargin
-        visible: chart.fromReport
+        visible: chart.fromReport && !chart.titleInText
         elide: Text.ElideRight
         color: chart.colors.chartLabels
         text: chart.fromReport ? chart.reportSeries.name + (chart.reportSeries.units ? ` (${chart.reportSeries.units})` : "") : ""
@@ -299,7 +301,7 @@ Item {
         // No fit to show, however large the window (TutorialPanel.lacksRoom).
         readonly property bool drawsNothing: !chart.fitted
         visible: chart.fitted
-        y: chart.fromReport ? reportTitle.y + Math.ceil(reportTitle.height) + Math.round(chart.em * 0.5) : evolutionToolbar.y + evolutionToolbar.height + chart.sideMargin
+        y: chart.titleInText ? chart.sideMargin : chart.fromReport ? reportTitle.y + Math.ceil(reportTitle.height) + Math.round(chart.em * 0.5) : evolutionToolbar.y + evolutionToolbar.height + chart.sideMargin
         width: parent.width
         height: parent.height - y - chart.xTitleHeight - chart.bottomMargin
         marginLeft: chart.sideMargin + (!chart.fromReport ? chart.titleGutter : chart.widestTick > 0 && chart.axisRoom > 0 ? chart.widestTick + chart.tickGap - chart.axisRoom : 0)

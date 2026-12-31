@@ -611,6 +611,7 @@ Flickable {
     Component {
         id: printEvolution
         EvolutionChart {
+            titleInText: true
             colors: FigureColors {
                 light: true
             }

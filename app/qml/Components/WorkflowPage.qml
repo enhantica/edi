@@ -170,20 +170,6 @@ EaComponents.ContentPage {
         visible: !AppState.sideStands
         color: EaStyle.Colors.contentBackground
     }
-    // Over the sidebar's place, which is the whole page in a small window, while the sidebar slides, as the assistant has
-    // it for its sheet: neither side takes a press or the wheel on the way.
-    MouseArea {
-        objectName: "workflow.slideShield"
-        visible: AppState.sideMoving
-        z: 10
-        x: Preferences.sideBarOnLeft ? 0 : page.width - width
-        width: EaStyle.Sizes.sideBarWidth
-        height: page.height
-        hoverEnabled: true
-        acceptedButtons: Qt.AllButtons
-        preventStealing: true
-        onWheel: wheel => wheel.accepted = true
-    }
     // Later, once the width and every other binding of the switch have settled; never for a page closed in between.
     onSidesTogetherChanged: placeLater.restart()
     Timer {
