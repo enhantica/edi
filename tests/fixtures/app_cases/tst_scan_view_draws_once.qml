@@ -6,7 +6,7 @@ import edi.app
 import edi.app.test
 
 // A scan view shown again over other x limits, with every pattern it shows read before: the limits come with its
-// patterns, so its lines are worked out once and drawn once.
+// patterns, so the lines it had are kept, and drawn once.
 TestCase {
     id: test
 
@@ -74,6 +74,21 @@ TestCase {
         }, 20000);
     }
 
+    // The plot's pixels, without what hovers under the pointer.
+    function picture() {
+        mouseMove(window.contentItem, 2, window.height - 2);
+        wait(500);
+        const plot = drawing("stacked");
+        const image = grabImage(window.contentItem);
+        const start = plot.mapToItem(window.contentItem, 0, 0);
+        const pixels = [];
+        for (let y = Math.ceil(start.y); y < start.y + plot.height - 1; y += 2) {
+            for (let x = Math.ceil(start.x); x < start.x + plot.width - 1; x += 2)
+                pixels.push(String(image.pixel(x, y)));
+        }
+        return pixels;
+    }
+
     function test_cached_rows_over_other_limits() {
         const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
         const analysis = TestFiles.readText(copy + "/analysis/analysis.edi");
@@ -91,6 +106,7 @@ TestCase {
         show("stacked");
         quiet("stacked");
         const wide = drawing("stacked").xMax;
+        const first = picture();
         show("map");
         quiet("map");
         compare(drawing("map").xMax, wide);
@@ -122,8 +138,12 @@ TestCase {
             quiet(mode);
             const [shown, builds, draws] = hidden[drawing(mode)];
             compare(shown.xMax, limit, mode);
-            compare(shown.traceBuildCount - builds, mode === "map" ? 3 : 4, `${mode}: each shown pattern once`);
+            compare(shown.traceBuildCount - builds, 0, `${mode}: no line worked out again`);
             compare(shown.redrawCount - draws, 1, `${mode}: drawn once`);
         }
+        const again = picture();
+        verify(new Set(again).size > 10, "lines are drawn");
+        compare(again.length, first.length);
+        compare(again.filter((pixel, index) => pixel !== first[index]).length, 0, "the same picture as at first");
     }
 }
