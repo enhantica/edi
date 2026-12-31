@@ -236,9 +236,13 @@ def test_two_structures_of_one_name_stay_after_a_rename(tmp_path: Path) -> None:
     assert {'nickel', 'same'} <= set(project.structures.names)
 
 
-def _crystal(path: Path) -> edi.BraggPdExperiment:
+def _crystal(path: Path, beam_mode: str = 'constant wavelength') -> edi.BraggPdExperiment:
     return edi.ExperimentFactory.from_data_path(
-        name='x', data_path=path, sample_form='single crystal', radiation_probe='neutron'
+        name='x',
+        data_path=path,
+        sample_form='single crystal',
+        beam_mode=beam_mode,
+        radiation_probe='neutron',
     )
 
 
@@ -353,3 +357,71 @@ def test_a_table_of_four_columns_is_no_packed_stream(tmp_path: Path, first: str)
         edi.ExperimentFactory.from_data_path(
             name='x', data_path=path, beam_mode='constant wavelength', radiation_probe='neutron'
         )
+
+
+@pytest.mark.parametrize('written', ['in columns', 'free'])
+@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
+@pytest.mark.parametrize('count', [5, 6, 7, 8, 11])
+def test_a_remark_changes_no_number_whatever_the_format_declares(
+    tmp_path: Path, count: int, beam_mode: str, written: str
+) -> None:
+    flight = beam_mode == 'time-of-flight'
+    declared = [(4, 0), (4, 0), (4, 0), (10, 2), (8, 2), (4, 0)] + [(8, 4)] * 5
+    rows = [
+        [1, 0, 2, 523.12, 4.25, 2, 1.1234, 12.5, 0.5, 0.25, 0.125],
+        [-3, 4, 0, 71.5, 1.75, 3, 0.9876, 13.5, 0.5, 0.25, 0.125],
+    ]
+    header = 'title\n(3i4,f10.2,f8.2' + ',i4' * (count > 5)
+    header += f',{count - 6}f8.4' * (count > 6) + ')\n1.5 0 0\n'
+    # With their codes the rows are two datasets, and the first is loaded; without, both are one.
+    kept = rows[:1] if count > 5 else rows
+    expected = [[row[column] for row in kept] for column in range(7)]
+    for remark in ('', ' weak', ' 5.5 weak', ' 3 weak', '  # seen 2 times'):
+        text = header
+        for row in rows:
+            cells = [
+                f'{value:{width if written == "in columns" else 0}.{places}f}'
+                for value, (width, places) in zip(row[:count], declared, strict=False)
+            ]
+            text += ('' if written == 'in columns' else ' ').join(cells) + remark + '\n'
+        path = _write(tmp_path / 'list.int', text)
+        if flight and count < 7:
+            with pytest.raises(edi.IoError, match='line 4'):
+                _crystal(path, beam_mode)
+            continue
+        refln = _crystal(path, beam_mode).refln
+        assert [list(refln.index_h), list(refln.index_k), list(refln.index_l)] == expected[:3]
+        assert [list(refln.intensity_meas), list(refln.intensity_meas_su)] == expected[3:5]
+        if flight:
+            assert list(refln.wavelength) == expected[6]
+
+
+@pytest.mark.parametrize('count', [5, 6, 7, 8])
+def test_a_damaged_declared_number_is_refused_whatever_the_format(
+    tmp_path: Path, count: int
+) -> None:
+    header = 'title\n(3i4,2f8.2' + ',i4' * (count > 5) + f',{count - 6}f8.4' * (count > 6)
+    good = ['1', '0', '0', '523.1', '4.2', '1', '1.5', '2.5'][:count]
+    for at in range(count):
+        row = [*good[:at], good[at] + 'x', *good[at + 1 :], 'weak']
+        path = _write(tmp_path / 'list.int', header + ')\n1.5 0 0\n' + ' '.join(row) + '\n')
+        with pytest.raises(edi.IoError, match='line 4'):
+            _crystal(path)
+
+
+@pytest.mark.parametrize('left', ['', ' 180', ' 0 0 0', '\n0 0 0 0', ' 180\n0 0 0 0'])
+@pytest.mark.parametrize('cut', [0, 1, 3])
+def test_a_packed_file_with_values_after_its_grid_is_read(
+    tmp_path: Path, left: str, cut: int
+) -> None:
+    counts = list(range(100, 180))
+    rows = [' '.join(str(value) for value in counts[at : at + 4]) for at in range(0, 80, 4)]
+    end = 0.5 + 0.01 * (79 - cut)
+    path = _write(tmp_path / 'packed.xye', f'0.5 0.01 {end:.2f}\n' + '\n'.join(rows) + left + '\n')
+    unread = cut + len(left.split())
+    said = f'last {unread} value' if unread else 'read as start, step and end'
+    with pytest.warns(match=said):
+        experiment = edi.ExperimentFactory.from_data_path(
+            name='x', data_path=path, beam_mode='constant wavelength', radiation_probe='neutron'
+        )
+    assert list(experiment.data.intensity_meas) == counts[: 80 - cut]
