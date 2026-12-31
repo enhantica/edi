@@ -125,7 +125,7 @@ QtObject {
         font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
     // What the gap before a field's unit may give to a number with no other room: all but 2 px, and nothing where the unit
-    // begins with a digit (10⁻¹² Å⁻⁴), which would read as the number's own.
+    // begins with a digit, which would read as the number's own.
     function unitGapSpare(unit: string): real {
         return unit === "" || /^[0-9]/.test(unit) ? 0 : Math.max(0, EaStyle.Sizes.fontPixelSize * 0.5 - 2);
     }

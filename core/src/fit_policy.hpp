@@ -121,6 +121,8 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
+    // Whether the innermost live one holds a fit that has just ended, its files not written yet.
+    static bool pending();
     // Into the innermost live one; the latest kept replaces an earlier one.
     // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
     // A command that saved the project first gives it as `saved`: the files then describe the values it saved.

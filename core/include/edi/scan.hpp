@@ -269,6 +269,10 @@ bool scan_derived_column(const std::string& name);
 /// Display units for a derived results column, empty for fractions and unrecognized columns.
 std::string_view scan_derived_column_units(std::string_view name);
 
+/// Display units of a results column no parameter of the project has: a derived value's or a size or strain
+/// coefficient's of an earlier model; empty for any other.
+std::string scan_column_units(const std::string& name);
+
 /// The cells of the row that starts at `offset`; throws when the file has no complete row there.
 std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset);
 

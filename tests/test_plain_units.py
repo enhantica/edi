@@ -218,15 +218,16 @@ def with_project_name(folder: Path, name: str | None) -> None:
     lines = record.read_text('utf-8').splitlines(keepends=True)
     kept = [line for line in lines if not line.startswith('_metadata.name')]
     if name is not None:
-        kept.insert(1, f'_metadata.name "{name}"\n')
+        value = '?' if name == '?' else f'"{name}"'
+        kept.insert(1, f'_metadata.name {value}\n')
     record.write_text(''.join(kept), 'utf-8')
 
 
 @pytest.mark.parametrize('kind', ['folder', 'record', 'archive'])
 @pytest.mark.parametrize(
     'name',
-    ['pd-neut-cwl_lamn-3t2', 'untitled_project', '', None],
-    ids=['named', 'untitled', 'empty', 'missing'],
+    ['pd-neut-cwl_lamn-3t2', 'untitled_project', '', None, '?'],
+    ids=['named', 'untitled', 'empty', 'missing', 'unknown'],
 )
 def test_a_changed_constraint_is_told_with_the_name_the_user_knows(
     kind: str, name: str | None, tmp_path: Path, capfd: pytest.CaptureFixture[str]
@@ -241,9 +242,10 @@ def test_a_changed_constraint_is_told_with_the_name_the_user_knows(
         place = folder / 'project.edi'
     edi.Project.load(str(place))
     told = capfd.readouterr().err
+    expected_name = fallback if not name or name == '?' else name
     expected = (
         "The units of size and strain changed, so the constraint 's004 = s040/10 + 20' "
-        f"of the project '{name or fallback}' now reads 's004 = s040/10 + 8e-11'. "
+        f"of the project '{expected_name}' now reads 's004 = s040/10 + 8e-11'. "
         'It means the same.'
     )
     assert expected in told, 'The migration names the saved project or its location'

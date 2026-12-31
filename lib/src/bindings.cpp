@@ -1779,7 +1779,11 @@ static ShownParameter shown_parameter(edi::Parameter& parameter, const Variants*
         pick(edi::parameter_variants(*structure));
     }
     const std::string uid = edi::uid_of(*parameter.spec);
-    return {edi::label(uid, variant), edi::display_text(parameter, rule, variant), edi::units_label(uid, variant)};
+    // The digits of the field and of the file: every one where rounding by the s.u. would not load or calculate.
+    const crysta::Uncertainty& su = parameter.uncertainty.get();
+    const bool exact = project != nullptr && su.is_known() && *su != 0.0 &&
+                       edi::written_exactly(edi::shown_spelling(*project), *project, parameter);
+    return {edi::label(uid, variant), edi::display_text(parameter, rule, variant, exact), edi::units_label(uid, variant)};
 }
 
 // The Python object that owns a parameter's storage: its keyed row (a site, a background point or term,
@@ -3947,7 +3951,14 @@ NB_MODULE(_edi, m) {
         // Metadata (read-only; the spec is shared static data, never per-instance). The leaf
         // name (diffraction-lib `GenericDescriptorBase.name`), from the spec.
         .def_prop_ro("name", [](const edi::Parameter& p) { return require_spec(p).name; })
-        .def_prop_ro("units", [](const edi::Parameter& p) { return require_spec(p).units; })
+        // A size or strain coefficient's unit follows its basis label, so it is the one its value is shown with.
+        .def_prop_ro("units",
+                     [](edi::Parameter& p) {
+                         const std::string uid = edi::uid_of(require_spec(p));
+                         const bool coefficient = uid == "microstructure_size_coefficient.value" ||
+                                                  uid == "microstructure_strain_coefficient.value";
+                         return coefficient ? shown_parameter(p).units : std::string(require_spec(p).units);
+                     })
         .def_prop_ro("description",
                      [](const edi::Parameter& p) { return edi::description(edi::uid_of(require_spec(p))); })
         .def_prop_ro("min_value", [](const edi::Parameter& p) { return require_spec(p).range.min; })
@@ -5737,7 +5748,7 @@ NB_MODULE(_edi, m) {
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
         // ADR-0129: each reflection's apparent sizes and strain, of one structure or all: its structure, hkl
-        // and d, LVol and LArea (nm), FullProf's apparent size 1/β_V (Å) and the apparent strain (10⁻⁶). Read from
+        // and d, LVol and LArea (nm), FullProf's apparent size 1/β_V (Å) and the apparent strain (a fraction). Read from
         // `refln`, so it calculates first when needed; NaN where a phase models no size or strain.
         .def(
             "apparent_sizes",
@@ -6527,7 +6538,7 @@ NB_MODULE(_edi, m) {
         .def_prop_ro("f_squared_total_calc", [live_refln](const edi::PowderReflnDataBase& r) {
             return readonly_array(live_refln(r).f_squared_total_calc);
         })
-        // ADR-0129: each reflection's LVol and LArea (nm) and apparent strain (10⁻⁶), NaN for a part its phase
+        // ADR-0129: each reflection's LVol and LArea (nm) and apparent strain (a fraction), NaN for a part its phase
         // does not model; empty when no phase has a size or strain model.
         .def_prop_ro("size_lvol",
                      [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).size_lvol); })
@@ -6861,7 +6872,9 @@ NB_MODULE(_edi, m) {
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
-        .def_ro("_results_problem", &edi::FitResultBase::results_problem)
+        .def_prop_ro("_results_problem", [](const edi::FitResultBase& self) {
+            return self.results_problem.empty() ? std::string() : edi::results_problem_text(self.results_problem);
+        })
         .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
                 "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,

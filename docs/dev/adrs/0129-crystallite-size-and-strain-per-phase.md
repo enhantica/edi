@@ -28,7 +28,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    (`size_index_h`, `size_index_k`, `size_index_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
    holds the shape, its orthorhombic cylinder axis, lengths, angles and τ. Python also reaches a phase's shape items
    from its `microstructure` row. An experiment saves as `_edi.schema_version 6`, or 7 with
-   a surface roughness ([0154](0154-surface-roughness-group.md)). The computed
+   a surface roughness ([0154](0154-surface-roughness-group.md)), or 8 with a number of point 10. The computed
    `_refln` size and strain columns and the shape's crystallite values are written by crysta.
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
@@ -70,8 +70,14 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    first at the start) is the phase whose fields show below, six to a row (ADR-0017 §5), its size fields then its
    strain fields from a new line. "Isotropic" is a choice of each
    model and shows that kind's Gaussian and Lorentzian terms; an anisotropic model shows its own numbers, so the two
-   are never set together and no note is needed. Leaving Isotropic is refused while its terms are not 0 and fixed,
-   so nothing is dropped unseen. An older file's terms with the model none load as Isotropic, and its one-microstrain
+   are never set together and no note is needed. Leaving Isotropic for None, or for a model that cannot take its terms
+   over, sets them to 0 and fixed with the choice, as one Undo step that brings the values, uncertainties and Free
+   boxes back (owner, 2026-12-31; refused until then, when nothing could be undone). A constraint that sets or
+   reads a term the new model does not have refuses the choice and is named, whatever the term's value and Free box, a
+   fixed 0 included, also where a shape or an Ellipsoid would take the size over; a platelet and a needle keep the terms
+   and their constraints. An alias of a phase that is left with no model refuses it too, as the phase has no row in the
+   file then. Python and a file's text have no Undo, so there the choice is still
+   refused while a term is not 0 and fixed. An older file's terms with the model none load as Isotropic, and its one-microstrain
    model loads as the same Isotropic terms. A shape shows its lengths and the orientation angles its
    class has. A model switch leaves the pattern as it was (owner, 2026-12-06): a new shape or Ellipsoid takes over an
    Isotropic size as a sphere with its widths; with no size an Ellipsoid's terms start at 0 and a shape's lengths at
@@ -80,7 +86,10 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    earlier switch left unwritten. A CW doublet whose second line has another wavelength refuses a carry between the
    Isotropic terms and a size model, which only one line would keep, until the size is None or its terms are 0 and
    fixed; between two size models the carry stays exact. A calculation that fails says why on the plot. There is no crystallite picture. The reflection table's size and strain columns are a view option
-   on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
+   on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group. A phase without the model leaves a
+   shared group of the term, and the other phases keep sharing it, one phase alone too. A phase whose model uses the term
+   again joins the group with the group's value and Free state, not its own, and the phase that leads the group stays the
+   leader. A saved project does the same after it is opened. When no phase uses the term any more, the group ends.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
    profile · Instrument, filled from an instrument file and fittable on a standard. The TCH X and Y of a
@@ -106,6 +115,17 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    fit, shared-parameter and constraint references, and use the original experiment version for
    semantic moves such as X and Y. Foreign CIF names keep their own read aliases. A save writes
    current names; independent project and structure envelopes keep their own declarations.
+10. **Plain units.** A size or strain coefficient and a reflection's strain are plain numbers with a unit a reader can
+    check, with no power of ten hidden in the definition: Stephens's S_HKL in Å⁻⁴ as in Stephens' paper, a platelet or
+    needle term and a harmonic one in Å⁻¹, a term of the quadratic form in Å⁻³, the strain a fraction. They used to be
+    FullProf's scaled numbers. A file with such a number is of `_edi.schema_version 8`, in the experiment, in
+    `analysis.edi` and as the last column of a scan's results. The numbers of an older file are
+    converted as it is opened, its uncertainties, starts, results and constraints too. The file itself changes when you
+    save, or before a scan adds its rows; a fit alone leaves it as it is. An older program refuses the newer file. In a
+    file of version 8 a value below 10⁻⁴ is written with a power of ten, `6.52e-9(84)`.
+    crysta holds the one table of the factors and units. Every surface asks `units_label` with the coefficient's basis
+    label, and the FullProf and GSAS-II readers and writers change to and from the other program's units at their own
+    edge, so nothing between them knows a scaled number.
 
 ## Consequences
 

@@ -11,6 +11,7 @@
 #include <charconv>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -390,6 +391,7 @@ struct Bank {
     std::string name;  // empty for a one-bank file
     std::string text;
     std::set<std::string> supplied;
+    std::set<std::string> converted;  // the tags whose number is worked out, not the file's own (ADR-0098)
     std::optional<std::array<double, 3>> range;
     std::string note;
     std::string refusal;  // why the bank could not be read (InstrumentBank::refusal); its text is then not read
@@ -400,6 +402,8 @@ struct Bank {
         text += tag + " " + number(value) + "\n";
         if (from_file) supplied.insert(tag);
     }
+    // Names items whose number an importer worked out: a save gives them six significant digits.
+    void computed(std::initializer_list<const char*> tags) { converted.insert(tags.begin(), tags.end()); }
     void line(const std::string& text_line) { text += text_line + "\n"; }
     // A decoded value: given, it is supplied; unknown, the tag is named with `?` (the experiment's own then stays);
     // absent, the tag is left out.
@@ -446,7 +450,7 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
         try {
             InstrumentBank bank{name, instrument_bank_experiment(block, where), banks[k].supplied, banks[k].range,
                                 banks[k].note, {}, {}};
-            finish_instrument_bank(bank, where);
+            finish_instrument_bank(bank, where, banks[k].converted);
             out.banks.push_back(std::move(bank));
         } catch (const std::exception& error) {
             if (banks.size() == 1) throw;

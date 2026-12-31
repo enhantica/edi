@@ -149,7 +149,7 @@ steps:
     target: microstructure.strain_model.0
     tab: basic
   explain: Each phase linked to an experiment has its own size and strain. Here the size model is Isotropic, its Lorentzian
-    size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 1656.
+    size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 6.62·10⁻⁹ Å⁻⁴.
 - id: step-03
   action: Choose the Isotropic strain model and free its Lorentzian term.
   interfaces:
@@ -360,7 +360,7 @@ steps:
   - title: Read the fit result
     expectChi2: 2.48
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again.
-      **Strain S₀₄₀** is about 1630 with an s.u. of about 210: the strain is along b.'
+      **Strain S₀₄₀** is about 6.5×10⁻⁹ Å⁻⁴ with an s.u. of about 0.8×10⁻⁹: the strain is along b.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -369,7 +369,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit ends at reduced χ² 2.48 and Rwp 6.25 %, and S040 at 1630(210), FullProf's 1634(212) in edi's units. The
+  explain: The fit ends at reduced χ² 2.48 and Rwp 6.25 %, and S040 at 6.52(84)·10⁻⁹ Å⁻⁴, FullProf's 6.54(85)·10⁻⁹. The
     strain is along b.
 - id: step-07
   action: Choose an ellipsoid crystallite shape and free its lengths.
@@ -526,7 +526,7 @@ steps:
   - title: Read the fit result
     expectChi2: 2.34
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest
-      yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **Strain S₀₄₀** has fallen to about 0 with an s.u. near 300.
+      yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **Strain S₀₄₀** has fallen to about 0.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -547,10 +547,10 @@ steps:
   - cli
   page: experiment
   python: "sizes = experiment.apparent_sizes('LaMnO3')\n# Each reflection: hkl, d in Å, LVol and LArea in nm, the apparent\
-    \ strain in 10⁻⁶\nfor i in range(8):\n    print(sizes['index_h'][i], sizes['index_k'][i], sizes['index_l'][i],\n     \
-    \     round(sizes['d_spacing'][i], 3), round(sizes['size_lvol'][i], 1),\n          round(sizes['size_larea'][i], 1), round(sizes['strain'][i]))\n\
+    \ strain as a fraction\nfor i in range(8):\n    print(sizes['index_h'][i], sizes['index_k'][i], sizes['index_l'][i],\n     \
+    \     round(sizes['d_spacing'][i], 3), round(sizes['size_lvol'][i], 1),\n          round(sizes['size_larea'][i], 1), f\"{sizes['strain'][i]:.2e}\")\n\
     for name, (value, uncertainty) in experiment.crystallite('LaMnO3').items():\n    print(name, value, uncertainty)"
-  cli: '# The report lists every reflection with its LVol, LArea (nm) and apparent strain (10⁻⁶)
+  cli: '# The report lists every reflection with its LVol, LArea (nm) and apparent strain (a fraction)
 
     python -m edi report lamn
 
@@ -601,7 +601,7 @@ steps:
     nm³, a sphere of the same volume 115 nm across.'
 results:
 - 'Isotropic size and strain: **Success**, reduced χ² 2.54, Rwp 6.33 %, Lorentzian strain -0.0188(94)°.'
-- 'Stephens strain: **Success**, reduced χ² 2.48, Rwp 6.25 %, S040 1630(210).'
+- 'Stephens strain: **Success**, reduced χ² 2.48, Rwp 6.25 %, S040 6.52(84)·10⁻⁹ Å⁻⁴.'
 - 'Ellipsoid shape: **Success**, reduced χ² 2.34, Rwp 6.07 %, lengths 155(13), 79.7(28) and 122.0(73) nm along a, b and c;
   S040 about 0.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.

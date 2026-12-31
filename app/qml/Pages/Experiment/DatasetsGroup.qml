@@ -266,14 +266,17 @@ SideBarGroup {
                             delegate: Item {
                                 id: column
                                 required property string modelData
+                                required property int index
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
-                                // A scan value fitted to its column, in full on hover (NumberLabel).
-                                NumberLabel {
-                                    anchors.fill: parent
+                                // The rule's name, given by the user: cut in its middle where its column is narrower, whole
+                                // on hover (ADR-0103 T10).
+                                EaComponents.ListViewLabel {
+                                    objectName: `datasets.header.value.${column.index}`
+                                    width: parent.width
                                     horizontalAlignment: column.horizontalAlignment
-                                    number: column.modelData
+                                    text: column.modelData
                                 }
                             }
                         }
@@ -436,6 +439,7 @@ SideBarGroup {
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
+                                // A scan value fitted to its column, in full on hover (NumberLabel).
                                 NumberLabel {
                                     anchors.fill: parent
                                     horizontalAlignment: value.horizontalAlignment
