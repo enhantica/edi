@@ -23,13 +23,16 @@ AppDialog {
     // Create structure's choices, applied once it is made.
     property string newCalcMethod: "rietveld"
     property string newKind: "crystal"
-    // A structure change waiting for its confirmation: the structure, its row, the axis and the value.
+    // A structure change waiting for its confirmation: the structure, its row (RowTableModel.keptRow), the axis and the
+    // value. A structure removed meanwhile takes the question with it.
     property StructureViewModel pendingStructure: null
-    property int pendingIndex: -1
+    onPendingStructureChanged: if (pendingStructure === null)
+        confirm.close()
+    property var pendingRow: null
     property string pendingAxis: ""
     property string pendingToken: ""
     // The structure that was selected when the row's menu opened.
-    property int selectedIndex: -1
+    property var selectedRow: null
     // The magnetic popup of the Structures group; `selected` is -1 for a structure just created.
     signal magneticRequested(StructureViewModel structure, int index, int selected)
 
@@ -94,7 +97,7 @@ AppDialog {
         if (!project.takesChanges())
             return;
         pendingStructure = target;
-        pendingIndex = index;
+        pendingRow = project.structures.keptRow(index);
         pendingAxis = axis;
         pendingToken = token;
         confirm.open();
@@ -105,7 +108,7 @@ AppDialog {
             return;
         if (pendingToken === "magnetic") {
             close();
-            magneticRequested(target, pendingIndex, selectedIndex);
+            magneticRequested(target, pendingRow.row, selectedRow?.row ?? -1);
         } else if (!target.setMagnetic(false)) {
             Session.reportRefusal(target.magneticGroupRefusal);
         }

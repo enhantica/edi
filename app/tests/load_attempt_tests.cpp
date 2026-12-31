@@ -959,6 +959,249 @@ Item {
         QVERIFY(QMetaObject::invokeMethod(owner.data(), "wrong", Q_RETURN_ARG(QVariant, wrong)));
         QVERIFY2(wrong.toString().isEmpty(), qPrintable(wrong.toString()));
     }
+    // The Atom type window belongs to the atom it was opened for: whatever adds, removes, moves or
+    // renames atoms behind it, the type goes to that atom, and with the atom or its structure gone
+    // the window closes and nothing is written.
+    void theAtomTypeWindowStaysWithItsAtom_data() {
+        QTest::addColumn<QString>("change");
+        QTest::addColumn<bool>("tutorial");
+        QTest::addColumn<QString>(
+            "after");  // the labels and types once Fe is chosen, or as they were when it closed
+        const auto add = [](const char* change, const char* after) {
+            for (const bool tutorial : {true, false})
+                QTest::addRow("%s%s", change, tutorial ? ", tutorial" : "")
+                    << change << tutorial << after;
+        };
+        QTest::newRow("Remove pressed, tutorial") << "press" << true << "Al:Fe O1:O O2:O";
+        add("nothing", "Y:Y Al:Fe O1:O O2:O");
+        add("first removed", "Al:Fe O1:O O2:O");
+        add("first removed by the assistant", "Al:Fe O1:O O2:O");
+        add("first brought back", "Y:Y Al:Al O1:Fe O2:O");
+        add("first removed and brought back", "Y:Y Al:Fe O1:O O2:O");
+        add("moved", "O1:O Y:Y Al:Fe O2:O");
+        add("renamed", "Y:Y Xx:Fe O1:O O2:O");
+        add("itself removed", "Y:Y O1:O O2:O");
+        add("itself removed by the assistant", "Y:Y O1:O O2:O");
+        add("another structure", "Y:Y Al:Al O1:O O2:O");
+    }
+    void theAtomTypeWindowStaysWithItsAtom() {
+        QFETCH(QString, change);
+        QFETCH(bool, tutorial);
+        QFETCH(QString, after);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(
+                     EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session->lastError()));
+        ProjectViewModel* project = session->project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+            "ApplicationWindow { width: 1400; height: 900; visible: true\n"
+            "property bool tutorial: false; onTutorialChanged: AppState.tutorialRunning = "
+            "tutorial\n"
+            "AtomSitesGroup { width: 460; structure: Session.project.currentStructure } }",
+            QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto usual = qScopeGuard([&] { window->setProperty("tutorial", false); });
+        const int own = project->structureModels().at(0)->name() == QLatin1String("YAlO3") ? 0 : 1;
+        project->setProperty("currentStructureIndex", own);
+        StructureViewModel* const structure = project->structureModels().at(own);
+        AtomSiteListModel* const sites = structure->atomSites();
+        const auto atoms = [&] {
+            QStringList all;
+            for (int i = 0; i < sites->count(); ++i)
+                all.append(sites->text(i, QStringLiteral("label")) + ':' +
+                           sites->text(i, QStringLiteral("typeSymbol")));
+            return all.join(' ');
+        };
+        QCOMPARE(atoms(), QStringLiteral("Y:Y Al:Al O1:O O2:O"));
+        const auto press = [&](const QString& name) {
+            QQuickItem* item = nullptr;
+            const bool found = QTest::qWaitFor(
+                [&] {
+                    item = item_named(window, name);
+                    return item != nullptr && item->isVisible() && item->width() > 0;
+                },
+                10000);
+            if (found)
+                click(window, item->mapToScene(QPointF(std::min(item->width() / 2, 12.0),
+                                                       item->height() / 2))
+                                  .toPoint());
+            return found;
+        };
+        const auto assistant = [&](std::size_t row) {
+            project->assistant_edit_ = 1;
+            const auto done = qScopeGuard([&] { project->assistant_edit_ = 0; });
+            return project
+                ->applyEdit(
+                    edi::Edit::erase_atom_site(
+                        *project->assistantProject()->structures[static_cast<std::size_t>(own)],
+                        row),
+                    true)
+                .applied;
+        };
+        if (change == u"first brought back") sites->remove(0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        window->setProperty("tutorial", tutorial);
+        QTest::qWait(300);
+        QVERIFY(press(QStringLiteral("atomSite.typeSymbol.1")));
+        auto* dialog = holder->findChild<QObject*>(QStringLiteral("atomType.dialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        if (change == u"press")
+            QVERIFY(press(QStringLiteral("atomSite.remove.0")));
+        else if (change == u"first removed")
+            sites->remove(0);
+        else if (change == u"first removed and brought back") {
+            sites->remove(0);
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QTRY_COMPARE(sites->count(), 3);
+            project->undo();
+        } else if (change == u"first removed by the assistant")
+            QVERIFY(assistant(0));
+        else if (change == u"first brought back")
+            project->undo();
+        else if (change == u"moved") {
+            auto& rows =
+                project->assistantProject()->structures[static_cast<std::size_t>(own)]->atom_sites;
+            rows.assign({rows[2], rows[0], rows[1], rows[3]});
+            sites->sync();
+        } else if (change == u"renamed")
+            QVERIFY(sites->setText(1, QStringLiteral("label"), QStringLiteral("Xx")));
+        else if (change == u"itself removed")
+            sites->remove(1);
+        else if (change == u"itself removed by the assistant")
+            QVERIFY(assistant(1));
+        else if (change == u"another structure")
+            project->setProperty("currentStructureIndex", 1 - own);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const bool closes =
+            change.startsWith(QStringLiteral("itself")) || change == u"another structure";
+        QTRY_COMPARE(dialog->property("visible").toBool(), !closes);
+        if (!closes) {
+            QVERIFY(press(QStringLiteral("atomType.tile.Fe")));
+            QVERIFY(press(QStringLiteral("atomType.isotope.Fe")));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(atoms(), after);
+        const auto& other = project->structureModels().at(1 - own)->structure()->atom_sites;
+        for (const auto& site : other) QVERIFY(std::string(site->type_symbol) != "Fe");
+    }
+    // The other windows opened from a row stay with it too: a structure's and an experiment's own,
+    // an instrument file's banks and the magnetic groups. The first row goes behind the window
+    // opened on the second, or the second itself.
+    void theWindowsOfARowStayWithIt_data() {
+        QTest::addColumn<QString>("window");
+        QTest::addColumn<bool>("itself");
+        for (const char* window : {"structure", "magnetic", "experiment", "banks"})
+            for (const bool itself : {false, true})
+                QTest::addRow("%s, %s removed", window, itself ? "itself" : "first")
+                    << window << itself;
+    }
+    void theWindowsOfARowStayWithIt() {
+        QFETCH(QString, window);
+        QFETCH(bool, itself);
+        const bool structures = window == u"structure" || window == u"magnetic";
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") +
+                     (structures ? "pd-neut-cwl_yalo3-al2o3-spodi/project"
+                                 : "pd-neut-tof_ncaf-wish-2bank_start-3/project"))),
+                 qPrintable(session->lastError()));
+        ProjectViewModel* project = session->project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+            "ApplicationWindow { id: root; width: 1400; height: 900; visible: true\n"
+            "property var asked: null; property var shown: null\n"
+            "StructureTypeDialog { id: structure; project: Session.project; onMagneticRequested: "
+            "(s, index, selected) => root.asked = [s.name, index, selected] }\n"
+            "ExperimentTypeDialog { id: experiment; project: Session.project }\n"
+            "InstrumentBanksDialog { id: banks; project: Session.project }\n"
+            "Component { id: magnetic; MagneticPopup { project: Session.project; structureIndex: "
+            "1; structure: Session.project.structureAt(1) } }\n"
+            "function show(kind, file) {\n"
+            "if (kind === \"structure\") structure.choose(Session.project.structureAt(1), 1, "
+            "\"structure\", \"magnetic\");\n"
+            "else if (kind === \"experiment\") { "
+            "experiment.openType(Session.project.currentExperiment, 1); shown = experiment; }\n"
+            "else if (kind === \"banks\") { banks.openFor(file, "
+            "Session.project.planInstrumentLoad(file, [1])); shown = banks; }\n"
+            "else { shown = magnetic.createObject(Overlay.overlay); shown.open(); } }\n"
+            "function accept() { if (shown === null) structure.applyPending(); else "
+            "shown.accept(); } }",
+            QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow*>(holder.data())));
+        if (!structures) project->setCurrentExperimentIndex(1);
+        const QString own = structures ? project->structureModels().at(1)->name()
+                                       : project->experimentModels().at(1)->name();
+        const QTemporaryDir root;
+        const QString file = root.filePath(QStringLiteral("bank.instprm"));
+        QVERIFY(write(
+            file,
+            "#GSAS-II instrument parameter file; do not add/delete "
+            "items!\nType:PNT\nBank:1.0\nfltPath:45.0\n"
+            "2-theta:154.0\ndifC:16000.0\ndifA:0.0\ndifB:0.0\nZero:0.0\nalpha:0.09\nbeta-0:0."
+            "025\nbeta-1:0.03\n"
+            "beta-q:0.0\nsig-0:16.0\nsig-1:24.0\nsig-2:1.25\nsig-q:0.0\nX:1.2\nY:2.5\nZ:0.0\n"));
+        QVERIFY(QMetaObject::invokeMethod(holder.data(), "show", Q_ARG(QVariant, window),
+                                          Q_ARG(QVariant, file)));
+        const QPointer<QObject> dialog(
+            window == u"structure"
+                ? holder->findChild<QObject*>(QStringLiteral("structures.typeDialog.confirm"))
+                : holder->property("shown").value<QObject*>());
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        if (structures)
+            project->removeStructure(itself ? 1 : 0);
+        else
+            project->eraseExperiment(itself ? 1 : 0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QTRY_COMPARE(!dialog.isNull() && dialog->property("visible").toBool(), !itself);
+        const auto& experiments = project->assistantProject()->experiments;
+        if (itself) {
+            if (window == u"banks") QVERIFY(experiments.front()->instrument_file_name.empty());
+            return;
+        }
+        if (window == u"structure") {
+            QVERIFY(QMetaObject::invokeMethod(holder.data(), "accept"));
+            const QVariant asked = holder->property("asked");
+            const QVariantList told = asked.canConvert<QJSValue>()
+                                          ? asked.value<QJSValue>().toVariant().toList()
+                                          : asked.toList();
+            QCOMPARE(told.value(0).toString(), own);
+            QCOMPARE(told.value(1).toInt(), 0);
+        } else if (window == u"magnetic") {
+            QCOMPARE(dialog->property("structureIndex").toInt(), 0);
+            QCOMPARE(dialog->property("structure").value<StructureViewModel*>()->name(), own);
+        } else if (window == u"experiment") {
+            QCOMPARE(dialog->property("experimentIndex").toInt(), 0);
+            QCOMPARE(dialog->property("experiment").value<ExperimentViewModel*>()->name(), own);
+        } else {
+            QVERIFY(experiments.front()->instrument_file_name.empty());
+            QVERIFY(dialog->property("acceptable").toBool());
+            QVERIFY(QMetaObject::invokeMethod(holder.data(), "accept"));
+            QTRY_COMPARE(QString::fromStdString(experiments.front()->instrument_file_name),
+                         QStringLiteral("bank.instprm"));
+            QCOMPARE(QString::fromStdString(experiments.front()->name.value()), own);
+        }
+    }
     // The room a table keeps is its own structure's: another structure's numbers set it afresh, in a table with a model for
     // each structure and in one that keeps its model.
     void anotherStructureSetsTheRoomAfresh() {

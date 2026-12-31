@@ -22,6 +22,20 @@ AppDialog {
     property ProjectViewModel project: null
     property int structureIndex: -1
     property StructureViewModel structure: null
+    // The analysed structure's row (RowTableModel.keptRow): when it moves, its groups are searched again; when the
+    // structure is gone, the popup closes.
+    property var parentRow: null
+    Connections {
+        target: popup.project?.structures ?? null
+        function onCountChanged() {
+            if (popup.parentRow?.valid === false) {
+                popup.close();
+            } else if (popup.parentRow && popup.parentRow.row !== popup.structureIndex) {
+                popup.structureIndex = popup.parentRow.row;
+                popup.find();
+            }
+        }
+    }
     // A k to start from (the k-vector popup's choice), else the first preset.
     property string initialK: ""
     // The stored or ranked propagation vectors in their original order.
@@ -385,6 +399,7 @@ AppDialog {
             return;
         retireRequest();
         structureIndex = index;
+        parentRow = project.structures.keptRow(index);
         structure = project.structureAt(index);
         presets = project.magneticPresets(index);
         sites = project.magneticSites(index);
@@ -448,6 +463,7 @@ AppDialog {
         pendingGraph = null;
     }
     Component.onCompleted: {
+        parentRow = project.structures.keptRow(structureIndex);
         presets = project.magneticPresets(structureIndex);
         sites = project.magneticSites(structureIndex);
         chosenSites = sites.filter(s => s.magnetic).map(s => s.id);

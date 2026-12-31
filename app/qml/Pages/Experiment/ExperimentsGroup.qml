@@ -491,9 +491,10 @@ SideBarGroup {
     // it for another program.
     // `blocks`: the experiment blocks a loaded file fills, all of an experiment's banks or one (edi ADR-0135).
     // `drafting`: opened in Create experiment, whose experiment is not in the project.
+    // The blocks follow their experiments until the file is chosen (RowTableModel.keptRow); a scan's rows are its files.
     function openInstrumentMenu(experiment, anchor, blocks, drafting = false) {
         instrumentMenu.target = experiment;
-        instrumentMenu.blocks = blocks;
+        instrumentMenu.blocks = drafting || group.scan ? blocks : blocks.map(block => group.project.experiments.keptRow(block));
         instrumentMenu.drafting = drafting;
         instrumentMenu.popup(anchor, 0, anchor.height + (drafting ? AppSizes.inputSpacing : 0));
     }
@@ -600,7 +601,9 @@ SideBarGroup {
             return;
         // Create experiment shows a refusal under its own row, and the data chosen meanwhile decide what is filled.
         const fresh = experiment === project.newExperimentTarget;
-        const filled = fresh ? project.newExperimentBlocks() : blocks;
+        const filled = fresh ? project.newExperimentBlocks() : blocks.map(block => block.row ?? block);
+        if (!fresh && filled.includes(-1))
+            return;
         const plan = project.planInstrumentLoad(path, filled);
         if (plan.error !== "") {
             if (!fresh)

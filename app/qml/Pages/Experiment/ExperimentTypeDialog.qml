@@ -22,6 +22,22 @@ AppDialog {
     property ProjectViewModel project: null
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
+    // The experiment's name, which a type choice keeps while it replaces the view model: its slot is found by it when
+    // others come or go, and the dialog closes when the experiment is gone.
+    property string openedName: ""
+    Connections {
+        target: dialog.creating ? null : dialog.project?.experiments ?? null
+        function onCountChanged() {
+            const model = dialog.project.experiments;
+            let slot = model.count - 1;
+            while (slot >= 0 && model.text(slot, "name") !== dialog.openedName)
+                --slot;
+            if (slot < 0)
+                dialog.close();
+            else
+                dialog.experimentIndex = slot;
+        }
+    }
     property bool creating: true
     // Its files were chosen for this type.
     readonly property bool holdsFiles: creating && project !== null && project.newExperimentHoldsFiles
@@ -52,6 +68,7 @@ AppDialog {
         }
         creating = false;
         experimentIndex = index;
+        openedName = experiment?.name ?? "";
         dialog.experiment = Qt.binding(() => dialog.project && dialog.project.currentExperimentIndex === dialog.experimentIndex && dialog.project.currentExperiment ? dialog.project.currentExperiment : experiment);
         open();
     }
