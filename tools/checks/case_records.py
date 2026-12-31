@@ -56,6 +56,10 @@ def section(structure_from: str, case_tags: list[dict[str, str]]) -> str:
     return 'Powder'
 
 
+# Families of the registry with one value each, there for the experiment type's boxes; no list shows them.
+ONE_VALUE = ('dimensionality', 'polarisation')
+
+
 def tags(root: Path, case: str) -> list[dict[str, str]] | None:
     """The case's tags in the app's order, as its Examples list shows them; None without an entry.
 
@@ -70,6 +74,7 @@ def tags(root: Path, case: str) -> list[dict[str, str]] | None:
     return [
         {'facet': facet, 'value': value, 'label': known.get(value, {}).get('label', '')}
         for facet, known in vocabulary.items()
+        if facet not in ONE_VALUE
         for value in values.get(facet, [])
         if value != '__not_applicable__'  # X-rays have no neutron polarisation (ADR-0031)
     ]
