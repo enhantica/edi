@@ -9,6 +9,7 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QDirIterator>
@@ -448,6 +449,15 @@ class LoadAttemptTests : public QObject {
         return session.project();
     }
 
+    // The worker's jobs so far are over, before the app is told of their end.
+    static bool workerIsDone(ProjectViewModel* project) {
+        const auto done = std::make_shared<std::binary_semaphore>(0);
+        project->assistantWorker().submit("after the jobs so far", [done](const auto&, const auto&) {
+            done->release();
+            return edi::work::Delivery{};
+        });
+        return done->try_acquire_for(std::chrono::seconds(20));
+    }
     static bool write(const QString& path, const QByteArray& text) {
         QFile file(path);
         return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
@@ -8812,7 +8822,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(settled() && project->undoBlocked().isEmpty(), 15000);
         QCOMPARE(bytes(), wrote ? row : fitted);
         QCOMPARE(project->modified(), wrote);
-        QVERIFY(!QDir(analysis + QStringLiteral("/.edi-set-aside")).exists());
+        // A row the run did not report: the results before it stay set aside.
+        QCOMPARE(QDir(analysis + QStringLiteral("/.edi-set-aside")).exists(), wrote);
     }
     // A Start waits for the calculation of the last change, and results changed on disk are read before they are used.
     void aScanStartsFromACalculatedProject() {
@@ -9249,8 +9260,175 @@ private slots:
         QVERIFY(project->canRedo() && !project->modified());
     }
 
-    // An app that ended with results set aside for a run that wrote nothing: the next opening puts them back; what a
-    // run had replaced by then is let go, and what a running app holds is left to it.
+    // A stopped Continue whose only change is a note beside the rows leaves the time, outcome and
+    // template recorded for them, also when the note is of a dataset it passed over.
+    void aRunThatTookNoDatasetKeepsTheRunRecord_data() {
+        QTest::addColumn<QByteArray>("skipped");
+        QTest::newRow("a note") << QByteArray("False");
+        QTest::newRow("a skipped dataset") << QByteArray("True");
+    }
+    void aRunThatTookNoDatasetKeepsTheRunRecord() {
+        QFETCH(QByteArray, skipped);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        const QDir analysis(place + QStringLiteral("/analysis"));
+        const auto text = [&](const char* name) {
+            QFile file(analysis.filePath(QString::fromLatin1(name)));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&](const char* name, const QByteArray& bytes) {
+            QSaveFile file(analysis.filePath(QString::fromLatin1(name)));
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() &&
+                   file.commit();
+        };
+        QByteArray last;  // the dataset without a row
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            FitViewModel* fit = project->fit();
+            const auto settled = [&] {
+                return !fit->running() && !project->calculating() && project->readyForEdit();
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            if (fit->canReset()) fit->reset();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            fit->start();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+        }
+        for (const char* name : {"results.csv", "results-provenance.csv"}) {
+            QByteArray rows = text(name);
+            if (rows.isEmpty()) continue;
+            const qsizetype cut = rows.lastIndexOf('\n', rows.size() - 2) + 1;
+            if (last.isEmpty()) last = rows.mid(cut, rows.indexOf(',', cut) - cut);
+            QVERIFY(write(name, rows.left(cut)));
+        }
+        const QByteArray record = text("scan-run.json");
+        QVERIFY(!last.isEmpty() && !record.isEmpty() && text("scan-notes.csv").isEmpty());
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        FitViewModel* fit = project->fit();
+        const auto settled = [&] {
+            return !fit->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t(2));
+        fit->start();
+        QVERIFY2(fit->running(), qPrintable(project->lastError()));
+        fit->cancel();
+        QVERIFY(workerIsDone(project));
+        // What crysta writes before the row of a dataset, or in place of it.
+        QVERIFY(write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\n" +
+                                            last + ",1," + skipped + ",\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t(2));
+        QVERIFY(project->modified());
+        QCOMPARE(text("scan-run.json"), record);
+    }
+
+    // A run over outdated results ends without a dataset of its own: they come back, byte for byte. When the files hold
+    // a row it did not report, that stays, and they are kept in their folder.
+    void aFreshRunWithoutADatasetKeepsTheResults_data() {
+        QTest::addColumn<bool>("closed");
+        QTest::addColumn<QByteArray>("found");
+        for (const bool closed : {false, true})
+            for (const char* found : {"note", "skip", "row"})
+                QTest::addRow("%s, %s", closed ? "closed" : "stopped", found) << closed << QByteArray(found);
+    }
+    void aFreshRunWithoutADatasetKeepsTheResults() {
+        QFETCH(bool, closed);
+        QFETCH(QByteArray, found);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        const QDir analysis(place + QStringLiteral("/analysis"));
+        const auto held = [&] {
+            QMap<QString, QByteArray> out;
+            for (const QString& name : analysis.entryList(QDir::Files | QDir::Hidden)) {
+                QFile file(analysis.filePath(name));
+                if (file.open(QIODevice::ReadOnly)) out[name] = file.readAll();
+            }
+            return out;
+        };
+        const auto opened = [&](Session& session) {
+            if (!session.openProject(QUrl::fromLocalFile(place))) return false;
+            ProjectViewModel* project = session.project();
+            return QTest::qWaitFor([&] { return !project->calculating() && project->readyForEdit(); }, 60000);
+        };
+        const auto ended = [](ProjectViewModel* project) {
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        {
+            Session session(nullptr);
+            QVERIFY2(opened(session), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            if (project->fit()->canReset()) project->fit()->reset();
+            QTRY_VERIFY_WITH_TIMEOUT(ended(project), 60000);
+            project->fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(ended(project), 240000);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(ended(project) && !project->modified(), 60000);
+        }
+        {  // recorded for another template
+            QJsonObject record = QJsonDocument::fromJson(held().value(QStringLiteral("scan-run.json"))).object();
+            QVERIFY(!record.value(QStringLiteral("template")).toString().isEmpty());
+            record[QStringLiteral("template")] = QString(64, QLatin1Char('0'));
+            QVERIFY(write(analysis.filePath(QStringLiteral("scan-run.json")), QJsonDocument(record).toJson()));
+        }
+        const auto results = held();
+        const QByteArray rows = results.value(QStringLiteral("results.csv"));
+        QCOMPARE(rows.count('\n'), 4);
+        const QByteArray first = rows.mid(rows.indexOf('\n') + 1);
+        {
+            Session session(nullptr);
+            QVERIFY2(opened(session), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            FitViewModel* fit = project->fit();
+            QVERIFY(fit->outOfDate());
+            QSignalSpy told(project, &ProjectViewModel::message);
+            QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
+            fit->start();
+            QCOMPARE(asked.count(), 1);
+            project->answerOneWay(asked.last().at(0).toInt(), true);
+            QVERIFY2(fit->running(), qPrintable(project->lastError()));
+            fit->cancel();
+            QVERIFY(workerIsDone(project));
+            QByteArray written = rows.left(rows.indexOf('\n') + 1);
+            if (found == "row") written += first.left(first.indexOf('\n') + 1);
+            QVERIFY(write(analysis.filePath(QStringLiteral("results.csv")), written));
+            if (found != "row")
+                QVERIFY(write(analysis.filePath(QStringLiteral("scan-notes.csv")),
+                              "file_path,negative_points,skipped_dataset,refusal\n" + first.left(first.indexOf(',')) +
+                                  (found == "skip" ? ",1,True,\n" : ",1,False,\n")));
+            if (!closed) {
+                QTRY_VERIFY_WITH_TIMEOUT(ended(project), 240000);
+                QCOMPARE(project->scanSession()->index().fitted, std::size_t(found == "row" ? 1 : 3));
+                QCOMPARE(told.count(), found == "row" ? 1 : 0);
+            }
+        }
+        const auto after = held();
+        const QDir place_aside(analysis.filePath(QStringLiteral(".edi-set-aside")));
+        const QStringList kept_in = place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs);
+        QCOMPARE(kept_in.size(), found == "row" ? 1 : 0);
+        if (found == "row") {
+            QCOMPARE(after.value(QStringLiteral("results.csv")).count('\n'), 2);
+            QFile kept(place_aside.filePath(kept_in.first() + QStringLiteral("/results.csv")));
+            QVERIFY(kept.open(QIODevice::ReadOnly));
+            QCOMPARE(kept.readAll(), rows);
+            return;
+        }
+        QCOMPARE(after.keys(), results.keys());
+        for (const QString& name : results.keys()) QVERIFY2(after.value(name) == results.value(name), qPrintable(name));
+    }
+
+    // An app that ended with results set aside for a run that wrote nothing: the next opening puts them back, unless the
+    // scan has results by then; they stay in their folder then, and what a running app holds is left to it.
     void openingPutsSetAsideResultsBack() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -9318,7 +9496,7 @@ private slots:
         QVERIFY(write(aside + QStringLiteral("/results.csv"), "older\n"));
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(held().value(QStringLiteral("results.csv")), results.value(QStringLiteral("results.csv")));
-        QVERIFY(!QDir(aside).exists());
+        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
     }
     void partialScanResultsAskFirst() {
         QFETCH(bool, some);

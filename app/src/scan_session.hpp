@@ -127,14 +127,16 @@ class ScanSession : public QObject {
         std::shared_ptr<QLockFile> held;  // while this app has them set aside
         bool found = false;               // left by an app that ended: result files there by now are newer
     };
-    // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
-    // is let go. `why` when results are set aside and cannot be taken: another app still has them, or they or their
-    // folder cannot be read. `foreign`: what stands where set-aside results are kept but is no folder of the project's
-    // own (a link, a file); it is neither read nor changed.
+    // What an app that ended left set aside for a run that wrote nothing, to be put back. `kept`:
+    // where such results stay, as there are others now and whose is not known. `why` when results
+    // are set aside and cannot be taken: another app still has them, or they or their folder
+    // cannot be read. `foreign`: what stands where set-aside results are kept but is no folder of
+    // the project's own (a link, a file); it is neither read nor changed.
     struct SetAside {
         std::optional<Cleared> results;
         QString why;
         QStringList foreign;
+        QStringList kept;
     };
     SetAside setAside(const edi::Project& project) const;
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
@@ -148,8 +150,10 @@ class ScanSession : public QObject {
     }
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);
-    // The run started: what it replaces is let go.
+    // The run has a dataset: what it replaces is let go.
     static void dropCleared(const Cleared& taken);
+    // What was taken away stays in its folder, and the next opening tells.
+    static void keepCleared(const Cleared& taken);
     // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
     bool holdsResults(const edi::Project& project) const;
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.

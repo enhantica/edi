@@ -652,10 +652,19 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
             return fs::exists(analysis_dir(project) / name);
         });
         if (newer) {
-            dropCleared(taken);
+            keepCleared(taken);
             return {};
         }
-        edi::change_project_files(working_root(project).string(), taken.files, {});
+        // What the run wrote before its first dataset goes.
+        std::vector<std::string> removed;
+        for (const char* name : kResultFiles) {
+            const std::string path = (analysis_dir(project) / name).string();
+            if (fs::exists(path) && std::ranges::none_of(taken.files, [&](const auto& file) {
+                    return file.first == path;
+                }))
+                removed.push_back(path);
+        }
+        edi::change_project_files(working_root(project).string(), taken.files, removed);
         edi::note_scan_results(working_root(project).string(), taken.lost);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
@@ -663,6 +672,10 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
     dropCleared(taken);
     run_ = taken.run;
     return {};
+}
+
+void ScanSession::keepCleared(const Cleared& taken) {
+    if (taken.held) taken.held->unlock();
 }
 
 void ScanSession::dropCleared(const Cleared& taken) {
@@ -693,7 +706,7 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
         }
         std::ranges::sort(left);  // the newest last
         for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
-            // A result file there now is the run's own: it had started.
+            // A result file there now is the run's own, or another window's.
             const bool replaced = std::ranges::any_of(
                 kResultFiles, [&](const char* name) { return fs::exists(directory / name); });
             const bool wanted = !answer.results && !replaced;
@@ -719,6 +732,12 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
                                                       &std::pair<std::string, std::string>::first);
                 if (record != taken.files.end()) (void)decodeRun(record->second, taken.run);
                 answer.results = std::move(taken);
+                continue;
+            }
+            // Whose the results there now are is not known.
+            if (holds) {
+                answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
+                keepCleared(taken);
                 continue;
             }
             dropCleared(taken);
