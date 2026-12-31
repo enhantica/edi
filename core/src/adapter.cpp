@@ -20243,13 +20243,25 @@ BackgroundEstimate background_estimate_defaults(const ExperimentBase& experiment
 BackgroundEstimate estimate_background(const ExperimentBase& experiment, const BackgroundEstimateOptions& options) {
     const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {
-        // A polynomial about its origin, a Chebyshev series over its domain: the declared ones, else the middle
-        // and the range of the included data.
+        // A polynomial about its origin, a Chebyshev series over its domain: the declared ones,
+        // else the middle and the range of the included data, which the estimate also takes where
+        // the declared ones do not suit.
+        crysta::BackgroundEstimateOptions engine = engine_estimate_options(options);
+        // Not where an alias, by which a constraint names it, or a parametric fit names a term.
+        if (const Project* project = experiment.background_terms.host()) {
+            const auto names_one = [prefix = datablock_key(experiment.name.value(), "experiment") +
+                                             ".background."](const auto& row) {
+                return row->parameter_unique_name.value().starts_with(prefix);
+            };
+            engine.keep_range = std::ranges::any_of(project->aliases, names_one) ||
+                                std::ranges::any_of(project->sequential_fit.shared, names_one);
+        }
         const double first = input.x.empty() ? 0.0 : input.x.front();
         const double last = input.x.empty() ? 1.0 : input.x.back();
         const crysta::BackgroundEstimate estimate = crysta::estimate_background_series(
-            input, engine_estimate_options(options), experiment.background_type,
-            experiment.background_origin.value_or(0.5 * (first + last)), experiment.background_x_min.value_or(first),
+            input, engine, experiment.background_type,
+            experiment.background_origin.value_or(0.5 * (first + last)),
+            experiment.background_x_min.value_or(first),
             experiment.background_x_max.value_or(last));
         BackgroundEstimate out = from_engine(estimate, input.used_model);
         out.origin = estimate.origin;
@@ -20494,12 +20506,10 @@ void apply_background_estimate(ExperimentBase& experiment, const BackgroundEstim
                                const BackgroundEstimateOptions& options) {
     if (!estimate.terms.empty()) {
         set_background_terms(experiment, estimate.terms);
-        // The origin or domain the terms are about, when the experiment declared none.
+        // The origin or domain the terms are about.
         if (experiment.background_type == "polynomial") {
-            if (!experiment.background_origin) {
-                experiment.background_origin = estimate.origin;
-            }
-        } else if (!experiment.background_x_min || !experiment.background_x_max) {
+            experiment.background_origin = estimate.origin;
+        } else {
             experiment.background_x_min = estimate.x_min;
             experiment.background_x_max = estimate.x_max;
         }
@@ -20543,6 +20553,7 @@ bool refresh_background_estimates(Project& project, std::vector<std::pair<std::s
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     fill_crysta_relations(project, engine);
+    fill_crysta_sequential(project.sequential_fit, engine.sequential_fit);  // its Shared names
     std::vector<std::pair<std::size_t, std::string>> engine_reasons;
     crysta::refresh_background_estimates(engine, reasons != nullptr ? &engine_reasons : nullptr);
     if (reasons != nullptr) {
