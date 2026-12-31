@@ -21,11 +21,11 @@ PLATFORMS = ('linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan')
 HOME = f'/repositories/{crysta_archives.PUBLIC_ID}/'
 
 
-def archive(platform):
+def archive(platform, source=PIN):
     """A packed SDK that holds its manifest alone, and its record."""
     native = platform in PLATFORMS[:3]
     ran = {'cpp_tier': {'passed': 7, 'total': 7}, 'corpus': {'passed': 3, 'total': 3}}
-    manifest = {'source_sha': PIN, 'source_tree': TREE, 'platform': platform}
+    manifest = {'source_sha': source, 'source_tree': TREE, 'platform': platform}
     manifest['tested'] = ran if native else {'cpp_tier': 'linux-64', 'corpus': 'linux-64'}
     data, packed = json.dumps(manifest).encode(), io.BytesIO()
     with tarfile.open(fileobj=packed, mode='w:gz') as made:
@@ -166,11 +166,23 @@ def test_a_busy_github_is_asked_again(release, tmp_path):
         take(release, tmp_path)
 
 
-def test_a_commit_without_a_release_is_refused_at_once(release, tmp_path):
+def test_a_commit_without_a_release_is_refused_at_once(release, tmp_path, monkeypatch, capsys):
     release.serve()
-    with pytest.raises(crysta_archives.RefusedError, match='has no release'):
-        crysta_archives.take('e6' * 20, tmp_path, ['linux-64'])
-    assert len(release.asked) == 1
+    del release.answers[f'releases/tags/build-{PIN}']
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['crysta_archives.py', 'take', '--sha', PIN, '--archives', str(tmp_path), 'linux-64'],
+    )
+    assert crysta_archives.main() == 1, 'CI must stop when the pinned release does not exist'
+    error = capsys.readouterr().err
+    assert PIN in error and 'has no release' in error and 'public repository' in error, (
+        'The refusal names the missing commit and where it must be published'
+    )
+    assert [path for path, _ in release.asked] == [HOME + f'releases/tags/build-{PIN}'], (
+        'A missing pinned release cannot fall back to another release'
+    )
+    assert not list(tmp_path.iterdir()), 'No archive is handed on when the release is missing'
 
 
 ARCHIVE = f'crysta-sdk-{PIN}-linux-64.tar.gz'
@@ -211,6 +223,31 @@ def test_a_wrong_release_is_refused_and_leaves_nothing(release, tmp_path, change
     with pytest.raises(crysta_archives.RefusedError, match=reason):
         take(release, tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_wrong_checksum_is_refused_even_when_the_file_matches_github(release, tmp_path, capfd):
+    checksum = f'{ARCHIVE}.sha256'
+    release.files[checksum] = f'{"0" * 64}  {ARCHIVE}\n'.encode()
+    with pytest.raises(crysta_archives.RefusedError, match='linux-64: the record does not hold'):
+        take(release, tmp_path)
+    assert 'checksum' in capfd.readouterr().err, (
+        'The record reader reports the checksum mismatch after transport verification'
+    )
+    assert not list(tmp_path.iterdir()), 'An archive with a wrong checksum is never handed on'
+
+
+def test_an_archive_for_another_commit_is_refused_with_valid_checksums(release, tmp_path, capfd):
+    archive_bytes, _ = archive('linux-64', source='e6' * 20)
+    digest = hashlib.sha256(archive_bytes).hexdigest()
+    release.files[ARCHIVE] = archive_bytes
+    release.files[f'{ARCHIVE}.sha256'] = f'{digest}  {ARCHIVE}\n'.encode()
+    release.records['linux-64']['archive_sha256'] = digest
+    with pytest.raises(crysta_archives.RefusedError, match='linux-64: the record does not hold'):
+        take(release, tmp_path)
+    assert f'not {PIN} on linux-64' in capfd.readouterr().err, (
+        'The refusal comes from the embedded source commit, despite matching file digests'
+    )
+    assert not list(tmp_path.iterdir()), 'An archive from a different commit is never handed on'
 
 
 def test_a_desk_takes_the_pinned_archive_once(release, tmp_path, monkeypatch):
