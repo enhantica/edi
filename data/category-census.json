@@ -8008,6 +8008,11 @@
       "category": "_fit_result_bank"
     },
     {
+      "member": "ExperimentBase::fit_points",
+      "type": "std::optional<std::uint64_t>",
+      "not_storage": "which points its last fit used, never saved"
+    },
+    {
       "member": "ExperimentBase::fit_exit_reason",
       "type": "std::string",
       "category": "_fit_result_bank"
