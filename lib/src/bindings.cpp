@@ -3448,7 +3448,12 @@ NB_MODULE(_edi, m) {
         "experiment"_a, "path"_a);
     m.def("_is_gsas_data_file", [](const std::string& path) { return edi::is_gsas_data_file(core_path_text(path)); }, "path"_a);
     m.def("_is_bruker_data_file", [](const std::string& path) { return edi::is_bruker_data_file(core_path_text(path)); }, "path"_a);
-    m.def("_instrument_data_maker", [](const std::string& path) { return edi::instrument_data_maker(core_path_text(path)); }, "path"_a);
+    m.def(
+        "_instrument_data_maker",
+        [](const std::string& path) {
+            return edi::maker_name(edi::instrument_data_maker(core_path_text(path)));
+        },
+        "path"_a);
     // Every pattern of a NeXus or GSAS file, one experiment per bank (`<name>_bank<k>`), or the one pattern it holds.
     m.def(
         "_experiments_with_data_file",
@@ -6727,6 +6732,12 @@ NB_MODULE(_edi, m) {
           "The header line + iteration-table header + pre-fit starting row, from a FitPreamble.");
     m.def("sample_broadening_summary", &edi::sample_broadening_summary, "project"_a,
           "Per experiment and phase with a size or strain model: the models and a shape's LVol and LArea per axis.");
+    m.def(
+        "_copy_scan_file",
+        [](const std::string& from, const std::string& directory) {
+            return edi::copy_scan_file(from, directory, edi::BeamModeEnum::CONSTANT_WAVELENGTH);
+        },
+        "source"_a, "directory"_a);
     m.def("_scan_outcome_line", &edi::scan_outcome_line, "outcome"_a);
     m.def("_fit_notes_text", [](const edi::Project& project) { return edi::fit_notes_text(edi::fit_notes(project)); }, "project"_a);
     m.def("summary_line", &edi::summary_line, "outcome"_a, "variant"_a = "",

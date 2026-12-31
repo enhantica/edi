@@ -63,6 +63,7 @@ TAG_FRAGMENTS = {'_min', '_max', '_step', '_size', '_strain', '_iso_', '_iso_rot
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
+    'core/src/cif_data.cpp': "CIF's column names of a powder pattern (ADR-0141)",
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",

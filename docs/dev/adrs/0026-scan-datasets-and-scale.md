@@ -61,7 +61,7 @@ a long experiment.
 
 crysta writes no `results.csv` row for a file with no intensity above zero or one whose fit was refused before its
 first step, records a file whose fit was refused after the solver ran as a failed row, and lists them all, with
-each file's skipped negative points, in `analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
+each file's points skipped for an intensity at or below zero without an uncertainty, in `analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
 as rows arrive, and `edi fit`): the header, complete lines of four cells, `negative_points` a decimal integer of at
 most 12 digits, `skipped_dataset` `True` or `False`, each scan file named once. A file that breaks the rule is an
 explicit refusal of the index, not a silently different state. A dataset is **processed** when it has a row or is

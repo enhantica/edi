@@ -353623,6 +353623,15 @@ UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_the_wi
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_the_width_model_round_trips_when_the_file_would_not_say_it[separate]
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_tof_fold_adds_size_and_strain_to_sigma_and_gamma
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_saved_scan.py::test_a_scan_saved_before_the_width_model_reopens_with_its_widths
+0.000	tests/test_points_at_or_below_zero.py::test_a_gsas_file_keeps_them_with_its_own_uncertainties
+0.260	tests/test_points_at_or_below_zero.py::test_a_scan_skips_only_those_without_an_uncertainty[-1-5]
+0.260	tests/test_points_at_or_below_zero.py::test_a_scan_skips_only_those_without_an_uncertainty[50-0]
+0.000	tests/test_points_at_or_below_zero.py::test_a_zero_uncertainty_beside_others_still_means_not_measured
+0.000	tests/test_points_at_or_below_zero.py::test_an_ill_file_keeps_them_with_its_own_uncertainties
+0.000	tests/test_points_at_or_below_zero.py::test_columns_keep_them[constant wavelength]
+0.000	tests/test_points_at_or_below_zero.py::test_columns_keep_them[time-of-flight]
+0.010	tests/test_points_at_or_below_zero.py::test_the_points_of_a_weak_pattern_give_its_true_level
+0.000	tests/test_points_at_or_below_zero.py::test_without_a_valid_uncertainty_they_are_left_out
 1.500	tests/test_report_crystallite.py::test_the_report_lists_the_sizes_along_each_axis
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_a_new_name_and_an_ordinary_save_read_back_exactly
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_another_project_is_refused_and_kept[.h5]
@@ -357516,6 +357525,139 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.549	tests/system/py/test_web_parallel_build.py
 # module-cost: 2.709	tests/system/py/test_writer_owned_neighbors.py
 # module-cost: 0.141	tests/test_fullprof_tof_extinction_special.py
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[1-\n]
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[1-\n\n]
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[10-\n]
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[4-\r\n]
+0.000	tests/test_stepped_data_files.py::test_a_time_of_flight_pattern_is_read_too
+0.000	tests/test_stepped_data_files.py::test_intensities_packed_like_columns_stay_columns
+0.000	tests/test_stepped_data_files.py::test_columns_whose_first_row_looks_like_a_start_and_step_stay_columns
+0.000	tests/test_stepped_data_files.py::test_reflections_under_a_title_of_three_numbers_stay_reflections
+0.000	tests/test_stepped_data_files.py::test_comments_and_a_title_do_not_hide_the_pattern[comment among the intensities]
+0.000	tests/test_stepped_data_files.py::test_comments_and_a_title_do_not_hide_the_pattern[title]
+0.000	tests/test_stepped_data_files.py::test_comments_and_a_title_do_not_hide_the_pattern[blank lines]
+0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[1 2 3 4 5-1]
+0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[1 2 3 4 5-2]
+0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[# remark-1]
+0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[# remark-2]
+0.000	tests/test_stepped_data_files.py::test_two_points_under_a_short_heading_are_read
+0.000	tests/test_stepped_data_files.py::test_every_scan_says_a_file_of_hardly_a_point[sequential]
+0.000	tests/test_stepped_data_files.py::test_every_scan_says_a_file_of_hardly_a_point[joint]
+0.000	tests/test_weight_column_data.py::test_each_uncertainty_is_one_over_the_root_of_its_weight[_pd_proc_ls_weight]
+0.000	tests/test_weight_column_data.py::test_each_uncertainty_is_one_over_the_root_of_its_weight[_pd_proc.ls_weight]
+0.000	tests/test_weight_column_data.py::test_each_uncertainty_is_one_over_the_root_of_its_weight[_PD_proc_LS_weight]
+0.000	tests/test_weight_column_data.py::test_the_weight_is_found_by_its_name_and_not_its_place
+0.000	tests/test_weight_column_data.py::test_a_weight_of_zero_leaves_its_point_out
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[-0.5]
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[nan]
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[inf]
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[none]
+0.000	tests/test_weight_column_data.py::test_only_the_first_of_two_lists_is_read_and_said
+0.000	tests/test_weight_column_data.py::test_a_time_of_flight_pattern_is_read_too
+0.000	tests/test_weight_column_data.py::test_a_third_column_of_uncertainties_stays_one
+0.000	tests/test_weight_column_data.py::test_equal_weights_are_kept
+0.000	tests/test_weight_column_data.py::test_a_very_large_weight_is_left_out_at_the_load_as_on_reopening
+0.000	tests/test_weight_column_data.py::test_only_weights_of_zero_are_refused
+0.000	tests/test_weight_column_data.py::test_uncertainties_win_over_weights
+0.000	tests/test_weight_column_data.py::test_an_import_and_a_load_take_the_weights_alike[weights-import]
+0.000	tests/test_weight_column_data.py::test_an_import_and_a_load_take_the_weights_alike[weights-load]
+0.000	tests/test_weight_column_data.py::test_an_import_and_a_load_take_the_weights_alike[both-import]
+0.000	tests/test_weight_column_data.py::test_an_import_and_a_load_take_the_weights_alike[both-load]
+0.000	tests/test_weight_column_data.py::test_an_import_refuses_a_weight_that_is_none[-1]
+0.000	tests/test_weight_column_data.py::test_an_import_refuses_a_weight_that_is_none[none]
+0.000	tests/test_weight_column_data.py::test_uncertainties_in_brackets_win_over_weights
+0.000	tests/test_weight_column_data.py::test_brackets_count_in_the_last_digit_and_the_exponent[1.90E2(3)-190.0-3.0]
+0.000	tests/test_weight_column_data.py::test_brackets_count_in_the_last_digit_and_the_exponent[19.00e+1(31)-190.0-3.1]
+0.000	tests/test_weight_column_data.py::test_brackets_count_in_the_last_digit_and_the_exponent[1900e-1(20)-190.0-2.0]
+0.000	tests/test_weight_column_data.py::test_brackets_count_in_the_last_digit_and_the_exponent[190(4)-190.0-4.0]
+0.000	tests/test_weight_column_data.py::test_brackets_count_in_the_last_digit_and_the_exponent[1.9E2(3.5)-190.0-350.0]
+0.000	tests/test_weight_column_data.py::test_every_name_of_the_uncertainty_is_known[_su]
+0.000	tests/test_weight_column_data.py::test_every_name_of_the_uncertainty_is_known[_esd]
+0.000	tests/test_weight_column_data.py::test_every_name_of_the_uncertainty_is_known[_sigma]
+0.000	tests/test_weight_column_data.py::test_two_spellings_of_the_weight_are_refused_by_name
+0.000	tests/test_weight_column_data.py::test_the_other_axis_is_refused_with_both_words[constant wavelength]
+0.000	tests/test_weight_column_data.py::test_the_other_axis_is_refused_with_both_words[time-of-flight]
+0.000	tests/test_weight_column_data.py::test_rows_of_two_lines_are_read_as_the_list_says
+0.000	tests/test_weight_column_data.py::test_numbers_in_a_text_are_no_points
+0.000	tests/test_weight_column_data.py::test_a_calculated_list_is_never_the_measurement[before]
+0.000	tests/test_weight_column_data.py::test_a_calculated_list_is_never_the_measurement[after]
+0.000	tests/test_weight_column_data.py::test_a_file_with_only_a_calculated_list_is_refused
+0.000	tests/test_weight_column_data.py::test_a_wider_list_is_read_by_its_names
+0.000	tests/test_weight_column_data.py::test_a_third_column_of_something_else_is_refused_by_name[_pd_calc_intensity_total]
+0.000	tests/test_weight_column_data.py::test_a_third_column_of_something_else_is_refused_by_name[_pd_proc_intensity_bkg_calc]
+0.000	tests/test_weight_column_data.py::test_every_way_cif_writes_a_list_is_read[byte-order mark]
+0.000	tests/test_weight_column_data.py::test_every_way_cif_writes_a_list_is_read[comments]
+0.000	tests/test_weight_column_data.py::test_every_way_cif_writes_a_list_is_read[quoted]
+0.000	tests/test_weight_column_data.py::test_every_way_cif_writes_a_list_is_read[one value a line]
+0.000	tests/test_weight_column_data.py::test_every_way_cif_writes_a_list_is_read[one line]
+0.000	tests/test_weight_column_data.py::test_every_way_cif_writes_a_list_is_read[text field]
+0.000	tests/test_weight_column_data.py::test_rows_with_an_unknown_value_are_skipped_and_said
+0.000	tests/test_weight_column_data.py::test_reflections_beside_a_weighted_pattern_stay_reflections
+0.000	tests/test_weight_column_data.py::test_a_scan_keeps_the_uncertainties_that_its_copy_calls_exact
+0.001	tests/test_points_at_or_below_zero.py::test_a_load_says_how_many_of_them_count
+0.006	tests/test_points_at_or_below_zero.py::test_a_point_below_zero_never_changes_the_weight_of_another
+0.121	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[a zero among them]
+0.120	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[made from the counts]
+0.130	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[no uncertainties]
+0.119	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[two rows of one x, unsorted]
+0.123	tests/test_points_at_or_below_zero.py::test_a_scan_holds_the_points_a_load_holds[uncertainties]
+0.000	tests/test_points_at_or_below_zero.py::test_a_gsas_bin_left_out_of_an_unmeasured_column_stays_out
+0.032	tests/test_stepped_data_files.py::test_a_scan_refuses_such_a_file_with_its_line
+0.001	tests/test_stepped_data_files.py::test_points_between_other_lines_stay_points
+0.003	tests/test_stepped_data_files.py::test_too_few_intensities_are_no_such_file
+0.003	tests/test_stepped_data_files.py::test_values_after_the_last_point_are_said_and_not_read[1-1 value lies]
+0.003	tests/test_stepped_data_files.py::test_values_after_the_last_point_are_said_and_not_read[100-100 values lie]
+0.103	tests/test_weight_column_data.py::test_a_project_whose_linked_cif_has_the_other_axis_opens_without_it
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[bracket, else weight-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[bracket, else weight-load]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[left out beside no usable su-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[left out beside no usable su-load]
+0.003	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[neither-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[neither-load]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[some brackets-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[some brackets-load]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su missing-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su missing-load]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else bracket-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else bracket-load]
+0.003	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else weight-import]
+0.002	tests/test_weight_column_data.py::test_an_import_and_a_load_choose_the_same_for_each_point[su, else weight-load]
+0.000	tests/test_weight_column_data.py::test_equal_weights_stay_exact_beside_a_column_that_gives_nothing[import]
+0.000	tests/test_weight_column_data.py::test_equal_weights_stay_exact_beside_a_column_that_gives_nothing[load]
+0.000	tests/test_weight_column_data.py::test_equal_weights_stay_exact_beside_a_column_that_gives_nothing[scan]
+0.000	tests/test_weight_column_data.py::test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty[import]
+0.000	tests/test_weight_column_data.py::test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty[load]
+0.000	tests/test_weight_column_data.py::test_each_point_keeps_the_rule_of_the_column_that_gave_its_uncertainty[scan]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[two columns-import]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[two columns-load]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[two columns-scan]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[su-import]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[su-load]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[su-scan]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[weight-import]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[weight-load]
+0.000	tests/test_weight_column_data.py::test_a_negative_point_without_any_uncertainty_is_left_out[weight-scan]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_contradicts_the_column_is_refused_with_its_row[import]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_contradicts_the_column_is_refused_with_its_row[load]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_contradicts_the_column_is_refused_with_its_row[scan]
+0.000	tests/test_weight_column_data.py::test_a_measured_point_below_zero_is_judged_on_the_whole_pattern[import]
+0.000	tests/test_weight_column_data.py::test_a_measured_point_below_zero_is_judged_on_the_whole_pattern[load]
+0.000	tests/test_weight_column_data.py::test_a_measured_point_below_zero_is_judged_on_the_whole_pattern[scan]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[1.90E4(3)-315-import]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[1.90E4(3)-315-load]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[1.90E4(3)-315-scan]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[19.0(12)-1.25-import]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[19.0(12)-1.25-load]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[19.0(12)-1.25-scan]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[19.0(12)-1.15-import]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[19.0(12)-1.15-load]
+0.000	tests/test_weight_column_data.py::test_a_bracket_that_is_the_column_rounded_agrees_with_it[19.0(12)-1.15-scan]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[two columns-import]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[two columns-load]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[two columns-scan]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[three columns-import]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[three columns-load]
+0.000	tests/test_weight_column_data.py::test_a_row_that_goes_over_two_lines_stays_one_point[three columns-scan]
 # module-cost: 2.648	tests/unit/py/test_browser_iteration_domains.py
 # module-cost: 4.542	tests/unit/py/test_browser_solver_vehicles.py
 # module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py

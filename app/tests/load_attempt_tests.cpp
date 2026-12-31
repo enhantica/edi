@@ -14530,14 +14530,15 @@ private slots:
         QVERIFY(project);
         QVERIFY(project->createExperiment());
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
-        // Only a header, nothing at all, one column, four columns, and no point that was measured.
+        // Only a header, nothing at all, one column, four columns, and no intensity above zero nor
+        // an uncertainty.
         const QString no_points = QStringLiteral("b_2.xye has no measured points");
         const std::vector<std::pair<QByteArray, QString>> refused = {
             {"# x y s.u.\n", no_points},
             {"", no_points},
             {"10\n20\n", QStringLiteral("b_2.xye, line 1: ")},
             {"1 2 3 4\n", QStringLiteral("b_2.xye, line 1: ")},
-            {"10 -1 1\n20 -1 1\n", QStringLiteral("b_2.xye holds no row with a non-negative intensity")}};
+            {"10 -1\n20 -1\n", QStringLiteral("b_2.xye holds no point that a fit can use")}};
         for (const auto& [bad, says] : refused) {
             QList<QUrl> files;
             for (const char* name : {"a_1.xye", "a_2.xye", "b_1.xye", "b_2.xye"}) {
@@ -14816,8 +14817,9 @@ private slots:
         QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
     }
 
-    // A powder CIF whose counts cannot be used opens as an experiment without a pattern, and the user is told at the load
-    // which column was not read and why. The same file with every count known gives its pattern and no such note.
+    // A powder CIF with an unknown count opens with its other points, and the user is told at the
+    // load how many were not read and why. The same file with every count known gives all its
+    // points and no such note.
     void aCifWithUnusableCountsSaysSo_data() {
         QTest::addColumn<QByteArray>("count");
         QTest::addColumn<bool>("usable");
@@ -14847,14 +14849,27 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         const auto& loaded = *project->project().experiments.front();
         const std::size_t points = loaded.data ? loaded.data->intensity_meas.size() : 0;
-        QCOMPARE(points, usable ? std::size_t{4} : std::size_t{0});
-        const QStringList notes = said.filter(QStringLiteral("_pd_meas_counts_total")).filter(QStringLiteral("not read"));
+        QCOMPARE(points, usable ? std::size_t{4} : std::size_t{3});
+        const std::vector<double> counts =
+            usable ? std::vector<double>{100, 121, 144, 169} : std::vector<double>{100, 144, 169};
+        for (std::size_t i = 0; i < points; ++i)
+            QCOMPARE(loaded.data->intensity_meas[i], counts[i]);
+        // No notice says that the counts column itself is not read.
+        const QStringList column = said.filter(QStringLiteral("_pd_meas_counts_total"))
+                                       .filter(QStringLiteral("not read"));
+        QVERIFY2(column.isEmpty(), qPrintable(column.join(QLatin1Char('\n'))));
+        const QStringList notes = said.filter(QStringLiteral("points not read"));
         QVERIFY2(notes.size() == (usable ? 0 : 1), qPrintable(QStringLiteral("said at the load: ") + said.join(QLatin1Char('\n'))));
-        if (!usable) QVERIFY2(notes.front().contains(QStringLiteral("cannot be used")), qPrintable(notes.front()));
+        if (!usable)
+            QVERIFY2(
+                notes.front().contains(QStringLiteral("1 of 4 points not read: a value of ? or . "
+                                                      "among the position, the intensity")),
+                qPrintable(notes.front()));
     }
 
-    // A CIF whose pattern is not read, or that names no phase, opens in an empty project and in one with a structure. The
-    // user reads why, and the project is calculated, saved and opened again.
+    // A CIF whose pattern or one of its points is not read, or that names no phase, opens in an
+    // empty project and in one with a structure. The user reads why, and the project is
+    // calculated, saved and opened again.
     void aCifWithoutAPatternOrAPhaseIsSavedAndOpened_data() {
         QTest::addColumn<QByteArray>("text");
         QTest::addColumn<int>("points");
@@ -14874,7 +14889,8 @@ private slots:
             "_refln.intensity_meas_su\n1 0 0 10 1\n1 1 0 20 1\n2 0 0 30 2\n";
         for (const bool structure : {false, true}) {
             const char* where = structure ? "with a structure" : "empty project";
-            QTest::addRow("unknown count, %s", where) << powder("?") << 0 << QStringList{"_pd_meas_counts_total", "not read"} << structure;
+            QTest::addRow("unknown count, %s", where)
+                << powder("?") << 3 << QStringList{"1 of 4 points", "not read"} << structure;
             QTest::addRow("net intensity, %s", where) << net << 0 << QStringList{"_pd_proc_intensity_net", "not read"} << structure;
             QTest::addRow("no phase, %s", where) << powder("121") << 4 << QStringList{"names no phase"} << structure;
             QTest::addRow("reflections, %s", where) << reflections << 3 << QStringList{"names no phase"} << structure;
