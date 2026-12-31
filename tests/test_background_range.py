@@ -138,16 +138,12 @@ def test_a_background_far_below_zero_keeps_a_range_that_suits(tmp_path):
     assert curve(lab, x)[1] < 2.0 * np.abs(background(x) - 1000.0).max()
 
 
-@pytest.mark.parametrize('held', ['free', 'alias'])
-def test_a_term_in_use_keeps_the_declared_range(tmp_path, held):
+def test_a_term_that_a_relation_names_keeps_the_declared_range(tmp_path):
     x = np.linspace(20.0, 100.0, 1601)
     project, lab = far_basis('chebyshev', x, tmp_path)
     term = next(iter(lab.background_terms))
-    if held == 'free':
-        term.coef.free = True
-    else:
-        project.analysis.aliases.create(id='level', param=term.coef)
-    with pytest.warns(UserWarning, match='was kept, because one of its terms is Free or used'):
+    project.analysis.aliases.create(id='level', param=term.coef)
+    with pytest.warns(UserWarning, match='was kept, because a relation names one of its terms'):
         lab.background.auto_estimate()
     about_the_points(lab, 15.0, 160.0)
 

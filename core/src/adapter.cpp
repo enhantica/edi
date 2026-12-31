@@ -19797,38 +19797,28 @@ BackgroundEstimate background_estimate_defaults(const ExperimentBase& experiment
                        input.used_model);
 }
 
-namespace {
-
-// Whether a term of the background is free, or named by an alias or a shared parameter of a
-// parametric fit: another origin or domain would change what it means.
-bool background_terms_held(const ExperimentBase& experiment) {
-    const Project* project = experiment.background_terms.host();
-    return std::ranges::any_of(experiment.background_terms, [&](const auto& term) {
-        const std::string name =
-            detail::background_parameter_name(experiment, term->id.value(), true);
-        const auto names_it = [&name](const auto& row) {
-            return row->parameter_unique_name.value() == name;
-        };
-        return term->coef.free ||
-               (project != nullptr &&
-                (std::ranges::any_of(project->aliases, names_it) ||
-                 std::ranges::any_of(project->sequential_fit.shared, names_it)));
-    });
-}
-
-}  // namespace
-
 BackgroundEstimate estimate_background(const ExperimentBase& experiment, const BackgroundEstimateOptions& options) {
-    crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
+    const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {
-        // A polynomial about its origin, a Chebyshev series over its domain: the declared ones, else the middle
-        // and the range of the included data, which the estimate also takes where the declared ones do not suit.
-        input.terms_held = background_terms_held(experiment);
+        // A polynomial about its origin, a Chebyshev series over its domain: the declared ones,
+        // else the middle and the range of the included data, which the estimate also takes where
+        // the declared ones do not suit.
+        crysta::BackgroundEstimateOptions engine = engine_estimate_options(options);
+        // Not where an alias, by which a constraint names it, or a parametric fit names a term.
+        if (const Project* project = experiment.background_terms.host()) {
+            const auto names_one = [prefix = datablock_key(experiment.name.value(), "experiment") +
+                                             ".background."](const auto& row) {
+                return row->parameter_unique_name.value().starts_with(prefix);
+            };
+            engine.keep_range = std::ranges::any_of(project->aliases, names_one) ||
+                                std::ranges::any_of(project->sequential_fit.shared, names_one);
+        }
         const double first = input.x.empty() ? 0.0 : input.x.front();
         const double last = input.x.empty() ? 1.0 : input.x.back();
         const crysta::BackgroundEstimate estimate = crysta::estimate_background_series(
-            input, engine_estimate_options(options), experiment.background_type,
-            experiment.background_origin.value_or(0.5 * (first + last)), experiment.background_x_min.value_or(first),
+            input, engine, experiment.background_type,
+            experiment.background_origin.value_or(0.5 * (first + last)),
+            experiment.background_x_min.value_or(first),
             experiment.background_x_max.value_or(last));
         BackgroundEstimate out = from_engine(estimate, input.used_model);
         out.origin = estimate.origin;
