@@ -37,19 +37,24 @@ EaComponents.ApplicationWindow {
     // macOS: the red traffic light's left edge, set from C++ (mac_titlebar.mm); the first app bar button lines up
     // with it, and the bar's gaps are worked out from there. The bar keeps its height.
     property real trafficLightsLeft: -1
+    // Windows: the height of the strip of the window's own buttons, over the top of the bar, set from C++
+    // (windows_title_bar.cpp). A press there is theirs.
+    property real windowButtonsStrip: 0
     function setUpAppBar() {
-        // In a small window, where the buttons are narrow, each takes the press over the whole height of the bar; its icon
-        // and its hover circle stay as and where they always are (ADR-0103 decision 2).
+        // In a small window, where the buttons are narrow, each takes the press over the whole height of the bar, on Windows
+        // from below the window's own buttons; its icon and its hover circle stay as and where they always are (ADR-0103
+        // decision 2).
+        const strip = () => AppSizes.compact ? Math.max(0, Math.min(Math.ceil(windowButtonsStrip), window.appBar.height - 24)) : 0;
         const lower = () => window.mergedTitleBar ? 4 : 0;
         const around = () => (window.appBar.height - EaStyle.Sizes.toolButtonHeight) / 2;
         for (const row of [appBar.children[0], appBar.children[2]]) {
-            row.anchors.verticalCenterOffset = Qt.binding(() => AppSizes.compact ? 0 : lower());
+            row.anchors.verticalCenterOffset = Qt.binding(() => AppSizes.compact ? Math.floor(strip() / 2) : lower());
             for (const button of row.children) {
                 button.width = Qt.binding(() => EaStyle.Sizes.mediumIconPixelSize + AppSizes.bar.button);
-                button.height = Qt.binding(() => AppSizes.compact ? window.appBar.height : EaStyle.Sizes.toolButtonHeight);
-                button.topInset = Qt.binding(() => AppSizes.compact ? around() + lower() : 0);
+                button.height = Qt.binding(() => AppSizes.compact ? window.appBar.height - strip() : EaStyle.Sizes.toolButtonHeight);
+                button.topInset = Qt.binding(() => AppSizes.compact ? around() + lower() - strip() : 0);
                 button.bottomInset = Qt.binding(() => AppSizes.compact ? around() - lower() : 0);
-                button.topPadding = Qt.binding(() => AppSizes.compact ? 2 * lower() : 0);
+                button.topPadding = Qt.binding(() => AppSizes.compact ? 2 * lower() - strip() : 0);
             }
         }
         // The tabs are in the middle of the window, or as near to it as the buttons at either side leave them.
