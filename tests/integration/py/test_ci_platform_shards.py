@@ -527,7 +527,7 @@ def _core_file_inventory():
     # Fast pull requests leave the declared nightly-only files to the night job.
     nightly = _file_selector(families['nightly-only']['paths'])
     quick = {path for path in ordinary if not nightly(path)}
-    return tests, {'night': ordinary, 'pr': quick}
+    return {'night': ordinary, 'pr': quick}
 
 
 @pytest.fixture(scope='module')
@@ -634,24 +634,33 @@ def _core_calls(tmp_path, task, jobs, step):
     )
 
     recorded = _recorded_arguments(result.stdout)
-    inventory = recorded['inventory']
-    assert inventory[:5] == ['python', '-m', 'pytest', '-p', 'tools.ci.outcomes'], (
-        'The build and execution must enter the same pytest runner'
+    assert recorded['inventory'][:3] == ['python', '-m', 'pytest'], (
+        'The build must enter the pytest runner'
     )
-    assert inventory[-1] == '--collect-only', 'The build owns a collection-only core inventory'
+    return recorded
+
+
+def _core_shard_calls(jobs, recorded):
+    inventory = recorded['inventory']
+    assert inventory[3:5] == ['-p', 'tools.ci.outcomes'], (
+        'The build and execution must use the outcomes plugin'
+    )
+    common = list(inventory)
+    assert '--collect-only' in common, 'The build owns a collection-only core inventory'
+    common.remove('--collect-only')
     calls = {}
     for outer in jobs:
         key = outer.replace('/', '-')
         if key in recorded:
             call, durations = recorded[key], recorded[f'{key}.durations']
-            assert call[: len(inventory) - 1] == inventory[:-1], (
+            assert call[: len(common)] == common, (
                 'Each part applies the build inventory arguments before splitting'
             )
-            assert durations[2:] == inventory[5:-1], (
+            assert durations[2:] == common[5:], (
                 'The timing writer sees the same inventory as the actual pytest invocation'
             )
-            calls[outer] = call[len(inventory) - 1 :]
-    return inventory[5:-1], calls
+            calls[outer] = call[len(common) :]
+    return calls
 
 
 def _core_groups(calls, core_count):
@@ -670,14 +679,108 @@ def _core_groups(calls, core_count):
     return selections
 
 
-def _assert_core_inventory(paths, inventories, cadence):
-    files, declared = inventories
-    included = _file_selector(arg for arg in paths if not arg.startswith('-'))
-    ignored = _file_selector(
-        arg.removeprefix('--ignore=') for arg in paths if arg.startswith('--ignore=')
+PYTEST_FILE_COLLECTION = """
+import json
+import sys
+from functools import cache
+from pathlib import Path
+
+import pytest
+
+
+class FileItem(pytest.Item):
+    def runtest(self):
+        raise AssertionError('The file probe must only be collected')
+
+
+class FileProbe(pytest.File):
+    def collect(self):
+        yield FileItem.from_parent(self, name='file')
+
+
+class Inventory:
+    def __init__(self):
+        self.files = set()
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_collect_directory(self):
+        directory = yield
+        if directory is not None:
+            # Explicit paths can revisit a directory with the same collection options.
+            children = directory.collect
+            directory.collect = cache(lambda: tuple(children()))
+        return directory
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_pycollect_makemodule(self, module_path, parent):
+        return FileProbe.from_parent(parent, path=module_path)
+
+    def pytest_collection_finish(self, session):
+        root = Path.cwd()
+        self.files = {item.path.relative_to(root).as_posix() for item in session.items}
+
+
+inventories = {}
+for cadence, arguments in json.load(sys.stdin).items():
+    plugin = Inventory()
+    status = pytest.main(
+        ['--noconftest', '--confcutdir', str(Path.cwd()), '-p', 'no:cacheprovider', *arguments],
+        plugins=[plugin],
     )
-    observed = {path for path in files if included(path) and not ignored(path)}
-    missing, extra = sorted(declared[cadence] - observed), sorted(observed - declared[cadence])
+    if status not in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
+        sys.exit(status)
+    inventories[cadence] = sorted(plugin.files)
+Path(sys.argv[1]).write_text(json.dumps(inventories), encoding='utf-8')
+"""
+
+
+def _pytest_file_inventory(root, arguments):
+    # One probe per module leaves discovery and deselection to pytest without importing the suites.
+    receipt = root / 'collected-files.json'
+    result = subprocess.run(
+        [sys.executable, '-c', PYTEST_FILE_COLLECTION, str(receipt)],
+        cwd=ROOT,
+        env=dict(
+            os.environ,
+            PYTEST_DISABLE_PLUGIN_AUTOLOAD='1',
+            PYTEST_ADDOPTS='',
+            PYTEST_PLUGINS='',
+            EDI_TEST_LIST='',
+            EDI_OUTCOMES='',
+            EDI_NOT_PREPARED='',
+        ),
+        input=json.dumps(arguments),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f'Pytest must collect the runner arguments: {result.stderr}\n{result.stdout[-3000:]}'
+    )
+    files = json.loads(receipt.read_text(encoding='utf-8'))
+    return {cadence: set(paths) for cadence, paths in files.items()}
+
+
+@pytest.fixture(scope='module')
+def core_selection(tmp_path_factory, selection_inputs):
+    (job, scenarios), _, _ = selection_inputs
+    step = _first_step(job, lambda item: item.get('run', '').endswith(' core-tests'))
+    assert step, 'The Linux workflow must invoke the original core task'
+    task = _task_command(step)
+    runs = {
+        cadence: _core_calls(tmp_path_factory.mktemp(f'core_{cadence}'), task, parts, step)
+        for cadence, parts in scenarios.items()
+    }
+    files = _pytest_file_inventory(
+        tmp_path_factory.mktemp('core_files'),
+        {cadence: recorded['inventory'][3:] for cadence, recorded in runs.items()},
+    )
+    return step, runs, files
+
+
+def _assert_core_inventory(observed, expected, cadence):
+    missing, extra = sorted(expected - observed), sorted(observed - expected)
     assert not missing and not extra, (
         f'The core runner must select the declared {cadence} inventory. '
         f'Missing files: {", ".join(missing) or "none"}. '
@@ -691,19 +794,18 @@ def _assert_core_inventory(paths, inventories, cadence):
     ids=['night', 'pr'],
 )
 def test_linux_core_plan_routes_every_test_to_one_outer_part(
-    cadence, total, before, core_count, tmp_path, selection_inputs
+    cadence, total, before, core_count, selection_inputs, core_selection
 ):
-    (job, scenarios), core_inventory, _ = selection_inputs
-    step = _first_step(job, lambda item: item.get('run', '').endswith(' core-tests'))
-    assert step, 'The Linux workflow must invoke the original core task'
+    (_, scenarios), core_inventory, _ = selection_inputs
+    step, recorded_by_cadence, files_by_cadence = core_selection
     parts = scenarios[cadence]
     assert len(parts) == total, 'The actual Linux plan has its published job count'
     event = 'workflow_dispatch' if cadence == 'night' else 'pull_request'
     assert _active_parts(step, event, parts) == parts.keys(), (
         'Each healthy Linux job must reach the core selector entry point'
     )
-    paths, calls = _core_calls(tmp_path, _task_command(step), parts, step)
-    _assert_core_inventory(paths, core_inventory, cadence)
+    _assert_core_inventory(files_by_cadence[cadence], core_inventory[cadence], cadence)
+    calls = _core_shard_calls(parts, recorded_by_cadence[cadence])
     assert list(calls) == list(parts)[before : before + core_count], (
         'The two setup-heavy night jobs and dedicated jobs run no core tests'
     )
