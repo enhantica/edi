@@ -19,6 +19,7 @@
 
 #include "crysta/analysis.hpp"
 #include "edi/io.hpp"
+#include "cif_lexer.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
 #include "number_token.hpp"
@@ -644,7 +645,7 @@ GsasBankHeader read_bank_heading(const std::string& path) {
     GsasBankHeader found;
     for (std::string line; std::getline(file, line);) {
         // crysta's reader takes a byte-order mark away at the start of any line.
-        while (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
+        while (const std::size_t mark = cif_lexer::utf8_bom_size(line)) line.erase(0, mark);
         if (first_row(line)) break;
         if (line.size() > 400) continue;
         if (const auto angle = matched(line, form, 2); angle && *angle > 0.)
