@@ -201,7 +201,8 @@ def range_notices(seen, captured):
         for message in messages
         if re.search(r'(?i)\bbackground\b', message)
         and re.search(r'(?i)\b(?:range|domain|span)\b', message)
-        and re.search(r'(?i)\b(?:points|measured|observed)\b', message)
+        and re.search(r'(?i)\breplaced\b', message)
+        and re.search(r'(?i)\b(?:points|measured|observed|data)\b', message)
     ]
 
 
@@ -252,13 +253,16 @@ def test_automatic_background_reports_replacing_an_oversized_domain(tmp_path, ca
     capfd.readouterr()
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter('always')
-        project, x, _, _, _, _ = configure(tmp_path / 'wide', 'hump', 'chebyshev', 5, gap=False)
+        project, x, _, _, declared, _ = configure(
+            tmp_path / 'wide', 'hump', 'chebyshev', 5, gap=False
+        )
     assert basis(project.experiment) == (x[0], x[-1]), (
         'Oversized terms retry in the domain of the measured points'
     )
-    assert len(range_notices(seen, capfd.readouterr())) == 1, (
-        'One adoption of the measured range gives the user one background notice'
-    )
+    notices = range_notices(seen, capfd.readouterr())
+    assert len(notices) == 1, 'One adoption of the measured range gives the user one notice'
+    assert f'{declared[0]:g} to {declared[1]:g}' in notices[0]
+    assert f'{x[0]:g} to {x[-1]:g}' in notices[0]
     assert len(project.experiment.background_terms) == len(normal.experiment.background_terms), (
         'A range retry keeps the order of the estimate on the measured domain'
     )
