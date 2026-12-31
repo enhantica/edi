@@ -613,6 +613,8 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
+/// Where a project folder opened from `directory` is: where a link at `directory` itself leads, else as given.
+std::string real_project_folder(const std::string& directory);
 /// Whether a save of the project folder `path` was stopped while it swapped folders, its earlier project kept beside
 /// that name. Only looks: recover_project_writes, which an open runs, puts the project back. `unlisted`: the answer for
 /// a folder whose entries cannot be read.

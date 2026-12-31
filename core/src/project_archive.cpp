@@ -712,6 +712,11 @@ void flush_name(const fs::path& target) {
 }
 }  // namespace
 
+namespace {
+std::string locked_directory(const std::string& kind, const fs::path& base);
+}
+static void remove_stale_in(const fs::path& base, bool drafts = false);
+
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
 // `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays. It keeps the
 // name `kept`, made before that look: the file looked at is the one that stays.
@@ -751,7 +756,7 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
     // the last rename differs.
-    const std::string private_root=detail::fresh_archive_directory_at("publish",target.parent_path().string());
+    const std::string private_root=locked_directory("publish", target.parent_path());
     struct Release {std::string root;~Release() noexcept {try{if(!root.empty())remove_archive_directory(root);}catch(...){}}} release{private_root};
     const fs::path staged = fs::path(private_root)/"archive";
     if (h5) {
@@ -789,11 +794,7 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
         written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
         written->members = members;
     }
-    if (!replace) {
-        detail::publish_fresh_project_path(staged.string(), target.string());
-        flush_name(target);
-        return written;
-    }
+    if (!replace) detail::publish_fresh_project_path(staged.string(), target.string());
     std::shared_ptr<void> archive_lock;
     std::error_code error;
     if (seen != nullptr) {
@@ -815,8 +816,8 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
             throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
         }
     }
-    fs::rename(staged, target, error);
-    if (error) {
+    if (replace) fs::rename(staged, target, error);
+    if (replace && error) {
         // A network drive can report a failure after it replaced the file, so the second name stays.
         fs::remove(staged, error);
         throw IoError(seen == nullptr ? "cannot write " + archive
@@ -824,6 +825,10 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
                                             " was written. The earlier file is kept as " + kept + ".");
     }
     flush_name(target);
+    try {
+        remove_stale_in(fs::path(private_root).parent_path(), true);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the save is done; the next one looks again
+    }
     return written;
 }
 
@@ -1703,14 +1708,16 @@ static bool written_lately(const fs::path& path) {
     return static_cast<bool>(error);
 }
 
-static void remove_stale_in(const fs::path& base) {
+// `drafts`: `base` is a folder of the user's, where only what a stopped save of an archive left goes: a folder with
+// nothing in it but the draft.
+static void remove_stale_in(const fs::path& base, bool drafts) {
     std::error_code error;
     if (!fs::is_directory(fs::symlink_status(base, error))) return;
-    const std::regex own_name(R"([a-z0-9-]+-\d+-\d+-\d+\.lock)");  // fresh_archive_directory_at's
+    const std::regex own_name((drafts ? "publish" : "[a-z0-9-]+") + std::string(R"(-\d+-\d+-\d+\.lock)"));  // fresh_archive_directory_at's
     std::vector<fs::path> locks;
     for (fs::directory_iterator it(base, error), end; !error && it != end; it.increment(error))
         if (std::regex_match(it->path().filename().string(), own_name) &&
-            fs::is_regular_file(fs::symlink_status(it->path(), error)) &&
+            fs::is_regular_file(fs::symlink_status(it->path(), error)) && fs::file_size(it->path(), error) < 1000 &&
             detail::whole_file(it->path()) == work_folder_mark(fs::path(it->path()).replace_extension()))
             locks.push_back(it->path());
     for (const fs::path& lock : locks) {
@@ -1718,8 +1725,14 @@ static void remove_stale_in(const fs::path& base) {
         const detail::LockHandle held = detail::take_lock(lock);
         if (held == detail::kNoLock) continue;  // in use
         const fs::file_type there = fs::symlink_status(folder, error).type();
+        const auto draft = [](const fs::directory_entry& entry) {
+            std::error_code unread;
+            return entry.path().filename() == "archive" && fs::is_regular_file(entry.symlink_status(unread));
+        };
         const bool old = !written_lately(lock) &&
-                         (there == fs::file_type::not_found || (there == fs::file_type::directory && !written_lately(folder)));
+                         (there == fs::file_type::not_found ||
+                          (there == fs::file_type::directory && !written_lately(folder) &&
+                           (!drafts || std::all_of(fs::directory_iterator(folder, error), fs::directory_iterator(), draft))));
         if (old) fs::remove_all(folder, error);
         detail::drop_lock(held);
         if (old && !fs::exists(fs::symlink_status(folder, error))) fs::remove(lock, error);

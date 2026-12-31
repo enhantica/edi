@@ -11068,6 +11068,8 @@ void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
+std::string real_project_folder(const std::string& directory) { return crysta::output::real_folder(directory).string(); }
+
 bool stopped_save_beside(const std::string& path, bool unlisted) {
     std::filesystem::path folder = std::filesystem::absolute(std::filesystem::path(path)).lexically_normal();
     if (folder.filename().empty()) folder = folder.parent_path();

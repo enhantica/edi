@@ -812,6 +812,8 @@ class Session : public QObject {
     bool replanning_ = false;
     bool saveNow();
     // Why a save of `saved` into the project's own archive would lose files the archive holds; empty when it would not.
+    // Whether a link turned since the opening leads the project elsewhere; the last error then says so.
+    bool leadsElsewhere();
     QString lossRefusal(const edi::Project& saved) const;
     bool rowAsksFirst();
     bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace,
