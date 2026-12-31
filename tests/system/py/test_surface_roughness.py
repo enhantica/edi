@@ -18,6 +18,7 @@ import pytest
 
 from tests.fixtures.online_links.hdf5 import h5dump
 from tests.fixtures.surface_roughness.project import (
+    FIT_RECORD_FILES,
     PHYSICAL_REASON,
     alter_pattern_input,
     check_refused_handoff,
@@ -25,6 +26,7 @@ from tests.fixtures.surface_roughness.project import (
     file_coefficient,
     pattern_specimen,
     register_pattern_checkpoint,
+    register_rounded_fit_record,
     remove_result_point,
     specimen,
     stage_scan_gap,
@@ -943,7 +945,7 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     assert original.get('status') == 'done' and original.get('converged') == 'true', (
         'The unrounded command reports a successful fit'
     )
-    names = ('results.csv', 'results_experiments.csv')
+    names = FIT_RECORD_FILES
     assert all(not (crossing / 'analysis' / name).exists() for name in names), (
         'Neither dry command publishes a fit CSV in its input project'
     )
@@ -962,7 +964,8 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     # Leave an older fit record for the saving command to replace.
     for name in names:
         shutil.copyfile(dry_directory / 'analysis' / name, crossing / 'analysis' / name)
-    saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
+    with register_rounded_fit_record(crossing):
+        saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
     assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
         'The saving command reports the newly inverted rounded line'
     )
