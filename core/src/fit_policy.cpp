@@ -261,6 +261,26 @@ std::vector<std::string> translated(const std::vector<std::string>& listed, cons
     return out;
 }
 
+// Every path a fit of a copy with fewer experiments reports, in the project's own form: whoever compares a result with
+// the project then meets one form only.
+void name_as_in_project(FitResultBase& result, const std::map<std::string, std::string>& paths) {
+    for (auto* values : {&result.values, &result.uncertainty, &result.start, &result.background_positions}) {
+        *values = translated(*values, paths);
+    }
+    std::map<std::string, std::string> labels;
+    for (const auto& [path, label] : result.engine_labels) labels.emplace(translated(path, paths), label);
+    result.engine_labels = std::move(labels);
+    result.undetermined_columns = translated(result.undetermined_columns, paths);
+    result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
+    for (auto& columns : result.limit_columns) columns = translated(columns, paths);
+    for (SeriesPointResult& point : result.series_points) {
+        point.values = translated(point.values, paths);
+        point.uncertainty = translated(point.uncertainty, paths);
+        point.undetermined_columns = translated(point.undetermined_columns, paths);
+        point.zero_jacobian_columns = translated(point.zero_jacobian_columns, paths);
+    }
+}
+
 // A fit of a mixed project leaves the simulations out. It runs on a copy holding only the measured
 // experiments; every parameter it wrote (value, uncertainty, fit start) is copied back by its place in the model,
 // the paths it reports are translated to the project's own, its fit records are copied by experiment name, and the
@@ -324,19 +344,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         target.start_value = source.start_value.get();
         target.start_uncertainty = source.start_uncertainty.get();
     }
-    result.values = translated(result.values, paths);
-    result.uncertainty = translated(result.uncertainty, paths);
-    result.start = translated(result.start, paths);
-    result.undetermined_columns = translated(result.undetermined_columns, paths);
-    result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
-    result.background_positions = translated(result.background_positions, paths);
-    for (auto& columns : result.limit_columns) columns = translated(columns, paths);
-    for (SeriesPointResult& point : result.series_points) {
-        point.values = translated(point.values, paths);
-        point.uncertainty = translated(point.uncertainty, paths);
-        point.undetermined_columns = translated(point.undetermined_columns, paths);
-        point.zero_jacobian_columns = translated(point.zero_jacobian_columns, paths);
-    }
+    name_as_in_project(result, paths);
     project.fit_result = measured.fit_result;
     for (const auto& target : project.experiments) {
         for (const auto& source : measured.experiments) {
@@ -1052,6 +1060,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             continue;
         }
         write_parameters_back(one, by_key);
+        name_as_in_project(one.result, one.paths);
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {
             if (target->name.value() == fitted.name.value()) {
@@ -1065,13 +1074,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         if (only) {
             FitResultBase alone = std::move(one.result);
-            alone.values = translated(alone.values, one.paths);
-            alone.uncertainty = translated(alone.uncertainty, one.paths);
-            alone.start = translated(alone.start, one.paths);
-            alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
-            alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
-            alone.background_positions = translated(alone.background_positions, one.paths);
-            for (auto& columns : alone.limit_columns) columns = translated(columns, one.paths);
             project.fit_result = one.copy.fit_result;
             // Which of several experiments was fitted, for the save and every later reader.
             if (project.experiments.size() > 1) {
@@ -1085,16 +1087,16 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             return alone;
         }
         const FitResultBase& result = one.result;
-        for (const auto& [path, value] : translated(result.values, one.paths)) {
+        for (const auto& [path, value] : result.values) {
             combined.values[path] = value;
         }
-        for (const auto& [path, value] : translated(result.uncertainty, one.paths)) {
+        for (const auto& [path, value] : result.uncertainty) {
             combined.uncertainty[path] = value;
         }
-        for (const auto& [path, value] : translated(result.start, one.paths)) {
+        for (const auto& [path, value] : result.start) {
             combined.start[path] = value;
         }
-        combined.background_positions.merge(translated(result.background_positions, one.paths));
+        combined.background_positions.insert(result.background_positions.begin(), result.background_positions.end());
         // The engine labels repeat across the experiments, so each carries its experiment's name.
         for (const auto& [label, value] : result.engine_values) {
             combined.engine_values[fitted.name.value() + "." + label] = value;
@@ -1103,9 +1105,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.engine_uncertainty[fitted.name.value() + "." + label] = value;
         }
         for (const auto& [path, label] : result.engine_labels) {
-            const auto mapped = one.paths.find(path);
-            combined.engine_labels[mapped != one.paths.end() ? mapped->second : path] =
-                fitted.name.value() + "." + label;
+            combined.engine_labels[path] = fitted.name.value() + "." + label;
         }
         combined.intensity_columns += result.intensity_columns;
         // An unknown rank in one experiment leaves the pooled one unknown.
@@ -1115,7 +1115,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         for (const auto& [paths, labels] :
              {std::pair{&FitResultBase::undetermined_columns, &FitResultBase::engine_undetermined_columns},
               std::pair{&FitResultBase::zero_jacobian_columns, &FitResultBase::engine_zero_jacobian_columns}}) {
-            for (const std::string& path : translated(result.*paths, one.paths)) {
+            for (const std::string& path : result.*paths) {
                 (combined.*paths).push_back(path);
             }
             for (const std::string& label : result.*labels) {
@@ -1123,7 +1123,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
         for (const auto& columns : result.limit_columns) {
-            combined.limit_columns.push_back(translated(columns, one.paths));
+            combined.limit_columns.push_back(columns);
         }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
