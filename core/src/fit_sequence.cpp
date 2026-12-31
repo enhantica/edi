@@ -3406,12 +3406,12 @@ struct FitSequenceRun::State : KeptResult {
             for (const auto& [path, factor] : row.more) rules.emplace(path, "physical_check:width_gauss");
         }
         // These and what the relation set, for the results files, which are of the fit that had them free.
-        std::set<const Parameter*> ended;
+        std::set<const Parameter*> fixed_now;
         for (auto& entry : parameter_entries(*accepted))
             if (entry.parameter && (rules.contains(entry.path) || std::ranges::any_of(touching, [&](const auto& row) { return row.second.level == entry.path; })))
-                for (const auto* one : shared_group(*accepted, *entry.parameter)) ended.insert(one);
+                for (const auto* one : shared_group(*accepted, *entry.parameter)) fixed_now.insert(one);
         for (const auto& entry : parameter_entries(*accepted))
-            if (ended.contains(entry.parameter)) accepted_result->fixed_at_end.push_back(edi_name_of(entry));
+            if (fixed_now.contains(entry.parameter)) accepted_result->fixed_at_end.push_back(edi_name_of(entry));
         std::string fixed;
         for (auto& entry : parameter_entries(*accepted)) {
             if (!entry.parameter || !rules.contains(entry.path) || accepted_free.erase(entry.path) == 0) continue;
@@ -4366,12 +4366,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         any_accepted = true;
         trial_kept = true;
     };
-    report_counts = [this](Project& prepared) {
+    report_counts = [this](Project& to_count) {
         if (!callbacks->on_counts && !options.shown) return;
         // A shown press counts on a copy, so the fit it waits for starts from the candidate as it was.
         std::optional<Project> copy;
-        if (options.shown) copy.emplace(prepared);
-        Project& candidate = copy ? *copy : prepared;
+        if (options.shown) copy.emplace(to_count);
+        Project& candidate = copy ? *copy : to_count;
         refresh_fittability(candidate);  // a relation the stage added makes its target a dependent
         const auto experiments = fitted_experiments(candidate);
         const auto hidden = candidate.hidden_parameters();
@@ -4828,15 +4828,15 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     if (options.shown) note_began(*candidate);
                     fitted = fit_once(*candidate, pooled(), mode, std::min(iterations_left(*origin, outcome), left), each_most);
                     candidate->minimizer_chi_square_tolerance = declared;
-                    auto calculated = touching.empty() ? CalculationResult{} : stage_computed(*candidate, {});
+                    auto with_relation = touching.empty() ? CalculationResult{} : stage_computed(*candidate, {});
                     untouch();
                     if (!touching.empty()) {
                         const auto ends = values_of(*candidate);
                         for (const auto& [bank, row] : touching) places[row.level] = ends.at(row.level);
                         // The pattern was calculated with the relation: with the same values it is the pattern without it.
-                        if (calculated.refusal.empty()) {
-                            calculated.stamps = work_stamps(*candidate);
-                            (void)publish(*candidate, std::move(calculated));
+                        if (with_relation.refusal.empty()) {
+                            with_relation.stamps = work_stamps(*candidate);
+                            (void)publish(*candidate, std::move(with_relation));
                         }
                     }
                     count_iterations(fitted.result);
@@ -6227,13 +6227,13 @@ std::string FitSequenceRun::State::check_ties(const std::vector<MagneticScale*>&
         }
         opened_banks = agreement(curves);
     }
-    auto trial = curves;
-    for (const auto* scale : scales) move(trial, *scale, -1.0);
+    auto shifted = curves;
+    for (const auto* scale : scales) move(shifted, *scale, -1.0);
     if (moved) {
         // With other moments the phase has another curve: it takes the place of the one above. Without an extinction it is
         // the one the phase had, as its scale and its |F|^2 change against each other.
         const auto& phase = scales.front()->phase;
-        for (auto& bank : trial) {
+        for (auto& bank : shifted) {
             const auto scale = std::ranges::find(scales, bank.bank, &MagneticScale::bank);
             if (scale == scales.end()) continue;
             const auto old = bank.phases.find(phase);
@@ -6259,8 +6259,8 @@ std::string FitSequenceRun::State::check_ties(const std::vector<MagneticScale*>&
     std::vector<std::string> seen_by;  // no other dataset changes
     seen_by.reserve(scales.size());
     for (const auto* scale : scales) seen_by.push_back(scale->bank);
-    auto failed = component_check(seen_by, opened_banks, agreement(trial));
-    if (failed.empty()) curves = std::move(trial);
+    auto failed = component_check(seen_by, opened_banks, agreement(shifted));
+    if (failed.empty()) curves = std::move(shifted);
     return failed;
 }
 
