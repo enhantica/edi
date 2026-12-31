@@ -13,6 +13,7 @@
 #include <limits>
 #include <regex>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -616,16 +617,31 @@ GsasHeader read_gsas_header(const std::string& path) {
     return header_of(detail::gsas_records(file, where, false), where);
 }
 
+namespace {
+// Whether crysta's reader of plain columns takes the line as a point: two or three numbers and
+// nothing else, however far it is indented, a comma between them or the decimal mark. That reader
+// takes a path alone, so its rule is asked here.
+bool first_row(const std::string& line) {
+    return std::ranges::any_of(std::string_view(" ."), [&line](char comma) {
+        std::string text = line;
+        for (char& c : text) c = c == ',' ? comma : c == ';' ? ' ' : c;
+        std::istringstream pieces(text);
+        double number = 0.;
+        std::size_t numbers = 0;
+        for (std::string piece; pieces >> piece; ++numbers)
+            if (detail::read_number(piece, number) != detail::NumberToken::ok) return false;
+        return numbers == 2 || numbers == 3;
+    });
+}
+}  // namespace
+
 GsasBankHeader read_bank_heading(const std::string& path) {
     static const std::regex form("^#*\\s*(?:Total flight path\\s+" EDI_GSAS_NUMBER
                                  "\\s*m\\s*,\\s*)?(?:tth\\s+" EDI_GSAS_NUMBER
                                  "\\s*(?:deg)?)?\\s*,?\\s*(?:DIFC\\s+" EDI_GSAS_NUMBER ")?\\s*$");
     std::ifstream file = opened(path);
     GsasBankHeader found;
-    double number = 0.;
-    for (std::string line; std::getline(file, line) &&
-                           detail::read_number(line.substr(0, line.find_first_of(" \t,;")),
-                                               number) != detail::NumberToken::ok;) {
+    for (std::string line; std::getline(file, line) && !first_row(line);) {
         if (line.size() > 400) continue;
         if (const auto angle = matched(line, form, 2); angle && *angle > 0.)
             found.twotheta = angle;

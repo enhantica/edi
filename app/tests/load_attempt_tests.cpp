@@ -17212,6 +17212,10 @@ private slots:
         QTest::newRow("DIFC alone")
             << QList<QByteArray>{"# DIFC 30000\n", "# DIFC 15000\n", "# tth 90, DIFC 20752.1\n"}
             << QList<int>{0, 2, 1};
+        // The heading ends at the first row: a comment after the data says nothing.
+        QTest::newRow("indented rows")
+            << QList<QByteArray>{"# tth 58.3\n", "# tth 150\n", "# tth 100\n"}
+            << QList<int>{1, 2, 0};
         QTest::newRow("nothing known") << QList<QByteArray>{{}, {}, {}} << QList<int>{0, 1, 2};
     }
     static void banksLoadedTogetherAreInOrder() {
@@ -17225,8 +17229,12 @@ private slots:
         for (const int i : {0, 2, 1}) {
             QFile file(dir.filePath(names[i] + QStringLiteral(".xye")));
             QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(headings[i] + "5001 " + QByteArray::number(100 * (i + 1)) +
-                       " 1\n5002 12 1\n5003 11 1\n5004 10 1\n");
+            const QByteArray rows = "5001 " + QByteArray::number(100 * (i + 1)) +
+                                    " 1\n5002 12 1\n5003 11 1\n5004 10 1\n";
+            const bool indented = QTest::currentDataTag() == QByteArray("indented rows");
+            file.write(headings[i] +
+                       (indented ? "  " + QByteArray(rows).replace("\n", "\n  ") + "\n# tth 90\n"
+                                 : rows));
             files.append(QUrl::fromLocalFile(file.fileName()));
         }
         edi::Project project =
