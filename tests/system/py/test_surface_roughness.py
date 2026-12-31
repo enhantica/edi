@@ -18,6 +18,7 @@ import pytest
 
 from tests.fixtures.online_links.hdf5 import h5dump
 from tests.fixtures.surface_roughness.project import (
+    FIT_RECORD_FILES,
     PHYSICAL_REASON,
     alter_pattern_input,
     check_refused_handoff,
@@ -25,6 +26,7 @@ from tests.fixtures.surface_roughness.project import (
     file_coefficient,
     pattern_specimen,
     register_pattern_checkpoint,
+    register_rounded_fit_record,
     remove_result_point,
     specimen,
     stage_scan_gap,
@@ -34,6 +36,7 @@ from tests.fixtures.surface_roughness.project import (
 TAG = '_surface_roughness.pitschke_a'
 RANGE = r'\[0(?:\.0+)?,\s*1(?:\.0+)?\]'
 REOPENED_TAG = 'bank.surface_roughness.pitschke_a'
+CSV_PROFILE_TAGS = {'r_p': 'prof_r_factor', 'r_wp': 'prof_wr_factor', 'r_exp': 'prof_wr_expected'}
 
 
 def at_written_precision(value, written):
@@ -910,6 +913,31 @@ def dry_fit_csv(source, destination):
     return summary, experiments
 
 
+def rounded_crossing_residual(experiment, background, reference):
+    grid, observed, sigma = np.asarray(
+        [
+            list(experiment.find_values(f'_data.{name}'))
+            for name in ('two_theta', 'intensity_meas', 'intensity_meas_su')
+        ],
+        dtype=float,
+    )
+    calculated = np.full_like(observed, float(background))
+    if experiment.name == 'bank':
+        # The independent specimen paints one cubic shell of multiplicity six, with
+        # unit scattering amplitude and a 0.28 degree Gaussian FWHM.
+        angle = reference['angle']
+        sine = math.sin(math.radians(angle / 2))
+        a = reference['rounded']
+        roughness = (1 - a / sine) / (1 - a)
+        width = 0.28
+        peak = np.sqrt(4 * np.log(2) / np.pi) / width
+        peak *= np.exp(-4 * np.log(2) * ((grid - angle) / width) ** 2)
+        calculated += 6 * roughness * peak / (sine * math.sin(math.radians(angle)))
+    else:
+        assert experiment.name == 'reference', 'The second bank has only a constant background'
+    return len(grid), float(np.sum(((calculated - observed) / sigma) ** 2))
+
+
 def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     reference = specimen(crossing, 'rounding-sign', route=mode)
     dry = command('fit', '--report', 'machine', '--dry', project=crossing, prefix=prefix)
@@ -917,7 +945,7 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     assert original.get('status') == 'done' and original.get('converged') == 'true', (
         'The unrounded command reports a successful fit'
     )
-    names = ('results.csv', 'results_experiments.csv')
+    names = FIT_RECORD_FILES
     assert all(not (crossing / 'analysis' / name).exists() for name in names), (
         'Neither dry command publishes a fit CSV in its input project'
     )
@@ -933,7 +961,11 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     assert all(not (crossing / 'analysis' / name).exists() for name in names), (
         'Writing the held result to the dry destination leaves the input CSVs absent'
     )
-    saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
+    # Leave an older fit record for the saving command to replace.
+    for name in names:
+        shutil.copyfile(dry_directory / 'analysis' / name, crossing / 'analysis' / name)
+    with register_rounded_fit_record(crossing):
+        saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
     assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
         'The saving command reports the newly inverted rounded line'
     )
@@ -951,25 +983,84 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     assert terminal.get('stopping_rule') == record.find_value('_fit_result.stopping_rule'), (
         'The saving command and the saved record give the same physical stop reason'
     )
+    check_rounded_fit_csv(crossing, reference, record, terminal['status'], fit_row, fit_banks)
+
+
+def check_rounded_fit_csv(crossing, reference, record, status, fit_row, fit_banks):
     (row,) = read_fit_csv(crossing, 'results.csv')
     assert row['fit_result.success'].lower() == record.find_value('_fit_result.success'), (
         'The analysis CSV describes the same unsuccessful saved fit as the project'
     )
-    assert row['fit_result.termination'] == terminal['status'], (
+    assert row['fit_result.termination'] == status, (
         'The analysis CSV gives the physical outcome reported by the command'
     )
-    status_columns = {'fit_result.success', 'fit_result.termination'}
-    assert {key: value for key, value in row.items() if key not in status_columns} == {
-        key: value for key, value in fit_row.items() if key not in status_columns
-    }, 'The global CSV retains the unrounded fit contents when the new calculation refuses'
-    banks = read_fit_csv(crossing, 'results_experiments.csv')
-    assert len(banks) == len(fit_banks), 'The refused save records every fitted experiment'
-    for bank, dry_bank in zip(banks, fit_banks, strict=True):
-        # The dry directory has no experiment file receipt.
-        columns = bank.keys() - {'file_size', 'file_modified'}
-        assert {key: bank[key] for key in columns} == {key: dry_bank[key] for key in columns}, (
-            'Each experiment CSV row comes from the fit copy'
+    for column, tag in CSV_PROFILE_TAGS.items():
+        assert Decimal(row[f'fit_result.{column}']) == Decimal(
+            record.find_value(f'_fit_result.{tag}')
         )
+    refreshed = {
+        'fit_result.success',
+        'fit_result.termination',
+        'fit_result.reduced_chi_square',
+        'fit_result.r_p',
+        'fit_result.r_wp',
+    }
+    assert {key: value for key, value in row.items() if key not in refreshed} == {
+        key: value for key, value in fit_row.items() if key not in refreshed
+    }, 'The global CSV preserves the other fit columns exactly'
+
+    banks = read_fit_csv(crossing, 'results_experiments.csv')
+    assert len(banks) == len(fit_banks), 'The saving command records every fitted experiment'
+    residuals = [
+        check_rounded_experiment_row(crossing, reference, record, bank, dry_bank)
+        for bank, dry_bank in zip(banks, fit_banks, strict=True)
+    ]
+
+    # Each bank has one free constant background, and the joint fit has equal weights.
+    dof = sum(count for count, _ in residuals) - len(banks)
+    assert int(record.find_value('_fit_result.degrees_of_freedom')) == dof
+    written_reduced = Decimal(row['fit_result.reduced_chi_square'])
+    reduced = sum(square for _, square in residuals) / dof
+    assert written_reduced == Decimal(f'{reduced:.2g}'), (
+        'The global CSV records the independent rounded reduced chi-square'
+    )
+    saved_reduced = Decimal(record.find_value('_fit_result.reduced_chi_square'))
+    assert written_reduced == Decimal(f'{saved_reduced:.2g}')
+
+
+def check_rounded_experiment_row(crossing, reference, record, bank, dry_bank):
+    refreshed_bank = {
+        'file_size',
+        'file_modified',
+        'fit_result.chi_square',
+        'fit_result.r_p',
+        'fit_result.r_wp',
+        'fit_result.r_bragg.alpha',
+        'background.constant.intensity',
+    }
+    assert {key: value for key, value in bank.items() if key not in refreshed_bank} == {
+        key: value for key, value in dry_bank.items() if key not in refreshed_bank
+    }, 'Each experiment row preserves its other fit columns exactly'
+    experiment = gemmi.cif.read_file(str(crossing / bank['file_path'])).sole_block()
+    background = experiment.find_value('_background.intensity').split('(', 1)[0]
+    assert Decimal(bank['background.constant.intensity']) == Decimal(background)
+    points, square = rounded_crossing_residual(experiment, background, reference)
+    assert int(bank['fit_result.n_data_points']) == points
+    saved_bank = record.find(
+        '_fit_result_bank.', ['experiment_id', 'chi_square', *CSV_PROFILE_TAGS.values()]
+    ).find_row(bank['experiment'])
+    written_square = Decimal(bank['fit_result.chi_square'])
+    assert written_square == Decimal(f'{square:.2g}'), (
+        'The experiment CSV records the independent rounded residual'
+    )
+    assert written_square == Decimal(f'{Decimal(saved_bank[1]):.2g}')
+    for column, value in zip(CSV_PROFILE_TAGS, list(saved_bank)[2:], strict=True):
+        assert Decimal(bank[f'fit_result.{column}']) == Decimal(value)
+    phase = record.find(
+        '_fit_result_phase.', ['experiment_id', 'structure_id', 'bragg_r_factor']
+    ).find_row(bank['experiment'])
+    assert phase[1] == 'alpha' and Decimal(bank['fit_result.r_bragg.alpha']) == Decimal(phase[2])
+    return points, square
 
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])
