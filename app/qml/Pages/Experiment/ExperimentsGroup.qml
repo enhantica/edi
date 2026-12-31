@@ -78,6 +78,8 @@ SideBarGroup {
             id: table
             objectName: "experiments.list"
             defaultInfoText: qsTr("No experiments yet")
+            // Columns that do not fit at their narrowest scroll (ADR-0103).
+            scrollsInSidebar: true
             sourceModel: group.project ? group.project.experimentGroups : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentExperimentGroup : -1
@@ -166,9 +168,9 @@ SideBarGroup {
                 }
                 return 0;
             }
-            // The columns fit the sidebar at any width (the owner, 2026-12-09): the name gives way first, down to its cut
+            // The columns share the sidebar's width (the owner, 2026-12-09): the name gives way first, down to its cut
             // form, then the Type chips; every other column keeps its content's width, so the Datasets chip is
-            // never cut; an instrument file's name is cut in its middle.
+            // never cut; an instrument file's name is cut in its middle. Narrower still, the table scrolls.
             readonly property real nameWidth: {
                 const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeColumnWidth, datasetsWidth, instrumentWidth, controlColumnWidth];
                 const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
@@ -180,9 +182,14 @@ SideBarGroup {
                 return !group.scan && experiment !== null && experiment.calculationOnly;
             }
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
+            // Without the Instrument file column the Datasets chips give the room around them before the table scrolls.
+            readonly property bool overflows: {
+                const all = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, datasetsWidth, instrumentWidth, controlColumnWidth].filter(column => column > 0);
+                return all.reduce((sum, column) => sum + column, 0) + (all.length - 1) * EaStyle.Sizes.tableColumnSpacing > width - 2 * rowPadding + (showsInstrument ? 0.5 : 2 * AppSizes.tableCellMargin + AppSizes.fieldSpacing / 2);
+            }
             insetButtons: true
             autoColumnPadding: 0
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument || overflows ? datasetsWidth : -1, showsInstrument ? (overflows ? instrumentWidth : -1) : 0.001, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {

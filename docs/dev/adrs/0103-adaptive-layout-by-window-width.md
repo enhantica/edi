@@ -170,7 +170,7 @@ built from it was accepted on 2026-11-21.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with eight
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with these
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -183,9 +183,11 @@ built from it was accepted on 2026-11-21.
    modes too, their row number kept: the amplitude is their last column. A scan's Datasets table, whose extracted values
    keep their whole text with its unit, equal in every column as wide as the widest of the rows read, up to 1000, and of
    those shown since: their titles, the data files and the names give way first, down to ten characters, and only then
-   does it scroll, its row number kept and each value shown that is whole in view. A wider value that comes later moves
-   the columns only at rest, as in the tables above, and the end or the first column shown stays in its place. The left
-   and right keys bring the next column of a table that scrolls whole into view. Both Reflections
+   does it scroll, its row number kept and each value shown that is whole in view. Experiments, Banks and a Datasets
+   table without such values follow it: their titles, controls and numbers stay whole and a name keeps ten
+   characters. A wider value that comes later moves the columns only at rest, as in the tables above, and the end or
+   the first column shown stays in its place. The left and right keys bring the next column of a table that scrolls
+   whole into view. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
    press there is a press on the row, and it comes into view when the keyboard gives it the focus.

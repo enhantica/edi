@@ -27,6 +27,8 @@ SideBarGroup {
             id: table
             objectName: "banks.list"
             defaultInfoText: qsTr("No banks yet")
+            // Columns that do not fit at their narrowest scroll (ADR-0103).
+            scrollsInSidebar: true
             sourceModel: group.project ? group.project.banks : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentBank : -1

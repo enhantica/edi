@@ -229,8 +229,7 @@ SideBarGroup {
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
             // does not hold them all, the values' titles give way first, then the files and then the names, down to ten
             // characters (T10) as the titles, then the gaps between the values. Every value keeps its whole text, and a row
-            // still too narrow scrolls sideways; only one wider than the table's own room is fitted to that. Without scan
-            // values the files and the names shorten further instead.
+            // still too narrow scrolls sideways; only one wider than the table's own room is fitted to that.
             readonly property var shares: {
                 const values = group.scanColumns.length;
                 let gap = contentGap;
@@ -241,23 +240,17 @@ SideBarGroup {
                 const most = Math.min(seen, Math.max(number, ...group.scanColumns.map(text => Math.ceil(advance(text)))));
                 const names = nameNatural;
                 const value = values > 0 ? Math.min(most, Math.max(number, Math.floor((room() - names - fileNatural) / values))) : 0;
-                let file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
-                let name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
+                const file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
+                const name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
                 const over = () => Math.max(0, name + file + values * value - room());
                 if (values > 1)
                     gap = Math.max(EaStyle.Sizes.tableColumnSpacing, gap - Math.ceil(over() / (values - 1)));
-                if (values === 0) {
-                    const shortest = EaStyle.Sizes.fontPixelSize * 3;
-                    file = Math.max(group.scan ? fileLeast : Math.min(file, shortest), file - over());
-                    name = Math.max(Math.min(name, shortest), name - over());
-                    file = Math.max(group.scan ? fileLeast : 0, file - over());
-                }
                 return {
                     "name": name,
                     "file": file,
                     "value": value,
                     "gap": gap,
-                    "scrolls": values > 0 && over() > 0,
+                    "scrolls": over() > 0,
                     "values": values > 0 ? values * value + (values - 1) * gap + 2 * AppSizes.tableCellMargin : 0
                 };
             }
@@ -274,7 +267,7 @@ SideBarGroup {
             autoColumnPadding: 0
             // Datablock as wide as its widest name (ADR-0103 T5): a narrow row cuts the data file, never the datablock, and
             // the room goes to the data file and the scan values.
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? (shares.scrolls ? valuesWidth : -1) : 0.001, group.scan ? 0.001 : controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan || shares.scrolls ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? (shares.scrolls ? valuesWidth : -1) : 0.001, group.scan ? 0.001 : controlColumnWidth]
             // No column is measured from its rows, so a scan's rows changing one by one never measure rows again (ADR-0103
             // rule 4); the data file's long paths elide.
             columnTypes: ["", "", "", "", "", "", "", ""]
