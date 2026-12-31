@@ -117,6 +117,9 @@ TestCase {
     function rising(values, sign) {
         return values.every((value, index) => index === 0 || sign * (value - values[index - 1]) >= -0.5);
     }
+    function cleanup() {
+        InputPause.clock = undefined;
+    }
     function settled() {
         tryVerify(() => !AppState.sideMoving);
         wait(50);
@@ -165,11 +168,14 @@ TestCase {
     function test_a_second_press_turns_the_slide_round() {
         const time = EaStyle.Times.translationChange;
         EaStyle.Times.translationChange = 1500;
+        InputPause.clock = () => 0;
         const seen = record(() => {
             mouseClick(button);
             tryVerify(() => AppState.sideIn > 0.2 && AppState.sideIn < 0.8);
+            verify(AppState.moving, "the pause holds at the second press");
             mouseClick(button);
         });
+        InputPause.clock = undefined;
         EaStyle.Times.translationChange = time;
         const parts = seen.map(frame => frame.in);
         const lowest = parts.indexOf(Math.min(...parts));
@@ -384,7 +390,7 @@ TestCase {
         keys.destroy();
         openStructure();
     }
-    // However long the move or the wait for the next card, and however long the window has drawn nothing.
+    // 400 ms on the pause's own clock, however long the movement goes on.
     function test_the_pause_has_a_limit_data() {
         return test_nothing_answers_while_something_moves_data();
     }
@@ -392,30 +398,24 @@ TestCase {
         duration = EaStyle.Times.translationChange;
         const area = window.contentItem;
         const cover = probe.createObject(area);
-        const press = () => mouseClick(area, window.width / 2, window.height / 2);
         cover.visible = false;
-        for (const blocked of [false, true]) {
-            // Far longer than the pause, so a slow machine still sees the pause end before the movement.
-            startsMoving(data.tag, 4000);
-            const from = Date.now();
-            cover.visible = true;
+        compare(AppState.movingLimit, 400);
+        let time = 1000;
+        InputPause.clock = () => time;
+        startsMoving(data.tag, 4000);
+        cover.visible = true;
+        for (const [after, taken] of [[0, true], [399, true], [401, false]]) {
+            time = 1000 + after;
             got = 0;
-            press();
-            compare(got, 0);
-            if (blocked)
-                while (Date.now() - from < 450) {}
-            else
-                tryVerify(() => !AppState.moving, 1000);
-            press();
-            compare(got, 1);
-            verify(Date.now() - from < 3500, `${Date.now() - from} ms`);
-            if (data.tag !== "tutorial")
-                verify(AppState.sideMoving || AppState.sheetMoving, "still on its way");
-            cover.visible = false;
-            moved();
-            AppState.showSideBar(true);
+            mouseClick(area, window.width / 2, window.height / 2);
+            compare(got, taken ? 0 : 1, `${after} ms`);
         }
+        tryVerify(() => !AppState.moving);
+        InputPause.clock = undefined;
         cover.destroy();
+        AppState.changeContext();
+        moved();
+        AppState.showSideBar(true);
         settled();
     }
     // Stop answers all the time, and a second press on Next goes no step further.

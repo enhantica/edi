@@ -3,6 +3,7 @@
 
 #include <QDeadlineTimer>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QPointer>
 #include <QPointerEvent>
 #include <QQuickItem>
@@ -21,18 +22,27 @@ class InputPause : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    // A function that returns milliseconds, for a test; unset, the real time.
+    Q_PROPERTY(QJSValue clock READ clock WRITE setClock)
 
    public:
     explicit InputPause(QObject* parent = nullptr) : QObject(parent) {
         limit_.setSingleShot(true);
-        connect(&limit_, &QTimer::timeout, this, &InputPause::stop);
+        connect(&limit_, &QTimer::timeout, this, [this] {
+            if (over())
+                stop();
+            else
+                limit_.start(1);
+        });
     }
     bool active() const { return active_; }
+    QJSValue clock() const { return clock_; }
+    void setClock(const QJSValue& clock) { clock_ = clock; }
     // A pause under way is not made longer. `mover`, the button that started the move, goes on answering.
     Q_INVOKABLE void start(int milliseconds, QQuickItem* mover) {
         if (active_) return;
         mover_ = mover;
-        until_.setRemainingTime(milliseconds);
+        until_ = now() + milliseconds;
         limit_.start(milliseconds);
         QCoreApplication::instance()->installEventFilter(this);  // before every other filter
         active_ = true;
@@ -50,7 +60,7 @@ class InputPause : public QObject {
 
    protected:
     bool eventFilter(QObject* receiver, QEvent* event) override {
-        const bool paused = active_ && !until_.hasExpired();
+        const bool paused = active_ && !over();
         if (event->type() == QEvent::Shortcut) return paused && !passing_.contains(receiver);
         if (!event->spontaneous()) return false;
         switch (event->type()) {
@@ -83,6 +93,11 @@ class InputPause : public QObject {
     }
 
    private:
+    double now() const {
+        return clock_.isCallable() ? clock_.call().toNumber() : static_cast<double>(QDeadlineTimer::current().deadline());
+    }
+    bool over() const { return now() >= until_; }
+
     // A press on its way: its device and its button, or its touch point as a negative number.
     using Press = std::pair<const QInputDevice*, int>;
 
@@ -126,7 +141,8 @@ class InputPause : public QObject {
     }
 
     bool active_ = false;
-    QDeadlineTimer until_;
+    QJSValue clock_;
+    double until_ = 0.0;
     QTimer limit_;
     QSet<Press> taken_;  // each until its release, also once the pause is over
     QPointer<QObject> mover_;
