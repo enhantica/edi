@@ -14721,10 +14721,13 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     if (!measured.has_value() || measured->index_h.get().empty()) {
         return std::nullopt;
     }
-    const BuiltExperiments banks = calculation_banks(project.experiments);
+    // The rules read this experiment and its structure only: the app asks for each experiment in turn, and building all
+    // of them each time held up the first picture of a project with several crystals' data.
+    BuiltExperiments banks;
+    build_on_heap(banks, *project.experiments[experiment]);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
-    return admission_of(crysta::reduce_reflections(engine, experiment));
+    return admission_of(crysta::reduce_reflections(engine, 0));
 }
 
 std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment) {
