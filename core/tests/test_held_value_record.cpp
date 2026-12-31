@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// A value Auto fit holds has no uncertainty anywhere: not in the project, not in the fit's machine record, not in the
-// results files. It must not matter how the dataset was chosen: the only one, one of two, or both.
+// A value Auto fit fixes at a limit after the last fit has no uncertainty anywhere: not in the project, not in the fit's
+// result, not in the results files. It must not matter how the datasets were chosen or in which mode they are fitted.
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
-#include <set>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -15,50 +14,26 @@
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "example_copy.hpp"
 
 namespace {
 
-namespace fs = std::filesystem;
+using edi_tests::ExampleCopy;
 
-const fs::path kExamples = fs::path(__FILE__).parent_path().parent_path().parent_path() / "docs" / "user" / "cli";
+const std::string kSlope = "peak_profile.mixing_eta_1";
+const std::string kWidth = "instrument_profile.broad_gauss_w";
 
-// The lead sulphate of the laboratory instrument, whose peak shape has a mixing slope; with the neutron dataset beside it
-// when `both`. In a folder of its own, removed at the end.
-class LeadSulphate {
-   public:
-    LeadSulphate(const std::string& name, bool both)
-        : root_(fs::temp_directory_path() / ("edi_held_value_" + name)), project_(laid_out(root_, both)) {}
-    ~LeadSulphate() {
-        std::error_code ignored;
-        fs::remove_all(root_, ignored);
-    }
-    LeadSulphate(const LeadSulphate&) = delete;
-    LeadSulphate& operator=(const LeadSulphate&) = delete;
+std::string joint_analysis(const std::string& first, const std::string& second) {
+    return "_edi.schema_version 3\n\n_fitting_mode.type joint\n\n_minimizer.type crysta\n\nloop_\n_joint_fit.experiment_id\n"
+           "_joint_fit.weight\n" + first + " 0.5\n" + second + " 0.5\n";
+}
 
-    edi::Project& project() { return project_; }
-    std::string results(const std::string& file) const {
-        std::ifstream in(root_ / "analysis" / file);
-        std::ostringstream text;
-        text << in.rdbuf();
-        return text.str();
-    }
-
-   private:
-    static edi::Project laid_out(const fs::path& root, bool both) {
-        fs::remove_all(root);
-        fs::create_directories(root);
-        fs::copy(kExamples / "pd-xray-cwl_pbso4-lab" / "project", root, fs::copy_options::recursive);
-        if (both) {
-            fs::copy(kExamples / "pd-neut-cwl_pbso4_beba-asymmetry" / "project" / "experiments" / "d1a.edi", root / "experiments" / "d1a.edi");
-            std::ofstream(root / "analysis" / "analysis.edi")
-                << "_edi.schema_version 3\n\n_fitting_mode.type joint\n\n_minimizer.type crysta\n\nloop_\n"
-                   "_joint_fit.experiment_id\n_joint_fit.weight\nd1a 0.5\nlab 0.5\n";
-        }
-        return edi::load_project(root.string());
-    }
-    fs::path root_;
-    edi::Project project_;
-};
+// The lead sulphate of the laboratory instrument, whose peak shape has a mixing slope, beside the neutron dataset.
+void add_neutrons(const ExampleCopy& copy) {
+    std::filesystem::copy(edi_tests::example("pd-neut-cwl_pbso4_beba-asymmetry") / "experiments" / "d1a.edi",
+                          std::filesystem::path(copy.root()) / "experiments" / "d1a.edi");
+    copy.write("analysis/analysis.edi", joint_analysis("d1a", "lab"));
+}
 
 std::vector<std::string> cells(const std::string& line) {
     std::vector<std::string> out;
@@ -67,81 +42,123 @@ std::vector<std::string> cells(const std::string& line) {
     return out;
 }
 
-// Whether the results table gives `name` an uncertainty in any row.
-bool told_in_results(const std::string& table, const std::string& name) {
-    std::istringstream in(table);
+// The row of `bank` in results_experiments.csv by column; empty without one.
+std::map<std::string, std::string> experiment_row(const ExampleCopy& copy, const std::string& bank) {
+    std::istringstream in(copy.read("analysis/results_experiments.csv"));
     std::string line;
     std::getline(in, line);
     const std::vector<std::string> header = cells(line);
-    const auto at = static_cast<std::size_t>(std::ranges::find(header, name + ".uncertainty") - header.begin());
-    if (at == header.size()) return false;
+    std::map<std::string, std::string> found;
     while (std::getline(in, line)) {
         const std::vector<std::string> row = cells(line);
-        if (at < row.size() && !row[at].empty() && row[at] != "nan") return true;
+        if (row.size() < 2 || row[1] != bank) continue;
+        for (std::size_t i = 0; i < row.size() && i < header.size(); ++i) found[header[i]] = row[i];
     }
-    return false;
+    return found;
 }
 
-// Fits `experiments` (all when empty) and looks at every value fixed at a limit. Returns whether the mixing slope was one.
-bool held_without_uncertainty(LeadSulphate& data, const std::vector<std::string>& experiments) {
-    edi::Project& project = data.project();
+double su_of(edi::Project& project, const std::string& path) {
+    for (const auto& entry : edi::parameter_entries(project))
+        if (entry.path == path && entry.parameter != nullptr) return entry.parameter->uncertainty.get().number().value_or(0.0);
+    return -1.0;
+}
+
+struct Fixed {
+    std::string bank, item;
+};
+
+// Auto fit of `experiments` (all when empty) must fix `fixed` at a limit, and nothing may give it an uncertainty then.
+void check_fixed(const ExampleCopy& copy, edi::Project& project, const std::vector<std::string>& experiments, const Fixed& fixed) {
+    const std::string path = (project.experiments.size() > 1 ? "experiments[" + fixed.bank + "]." : "experiment.") + fixed.item;
+    double before = 0.0;  // the last uncertainty a fit gave it
+    edi::FitSequenceCallbacks callbacks;
+    callbacks.on_kept = [&](const edi::Project& kept) {
+        edi::Project shown(kept);
+        if (const double su = su_of(shown, path); su > 0.0) before = su;
+    };
     edi::FitSequenceOptions options;
     options.experiments = experiments;
-    const edi::FitSequenceReport report = edi::run_fit_sequence(project, options);
+    const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
+    CAPTURE(path);
+    CAPTURE(report.status);
+    CAPTURE(report.reason);
     if (!report.result) {
-        FAIL_CHECK("no fit was kept: ", report.reason);
-        return false;
+        FAIL_CHECK("no fit was kept");
+        return;
     }
     const edi::FitResultBase& result = *report.result;
 
-    // The result names every value as the project does.
-    const std::vector<edi::ParameterEntry> entries = edi::parameter_entries(project);
-    std::set<std::string> known;
-    for (const auto& entry : entries) known.insert(entry.path);
-    CHECK_FALSE(result.engine_labels.empty());
-    for (const auto& [path, label] : result.engine_labels) CHECK_MESSAGE(known.contains(path), path);
+    const auto held = std::ranges::find(report.held, path, &edi::FitSequenceHeld::path);
+    REQUIRE(held != report.held.end());
+    CHECK(before > 0.0);
+    CHECK(std::ranges::find(report.parameters, path, &edi::FitSequenceParameter::path) == report.parameters.end());
 
-    const std::string table = data.results("results.csv");
-    CHECK_FALSE(table.empty());
-    bool slope = false;
-    for (const auto& held : report.held) {
-        if (held.rule != "mixing_outside" && held.rule != "physical_check:width_gauss") continue;
-        CAPTURE(held.path);
-        slope = slope || held.path.ends_with(".mixing_eta_1");
-        const auto entry = std::ranges::find(entries, held.path, &edi::ParameterEntry::path);
-        REQUIRE(entry != entries.end());
-        CHECK_FALSE(entry->parameter->uncertainty.get().number().has_value());
-        if (const auto su = result.uncertainty.find(held.path); su != result.uncertainty.end()) CHECK(std::isnan(su->second));
-        if (const auto label = result.engine_labels.find(held.path); label != result.engine_labels.end())
-            if (const auto su = result.engine_uncertainty.find(label->second); su != result.engine_uncertainty.end())
-                CHECK(std::isnan(su->second));
-        CHECK(std::ranges::find(report.parameters, held.path, &edi::FitSequenceParameter::path) == report.parameters.end());
-        CHECK_FALSE(told_in_results(table, edi::edi_name_of(*entry)));
-    }
-    return slope;
+    const std::vector<edi::ParameterEntry> entries = edi::parameter_entries(project);
+    const auto entry = std::ranges::find(entries, path, &edi::ParameterEntry::path);
+    REQUIRE(entry != entries.end());
+    CHECK_FALSE(entry->parameter->uncertainty.get().number().has_value());
+    const double value = entry->parameter->value.get();
+    CHECK(held->value == value);
+
+    // Both maps of the result had it free, and say now that it has none.
+    REQUIRE(result.uncertainty.contains(path));
+    CHECK(std::isnan(result.uncertainty.at(path)));
+    REQUIRE(result.engine_labels.contains(path));
+    REQUIRE(result.engine_uncertainty.contains(result.engine_labels.at(path)));
+    CHECK(std::isnan(result.engine_uncertainty.at(result.engine_labels.at(path))));
+
+    // The results files keep the column and the value; the writer gives 0 for no uncertainty.
+    const auto row = experiment_row(copy, fixed.bank);
+    REQUIRE(row.contains(fixed.item));
+    REQUIRE(row.contains(fixed.item + ".uncertainty"));
+    CHECK(std::abs(std::stod(row.at(fixed.item)) - value) <= 1e-5 * std::abs(value));  // six digits
+    CHECK(row.at(fixed.item + ".uncertainty") == "0");
 }
 
 }  // namespace
 
-TEST_CASE("held value: the only dataset") {
-    LeadSulphate data("only", false);
-    WARN(held_without_uncertainty(data, {}));
+TEST_CASE("fixed at a limit: the only dataset") {
+    const ExampleCopy copy("pd-xray-cwl_pbso4-lab");
+    edi::Project project = edi::load_project(copy.root());
+    check_fixed(copy, project, {}, {"lab", kSlope});
 }
 
-TEST_CASE("held value: one of two datasets") {
-    LeadSulphate data("one", true);
-    CHECK(held_without_uncertainty(data, {"lab"}));
+TEST_CASE("fixed at a limit: one of two datasets") {
+    const ExampleCopy copy("pd-xray-cwl_pbso4-lab");
+    add_neutrons(copy);
+    edi::Project project = edi::load_project(copy.root());
+    check_fixed(copy, project, {"lab"}, {"lab", kSlope});
 }
 
-TEST_CASE("held value: one of two datasets, after a fit of the other") {
-    LeadSulphate data("after", true);
+TEST_CASE("fixed at a limit: one of two datasets, after a fit of the other") {
+    const ExampleCopy copy("pd-xray-cwl_pbso4-lab");
+    add_neutrons(copy);
+    edi::Project project = edi::load_project(copy.root());
     edi::FitSequenceOptions other;
     other.experiments = {"d1a"};
-    (void)edi::run_fit_sequence(data.project(), other);
-    CHECK(held_without_uncertainty(data, {"lab"}));
+    const edi::FitSequenceReport first = edi::run_fit_sequence(project, other);
+    CAPTURE(first.reason);
+    REQUIRE(first.status == "completed");
+    REQUIRE(first.result.has_value());
+    check_fixed(copy, project, {"lab"}, {"lab", kSlope});
 }
 
-TEST_CASE("held value: both datasets") {
-    LeadSulphate data("both", true);
-    WARN(held_without_uncertainty(data, {}));
+TEST_CASE("fixed at a limit: both datasets together") {
+    const ExampleCopy copy("pd-xray-cwl_pbso4-lab");
+    add_neutrons(copy);
+    edi::Project project = edi::load_project(copy.root());
+    check_fixed(copy, project, {}, {"lab", kSlope});
+}
+
+TEST_CASE("fixed at a limit: a width of one dataset of a joint project") {
+    const ExampleCopy copy("pd-xray-cwl_ceo2-round-robin");
+    copy.write("analysis/analysis.edi", joint_analysis("sample", "standard"));
+    edi::Project project = edi::load_project(copy.root());
+    check_fixed(copy, project, {"standard"}, {"standard", kWidth});
+}
+
+TEST_CASE("fixed at a limit: a width of datasets fitted independently") {
+    const ExampleCopy copy("pd-xray-cwl_ceo2-round-robin");
+    edi::Project project = edi::load_project(copy.root());
+    check_fixed(copy, project, {}, {"standard", kWidth});
 }
