@@ -3987,11 +3987,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     origin = std::make_unique<Project>(*accepted);
     // A background estimated above, for one, makes the calculation the project came with an earlier one.
     if (std::ranges::any_of(magnetic, &MagneticScale::follows))
-        for (const auto& refined : project.experiments) {
-            const auto same = std::ranges::find_if(origin->experiments, [&](const auto& item) { return item->name.value() == refined->name.value(); });
-            if (same != origin->experiments.end() && refined->computed_current() &&
-                detail::calculation_values(project.structures, *refined) == detail::calculation_values(origin->structures, **same))
-                calculated.insert(refined->name.value());
+        for (const auto& fitted : project.experiments) {
+            const auto same = std::ranges::find_if(origin->experiments, [&](const auto& item) { return item->name.value() == fitted->name.value(); });
+            if (same != origin->experiments.end() && fitted->computed_current() &&
+                detail::calculation_values(project.structures, *fitted) == detail::calculation_values(origin->structures, **same))
+                calculated.insert(fitted->name.value());
         }
 
     // cppcheck-suppress passedByValue ; a coroutine keeps its own copy: a reference would outlive the caller's text
