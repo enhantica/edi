@@ -185,8 +185,11 @@ TestCase {
             exposed(header[0]);
             click("parameters.freeHeader");
             tryVerify(freeMenuOpen, 1000, "Measured data restores the real free-header menu");
-            keyClick(Qt.Key_Escape);
-            tryVerify(() => !freeMenuOpen(), 1000, "The measured-data free menu closes before navigation");
+            const menu = header[0].menu;
+            verify(menu && menu.opened, "The visible menu belongs to the actual Free header");
+            menu.contentItem.forceActiveFocus();
+            verify(SettingsProof.key(menu.contentItem, Qt.Key_Escape), "A real Escape reaches the Free header popup");
+            tryVerify(() => !freeMenuOpen(), 2000, "The measured-data free menu closes before navigation");
         } else {
             exposed(table.headerItem);
             mouseClick(table.headerItem, table.headerItem.width - 2, table.headerItem.height / 2);

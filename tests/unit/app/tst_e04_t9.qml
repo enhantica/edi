@@ -102,10 +102,19 @@ TestCase {
     function maximum(points) {
         return Math.max(...points.filter(p => isFinite(p.y)).map(p => p.y));
     }
-    function approvedPalette() {
-        const palette = Approved.reference(Probe).schemes.find(row => row.id === Approved.getScheme(Preferences)).palette;
-        verify(palette !== undefined, "The chart expectation comes from the independently approved palette coordinates");
-        return palette;
+    function approvedPalette(dark) {
+        const scheme = Approved.getScheme(Preferences);
+        const heading = {"main": "Main", "colourBlindSafe": "Colour-blind safe"}[scheme];
+        verify(heading, "The default chart uses an approved ADR-0084 scheme");
+        const document = SettingsProof.repoText("data/palettes/PROVENANCE.md");
+        const section = document.split("### " + heading + "\n")[1]?.split("\n### ")[0] ?? "";
+        const roles = {};
+        for (const match of section.matchAll(/\| (total_calculation|background|difference) \| 0 \| `(#[0-9A-F]{6})` \| `(#[0-9A-F]{6})` \|/g))
+            roles[match[1]] = match[dark ? 3 : 2].toLowerCase();
+        compare(Object.keys(roles).sort(), ["background", "difference", "total_calculation"],
+                "The independently approved scheme gives all three chart role colours");
+        roles.measured = Approved.patternColours(SettingsProof, scheme, 1, dark)[0];
+        return roles;
     }
     function corpusPages() {
         const result = [];
@@ -184,12 +193,12 @@ TestCase {
         verify(object("chart.measured") !== null, " I26 selected measured layer draws uncertainty bars and markers");
         [false, true].forEach(dark => {
             Style.Colors.theme = dark ? Style.Colors.Themes.DarkTheme : Style.Colors.Themes.LightTheme;
-            const reference = approvedPalette()[dark ? "dark" : "light"];
+            const reference = approvedPalette(dark);
             const colors = {
                 calc: reference.total_calculation.toLowerCase(),
                 bkg: reference.background.toLowerCase(),
                 resid: reference.difference.toLowerCase(),
-                meas: reference.measured[0].toLowerCase()
+                meas: reference.measured
             };
             ["calc", "bkg", "resid", "meas"].forEach(key => tryVerify(() => String(object("chart.series." + key).color).toLowerCase() === colors[key], 2000, " I23 Qt series colors equal independently committed light and dark palettes"));
         });
@@ -253,7 +262,7 @@ TestCase {
         verify(selected !== null && selected.name === "length_a", " O2 requested-state reference is the selected first cell parameter");
         // Keep the pointer down so slider limits stay fixed throughout each burst.
         const baselineLength = selected.value;
-        const calculatedColour = approvedPalette().light.total_calculation;
+        const calculatedColour = approvedPalette(false).total_calculation;
         ["S1", "S2"].forEach(scenario => {
             const samples = [], calculationBaselines = [];
             for (let sample = 0; sample < 55; ++sample) {
