@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -24,41 +25,71 @@ SCOPES = [
     'web-open',
     'browser-warning',
 ]
+CONTROLS = {
+    'counterexamples': ('test_counterexamples()',),
+    'shared_wrap_width': ('test_shared_wrap_width()',),
+    'disabled_choice_class': ('test_disabled_choice_class()',),
+    'balanced_placement': (
+        'test_balanced_placement()',
+        'test_open_tooltip_stays_above_when_text_grows()',
+        'test_outdated_fit_tooltip_keeps_result_clickable()',
+    ),
+}
+RECEIPTS_BY_SCOPE = {**CONTROLS, **{scope: (f'test_live_tree({scope})',) for scope in SCOPES}}
+FUNCTIONS = {name.split('(')[0] for names in CONTROLS.values() for name in names} | {
+    'test_live_tree'
+}
+LIFECYCLE = ('initTestCase()', 'cleanupTestCase()')
+QML = ROOT / 'tests/unit/app/tst_tooltip_style.qml'
+PLATFORM_RUNNER = ROOT / 'tests/fixtures/scan_views/run.sh'
 
 
 @pytest.fixture(scope='module')
-def tooltip_receipts():
+def tooltip_runner():
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), 'Tooltip census requires the actual app test host'
-    return subprocess.run(
+    inventory = subprocess.run(
+        [environment_bash(), str(PLATFORM_RUNNER), str(binary), '-input', str(QML), '-functions'],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert inventory.returncode == 0, (
+        'Qt must enumerate the live tooltip checks: ' + inventory.stderr
+    )
+    output = inventory.stdout + inventory.stderr
+    functions = re.findall(r'^ToolTipStyle::(test_\w+)\(\)$', output, re.MULTILINE)
+    assert Counter(functions) == Counter(FUNCTIONS), (
+        'Each native tooltip function must have an owner: ' + output
+    )
+    return binary
+
+
+@pytest.mark.parametrize('scope', list(RECEIPTS_BY_SCOPE))
+def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_runner):
+    names = RECEIPTS_BY_SCOPE[scope]
+    selectors = (
+        [f'ToolTipStyle::{name.removesuffix("()")}' for name in names]
+        if scope in CONTROLS
+        else [f'ToolTipStyle::test_live_tree:{scope}']
+    )
+    run = subprocess.run(
         [
             environment_bash(),
-            str(ROOT / 'tests/fixtures/scan_views/run.sh'),
-            str(binary),
+            str(PLATFORM_RUNNER),
+            str(tooltip_runner),
             '-input',
-            str(ROOT / 'tests/unit/app/tst_tooltip_style.qml'),
+            str(QML),
             '-o',
             '-,txt',
+            *selectors,
         ],
         capture_output=True,
         text=True,
-        timeout=150,
+        timeout=60,
         check=False,
     )
-
-
-@pytest.mark.parametrize(
-    'scope',
-    [
-        'counterexamples',
-        'shared_wrap_width',
-        'disabled_choice_class',
-        'balanced_placement',
-        *SCOPES,
-    ],
-)
-def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
-    run = tooltip_receipts
     output = run.stdout + run.stderr
     totals = re.findall(
         r'Totals:\s+(\d+) passed, (\d+) failed, (\d+) skipped, (\d+) blacklisted', output
@@ -66,40 +97,44 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
     assert len(totals) == 1, (
         'The complete live-tooltip producer must reach exactly one Qt test summary: ' + output
     )
-    passed, failed, skipped, blacklisted = map(int, totals[0])
-    assert passed + failed == len(SCOPES) + 6 and skipped == blacklisted == 0, (
-        'The shared tooltip producer must finish every context and both lifecycle receipts'
+    reported = tuple(map(int, totals[0]))
+    receipts = [
+        (status, name, detail.strip())
+        for status, name, detail in re.findall(
+            r'^(PASS|FAIL!|SKIP)[ \t]*:[ \t]*(?:edi_app::)?ToolTipStyle::'
+            r'(\w+\([^\r\n)]*\))([^\r\n]*)\r?$',
+            output,
+            re.MULTILINE,
+        )
+        if status != 'PASS' or not detail.strip()
+    ]
+    observed = Counter(name for _, name, _ in receipts)
+    expected = Counter((*LIFECYCLE, *names))
+    assert observed == expected, (
+        f'Missing tooltip receipts: {expected - observed}; '
+        f'unexpected or repeated receipts: {observed - expected}'
     )
+    counts = Counter(status for status, _, _ in receipts)
+    assert reported == (counts['PASS'], counts['FAIL!'], 0, 0), (
+        'The native tooltip summary must agree with the named receipts and contain no skips'
+    )
+    failed = counts['FAIL!']
     assert 'QFATAL' not in output and (
         run.returncode == 0 if failed == 0 else 1 <= run.returncode <= failed
     ), (
         'The complete live tooltip census exits only with its declared Qt assertion result: '
         + output
     )
-    receipt = 'ToolTipStyle::' + (
-        'test_' + scope + '()'
-        if scope
-        in {'counterexamples', 'shared_wrap_width', 'disabled_choice_class', 'balanced_placement'}
-        else 'test_live_tree(' + scope + ')'
-    )
-    assert (
-        len(
-            re.findall(
-                r'^PASS\s*:\s*(?:edi_app::)?' + re.escape(receipt) + r'\s*$', output, re.MULTILINE
-            )
+    for status, name, detail in receipts:
+        assert status == 'PASS', (
+            f'The requested tooltip context reports {status} for {name}: {detail}\n{output}'
         )
-        == 1
-    ), 'Every tooltip context must finish exactly one actual passing Qt receipt: ' + output
-    assert not re.search(
-        r'^(?:FAIL!|SKIP)\s*:\s*(?:edi_app::)?' + re.escape(receipt), output, re.MULTILINE
-    ), 'A missing or skipped popup cannot count as tooltip-style coverage'
 
-    if scope not in {
-        'counterexamples',
-        'shared_wrap_width',
-        'disabled_choice_class',
-        'balanced_placement',
-    }:
+    if scope not in CONTROLS:
+        scopes = re.findall(r'TOOLTIP_STYLE_SCOPES (\[[^\n]+\])', output)
+        assert len(scopes) == 1 and Counter(json.loads(scopes[0])) == Counter(SCOPES), (
+            'Each native tooltip data row must have exactly one Python owner: ' + output
+        )
         rows = [
             row
             for row in re.findall(r'TOOLTIP_STYLE_CENSUS (\{[^\n]+\})', output)
