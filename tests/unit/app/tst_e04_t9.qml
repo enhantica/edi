@@ -110,8 +110,11 @@ TestCase {
         const document = SettingsProof.repoText("data/palettes/PROVENANCE.md");
         const section = document.split("### " + heading + "\n")[1]?.split("\n### ")[0] ?? "";
         const roles = {};
-        for (const match of section.matchAll(/\| (total_calculation|background|difference) \| 0 \| `(#[0-9A-F]{6})` \| `(#[0-9A-F]{6})` \|/g))
-            roles[match[1]] = match[dark ? 3 : 2].toLowerCase();
+        for (const line of section.split("\n")) {
+            const row = /^\| (total_calculation|background|difference) \| 0 \| `(#[0-9A-F]{6})` \| `(#[0-9A-F]{6})` \|$/.exec(line);
+            if (row)
+                roles[row[1]] = row[dark ? 3 : 2].toLowerCase();
+        }
         compare(Object.keys(roles).sort(), ["background", "difference", "total_calculation"],
                 "The independently approved scheme gives all three chart role colours");
         roles.measured = Approved.patternColours(SettingsProof, scheme, 1, dark)[0];

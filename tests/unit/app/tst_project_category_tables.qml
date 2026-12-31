@@ -466,11 +466,15 @@ TestCase {
             Ui.waitForWorkflowPage(test, appWindow);
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The selected compact workflow page renders before its Text tab is located: " + page);
-            let current;
+            const current = Ui.page(appWindow);
+            let sidebar;
+            tryVerify(() => (sidebar = findChild(current, "workflow." + page + ".sidebarHost")) !== null,
+                      5000, "The current compact workflow page owns its sidebar: " + page);
+            if (!Ui.exposed(sidebar))
+                click("appBar.button.sideBar");
             tryVerify(() => {
-                current = appWindow.pageLoaders.find(loader => loader.item?.pageName === page)?.item;
                 const tab = Ui.find(current, "sideBar.tab.text");
-                return current?.current && !appWindow.pagesSlide && tab !== null && tab.enabled && Ui.exposed(tab);
+                return tab && tab.enabled && Ui.exposed(tab);
             }, 5000, "The current compact workflow page exposes its own Text tab: " + page);
             click("sideBar.tab.text");
             verify(waitForPolish(appWindow.contentItem), "The active compact Text tab settles before its controls are measured");
