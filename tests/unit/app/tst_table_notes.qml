@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Window
 import QtTest
+import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "ExampleProjects.js" as Examples
 import QtQuick.Controls
@@ -10,12 +11,14 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 import "UiInteraction.js" as Ui
 import "TableBoundary.js" as Boundary
+import "RenderedTable.js" as Render
 
 Item {
     id: surface
     width: 1100
     height: 900
     Component { id: numberLabel; NumberLabel {} }
+    Component { id: application; Main { width: 1400; height: 900; visible: true } }
     ListModel {
         id: scrollRows
     }
@@ -76,7 +79,7 @@ Item {
             Session.closeProject();
         }
         function test_experiment_fit_column_retains_icon_and_word_tooltip() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
             const group = createTemporaryObject(experimentsComponent, surface, {
                 project: Session.project
             });
@@ -84,7 +87,11 @@ Item {
             const cell = Ui.find(group, "experiments.fit.0");
             verify(cell !== null, "The actual experiment row exposes its fit status cell");
             compare(cell.toolTip, "Not fitted", "The unfitted experiment names its state in the tooltip");
-            compare(cell.ring, true, "An unfitted experiment retains the fit-family hollow circle");
+            const piece = Render.descendants(cell).find(item => item.fitMark === "empty" && Ui.rendered(item));
+            verify(piece && Array.from(piece.children).some(item => item instanceof Rectangle
+                && Ui.rendered(item) && item.border.width > 0 && item.radius === item.width / 2
+                && item.color.a === 0),
+                "An unfitted experiment renders the fit-family hollow circle");
             verify(!Ui.text(cell).includes("Not fitted"), "The Fit column keeps the status word in the tooltip");
         }
         function test_scrollable_tables_expose_half_of_the_next_live_row() {
@@ -103,46 +110,64 @@ Item {
             }, 2000, "The next delegate exists in the actual viewport");
             Boundary.check(test, table, next, surface);
         }
+        function checkDatasetStart(file) {
+            const app = createTemporaryObject(application, null);
+            verify(app !== null, "The scan opens the actual workflow");
+            Ui.waitForWorkflowPage(test, app);
+            Ui.click(test, Probe, app, "appBar.tab.experiment");
+            Ui.waitForWorkflowPage(test, app);
+            const selector = Ui.find(Ui.page(app), "mainArea.datasets");
+            verify(selector && selector.count === 3, "All three scan files reach the actual dataset selector");
+            const closed = findChild(selector, "mainArea.datasets.line");
+            verify(Render.texts(closed).some(text => text.text === "Start"),
+                "The closed dataset selector draws Start for the effective template");
+            Ui.click(test, Probe, app, "mainArea.datasets.box");
+            tryCompare(selector.popup, "opened", true, 2000, "The real dataset picker opens");
+            let marked = [];
+            tryVerify(() => {
+                const items = Render.texts(selector.popup.contentItem);
+                const names = items.filter(item => item.objectName.startsWith("datasets.popup.name."));
+                marked = items.filter(item => item.objectName.startsWith("datasets.popup.start.")
+                    && item.text === "Start");
+                return names.length === 3 && marked.length === 1;
+            }, 2000, "All three filenames and exactly one Start marker render in the picker");
+            const marker = marked[0];
+            const name = Array.from(marker.parent.children).find(item =>
+                item.objectName.startsWith("datasets.popup.name."));
+            verify(Ui.rendered(name) && name.text === file.replace(/\.dat$/, "")
+                && marker.x + 0.5 >= name.x + name.width,
+                "The only Start marker follows the exact dataset name on its own row: "
+                + JSON.stringify({file, name: name?.text, markerX: marker.x, nameRight: name ? name.x + name.width : null}));
+            tryCompare(marker, "color", EaStyle.Colors.themeAccent, 2000,
+                "The Start marker draws in the declared accent");
+            selector.popup.close();
+        }
         function test_template_marker_follows_its_filename() {
             const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
             const file = "all594791.dat";
-            verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0, "The positive template names an actual independently supplied scan dataset");
+            verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0,
+                "The positive template names an actual independently supplied scan dataset");
             const analysis = SettingsProof.text(root, "analysis/analysis.edi");
-            verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"), "The original disposable scan source has no designated template");
-            verify(SettingsProof.write(root, "analysis/analysis.edi", analysis + "\n_sequential_fit.template_file " + file + "\n"), "The positive source explicitly designates its actual template file before loading");
+            verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"),
+                "The original disposable scan source has no designated template");
+            verify(SettingsProof.write(root, "analysis/analysis.edi", analysis + "\n_sequential_fit.template_file " + file + "\n"),
+                "The positive source explicitly designates its actual template file before loading");
             verify(Session.openProject(root), Session.lastError);
-            verify(Session.project.scan && Session.project.templateIndex >= 0, "The real loaded scan resolves its designated template index");
-            compare(Session.project.currentExperimentIndex, Session.project.templateIndex, "The actual designated dataset is shown before querying its marker");
-            const group = createTemporaryObject(experimentsComponent, surface, {
-                project: Session.project
-            });
-            verify(group !== null, "The declared scan opens its actual experiment table");
-            verify(surface.Window.window !== null && waitForPolish(surface.Window.window), "The scan table completes layout");
-            const marker = Ui.find(group, "experiments.template." + Session.project.templateIndex);
-            verify(marker !== null, "The template dataset has its visible marker");
-            const siblings = marker.parent.children;
-            let filename = null;
-            for (const child of siblings) {
-                if (child !== marker && typeof child.text === "string" && child.text !== "" && child.visible && typeof child.contentWidth === "number")
-                    filename = child;
-            }
-            verify(filename !== null, "The marker shares a row with the actual filename text");
-            compare(filename.text, file, "The marker belongs to the exact source-designated dataset filename");
-            tryCompare(marker, "color", EaStyle.Colors.themeAccent, 2000, "The actual designated template marker settles to the declared accent");
-            const gap = marker.x - filename.x - filename.contentWidth;
-            verify(gap >= 0 && gap <= 2 * AppSizes.fieldSpacing, "The template marker immediately follows the filename instead of preceding it or drifting to the edge");
+            verify(Session.project.scan && Session.project.templateIndex >= 0,
+                "The real loaded scan resolves its designated template index");
+            checkDatasetStart(file);
         }
+        // Keep the historical selector for the no-designation case. ADR-0034 uses the first file
+        // as the effective template, and ADR-0134 places Start in the dataset selector.
         function test_scan_without_a_designated_template_has_no_template_marker() {
-            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20_scan-3f"), Session.lastError);
-            compare(Session.project.templateIndex, -1, "Opening the first dataset does not designate it as a template");
-            const group = createTemporaryObject(experimentsComponent, surface, {
-                project: Session.project
-            });
-            verify(group !== null && waitForPolish(group), "The original unmarked scan reaches its real table");
-            const table = Ui.find(group, "experiments.list");
-            verify(table !== null && table.count === 3, "All original scan dataset rows remain in the negative fixture");
-            for (let row = 0; row < table.count; ++row)
-                compare(Ui.find(group, "experiments.template." + row), null, "No dataset falsely advertises an undeclared template marker");
+            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const analysis = SettingsProof.text(root, "analysis/analysis.edi");
+            verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"),
+                "The default-path fixture leaves the scan template unset");
+            verify(Session.openProject(root), Session.lastError);
+            compare(Session.project.templateIndex, 0,
+                "The unmodified project opens on the first scan file as its effective template");
+            checkDatasetStart("all594687.dat");
         }
         function test_number_thresholds_data() {
             return [
@@ -159,12 +184,12 @@ Item {
                 {
                     tag: "at-small",
                     value: 0.0001,
-                    text: "0.000100"
+                    text: "0.0001"
                 },
                 {
                     tag: "below-small",
-                    value: 0.00009999,
-                    text: "0.000100"
+                    value: 0.0000999,
+                    text: "9.99×10⁻⁵"
                 },
                 {
                     tag: "zero",
@@ -179,7 +204,7 @@ Item {
                 {
                     tag: "negative-small",
                     value: -0.00001,
-                    text: "-0.0000100"
+                    text: "-1×10⁻⁵"
                 },
                 {
                     tag: "owner-intensity",
@@ -189,8 +214,8 @@ Item {
             ];
         }
         function test_number_thresholds(data) {
-            compare(NumberText.parameter(data.value, 0, 64), data.text, "The display uses decimals when they are shorter or tie the three-digit power of ten");
-            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit boundary cases give the same shorter form at either cap");
+            compare(NumberText.parameter(data.value, 0, 64), data.text, "Nonzero magnitudes below 0.0001 use a power of ten and the boundary stays decimal");
+            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit cap preserves the fixed notation boundary");
         }
         function test_explicit_digit_caps_data() {
             return [
@@ -272,7 +297,7 @@ Item {
             tryCompare(cell, "cursorPosition", 0, 2000, "An unfocused number is visible from its start");
         }
         function test_analysis_filter_units_heading_and_free_colour() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
             const group = createTemporaryObject(parametersComponent, surface, {
                 project: Session.project
             });
