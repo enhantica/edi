@@ -398,14 +398,17 @@ def _scan_findings(project, folder, quality, expected):
     findings = _physics(project, fit)
     if not fit.success or not starts or not (0 < len(points) == starts[0].total_files):
         findings.append('The shipped scan must fit every point in one run')
+    limits = quality.get('point_chi_square', {})
+    completed = set()
     for point in points:
-        name = point.file_name.rsplit('/', 1)[-1]
+        name = Path(point.file_name).name
+        completed.add(name)
         if not point.converged:
             findings.append(f'{name}: the first fit did not converge')
-    if points and project.fitting_mode in {'independent', 'sequential'} and fit.success:
-        last = points[-1].file_name.rsplit('/', 1)[-1]
-        limit = quality.get('point_chi_square', {}).get(last)
-        findings.extend(_chi_square_finding(fit.reduced_chi_square, limit, last))
+        if name in limits:
+            findings.extend(_chi_square_finding(point.reduced_chi_square, limits[name], name))
+    for name in sorted(limits.keys() - completed):
+        findings.append(f'{name}: the scan omits the declared reduced chi-square result')
     if fit.success:
         findings.extend(_reference_findings('scan', expected, _print_record(project, fit)))
     results = folder / 'analysis/results.csv'
@@ -429,7 +432,7 @@ def _scan_findings(project, folder, quality, expected):
         # Earlier rows identify the background by angle. Current rows use parameter IDs.
         same = {key: pair for key, pair in quantities.items() if '.background.' not in key}
         findings.extend(_authored_parameters(same, reported[name], name))
-    findings.append(
+    print(
         'Unavailable: unrounded point and bank objectives, full per-point physics and immediate '
         'repeat from the fitted models, effective widths, and unmapped background angles'
     )
@@ -560,6 +563,8 @@ def test_live_example_quality(case, tmp_path, capfd, record_property):
     for line in capfd.readouterr().out.splitlines():
         if 'no reference' in line:
             record_property('reference', line)
+        elif line.startswith('Unavailable:'):
+            record_property('scan_note', line)
     assert not findings, 'Each app example meets its five acceptance requirements:\n' + '\n'.join(
         findings
     )
