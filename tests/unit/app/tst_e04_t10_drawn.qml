@@ -71,6 +71,8 @@ TestCase {
         Ui.click(test, Probe, appWindow, "appBar.tab.structure");
         tryVerify(() => Review.find(Ui.page(appWindow), "structure.view") !== null, 5000, " I16 selected page contains the actual Quick 3D view");
         view = Review.find(Ui.page(appWindow), "structure.view");
+        tryVerify(() => view.view3d !== null && Ui.rendered(view.view3d), 3000,
+                  "Drawn Structure requires a visible View3D");
         tryCompare(Session.project, "calculating", false, 10000, " I12 initial project calculation completes before the drawn scenario");
         tryVerify(() => view.current, 10000, " I12 drawn view waits for actual current publication");
         settledView();
