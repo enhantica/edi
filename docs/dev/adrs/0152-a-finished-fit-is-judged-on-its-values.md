@@ -116,12 +116,20 @@ a value outside its documented range.
    worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
    opening too; Undo ends it, and so does the fit's number typed back.
    The same holds for the points the fit used (`fit_points_changed`): the result is outdated after a region or a
-   reflection was excluded or taken back, in one experiment of a joint fit too. The session remembers the fitted
-   points, and an applied text keeps them. The file does not hold them: an opened project compares the number of points
-   in the fit's record with that of its powder data, so a region moved over as many points is not noticed there. A
-   single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
-   one over a limit, so the numbers can differ after a fit that is not outdated. While a fit is outdated, by a value,
-   its points, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
+   reflection was excluded or taken back, in one experiment of a joint fit too. The fit's record holds, for every
+   experiment that took part, held ones included, which points it had (`_fit_result_bank.points_digest`) and its weight
+   (`_fit_result_bank.dataset_weight`) (the owner, 2026-12-31). So a region moved over as many points is noticed after
+   opening too. The digest is of the measured numbers, which a file keeps exactly, so no save changes it; a single
+   crystal's is of all its reflections and what chooses among them, as its fit keeps the reflections it began with and a
+   cell it moved can take one over a limit. A joint fit is outdated by another weight in the same way
+   (`fit_weights_changed`), and by a fitted experiment that is gone: the points in its whole count are then more than
+   its experiments' together. What is no part of the result: the fitting mode, as the record keeps the scope it had,
+   Free boxes, limits and the rule that stops a fit.
+   A file from before the two columns does not say what its fit was of. It is not called outdated for that. An opened
+   project compares the number of points in the record with that of its powder data, and notices what is changed after
+   opening. As nothing proves the result current (`fit_known_current`), a save leaves its figures and adds no columns;
+   the next fit writes both. While a fit is outdated, by a value,
+   its points, a weight, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
    (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.

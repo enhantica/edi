@@ -6698,6 +6698,92 @@ Cu Cu 0 0 0 1 0.3 Biso
         }
     }
 
+    // The app's own Save, after another weight or a window moved over as many points: the figures in the file stay those
+    // of the fit, and the fit reads as outdated before and after the project is opened again. For a held experiment too.
+    void theAppsSaveKeepsAFitOfOtherPointsOrWeights_data() {
+        QTest::addColumn<bool>("weight");
+        QTest::addColumn<bool>("held");
+        for (const bool weight : {true, false})
+            for (const bool held : {true, false})
+                QTest::addRow("%s, %s", weight ? "weight" : "window", held ? "held" : "fitted") << weight << held;
+    }
+    void theAppsSaveKeepsAFitOfOtherPointsOrWeights() {
+        QFETCH(bool, weight);
+        QFETCH(bool, held);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        double window = 0.0;
+        double after_window = 0.0;
+        {
+            auto project = edi::load_project(
+                EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+            project.path = directory.path().toStdString();
+            project.metadata.path = project.path;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+            project.experiments[0]->linked_structures[0]->scale.free = true;
+            project.experiments[1]->linked_structures[0]->scale.free = !held;
+            const std::vector<double>& x = project.experiments[1]->data->axis();
+            const std::size_t middle = x.size() / 2;
+            const double before_window = 0.5 * (x[middle - 1] + x[middle]);
+            window = 0.5 * (x[middle] + x[middle + 1]);
+            after_window = 0.5 * (x[middle + 1] + x[middle + 2]);
+            project.experiments[1]->excluded_regions.push_back(edi::ExcludedRegion(before_window, window));
+            edi::save_project(project, project.path);
+        }
+        const auto figures = [&directory] {
+            QFile file(directory.filePath(QStringLiteral("analysis/analysis.edi")));
+            QByteArrayList kept;
+            if (!file.open(QIODevice::ReadOnly)) return kept;
+            bool banks = false;
+            for (const QByteArray& line : file.readAll().split('\n')) {
+                banks = line.startsWith("_fit_result_bank.") || (banks && !line.trimmed().isEmpty());
+                if (banks || line.startsWith("_fit_result.")) kept << line;
+            }
+            return kept;
+        };
+        edi_app::Session session(nullptr);
+        const auto open = [&] {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(directory.path())), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating(), 60000);
+        };
+        const auto save = [&] {
+            // A save waits while a fit's results are taken over.
+            QTRY_VERIFY2_WITH_TIMEOUT(session.save(), qPrintable(session.lastError()), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating(), 60000);
+        };
+        open();
+        if (QTest::currentTestFailed()) return;
+        edi_app::FitViewModel* fit = session.project()->fit();
+        QSignalSpy done(fit, &edi_app::FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 120000);
+        save();
+        if (QTest::currentTestFailed()) return;
+        const QByteArrayList fitted = figures();
+        QVERIFY(fitted.size() > 10);
+        QVERIFY(!fit->outdated());
+
+        edi_app::ExperimentViewModel* second = session.project()->experimentModels().value(1);
+        QVERIFY(second);
+        if (weight) {
+            second->setDatasetWeight(4.0);
+        } else {
+            const int row = static_cast<int>(session.project()->project().experiments[1]->excluded_regions.size()) - 1;
+            QVERIFY(second->excludedRegions()->setEnd(row, after_window));
+            QVERIFY(second->excludedRegions()->setStart(row, window));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating(), 60000);
+        QTRY_VERIFY(fit->outdated());
+        for (int round = 0; round < 2; ++round) {
+            save();
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(figures(), fitted);
+            open();
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY(session.project()->fit()->outdated());
+        }
+    }
+
     // Stop pressed after a shown stage's fit has ended, while its result is still being prepared: the stage ends
     // stopped, no further one runs and nothing is adopted, after a middle stage and after the last one.
     void stopAfterAStagesFitEndsTheSequence_data() {

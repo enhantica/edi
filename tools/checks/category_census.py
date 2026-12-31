@@ -213,7 +213,8 @@ NOT_STORAGE = {
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
-    'ExperimentBase::fit_points': 'which points its last fit used, never saved',
+    'ExperimentBase::opened_points': "an older file's points as opened, never saved (ADR-0152)",
+    'ExperimentBase::opened_weight': "an older file's weight as opened, never saved (ADR-0152)",
     'ExperimentBase::extracted_intensities_before_fit': (
         'the rows the last fit replaced, for undo; never saved'
     ),

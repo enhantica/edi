@@ -159,6 +159,13 @@ namespace {
 
 // The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
 // number, so the column shows only when some position is shared.
+void hide_column(edi::TextCategory& category, std::size_t column) {
+    category.names.erase(category.names.begin() + static_cast<std::ptrdiff_t>(column));
+    for (std::vector<std::string>& row : category.rows) {
+        if (column < row.size()) row.erase(row.begin() + static_cast<std::ptrdiff_t>(column));
+    }
+}
+
 void hide_unshared_positions(edi::TextCategory& category) {
     const auto at = std::find(category.names.begin(), category.names.end(), "cluster_id");
     if (at != category.names.end()) {
@@ -168,15 +175,14 @@ void hide_unshared_positions(edi::TextCategory& category) {
         for (const std::vector<std::string>& row : category.rows) {
             shared = shared || (column < row.size() && !seen.insert(row[column]).second);
         }
-        if (!shared) {
-            category.names.erase(at);
-            for (std::vector<std::string>& row : category.rows) {
-                if (column < row.size()) {
-                    row.erase(row.begin() + static_cast<std::ptrdiff_t>(column));
-                }
-            }
-        }
+        if (!shared) hide_column(category, column);
     }
+}
+
+// The checksum of a fit's points is for edi to compare; to a reader it says nothing.
+void hide_fitted_points(edi::TextCategory& category) {
+    const auto at = std::find(category.names.begin(), category.names.end(), "points_digest");
+    if (at != category.names.end()) hide_column(category, static_cast<std::size_t>(at - category.names.begin()));
 }
 
 // A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,

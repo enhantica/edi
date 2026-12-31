@@ -1970,6 +1970,8 @@ std::vector<std::string> changed_since_fit_names(const Project& project) {
     for (const std::size_t index : points)
         names.push_back(project.experiments.size() > 1 ? "the fitted data points of " + project.experiments[index]->name.value()
                                                        : "the fitted data points");
+    for (const std::size_t index : fit_weights_changed(project))
+        names.push_back("the weight of " + project.experiments[index]->name.value());
     if (lost) names.emplace_back("a part the fit used was removed");
     else if (inputs.model) names.emplace_back("the model");
     return names;

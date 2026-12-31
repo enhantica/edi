@@ -5280,9 +5280,14 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
-    // What the fit's points were (fitted_points): the measured rows it used, or a single crystal's reflections and what
-    // chooses among them. None for a saved fit whose number of points is not that of the data. Never saved.
+    // Which points the fit had (fitted_points: the measured rows it used, or a single crystal's reflections and what
+    // chooses among them) and this experiment's weight in it. Saved with the share; none in a file from before they were.
     std::optional<std::uint64_t> fit_points;
+    std::optional<double> fit_weight;
+    // For such a file the two as it was opened, so a change made since is seen (ADR-0152). Never saved, and no proof that
+    // the fit had them.
+    std::optional<std::uint64_t> opened_points;
+    std::optional<double> opened_weight;
     // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
     // where nothing of it was free.
     std::string fit_exit_reason;
@@ -7776,9 +7781,11 @@ struct FitResultBankCategory {
         std::tuple{&ExperimentBase::fit_n_data_points,    &ExperimentBase::fit_prof_r_factor,
                    &ExperimentBase::fit_prof_wr_factor,   &ExperimentBase::fit_prof_wr_expected,
                    &ExperimentBase::fit_prof_cr_factor,   &ExperimentBase::fit_prof_cwr_factor,
-                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason};
+                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason,
+                   &ExperimentBase::fit_points,           &ExperimentBase::fit_weight};
     static constexpr std::array items{"n_data_points",  "prof_r_factor",   "prof_wr_factor", "prof_wr_expected",
-                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason"};
+                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason",
+                                      "points_digest",  "dataset_weight"};
 };
 static_assert(detail::one_entry_per_column(FitResultBankCategory::columns, FitResultBankCategory::items));
 

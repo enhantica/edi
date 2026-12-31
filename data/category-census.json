@@ -3832,6 +3832,20 @@
           "items": [
             "exit_reason"
           ]
+        },
+        {
+          "member": "ExperimentBase::fit_points",
+          "type": "std::optional<std::uint64_t>",
+          "items": [
+            "points_digest"
+          ]
+        },
+        {
+          "member": "ExperimentBase::fit_weight",
+          "type": "std::optional<double>",
+          "items": [
+            "dataset_weight"
+          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -8025,7 +8039,22 @@
     {
       "member": "ExperimentBase::fit_points",
       "type": "std::optional<std::uint64_t>",
-      "not_storage": "which points its last fit used, never saved"
+      "category": "_fit_result_bank"
+    },
+    {
+      "member": "ExperimentBase::fit_weight",
+      "type": "std::optional<double>",
+      "category": "_fit_result_bank"
+    },
+    {
+      "member": "ExperimentBase::opened_points",
+      "type": "std::optional<std::uint64_t>",
+      "not_storage": "an older file's points as opened, never saved (ADR-0152)"
+    },
+    {
+      "member": "ExperimentBase::opened_weight",
+      "type": "std::optional<double>",
+      "not_storage": "an older file's weight as opened, never saved (ADR-0152)"
     },
     {
       "member": "ExperimentBase::fit_exit_reason",
