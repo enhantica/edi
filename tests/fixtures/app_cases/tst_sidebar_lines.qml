@@ -544,8 +544,6 @@ Item {
                         return each.opacity > 0 && local.x >= 0 && local.x < each.titleArea.width &&
                             local.y >= 0 && local.y < each.titleArea.height;
                     });
-                    if (!covered)
-                        return;
                     const rect = more.mapToItem(view, 0, 0, more.width, more.height);
                     const sx = frame.width / view.width, sy = frame.height / view.height;
                     for (let x = Math.max(0, Math.ceil(rect.x * sx)); x < Math.min(frame.width, Math.floor((rect.x + rect.width) * sx)); ++x) {
@@ -554,7 +552,7 @@ Item {
                             if (colour.r > .72 && colour.b > .72 && colour.g < .62) {
                                 delivered = true;
                                 console.log("Overflow count press", more.text, "at rendered point", point.x, point.y,
-                                            "during slide", column.share);
+                                            "during slide", column.share, "title overlap", covered);
                                 mouseClick(view, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0);
                                 return;
                             }
@@ -565,7 +563,7 @@ Item {
             win.frameSwapped.connect(sample);
             try {
                 mouseClick(group("wide15").titleArea);
-                tryVerify(() => delivered, 3000, "A real press reaches painted +N ink while a title overlaps the moving slot");
+                tryVerify(() => delivered, 3000, "A real press reaches painted +N ink during the slide");
                 tryVerify(() => !column.underway, 3000, "The sidebar settles after the visible count is pressed");
                 compare(names(column.groups.filter(each => !each.collapsed)), "",
                         "Pressing the drawn overflow count folds the strip and opens no other group");

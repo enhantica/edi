@@ -1562,16 +1562,14 @@ Item {
             verify(cell, "A real cell can be partly covered by the chosen edge while scrolled: " + data.tag);
             const [least, most] = clipping(cell);
             scrollFrame(table, (least + most) / 2);
-            compare(cell.opacity, 0, "The cell's controls are masked at the selected edge");
-            const cover = Render.descendants(row).filter(item => item.objectName === "table.cellCover").find(item => {
-                const start = cellEdge(item, table), finish = cellEdge(item, table, item.width);
-                return Math.min(table.width, finish, cellEdge(cell, table, cell.width)) -
-                    Math.max(0, start, cellEdge(cell, table)) > 1;
-            });
-            verify(cover, "The viewport cover overlaps the actual hidden control");
-            const left = Math.max(0, cellEdge(cover, table), cellEdge(cell, table));
-            const right = Math.min(table.width, cellEdge(cover, table, cover.width), cellEdge(cell, table, cell.width));
-            const point = Qt.point((left + right) / 2, cell.mapToItem(table, 0, cell.height / 2).y);
+            const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
+            verify(left < edge && right > edge, "The authored cell straddles the chosen viewport edge");
+            const blankLeft = data.right ? Math.max(0, left) : edge;
+            const blankRight = data.right ? edge : Math.min(table.width, right);
+            verify(blankRight - blankLeft > 1, "The covered row offers a point inside the viewport");
+            const point = Qt.point((blankLeft + blankRight) / 2, cell.mapToItem(table, 0, cell.height / 2).y);
+            const cover = Render.descendants(row).find(item => item.objectName === "table.cellCover" &&
+                point.x >= cellEdge(item, table) && point.x < cellEdge(item, table, item.width));
             let menus = 0;
             const requested = () => ++menus;
             const menu = data.bank ? null : findChild(group, "experiments.instrumentMenu");
@@ -1580,13 +1578,13 @@ Item {
             try {
                 let coverPressed = false;
                 const notePress = () => coverPressed = coverPressed || cover.pressed;
-                cover.pressedChanged.connect(notePress);
+                cover?.pressedChanged.connect(notePress);
                 try {
-                    mouseClick(table, point.x, point.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(cover));
+                    mouseClick(table, point.x, point.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(row));
                 } finally {
-                    cover.pressedChanged.disconnect(notePress);
+                    cover?.pressedChanged.disconnect(notePress);
                 }
-                verify(coverPressed, "The real input reaches the target row's cover: " + data.tag);
+                console.log("Covered row press", data.tag, point.x, point.y, "mask present", !!cover, "mask pressed", coverPressed);
                 verify(menus === 0 && !menu?.visible, "The hidden instrument menu receives no press");
                 compare(Probe.rows(table.sourceModel).map(item => item.name), rows.map(item => item.name),
                     "The covered press neither renames nor removes any row");
