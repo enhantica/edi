@@ -508,7 +508,7 @@ Displacement parameters describe the attenuation of coherent scattering by the d
 
 $$T_{\rm iso}(s)=\exp(-B_{\rm iso}s^2)=\exp(-8\pi^2U_{\rm iso}s^2),\qquad B_{\rm iso}=8\pi^2U_{\rm iso}.$$
 
-Both Biso and Uiso have units Å². An equal numerical value in the two forms does not represent equal displacement. `adp_type` chooses `Biso` or `Uiso`; `adp_iso` carries the corresponding value.
+Both B<sub>iso</sub> and U<sub>iso</sub> have units Å². An equal numerical value in the two forms does not represent equal displacement. `adp_type` chooses `Biso` or `Uiso`; `adp_iso` carries the corresponding value.
 
 ## Anisotropic forms {#eq-anisotropic-adp}
 
@@ -895,7 +895,7 @@ cR_{wp}=\sqrt{\frac{\sum_iw_i(y_{o,i}-y_{c,i})^2}{\sum_iw_i(y_{o,i}-b_i)^2}},$$
 
 $$cR_{\exp}=\sqrt{\frac{N-P}{\sum_iw_i(y_{o,i}-b_i)^2}}.$$
 
-Removing background from the denominator can change the apparent factor substantially. Do not compare a conventional profile Rwp directly with a background-subtracted value while calling them the same definition.
+Removing background from the denominator can change the apparent factor substantially. Do not compare a conventional profile R<sub>wp</sub> directly with a background-subtracted value while calling them the same definition.
 
 ## Bragg and F factors {#eq-bragg-factors}
 
@@ -994,7 +994,7 @@ Every dataset starts from the same template values, so the starting model does n
 
 ## Intensity extraction {#intensity-extraction}
 
-Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The exception is a Pawley structure whose intensities are all held, as a FullProf phase with fixed relative intensities imports: the held values, $|F_h|^2$ converted from the file's intensities by dividing out multiplicity and the Lorentz factor at the starting cell, keep their ratios and have no s.u., and the phase scale $s_p$ enters and can be fitted. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
+Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The exception is a Pawley structure whose intensities are all held, as a FullProf phase with fixed relative intensities imports: the held values, $|F_h|^2$ converted from the file's intensities by dividing out multiplicity and the Lorentz factor at the starting cell, keep their ratios and have no s.u., and the phase scale $s_p$ enters and can be fitted. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R<sub>Bragg</sub> and weight fractions are not defined for an extracted structure.
 
 ### Le Bail intensity extraction {#le-bail-intensity-extraction}
 
