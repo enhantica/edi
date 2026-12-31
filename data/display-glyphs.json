@@ -4291,6 +4291,7 @@
    "sites": [
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/src/app_info.cpp"
    ]
   },
