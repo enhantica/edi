@@ -669,6 +669,35 @@ TestCase {
         about.close();
     }
 
+    // The dialog is the action's, and only as long as that step lasts: neither the next step nor Back to this one has it.
+    function test_a_dialog_is_asked_for_by_its_step_alone() {
+        begin([
+            {
+                target: "home.about",
+                check: "files-saved"
+            },
+            {
+                target: "home.about"
+            }
+        ]);
+        ItemLocator.findAnywhere(window, "home.about").clicked();
+        const about = findChild(window, "about");
+        tryVerify(() => about.opened);
+        wait(400);
+        compare(panel.opacity, 1);
+        ++panel.step;
+        panel.show();
+        tryVerify(() => panel.shownStep === 1 && !panel.settling, 10000);
+        verify(panel.covers(about));
+        tryCompare(panel, "opacity", 0);
+        panel.back();
+        tryVerify(() => panel.shownStep === 0 && !panel.settling, 10000);
+        wait(300);
+        compare(panel.opacity, 0);
+        about.close();
+        rests(0);
+    }
+
     // Opened after Next, but not by it: it is nobody's either.
     function test_a_dialog_right_after_next_takes_the_card_away() {
         begin([
@@ -689,8 +718,7 @@ TestCase {
         rests(0);
     }
 
-    // Until the old card is gone nothing of the next step is there, and from the press until the new card stands only
-    // Stop answers: Keep, pressed on the way to the last card, would lose the project set aside.
+    // Until the old card is gone nothing of the next step is there.
     function test_the_old_step_stays_whole_until_its_card_is_gone() {
         verify(Session.startUntitledProject());
         const toolbar = narrowToolbar.createObject(ItemLocator.findAnywhere(window, "workflow.home.sidebarHost").parent);
@@ -722,15 +750,7 @@ TestCase {
         const seen = [];
         const note = () => {
             const next = button("tutorial.next"), keep = button("tutorial.keep"), strip = button("statusBar.tutorial.next");
-            if (panel.changing) {
-                // Every button but Stop, pressed on each frame of the way.
-                next?.clicked();
-                keep?.clicked();
-                button("tutorial.back")?.clicked();
-                strip?.clicked();
-                panel.keepWorking();
-            }
-            if (panel.opacity > 0 && panel.changing)
+            if (panel.opacity > 0 && panel.settling)
                 seen.push([title.text, panel.side, panel.outlineBox.visible, ending.visible, next !== null, keep !== null, strip?.clickable, panel.revealedToolbar !== null].join());
         };
         window.frameSwapped.connect(note);
@@ -909,6 +929,68 @@ TestCase {
         rests(1);
         compare(panel.placedTarget, late);
         late.destroy();
+    }
+
+    // One that goes and comes back does not hold the card for longer: six seconds in all.
+    function test_a_control_that_comes_and_goes_holds_the_card_for_a_limited_time() {
+        begin([
+            {},
+            {
+                target: "test.late"
+            }
+        ]);
+        panel.forward();
+        const from = Date.now();
+        const late = lateControl.createObject(window.contentItem);
+        while (panel.settling && Date.now() - from < 12000) {
+            late.visible = !late.visible;
+            late.x += 5;
+            wait(150);
+        }
+        verify(!panel.settling && Date.now() - from < 8000, `${Date.now() - from} ms`);
+        late.destroy();
+    }
+
+    // A card dragged aside stays there until it is gone.
+    function test_a_dragged_card_goes_where_it_was_dragged() {
+        begin([{}, {}]);
+        const grip = findChild(window, "tutorial.grip");
+        const from = Qt.point(panel.x, panel.y);
+        mouseDrag(grip, grip.width / 2, grip.height / 2, 60, 40);
+        tryVerify(() => Math.abs(panel.x - from.x) > 20 || Math.abs(panel.y - from.y) > 20);
+        const at = `${panel.x} ${panel.y}`, seen = [];
+        const note = () => {
+            if (panel.opacity > 0 && panel.leaving)
+                seen.push(`${panel.x} ${panel.y}`);
+        };
+        window.frameSwapped.connect(note);
+        panel.forward();
+        tryVerify(() => panel.shownStep === 1 && !panel.settling, 10000);
+        window.frameSwapped.disconnect(note);
+        verify(seen.length > 0 && seen.every(one => one === at), `${at}: ${seen}`);
+    }
+
+    // What came true while the cards changed is not done for the new step: it waits for Next.
+    function test_a_state_from_the_change_of_cards_does_not_pass_the_step() {
+        begin([
+            {},
+            {
+                target: "home.start",
+                check: "page:project"
+            },
+            {}
+        ]);
+        verify(Session.startUntitledProject());
+        AppState.open(AppState.Page.Home);
+        rests(0);
+        panel.forward();
+        tryVerify(() => panel.settling && !panel.leaving && !panel.revealing);
+        AppState.open(AppState.Page.Project);
+        tryVerify(() => panel.shownStep === 1 && !panel.settling, 10000);
+        wait(800);
+        compare(panel.step, 1);
+        panel.forward();
+        tryVerify(() => panel.shownStep === 2, 10000);
     }
 
     // Next does not wait for the card to stand: at its first frames the button is on and the Right key goes on.

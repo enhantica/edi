@@ -611,6 +611,7 @@ Flickable {
     Component {
         id: printEvolution
         EvolutionChart {
+            titleInText: true
             colors: FigureColors {
                 light: true
             }
@@ -619,6 +620,7 @@ Flickable {
     Component {
         id: printSingleCrystal
         SingleCrystalChart {
+            titleInText: true
             colors: FigureColors {
                 light: true
             }

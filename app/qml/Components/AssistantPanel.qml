@@ -194,13 +194,26 @@ Popup {
     // Clip the moving sheet at the fixed sidebar viewport, including intermediate frames.
     clip: true
     background: null
+    readonly property int slideTime: AppState.contextChanges ? 0 : EaStyle.Times.translationChange
+    Binding {
+        target: AppState
+        property: "sheetMoving"
+        value: panel.visible && !panel.opened
+    }
+    Connections {
+        target: AppState
+        function onContextChanged() {
+            PopupRetirement.finish(panel);
+            assistantSheet.x = 0;
+        }
+    }
     enter: Transition {
         NumberAnimation {
             target: assistantSheet
             property: "x"
             from: Preferences.sideBarOnLeft ? -panel.width : panel.width
             to: 0
-            duration: EaStyle.Times.translationChange
+            duration: panel.slideTime
             easing.type: Easing.OutCirc
         }
     }
@@ -209,7 +222,7 @@ Popup {
             target: assistantSheet
             property: "x"
             to: Preferences.sideBarOnLeft ? -panel.width : panel.width
-            duration: EaStyle.Times.translationChange
+            duration: panel.slideTime
             easing.type: Easing.InCirc
         }
     }

@@ -17,12 +17,10 @@ Row {
     property bool round: false
 
     readonly property bool introducing: tutorial !== null && tutorial.introShown && !round
-    // The buttons are those of the card seen. While it changes for the next one they stay as they are and only Stop
-    // answers (edi ADR-0064).
+    // The buttons are those of the card seen. While it changes for the next one only Stop answers (AppState.moving).
     readonly property bool ending: tutorial !== null && tutorial.shownAtEnd && tutorial.offersKeep && !round
     readonly property bool canGoBack: tutorial !== null && tutorial.shownStep > tutorial.firstStep
     readonly property bool canGoOn: tutorial !== null && !tutorial.shownAtEnd
-    readonly property bool answers: tutorial !== null && !tutorial.changing
     readonly property string stopTip: introducing ? qsTr("Close the tutorial (Esc)") : ending ? qsTr("Close the tutorial and its project") : tutorial && tutorial.shownAtEnd ? qsTr("Finish the tutorial (Esc)") : qsTr("Stop the tutorial (Esc)")
     readonly property string nextTip: introducing ? qsTr("Start the tutorial (Right arrow)") : ending ? qsTr("Keep working in this project") : qsTr("Next step (Right arrow)")
 
@@ -53,6 +51,7 @@ Row {
         ToolTip.text: controls.stopTip
         Accessible.name: controls.ending ? qsTr("Close tutorial") : qsTr("Stop")
         onClicked: controls.tutorial.stop()
+        Component.onCompleted: InputPause.letThrough(this)
     }
     TutorialButton {
         objectName: `${controls.namePrefix}.back`
@@ -61,8 +60,7 @@ Row {
         keyIcon: "ed:back"
         ToolTip.text: qsTr("Previous step (Left arrow)")
         Accessible.name: qsTr("Back")
-        onClicked: if (controls.answers)
-            controls.tutorial.back()
+        onClicked: controls.tutorial.back()
     }
     TutorialButton {
         objectName: controls.introducing ? "tutorial.start" : controls.ending ? "tutorial.keep" : `${controls.namePrefix}.next`
@@ -71,13 +69,6 @@ Row {
         keyIcon: controls.ending ? "ed:files-whose-fit-converged" : "ed:continue"
         ToolTip.text: controls.nextTip
         Accessible.name: controls.ending ? qsTr("Keep working") : qsTr("Next")
-        onClicked: {
-            if (!controls.answers)
-                return;
-            if (controls.ending)
-                controls.tutorial.keepWorking();
-            else
-                controls.tutorial.forward();
-        }
+        onClicked: controls.ending ? controls.tutorial.keepWorking() : controls.tutorial.forward()
     }
 }

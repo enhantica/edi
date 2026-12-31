@@ -151,6 +151,7 @@ qt_add_qml_module(edi_app_module
         src/item_locator.hpp src/item_locator.cpp
         src/view_rows.hpp src/view_rows.cpp
         src/popup_retirement.hpp src/popup_retirement.cpp
+        src/input_pause.hpp
         src/toolbar_row.hpp src/toolbar_row.cpp
         src/user_action_log.hpp src/user_action_log.cpp
         src/build_version.hpp

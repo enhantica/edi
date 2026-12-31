@@ -73,7 +73,7 @@ Popup {
     property bool arrivedForward: false
     // The same for the step on its way (show): said once, so that a direct jump after it carries nothing.
     property bool cameForward: false
-    // Its state held before its last card went.
+    // Its state held before its last card went: what came true since then counts for no step.
     property bool heldBefore: false
     // Whether the following step's state already held when this step showed and has held since: done before, not done
     // ahead now. On a step that only explains, a state counts as not held only where its control is there to say so: one
@@ -132,8 +132,25 @@ Popup {
     readonly property bool waiting: waitText !== "" && waitStep === step
     // A step has been left and its card has not gone yet: nothing of the next one is there (arrive).
     property bool leaving: false
-    // From leaving a step until the next one's card stands: Next, Back and Keep are off, Stop works.
-    readonly property bool changing: panel.leaving || panel.settling
+    Binding {
+        target: AppState
+        property: "cardMoving"
+        value: panel.opened && (panel.leaving || panel.settling)
+    }
+    Connections {
+        target: AppState
+        // The change of cards ends with it: the new card shows as soon as it has its place.
+        function onContextChanged() {
+            if (AppState.stepOpensPage)
+                return;
+            if (panel.leaving) {
+                panel.arriveNow();
+                Qt.callLater(panel.change);
+            } else if (panel.fadingIn) {
+                panel.fade = 1;
+            }
+        }
+    }
     // Next found a Free or Fixed for all already in effect: its menu closes as the choice would have closed it.
     property bool closesFreeMenu: false
     // The reason on a card still fading out: without it the card would get lower on its way.
@@ -280,7 +297,7 @@ Popup {
         panel.arrivedForward = false;
         panel.step = panel.firstStep;
         panel.shownStep = panel.firstStep;
-        panel.askedDialogs = [];
+        panel.asked = [];
         panel.fitBegunStep = -1;
         panel.fitsDone = 0;
         panel.fitsStopped = 0;
@@ -312,9 +329,6 @@ Popup {
     }
     // The last step's Keep working: the tutorial's project stays open as the user's, unsaved until they save it.
     function keepWorking() {
-        // Only from the card that says what is lost.
-        if (panel.changing)
-            return;
         RunLog.note("tutorial finished, its project kept");
         Session.dropProjectSetAside();
         panel.temporary = false;
@@ -352,9 +366,8 @@ Popup {
             }
             readyAgain.tries = 0;
             // A dialog opened within this call is Next's.
-            panel.asking = true;
             panel.perform(panel.current.check);
-            panel.asking = false;
+            panel.ask(panel.step);
             if (!panel.holds(panel.current.check)) {
                 panel.waitStep = panel.step;
                 panel.updateWait();
@@ -1988,7 +2001,6 @@ Popup {
     // The last card is gone: the step begins, all of it.
     function arrive() {
         panel.leaving = false;
-        const doneMeanwhile = !panel.heldBefore && panel.current && panel.holds(panel.current.check);
         panel.inspectionCardHidden = panel.inspectLayout;
         panel.closeRevealedToolbar();
         panel.outlineBox?.endPulse();
@@ -1998,6 +2010,7 @@ Popup {
         panel.revealed = null;
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
+        panel.asked = panel.asked.filter(one => one.step === panel.step);
         cardScroll.contentY = 0;
         panel.closeLeftMenus();
         panel.leaveEntryRow();
@@ -2006,20 +2019,20 @@ Popup {
         const changing = panel.current && panel.current.check && panel.current.check.startsWith("changed:") ? panel.parameterNamed(panel.current.check.slice(8).split("=")[0]) : null;
         panel.valueAtStep = changing !== null ? changing.value : null;
         // An action step goes on only for what is done after it shows, never because it already held on arrival
-        // (Back to a done step stays there), unless it was done ahead or while the last card went.
-        const holdsNow = panel.current && !doneMeanwhile ? panel.holds(panel.current.check) : false;
+        // (Back to a done step stays there), unless it was done ahead, before the last card went.
+        const holdsNow = panel.current ? panel.holds(panel.current.check) : false;
         // A step already done when the tutorial reaches it asks for nothing; the replay reports these.
         if (panel.step <= panel.firstStep)
             panel.doneOnArrival = [];
         // A group may already be open, and a project may already have no free marks.
         const check = panel.current?.check ?? "";
         const precaution = check === "free-choice:fixed:All categories" || /^open:group\.[^;]+$/.test(check);
-        if (holdsNow && panel.cameForward && panel.current.check && !precaution)
+        if (panel.heldBefore && holdsNow && panel.cameForward && panel.current.check && !precaution)
             panel.doneOnArrival = panel.doneOnArrival.concat([`${panel.step + 1 - panel.firstStep}\t${panel.current.check}`]);
         const ahead = !panel.followingHeld && (!!panel.shown?.check || panel.usedFor(check));
-        panel.doneAhead = holdsNow && panel.cameForward && ahead && !precaution;
+        panel.doneAhead = panel.heldBefore && holdsNow && panel.cameForward && ahead && !precaution;
         panel.heldAtStart = holdsNow && !panel.doneAhead;
-        panel.unread = panel.ownValue(check) && !holdsNow && !doneMeanwhile && panel.locate(panel.current.target, false) === null;
+        panel.unread = panel.ownValue(check) && !holdsNow && panel.locate(panel.current.target, false) === null;
         const following = panel.steps[panel.step + 1];
         // A step that explains reads it once its card stands (readFollowing).
         panel.followingHeld = following && check !== "" ? panel.holds(following.check) : true;
@@ -2055,8 +2068,10 @@ Popup {
     }
     // Open the step's page and reveal its control when the layout is ready.
     function change() {
+        AppState.stepOpensPage = true;
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
+        AppState.stepOpensPage = false;
         Qt.callLater(panel.reveal);
     }
     // A step that asks for an action goes on by itself once the action is done (the owner, 2026-11-02); one that only
@@ -2141,10 +2156,6 @@ Popup {
             return;
         }
         panel.revealTries = 0;
-        // Read again only for what the step's own setup may have made true, its page or a group it unfolded: anything
-        // else that came true since the step began, during the fade, the user did, and it counts as done.
-        if (/(^|;)\s*(page|open):/.test(panel.current.check))
-            panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         panel.present(panel.sideOfStep(window));
         const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
@@ -4177,7 +4188,7 @@ Popup {
 
     property point placedOrigin
     property real arrowOffset: 0
-    readonly property bool cardMoved: panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
+    readonly property bool cardMoved: panel.draggedStep === panel.shownStep && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
     // Width changes can reflow the instructions after placement. Keep the drawn edge fixed during that reflow.
     readonly property point cardOrigin: {
         const placed = panel.placedOrigin;
@@ -4201,18 +4212,20 @@ Popup {
     z: panel.uncovered > 0 ? 1000 : -1
     // A dialog the step did not ask for, opened over its control: the card and the outline go until it is closed, and
     // the status bar keeps the step. A control in that dialog keeps its card. Asked for are those a pressed control, of
-    // this step or the next, or Next itself opened within the press: any other card goes, which harms nothing.
-    property var askedDialogs: []
+    // this step or the next, or Next itself opened within the press, as long as that step lasts.
+    property var asked: []
     // Opened within the event being handled, whose click may still be told (onClicked).
     property var openingDialogs: []
-    property bool asking: false
-    function ask() {
-        panel.askedDialogs = panel.askedDialogs.concat(panel.openingDialogs);
+    function ask(step) {
+        panel.asked = panel.asked.concat(panel.openingDialogs.map(dialog => ({
+                        dialog,
+                        step
+                    })));
     }
     function forgetOpening() {
         panel.openingDialogs = [];
     }
-    readonly property bool covered: panel.opened && panel.current !== null && !panel.settling && !panel.introducing && panel.stepTarget() !== "" && AppState.openDialogs.some(dialog => dialog && dialog.visible && !panel.askedDialogs.includes(dialog) && panel.covers(dialog))
+    readonly property bool covered: panel.opened && panel.current !== null && !panel.settling && !panel.introducing && panel.stepTarget() !== "" && AppState.openDialogs.some(dialog => dialog && dialog.visible && !panel.asked.some(one => one.dialog === dialog && one.step === panel.step) && panel.covers(dialog))
     property real uncovered: panel.covered ? 0 : 1
     Behavior on uncovered {
         NumberAnimation {
@@ -4231,10 +4244,10 @@ Popup {
         target: panel.revealed
         ignoreUnknownSignals: true
         function onClicked() {
-            panel.ask();
+            panel.ask(panel.step);
         }
         function onTriggered() {
-            panel.ask();
+            panel.ask(panel.step);
         }
     }
     // The next step's control, used while this step still explains.
@@ -4244,7 +4257,7 @@ Popup {
         ignoreUnknownSignals: true
         function onClicked() {
             panel.followingUsed = true;
-            panel.ask();
+            panel.ask(panel.step + 1);
         }
         function onActivated() {
             panel.followingUsed = true;
@@ -4260,7 +4273,7 @@ Popup {
         target: AppState
         function onOpenDialogsChanged() {
             const dialog = AppState.openDialogs[AppState.openDialogs.length - 1];
-            panel.askedDialogs = panel.askedDialogs.filter(other => other && other !== dialog && other.visible).concat(panel.asking ? [dialog] : []);
+            panel.asked = panel.asked.filter(one => one.dialog && one.dialog !== dialog && one.dialog.visible);
             panel.openingDialogs = panel.openingDialogs.concat([dialog]);
             Qt.callLater(panel.forgetOpening);
         }
@@ -4376,7 +4389,7 @@ Popup {
         panel.leaving = false;
         panel.settling = false;
         panel.closesFreeMenu = false;
-        panel.askedDialogs = [];
+        panel.asked = [];
         panel.followingControl = null;
         fadeOut.stop();
         fadeIn.stop();
@@ -4779,8 +4792,8 @@ Popup {
         }
     }
     // Watches the step's control until it stays put: twice in the same place, at least a quarter of a second after
-    // the reveal, so a group that has just started unfolding counts as moving; at most three seconds, counted anew once a
-    // control that was not made yet is found.
+    // the reveal, so a group that has just started unfolding counts as moving. It waits three seconds for a control that is
+    // not there and six in all, however often the control goes and comes back.
     Timer {
         id: settled
 
@@ -4797,10 +4810,8 @@ Popup {
             if (panel.stepTarget())
                 panel.revealControl();
             const now = panel.placeOf(panel.revealed);
-            if (last === "none" && now !== "none")
-                since = Date.now();
-            const elapsed = Date.now() - since;
-            if ((now !== last || elapsed < 250 || (now === "none" && panel.stepTarget())) && elapsed < 3000) {
+            const missing = now === "none" && panel.stepTarget(), elapsed = Date.now() - since;
+            if ((now !== last || elapsed < 250 || missing) && elapsed < (missing ? 3000 : 6000)) {
                 last = now;
                 return;
             }
@@ -4811,6 +4822,9 @@ Popup {
             panel.leavingWait = "";
             panel.rowPlace = last;
             panel.noteRow();
+            // What came true while the cards changed, by the step's own setup or a late end, waits for Next.
+            if (!panel.doneAhead && !panel.unread)
+                panel.heldAtStart = panel.current.check ? panel.holds(panel.current.check) : false;
             panel.settling = false;
             // What the step's own setup made true (its page, a group it unfolded) the user has not done.
             const following = panel.steps[panel.step + 1];
@@ -5060,7 +5074,7 @@ Popup {
                     onPressed: mouse => {
                         origin = mapToItem(Overlay.overlay, mouse.x, mouse.y);
                         offset = panel.dragOffset;
-                        panel.draggedStep = panel.step;
+                        panel.draggedStep = panel.shownStep;
                     }
                     onPositionChanged: mouse => {
                         if (!pressed)
@@ -5184,12 +5198,12 @@ Popup {
 
             Shortcut {
                 sequence: "Left"
-                enabled: panel.opened && !panel.starting && controls.keysFree && !panel.changing && panel.step > panel.firstStep
+                enabled: panel.opened && !panel.starting && controls.keysFree && panel.step > panel.firstStep
                 onActivated: panel.back()
             }
             Shortcut {
                 sequence: "Right"
-                enabled: panel.opened && !panel.starting && controls.keysFree && !panel.changing && !panel.atEnd
+                enabled: panel.opened && !panel.starting && controls.keysFree && !panel.atEnd
                 onActivated: panel.forward()
             }
             Shortcut {

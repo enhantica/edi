@@ -221,24 +221,55 @@ QtObject {
     property bool behindAssistant: false
     property bool slidesIn: false
     property bool assistantWasInFront: false
-    // Until it stands nothing in either side answers, by pointer or by Tab (WorkflowPage, Main); its button does, and
-    // turns it round. What was typed in a side comes back once that side stands (giveBackTyping).
+    // What was typed in a side comes back once that side stands (giveBackTyping).
     readonly property bool sideMoving: slide.running || slidesIn !== sideShown
-    onSideMovingChanged: Qt.callLater(giveBackTyping)
+    onSideMovingChanged: {
+        pause(sideMoving);
+        Qt.callLater(giveBackTyping);
+    }
+    // While the sidebar or the assistant's sheet slides or a tutorial's card changes, no press, wheel or key is taken,
+    // for `movingLimit` ms at most: only the button that started the move and a tutorial's Stop answer (ADR-0103 W7).
+    readonly property bool moving: InputPause.active
+    property int movingLimit: 400
+    property bool sheetMoving: false
+    property bool cardMoving: false
+    property Item mover: null
+    onSheetMovingChanged: pause(sheetMoving)
+    onCardMovingChanged: pause(cardMoving)
+    function pause(begins: bool): void {
+        if (begins)
+            InputPause.start(movingLimit, mover);
+        else if (!sideMoving && !sheetMoving && !cardMoving)
+            InputPause.stop();
+    }
+    function moveBy(button: Item, act: var): void {
+        mover = button;
+        act();
+        mover = null;
+    }
     // Another page, another project, a resize over the breakpoint or a tutorial's end shows its own state at once, in
-    // that change itself: a slide on its way jumps to its end, and what the change does to the side is placed as well.
+    // that change itself: all that moves jumps to its end, and what the change does to the side is placed as well. A
+    // tutorial's card goes on where its own step opens the page.
+    signal contextChanged
+    property bool stepOpensPage: false
     property bool contextChanges: false
     readonly property int pageNow: EaGlobals.Vars.appBarCurrentIndex
     readonly property var projectNow: Session.project
     readonly property bool oneSideNow: AppSizes.oneSide
-    onOneSideNowChanged: settleSide()
-    onPageNowChanged: settleSide()
-    onProjectNowChanged: settleSide()
+    onOneSideNowChanged: changeContext()
+    onPageNowChanged: changeContext()
+    onProjectNowChanged: changeContext()
     onTutorialRunningChanged: if (!tutorialRunning)
-        settleSide()
+        changeContext()
     onSideShownChanged: contextChanges ? settleSide() : Qt.callLater(moveSide)
     onAssistantInFrontChanged: contextChanges ? settleSide() : Qt.callLater(moveSide)
     Component.onCompleted: settleSide()
+    function changeContext(): void {
+        settleSide();
+        contextChanged();
+        if (!stepOpensPage)
+            InputPause.stop();
+    }
     function settleSide(): void {
         contextChanges = true;
         slidesIn = sideShown;
