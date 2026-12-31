@@ -108,6 +108,7 @@ SideBarGroup {
                         const text = table.readRow(row);
                         changed = changed || table.rowTexts[place] !== text;
                         table.rowTexts[place] = text;
+                        table.noteValues(group.project.datasets.texts(row, "extracted"));
                     }
                     if (changed)
                         Qt.callLater(table.measureTexts);
@@ -156,6 +157,26 @@ SideBarGroup {
                 id: caretMetrics
                 font: caretShape.font
             }
+            // The widest scan value of the read rows and of those shown since, whole with its unit. It only grows until the
+            // rows are measured again, so values read one by one never measure the others. Digits are equally wide, so
+            // numbers of one form are measured once.
+            property real valueNeed: 0
+            property var valueForms: new Set()
+            function noteValues(texts: var): void {
+                for (const text of texts ?? []) {
+                    const form = text.replace(/[0-9]/g, "0");
+                    if (valueForms.has(form))
+                        continue;
+                    valueForms.add(form);
+                    valueNeed = Math.max(valueNeed, Math.ceil(advance(form)));
+                }
+            }
+            Connections {
+                target: group
+                function onScanColumnsChanged() {
+                    Qt.callLater(table.measureTexts);
+                }
+            }
             // Measured once after the rows or the font changed, never by a binding: a list is filled in several steps, and its
             // rows have no text before the last.
             function measureTexts(): void {
@@ -164,6 +185,13 @@ SideBarGroup {
                 nameNatural = naturalTextColumnWidth("name", qsTr("Name"));
                 fileLeast = widestText("file", qsTr("Data file"), true);
                 fileNatural = widestText("file", qsTr("Data file"), false);
+                valueForms = new Set();
+                valueNeed = 0;
+                for (let place = 0; group.scanColumns.length > 0 && place < rowsRead; ++place)
+                    noteValues(group.project?.datasets?.texts(readPlace(place), "extracted"));
+                // The rows shown may be others than those read of a long scan.
+                for (const row of contentItem.children)
+                    noteValues(row.extracted);
             }
             property real nameLeast: 0
             property real nameNatural: 0
@@ -174,14 +202,17 @@ SideBarGroup {
             property real fileNatural: 0
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
             // does not hold them all, the values' titles give way first, then the files and then the names, down to ten
-            // characters (T10), then the gaps between the values. The numbers keep their full typical width (T5), and a row
-            // still too narrow scrolls sideways. Without scan values the files and the names shorten further instead.
+            // characters (T10) as the titles, then the gaps between the values. Every value keeps its whole text, and a row
+            // still too narrow scrolls sideways; only one wider than the table's own room is fitted to that. Without scan
+            // values the files and the names shorten further instead.
             readonly property var shares: {
                 const values = group.scanColumns.length;
                 let gap = contentGap;
                 const room = () => sharedRoom - (values > 0 ? 2 * AppSizes.tableCellMargin + (values - 1) * gap : 0);
-                const number = Math.ceil(advance("0000.000 K"));
-                const most = Math.max(number, ...group.scanColumns.map(text => Math.ceil(advance(text))));
+                const seen = width - 2 * rowPadding - numberColumnWidth - EaStyle.Sizes.tableColumnSpacing - 2 * AppSizes.tableCellMargin;
+                const cutTitle = text => text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
+                const number = Math.min(seen, Math.max(valueNeed, ...group.scanColumns.map(text => Math.ceil(cutTitle(text)))));
+                const most = Math.min(seen, Math.max(number, ...group.scanColumns.map(text => Math.ceil(advance(text)))));
                 const names = nameNatural;
                 const value = values > 0 ? Math.min(most, Math.max(number, Math.floor((room() - names - fileNatural) / values))) : 0;
                 let file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
@@ -276,11 +307,12 @@ SideBarGroup {
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
-                                opacity: table.partInView(titles, AppSizes.tableCellMargin + x, AppSizes.tableCellMargin + x + width) ? 1 : 0
                                 // The rule's name, given by the user: cut in its middle where its column is narrower, whole
                                 // on hover (ADR-0103 T10).
                                 EaComponents.ListViewLabel {
                                     objectName: `datasets.header.value.${column.index}`
+                                    // Not shown, it has no tooltip and takes no press either.
+                                    visible: table.partInView(titles, AppSizes.tableCellMargin + column.x, AppSizes.tableCellMargin + column.x + column.width)
                                     width: parent.width
                                     horizontalAlignment: column.horizontalAlignment
                                     text: column.modelData
@@ -321,7 +353,10 @@ SideBarGroup {
                         row.rewatch();
                     }
                 }
-                Component.onCompleted: rewatch()
+                Component.onCompleted: {
+                    rewatch();
+                    table.noteValues(extracted);
+                }
                 Component.onDestruction: if (watchedProject && watching >= 0)
                     watchedProject.watchExperimentRow(group, watching, false)
 
@@ -333,6 +368,7 @@ SideBarGroup {
                 required property string file
                 required property string fileLabel
                 required property var extracted
+                onExtractedChanged: table.noteValues(extracted)
                 required property bool isTemplate
                 required property int block
 
@@ -448,10 +484,10 @@ SideBarGroup {
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
-                                opacity: table.partInView(values, AppSizes.tableCellMargin + x, AppSizes.tableCellMargin + x + width) ? 1 : 0
                                 // A scan value fitted to its column, in full on hover (NumberLabel).
                                 NumberLabel {
                                     anchors.fill: parent
+                                    visible: table.partInView(values, AppSizes.tableCellMargin + value.x, AppSizes.tableCellMargin + value.x + value.width)
                                     horizontalAlignment: value.horizontalAlignment
                                     number: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""
                                 }

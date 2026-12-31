@@ -45,7 +45,17 @@ EaComponents.ListView {
     // Up and Down move the current row as a click does (the owner, 2026-10-22): the row is selected in a selectable
     // table and reported as activated, so a page holding its current row moves too. A passive table (nothing
     // selectable and no current row) keeps the keys, and a text editor keeps its own.
-    Keys.onPressed: event => ApplicationInfo.tableKeyPressed(event)
+    Keys.onPressed: event => {
+        // Left and right move the view of a table wider than its room, half of it at a time.
+        // A field in use keeps them.
+        if (scrollsSideways && table.Window.activeFocusItem?.cursorPosition === undefined && event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+            const step = (event.key === Qt.Key_Right ? 1 : -1) * Math.round(width / 2);
+            contentX = Math.max(originX, Math.min(originX + contentWidth - width, contentX + step));
+            event.accepted = true;
+            return;
+        }
+        ApplicationInfo.tableKeyPressed(event);
+    }
     // Rows are made when they come into view, never ahead of it: rows made ahead are built a few per frame in
     // the background, and a page's tables kept laying out for about a second after a project opened. The columns fit
     // every row of the model, measured when the content changes (fitWholeModel), so scrolling never moves one (the

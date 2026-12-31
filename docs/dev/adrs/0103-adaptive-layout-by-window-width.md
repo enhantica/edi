@@ -181,8 +181,10 @@ built from it was accepted on 2026-11-21.
    scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
    (the owner, 2026-12-29). Atoms in the cell follows Atom sites, its row number, ID and site kept in view. The tables of
    modes too, their row number kept: the amplitude is their last column. A scan's Datasets table, whose extracted values
-   keep the width of 0000.000 K, equal in every column: their titles, the data files and the names give way first, down
-   to ten characters, and only then does it scroll, its row number kept and each value shown that is whole in view. Both Reflections
+   keep their whole text with its unit, equal in every column as wide as the widest of the rows read, up to 1000, and of
+   those shown since: their titles, the data files and the names give way first, down to ten characters, and only then
+   does it scroll, its row number kept and each value shown that is whole in view. The left and right keys move the view
+   of a table that scrolls by half its width. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
    press there is a press on the row, and it comes into view when the keyboard gives it the focus.

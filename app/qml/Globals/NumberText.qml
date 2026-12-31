@@ -30,6 +30,13 @@ QtObject {
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
     }
 
+    // The unit after the number `text`, with the space before it: a degree or percent sign or, after a space, any other
+    // (K, GPa). Empty for a text that is not a number with a unit.
+    function unitOf(text) {
+        const unit = / ?[%°]$| [^\s\d()].*$/.exec(text);
+        return unit !== null && isNumber(text.slice(0, unit.index)) ? unit[0] : "";
+    }
+
     // `text` without its uncertainty: digits, with or without a point, in brackets directly behind a number, which may
     // have a power of ten behind them. Any other text, a title with its unit as `field (T)`, is returned as it is.
     function withoutUncertainty(text) {
@@ -92,18 +99,18 @@ QtObject {
     // font, else fewer significant digits, one only where two would be cut, and never a digit before the decimal point
     // dropped (563 stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and the hover text keeps every digit.
-    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
+    // `item` is the parameter the text stands for, or the number itself; a unit after the digits (°, %, K) stays. A
     // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
-        const sign = /( ?[%°])$/.exec(popup);
-        if (sign !== null) {
-            const digits = popup.slice(0, -sign[1].length);
+        const sign = unitOf(popup);
+        if (sign !== "") {
+            const digits = popup.slice(0, -sign.length);
             const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
-            const spaced = withUnit(sign[1]);
+            const spaced = withUnit(sign);
             // The space before the unit goes before a digit is cut.
-            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
+            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign.trim());
         }
         // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
         const lead = /^[+−]/.exec(popup);
@@ -265,7 +272,8 @@ QtObject {
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
     function numberOf(text) {
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-        return Number(withoutUncertainty(String(text).trim()).replace(/ ?[%°]$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+        const whole = String(text).trim();
+        return Number(withoutUncertainty(whole.slice(0, whole.length - unitOf(whole).length)).replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and
