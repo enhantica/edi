@@ -842,6 +842,33 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
     return first != copies.end() ? *first : listed;
 }
 
+std::unordered_map<const Parameter*, SharedMark> shared_marks(const Project& project) {
+    std::unordered_map<const Parameter*, SharedMark> marks;
+    if (project.sequential_fit.shared.empty()) return marks;
+    const std::vector<NamedParameter> named = named_parameters(project);
+    std::unordered_map<const Parameter*, const std::string*> names;
+    for (const NamedParameter& each : named) names.try_emplace(each.parameter, &each.unique_name);
+    // Only read, as in shared_leader.
+    auto& held = const_cast<Project&>(project);
+    std::unordered_map<std::string, SharedMark> groups;
+    // A shared parameter is a member of the group of one of the listed names.
+    for (const auto& row : project.sequential_fit.shared) {
+        for (const Parameter* member : group_members(held, row->parameter_unique_name.value())) {
+            const auto name = names.find(member);
+            if (name == names.end() || marks.contains(member)) continue;
+            const std::string key = group_key(project, named, *name->second);
+            if (!shared_row(project, key)) continue;
+            auto group = groups.find(key);
+            if (group == groups.end()) {
+                const std::size_t copies = shared_group(held, const_cast<Parameter&>(*member)).size();
+                group = groups.emplace(key, SharedMark{shared_leader(project, *member), copies}).first;
+            }
+            marks.emplace(member, group->second);
+        }
+    }
+    return marks;
+}
+
 namespace {
 
 // A group a Shared action creates: the copy it was ticked on, the name it is listed under, and its copies.

@@ -81,6 +81,15 @@ const Parameter* shared_listed(const Project& project, const Parameter& paramete
 /// Null when it is not shared.
 const Parameter* shared_leader(const Project& project, const Parameter& parameter);
 
+/// What the table shows of a shared parameter: its shared_leader and the size of its shared_group.
+struct SharedMark {
+    const Parameter* leader = nullptr;
+    std::size_t copies = 1;
+};
+/// The marks of every parametric_shared parameter: a table of many parameters asks once instead of once per parameter.
+/// A parameter it does not list is not shared.
+std::unordered_map<const Parameter*, SharedMark> shared_marks(const Project& project);
+
 /// ADR-0116: one free flag per shared group: sets it on every member, one of a switched-off phase included when
 /// another can be fitted. Returns false when a member is a dependent.
 bool set_group_free(Project& project, Parameter& parameter, bool free);
