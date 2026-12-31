@@ -17,27 +17,19 @@ CASES = [
 ]
 
 
-@pytest.fixture(scope='module')
-def legend_receipts():
-    receipts = {}
-    for case in CASES:
-        receipts[case] = capture(
-            [
-                os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'),
-                '-input',
-                ROOT / 'tests/system/app/LegendVisibility.qml',
-                '-o',
-                '-,txt',
-                'LegendVisibility::' + case,
-            ],
-            timeout=150,
-        )
-    return receipts
-
-
 @pytest.mark.parametrize('case', CASES)
-def test_legend_curve_visibility_and_range(legend_receipts, case):
-    status, output = legend_receipts[case]
+def test_legend_curve_visibility_and_range(case):
+    status, output = capture(
+        [
+            os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'),
+            '-input',
+            ROOT / 'tests/system/app/LegendVisibility.qml',
+            '-o',
+            '-,txt',
+            'LegendVisibility::' + case,
+        ],
+        timeout=150,
+    )
     assert status == 0, 'The actual legend visibility and range contract must complete: ' + output
     name, _, tag = case.partition(':')
     assert 'PASS   : edi_app::LegendVisibility::' + name + '(' + tag + ')' in output, (

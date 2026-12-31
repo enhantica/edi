@@ -11,7 +11,14 @@ import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
 
 Item {
-    Component { id: application; Main { visible: true; width: 1500; height: 900 } }
+    Component {
+        id: application
+        Main {
+            visible: true
+            width: 1500
+            height: 900
+        }
+    }
     TestCase {
         id: test
         name: "LegendVisibility"
@@ -19,13 +26,24 @@ Item {
         property var app: null
         property var chart: null
         property var axis: null
-        SignalSpy { id: lowChanges; target: test.axis; signalName: "minChanged" }
-        SignalSpy { id: highChanges; target: test.axis; signalName: "maxChanged" }
+        SignalSpy {
+            id: lowChanges
+            target: test.axis
+            signalName: "minChanged"
+        }
+        SignalSpy {
+            id: highChanges
+            target: test.axis
+            signalName: "maxChanged"
+        }
         function cleanup() {
             chart = null;
             axis = null;
             Session.closeProject();
-            if (app) { app.close(); app.destroy(); }
+            if (app) {
+                app.close();
+                app.destroy();
+            }
             app = null;
             Preferences.resetToDefaults();
         }
@@ -34,13 +52,18 @@ Item {
             app.update();
             verify(waitForPolish(chart) && waitForRendering(chart), "Legend visibility is observed after the actual chart's rendered frame");
         }
-        function bounds() { return [axis.min, axis.max]; }
-        function same(a, b) { return Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7; }
+        function bounds() {
+            return [axis.min, axis.max];
+        }
+        function same(a, b) {
+            return Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7;
+        }
         function select(page, single) {
             Ui.click(test, Probe, app, "appBar.tab." + page);
             const body = Ui.page(app);
             const patternTab = Array.from(body.mainTabs || []).find(item => item.text === "Pattern");
-            if (patternTab && !patternTab.checked) Ui.click(test, Probe, app, patternTab.objectName);
+            if (patternTab && !patternTab.checked)
+                Ui.click(test, Probe, app, patternTab.objectName);
             tryVerify(() => {
                 chart = Render.descendants(Ui.page(app)).find(item => item.objectName === (single ? "singleCrystal.chart" : "chart") && item.visible && item.shown);
                 return chart !== undefined && Math.abs(Ui.page(app).mapToItem(app.contentItem, 0, 0).x) < 1;
@@ -55,7 +78,9 @@ Item {
             verify(item !== null && item.visible, "Every requested chart exposes its actual visible legend");
             return item;
         }
-        function entries(single) { return Render.descendants(legend(single)).filter(item => item.objectName === "chart.legend.entry"); }
+        function entries(single) {
+            return Render.descendants(legend(single)).filter(item => item.objectName === "chart.legend.entry");
+        }
         function entry(single, key) {
             const item = entries(single).find(item => item.key === key);
             verify(item !== undefined, "Every original curve retains an actionable legend entry while hidden");
@@ -77,7 +102,12 @@ Item {
             verify(label !== undefined, "The legend name is actual drawn text before pointer input");
             const at = symbol ? mark.mapToItem(item, mark.width / 2, mark.height / 2) : label.mapToItem(item, label.width / 2, label.height / 2);
             // Separate ordinary clicks; consecutive symbol clicks otherwise become one platform double click.
-            console.log("LEGEND_INPUT " + JSON.stringify({key: key, symbol: symbol, hidden: item.hidden, at: [at.x, at.y]}));
+            console.log("LEGEND_INPUT " + JSON.stringify({
+                key: key,
+                symbol: symbol,
+                hidden: item.hidden,
+                at: [at.x, at.y]
+            }));
             mouseClick(item, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 500);
             frame();
         }
@@ -103,12 +133,30 @@ Item {
             }
             return result;
         }
+        function stableSignatures() {
+            const graph = ChartOracle.object(chart, "chart.view.main");
+            // Qt Graphs can still replace the pixel-sampled arrays as the plot geometry settles.
+            let previous, result, stable = 0;
+            tryVerify(() => {
+                result = signatures();
+                const key = JSON.stringify([graph.plotArea.width, graph.axisX.min, graph.axisX.max, result]);
+                stable = key === previous ? stable + 1 : 0;
+                previous = key;
+                return stable >= 3;
+            }, 3000, "The plotted series and their sampling geometry settle before comparison");
+            return result;
+        }
         function test_curves_data() {
             let cases = [];
             for (const page of ["experiment", "analysis"])
                 for (const single of [false, true])
                     for (const range of ["keep", "fit"])
-                        cases.push({tag: page + "-" + (single ? "single" : "powder") + "-" + range, page, single, range});
+                        cases.push({
+                            tag: page + "-" + (single ? "single" : "powder") + "-" + range,
+                            page,
+                            single,
+                            range
+                        });
             return cases;
         }
         function test_curves(data) {
@@ -131,11 +179,13 @@ Item {
             }
             const original = bounds(), keys = entries(data.single).map(item => item.key);
             verify(keys.length > 0, "Every requested chart has actual curve legend entries");
-            if (!data.single) verify(["meas", "calc", "bkg", "resid"].every(key => keys.includes(key)) && keys.some(key => key.startsWith("bragg/")), "The powder witness exercises measured, calculated, background, residual and structure entries");
+            if (!data.single)
+                verify(["meas", "calc", "bkg", "resid"].every(key => keys.includes(key)) && keys.some(key => key.startsWith("bragg/")), "The powder witness exercises measured, calculated, background, residual and structure entries");
             for (const key of keys) {
-                const before = signatures();
+                const before = data.single ? signatures() : stableSignatures();
                 tooltip(data.single, key, false);
-                lowChanges.clear(); highChanges.clear();
+                lowChanges.clear();
+                highChanges.clear();
                 click(data.single, key, false);
                 tryCompare(entry(data.single, key), "hidden", true, 2000, "Clicking a legend name marks its curve hidden");
                 const hidden = entry(data.single, key), disabled = legend(data.single).colors.themeForegroundDisabled;
@@ -156,14 +206,18 @@ Item {
                 if (data.range === "keep") {
                     verify(same(bounds(), original), "Hiding any curve keeps both y range endpoints exactly under the default preference");
                     compare(lowChanges.count + highChanges.count, 0, "Keeping the y range emits no axis endpoint changes on hide");
-                } else verify(lowChanges.count <= 1 && highChanges.count <= 1, "Hiding a curve fits each actual y endpoint at most once");
+                } else
+                    verify(lowChanges.count <= 1 && highChanges.count <= 1, "Hiding a curve fits each actual y endpoint at most once");
                 tooltip(data.single, key, true);
                 click(data.single, key, true);
                 tryCompare(entry(data.single, key), "hidden", false, 2000, "Clicking the legend symbol restores its curve and enabled entry");
-                if (data.single) compare(findChild(chart, "singleCrystal.points").visible, true, "Showing a single-crystal curve restores the actual reflection layer");
+                if (data.single)
+                    compare(findChild(chart, "singleCrystal.points").visible, true, "Showing a single-crystal curve restores the actual reflection layer");
                 else {
-                    const restored = signatures();
-                    verify(Object.keys(before).every(name => JSON.stringify(restored[name]) === JSON.stringify(before[name])), "Showing a powder curve restores every original series point");
+                    const restored = stableSignatures();
+                    const series = new Set([...Object.keys(before), ...Object.keys(restored)]);
+                    const changes = Array.from(series).filter(name => JSON.stringify(restored[name]) !== JSON.stringify(before[name]));
+                    compare(changes, [], "Showing " + key + " restores every original drawn series point; changed series: " + changes.join(", "));
                 }
                 verify(same(bounds(), original), "Showing every curve restores the original full-data range without drift");
                 click(data.single, key, true);
@@ -174,11 +228,13 @@ Item {
             const reset = Render.descendants(chart).find(item => item.objectName.endsWith("toolbar.reset"));
             verify(reset !== undefined, "The later-range-fit gate uses the actual chart reset control");
             const hiddenKeys = data.single ? keys : keys.filter(key => key !== "meas");
-            for (const key of hiddenKeys) click(data.single, key, false);
+            for (const key of hiddenKeys)
+                click(data.single, key, false);
             const hiddenRange = bounds();
             mouseClick(reset, reset.width / 2, reset.height / 2);
             frame();
-            if (data.range === "keep") verify(same(bounds(), original), "A later range fit still counts hidden curves when Keep the y range is selected");
+            if (data.range === "keep")
+                verify(same(bounds(), original), "A later range fit still counts hidden curves when Keep the y range is selected");
             else {
                 verify(same(bounds(), hiddenRange), "A later range fit continues to count only the visible curves");
                 verify(!same(bounds(), original), "The visible-only range witness excludes real hidden data rather than passing an unchanged range");
@@ -213,7 +269,8 @@ Item {
                 mouseClick(box, box.width / 2, box.height / 2);
                 tryCompare(box.popup, "opened", true, 1500, "The real range preference dropdown opens for keyboard selection");
                 verify(SettingsProof.key(box, Qt.Key_Home), "The real range preference receives Home input");
-                if (index) verify(SettingsProof.key(box, Qt.Key_Down), "The real range preference receives Down input");
+                if (index)
+                    verify(SettingsProof.key(box, Qt.Key_Down), "The real range preference receives Down input");
                 verify(SettingsProof.key(box, Qt.Key_Return), "Return commits the selected range preference");
                 tryCompare(box.popup, "visible", false, 1500, "The preference popup closes before settings are read in another engine");
                 const expected = index ? "fit" : "keep";
