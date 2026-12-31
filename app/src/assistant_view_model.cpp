@@ -9279,12 +9279,15 @@ struct AssistantViewModel::State {
             // A factual applied current receipt must survive that delivery gap.
             const bool applied=run->parameter_applied || (run->input && run->input->outcome.applied);
             const bool uncertain=run->parameter_uncertain || (run->input && run->input->outcome.applied);
+            // A step's input goes once the step is counted, so one that applied and is still here is one more.
+            const qint64 uncounted=!run->input || !run->input->outcome.applied ? 0 :
+                run->parameter_group ? static_cast<qint64>(run->input->members.size()) : 1;
             if(run->together)
                 return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
                     {"values_set",applied?static_cast<qint64>(run->parameter_entries.size()):0}, {"fields_opened",run->opened_fields},
                     {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
-                {"steps_completed",static_cast<qint64>(run->completed_steps)}, {"complete",complete}, {"atomic",false},
+                {"steps_completed",static_cast<qint64>(run->completed_steps)+uncounted}, {"complete",complete}, {"atomic",false},
                 {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
         }
         const bool applied = (run->relation_input && run->relation_input->outcome.applied) ||
@@ -9560,7 +9563,7 @@ struct AssistantViewModel::State {
         const bool applied=input && input->outcome.applied,published=input && input->outcome.published;
         Object result{{"status",complete?(applied?"edited":"unchanged"):applied?"applied_unconfirmed":"refused"},
             {"applied",applied},{"published",published},{"complete",complete},{"atomic",!run->relation_visible},
-            {"steps_completed",complete?1:0},{"uncertain",applied && !complete},
+            {"steps_completed",complete || applied?1:0},{"uncertain",applied && !complete},
             {"calculation_pending",run->project && run->project->calculating()}};
         if(complete) {
             using K=ProjectEditor::RelationAction::Kind;

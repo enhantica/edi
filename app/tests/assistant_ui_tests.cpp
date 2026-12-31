@@ -4173,6 +4173,57 @@ private slots:
         QCOMPARE(b->isFree(), wantB);
     }
 
+    // The user takes over with a click on another field right after a shown value is set, before and after the step is
+    // counted: the answer names every step that was done.
+    void aTakenOverChainCountsItsSteps_data() {
+        QTest::addColumn<int>("wait");
+        for (const int wait : {0, 30, 300}) QTest::addRow("%d ms after the first value", wait) << wait;
+    }
+    void aTakenOverChainCountsItsSteps() {
+        QFETCH(int, wait);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray values{QJsonObject{{"path", "structure.cell.length_a"}, {"value", 3.9}},
+                                QJsonObject{{"path", "structure.atom_sites[La].adp_iso"}, {"value", 0.7}}};
+        QPointer<edi_app::ParameterItem> a, b;
+        double a_before = 0, b_before = 0;
+        int done = -1;
+        bool clicked = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            a = model->parameterNamed("lbco.cell.length_a");
+            b = model->parameterNamed("lbco.atom_site.La.adp_iso");
+            QVERIFY(a && b);
+            a_before = a->value();
+            b_before = b->value();
+            connect(model, &edi_app::ProjectViewModel::edited, &observer, [&, view = &window] {
+                if (clicked || !a || a->value() == a_before) return;
+                clicked = true;
+                QTimer::singleShot(wait, &observer, [view] {
+                    if (auto* field = namedItem(view->contentItem(), "cell.length_b"))
+                        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session&) {
+            QVERIFY(a && b);
+            done = (a->value() != a_before) + (b->value() != b_before);
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"), storage.filePath("receipt"),
+                    {QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", values}}}}}, true, answers, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(clicked, "The user clicked in time");
+        QCOMPARE(done, 1);  // the click ended the chain
+        QCOMPARE(answers.size(), 1);
+        const auto answer = answers.front().contains("steps_completed") ? answers.front() : answers.front().value("result").toObject();
+        QVERIFY2(answer.value("steps_completed").toInt(-1) == done,
+                 qPrintable(QString::number(done) + " done, " + QJsonDocument(answers.front()).toJson(QJsonDocument::Compact)));
+    }
+
     // The Free title's menu can take its time to appear on a busy computer: its choice is waited for, then clicked.
     void aSlowFreeMenuIsWaitedFor() {
         QTemporaryDir storage;
