@@ -8,6 +8,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/TooltipSettings.js" as Tooltips
 import "../../unit/app/UiInteraction.js" as Ui
+import "../../unit/app/RenderedTable.js" as Render
 
 TestCase {
     id: test
@@ -109,6 +110,10 @@ TestCase {
         try {
             tryCompare(control, "width", width, 2000, "The witness uses the declared width");
             verify(waitForPolish(app), "The resting control has finished its layout");
+            app.update();
+            verify(waitForRendering(control), "The resting number reaches a frame at the declared width");
+            tryVerify(() => Render.glyphInk(control, control, numberMetrics, control.text)?.paints,
+                      2000, "The resting number paints in the real visible control");
             if (differences !== undefined) {
                 if (control.text !== expected)
                     differences.push(message + ": " + control.text + ", expected " + expected);
