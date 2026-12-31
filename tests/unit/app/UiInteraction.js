@@ -621,31 +621,45 @@ function pointerAfterFrame(testCase, window, item, at = null, timeLeft = ms => m
     };
     const name = pointerName(item);
     const deadline = Date.now() + timeLeft(2000);
+    const distance = (first, last) => Math.max(
+        Math.hypot(last.scene.x - first.scene.x, last.scene.y - first.scene.y),
+        Math.hypot(last.bounds.x - first.bounds.x, last.bounds.y - first.bounds.y),
+        Math.abs(last.bounds.width - first.bounds.width),
+        Math.abs(last.bounds.height - first.bounds.height));
     let previous = null;
+    let first = null;
     let still = 0;
+    let drewFrame = false;
     let lastMovement = "none observed";
     let state = "waiting for a drawn frame";
-    for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
+    while (Date.now() < deadline) {
         window.update();
-        const drawn = testCase.waitForRendering(window.contentItem, Math.min(remaining, 100));
-        const next = drawn ? position() : null;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0 || !testCase.waitForRendering(window.contentItem, remaining)) {
+            state = drewFrame ? "no further frame was drawn before the deadline" : "no frame was drawn before the deadline";
+            break;
+        }
+        drewFrame = true;
+        const next = position();
         if (previous && next) {
-            const movement = Math.max(
-                Math.hypot(next.scene.x - previous.scene.x, next.scene.y - previous.scene.y),
-                Math.hypot(next.bounds.x - previous.bounds.x, next.bounds.y - previous.bounds.y),
-                Math.abs(next.bounds.width - previous.bounds.width),
-                Math.abs(next.bounds.height - previous.bounds.height));
-            if (movement > 0.5)
+            // Check the whole run of frames as well as each step. A gradual slide can otherwise pass.
+            const movement = Math.max(distance(previous, next), distance(first, next));
+            if (movement > 0.5) {
                 lastMovement = movement.toFixed(2) + " px";
-            still = movement <= 0.5 ? still + 1 : 0;
+                first = next;
+                still = 0;
+            } else {
+                ++still;
+            }
             state = "only " + still + " consecutive stationary frames";
             if (still >= 2 && Date.now() <= deadline) {
                 testCase.compare(pointerCover(window, item, next.point), "", "The click on " + name + " is covered by");
                 return next.point;
             }
         } else {
+            first = next;
             still = 0;
-            state = !drawn ? "frame not drawn" : !next ? "target clipped, hidden, disabled or unsettled" : "first drawn position";
+            state = next ? "first drawn position" : "target clipped, hidden, disabled or unsettled";
         }
         previous = next;
     }
