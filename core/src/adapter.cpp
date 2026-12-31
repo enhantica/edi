@@ -568,6 +568,10 @@ crysta::Structure to_crysta_structure(const Structure& s, StructureModes modes =
     static std::mutex guard;
     static std::map<std::string, Kept> kept;
     std::string text = std::to_string(static_cast<int>(modes)) + (infer_families ? "i" : "-") + detail::conversion_text(s);
+    // The conversion carries each value's given digits, which the text above leaves out: 1 and 1.0 are one value.
+    for (const Parameter* value : const_cast<Structure&>(s).parameters()) {
+        text += std::to_string(value->given.size()) + ' ' + value->given;
+    }
     {
         const std::scoped_lock lock(guard);
         const auto found = kept.find(text);
@@ -15620,14 +15624,17 @@ void check_broadening_choice(const ExperimentBase& experiment, const Structure& 
 // crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
 // Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
 // wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
-// True when it moved the size into the terms of `next`.
+// A term the experiment's phases share takes their value instead, so it is not carried. True when it moved the size into
+// the terms of `next`.
 bool carry_sphere_as_terms(const ExperimentBase& experiment, SampleBroadening& next, const MicrostructureShape* shape,
-                           const std::string& item, const std::string& token, const std::string& inexact) {
+                           const std::string& item, const std::string& token, const std::string& inexact,
+                           bool gauss_shared, bool lorentz_shared) {
     const bool reads_terms = token == "isotropic" || token == "uniaxial";
     bool from_sphere = false;
     if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
         if (const auto terms = sphere_terms(experiment, next, shape)) {
-            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
+            // A zero width is the same on both lines.
+            const bool width = (!gauss_shared && (*terms)[0] != 0.) || (!lorentz_shared && (*terms)[1] != 0.);
             if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             from_sphere = true;
             next.broad_gauss_size.value = (*terms)[0];
@@ -15803,9 +15810,22 @@ std::vector<BroadeningTerm> isotropic_terms_given_up(const SampleBroadening& hel
     return terms;
 }
 
-// Throws when an enabled constraint sets or reads `term` of the structure, naming the constraint.
+// The isotropic terms the model `token` uses and `held` does not.
+std::vector<BroadeningTerm> isotropic_terms_taken_up(const SampleBroadening* held, const std::string& item,
+                                                     const std::string& token) {
+    std::vector<BroadeningTerm> terms;
+    if ((item == "size_model" && (token == "isotropic" || token == "uniaxial")) ||
+        (item == "size_axial_form" && token != "spheroid" && held != nullptr && held->size_model.value() == "uniaxial"))
+        terms = {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size};
+    if (item == "strain_model" && token == "isotropic")
+        terms = {&SampleBroadening::broad_gauss_strain, &SampleBroadening::broad_lorentz_strain};
+    std::erase_if(terms, [&](const BroadeningTerm term) { return held != nullptr && uses_isotropic_term(*held, term); });
+    return terms;
+}
+
+// Throws when an enabled constraint sets `term` of the structure, or with `reads` reads it, naming the constraint and `why`.
 void require_unconstrained(Project& project, const ExperimentBase& experiment, const std::string& structure,
-                           const Parameter& term) {
+                           const Parameter& term, bool reads, const std::string& why) {
     const auto slots = named_slots(project);
     const auto slot = std::ranges::find(slots, &term, &NamedSlot::parameter);
     if (slot == slots.end()) return;
@@ -15819,7 +15839,7 @@ void require_unconstrained(Project& project, const ExperimentBase& experiment, c
         std::vector<std::string> names;
         try {
             const crysta::ConstraintStatement statement = crysta::parse_constraint(constraint->expression.value());
-            names = statement.rhs.references();
+            if (reads) names = statement.rhs.references();
             names.push_back(statement.lhs);
         } catch (const std::invalid_argument&) {
             continue;  // no expression: the relations refuse it themselves
@@ -15830,7 +15850,7 @@ void require_unconstrained(Project& project, const ExperimentBase& experiment, c
         throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
                                     constraint->expression.value() + ") holds its " +
                                     label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
-                                    ", which this model does not have; change or remove the constraint first");
+                                    ", which " + why + "; change or remove the constraint first");
     }
 }
 
@@ -15859,16 +15879,30 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     const std::vector<BroadeningTerm> given_up =
         held ? isotropic_terms_given_up(*held, item, token) : std::vector<BroadeningTerm>{};
     if (project != nullptr) {
-        for (const BroadeningTerm term : given_up) require_unconstrained(*project, experiment, structure.name, (*held).*term);
+        for (const BroadeningTerm term : given_up)
+            require_unconstrained(*project, experiment, structure.name, (*held).*term, true, "this model does not have");
     }
-    std::vector<BroadeningTerm> idle;
-    for (const BroadeningTerm term : kIsotropicTerms)
-        if (!held || !uses_isotropic_term(*held, term)) idle.push_back(term);
+    // The terms the phase takes from the shared group of its experiment's other phases.
+    std::vector<std::pair<BroadeningTerm, const Parameter*>> joined;
+    if (project != nullptr) {
+        for (const BroadeningTerm term : isotropic_terms_taken_up(held.get(), item, token)) {
+            const Parameter* leader = phase_group_leader(*project, experiment, structure.name, term);
+            if (leader == nullptr) continue;
+            if (held)
+                require_unconstrained(*project, experiment, structure.name, (*held).*term, false, "the experiment's phases share");
+            joined.emplace_back(term, leader);
+        }
+    }
+    const auto shared = [&](const BroadeningTerm term) {
+        return std::ranges::any_of(joined, [&](const auto& each) { return each.first == term; });
+    };
     const std::string inexact = "structure '" + structure.name + "': its size cannot move to " + token +
                                 " exactly, as the Isotropic terms give both lines of the doublet one width per " +
                                 "1/cos θ and a size model gives each line its own wavelength's; choose None first, " +
                                 "or set the size terms to 0 and fixed";
-    const bool from_sphere = carry_sphere_as_terms(experiment, next, held_shape.get(), item, token, inexact);
+    const bool from_sphere = carry_sphere_as_terms(experiment, next, held_shape.get(), item, token, inexact,
+                                                   shared(&SampleBroadening::broad_gauss_size),
+                                                   shared(&SampleBroadening::broad_lorentz_size));
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
     std::optional<double> start;
     std::optional<double> start_tau;
@@ -15955,14 +15989,14 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         left_behind.insert(&((*row).*term));
     }
     if (project != nullptr && !left_behind.empty()) leave_phase_groups(*project, left_behind);
+    for (const auto& [term, leader] : joined) {
+        ((*row).*term).value = leader->value.get();
+        ((*row).*term).free = leader->free.get();
+        ((*row).*term).uncertainty = leader->uncertainty.get();
+    }
     if (!held) {
         experiment.sample_broadening.push_back(row);
     }
-    // A phase whose model uses a term again takes the value its experiment's other phases share.
-    std::set<const Parameter*> taken_up;
-    for (const BroadeningTerm term : idle)
-        if (uses_isotropic_term(*row, term)) taken_up.insert(&((*row).*term));
-    if (project != nullptr && !taken_up.empty()) join_phase_groups(*project, taken_up);
     if (next.size_model.value() == "shape") {
         std::shared_ptr<MicrostructureShape> shape = held_shape;
         if (!shape) {

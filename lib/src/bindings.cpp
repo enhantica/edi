@@ -2016,7 +2016,7 @@ static void change_collection_membership(View& view, const Change& change) {
                 return std::any_of(list.begin(), list.end(), [&](const Ptr& other) { return key(other) == key(link); });
             };
             // A structure replaced in its place (the single-link setter, or a list of the same length) is a retarget,
-            // as the app's structure selector makes it: the phase's isotropic terms stay with the link.
+            // as the app's structure selector makes it: the scale and the texture stay with the link.
             std::vector<std::size_t> retargets;
             if (before.size() == after.size()) {
                 for (std::size_t i = 0; i < before.size(); ++i) {
@@ -5341,7 +5341,7 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "structure_id", [](const edi::LinkedStructure& self) { return self.structure_id.value(); },
             [](edi::LinkedStructure& self, std::string value) {
-                // Within a project the phase's size and strain go with it (edi::retarget_phase).
+                // Within a project the old phase's size and strain go (edi::retarget_phase).
                 const edi::detail::Membership* membership = self.row.record();
                 const edi::detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
                 edi::Project* project = owner != nullptr ? owner->host() : nullptr;
