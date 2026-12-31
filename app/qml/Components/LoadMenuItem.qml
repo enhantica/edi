@@ -37,7 +37,7 @@ EaElements.MenuItem {
     property string toolTip: ""
     ToolTip.text: toolTip
 
-    readonly property color foreground: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : item.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    readonly property color foreground: !item.allowed ? EaStyle.Colors.themeForegroundDisabled : item.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 
     Accessible.name: item.text
     Accessible.description: item.hint

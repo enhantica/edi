@@ -533,7 +533,7 @@ SideBarGroup {
             // A new experiment has no instrument worth saving yet.
             visible: !instrumentMenu.drafting
             height: visible ? implicitHeight : 0
-            enabled: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
+            allowed: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
             labelWidth: instrumentMenu.labelWidth
             rightPadding: leftPadding
             fontIcon: "ed:save"
