@@ -679,12 +679,12 @@ def main_actor(tmp_path, frozen_actor_probe):
     )
 
 
-def wait_positive_tab(actor, name):
+def wait_positive_tab(actor, name, *, seconds=10):
     "Normal setup only: wait for the actual loader-backed enabled tab, without revealing controls."
     if _unique_input_control(actor.last, 'home.start') is not None:
         actor.command('click', name='home.start')
         actor.until(lambda row: _unique_input_control(row, 'home.start') is None)
-    actor.until(lambda row: _unique_input_control(row, name) is not None)
+    actor.until(lambda row: _unique_input_control(row, name) is not None, seconds=seconds)
 
 
 def copied_estimate_project(tmp_path, *, overrides=True):
@@ -13609,6 +13609,9 @@ def test_declining_unapproved_other_project_session_preserves_original_before_op
         turns = len(_session_wire(actor, 'turn/start'))
         actor.command('click', name='assistant.composer')
         actor.command('manual_text', text='Go on with the first project.')
+        actor.until(
+            lambda row: _unique_input_control(row, 'assistant.send', fully=True) is not None
+        )
         actor.command('click', name='assistant.send')
         actor.until(_original_context_disclosure_present)
         assert len(_session_wire(actor, 'turn/start')) == turns, (
@@ -25224,7 +25227,7 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
         'reply'
     ]['opened'], 'Written display controls retain real input and scientific ownership'
     actor.until(lambda row: not row['ui']['project']['calculating'])
-    wait_positive_tab(actor, 'appBar.tab.analysis')
+    wait_positive_tab(actor, 'appBar.tab.analysis', seconds=20)
     actor.command('click', name='appBar.tab.analysis')
     label = 'label: "";' if consumer == 'ParameterField' else ''
     source = (
@@ -25240,7 +25243,17 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
         f'(function(){{Qt.createQmlObject({json.dumps(source)}, contentItem); return null;}})()',
     )
     editor = control_expression('e11.precision.editor')
+    popup_editor = (
+        'e11.precision.editor.popup.value'
+        if consumer == 'ParameterCell'
+        else 'e11.precision.editor.menu.popup.value'
+    )
+
+    def popup_has_focus(_row):
+        return actor.command('focused_input')['reply']['name'] == popup_editor
+
     actor.command('click', name='e11.precision.editor')
+    actor.until(popup_has_focus)
     actor.command('manual_key', key='select_all')
     actor.command('manual_text', text='9.125')
     actor.command('manual_ime', preedit='7', commit='')
@@ -25252,14 +25265,9 @@ def test_actual_written_parameter_consumers_keep_ime_and_original_member(main_ac
     )
     actor.command('manual_ime', preedit='', commit='')
     actor.command('manual_key', key='escape')
-    if consumer == 'ParameterCell':
-        popup_visible = f'{editor}.contextMenu?.visible ?? false'
-        popup_editor = 'e11.precision.editor.popup.value'
-    else:
-        popup_visible = f'{editor}.popupOpen'
-        popup_editor = 'e11.precision.editor.menu.popup.value'
-    actor.until(lambda _row: qml(actor, popup_visible) is False)
+    actor.until(lambda _row: qml(actor, f'{editor}.popupOpen') is False)
     actor.command('click', name='e11.precision.editor')
+    actor.until(popup_has_focus)
     focused = actor.command('focused_input')['reply']
     assert focused['name'] == popup_editor, 'The same parameter popup receives keyboard focus'
     assert float(focused['text']) == 5.375, (

@@ -13,6 +13,7 @@ from tests.system.py.test_e11_t5_dev_native_integration import (  # noqa: F401 -
     main_actor,
     qml,
     tool_call,
+    wait_positive_tab,
 )
 
 FIXTURES = ROOT / 'tests/fixtures'
@@ -51,11 +52,29 @@ def step(actor, count, tool, **arguments):
 def refused(main_actor):  # noqa: F811 - the pytest fixture
     actor = main_actor([[]], show_actions=False)
     actor.connect()
-    token = qml(actor, 'Session.assistant.beginFileSelection(true)')
-    paths = [str(STRUCTURE), str(PATTERN)]
-    assert actor.command('selected_add', token=token, paths=paths)['reply']['added'], (
-        'Both files must be attached'
+    wait_positive_tab(actor, 'assistant.files.add')
+    actor.command('click', name='assistant.files.add')
+    chooser = 'testAppObjects.snapshot().find(o => o.objectName === "assistant.files.dialog")'
+    token_expression = (
+        f'(function(){{const dialog={chooser};'
+        'return dialog?.visible && dialog.original === Session.assistant'
+        ' && dialog.original.connected'
+        ' ? dialog.requestId : "";})()'
     )
+    actor.until(lambda _row: bool(qml(actor, token_expression)))
+    token = qml(actor, token_expression)
+    assert token, 'The open Add Files chooser still owns a live selection for this conversation'
+    answer = actor.command('selected_add', token=token, paths=[str(STRUCTURE), str(PATTERN)])[
+        'reply'
+    ]
+    assert answer['added'], (
+        f'Both files must be attached. Chooser token={token!r}, '
+        f'error={qml(actor, "Session.assistant.lastError")!r}, answer={answer!r}'
+    )
+    actor.until(lambda _row: not qml(actor, f'({chooser})?.visible ?? false'))
+    # The native chooser returns to the application. Synthetic actor clicks do not raise a window.
+    qml(actor, '(function(){raise();requestActivate();return true;})()')
+    actor.until(lambda _row: qml(actor, 'active'))
     files = {row['name']: row['id'] for row in actor.last['ui']['selected_files']}
     for count, (tool, arguments) in enumerate(
         (
@@ -85,11 +104,14 @@ def test_the_next_message_goes_out_after_a_refused_step(refused, way):
     box = control_expression('assistant.composer')
     actor.append_turn([])
     qml(actor, f'(function(){{{box}.text = "go on"; return true;}})()')
+    wait_positive_tab(actor, 'assistant.send')
     if way == 'press':
         actor.command('click', name='assistant.send')
     else:
         actor.command('click', name='assistant.composer')
+        actor.until(lambda _row: qml(actor, f'{box}.activeFocus'))
         actor.command('manual_key', key='return')
+    actor.until(lambda row: sum(m.get('kind') == 'user' for m in row['ui']['messages']) > before)
     assert users(actor) == before + 1, 'The first attempt must send the message'
     assert not qml(actor, f'{box}.text'), 'A sent message leaves the box'
 
