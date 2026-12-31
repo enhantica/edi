@@ -52,6 +52,7 @@
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
@@ -576,39 +577,35 @@ private slots:
         QCOMPARE(item->fileValue(), QStringLiteral("6.62×10⁻⁹"));
         QCOMPARE(item->fileSu(), QStringLiteral("8.4×10⁻¹⁰"));
     }
-    // A project whose rounded values would not open is saved with every digit, and the field shows them: here the
-    // occupancy follows from the scale and is negative once the scale is rounded by its s.u.
+    // A save keeps every digit of a value whose rounding would stop the calculation, and the field shows them: here the
+    // occupancy follows from S040 and is no number once S040 is rounded by its s.u.
     void fieldShowsEveryDigitThatASaveKeeps() {
         const QTemporaryDir directory;
         const std::string source = directory.filePath("source").toStdString(), saved = directory.filePath("saved").toStdString();
         std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project", source, std::filesystem::copy_options::recursive);
         std::ofstream(source + "/analysis/analysis.edi", std::ios::app)
-            << "\nloop_\n_alias.id\n_alias.parameter_unique_name\nscale pattern.linked_structure.LaMnO3.scale\n"
+            << "\nloop_\n_alias.id\n_alias.parameter_unique_name\ns040 pattern.microstructure_strain_coefficient.LaMnO3.S040.value\n"
                "occ LaMnO3.atom_site.La.occupancy\n\nloop_\n_constraint.id\n_constraint.expression\n"
-               "c1 \"occ = 1000*(0.0859 - scale)\"\n";
+               "c1 \"occ = sqrt((s040 - 1655.5)/100)\"\n";
         edi::Project fitted = edi::load_project(source);
         edi::BraggPdExperiment& experiment = *fitted.experiments.front();
-        edi::Parameter& scale = experiment.linked_structures.front()->scale;
-        scale.value = 0.0858;
-        scale.uncertainty = edi::Uncertainty::known(0.01);
-        scale.free = true;
         for (const auto& row : experiment.strain_coefficients) {
             if (row->label.value() != "S040") continue;
-            row->value.value = 6.518e-9;
+            row->value.value = 6.624e-9;
             row->value.uncertainty = edi::Uncertainty::known(8.37e-10);
             row->value.free = true;
         }
         edi::save_project(fitted, saved);
         std::ifstream file(saved + "/experiments/pattern.edi");
         const std::string text((std::istreambuf_iterator<char>(file)), {});
-        QVERIFY(text.find("LaMnO3 S040 6.518e-9(") != std::string::npos);
+        QVERIFY(text.find("LaMnO3 S040 6.624e-9(") != std::string::npos);
         const QString name = QStringLiteral("pattern.microstructure_strain_coefficient.LaMnO3.S040.value");
         ProjectViewModel held(std::move(fitted), nullptr);
         QVERIFY(held.parameterNamed(name) != nullptr);
-        QCOMPARE(held.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.518e-9"));
+        QCOMPARE(held.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.624e-9"));
         ProjectViewModel opened(edi::load_project(saved), nullptr);
         QVERIFY(opened.parameterNamed(name) != nullptr);
-        QCOMPARE(opened.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.518e-9"));
+        QCOMPARE(opened.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.624e-9"));
     }
     // The size coefficients of each model, all zero: the span of each is a step its unit gives a meaning.
     void sliderMovesInASizeCoefficientsScale_data() {
@@ -708,8 +705,8 @@ private slots:
             return true;
         };
         QCOMPARE(chosen(), QStringLiteral("isotropic"));
-        QVERIFY(!edi::fit_lost_part(model));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY(project.fit()->changedSinceFit().isEmpty());
         if (size) experiment->setSizeModel(token);
         else experiment->setStrainModel(token);
         QCOMPARE(experiment->lastError(), QString());
@@ -717,14 +714,13 @@ private slots:
         QVERIFY(emptied());
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         // The fit's result no longer describes the model.
-        QVERIFY(edi::fit_lost_part(model));
         QVERIFY(!project.fit()->changedSinceFit().isEmpty());
         project.undo();
         QCOMPARE(chosen(), QStringLiteral("isotropic"));
         QCOMPARE(terms(model)[1]->value.get(), lorentz);
         QCOMPARE(terms(model)[1]->free.get(), isFree);
         QVERIFY(terms(model)[1]->uncertainty.get() == uncertainty);
-        QVERIFY(!edi::fit_lost_part(model));
+        QVERIFY(project.fit()->changedSinceFit().isEmpty());
         QVERIFY(!project.canUndo());
         project.redo();
         QCOMPARE(chosen(), token);
@@ -754,6 +750,10 @@ private slots:
         edi::select_sample_broadening(experiment, *project.structures[0], "size_model", "none", edi::LeftTerms::SetToZero);
         QCOMPARE(project.sequential_fit.shared.size(), std::size_t(1));
         QCOMPARE((*project.sequential_fit.shared.begin())->parameter_unique_name.value(), second);
+        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[1]->name)->broad_lorentz_size.value.get(), 0.5);
+        // A fit of the group does not give the phase without the model its term back.
+        edi::equalize_phase_groups(project);
+        QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[0]->name)->broad_lorentz_size.value.get(), 0.0);
         QCOMPARE(edi::phase_row(experiment.sample_broadening, project.structures[1]->name)->broad_lorentz_size.value.get(), 0.5);
     }
     // A constraint that sets or reads such a term is a reason to refuse, and the message names it; nothing changes.

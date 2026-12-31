@@ -83,7 +83,8 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    earlier switch left unwritten. A CW doublet whose second line has another wavelength refuses a carry between the
    Isotropic terms and a size model, which only one line would keep, until the size is None or its terms are 0 and
    fixed; between two size models the carry stays exact. A calculation that fails says why on the plot. There is no crystallite picture. The reflection table's size and strain columns are a view option
-   on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
+   on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group. A phase without the model leaves a
+   shared group of the term, and the other phases keep sharing it.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
    profile · Instrument, filled from an instrument file and fittable on a standard. The TCH X and Y of a

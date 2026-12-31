@@ -11197,7 +11197,10 @@ void note_written_digits(const Project& project) {
     };
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
         const Uncertainty& su = slot.parameter->uncertainty.get();
-        if (slot.parameter->spec == nullptr || !su.is_known() || *su == 0.0) continue;
+        // A dependent value and its s.u. are calculated, so they never have the digits of a file.
+        if (slot.parameter->spec == nullptr || slot.parameter->dependence != Dependence::Independent || !su.is_known() ||
+            *su == 0.0)
+            continue;
         const FileText rounded = file_text(*slot.parameter, project.su_rule);
         if (rounded.su.empty()) continue;  // a fixed value, written without it
         if (!reads(rounded.su, *su)) {
@@ -15578,10 +15581,10 @@ void tie_shape_lengths(const Structure& structure, MicrostructureShape& next_sha
 std::function<void()> admit_dropped_terms(const ExperimentBase& experiment, const std::string& key_of_phase,
                                           const std::shared_ptr<MicrostructureShape>& held_shape,
                                           const SampleBroadening& next, const std::vector<std::string>& size_labels,
-                                          const std::vector<std::string>& strain_labels,
-                                          std::set<const Parameter*> going) {
+                                          const std::vector<std::string>& strain_labels) {
     std::function<void()> follow;
     if (Project* project = experiment.sample_broadening.host()) {
+        std::set<const Parameter*> going;
         const auto gone = [&](const auto& coefficients, const auto& labels) {
             for (const auto& coefficient : coefficients) {
                 if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
@@ -15753,7 +15756,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
     }
     const std::function<void()> follow =
-        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels, std::move(emptied));
+        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels);
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
@@ -15775,6 +15778,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         ((*row).*term).free = false;
         ((*row).*term).uncertainty = Uncertainty::none();
     }
+    if (Project* project = experiment.sample_broadening.host(); project != nullptr && !emptied.empty())
+        leave_phase_groups(*project, emptied);
     if (!held) {
         experiment.sample_broadening.push_back(row);
     }

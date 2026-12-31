@@ -486,6 +486,15 @@ struct PhaseMember {
     bool dependent = false;
     bool participates = false;
 };
+// Whether the phase's broadening models use `term`: a phase without the Isotropic model has no such term to share.
+bool uses_term(const SampleBroadening& row, Parameter SampleBroadening::*term) {
+    const bool size = term == &SampleBroadening::broad_gauss_size || term == &SampleBroadening::broad_lorentz_size;
+    const std::string& model = size ? row.size_model.value() : row.strain_model.value();
+    return model == "isotropic" || (row.*term).free.get() ||
+           (size ? reads_as_isotropic(model, row.broad_gauss_size, row.broad_lorentz_size) || reads_isotropic_size(row)
+                 : reads_as_isotropic(model, row.broad_gauss_strain, row.broad_lorentz_strain));
+}
+// The phases that use the term `name` is one of; all of them while none does.
 std::optional<std::vector<PhaseMember>> phase_group(const Project& project, const std::string& name) {
     if (name.find("." + std::string(edi::microstructure::kCategory) + ".") == std::string::npos) return std::nullopt;
     std::vector<NamedParameter> all = named_parameters(project);
@@ -494,6 +503,7 @@ std::optional<std::vector<PhaseMember>> phase_group(const Project& project, cons
     for (const auto& experiment : project.experiments) {
         for (Parameter SampleBroadening::*term : kIsotropicTerms) {
             std::vector<PhaseMember> members;
+            std::vector<PhaseMember> used;
             bool holds = false;
             for (const auto& row : experiment->sample_broadening) {
                 const Parameter* parameter = &((*row).*term);
@@ -506,10 +516,11 @@ std::optional<std::vector<PhaseMember>> phase_group(const Project& project, cons
                             return link->enabled.get() && datablock_key(link->structure_id.value(), "structure") == key;
                         });
                     members.push_back({all[i].unique_name, parameter, i >= independents, participates});
+                    if (uses_term(*row, term)) used.push_back(members.back());
                     holds = holds || all[i].unique_name == name;
                 }
             }
-            if (holds) return members;
+            if (holds) return used.empty() ? members : used;
         }
     }
     return std::nullopt;
@@ -737,13 +748,16 @@ std::unordered_map<const Parameter*, std::string> share_refusals(const Project& 
     for (const auto& experiment : project.experiments) {
         for (Parameter SampleBroadening::*term : kIsotropicTerms) {
             std::vector<PhaseMember> members;
+            std::vector<PhaseMember> used;
             for (const auto& row : experiment->sample_broadening) {
                 const Parameter* parameter = &((*row).*term);
-                if (const auto found = listed.find(parameter); found != listed.end())
-                    members.push_back({found->second.first->unique_name, parameter, found->second.second, false});
+                const auto found = listed.find(parameter);
+                if (found == listed.end()) continue;
+                members.push_back({found->second.first->unique_name, parameter, found->second.second, false});
+                if (uses_term(*row, term)) used.push_back(members.back());
             }
             if (members.empty()) continue;
-            const std::string refusal = phase_group_refusal(project, members);
+            const std::string refusal = phase_group_refusal(project, used.empty() ? members : used);
             for (const PhaseMember& member : members) refusals.emplace(member.parameter, refusal);
         }
     }
@@ -1605,17 +1619,21 @@ std::function<void()> admit_parameter_removal(Project& project, const std::set<c
             }
         }
     }
-    // A group of phases listed by a term that goes is listed by the next phase's.
-    std::map<std::string, std::string> successor;
-    for (const Parameter* parameter : going) {
-        const auto name = before.find(parameter);
-        if (name == before.end()) continue;
-        const auto group = phase_group(project, name->second);
-        if (!group) continue;
-        const auto next = std::ranges::find_if(*group, [&](const PhaseMember& member) { return !going.contains(member.parameter); });
-        if (next != group->end()) successor.emplace(name->second, next->name);
+    return [&project, before = std::move(before)] { follow_names(project, before, {}); };
+}
+
+void leave_phase_groups(Project& project, const std::set<const Parameter*>& left) {
+    for (const auto& row : project.sequential_fit.shared) {
+        const auto members = phase_group(project, row->parameter_unique_name.value());
+        if (!members) continue;
+        const auto listed = [&](const PhaseMember& member) { return member.name == row->parameter_unique_name.value(); };
+        // A member still in the group lists it already.
+        if (std::ranges::any_of(*members, listed)) continue;
+        const auto slots = named_slots(project);
+        const auto slot = std::ranges::find(slots, row->parameter_unique_name.value(), &NamedSlot::unique_name);
+        if (slot == slots.end() || !left.contains(slot->parameter)) continue;
+        row->parameter_unique_name = members->front().name;
     }
-    return [&project, before = std::move(before), successor = std::move(successor)] { follow_names(project, before, successor); };
 }
 
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
