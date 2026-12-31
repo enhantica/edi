@@ -3312,6 +3312,8 @@ Window {
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
         QCoreApplication::processEvents();
         QVERIFY(item->property("hasUncertainty").toBool());
+        // Which digits a save writes is worked out beside the window after a fit: for this cell all of them.
+        if (exact) QTRY_COMPARE(item->property("fileSavedValue").toString().toDouble(), item->property("value").toDouble());
         const QString saved = item->property("fileSavedValue").toString();
         QVERIFY2(saved.contains(u'.') && !saved.contains(u'('), qPrintable(saved));
         QCOMPARE(editor->property("text").toString(), saved);
