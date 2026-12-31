@@ -81,6 +81,24 @@ def test_a_gsas_file_keeps_them_with_its_own_uncertainties(tmp_path):
     assert [row[1] for row in kept] == [40, 3, 90, 5, 25, 60, 70, 80, 30, 20]
 
 
+def test_a_gsas_bin_left_out_of_an_unmeasured_column_stays_out(tmp_path):
+    # One value for all bins but the third is no measurement, so their counts give the
+    # uncertainties; that of the third is zero, which leaves it out.
+    counts = [40, 90, 50, 25, 60, 70, 80, 30, 20, 45, 55, 65]
+    want = [(1000 + 100 * i, y, 0 if i == 2 else 3) for i, y in enumerate(counts)]
+    path = gsas(tmp_path, 'FXYE', want)
+    expected = [
+        (y, pytest.approx(0 if i == 2 else math.sqrt(y))) for i, (_, y, _) in enumerate(want)
+    ]
+    # Time of flight: per microsecond, with bins of 100.
+    per_us = [(y / 100, pytest.approx(s.expected / 100, abs=1e-6)) for y, s in expected]
+    assert [row[1:] for row in loaded(path, TOF)] == per_us
+    assert [row[1:] for row in loaded(path)] == expected
+    (tmp_path / 'copy').mkdir()
+    copy = edi._edi._copy_scan_file(str(path), str(tmp_path / 'copy'))
+    assert [row[1:] for row in loaded(tmp_path / 'copy' / copy)] == expected
+
+
 def test_an_ill_file_keeps_them_with_its_own_uncertainties(tmp_path):
     y = [40, 0, -3, 90, 0.5, 25]
     s = [7, 2, 2.5, 9, 2, 5]

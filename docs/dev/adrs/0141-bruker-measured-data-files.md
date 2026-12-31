@@ -148,17 +148,17 @@ a standard uncertainty u, and "A weight value of zero is used to indicate a data
     `_pd_proc_ls_weight`), read by edi's CIF lexer. A list is a measured pattern when it names a position (2θ or time of
     flight) and a measured or processed intensity, `_pd_meas_*` or `_pd_proc_*`; a calculated intensity or a background never
     is one. A file without such a list is refused. The lexer reads every such file on a load. A project can still link one,
-    and a scan copies it as it is, when its lines of two or three numbers are exactly that list's rows of x, intensity and
-    s.u., so the reader of plain columns finds the same. The name of the position says 2θ or time of flight; an experiment
+    and a scan copies it as it is, when each of its lines of two or three numbers is one row of that list, x, intensity and
+    s.u., so the reader of plain columns finds the same. A list whose rows go over several lines is written as columns for a scan. The name of the position says 2θ or time of flight; an experiment
     of the other one refuses the file, and a saved project that links such a file opens without its data and says why. A
     reflection load does not ask for this layout.
 21. **Uncertainties.** For each point the first that is given: the `_su`, `_esd` or `_sigma` column, the brackets of
-    `19.00(31)`, a weight, `σ = 1/√w`. A point with none of them, where others have one, is skipped. A weight of 0 leaves its
+    `19.00(31)`, a weight, `σ = 1/√w`. A column of `?` in every row counts as absent. A point with none of them, where others have one, is skipped. A weight of 0 leaves its
     point out in every case, whatever becomes of the other uncertainties, and the load gives the number of such points. A
     CIF imported as an experiment takes the same points with the same uncertainties (`crysta::stated_uncertainty` and
-    `crysta::judge_points`); it also refuses a bracket that contradicts the column. A list of position, intensity and other
+    `crysta::judge_points`). Both refuse a bracket that contradicts the column, naming the row. A list of position, intensity and other
     columns only is refused by their names, and so are two columns of one item, such as both spellings of the weight.
-    `σ` from a weight is exact: equal values are kept, where a supplied column of them counts as missing (crysta
+    `σ` from a weight is exact, also beside points that take theirs from the column: equal values are kept, where a supplied column of them counts as missing (crysta
     ADR-0081). A `σ` so small that a reopened project would take it for not measured is so already at the load, which
     says it. The copy of a scan's file says in a line that its values are exact; older versions do not know that line.
     A file with no other weight than 0 is refused. A weight that is negative or no number is refused,
