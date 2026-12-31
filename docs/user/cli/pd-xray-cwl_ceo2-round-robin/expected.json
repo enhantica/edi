@@ -26,7 +26,7 @@
     },
     "independent_rwp": {
       "kind": "fit-rerun",
-      "reason": "The independent fit reports the pooled Rwp at the same six significant digits as results.csv, following crysta 35700a29c. The fit from the new start gave 0.08109227063, which is 0.0810923 in that form; each bank keeps its own Rwp."
+      "reason": "The independent fit reports the pooled Rwp at full precision. The fit from the current start gives 0.08109227063. The former start documented in PROVENANCE.md gives 0.08064256741."
     }
   },
   "quantities": {
@@ -55,7 +55,7 @@
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.0810923,
+      "value": 0.08109227063,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
