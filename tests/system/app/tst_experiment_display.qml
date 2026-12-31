@@ -55,10 +55,15 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app) && (name === "home" ? Ui.page(app).onHome : Ui.page(app).current) &&
-                  !Ui.moving(app.contentItem),
-                  5000, "Navigation finishes entering the requested workflow page: " + name);
-        return Ui.page(app);
+        Ui.waitForWorkflowPage(test, app);
+        const viewportItem = Ui.page(app);
+        if (name === "home") {
+            verify(viewportItem.onHome, "The selected viewport shows Home");
+            return viewportItem;
+        }
+        const selected = viewportItem.item;
+        verify(selected && selected.current, "The selected workflow page is loaded and current: " + name);
+        return selected;
     }
 
     function sidebar() {
@@ -89,15 +94,7 @@ TestCase {
     }
 
     function test_tabs_have_content_data() {
-        return [
-            {tag: "powder-cw", name: lbco, measured: true, powder: true},
-            {tag: "powder-xray", name: "pd-xray-cwl_pbso4-lab", measured: true, powder: true},
-            {tag: "powder-tof", name: wish, measured: true, powder: true},
-            {tag: "powder-simulated", name: "pd-neut-cwl_lbco_simulation", measured: false, powder: true},
-            {tag: "crystal-cw", name: heidi, measured: true, powder: false},
-            {tag: "crystal-tof", name: "sc-neut-tof_taurine-senju", measured: true, powder: false},
-            {tag: "crystal-simulated", name: heidi + "_simulation", measured: false, powder: false}
-        ];
+        return JSON.parse(Probe.readReferenceFile("workflow-tabs.json")).fixtures;
     }
 
     function test_tabs_have_content(data) {
@@ -107,7 +104,7 @@ TestCase {
                 "The census visits the claimed measured or simulated experiment");
         compare(project.currentExperiment.sampleForm === ExperimentViewModel.Powder, data.powder,
                 "The census visits the claimed powder or single-crystal experiment");
-        const inventory = JSON.parse(Probe.readReferenceFile("workflow-tabs.json"));
+        const inventory = JSON.parse(Probe.readReferenceFile("workflow-tabs.json")).pages;
         const problems = [];
         for (const [name, tabs] of Object.entries(inventory)) {
             const shown = page(name);
@@ -123,14 +120,19 @@ TestCase {
                     }
                     const experimentTools = area === "sidebar" && name === "experiment" && tab.key === "tools";
                     const analysisSettings = area === "sidebar" && name === "analysis" && tab.key === "settings";
-                    const unavailable = (experimentTools || analysisSettings) && !data.measured;
+                    // These simulation fixtures have no saved outputs. A crystal's measured
+                    // reflections are on Extra, so neither kind supplies Experiment Info here (ADR-0118).
+                    const emptyExperimentInfo = area === "sidebar" && name === "experiment" && tab.key === "info" &&
+                                                (!data.measured || !data.powder);
+                    const invites = tab.invites_ideas || emptyExperimentInfo;
+                    const measuredComparison = area === "main" && tab.key === "meascalc";
+                    const unavailable = (experimentTools || analysisSettings || measuredComparison) && !data.measured;
+                    const fitOrScanView = area === "main" && ["correlations", "stacked", "map", "evolution"].includes(tab.key);
                     if (unavailable && button.enabled)
-                        problems.push(label + " is enabled despite having no groups for this experiment");
-                    if ((tab.invites_ideas || ((experimentTools || analysisSettings) && !unavailable)) &&
-                        !button.enabled)
-                        problems.push(label + " has an invitation or applicable groups but is disabled");
-                    if (area === "main" && tab.key === "meascalc" && !data.measured && button.enabled)
-                        problems.push(label + " enables Meas vs calc without measured data");
+                        problems.push(label + " is enabled despite having no measured data");
+                    if (((tab.required && !fitOrScanView) || invites) && !unavailable &&
+                        (!button.enabled || !button.visible))
+                        problems.push(label + " is required for this fixture and must be visible and enabled");
                     if (!button.enabled || !button.visible || unavailable)
                         continue;
                     Ui.click(test, Probe, app, tab.object);
@@ -141,9 +143,9 @@ TestCase {
                         const content = shown.displayedSidebarItem;
                         const invite = Render.descendants(content).find(
                             item => item.objectName === "sideBar.note.invite" && item.visible);
-                        if (tab.invites_ideas && (!invite || !/href=["']idea["']/.test(invite.text)))
+                        if (invites && (!invite || !/href=["']idea["']/.test(invite.text)))
                             problems.push(label + " is missing its visible invitation and feedback link");
-                        if (!tab.invites_ideas && invite)
+                        if (!invites && invite)
                             problems.push(label + " offers an invitation in place of its applicable groups");
                         if (experimentTools && data.measured && !Ui.groupNames(content).includes("k_search"))
                             problems.push(label + " is missing the available k-vector search group");
@@ -168,7 +170,7 @@ TestCase {
         project.currentExperimentIndex = 0;
         const experiment = page("experiment");
         Ui.click(test, Probe, app, "sideBar.tab.tools");
-        tryVerify(() => experiment.displayedSidebarItem.objectName === "sideBar.content.tools",
+        tryVerify(() => experiment.displayedSidebarItem?.objectName === "sideBar.content.tools",
                   2500, "The powder Tools tab is initially offered and selected");
         project.currentExperimentIndex = 1;
         tryCompare(project.currentExperiment, "sampleForm", ExperimentViewModel.SingleCrystal, 3000,
@@ -218,7 +220,7 @@ TestCase {
         return {low, high, uncertaintyLow};
     }
 
-    function test_wish_axis_padding_follows_the_drawn_data() {
+    function test_wish_axis_padding_matches_drawn_samples() {
         Preferences.chartHiddenRange = "fit";
         Preferences.patternYScale = "linear";
         const raw = Probe.readFile(path(wish) + "/experiments/wish.edi");

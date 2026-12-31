@@ -82,16 +82,18 @@ TestCase {
         ];
     }
     function test_peak_subsets(data) {
-        append("experiment", "peak", data.broad.concat(data.mix, data.asym));
+        append("experiment", "instrument_profile", data.broad.concat(data.asym));
+        append("experiment", "peak_profile", ["cutoff_widths", ...data.mix]);
         append("experiment", "instrument", ["offset"]);
         append("experiment", "microstructure", data.sample);
-        expect("@peakBroadening", "experiment", "peak", data.broad);
-        expect("@peakAsymmetry", "experiment", "peak", data.asym);
+        expect("@peakBroadening", "experiment", "instrument_profile", data.broad);
+        expect("@peakAsymmetry", "experiment", "instrument_profile", data.asym);
         if (data.mix.length)
-            expect("@peakMixing", "experiment", "peak", data.mix);
+            expect("@peakMixing", "experiment", "peak_profile", data.mix);
         else
             verify(!filter.categories.includes("@peakMixing"));
-        expect("peak", "experiment", "peak", data.broad.concat(data.mix, data.asym));
+        expect("instrument_profile", "experiment", "instrument_profile", data.broad.concat(data.asym));
+        expect("peak_profile", "experiment", "peak_profile", ["cutoff_widths", ...data.mix]);
         if (data.sample.length)
             expect("microstructure", "experiment", "microstructure", data.sample);
         verify(!filter.categories.includes("@peakShape"));
@@ -99,7 +101,8 @@ TestCase {
     function test_every_group_count_and_combined_filters() {
         append("structure", "cell", ["length_a", "length_b"]);
         append("structure", "atom_site", ["fract_x", "occupancy", "adp_iso"]);
-        append("experiment", "peak", ["broad_gauss_u", "mixing_eta_0", "rise_alpha_0", "asym_bb_a0"]);
+        append("experiment", "instrument_profile", ["broad_gauss_u", "rise_alpha_0", "asym_bb_a0"]);
+        append("experiment", "peak_profile", ["mixing_eta_0", "cutoff_widths"]);
         ["instrument", "background", "linked_structure", "absorption", "preferred_orientation", "scattering_source", "future_category"].forEach(category => append("experiment", category, ["one", "two"]));
         const groups = filter.categoryGroups;
         groups.forEach(group => {
@@ -120,13 +123,13 @@ TestCase {
         verify(filter.categories.includes("future_category"));
     }
     function test_subsets_must_narrow_and_follow_source_changes() {
-        append("experiment", "peak", ["broad_gauss_u"]);
+        append("experiment", "instrument_profile", ["broad_gauss_u"]);
         append("structure", "atom_site", ["occupancy"]);
-        verify(filter.categories.includes("peak"));
+        verify(filter.categories.includes("instrument_profile"));
         verify(filter.categories.includes("@atoms"));
         verify(!filter.categories.includes("@peakBroadening"));
         verify(!filter.categories.includes("@occupancies"));
-        append("experiment", "peak", ["rise_alpha_0"]);
+        append("experiment", "instrument_profile", ["rise_alpha_0"]);
         verify(filter.categories.includes("@peakBroadening"));
         verify(filter.categories.includes("@peakAsymmetry"));
         rows.setProperty(2, "name", "broad_lorentz_x");

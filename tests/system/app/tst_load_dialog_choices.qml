@@ -211,7 +211,14 @@ TestCase {
 
     function test_one_pattern_asks_about_copy_in_measured_dialog() {
         const file = Probe.repoUrl("tests/fixtures/online_sources/three_points.xye");
-        experiments().loadDataFile(Session.project.currentExperiment, file);
+        const project = Session.project;
+        const before = project.experiments.count;
+        verify(project.createExperiment(), "The single-pattern storage question starts at an empty experiment");
+        compare(project.experiments.count, before + 1, "The load gets a newly created experiment");
+        const target = project.currentExperiment;
+        verify(target && target.calculationOnly === true && target.dataFile === "",
+               "The new target has no measurements to replace");
+        experiments().loadDataFile(target, file);
         const options = dialog("dataLoad.options");
         verify(openDialog("datasets.choice") === undefined && openDialog("datasets.fileSeries") === undefined,
                "A one-pattern file needs no dataset organization dialog");

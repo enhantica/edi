@@ -157,7 +157,7 @@ def test_saved_html_full_tables_buttons_and_powder_styling(saved_html, viewport)
             icons = {button.get('icon'): button for button in figure['buttons']}
             assert all(
                 icons.get(icon, {}).get('custom') and icons[icon]['svg'] > 0
-                for icon in ('camera', 'home')
+                for icon in ('ed:save-an-image', 'ed:home')
             ), 'The saved HTML uses the app-style camera and home icons in its real chart toolbar'
             if figure['kind'] == 'structure':
                 assert all(

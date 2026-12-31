@@ -29,6 +29,7 @@ from pathlib import Path
 from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import ci_shard  # noqa: E402 - beside this script; it imports this module too
@@ -268,7 +269,12 @@ def completed_rows(log: Path, offset: int, function: str) -> tuple[int, set[str]
 
 
 def execute_with_row_progress(
-    command: list[str], log: Path, function: str, limit: float, left: float | None
+    command: list[str],
+    log: Path,
+    function: str,
+    limit: float,
+    left: float | None,
+    environment: dict[str, str],
 ) -> tuple[int | None, bool]:
     """Allow a new row its own interval without extending the job deadline."""
     began = time.monotonic()
@@ -276,7 +282,7 @@ def execute_with_row_progress(
     job_deadline = math.inf if left is None else began + left
     seen: set[str] = set()
     offset = 0
-    with subprocess.Popen(command) as process:
+    with subprocess.Popen(command, env=environment) as process:
         while process.poll() is None:
             offset, rows = completed_rows(log, offset, function)
             if rows - seen:
@@ -292,6 +298,20 @@ def execute_with_row_progress(
             except subprocess.TimeoutExpired:
                 continue
         return process.returncode, False
+
+
+def native_environment(case: Path, folder: Path) -> dict[str, str]:
+    environment = os.environ.copy()
+    if case.name == 'tst_post_release_stability.qml':
+        if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
+            from tests.fixtures.post_release_stability.inputs import (  # noqa: PLC0415 - only the stability case needs these fixtures
+                generate,
+            )
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
+        source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
+        environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
+    return environment
 
 
 def execute(
@@ -314,11 +334,16 @@ def execute(
         log = Path(folder) / 'report.txt'
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         if limit is not None and aggregate:
-            status, out_of_time = execute_with_row_progress(command, log, batch[0], limit, left)
+            status, out_of_time = execute_with_row_progress(
+                command, log, batch[0], limit, left, native_environment(case, Path(folder))
+            )
         else:
             try:
                 status = subprocess.run(
-                    command, check=False, timeout=None if stop is None else max(stop, 1)
+                    command,
+                    check=False,
+                    env=native_environment(case, Path(folder)),
+                    timeout=None if stop is None else max(stop, 1),
                 ).returncode
             except subprocess.TimeoutExpired:
                 status = None

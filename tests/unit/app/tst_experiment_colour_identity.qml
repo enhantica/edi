@@ -117,7 +117,7 @@ Item {
             for (let position = 0; position < groupCount; ++position) {
                 const row = findChild(list, "project.experiments." + position);
                 verify(row !== undefined && icon(row) !== undefined, "The Project list materializes the requested experiment place " + position);
-                compare(ink(icon(row).color), scan ? ink(Style.Colors.themeForegroundDisabled) : curveInk(position),
+                compare(ink(icon(row).color), scan ? ink(Style.Colors.textTitle) : curveInk(position),
                     "The rendered experiment icon uses its approved palette position or the shared scan icon colour");
             }
             const failures = [];

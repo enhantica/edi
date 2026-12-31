@@ -84,24 +84,39 @@ Item {
             prepare("table");
             let table;
             tryVerify(() => {
-                table = Render.descendants(preview()).find(item => item.rows !== undefined && item.rows !== null && item.rows.length === reference.rows.length && item.columns !== undefined);
+                const report = preview();
+                const record = report.recordAt("experiments", "d20");
+                const slot = record?.slotOf("data");
+                if (!slot)
+                    return false;
+                Ui.scrollIntoView(slot);
+                table = Render.descendants(slot).find(item => item.rowCount === reference.rows.length
+                    && item.columns !== undefined);
                 return table !== undefined;
             }, 2000, "The native Report preview retains every declared data row beyond the long-table boundary");
-            const first = table.rows[0], last = table.rows[reference.rows.length - 1];
-            for (const [row, source] of [[first, reference.rows[0]], [last, reference.rows[reference.rows.length - 1]]])
-                for (const value of source)
-                    verify(Array.from(row).some(cell => Number(String(cell)) === value), "The real Report table preserves the independently declared first and final row values");
             Ui.scrollIntoView(table);
             const list = Render.descendants(table).find(item => typeof item.positionViewAtIndex === "function" && item.count === reference.rows.length);
             verify(list !== undefined, "The full Report table has a real viewport for every input row");
-            list.positionViewAtIndex(reference.rows.length - 1, ListView.End);
-            verify(waitForPolish(list) && waitForRendering(list), "The actual full Report table draws its final row");
+            const indices = [0, reference.rows.length - 1];
+            for (const index of indices) {
+                list.positionViewAtIndex(index, index === 0 ? ListView.Beginning : ListView.End);
+                list.forceLayout();
+                let row;
+                tryVerify(() => {
+                    row = list.itemAtIndex(index);
+                    return row !== null;
+                }, 2000, "The viewport materialises measured row " + index);
+                verify(waitForPolish(list) && waitForRendering(list), "The actual table draws the requested measured row");
+                const values = row.cells.split(table.cellSeparator).map(Number);
+                for (const value of reference.rows[index])
+                    verify(values.includes(value), "The real Report table preserves the independently declared observation");
+            }
             const finalValue = reference.rows[reference.rows.length - 1][1];
             verify(Render.descendants(list).some(item => item.visible && Ui.rendered(item) && Number(item.text) === finalValue), "The final independent measured intensity is rendered in the actual Report table viewport");
         }
         function test_save_report_to_self_contained_html() {
             prepare("html");
-            Ui.selectSidebarTab(test, page, "tools");
+            Ui.selectSidebarTab(test, page, "basic");
             expand("group.reportExport");
             for (const [name, checked] of [["report.writesHtml", true], ["report.writesPdf", false], ["report.embedLibraries", true]]) {
                 const box = findChild(page, name);
@@ -137,8 +152,15 @@ Item {
         }
         function test_supported_preview_buttons_reach_real_chart_actions(data) {
             prepare();
-            const figure = Render.descendants(preview()).find(item => data.structure ? item.objectName === "structure.view" && item.report !== null : item.objectName === "chart" && item.report !== null);
-            verify(figure !== undefined, "The actual Report preview creates its structure or pattern figure");
+            const name = data.structure ? "report.structure.0" : "report.pattern.0";
+            let figure;
+            tryVerify(() => {
+                const report = preview();
+                if (!report.showFigure(name))
+                    return false;
+                figure = findChild(report, name);
+                return figure !== null && figure.report !== null;
+            }, 2000, "The requested real Report figure loads when brought into view");
             Ui.scrollIntoView(figure);
             verify(waitForPolish(figure) && waitForRendering(figure), "The report figure reaches its visible viewport");
             const prefix = data.structure ? "structure.toolbar." : "chart.toolbar.";

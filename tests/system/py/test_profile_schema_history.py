@@ -140,8 +140,25 @@ def _check_save(path, settings):
             )
 
 
-def _expected_parameters(reference, name):
-    parameters = reference['parameters']
+def _expected_parameters(reference, name, source):
+    # The old capture used zero as its missing-uncertainty sentinel. These
+    # archived inputs do not declare a numerical zero uncertainty.
+    explicit_zero = re.compile(rb'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\(0+\)')
+    assert all(not explicit_zero.search(path.read_bytes()) for path in source.rglob('*.edi')), (
+        'The archived starts contain no explicit zero-uncertainty token'
+    )
+    parameters = [
+        [
+            member,
+            value,
+            None if su == 0 else su,
+            free,
+            constrained,
+            start,
+            None if start_su == 0 and start is None else start_su,
+        ]
+        for member, value, su, free, constrained, start, start_su in reference['parameters']
+    ]
     if name not in COMBINED_D20_VERSIONS:
         return [[_identity(member), *values] for member, *values in parameters]
 
@@ -188,8 +205,8 @@ def _check_combined_d20(project, name):
     )
 
 
-def _check_model(project, reference, name):
-    expected = _expected_parameters(reference, name)
+def _check_model(project, reference, name, source):
+    expected = _expected_parameters(reference, name, source)
     assert GENERATOR['model_values'](project) == expected, (
         'Migration must retain every parameter value, uncertainty, freedom and starting value'
     )
@@ -238,7 +255,7 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
         sorted(experiment.name for experiment in project.experiments) == expected['experiments']
     ), 'Migration must preserve every original bank'
     _check_profile_settings(project, settings)
-    _check_model(project, expected, name)
+    _check_model(project, expected, name, source)
     _check_combined_d20(project, name)
     rule = declared_rule(source)
     assert project.su_rule == rule, 'The loaded project uses the archived or default IUCr rule'
@@ -265,7 +282,7 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
     # Save applies written precision to the live model. Replay the archived fit at
     # its original precision through an independently loaded project.
     project = edi.Project.load(source)
-    _check_model(project, expected, name)
+    _check_model(project, expected, name, source)
     with np.load(FIXTURE / 'profiles.npz', allow_pickle=False) as profiles:
         project.analysis.calculate()
         _check_pattern(project, profiles, name)
@@ -406,8 +423,8 @@ def _assert_loaded_cw_widths(experiment, mode):
     else:
         assert not rows, 'Combined keeps the legacy widths without creating phase rows'
         x, y = profile.broad_lorentz_x, profile.broad_lorentz_y
-    assert (x.value, x.free, x.uncertainty) == (0.031, False, 0.0), (
-        'The authored fixed X retains its value and freedom'
+    assert (x.value, x.free, x.uncertainty) == (0.031, False, None), (
+        'The authored fixed X retains its value, freedom and absent uncertainty'
     )
     assert (y.value, y.free) == (0.05451, True), 'The authored Y retains its value and freedom'
     assert y.uncertainty == pytest.approx(0.00012), 'The authored Y retains its uncertainty'

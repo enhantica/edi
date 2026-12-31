@@ -304,12 +304,24 @@ Item {
             for (const key of keys) {
                 const entry = rowFor(key);
                 verify(entry.segments.some(part => part.icon === (entry.magnetic ? "ed:magnetic-form-factors" : "ed:structure")), "Each actual contribution legend row uses the powder structure or magnetic icon");
-                const area = contribution(reference.rows, entry.magnetic, true, "q");
+                const magnetic = entry.magnetic;
+                const drawn = () => contribution(reference.rows, magnetic, true, "q");
+                const area = drawn();
                 verify(area !== undefined, "A contribution legend row has actual drawn contribution strokes before it is hidden");
+                const signature = series => JSON.stringify(vertices(series));
+                const points = signature(area), colour = area.color;
                 click(entry);
-                tryVerify(() => rowFor(key) && rowFor(key).hidden && (!area.visible || area.color.a === 0 || vertices(area).length === 0), 1000, "Clicking the actual legend row hides its contribution in the real graph");
-                click(rowFor(key));
-                tryVerify(() => rowFor(key) && !rowFor(key).hidden && area.visible && area.color.a > 0 && vertices(area).length > 0, 1000, "Clicking the refreshed actual legend row restores its plotted contribution");
+                tryVerify(() => rowFor(key) && rowFor(key).hidden && drawn() === undefined, 1000, "Clicking the actual legend row hides its contribution in the real graph");
+                const hidden = rowFor(key);
+                const label = Render.texts(hidden).find(item => item.visible && item.text === hidden.label);
+                verify(label !== undefined, "The disabled entry keeps the original painted label available for input");
+                const at = label.mapToItem(hidden, label.width / 2, label.height / 2);
+                mouseClick(hidden, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 500);
+                tryCompare(rowFor(key), "hidden", false, 2000, "Clicking the disabled legend label enables its contribution again");
+                tryVerify(() => {
+                    const restored = drawn();
+                    return restored !== undefined && Qt.colorEqual(restored.color, colour) && signature(restored) === points;
+                }, 2000, "Showing the contribution restores the original drawn reflection strokes and colour");
             }
         }
         function test_simulation_has_calculated_bars_and_ticks_without_measurements_data() {
