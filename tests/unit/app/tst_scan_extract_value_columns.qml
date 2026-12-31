@@ -60,7 +60,7 @@ TestCase {
         Ui.click(test, Probe, app, "sideBar.tab.basic");
     }
 
-    function actualInk(item, row) {
+    function actualInk(item, row, spelling = item.text, leftAligned = false) {
         const view = app.contentItem;
         const origin = row.mapToItem(view, 0, 0);
         const opacity = item.opacity;
@@ -68,10 +68,11 @@ TestCase {
         const scale = before.width / view.width;
         const scaleY = before.height / view.height;
         metrics.font = item.font;
-        const centre = item.mapToItem(view, item.width / 2, 0).x;
-        const radius = metrics.advanceWidth(item.text) / 2 + 3;
-        const left = Math.max(0, Math.floor((centre - radius) * scale));
-        const right = Math.min(before.width, Math.ceil((centre + radius) * scale));
+        const advance = metrics.advanceWidth(spelling);
+        const inset = leftAligned ? item.leftPadding : (item.width - advance) / 2;
+        const start = item.mapToItem(view, inset, 0).x;
+        const left = Math.max(0, Math.floor((start - 3) * scale));
+        const right = Math.min(before.width, Math.ceil((start + advance + 3) * scale));
         const top = Math.max(0, Math.floor(origin.y * scaleY));
         const bottom = Math.min(before.height, Math.ceil((origin.y + row.height) * scaleY));
         let without;
@@ -92,7 +93,7 @@ TestCase {
                 }
             }
         }
-        return last < 0 ? [] : [first / scale - origin.x, last / scale - origin.x];
+        return last < 0 ? [] : [first / scale - origin.x, (last + 1) / scale - origin.x];
     }
 
     function settledFrame(item) {
@@ -116,6 +117,52 @@ TestCase {
             return stable;
         }, 3000, "The composed value stays at rest across two frames");
         return result;
+    }
+
+    function assertRoomForNameAndValues(table, row, name, labels, authored) {
+        const cells = Render.cells(row);
+        verify(cells.length === 8 && cells[3] === name, "The scan row owns the expected Name and fixed controls");
+        metrics.font = name.font;
+        const gap = Math.ceil(Style.Sizes.fontPixelSize * 2 / 3);
+        // ADR-0103 T10: budget ten authored characters plus the middle ellipsis.
+        const leastText = Math.min(...Array.from({length: 9}, (_, i) =>
+            metrics.advanceWidth(authored.slice(0, i + 1) + "…" + authored.slice(i - 9))));
+        const nameRoom = Math.max(leastText, metrics.advanceWidth("Name"));
+        const fileRoom = Math.max(metrics.advanceWidth("Data file"), metrics.advanceWidth(".xy") +
+            Style.Sizes.smallIconPixelSize + 1.25 * Style.Sizes.fontPixelSize);
+        const fixed = [0, 1, 2, 5].reduce((sum, index) => sum + cells[index].width, 0);
+        const values = labels.reduce((sum, label, index) => {
+            metrics.font = label.font;
+            return sum + Math.ceil(metrics.advanceWidth(expected[index])) + label.leftPadding + label.rightPadding;
+        }, 0);
+        // Number, colour, Fitted, Name, file, Start and one repeated-values column yield six gaps.
+        // The extra gap and its two insets are inside the repeated-values column.
+        const required = fixed + nameRoom + name.leftPadding + name.rightPadding + fileRoom +
+            4 * AppSizes.tableCellMargin + 2 * table.rowPadding + 7 * gap + values;
+        verify(table.width >= required, "The authored Name and full numbers fit with the fixed cells, margins and gaps: " +
+               table.width + " px available, " + required.toFixed(1) + " px required");
+        verify(name.width - name.leftPadding - name.rightPadding >= nameRoom - 0.5,
+               "The visible Name retains the independently measured minimum even when the numbers fit");
+    }
+
+    function assertDrawnName(name, row, authored) {
+        compare(name.value, authored, "The visible Name belongs to the independently authored scan file");
+        const label = name.cut ? Render.texts(name).find(item => item !== name && item.elide === Text.ElideMiddle) : name;
+        verify(label && Ui.rendered(label), "An exposed label draws the scan Name");
+        metrics.font = label.font;
+        const room = label.width - label.leftPadding - label.rightPadding;
+        const shown = name.cut ? metrics.elidedText(authored, Text.ElideMiddle, room) : authored;
+        if (shown !== authored) {
+            const ends = shown.split("…");
+            verify(ends.length === 2 && ends[0] && ends[1] && ends[0].length + ends[1].length >= 10 &&
+                   authored.startsWith(ends[0]) && authored.endsWith(ends[1]),
+                   "The middle-elided Name keeps ten authored characters and both ends: " + shown);
+        }
+        const ink = actualInk(label, row, shown, true), box = name.mapToItem(row, 0, 0, name.width, name.height);
+        metrics.font = label.font;
+        verify(ink.length && ink[1] - ink[0] >= metrics.tightBoundingRect(shown).width - 3 &&
+               ink[0] >= box.x - 0.5 && ink[1] <= box.x + box.width + 0.5,
+               "The composed row draws the whole visible spelling of the Name inside its column: " + shown);
     }
 
     function test_numbers_keep_their_full_spelling_and_gap_data() {
@@ -149,12 +196,13 @@ TestCase {
         mouseMove(app.contentItem, 8, 24);
         const ink = labels.map(label => actualInk(label, row));
         const issues = [];
-        let cramped = false;
+        const authored = stem + "0";
+        assertRoomForNameAndValues(table, row, name, labels, authored);
+        assertDrawnName(name, row, authored);
         for (const [index, label] of labels.entries()) {
             metrics.font = label.font;
             const room = label.width - label.leftPadding - label.rightPadding;
             const whole = metrics.advanceWidth(expected[index]);
-            cramped = cramped || room < whole - 0.5;
             const [left, right] = ink[index];
             const cell = label.mapToItem(row, 0, 0, label.width, label.height);
             if (label.text !== expected[index] || room < whole - 0.5
@@ -164,13 +212,8 @@ TestCase {
                 issues.push(expected[index] + " drawn as " + label.text + " in " + room + " px (needs " + whole +
                             " px), font " + label.font.pixelSize + ", ink " + ink[index]);
         }
-        if (ink[0].length && ink[1].length && ink[0][1] + 1 >= ink[1][0])
+        if (ink[0].length && ink[1].length && ink[0][1] >= ink[1][0])
             issues.push("The two drawn values touch or overlap: " + JSON.stringify(ink));
-        const drawnName = Render.texts(name).find(label => label.text.includes(stem.slice(0, 6)));
-        verify(drawnName && Ui.rendered(drawnName), "The narrowed Name still draws identifiable file text");
-        metrics.font = drawnName.font;
-        if (cramped && drawnName.width >= metrics.advanceWidth(stem + "0"))
-            issues.push("The long Name still takes room before both numeric columns are protected");
         compare(issues.join("\n"), "", "At " + data.width + " px the full ordinary-size numbers have separate ink and the long Name yields first");
     }
 }
