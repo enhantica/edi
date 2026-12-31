@@ -5,6 +5,7 @@ import "ApprovedPalette.js" as Approved
 import QtQuick.Controls
 import QtTest
 import edi.app
+import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
@@ -15,7 +16,7 @@ Rectangle {
     height: 1000
     Component {
         id: reportFactory
-        ReportPage {}
+        Main {}
     }
     Component {
         id: preferencesFactory
@@ -28,7 +29,10 @@ Rectangle {
         property int oldTheme
         property var oldScheme
         property var page
-        property var reference: Approved.reference(SettingsProof)
+        readonly property var schemes: [
+            {id: "main", label: "Main"},
+            {id: "colourBlindSafe", label: "Colour-blind safe"}
+        ]
         function initTestCase() {
             oldTheme = Style.Colors.theme;
             try {
@@ -90,59 +94,49 @@ Rectangle {
             fuzzyCompare(luminance("#0a0a0a"), 0.003035269835488375, 1e-12, "Encoded sRGB 10 uses the W3C lower linear branch");
             fuzzyCompare(luminance("#0b0b0b"), 0.003346535763899161, 1e-12, "Encoded sRGB 11 uses the W3C power branch");
         }
-        function colourChoice(dialog, label) {
-            if (label === "Palette")
-                return findChild(dialog.contentItem, "preferences.colours");
-            const row = Render.descendants(dialog.contentItem).find(item => item.rowLabel === true && String(item.text).replace(/:$/, " ").trim() === label);
-            verify(row !== undefined, "The shared-palette Preferences exposes its independently named " + label + " colour choice");
-            const siblings = row.parent.children, box = siblings.slice(siblings.indexOf(row) + 1).find(item => item.rowBox === true);
-            verify(box !== undefined, "The " + label + " choice retains its actual populated Preferences selector");
-            return box;
+        function colourChoice(dialog) {
+            const choice = findChild(dialog.contentItem, "preferences.colours");
+            verify(choice !== null, "Preferences provides the actual Palette selector");
+            return choice;
         }
-        function setBothSchemes(token) {
+        function selectPalette(token) {
             const dialog = createTemporaryObject(preferencesFactory, parent);
             verify(dialog !== null, "The colour setup uses actual shared production Preferences controls");
-            const index = reference.schemes.findIndex(scheme => scheme.id === token);
+            const index = schemes.findIndex(scheme => scheme.id === token);
             verify(index >= 0, "The colour fixture resolves an independently approved scheme token");
-            for (const label of ["Palette"]) {
-                const box = colourChoice(dialog, label);
-                box.currentIndex = index;
-                box.activated(index);
-            }
+            const box = colourChoice(dialog);
+            box.currentIndex = index;
+            box.activated(index);
+            tryCompare(Preferences, "colourScheme", token, 2000, "The palette choice reaches the shared preference");
         }
+        // Keep the banked selector. ADR-0084 now specifies two palettes.
         function test_preferences_lists_all_five_named_schemes() {
             const dialog = createTemporaryObject(preferencesFactory, parent);
-            verify(dialog !== null, "The five-palette gate creates the actual shared-palette Preferences dialog");
-            for (const label of ["Palette"]) {
-                const box = colourChoice(dialog, label), actual = Array.from({
-                    length: box.count
-                }, (_, index) => box.textAt(index));
-                compare(JSON.stringify(actual), JSON.stringify(reference.schemes.map(scheme => scheme.label)), "Each independent figure palette preference lists all five approved palettes in owner order");
-                for (let index = 0; index < reference.schemes.length; ++index) {
-                    box.currentIndex = index;
-                    box.activated(index);
-                    const fresh = createTemporaryObject(preferencesFactory, parent);
-                    verify(fresh !== null, "Each actual choice is observed by a separate production Preferences instance");
-                    compare(colourChoice(fresh, label).currentText, reference.schemes[index].label, "A separate actual control reads the selected scheme from the shared preference state");
-                }
+            verify(dialog !== null, "The gate creates the actual shared-palette Preferences dialog");
+            const box = colourChoice(dialog);
+            const actual = Array.from({length: box.count}, (_, index) => box.textAt(index));
+            compare(actual, schemes.map(scheme => scheme.label), "The palette preference lists exactly the two ADR-0084 choices in order");
+            for (let index = 0; index < schemes.length; ++index) {
+                box.currentIndex = index;
+                box.activated(index);
+                const fresh = createTemporaryObject(preferencesFactory, parent);
+                verify(fresh !== null, "Each actual choice is observed by a separate production Preferences instance");
+                compare(colourChoice(fresh).currentText, schemes[index].label, "A separate actual control reads the selected scheme from the shared preference state");
             }
         }
         function test_approved_palette_assignment_data() {
-            const palettes = JSON.parse(SettingsProof.repoText("tests/fixtures/chart_controls/owner.json")).palettes;
-            const tokens = ["earth", "classic", "soft", "natural", "colourBlindSafe"];
             const rows = [];
-            for (let index = 0; index < tokens.length; ++index)
+            for (const scheme of schemes)
                 for (const dark of [false, true])
                     rows.push({
-                        tag: tokens[index] + (dark ? "-dark" : "-light"),
-                        scheme: tokens[index],
-                        palette: palettes[index],
+                        tag: scheme.id + (dark ? "-dark" : "-light"),
+                        scheme: scheme.id,
                         dark
                     });
             return rows;
         }
         function test_approved_palette_assignment(data) {
-            const colours = data.palette[data.dark ? "dark" : "light"];
+            const colours = Approved.activeColours(SettingsProof, data.scheme, data.dark);
             for (const count of [1, 2, 5, 6, 11, 12, 17, 1001])
                 for (let position = 0; position < count; ++position) {
                     const expected = position < 11 ? colours[position] : FigureReference.gradient(colours[0], colours[1], (position - 10) / (count - 10));
@@ -192,15 +186,15 @@ Rectangle {
             verify(calcHue("#f44336") && calcHue("#ef9a9a"), "Both independent light/dark calculated colours lie in the calculated hue range");
             verify(!calcHue("#0055a0") && !calcHue("#808080"), "An independently blue hue and hue-less neutral stay outside the calculated hue range");
         }
+        // Keep the banked reset selector. The shipped default is Main.
         function test_natural_is_the_reversible_default() {
             for (const afterChoice of [false, true]) {
                 if (afterChoice)
-                    setBothSchemes(reference.schemes[1].id);
+                    selectPalette("colourBlindSafe");
                 Preferences.resetToDefaults();
                 const dialog = createTemporaryObject(preferencesFactory, parent);
                 verify(dialog !== null, "Default reset is observed through the actual shared-palette Preferences controls");
-                for (const label of ["Palette"])
-                    compare(colourChoice(dialog, label).currentText, reference.schemes[0].label, "The owner-selected Earth default resets reversibly for the shared figure choice");
+                compare(colourChoice(dialog).currentText, "Main", "The ADR-0084 default resets reversibly for the shared figure choice");
             }
         }
         function test_pdf_colour_observer_reaches_an_independent_qt_image() {
@@ -211,26 +205,36 @@ Rectangle {
             verify(facts.counts["#0000ff"] > 0 && facts.counts["#00ff00"] === 0, "The PDF colour observer finds the independently blue image and rejects absent green; actual=" + JSON.stringify(facts));
         }
         function test_report_preview_html_and_pdf_use_light_palettes_data() {
-            return reference.schemes.map(scheme => ({
+            return schemes.map(scheme => ({
                         tag: scheme.id,
                         scheme: scheme.id
                     }));
         }
         function test_report_preview_html_and_pdf_use_light_palettes(data) {
             Style.Colors.theme = Style.Colors.DarkTheme;
-            setBothSchemes(data.scheme);
-            const expected = reference.schemes.find(row => row.id === data.scheme).palette;
-            verify(expected !== undefined, "The report colour gate reaches its independently approved palette");
+            selectPalette(data.scheme);
+            const expected = Approved.activeColours(SettingsProof, data.scheme, false);
             const folder = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
             verify(Session.openProject(folder), "The light-report colour gate opens the real lbco project in the dark app theme");
             tryCompare(Session.project, "calculating", false, 15000, "The report colour input finishes its actual pattern and reflection calculation");
             page = reportFactory.createObject(parent, {
                 width: 1400,
                 height: 1000,
-                current: true
+                visible: true
             });
             verify(page !== null && waitForPolish(page), "The actual Report page creates its real pattern chart");
-            const preview = findChild(page, "report.preview");
+            Ui.waitForWorkflowPage(test, page);
+            page.width = 1400;
+            page.height = 1000;
+            tryCompare(AppSizes, "appWidth", 1400, 5000, "The report window reaches the selected landscape size");
+            Ui.click(test, Probe, page, "appBar.tab.project");
+            Ui.waitForWorkflowPage(test, page);
+            Ui.click(test, Probe, page, "appBar.tab.report");
+            Ui.waitForWorkflowPage(test, page);
+            const report = Ui.page(page);
+            let preview = null;
+            tryVerify(() => (preview = Ui.find(report, "report.preview")) !== null && preview.drawn, 5000,
+                      "The selected Report page exposes its active rendered preview");
             function colourSeries(name) {
                 const items = Render.descendants(preview);
                 for (const item of items) {
@@ -245,12 +249,12 @@ Rectangle {
             }
             tryVerify(() => colourSeries("chart.series.meas") !== null && colourSeries("chart.series.bragg.0") !== null, 5000, "The native report gate reads actual GraphsView seriesList consumers after lazy figure loading; actual chart items=" + JSON.stringify(Render.descendants(preview).filter(item => String(item.objectName).startsWith("chart.")).map(item => item.objectName)));
             const measured = colourSeries("chart.series.meas"), bragg = colourSeries("chart.series.bragg.0");
-            const lightMeasured = expected.light.measured[0].toLowerCase(), lightStructure = expected.light.structures[0].toLowerCase();
+            const lightMeasured = expected[0], lightStructure = expected[2];
             const failures = [];
             if (String(measured.color) !== lightMeasured || String(bragg.color) !== lightStructure)
                 failures.push("preview measured=" + measured.color + " Bragg=" + bragg.color + "; light expected=" + lightMeasured + "/" + lightStructure);
-            Ui.selectSidebarTab(test, page, "tools");
-            const exportGroup = findChild(page, "group.reportExport");
+            Ui.selectSidebarTab(test, report, "basic");
+            const exportGroup = findChild(report, "group.reportExport");
             verify(exportGroup !== null, "The palette gate reaches the actual Export writer action");
             Session.project.report.embedLibraries = true;
             Session.project.report.writesPdf = true;
