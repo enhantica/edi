@@ -8963,11 +8963,6 @@ void clear_fit_result(Project& project) {
 static void save_project_impl(const Project& project, const std::string& directory,
                               std::vector<std::string>* migrated_results,
                               SaveFor purpose = SaveFor::Project) {
-    if (std::string from = opened_folder(project, directory); from != project.path) {
-        Project opened = project;
-        opened.path = std::move(from);
-        return save_project_impl(opened, directory, migrated_results, purpose);
-    }
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
     // validation, the staging and the atomic publish are crysta's writer's own.
     // Review r63 F-b: refuse a datablock name carrying a reserved fit-identity delimiter BEFORE
@@ -9014,6 +9009,7 @@ static void save_project_impl(const Project& project, const std::string& directo
 }
 
 void save_project(const Project& project, const std::string& directory) {
+    require_same_place(project);
     save_project_impl(project, directory, nullptr);
 }
 
@@ -9028,6 +9024,7 @@ void save_project_as(Project& project, const std::string& directory) {
 
 void save_project_as(Project& project, const std::string& directory,
                      std::vector<std::string>& migrated_results) {
+    require_same_place(project);
     const std::string previous = project.metadata.last_modified;
     project.metadata.update_last_modified();
     try {
@@ -9744,7 +9741,7 @@ void save_copy_in_place(const Project& project, Project& copy, const std::string
                         const std::string& advice) {
     // One lock from the look at the files to the write, so no other save, fit or calculation comes between.
     const std::shared_ptr<void> held = lock_project(directory);
-    require_same_place(project, directory);  // before anything there is touched
+    require_same_place(project);  // before anything there is touched
     recover_project_writes(directory);
     if (!overwrite) require_unchanged_files(project, directory, advice);
     try {

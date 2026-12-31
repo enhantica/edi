@@ -196,17 +196,12 @@ void require_project_files(const Project& project, const Project& noted) {
                   "changes.");
 }
 
-std::string opened_folder(const Project& project, const std::string& destination) {
+void require_same_place(const Project& project) {
+    if (project.path.empty()) return;
     const std::shared_ptr<const ProjectFiles>& known = project.link()->files;
-    if (!known || known->named != named_path(project.path) || known->place == full_path(project.path)) return project.path;
-    std::error_code gone;
-    if (named_path(destination) != known->named && fs::is_directory(known->place, gone)) return known->place;
+    if (!known || known->named != named_path(project.path) || known->place == full_path(project.path)) return;
     throw IoError("the project at " + known->named + " was not saved: it was opened or last saved in " + known->place +
                   ", and a link now leads to " + full_path(project.path) + ". Put the link back, then save.");
-}
-
-void require_same_place(const Project& project, const std::string& place) {
-    if (named_path(place) == named_path(project.path)) (void)opened_folder(project, place);
 }
 
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice) {
