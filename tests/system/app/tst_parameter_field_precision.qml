@@ -189,10 +189,13 @@ TestCase {
                   SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
     }
 
-    function test_unticking_free_and_saving_keeps_every_stored_digit() {
+    function test_unticking_free_and_saving_keeps_the_last_uncertainty_digits() {
         const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
         const file = "structures/structure.edi";
         const full = "3.890790346";
+        // Owner decision of 25 December, 20:26 CET, point 4 (ADR-0152 §7):
+        // the last uncertainty 0.00000012 gives eight decimal places.
+        const held = "3.89079035";
         const original = SettingsProof.text(location, file);
         const originalLine = "_cell.length_a 4.026700";
         verify(original.includes(originalLine), "The witness replaces the authored cell length");
@@ -220,14 +223,14 @@ TestCase {
         verify(Session.project.modified, "Changing Free needs to be saved");
         Ui.click(test, Probe, app, "appBar.button.save");
         tryCompare(Session.project, "modified", false, 2000, "Save finishes through the application");
-        const saved = /^_cell\.length_a\s+([^\s(]+)/m.exec(SettingsProof.text(location, file));
+        const saved = /^_cell\.length_a[ \t]+(\S+)/m.exec(SettingsProof.text(location, file));
         verify(saved !== null, "The project's saved structure contains its cell length");
         Session.closeProject();
         verify(Session.openProject(location), "The saved project reopens");
         const reopened = length();
-        verify(!reopened.free, "The reopened length stays held");
-        compare([saved[1], reopened.value], [full, Number(full)],
-                "Free and Save keep every authored digit in the file and on reopening");
+        verify(!reopened.free && !reopened.hasUncertainty, "The reopened length stays held without an uncertainty");
+        compare([saved[1], reopened.value], [held, Number(held)],
+                "Free and Save keep the digits given by the last uncertainty in the file and on reopening");
     }
 
     function test_display_and_full_precision_data() {
