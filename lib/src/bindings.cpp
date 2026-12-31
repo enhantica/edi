@@ -6861,7 +6861,9 @@ NB_MODULE(_edi, m) {
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
-        .def_ro("_results_problem", &edi::FitResultBase::results_problem)
+        .def_prop_ro("_results_problem", [](const edi::FitResultBase& self) {
+            return self.results_problem.empty() ? std::string() : edi::results_problem_text(self.results_problem);
+        })
         .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
                 "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,

@@ -7388,19 +7388,16 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         result.last_shift_su = factor("_fit_result.last_shift_su");
         result.scope = text("_fit_result.scope");
         const bool scoped = !result.scope.empty();
+        const std::string message = result.message;
+        const bool each_fitted_alone = message.empty() ? project.fitting_mode == "independent"
+                                                       : message.find(", reduced chi-square ") != std::string::npos;
         if (!scoped) {
             // A record written before the item, as crysta reads it: beside a scan nothing says whether the scan or
-            // its template was fitted. The next save writes the answer, so no reader asks again. The message of
-            // independent fits begins with an experiment's name, and holds also once the mode was changed.
-            const std::string message = result.message;
-            const bool each_alone =
-                message.empty() ? project.fitting_mode == "independent"
-                                : std::ranges::any_of(project.experiments, [&message](const auto& experiment) {
-                                      return message.starts_with(experiment->name.value() + ": ");
-                                  });
+            // its template was fitted. The next save writes the answer, so no reader asks again. Only the
+            // message of independent fits gives each one's own chi-square, whatever the mode and the names are now.
             result.scope = project.sequential_fit.declared() ? "unknown"
                            : project.experiments.size() < 2 ? "single"
-                           : each_alone                     ? "independent"
+                           : each_fitted_alone              ? "independent"
                                                             : "joint";
         } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
                    result.scope != "scan" && result.scope != "series" && result.scope != "unknown") {
@@ -7453,7 +7450,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 }
             }
             // Before the item, a fit of one chosen experiment left numbers for that one alone.
-            if (!scoped && result.of_own_values() && project.experiments.size() > 1) {
+            if (!scoped && !each_fitted_alone && result.of_own_values() && project.experiments.size() > 1) {
                 ExperimentBase* only = nullptr;
                 int held = 0;
                 for (const auto& experiment_item : project.experiments) {
