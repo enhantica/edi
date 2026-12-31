@@ -247253,6 +247253,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.p
 UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
 UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
+UNMEASURED:expected-red-on-dev	tests/system/app/test_scan_run_record.py::test_side_files_without_a_fit_row_keep_the_last_scan_record
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_redo_first_series_requires_the_original_source_bytes
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_replacing_same_named_measured_series_is_one_way
