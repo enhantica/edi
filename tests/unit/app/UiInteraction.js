@@ -601,16 +601,22 @@ function pointerAfterFrame(testCase, window, item, at = null, timeLeft = ms => m
         return true;
     };
     const name = pointerName(item);
-    let drawn;
+    let drawn = null;
     testCase.tryVerify(() => {
+        // Qt Quick Test rechecks a successful predicate. Keep the point from
+        // the frame that already proved it settled.
+        if (drawn !== null) return true;
         if (!ready()) return false;
         const point = visiblePointerPoint(window, item, at);
         const scene = item.mapToItem(window.contentItem, point.x, point.y);
         window.update();
         if (!testCase.waitForRendering(item, timeLeft(100)) || !ready()) return false;
-        drawn = visiblePointerPoint(window, item, at);
-        const drawnScene = item.mapToItem(window.contentItem, drawn.x, drawn.y);
-        return Math.hypot(drawnScene.x - scene.x, drawnScene.y - scene.y) <= 0.5;
+        const next = visiblePointerPoint(window, item, at);
+        const drawnScene = item.mapToItem(window.contentItem, next.x, next.y);
+        const settled = Math.hypot(drawnScene.x - scene.x, drawnScene.y - scene.y) <= 0.5;
+        if (settled)
+            drawn = next;
+        return settled;
     }, timeLeft(2000), "The pointer target is drawn at a settled click position: " + name);
     timeLeft(2000);
     testCase.compare(pointerCover(window, item, drawn), "", "The click on " + name + " is covered by");

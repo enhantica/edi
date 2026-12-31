@@ -11,6 +11,7 @@ import pytest
 from tests.conftest import corpus_case_dir
 from tests.fixtures.background_estimate.lifecycle import persisted_points
 from tests.fixtures.background_estimate.relation_order import relation_input, scan_files
+from tests.fixtures.background_estimate.review3 import calculated, calculation_inputs
 from tests.fixtures.background_estimate.settings import points
 from tests.fixtures.project_save.reference import six_digits
 
@@ -47,6 +48,8 @@ def run_cli_fit(source):
 def run_entry(source, entry):
     project = engine.Project.load(source)
     if entry.startswith('cli-'):
+        if entry == 'cli-calc':
+            before = calculation_inputs(source, 'hrpt')
         completed = (
             run_cli_fit(source)
             if entry.startswith('cli-fit')
@@ -61,6 +64,12 @@ def run_entry(source, entry):
         assert completed.returncode == 0, (
             'The public CLI must accept the valid related-model project: ' + completed.stderr
         )
+        if entry == 'cli-calc':
+            # ADR-0040 §5 preserves the input while publishing the post-relation curve.
+            assert calculation_inputs(source, 'hrpt') == before, (
+                'CLI calculation must keep the authored relations and background byte for byte'
+            )
+            return calculated(source, 'hrpt')
         return persisted_points(source, experiment='hrpt')
     if entry == 'calculate':
         project.analysis.calculate()
@@ -98,6 +107,9 @@ def test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control(
         method='snip', width=7.25, n_points=9, use_model=True
     )
     explicit = [row[:2] for row in points(control)]
+    if entry == 'cli-calc':
+        control.analysis.calculate()
+        explicit_curve = [six_digits(y) for y in control.experiment.data.intensity_calc]
     control.experiment.background.auto_estimate(
         method='snip', width=7.25, n_points=9, use_model=False
     )
@@ -105,6 +117,13 @@ def test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control(
     assert len(data_only) != len(explicit) or not np.allclose(
         data_only, explicit, rtol=2e-12, atol=1e-9
     ), 'The authored input must distinguish the guided relation-applied estimate from data alone'
+    if entry == 'cli-calc':
+        for path in paths:
+            assert run_entry(path, entry) == explicit_curve, (
+                'The published CLI curve must use the explicit relation-applied guided '
+                f'estimate, at file precision: {relation}/{path.name}'
+            )
+        return
     if mode in {'independent', 'sequential'}:
         for path in paths:
             scan_files(engine.Project.load(path), path, mode)

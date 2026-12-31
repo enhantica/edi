@@ -81,5 +81,11 @@ if [ -n "${GITHUB_ACTIONS:-}" ]; then
   CCACHE_BASEDIR="$(python -c 'import os, tempfile; print(os.path.realpath(tempfile.gettempdir()))')"
   export CCACHE_BASEDIR CCACHE_NOHASHDIR=true CCACHE_MAXSIZE=4G
 fi
+# The Linux step ends at 85 minutes, before the job's own clock: the tests stop before that, so the part can say
+# which of them it did not run.
+if [ -n "${EDI_JOB_DEADLINE:-}" ] && [ "$tier" != builders ] && [ "$(uname)" = Linux ]; then
+  step=$(($(date +%s) + 80 * 60))
+  if [ "$EDI_JOB_DEADLINE" -gt "$step" ]; then export EDI_JOB_DEADLINE="$step"; fi
+fi
 exec python -m pytest -p tools.ci.outcomes -p tools.ci.system_split -q "$@" \
     --durations-path "$own" --store-durations

@@ -1,5 +1,7 @@
 """Check sequence aperture and phase-scale policies with standalone crysta data."""
 
+from zipfile import ZipFile
+
 import edi
 import pytest
 
@@ -118,6 +120,47 @@ def test_magnetic_tie_only_run_does_not_repeat_a_saved_fit_note(tmp_path):
         'The project still has the preceding fit and its note'
     )
     assert report['notes'] == [], 'The tie-only run must not publish the preceding fit note'
+
+    # Use the same authored project and select the same single direction, with a fixed Gaussian
+    # width that makes the pattern impossible to calculate. No solver fit can catch it first.
+    invalid = edi.Project.load(stage_rule_project(tmp_path / 'invalid', 'ceb6-tie-only'))
+    width = invalid.experiments[0].instrument_profile.broad_gauss_w
+    width.value = -10.0
+    width.free = False
+    with pytest.raises(ValueError, match='has no Gaussian width'):
+        invalid.analysis.calculate()
+    original = tmp_path / 'original.edi.zip'
+    after = tmp_path / 'after.edi.zip'
+    invalid.save_as(original)
+    scale = invalid.experiments[0].linked_structures['ceb6_55_360'].scale
+    before = (scale.value, scale.free, scale.user_constrained)
+    original_notes = edi._edi._fit_notes_text(invalid)
+    refused = invalid.fit_sequence(
+        givens={'subset': ['experiment.linked_structures[ceb6_55_360].scale']}
+    )
+    assert refused['status'] in {'refused', 'handed_back'} and refused['project_restored'], (
+        'An unevaluable pattern cannot publish the magnetic relation alone'
+    )
+    assert not refused['relations_added'] and refused['fits'] == refused['steps'] == []
+    assert refused['reduced_chi_square'] is None
+    assert (scale.value, scale.free, scale.user_constrained) == before
+    assert edi._edi._fit_notes_text(invalid) == original_notes
+    invalid.save_as(after)
+
+    # Save As stamps the write, including a no-op copy. All scientific records stay byte-identical.
+    def saved_members(archive):
+        with ZipFile(archive) as project_zip:
+            files = {file: project_zip.read(file) for file in project_zip.namelist()}
+        files['project.edi'] = b'\n'.join(
+            line
+            for line in files['project.edi'].split(b'\n')
+            if not line.startswith(b'_metadata.last_modified ')
+        )
+        return files
+
+    assert saved_members(original) == saved_members(after), (
+        'Neither relation declarations nor the previous saved fit can change'
+    )
 
 
 def test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture(tmp_path):

@@ -68,6 +68,9 @@ void require_freetype_engine();
 void finish_each_garbage_collection();
 // Tells the engine's controller of a workflow page's Loader: garbage collections are held back while it loads.
 void add_workflow_page(QObject* loader);
+// A finished page that its Loader is about to let go of is deleted once the window has drawn its next frame, and no other
+// page is built until then. For a page made without a project, so that nothing of a replaced project outlives it.
+void retire_page_after_frame(QObject* page);
 
 // How many slices the pages were built in so far.
 int page_slices(const QQmlEngine* engine);
