@@ -68,29 +68,27 @@ Item {
             y: -2000
             opacity: 0
             property int authoredCount: 0
-            property string widestTypeText: ""
+            property real typeWidth: 0
             scrollsInSidebar: true
             narrowsFirst: true
             codeArrowRoom: AppSizes.listArrowRoom
-            columnKinds: ["index", "name", Math.ceil(typeLine.implicitWidth + 2 * AppSizes.tableCellMargin),
-                "value", "value", "value", "code", "value", "control"]
+            columnKinds: ["index", "name", typeWidth, "value", "value", "value", "code", "value", "control"]
             columns: [numberColumnWidthFor(authoredCount), -1, columnKinds[2],
                 -1, -1, -1, -1, -1, controlColumnWidth]
 
-            Row {
-                id: typeLine
-                spacing: EaStyle.Sizes.fontPixelSize * 0.5
-                IconLine {
-                    segments: [{icon: ParameterNames.categoryIcon("atom_site", "")},
-                        {text: reference.widestTypeText}]
-                }
-                EaElements.Label {
-                    readonly property var caret: EaStyle.Fonts.icon("fa-solid:caret-down")
-                    font.family: caret.family
-                    font.styleName: caret.style
-                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                    text: caret.text
-                }
+            FontMetrics {
+                id: atomGlyph
+                readonly property var icon: EaStyle.Fonts.icon(ParameterNames.categoryIcon("atom_site", ""))
+                font.family: icon.family
+                font.styleName: icon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+            }
+            FontMetrics {
+                id: caretGlyph
+                readonly property var icon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: icon.family
+                font.styleName: icon.style
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             }
             SearchableComboBox {
                 id: wyckoff
@@ -116,7 +114,11 @@ Item {
                 const margin = AppSizes.tableCellMargin;
                 const extent = text => Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
                 metrics.font = font;
-                widestTypeText = types.reduce((longest, text) => extent(text) > extent(longest) ? text : longest, "");
+                // Reserve the widest available or authored type with both glyphs
+                // and the two half-em gaps. Measuring it here needs no Row polish.
+                const widestType = types.reduce((width, text) => Math.max(width, metrics.advanceWidth(text)), 0);
+                typeWidth = Math.ceil(widestType + atomGlyph.advanceWidth(atomGlyph.icon.text)
+                    + caretGlyph.advanceWidth(caretGlyph.icon.text) + px + 2 * margin);
                 authoredCount = count;
                 metrics.font = bold;
                 const widestLabel = labels.reduce((widest, label) => Math.max(widest, extent(label)), 0);
