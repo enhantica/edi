@@ -94,20 +94,22 @@ def test_fresh_nexus_banks_order_by_the_calibration_the_file_gives(file, numbers
     )
 
 
-def test_nexus_start_angles_do_not_replace_missing_angles():
-    banks = load_banks(FIXTURES / 'partial.h5')
+@pytest.mark.parametrize(
+    ('file', 'order'),
+    [('partial.h5', [110, 102, 103, 107]), ('partial-no-difc.h5', [102, 103, 107, 110])],
+    ids=['all-difc', 'missing-difc'],
+)
+def test_nexus_start_angles_do_not_replace_missing_angles(file, order):
+    banks = load_banks(FIXTURES / file)
     markers = [float(bank.data.intensity_meas[0]) for bank in banks]
     assert sorted(markers) == [102, 103, 107, 110], 'All four partially calibrated detectors load'
     calibration = dict(zip(markers, banks, strict=True))
     assert (
         [angle(calibration[mark]) for mark in (102, 107)],
         [calibration[mark].instrument.calib_d_to_tof_linear.value for mark in (103, 110)],
-    ) == ([25, 61], [3200, 8100]), 'Every compared detector carries its authored calibration'
-    assert (
-        [value for value in markers if value in {102, 107}],
-        [value for value in markers if value in {103, 110}],
-    ) == ([107, 102], [110, 103]), (
-        'Known angles sort by angle, and generated start angles cannot tie distinct measured DIFC'
+    ) == ([25, 61], [3200, 8100]), 'Each compared detector carries its authored calibration'
+    assert markers == order, (
+        'A missing angle makes the whole group use DIFC, or natural names if any DIFC is missing'
     )
 
 
@@ -125,20 +127,28 @@ def document(path):
     return path
 
 
-def test_xye_load_takes_bank_angle_and_difc_from_its_own_header(tmp_path):
-    source = tmp_path / 'bank10.xye'
-    source.write_text(
-        '# tth 152.911deg, DIFC 20752.1\n2000 110 2\n2040 130 3\n2080 121 4\n',
-        encoding='ascii',
-    )
-    banks = load_banks(source)
-    assert len(banks) == 1, 'A plain measured file is one bank'
-    bank = banks[0]
-    assert float(bank.data.intensity_meas[0]) == 110, (
-        'The first measured count belongs to this bank'
-    )
-    assert (angle(bank), bank.instrument.calib_d_to_tof_linear.value) == (152.911, 20752.1), (
-        'A plain XYE bank takes both calibration values from its measured-file header'
+def test_xye_headings_order_the_banks_of_one_fresh_measurement(tmp_path):
+    blocks = []
+    for name, heading, counts in (
+        (B, 'tth 42deg, DIFC 25000', 102),
+        (A, 'tth 152.911deg, DIFC 20752.1', 110),
+    ):
+        data = tmp_path / f'{name}.xye'
+        data.write_text(
+            f'# {heading}\n2000 {counts} 2\n2040 130 3\n2080 121 4\n', encoding='ascii'
+        )
+        # The container has the same nominal instrument in both banks. Only
+        # the two measured-file headings distinguish their detector angles.
+        blocks.append(block(name, 90, 17000, data=f'_data_source.path {data.name}\n'))
+    source = tmp_path / 'det.edi'
+    source.write_text('\n'.join(blocks), encoding='ascii')
+    project = edi.Project(name='new')
+    project.experiments.add_from_edi_path(source)
+    banks = project.experiments['det'].datasets[0].banks
+    markers = {bank.name: float(bank.data.intensity_meas[0]) for bank in banks}
+    assert markers == {A: 110, B: 102}, 'The two bank identities still own their measured points'
+    assert bank_names(banks) == [A, B], (
+        'The higher XYE heading angle goes first even though DIFC and names indicate the reverse'
     )
 
 
