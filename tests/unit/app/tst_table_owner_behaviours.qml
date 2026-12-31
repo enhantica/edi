@@ -249,7 +249,11 @@ TestCase {
         const cases = [["project", "basic", "examples", ["examples.search", "examples.clearFilters"]], ["project", "basic", "examples", ["examples.filter.purpose", "examples.filter.calculation"]], ["experiment", "basic", "data_range", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
         for (const data of cases) {
             pane(data[0], data[1]);
-            const group = data[2] === "parameters" ? named(Ui.page(appWindow), "group.parameters") : expand(data[2]);
+            const root = Ui.page(appWindow);
+            let name = data[2];
+            if (name === "data_range" && Review.findGroup(root, "group.data"))
+                name = "data";
+            const group = name === "parameters" ? named(root, "group.parameters") : expand(name);
             const inputs = data[3].map(name => named(group, name));
             for (let i = 1; i < inputs.length; ++i) {
                 const gap = inputs[i].mapToItem(group, 0, 0).x - inputs[i - 1].mapToItem(group, inputs[i - 1].width, 0).x;

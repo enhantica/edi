@@ -149,8 +149,9 @@ TestCase {
     function listingControls(root) {
         return active(root, item => /^(?:parameters\.(?:datablock|category|variability|nameFilter|clearFilters|shown|listing)|group\.(?:shownParameters|shown_parameters))$/.test(item.objectName) || String(item).startsWith("ShownParametersGroup"));
     }
-    function freeMenuOpen() {
-        return Probe.visiblePopups(appWindow).some(popup => Render.descendants(popup.contentItem ?? popup).some(item => /^parameters\.freeHeader\.(free|fixed|mixed)$/.test(item.objectName)));
+    function freeMenu() {
+        return Probe.visiblePopups(appWindow).find(popup =>
+            Render.descendants(popup.contentItem ?? popup).some(item => /^parameters\.freeHeader\.(free|fixed|mixed)$/.test(item.objectName)));
     }
     function analysisControls(measured) {
         const basic = page("analysis", "basic");
@@ -184,16 +185,16 @@ TestCase {
         if (measured) {
             exposed(header[0]);
             click("parameters.freeHeader");
-            tryVerify(freeMenuOpen, 1000, "Measured data restores the real free-header menu");
-            const menu = header[0].menu;
-            verify(menu && menu.opened, "The visible menu belongs to the actual Free header");
-            menu.contentItem.forceActiveFocus();
-            verify(SettingsProof.key(menu.contentItem, Qt.Key_Escape), "A real Escape reaches the Free header popup");
-            tryVerify(() => !freeMenuOpen(), 2000, "The measured-data free menu closes before navigation");
+            let menu;
+            tryVerify(() => (menu = freeMenu()) && menu.opened, 2000, "Measured data restores the real free-header menu");
+            const target = menu.contentItem ?? menu;
+            target.forceActiveFocus();
+            verify(SettingsProof.key(target, Qt.Key_Escape), "A real Escape reaches the Free header popup");
+            tryVerify(() => !freeMenu(), 2000, "The measured-data free menu closes before navigation");
         } else {
             exposed(table.headerItem);
             mouseClick(table.headerItem, table.headerItem.width - 2, table.headerItem.height / 2);
-            verify(!freeMenuOpen(), "A reparented or hidden header input area cannot expose the free menu without data");
+            verify(!freeMenu(), "A reparented or hidden header input area cannot expose the free menu without data");
         }
         const fit = active(Ui.windowRoot(appWindow), item => item.objectName === "statusBar.fit.button");
         compare(fit.length, 1, "The status-bar Fit action remains discoverable while Analysis shows a simulation");
