@@ -248,14 +248,14 @@ def _crystal(path: Path, beam_mode: str = 'constant wavelength') -> edi.BraggPdE
 
 
 @pytest.mark.parametrize(
-    'remark', ['', ' <- Dubious reflection', ' ! weak', '  # 3 weak', ' 3 weak', '-Dubious']
+    'remark', ['', ' <- Dubious reflection', ' ! weak', '  # 3 weak', ' 1.5 weak']
 )
 def test_a_remark_after_a_reflections_numbers_is_passed_over(tmp_path: Path, remark: str) -> None:
     path = _write(tmp_path / 'list.int', INT.format(remark=remark, code='    1'))
     assert list(_crystal(path).refln.intensity_meas) == [2.2486, 0.9327, 3.1]
 
 
-@pytest.mark.parametrize('remark', ['', ' 3 weak'])
+@pytest.mark.parametrize('remark', ['', ' # 3 weak'])
 def test_touching_columns_stay_apart_before_a_remark(tmp_path: Path, remark: str) -> None:
     row = f'{-10:4d}{-12:4d}{14:4d}{123456789.1234:14.4f}{12345678.1234:14.4f}{1:5d}'
     row += f'{12.81:8.2f}{0:8.2f}{0:8.2f}{0:8.2f}{remark}\n'
@@ -281,15 +281,35 @@ def test_a_damaged_number_in_a_declared_column_is_refused(tmp_path: Path, tail: 
         _crystal(path)
 
 
-def test_a_number_that_begins_a_remark_is_no_dataset_code(tmp_path: Path) -> None:
+@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
+@pytest.mark.parametrize('remark', [' # weak', ' weak'])
+def test_a_number_before_a_remark_is_kept(tmp_path: Path, remark: str, beam_mode: str) -> None:
+    wavelength = '  1.2500' if beam_mode == 'time-of-flight' else ''
     text = (
-        'title\n(3i4,2F14.4)\n0.83\n   1   0   1        2.2486        0.1761 5.5 weak\n'
-        '   2   0   0        3.1000        0.3000\n'
+        'title\n(3i4,2f8.2)\n1.5 0 0\n'
+        f'   1   0   2  523.12    4.23   2{wavelength}{remark}\n'
+        f'  -3   4   0   71.50    1.75   3{wavelength}{remark}\n'
     )
-    assert list(_crystal(_write(tmp_path / 'list.int', text)).refln.intensity_meas) == [
-        2.2486,
-        3.1,
-    ]
+    # Two dataset codes are two datasets, and the first is loaded.
+    refln = _crystal(_write(tmp_path / 'list.int', text), beam_mode).refln
+    assert (list(refln.intensity_meas), list(refln.intensity_meas_su)) == ([523.12], [4.23])
+
+
+@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
+@pytest.mark.parametrize('tail', ['E-03', '5 weak', ' 5.5 weak', 'weak'])
+def test_a_row_with_more_than_its_columns_is_refused(
+    tmp_path: Path, tail: str, beam_mode: str
+) -> None:
+    text = f'title\n(3i4,2f8.2)\n1.5 0 0\n   1   0   212345.67    4.25{tail}\n'
+    with pytest.raises(edi.IoError, match='line 4'):
+        _crystal(_write(tmp_path / 'list.int', text), beam_mode)
+
+
+@pytest.mark.parametrize('remark', ['-Dubious', ' 5.5weak'])
+def test_text_that_touches_or_begins_as_a_number_is_refused(tmp_path: Path, remark: str) -> None:
+    path = _write(tmp_path / 'list.int', INT.format(remark=remark, code='    1'))
+    with pytest.raises(edi.IoError, match='line 5'):
+        _crystal(path)
 
 
 def test_a_word_in_place_of_the_dataset_code_is_refused(tmp_path: Path) -> None:
@@ -378,7 +398,7 @@ def test_a_remark_changes_no_number_whatever_the_format_declares(
     # With their codes the rows are two datasets, and the first is loaded; without, both are one.
     kept = rows[:1] if count > 5 else rows
     expected = [[row[column] for row in kept] for column in range(7)]
-    for remark in ('', ' weak', ' 5.5 weak', ' 3 weak', '  # seen 2 times'):
+    for remark in ('', ' weak', ' ! weak', '  # seen 2 times'):
         text = header
         for row in rows:
             cells = [
