@@ -125,23 +125,28 @@ AppDialog {
 
     // Show evolution, a background-less button of the bottom row left of OK, as the information windows' buttons are
     // (InfoDialog; the owner, 2026-11-10).
+    // Made only while they are shown: a hidden button keeps its room and pushes OK out of a narrow dialog.
     footer: EaElements.DialogButtonBox {
-        EaElements.Button {
-            objectName: "fit.results.evolution"
-            visible: dialog.scan
-            fontIcon: "ed:evolution"
-            text: qsTr("Show evolution")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: ApplicationInfo.fitResultsShowEvolution()
+        Repeater {
+            model: dialog.scan ? 1 : 0
+            EaElements.Button {
+                objectName: "fit.results.evolution"
+                fontIcon: "ed:evolution"
+                text: qsTr("Show evolution")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: ApplicationInfo.fitResultsShowEvolution()
+            }
         }
         // What Auto fit did, step by step (edi ADR-0045); another fit has no steps.
-        EaElements.Button {
-            objectName: "fit.results.steps"
-            visible: !dialog.scan && (dialog.results?.steps.length ?? 0) > 0
-            fontIcon: "list-ol"
-            text: qsTr("Show steps")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: stepsDialog.open()
+        Repeater {
+            model: !dialog.scan && (dialog.results?.steps.length ?? 0) > 0 ? 1 : 0
+            EaElements.Button {
+                objectName: "fit.results.steps"
+                fontIcon: "list-ol"
+                text: qsTr("Show steps")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: stepsDialog.open()
+            }
         }
     }
 
@@ -197,8 +202,8 @@ AppDialog {
         // owner, 2026-11-16).
         readonly property real naturalWidth: table.numberColumnWidth + AppSizes.iconOnlyColumnWidth + dialog.metricColumnWidth + dialog.valueColumnWidth + 3 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness
         // As wide as the Dataset table below it, the Metric column taking the room (the owner, 2026-11-29: both tables
-        // one width).
-        width: Math.max(naturalWidth, agreementArea.width)
+        // one width). In a narrower window that column gives the room, and the values stay whole.
+        width: Math.max(Math.min(naturalWidth, Window.window ? Window.window.width - dialog.leftPadding - dialog.rightPadding : naturalWidth), agreementArea.width)
         height: table.contentHeight
 
         DataTable {
@@ -271,6 +276,7 @@ AppDialog {
                 // A value fitted to its column (NumberLabel); an outcome word is not a number and shows as it is.
                 NumberLabel {
                     objectName: `fit.results.value.${row.index}`
+                    elide: row.outcome !== "" ? Text.ElideRight : Text.ElideNone
                     rightPadding: EaStyle.Sizes.fontPixelSize
                     horizontalAlignment: Text.AlignRight
                     color: row.outcome !== "" ? FitOutcomes.textColor(row.outcome) : EaStyle.Colors.themeForeground
