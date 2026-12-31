@@ -68,6 +68,11 @@ TestCase {
         target: test.project ? test.project.fit : null
         signalName: "refused"
     }
+    SignalSpy {
+        id: replacing
+        target: test.project
+        signalName: "oneWayAsked"
+    }
 
     function test_values_go_with_their_result_data() {
         return [
@@ -266,5 +271,124 @@ TestCase {
         open(TestFiles.url(copy));
         tryVerify(() => values() !== "");
         says("Success", values());
+    }
+
+    function example(name) {
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`));
+        verify(copy !== "");
+        open(TestFiles.url(copy));
+        return copy;
+    }
+    function reopened(copy) {
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        Session.closeProject();
+        open(TestFiles.url(copy));
+    }
+
+    // A save over other points keeps the fit's files as the fit wrote them, as it keeps the record.
+    function test_save_keeps_the_fits_files() {
+        const copy = example("pd-neut-cwl_lbco-hrpt");
+        fitted();
+        tryVerify(() => values() !== "");
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        const files = () => ["results.csv", "results_experiments.csv"].map(name => TestFiles.readText(`${copy}/analysis/${name}`));
+        const written = files();
+        verify(written.every(text => text.includes("\n")), "the fit's files are there");
+        exclude(60, 70);
+        says("Outdated", "");
+        tryVerify(() => Session.save(), 30000);
+        settled();
+        compare(files(), written);
+        says("Outdated", "");
+    }
+
+    // The Text tab reads the project anew: which points the fit used comes with it, as in the table.
+    function test_text_edit_keeps_the_fits_points() {
+        example("pd-neut-cwl_lbco-hrpt");
+        exclude(60, 70);
+        fitted();
+        tryVerify(() => values() !== "");
+        const shown = values();
+        const text = () => project.currentExperiment.text;
+        const row = /^3 60 70$/m;
+        verify(row.test(text().text), text().text.slice(0, 1500));
+        // Another line of the text changes no point.
+        compare(project.applyText(text().file, `# a note\n${text().text}`), "");
+        says("Success", shown);
+        // As many points, but others.
+        compare(project.applyText(text().file, text().text.replace(row, "3 61 71")), "");
+        says("Outdated", "");
+        project.undo();
+        says("Success", shown);
+        // Moved in the table, then a text edit of something else.
+        const regions = project.currentExperiment.excludedRegions;
+        regions.setEnd(2, 71);
+        regions.setStart(2, 61);
+        says("Outdated", "");
+        compare(project.applyText(text().file, `# another note\n${text().text}`), "");
+        says("Outdated", "");
+    }
+
+    // A fit of a project opened with a saved result is of its own points, not of the saved one's.
+    function test_new_fit_after_opening_has_its_own_points() {
+        const copy = example("pd-neut-cwl_lbco-hrpt");
+        fitted();
+        tryVerify(() => values() !== "");
+        reopened(copy);
+        tryVerify(() => values() !== "");
+        const saved = values();
+        exclude(60, 70);
+        says("Outdated", "");
+        fitted();
+        tryVerify(() => values() !== "");
+        says("Success", values());
+        // As many points, but others.
+        const regions = project.currentExperiment.excludedRegions;
+        regions.setEnd(2, 71);
+        regions.setStart(2, 61);
+        says("Outdated", "");
+        project.undo();
+        project.undo();
+        says("Success", values());
+        verify(values() !== saved);
+    }
+
+    // A single crystal's saved number of reflections says nothing after opening: its fit keeps those it began with.
+    function test_single_crystal_is_not_judged_after_opening() {
+        const copy = example("sc-neut-cwl_tb2ti2o7-heidi");
+        fitted();
+        tryVerify(() => values() !== "" || project.fit.results.rowCount() > 0);
+        const outcome = () => find(window.contentItem, "statusBar.fit.outcome")?.valueText;
+        tryVerify(() => outcome() === "Success");
+        const regions = project.currentExperiment.excludedRegions;
+        regions.append();
+        const row = regions.rowCount() - 1;
+        regions.setEnd(row, 0.5);
+        settled();
+        tryVerify(() => outcome() === "Outdated");
+        reopened(copy);
+        settled();
+        tryVerify(() => outcome() === "Success");
+        verify(!project.fit.outdated);
+    }
+
+    // Other measured data end the fit: no numbers, and nothing to call outdated.
+    function test_new_data_end_the_fit() {
+        example("pd-neut-cwl_lbco-hrpt");
+        fitted();
+        tryVerify(() => values() !== "");
+        replacing.clear();
+        verify(!project.loadDataInto(project.currentExperiment, Qt.resolvedUrl("../plain_data/cwl/three_columns/pattern.xye")), "asked first");
+        compare(replacing.count, 1);
+        project.answerOneWay(replacing.signalArguments[0][0], true);
+        tryVerify(() => project.dataLoadQuestion.active, 20000);
+        verify(project.applyDataLoadDefaults(), project.lastError);
+        tryVerify(() => values() === "", 20000);
+        settled();
+        compare(values(), "");
+        verify(find(window.contentItem, "statusBar.fit.outcome")?.valueText !== "Outdated");
+        verify(!project.fit.outdated);
     }
 }

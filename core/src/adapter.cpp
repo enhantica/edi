@@ -10870,7 +10870,8 @@ std::vector<std::string> write_fit_record_again(Project& project, const std::str
     // record and a reopened project agree. The experiment rows carry each file's size, so this comes after the last write.
     const std::shared_ptr<const crysta::FitResultBase> kept = project.link()->fit_record;
     std::vector<std::string> written;
-    if (!kept || !project.fit_result.held()) {
+    // Over other points they stay as the fit wrote them, as the record does (refresh_agreement_records).
+    if (!kept || !project.fit_result.held() || !fit_points_changed(project).empty()) {
         return written;
     }
     with_saved_project(project, [&project, &directory, &kept, &written](crysta::Project& engine) {
@@ -14077,31 +14078,18 @@ void know_fitted_points(const Project& project, ExperimentBase& experiment) {
 
 namespace {
 // Whether a saved fit's number of points is that of the data now; also where the record has none, or the data are not
-// here to be counted.
-bool saved_count_holds(const Project& project, std::size_t index) {
-    const ExperimentBase& experiment = *project.experiments[index];
-    if (!experiment.fit_n_data_points) return true;
+// here to be counted. A single crystal's says nothing: its fit keeps the reflections it began with, and a cell it moved
+// can take one over a limit.
+bool saved_count_holds(const Project& project, const ExperimentBase& experiment) {
+    if (!experiment.fit_n_data_points || experiment.reflections) return true;
     const std::optional<FittedPoints> points = fitted_points(project, experiment);
-    if (!points) return true;
-    std::size_t used = points->used;
-    if (experiment.reflections) {
-        try {
-            const std::optional<ReflectionAdmission> admitted = reflection_admission(project, index);
-            if (!admitted) return true;
-            used = admitted->used;
-        } catch (const std::invalid_argument&) {  // cannot be calculated, so not counted
-            return true;
-        }
-    }
-    return used == static_cast<std::size_t>(*experiment.fit_n_data_points);
+    return !points || points->used == static_cast<std::size_t>(*experiment.fit_n_data_points);
 }
 }  // namespace
 
 void know_saved_fit_points(Project& project) {
-    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ExperimentBase& experiment = *project.experiments[index];
-        if (experiment.fit_n_data_points && saved_count_holds(project, index)) know_fitted_points(project, experiment);
-    }
+    for (const auto& experiment : project.experiments)
+        if (experiment->fit_n_data_points && saved_count_holds(project, *experiment)) know_fitted_points(project, *experiment);
 }
 
 std::vector<std::size_t> fit_points_changed(const Project& project) {
@@ -14112,7 +14100,7 @@ std::vector<std::size_t> fit_points_changed(const Project& project) {
         if (experiment.fit_points) {
             const std::optional<FittedPoints> now = fitted_points(project, experiment);
             if (now && now->digest != *experiment.fit_points) changed.push_back(index);
-        } else if (!saved_count_holds(project, index)) {
+        } else if (!saved_count_holds(project, experiment)) {
             changed.push_back(index);
         }
     }
