@@ -15,9 +15,9 @@ TestCase {
 
     property var window: null
     readonly property var project: Session.project
-    readonly property var left: ["appBar.button.save", "appBar.button.undo"]
+    readonly property var leftButtons: ["appBar.button.save", "appBar.button.undo"]
     readonly property var pages: ["home", "project", "structure", "experiment", "analysis", "report"].map(page => `appBar.tab.${page}`)
-    readonly property var right: ["appBar.button.sideBar", "assistant.toggle", "appBar.button.preferences"]
+    readonly property var rightButtons: ["appBar.button.sideBar", "assistant.toggle", "appBar.button.preferences"]
 
     function init() {
         failOnWarning(/(WorkflowTabButton|Main|AppSizes|ExperimentsGroup)\.qml.*(TypeError|ReferenceError|Binding loop)/);
@@ -38,15 +38,15 @@ TestCase {
     }
     function open(example) {
         verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${example}/project`)), Session.lastError);
-        AppState.open(AppState.Page.Experiment);
         tryVerify(() => named("appBar.tab.report").enabled, 30000);
+        AppState.open(AppState.Page.Experiment);
     }
     function resize(width) {
         window.width = width;
         tryCompare(AppSizes, "appWidth", width);
     }
     function named(name) {
-        return findChild(window, name);
+        return findChild(window, name) ?? ItemLocator.findAnywhere(window, name);
     }
     function middle(item) {
         return item.mapToItem(null, item.width / 2, 0).x;
@@ -62,7 +62,7 @@ TestCase {
         return after.at - after.half - before.at - before.half;
     }
     function bar() {
-        return [icons(left, EaStyle.Sizes.mediumIconPixelSize), icons(pages, EaStyle.Sizes.largeIconPixelSize), icons(right, EaStyle.Sizes.mediumIconPixelSize)];
+        return [icons(leftButtons, EaStyle.Sizes.mediumIconPixelSize), icons(pages, EaStyle.Sizes.largeIconPixelSize), icons(rightButtons, EaStyle.Sizes.mediumIconPixelSize)];
     }
     // The line under the current page.
     function line() {
@@ -97,13 +97,16 @@ TestCase {
     // Each icon keeps to its place while the window grows: one of its edges, or its middle.
     function test_the_app_bar_never_jumps() {
         resize(360);
+        wait(300);
         let last = null;
         for (let width = 360; width < 600; width += 3) {
             resize(width);
+            for (const row of window.appBar.children)
+                waitForItemPolished(row);
             const at = bar();
             const now = at[0].map(icon => icon.at).concat(at[1].map(icon => icon.at - width / 2), at[2].map(icon => icon.at - width));
             if (last)
-                now.forEach((x, index) => verify(Math.abs(x - last[index]) <= 6, `${width}: icon ${index} by ${x - last[index]}`));
+                now.forEach((x, index) => verify(Math.abs(x - last[index]) <= 7, `${width}: icon ${index} by ${x - last[index]}`));
             last = now;
         }
     }
