@@ -86,7 +86,13 @@ built from it was accepted on 2026-11-21.
      where both are shown. The side not shown keeps its size, its tabs, its scroll position and what is being typed
      there, neither taken nor given up: the field, or the menu it is in, is back with its text and the focus; a save
      takes it. The switch has no key of its own: Tab reaches the button. Charts, the block list and the report's preview
-     rest while the main view is not shown and catch up when it is.
+     rest while the main view is not shown and catch up when it is. The sidebar slides in and out at its edge as the
+     assistant's sheet does, in the same time and curve, whoever asks for it; its content is not laid out anew. The
+     main view gets its new width once: after the sidebar has come in, before it goes out. A press on the way turns the
+     slide round from where it is, and is all that answers meanwhile: neither side takes a press, the wheel or Tab, and
+     a held text gets the focus back only once its side stands. Where the assistant comes or goes too, only its sheet
+     moves. Another page, another project, a resize over the switch width or a tutorial's end shows its state at once,
+     in that change itself, and ends a slide on its way; so does an app with animations off.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
      picker taking the rest of the row without an ellipsis while its name fits, and neither edge moves as the selection
      changes (the owner, 2026-11-24).

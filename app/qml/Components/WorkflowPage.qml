@@ -138,8 +138,9 @@ EaComponents.ContentPage {
         }, () => {
             sideBar.continueButton.anchors.bottomMargin = Qt.binding(() => EaStyle.Sizes.fontPixelSize);
         });
-        sideBar.parent.visible = Qt.binding(() => AppState.sideShown);
-        mainContent.parent.visible = Qt.binding(() => AppState.mainShown);
+        sideBar.parent.visible = Qt.binding(() => AppState.sideDrawn);
+        sideBar.parent.transform = page.slideBy;
+        mainContent.parent.visible = Qt.binding(() => AppState.mainDrawn);
     }
 
     // The sidebar on the side the preferences set (Preferences.sideBarSide; edi ADR-0017 §12), live. The base's
@@ -156,7 +157,33 @@ EaComponents.ContentPage {
             mainContent.parent.anchors[inner] = page[inner];
         }
     }
-    readonly property bool sidesTogether: !AppSizes.oneSide && AppState.sideShown
+    readonly property bool sidesTogether: !AppSizes.oneSide && AppState.sideStands
+    readonly property Translate slideBy: Translate {
+        x: (Preferences.sideBarOnLeft ? -1 : 1) * Math.round((AppState.sideStands ? 0 : 1 - AppState.sideIn) * EaStyle.Sizes.sideBarWidth)
+    }
+    // The sidebar has no ground of its own: at rest the page's shows. On its way over the main view it brings one.
+    Rectangle {
+        parent: sideBar.parent
+        z: -1
+        width: parent?.width ?? 0
+        height: parent?.height ?? 0
+        visible: !AppState.sideStands
+        color: EaStyle.Colors.contentBackground
+    }
+    // Over the sidebar's place, which is the whole page in a small window, while the sidebar slides, as the assistant has
+    // it for its sheet: neither side takes a press or the wheel on the way.
+    MouseArea {
+        objectName: "workflow.slideShield"
+        visible: AppState.sideMoving
+        z: 10
+        x: Preferences.sideBarOnLeft ? 0 : page.width - width
+        width: EaStyle.Sizes.sideBarWidth
+        height: page.height
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
+        onWheel: wheel => wheel.accepted = true
+    }
     // Later, once the width and every other binding of the switch have settled; never for a page closed in between.
     onSidesTogetherChanged: placeLater.restart()
     Timer {
@@ -173,7 +200,7 @@ EaComponents.ContentPage {
         for (let index = 0; host && index < host.children.length; ++index) {
             const child = host.children[index];
             if (child !== sideBar && child.width === EaStyle.Sizes.borderThickness) {
-                child.visible = Qt.binding(() => !page.ownBorderHidden && !AppSizes.oneSide);
+                child.visible = Qt.binding(() => (!page.ownBorderHidden || AppState.sideDrawn && !AppState.sideStands) && !AppSizes.oneSide);
             }
         }
     }

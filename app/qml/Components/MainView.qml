@@ -23,7 +23,7 @@ EaComponents.MainContent {
     property bool shown: false
     // On screen: a small window can show the page's sidebar instead. What is drawn rests meanwhile and catches up when
     // the view is back; the tab stays, as only its page being shown sets that.
-    readonly property bool drawn: shown && AppState.mainShown
+    readonly property bool drawn: shown && AppState.mainDrawn
     // The page's tabs, by key, in the page's order with its own first: the others are hidden.
     property var tabKeys: allKeys
     // Every tab, in the order the tabs and views below are declared: main's order, Structure first, with Meas vs calc

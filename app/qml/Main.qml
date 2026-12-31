@@ -952,6 +952,13 @@ EaComponents.ApplicationWindow {
         }
     }
     onAssistantCurrentPageChanged: Qt.callLater(AppState.giveBackTyping)
+    // Tab would lead into a side on its way in or out: it waits until the sidebar stands. Disabling the sides would
+    // grey them for the time of the slide.
+    Shortcut {
+        sequences: ["Tab", "Shift+Tab", "Backtab", "Shift+Backtab"]
+        enabled: AppState.sideMoving
+        onActivated: {}
+    }
     // A press on one of the two buttons, before it closes the menu a value is typed into (ApplicationInfo): the text is
     // kept, and given back if the press hides nothing.
     function pressedAt(x: real, y: real): void {

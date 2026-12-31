@@ -89,6 +89,259 @@ TestCase {
         lit(button, item.objectName.endsWith(".sidebarHost"));
     }
 
+    // Every frame drawn: where the sidebar's outer edge is, the parts of it in sight and the main view's width.
+    property var frames: null
+    Connections {
+        target: test.window
+        function onFrameSwapped() {
+            test.frames?.push(test.frame());
+        }
+    }
+    function frame() {
+        const x = side.mapToItem(null, 0, 0).x;
+        const out = Preferences.sideBarOnLeft ? -x : x + side.width - window.width;
+        return {
+            in: side.visible ? side.width - out : 0,
+            width: side.width,
+            main: main.visible ? main.width : 0
+        };
+    }
+    function changes(values) {
+        return values.filter((value, index) => index > 0 && Math.abs(value - values[index - 1]) > 0.5).length;
+    }
+    function rising(values, sign) {
+        return values.every((value, index) => index === 0 || sign * (value - values[index - 1]) >= -0.5);
+    }
+    function settled() {
+        tryVerify(() => !AppState.sideMoving);
+        wait(50);
+    }
+    function record(act) {
+        settled();
+        frames = [frame()];
+        act();
+        tryVerify(() => frames.length > 2 && !AppState.slide.running && AppState.slidesIn === AppState.sideShown && AppState.sideStands === AppState.slidesIn);
+        wait(50);
+        const seen = frames.concat([frame()]);
+        frames = null;
+        return seen;
+    }
+    function test_the_sidebar_slides_data() {
+        const rows = [];
+        for (const width of [1400, 700])
+            for (const left of [false, true])
+                rows.push({
+                    tag: `${width} ${left ? "left" : "right"}`,
+                    width,
+                    left
+                });
+        return rows;
+    }
+    function test_the_sidebar_slides(data) {
+        const chosen = Preferences.sideBarSide;
+        Preferences.sideBarSide = data.left ? "Left" : "Right";
+        resize(data.width);
+        AppState.showSideBar(true);
+        for (const shown of [false, true]) {
+            const seen = record(() => mouseClick(button));
+            const parts = seen.map(frame => frame.in);
+            const between = parts.filter(part => part > 1 && part < side.width - 1);
+            verify(between.length >= 2, `${between.length} frames on the way: ${parts}`);
+            verify(rising(parts, shown ? 1 : -1), parts.join(" "));
+            compare(changes(seen.map(frame => frame.width)), 0);
+            compare(changes(seen.map(frame => frame.main)), 1, seen.map(frame => frame.main).join(" "));
+            // The new width before the sidebar goes, or once it has come.
+            for (const frame of seen.filter(frame => frame.in > 1 && frame.in < side.width - 1))
+                compare(frame.main, window.width);
+        }
+        Preferences.sideBarSide = chosen;
+        settled();
+    }
+    function test_a_second_press_turns_the_slide_round() {
+        const seen = record(() => {
+            mouseClick(button);
+            tryVerify(() => AppState.sideIn > 0.2 && AppState.sideIn < 0.8);
+            mouseClick(button);
+        });
+        const parts = seen.map(frame => frame.in);
+        const lowest = parts.indexOf(Math.min(...parts));
+        verify(parts[lowest] > 0, parts.join(" "));
+        verify(rising(parts.slice(0, lowest + 1), -1) && rising(parts.slice(lowest), 1), parts.join(" "));
+        both();
+    }
+    function test_nothing_slides_without_animations() {
+        const time = EaStyle.Times.translationChange;
+        EaStyle.Times.translationChange = 0;
+        for (const width of [1400, 700]) {
+            resize(width);
+            for (let press = 0; press < 2; ++press) {
+                const parts = record(() => mouseClick(button)).map(frame => frame.in);
+                verify(parts.every(part => part < 1 || part > side.width - 1), parts.join(" "));
+            }
+        }
+        EaStyle.Times.translationChange = time;
+    }
+    // Every way to the other side slides, and a page or a resize never does.
+    function test_who_asks_does_not_matter() {
+        resize(700);
+        const slides = seen => seen.some(frame => frame.in > 1 && frame.in < frame.width - 1);
+        verify(slides(record(() => ask("side"))), "a tutorial's step");
+        verify(slides(record(() => ask("main"))), "a step of the main view");
+        ask("");
+        verify(slides(record(() => AppState.reveal("side"))), "a link");
+        frames = [];
+        resize(1400);
+        resize(700);
+        wait(400);
+        verify(!slides(frames), "a resize");
+        frames = null;
+    }
+    // Counts what reaches a side.
+    Component {
+        id: probe
+
+        MouseArea {
+            property int got: 0
+
+            anchors.fill: parent
+            z: 1000
+            acceptedButtons: Qt.AllButtons
+            onPressed: ++got
+            onWheel: ++got
+        }
+    }
+    // A slide slow enough to act in the middle of it.
+    function halfway() {
+        settled();
+        EaStyle.Times.translationChange = 3000;
+        mouseClick(button);
+        tryVerify(() => AppState.sideIn > 0.3 && AppState.sideIn < 0.9 && AppState.slide.running);
+    }
+    function lands() {
+        EaStyle.Times.translationChange = duration;
+        settled();
+    }
+    property int duration: EaStyle.Times.translationChange
+    function test_only_the_button_answers_during_a_slide_data() {
+        return test_the_sidebar_slides_data();
+    }
+    function test_only_the_button_answers_during_a_slide(data) {
+        const chosen = Preferences.sideBarSide, time = EaStyle.Times.translationChange;
+        duration = time;
+        Preferences.sideBarSide = data.left ? "Left" : "Right";
+        resize(data.width);
+        AppState.showSideBar(true);
+        settled();
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const probes = [probe.createObject(side), probe.createObject(main)];
+        const got = () => probes[0].got + probes[1].got;
+        const at = part => (data.left ? 0 : window.width - side.width) + side.width * part;
+        for (const shown of [false, true]) {
+            halfway();
+            button.forceActiveFocus();
+            for (const part of [0.05, 0.5, 0.95]) {
+                mouseClick(window.contentItem, at(part), window.height / 2);
+                mouseWheel(window.contentItem, at(part), window.height / 2, 0, -120);
+            }
+            for (const modifier of [Qt.NoModifier, Qt.ShiftModifier]) {
+                keyClick(modifier ? Qt.Key_Backtab : Qt.Key_Tab, modifier);
+                compare(window.activeFocusItem, button);
+            }
+            verify(AppState.slide.running, "still on its way");
+            compare(got(), 0);
+            lands();
+            compare(AppState.sideStands, shown);
+        }
+        // Where it stands, it answers.
+        mouseClick(window.contentItem, at(0.5), window.height / 2);
+        compare(got(), 1);
+        keyClick(Qt.Key_Tab);
+        verify(window.activeFocusItem !== button);
+        for (const one of probes)
+            one.destroy();
+        Preferences.sideBarSide = chosen;
+        settled();
+    }
+    function test_a_held_number_comes_back_once_the_sidebar_stands() {
+        duration = EaStyle.Times.translationChange;
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const editor = openEditor();
+        type("-");
+        mouseClick(button);
+        settled();
+        verify(!editor.activeFocus);
+        halfway();
+        wait(100);
+        verify(AppState.slide.running && !editor.activeFocus && !editor.visible, "not while it moves");
+        lands();
+        tryVerify(() => editor.activeFocus && editor.visible);
+        compare(editor.text, "-");
+        keyClick(Qt.Key_Escape);
+    }
+    // The change itself ends the slide, however long the window has drawn nothing.
+    function test_a_change_of_context_ends_a_slide_data() {
+        return [
+            {
+                tag: "page",
+                act: () => AppState.open(AppState.Page.Experiment)
+            },
+            {
+                tag: "breakpoint",
+                act: () => resize(700)
+            },
+            {
+                tag: "tutorial stopped",
+                begin: () => ask("side"),
+                act: () => AppState.tutorialRunning = false
+            },
+            {
+                tag: "project",
+                act: () => Session.closeProject()
+            }
+        ];
+    }
+    function test_a_change_of_context_ends_a_slide(data) {
+        duration = EaStyle.Times.translationChange;
+        for (const delay of [0, 600]) {
+            resize(1400);
+            data.begin?.();
+            halfway();
+            const until = Date.now() + delay;
+            while (Date.now() < until) {}
+            data.act();
+            // Of a slide of 3 s, so nothing but the change has ended it.
+            verify(!AppState.slide.running && !AppState.sideMoving, `at once: ${AppState.slid} ${AppState.sideShown}`);
+            compare(AppState.sideStands, AppState.sideShown);
+            compare(AppState.slid, AppState.sideShown ? 1 : 0);
+            frames = [];
+            wait(300);
+            verify(frames.every(frame => frame.in < 1 || frame.in > frame.width - 1), frames.map(frame => frame.in).join(" "));
+            frames = null;
+            EaStyle.Times.translationChange = duration;
+            if (data.tag === "page")
+                openStructure();
+            if (data.tag === "project") {
+                verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+                openStructure();
+            }
+            ask("");
+        }
+    }
+    // Together with the assistant only its sheet moves.
+    function test_the_assistant_moves_alone() {
+        mouseClick(button);
+        alone(main, side);
+        const robot = findChild(window, "assistant.toggle");
+        for (let press = 0; press < 2; ++press) {
+            const seen = record(() => mouseClick(robot));
+            verify(seen.every(frame => frame.in < 1 || frame.in > frame.width - 1), seen.map(frame => frame.in).join(" "));
+            verify(changes(seen.map(frame => frame.main)) <= 1);
+            tryVerify(() => window.assistantPanelVisible === (press === 0));
+        }
+    }
+
     function test_either_side_below_the_width_for_both() {
         resize(wide);
         both();
