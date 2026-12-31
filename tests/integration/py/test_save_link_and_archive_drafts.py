@@ -2,6 +2,7 @@
 
 import csv
 import os
+import re
 import select
 import shutil
 import signal
@@ -10,6 +11,7 @@ import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from zipfile import ZipFile
 
 import edi
 import pytest
@@ -204,6 +206,64 @@ def test_core_save_refuses_a_retargeted_parent_link_before_recovery(tmp_path, st
         assert members(other.parent) == other_bytes, (
             'The successful retry still leaves B untouched'
         )
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
+@pytest.mark.parametrize('route', ['folder', 'zip'])
+@pytest.mark.parametrize('missing_source', [False, True], ids=['original', 'original-missing'])
+def test_core_save_as_carries_only_the_opened_run_after_a_parent_link_switch(
+    tmp_path, monkeypatch, route, missing_source
+):
+    monkeypatch.setenv('EDI_WORK_DIR', str(tmp_path / 'work'))
+    original = scan_project(tmp_path / 'A' / 'run')
+    other = scan_project(tmp_path / 'B' / 'run')
+    (other / SCAN / '01.xy').write_text('20 903 1\n30 904 1\n40 905 1\n')
+    (other / SCAN / '04.xy').write_text('20 906 1\n30 907 1\n40 908 1\n')
+    (original / 'notes.bin').write_bytes(b'User notes for A\0')
+    (other / 'notes.bin').write_bytes(b'User notes for B\0')
+    (other / 'foreign-only.bin').write_bytes(b'Not a member of the open project')
+    original_bytes, other_bytes = members(original), members(other)
+    current = tmp_path / 'current'
+    current.symlink_to(original.parent, target_is_directory=True)
+    project = edi.Project.load(current / 'run')
+    project.metadata.title = AFTER
+    current.unlink()
+    current.symlink_to(other.parent, target_is_directory=True)
+    destination = tmp_path / ('copied.zip' if route == 'zip' else 'copied')
+
+    if missing_source:
+        aside = original.with_name('parked')
+        original.rename(aside)
+        with pytest.raises(edi.IoError, match=re.escape(str(original.resolve()))) as failure:
+            project.save_as(destination)
+        assert str(other.resolve()) in str(failure.value), 'The refusal also names the new run'
+        assert not destination.exists(), 'A missing original must not publish a copy of B'
+        assert not original.exists(), 'The refused copy does not recreate the missing source'
+        assert members(aside) == original_bytes, (
+            'The refused copy leaves the moved original intact'
+        )
+    else:
+        project.save_as(destination)
+        if route == 'zip':
+            with ZipFile(destination) as archive:
+                files = [item for item in archive.infolist() if not item.is_dir()]
+                saved = {Path(item.filename): archive.read(item) for item in files}
+                assert len(saved) == len(files), 'The copied archive contains each file only once'
+        else:
+            saved = members(destination)
+        expected = {name: data for name, data in original_bytes.items() if name.suffix != '.edi'}
+        assert {name: data for name, data in saved.items() if name.suffix != '.edi'} == expected, (
+            'The copy carries only scan and side files from the opened run'
+        )
+        assert edi.Project.load(destination).metadata.title == AFTER, (
+            'The new project reopens with the edit to the originally opened model'
+        )
+        assert members(original) == original_bytes, 'Save As leaves the opened source intact'
+
+    assert members(other) == other_bytes, 'Save As leaves every file in the other run untouched'
+    assert current.is_symlink() and current.readlink() == other.parent, (
+        'Save As leaves the parent link pointing to B'
+    )
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
