@@ -248,8 +248,10 @@ TestCase {
             y: 0
         });
         verify(chart !== null && waitForPolish(chart), "The production chart-button group completes layout");
-        const a = named(chart, "chart.toolbar.legend"), b = named(chart, "chart.toolbar.hover");
-        const expected = b.x - a.x - a.width;
+        const pan = named(chart, "chart.toolbar.pan"), zoom = named(chart, "chart.toolbar.zoom");
+        tryVerify(() => zoom.mapToItem(chart, 0, 0).x >= pan.mapToItem(chart, pan.width, 0).x, 2000,
+                  "Actual pan and zoom buttons finish layout in the same toolbar group");
+        const expected = zoom.mapToItem(chart, 0, 0).x - pan.mapToItem(chart, pan.width, 0).x;
         verify(expected >= 0, "The real chart buttons expose their within-group gap");
         const cases = [["project", "basic", "examples", ["examples.search", "examples.property", "examples.value"]], ["experiment", "basic", "data_range", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
         for (const data of cases) {
@@ -269,8 +271,10 @@ TestCase {
             y: 0
         });
         verify(chart !== null && waitForPolish(chart), "The real chart group supplies its actual within-group gap");
-        const a = named(chart, "chart.toolbar.legend"), b = named(chart, "chart.toolbar.hover");
-        const expected = b.x - a.x - a.width;
+        const pan = named(chart, "chart.toolbar.pan"), zoom = named(chart, "chart.toolbar.zoom");
+        tryVerify(() => zoom.mapToItem(chart, 0, 0).x >= pan.mapToItem(chart, pan.width, 0).x, 2000,
+                  "Actual pan and zoom buttons finish layout in the same toolbar group");
+        const expected = zoom.mapToItem(chart, 0, 0).x - pan.mapToItem(chart, pan.width, 0).x;
         pane("experiment", "basic");
         const group = expand("peak_profile");
         const fields = Render.descendants(group).filter(item => item.visible && item.item && typeof item.commit === "function" && item.width > 0);
@@ -391,11 +395,11 @@ TestCase {
         verify(row !== null, "The example description is inspected in its rendered row");
         const text = actualText(row);
         const identity = text.find(item => item.text.includes("Co₂SiO₄") && item.text.includes("D20 @ ILL"));
-        const detail = text.find(item => item.text.includes("Olivine · Coordinates, displacements and oxygen occupancies"));
+        const detail = text.find(item => item.text.includes("Olivine · Two cobalt sites"));
         verify(identity !== undefined && detail !== undefined, "The example shows its independent sample, facility and catalogue detail; actual: " + text.map(item => item.text).join(" | "));
         compare(identity.color, Style.Colors.themeForeground, "The example identity uses the app foreground for its complete chemical formula");
         compare(detail.color, Style.Colors.themeForegroundMinor, "The example detail remains secondary to its scientific identity");
-        const facets = text.filter(item => ["Fitting", "Single", "powder", "pd", "neut", "cwl", "Bragg"].includes(item.text));
+        const facets = text.filter(item => ["fitting", "single", "powder", "pd", "neut", "cwl", "Bragg"].includes(item.text));
         verify(facets.length > 0, "The example's scientific and workflow facets have their own visible line");
         const identityY = identity.mapToItem(row, 0, 0).y, detailY = detail.mapToItem(row, 0, 0).y;
         verify(facets.some(item => item.mapToItem(row, 0, 0).y > identityY && item.mapToItem(row, 0, 0).y < detailY), "The actual example description separates identity, facets and detail vertically");
@@ -483,7 +487,7 @@ TestCase {
             ink.text = row.licence;
             return ink.advanceWidth;
         }));
-        verify(header[2].width >= Math.ceil(needed) && header[2].width <= Math.ceil(needed) + ink.font.pixelSize + 2, "The actual licence column is sized independently from the longest supplied expression");
+        verify(header[2].width >= Math.ceil(needed) && header[2].width <= Math.ceil(needed) + ink.font.pixelSize + 2, "The actual licence column fits the longest supplied expression: width " + header[2].width + ", required " + needed);
         for (let i = 0; i < rows.length; ++i) {
             for (const key of ["component", "version", "licence"])
                 compare(rows[i][key], expected[i][key], "The actual structured notice row retains its independent component attribution");

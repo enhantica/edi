@@ -172,12 +172,9 @@ TestCase {
         if (row.units !== "")
             verify(Render.texts(first).some(item => item.text === row.units), "The retained parameter row actually displays its units");
         const header = active(table.headerItem, item => item.objectName === "parameters.freeHeader");
-        const free = Render.descendants(table).filter(item => /^parameters\.free\.\d+$/.test(item.objectName));
-        compare(header.length, 1, "ADR-0046: the Free header stays visible with or without measured data");
-        verify(free.length > 0, "The table retains actual Free checkbox delegates");
-        compare(free.some(Ui.rendered), measured, "Free checkbox ink appears only when the measured-data controls are available");
-        compare(header[0].interactionEnabled, measured, "Only measured data enables the reparented Free header action");
-        compare(free.some(box => box.enabled), measured, "No Free checkbox is enabled without measured data");
+        const free = active(table, item => /^parameters\.free\.\d+$/.test(item.objectName));
+        compare(header.length > 0, measured, "The free-column header is hidden without measured data and restored afterwards");
+        compare(free.length > 0, measured, "Free checkboxes are hidden without measured data and restored afterwards");
         verify(listingControls(basic).length > 0, "The parameter listing filters remain visible for simulation and measured data");
         const variability = active(basic, item => item.objectName === "parameters.variability");
         compare(variability.length, 1, "The variability selector remains visible without measured data");
@@ -191,10 +188,9 @@ TestCase {
             keyClick(Qt.Key_Escape);
             tryVerify(() => !freeMenuOpen(), 1000, "The measured-data free menu closes before navigation");
         } else {
-            exposed(header[0]);
-            const point = Ui.clickPoint(header[0]);
-            mouseClick(header[0], point.x, point.y);
-            verify(!freeMenuOpen(), "The visible disabled header cannot expose the Free menu without data");
+            exposed(table.headerItem);
+            mouseClick(table.headerItem, table.headerItem.width - 2, table.headerItem.height / 2);
+            verify(!freeMenuOpen(), "A reparented or hidden header input area cannot expose the free menu without data");
         }
         const fit = active(Ui.windowRoot(appWindow), item => item.objectName === "statusBar.fit.button");
         compare(fit.length, 1, "The status-bar Fit action remains discoverable while Analysis shows a simulation");
