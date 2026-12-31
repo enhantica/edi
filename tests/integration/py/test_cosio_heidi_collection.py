@@ -15,6 +15,10 @@ from tests.integration.py.test_tutorial_docs_presentation import authored_lesson
 from tests.integration.py.test_tutorial_fit_stages import lesson_cards
 from tools.docs.lesson_pages import page
 
+pytestmark = pytest.mark.live_examples(
+    'The release collection must deliver the current published CoSiO HEiDi project.'
+)
+
 CASE = 'sc-neut-cwl_cosio-heidi'
 
 

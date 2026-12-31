@@ -1,0 +1,23 @@
+_edi.schema_version 3
+
+_fitting_mode.type joint
+
+_minimizer.descent combined
+
+_refine_ls.threshold_sigma 3
+
+loop_
+_joint_fit.experiment_id
+_joint_fit.weight
+senju_1 1
+senju_2 1
+senju_3 1
+senju_4 1
+senju_5 1
+senju_6 1
+
+loop_
+_parametric_fit_shared.parameter_unique_name
+senju_1.extinction.coefficient_11
+senju_1.extinction.coefficient_22
+senju_1.extinction.coefficient_33

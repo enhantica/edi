@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.e04_t1.project_actor import project_actor_case, project_collection
 from tests.integration.app.test_onboarding_views import (
     test_production_onboarding_control as run_host,
 )
@@ -57,5 +58,9 @@ def test_analysis_filter_availability_and_real_selection(availability_observatio
     )
 
 
-def test_measured_data_transition_keeps_analysis_filters_visible():
+def test_measured_data_transition_keeps_analysis_filters_visible(tmp_path, monkeypatch):
+    collection = project_collection(
+        tmp_path, [project_actor_case('pd-neut-cwl_lbco_simulation')]
+    ).as_uri()
+    monkeypatch.setenv('EDI_ONLINE_SOURCES', f'cod={collection};easydiffraction={collection}')
     run_host('tst_measured_data_controls.qml', 'MeasuredDataControls', 'analysis_transition')

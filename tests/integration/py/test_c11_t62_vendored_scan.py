@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
@@ -12,6 +14,7 @@ from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.mark.live_examples('The shipped CLI scan must preserve the original source bytes.')
 def test_cli_scan_contains_the_original_inputs():
     expected = json.loads((ROOT / 'tests/fixtures/c11_t62/scan-inputs.json').read_text())['files']
     project = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project'
@@ -51,6 +54,7 @@ def test_cli_scan_contains_the_original_inputs():
         )
 
 
+@pytest.mark.live_examples('The shipped CLI scan must preserve both runs in their declared order.')
 def test_cli_full_scan_has_every_reversed_temperature_pair():
     project = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project'
     files = sorted((project / 'experiments/d20_scan').glob('*.dat'))

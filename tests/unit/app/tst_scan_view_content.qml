@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Window
 import QtQuick.Controls
 import QtTest
@@ -1053,7 +1055,7 @@ Rectangle {
             if (data.kind === "datablock") {
                 Preferences.resetToDefaults();
                 Preferences.scanMapColours = "viridis";
-                const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+                const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
                 Input.edgeBanks(SettingsProof, root);
                 verify(Session.openProject(root), "The edge-blend witness opens independently written unequal-support datablocks");
                 chart = factory.createObject(surface, {
@@ -1688,7 +1690,7 @@ Rectangle {
             }
         }
         function openJoint(independent = false) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, root, independent);
             verify(Session.openProject(root), "The joint actor opens two independently specified nontrivial TOF banks");
             compare(Session.project.experiments.count, 2, "Both analytic joint banks retain project order");
@@ -2426,7 +2428,7 @@ Rectangle {
             return rows;
         }
         function test_joint_user_chosen_axes(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, root, false, data.axes);
             verify(Session.openProject(root), "Every native-axis witness opens independently calibrated real joint experiments: " + Session.lastError);
             const page = createTemporaryObject(analysisFactory, surface, {
@@ -2701,7 +2703,7 @@ Rectangle {
             Preferences.patternYScale = "linear";
             Preferences.chartHighlightSelected = false;
             Preferences.scanMapColours = "viridis";
-            const root = SettingsProof.copyProject(Probe.repoUrl(data.project === "scan" ? "tests/fixtures/scan_template/project" : "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(Probe.repoUrl(data.project === "scan" ? "tests/fixtures/scan_template/project" : ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project")));
             if (data.project === "scan")
                 Input.prepare(SettingsProof, root, "bands");
             else
@@ -3146,7 +3148,7 @@ Rectangle {
             chart.destroy();
             chart = null;
             Session.closeProject();
-            const runningRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+            const runningRoot = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f"));
             verify(Session.openProject(runningRoot), "The real 213-file scan supplies a running-fit interval");
             chart = evolutionFactory.createObject(surface, {project: Session.project,
                 width: Math.min(1100, surface.Window.window.width), height: Math.min(760, surface.Window.window.height)});
@@ -3511,7 +3513,7 @@ Rectangle {
 
         function reductionProject(banks, regions, series = true, settings = null) {
             const root = SettingsProof.copyProject(Probe.repoUrl(
-                "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+                ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project")));
             Input.reductionSeries(SettingsProof, root, banks, regions, series, settings);
             verify(Session.openProject(root), "The analytic TOF project opens in the production session");
             return Session.project;
@@ -3950,7 +3952,7 @@ Rectangle {
             Preferences.chartSubtractBackground = false;
             const first = [[1, 5], [2, 17], [3, 17], [4, 5]];
             const second = [[1, 9], [1.8, 63], [3.6, 63], [5, 9]];
-            const example = Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+            const example = ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project");
             const oldLocation = SettingsProof.copyProject(example), newLocation = SettingsProof.copyProject(example);
             Input.reductionSeries(SettingsProof, oldLocation, [first, first], []);
             Input.reductionSeries(SettingsProof, newLocation, [second, second], []);
@@ -4132,7 +4134,7 @@ Rectangle {
         }
 
         function test_series_mask_reread_refusal_clears_and_recovers_the_row() {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             const leftBank = [[1, 1], [2, 190], [3, 80], [5, 250]];
             Input.reductionSeries(SettingsProof, root, [leftBank, [[1, 1], [5, 250]]], [[[2.01, 2.02]], []]);
             verify(Session.openProject(root), "Both authored files open in the real series view");
@@ -4181,7 +4183,7 @@ Rectangle {
         }
 
         function test_fragmented_series_cache_keeps_breaks_within_its_budget() {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             const rowCount = 1100;
             const template = [[1, 10], [4, 90]];
             Input.reductionSeries(SettingsProof, root, [template, template], []);
@@ -4582,7 +4584,7 @@ Rectangle {
         }
 
         function loadBankedUnmeasuredWindow(data, factor) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
             // One point has its own uncertainty: one value in every row says that nobody measured them (ADR-0126).
             const uncertainty = tof => tof === 10000 ? 2 : 1;
             const held = Array.from({length: 2021}, (_, i) => {
@@ -4618,7 +4620,7 @@ Rectangle {
         }
 
         function test_held_duplicate_keeps_the_banked_model(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
             const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
             const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
             const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];
@@ -4764,7 +4766,7 @@ Rectangle {
         function openTofMembership(series) {
             Preferences.resetToDefaults();
             Preferences.patternYScale = "linear";
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.measuredTofMembership(SettingsProof, root, series);
             verify(Session.openProject(root), "The scan view opens the authored linear TOF fixture");
             chart = factory.createObject(surface, {project: Session.project, mode: "map"});
@@ -4822,7 +4824,7 @@ Rectangle {
             return test_current_row_tracks_async_coordinates_data();
         }
         function test_tof_x_labels_never_touch(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, root, false, "tof-wide");
             verify(Session.openProject(root), "TOF label spacing opens independently authored six-digit native coordinates");
             Preferences.resetToDefaults();
@@ -4869,7 +4871,7 @@ Rectangle {
             return cases;
         }
         function test_row_label_thinning(data) {
-            const joint = data.kind === "datablock", root = SettingsProof.copyProject(Probe.repoUrl(joint ? "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project" : "tests/fixtures/scan_template/project"));
+            const joint = data.kind === "datablock", root = SettingsProof.copyProject(Probe.repoUrl(joint ? ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project") : "tests/fixtures/scan_template/project"));
             const count = Input.dense(SettingsProof, root, joint);
             verify(Session.openProject(root), "Dense row-label acceptance opens independently generated files or datablocks");
             chart = factory.createObject(surface, {

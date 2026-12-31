@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "../../tests/fixtures/projects/example_roots.hpp"
+
 #include "crysta/analysis.hpp"
 
 // Qt defines slots as a macro.
@@ -241,7 +243,7 @@ class ScanRefreshTests : public QObject {
     // Six points of five banks each, the banks named as the project's datablocks.
     void seriesNamesItsBanksAndLeavesNoneBehind() {
         const auto project = edi::load_project(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
             edi::ProjectLoadMode::Construction);
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the series must load");
@@ -276,7 +278,7 @@ class ScanRefreshTests : public QObject {
     // A joint fit's rows carry the names of its two datablocks, and a scan set later takes them away.
     void jointRowsCarryTheirDatablockNames() {
         const auto project = edi::load_project(
-            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+            EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ferrite-austenite-beer_joint/project",
             edi::ProjectLoadMode::Construction);
         edi_app::ScanViewModel model(nullptr);
         model.setJoint(&project);
@@ -301,7 +303,7 @@ class ScanRefreshTests : public QObject {
         QVERIFY(root.isValid());
         const std::filesystem::path base = root.path().toStdString();
         std::filesystem::copy(EDI_SOURCE_DIR
-                              "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+                              "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
                               base / "project", std::filesystem::copy_options::recursive);
         std::filesystem::rename(base / "project" / "data", base / "source");
         qputenv("EDI_CACHE_DIR", QByteArray::fromStdString((base / "cache").string()));
@@ -355,7 +357,7 @@ class ScanRefreshTests : public QObject {
     // A file padded from before the time-of-flight offset: the padding has no d, and its range must not move onto the
     // first measured point, on any axis made from d.
     void paddingWithoutADSpacingHidesNoMeasuredPoint() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project",
                                          edi::ProjectLoadMode::Construction);
         auto& experiment = *project.experiments.front();
         experiment.excluded_regions.clear();
@@ -678,7 +680,7 @@ class ScanRefreshTests : public QObject {
         };
         // Whether the function says that they follow, and the factor the scale and each background point then have.
         const auto check = [](const edi::PdDataBase& held, const edi::PdDataBase& loaded, bool follows) {
-            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+            auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project",
                                              edi::ProjectLoadMode::Construction);
             auto& experiment = *project.experiments.front();
             const auto values = [&experiment] {
@@ -854,8 +856,8 @@ class ScanRefreshTests : public QObject {
     }
 
    private:
-    static constexpr const char* kTwoBanks = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project";
-    static constexpr const char* kSeries = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project";
+    static constexpr const char* kTwoBanks = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project";
+    static constexpr const char* kSeries = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project";
     static edi::Project seriesOfBanks(const std::string& path = kSeries) {
         auto project = edi::load_project(path, edi::ProjectLoadMode::Construction);
         for (const auto& experiment : project.experiments) experiment->excluded_regions.clear();

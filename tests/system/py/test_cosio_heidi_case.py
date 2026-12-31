@@ -23,7 +23,7 @@ def test_three_temperature_case_links_three_distinct_structures_and_datasets():
     assert len(record['structures']) == len(record['experiments']) == 3, (
         'Unit 9: CoSiO HEiDi has exactly three structures and three datasets'
     )
-    path = ROOT / 'docs/user/cli' / CASE / 'project'
+    path = ROOT / 'tests/fixtures/projects' / CASE / 'project'
     assert (path / 'project.edi').is_file(), (
         'Unit 9: the three-temperature example is a saved project'
     )
@@ -78,7 +78,7 @@ def test_three_temperature_case_links_three_distinct_structures_and_datasets():
 
 
 def test_actual_independent_example_fit_reaches_published_moment_values(tmp_path):
-    source = ROOT / 'docs/user/cli' / CASE / 'project'
+    source = ROOT / 'tests/fixtures/projects' / CASE / 'project'
     assert (source / 'project.edi').is_file(), (
         'Unit 9: fitting starts from the real committed example'
     )

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 
@@ -17,7 +18,7 @@ TestCase {
     property int ran: 0
     property int abandoned: 0
     readonly property var question: findChild(window, "unsavedChanges")
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
 
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");

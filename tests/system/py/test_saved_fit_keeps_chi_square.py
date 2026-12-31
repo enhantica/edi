@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.mark.parametrize('name', ['lbco-hrpt_start-2', 'lbco-hrpt_start-4', 'nio-d20_synthetic'])
 def test_a_reopened_fit_keeps_its_reduced_chi_square(name: str, tmp_path: Path) -> None:
     project = tmp_path / 'project'
-    shutil.copytree(ROOT / f'docs/user/cli/pd-neut-cwl_{name}/project', project)
+    shutil.copytree(ROOT / f'tests/fixtures/projects/pd-neut-cwl_{name}/project', project)
     run = subprocess.run(
         [sys.executable, '-m', 'edi', 'fit', str(project), '--report', 'machine'],
         capture_output=True,

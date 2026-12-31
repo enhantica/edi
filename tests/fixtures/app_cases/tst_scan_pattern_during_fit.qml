@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtCore
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick
 import QtTest
 
@@ -58,7 +59,7 @@ TestCase {
     }
 
     function test_the_chosen_bank_shows_its_calculation_while_the_scan_runs() {
-        const source = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project");
+        const source = FixedExamples.fixtureSource("pd-neut-tof_y2cugamn4o12-wish_scan-32p");
         verify(Session.openProject(source), Session.lastError);
         const project = Session.project;
         tryVerify(() => !project.calculating && project.fit.available, 60000, project.fit.unavailableReason);

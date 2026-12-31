@@ -37,6 +37,7 @@ from example_metadata import describe, experiment_blocks  # noqa: E402
 
 EXAMPLES = ROOT / 'docs/user/cli'
 METADATA = ROOT / 'app/examples/metadata.json'
+FIXED_PROJECTS = ROOT / 'tests/fixtures/projects'
 TUTORIAL_FILES = ROOT / 'app/tutorials/files'
 TUTORIALS = ROOT / 'docs/user/tutorials'
 COLLECTION_STRUCTURES = ROOT / 'data/collection/structures'
@@ -377,17 +378,17 @@ def sample_facts(structure_texts: list[str]) -> dict:
     return out
 
 
-def tutorial_cases(metadata: dict) -> dict:
+def tutorial_cases(metadata: dict, examples: Path, *, fixed: bool = False) -> dict:
     """Cases with a published notebook but no app example, described from their project records.
 
     A notebook downloads its project from the collection by the case id (edi ADR-0075), so every
     tutorial's case is in the collection even when the app's Examples list does not show it.
     """
     return {
-        source.stem: describe(source.stem)
+        source.stem: {'samples': [source.stem]} if fixed else describe(source.stem)
         for source in sorted(TUTORIALS.glob('*.py'))
         if source.stem not in metadata
-        and (EXAMPLES / source.stem / 'project/project.edi').is_file()
+        and (examples / source.stem / 'project/project.edi').is_file()
     }
 
 
@@ -404,14 +405,16 @@ def starting_model(source: Path, target: Path) -> None:
     target.write_text(FREE_MARK.sub('', source.read_text(encoding='utf-8')), encoding='utf-8')
 
 
-def populate(output: Path) -> int:
-    metadata = json.loads(METADATA.read_text())['examples']
-    metadata = {**metadata, **tutorial_cases(metadata)}
+def populate(output: Path, *, fixed: bool = False) -> int:
+    examples = FIXED_PROJECTS if fixed else EXAMPLES
+    metadata_path = examples / 'metadata.json' if fixed else METADATA
+    metadata = json.loads(metadata_path.read_text())['examples']
+    metadata = {**metadata, **tutorial_cases(metadata, examples, fixed=fixed)}
     for folder in FOLDERS.values():
         (output / folder).mkdir(parents=True, exist_ok=True)
     count = 0
     for example, meta in sorted(metadata.items()):
-        project = EXAMPLES / example / 'project'
+        project = examples / example / 'project'
         if not (project / 'project.edi').is_file():
             continue
         values = meta.get('values', {})
@@ -604,8 +607,9 @@ def with_case_records(entries: list[dict]) -> list[dict]:
     return entries
 
 
-def index(output: Path) -> int:
-    document = {'schema': SCHEMA, 'entries': with_case_records(entries_of(output))}
+def index(output: Path, *, fixed: bool = False) -> int:
+    entries = entries_of(output)
+    document = {'schema': SCHEMA, 'entries': entries if fixed else with_case_records(entries)}
     ids = [e['id'] for e in document['entries']]
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
     if duplicates:
@@ -798,11 +802,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('populate', 'index', 'check'):
-        sub.add_parser(name).add_argument('output', type=Path)
+        command = sub.add_parser(name)
+        command.add_argument('output', type=Path)
+        if name != 'check':
+            command.add_argument('--fixed', action='store_true')
     args = parser.parse_args(argv)
-    return {'populate': populate, 'index': index, 'check': check}[args.command](
-        args.output.resolve()
-    )
+    output = args.output.resolve()
+    if args.command == 'check':
+        return check(output)
+    return {'populate': populate, 'index': index}[args.command](output, fixed=args.fixed)
 
 
 if __name__ == '__main__':

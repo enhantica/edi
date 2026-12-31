@@ -13,7 +13,7 @@ from edi import verification
 from tests.fixtures.example_catalogue.fullprof_inputs import Writer, read_cif, rows
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = ROOT / 'docs/user/cli'
+CLI = ROOT / 'tests/fixtures/projects'
 
 
 @pytest.mark.parametrize('form', ['start', 'fit', 'fixed', 'generated-start', 'generated-fit'])
@@ -24,7 +24,7 @@ def test_synchrotron_fullprof_inputs_state_the_independent_dispersion(tmp_path, 
     case = 'pd-xray-cwl_lam7o3-p021'
     if form.startswith('generated-'):
         path = tmp_path / 'probe.pcr'
-        Writer(case, form == 'generated-start').write(path)
+        Writer(case, form == 'generated-start', examples=CLI).write(path)
     else:
         kind = 'verification' if form == 'fixed' else 'fitting'
         path = ROOT / 'knowledge' / kind / 'fullprof' / case / f'{form}.pcr'

@@ -33,7 +33,7 @@ HOVER_COLOURS = {
 @pytest.fixture(scope='module')
 def delivered_views(tmp_path_factory):
     folder = tmp_path_factory.mktemp('shared-delivered-views')
-    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     project = api().Project.load(fixture)
     project.analysis.calculate()
     project.report.html_offline = True

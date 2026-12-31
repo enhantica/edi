@@ -11,7 +11,7 @@ from pathlib import Path
 import edi
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project'
+CASE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_pbso4-lab_pawley/project'
 ROW = re.compile(r'^(\S+) (-?\d+) (-?\d+) (-?\d+) (\S+)$', re.MULTILINE)
 
 

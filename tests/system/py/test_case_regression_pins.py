@@ -42,7 +42,7 @@ def calculation_record(project):
 
 
 def belongs_to_the_template(case):
-    path = ROOT / 'docs/user/cli' / case / 'expected.json'
+    path = ROOT / 'tests/fixtures/projects' / case / 'expected.json'
     return json.loads(path.read_text(encoding='utf-8')).get('template', False)
 
 
@@ -52,7 +52,9 @@ def collection_factory(tmp_path_factory):
 
     def get():
         if not cached:
-            cached.append(local_collection(tmp_path_factory.mktemp('case-pin-collection')))
+            cached.append(
+                local_collection(tmp_path_factory.mktemp('case-pin-collection'), fixed=True)
+            )
         return cached[0]
 
     return get
@@ -121,15 +123,15 @@ def app_result(case, simulation, tmp_path, collection):
 def test_each_interface_matches_its_committed_regression_pin(
     case, surface, tmp_path, collection_factory
 ):
-    quantities = pinned_start(case)
+    quantities = pinned_start(case, fixed=True)
     simulation = case in CONTRACT['simulations']
-    source = ROOT / 'docs/user/cli' / case / 'project'
+    source = ROOT / 'tests/fixtures/projects' / case / 'project'
     destination = tmp_path / case / 'project'
     shutil.copytree(source, destination)
     if belongs_to_the_template(case):
         # The pins are those of the scan's template file fitted alone, not of its last file.
         shutil.copytree(source.parent / 'scan', destination.parent / 'scan')
-        fit_template_only(destination)
+        fit_template_only(destination, source.parent)
     before = {p.relative_to(source): p.read_bytes() for p in source.rglob('*') if p.is_file()}
     if surface == 'cli':
         operation = 'calc' if simulation else 'fit'
@@ -183,7 +185,7 @@ def test_each_interface_matches_its_committed_regression_pin(
 
 @pytest.mark.parametrize('damage', ['unchanged', 'structure', 'analysis', 'extra-file'])
 def test_catalogue_fit_policy_admits_only_whole_declared_starts(tmp_path, damage):
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     destination = tmp_path / 'project'
     shutil.copytree(source, destination)
     if damage == 'extra-file':

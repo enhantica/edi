@@ -18,6 +18,11 @@ import numpy as np
 import pytest
 
 from tests.fixtures import instrument_cif_source as native
+from tests.fixtures.instrument_resolution.ceria_size import (
+    LE_MANS_RELATIVE_TOLERANCE,
+    LE_MANS_SIZE_ANGSTROM,
+    volume_weighted_size,
+)
 from tools.testing.fit_policy import FitPolicyViolation
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'instrument_resolution'
@@ -697,7 +702,8 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
 def _check_cli_ceria_fit(tmp_path, command):
     case = tmp_path / 'lemans'
     shutil.copytree(
-        FIXTURES.parents[2] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project',
+        FIXTURES.parents[2]
+        / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project',
         case,
     )
     before = edi.Project.load(case)
@@ -752,16 +758,12 @@ def _check_cli_ceria_fit(tmp_path, command):
         assert np.array_equal(getattr(finished.data, column), getattr(template.data, column)), (
             f'The sample fit must preserve the measured {column}.'
         )
-    # Balzar et al. (2004), Eq. 18 and Table 4 give 224 Å for Le Mans with standard strain.
-    lorentz = math.pi / 2 * finished.microstructure['broadened'].size_lorentz.value
-    gauss = (
-        math.sqrt(finished.microstructure['broadened'].size_gauss.value)
-        / 2
-        * math.sqrt(math.pi / math.log(2))
+    broadening = finished.microstructure['broadened']
+    size = volume_weighted_size(
+        finished.instrument.setup_wavelength.value,
+        broadening.size_lorentz.value,
+        broadening.size_gauss.value,
     )
-    ratio = lorentz / (math.sqrt(math.pi) * gauss)
-    breadth = gauss * math.exp(-(ratio**2)) / math.erfc(ratio)
-    size = finished.instrument.setup_wavelength.value / math.radians(breadth)
-    assert size == pytest.approx(224, rel=0.05), (
+    assert size == pytest.approx(LE_MANS_SIZE_ANGSTROM, rel=LE_MANS_RELATIVE_TOLERANCE), (
         'The fixed-calibration Le Mans fit must recover the published volume-weighted size.'
     )

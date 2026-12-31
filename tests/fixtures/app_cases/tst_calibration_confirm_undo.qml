@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -13,7 +14,7 @@ TestCase {
     name: "CalibrationConfirmUndo"
     when: windowShown
 
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
 
     function cleanup() {
         Session.closeProject();

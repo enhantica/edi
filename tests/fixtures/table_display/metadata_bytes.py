@@ -27,6 +27,7 @@ from tests.fixtures.metadata_transition.source_bytes import (
 )
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, units
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
+from tools.testing.project_fixtures import recorded_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
@@ -292,7 +293,7 @@ def pre_catalogue_bytes(path, *, source_bytes=None):
         return data
     if not path.is_relative_to(ROOT):
         return previous_content(data)
-    name = path.relative_to(ROOT).as_posix()
+    name = recorded_source_path(path.relative_to(ROOT))
     data = previous_bytes(name, data)
     pins = json.loads((HERE / 'metadata-inputs.json').read_text())['files']
     if name not in pins:
@@ -327,7 +328,7 @@ def restore(source, destination):
     packed = experiment_blocks.packed_experiment(source, root=ROOT)
     banks = []
     for path in experiment_blocks.source_files(source, root=ROOT):
-        name = path.relative_to(ROOT).as_posix()
+        name = recorded_source_path(path.relative_to(ROOT))
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
             bank = pre_catalogue_bytes(path)
             schema = re.search(rb'^_edi\.schema_version [^\n]+\n', bank, re.MULTILINE)
@@ -425,7 +426,7 @@ def check_saved(live_input, old_saved, new_saved):
             expected_data = old_data
             actual = new[name]
             relative = (
-                (live_input / name).relative_to(ROOT).as_posix()
+                recorded_source_path((live_input / name).relative_to(ROOT))
                 if live_input.is_relative_to(ROOT)
                 else None
             )

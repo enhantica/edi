@@ -83,14 +83,15 @@ def test_real_case_checker_refuses_incomplete_pin_provenance(tmp_path, damage):
 
     case = 'pd-neut-cwl_lbco-hrpt'
     folder = tmp_path / 'docs/user/cli' / case
-    shutil.copytree(ROOT / 'docs/user/cli' / case, folder)
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
+    fixed = ROOT / 'tests/fixtures/projects'
+    shutil.copytree(fixed / case, folder)
+    registry = yaml.safe_load((fixed / 'projects.yml').read_text())
     registry['projects'] = [row for row in registry['projects'] if row['id'] == case]
     (folder.parent / 'projects.yml').write_text(yaml.safe_dump(registry))
     vocabulary = tmp_path / 'app/examples'
     vocabulary.mkdir(parents=True)
     for name in ('metadata.json', 'tags.json'):
-        shutil.copyfile(ROOT / 'app/examples' / name, vocabulary / name)
+        shutil.copyfile(fixed / name, vocabulary / name)
     metadata = json.loads((vocabulary / 'metadata.json').read_text())
     metadata['examples'] = {case: metadata['examples'][case]}
     (vocabulary / 'metadata.json').write_text(json.dumps(metadata))

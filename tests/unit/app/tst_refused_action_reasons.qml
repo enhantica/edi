@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -24,13 +25,13 @@ TestCase {
     property var used: null
     readonly property var project: Session.project
     readonly property string reason: "The project cannot be edited while a fit is running"
-    readonly property string scan: "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"
-    readonly property string powder: "docs/user/cli/pd-neut-cwl_lbco-hrpt/project"
-    readonly property string magnetic: "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"
-    readonly property string isotopes: "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project"
-    readonly property string phases: "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"
-    readonly property string textured: "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"
-    readonly property string crystal: "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"
+    readonly property string scan: ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property string powder: ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt/project")
+    readonly property string magnetic: ExampleRoots.fixed("pd-neut-cwl_nio-d20_synthetic/project")
+    readonly property string isotopes: ExampleRoots.fixed("pd-neut-cwl_lab6-11b-echidna_basic/project")
+    readonly property string phases: ExampleRoots.fixed("pd-neut-cwl_yalo3-al2o3-spodi/project")
+    readonly property string textured: ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project")
+    readonly property string crystal: ExampleRoots.fixed("sc-neut-cwl_tb2ti2o7-heidi_exclusions/project")
     // Saved with the correlations of its fit.
     readonly property string fitted: "tests/fixtures/report_context/joint"
 

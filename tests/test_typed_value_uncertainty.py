@@ -13,7 +13,9 @@ from pathlib import Path
 import edi
 import pytest
 
-EXAMPLE = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+EXAMPLE = (
+    Path(__file__).resolve().parents[1] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+)
 
 
 def shown(project):

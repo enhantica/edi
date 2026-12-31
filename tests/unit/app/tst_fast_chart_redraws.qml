@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
@@ -140,7 +141,7 @@ Item {
         }
         function test_adaptive_is_retained() {
             Preferences.resetToDefaults();
-            const location = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project"));
+            const location = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-162f/project"));
             verify(Session.openProject(location), "Adaptive acceptance opens a private copy of the saved 162-file scan");
             const win = window();
             Ui.click(test, Probe, win, "appBar.tab.analysis");
@@ -314,7 +315,7 @@ Item {
             Preferences.chartHighlightSelected = false;
             Preferences.scanRenderer = data.renderer;
             Style.Colors.theme = Style.Colors.LightTheme;
-            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const location = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, location, false);
             const bands = [[1213, 1513], [5481, 6231]];
             for (const [row, name] of [[0, "expt_n2"], [1, "expt_s2"]]) {

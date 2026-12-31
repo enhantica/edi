@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -13,7 +15,7 @@ TestCase {
     name: "InstrumentBanks"
     when: windowShown
 
-    readonly property url wish: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish/project")
+    readonly property url wish: FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish")
     readonly property string file: ApplicationInfo.localPath(Qt.resolvedUrl("../instrument_banks/four_banks.irf"))
     readonly property var constants: [20500, 18500, 15000, 10300]
 
@@ -84,7 +86,7 @@ TestCase {
 
     function test_a_series_is_named_by_its_experiment() {
         Session.closeProject();
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-5bank_scan-6p/project")), Session.lastError);
         const project = Session.project;
         tryVerify(() => !project.calculating, 60000);
         verify(project.series);
@@ -108,7 +110,7 @@ TestCase {
     }
     function test_a_fitted_series_takes_the_file(data: var) {
         Session.closeProject();
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-5bank_scan-6p/project")), Session.lastError);
         const project = Session.project;
         tryVerify(() => !project.calculating, 60000);
         const held = project.instrumentBlocks(0);

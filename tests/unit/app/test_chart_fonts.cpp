@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Passive object/font inventory and private copies; no chart rules or font oracle.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -71,7 +73,7 @@ public:
     Q_INVOKABLE QUrl project(const QString& kind) {
         const QMap<QString, QString> projects{
             {"powder", "tests/fixtures/loop_parameter_ids/line-segment"},
-            {"single", "docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project"},
+            {"single", EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_pr2nio4-5c2/project"},
             {"scan", "tests/fixtures/report_evolution/project"},
             {"correlations", "tests/fixtures/correlations/polynomial-3"}};
         if (!projects.contains(kind)) return {};

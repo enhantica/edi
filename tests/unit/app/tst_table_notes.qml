@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -76,7 +77,7 @@ Item {
             Session.closeProject();
         }
         function test_experiment_fit_column_retains_icon_and_word_tooltip() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
             const group = createTemporaryObject(experimentsComponent, surface, {
                 project: Session.project
             });
@@ -104,7 +105,7 @@ Item {
             Boundary.check(test, table, next, surface);
         }
         function test_template_marker_follows_its_filename() {
-            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"));
             const file = "all594791.dat";
             verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0, "The positive template names an actual independently supplied scan dataset");
             const analysis = SettingsProof.text(root, "analysis/analysis.edi");
@@ -272,7 +273,7 @@ Item {
             tryCompare(cell, "cursorPosition", 0, 2000, "An unfocused number is visible from its start");
         }
         function test_analysis_filter_units_heading_and_free_colour() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
             const group = createTemporaryObject(parametersComponent, surface, {
                 project: Session.project
             });

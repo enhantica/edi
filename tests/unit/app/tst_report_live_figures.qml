@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -58,11 +59,11 @@ Rectangle {
                 },
                 {
                     tag: "scan",
-                    path: "docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project"
+                    path: ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-162f/project")
                 },
                 {
                     tag: "multibank",
-                    path: "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project"
+                    path: ExampleRoots.fixed("pd-neut-tof_ncaf-wish-5bank_start-5/project")
                 }
             ];
         }
@@ -112,7 +113,7 @@ Rectangle {
             verify(!Render.texts(preview).some(label => label.visible && label.text === "No correlations"), "The page does not fall back to the text without a reason");
         }
         function test_scan_report_structure_figure_is_present() {
-            open("docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project");
+            open(ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-162f/project"));
             const view = showFigure("report.structure.0");
             verify(view.report !== null, "The actual structure figure uses the report's stored data");
             tryVerify(() => view.current && view.atomCount > 0 && view.cellEdgeCount > 0, 3000, "The scan report structure figure carries current atoms and cell edges from its reported dataset");
@@ -140,7 +141,7 @@ Rectangle {
             return false;
         }
         function test_scan_report_fitted_calculated_residual_and_bragg_series_are_present() {
-            open("docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project");
+            open(ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-162f/project"));
             const chart = showFigure("report.pattern.0");
             const controllers = Probe.objectsWithProperty(chart, "calculatedSeries");
             verify(controllers.length > 0, "The scan report creates an actual pattern controller with series targets");

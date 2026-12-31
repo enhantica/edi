@@ -374,8 +374,10 @@ def test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element(fault
 
 
 def mutated_run(runner, folder, fault, env):
-    scratch = folder / fault
-    scratch.mkdir()
+    checkout = folder / fault
+    scratch = checkout / INPUT.parent.relative_to(ROOT)
+    scratch.mkdir(parents=True)
+    (checkout / 'tests/fixtures').symlink_to(ROOT / 'tests/fixtures', target_is_directory=True)
     for script in INPUT.parent.glob('*.js'):
         shutil.copy2(script, scratch / script.name)
     altered = scratch / INPUT.name
@@ -639,7 +641,7 @@ def test_hand_built_simulation_has_its_independent_case_structure(tutorial, walk
     assert not simulation_construction_errors(steps), (
         'The actual walk constructs the model through the required manual controls'
     )
-    reference = ROOT / 'docs/user/cli' / SIMULATION / 'project/structures/lbco.edi'
+    reference = ROOT / 'tests/fixtures/projects' / SIMULATION / 'project/structures/lbco.edi'
     assert not model_errors(records[0], reference), (
         'The hand-built simulation keeps the saved case cell, group, sites, links and data-free '
         'calculated pattern: ' + repr(model_errors(records[0], reference))

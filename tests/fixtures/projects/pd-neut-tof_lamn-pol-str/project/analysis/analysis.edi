@@ -1,0 +1,5 @@
+_minimizer.max_iterations 30
+
+_fitting_mode.type single
+
+_edi.schema_version 3

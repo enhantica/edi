@@ -21,7 +21,7 @@ SEEDS = {
 def project_path(seed):
     if PACKAGE == 'crysta':
         return ROOT / 'tests/fitting' / seed / 'project'
-    return ROOT / 'docs/user/cli' / SEEDS[seed] / 'project'
+    return ROOT / 'tests/fixtures/projects' / SEEDS[seed] / 'project'
 
 
 @pytest.mark.parametrize('seed', sorted(SEEDS))

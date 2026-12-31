@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -22,7 +24,7 @@ const std::filesystem::path kRoot =
     std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path();
 const std::filesystem::path kPowder = kRoot / "tests/fixtures/loop_parameter_ids/line-segment";
 const std::filesystem::path kSingleCrystal =
-    kRoot / "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project";
+    kRoot / EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi_basic/project";
 
 // The rows of one analysis category, each as "label | text | units".
 std::vector<std::string> analysis_rows(const edi::Project& project, std::string_view id) {

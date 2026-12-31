@@ -6,7 +6,6 @@ shipped examples the reference is the plain fit of the same parameters.
 """
 
 import shutil
-from pathlib import Path
 
 import edi
 import numpy as np
@@ -22,11 +21,11 @@ from tests.fixtures.assistant_sequence.first_fit_cases import (
     term,
 )
 from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
+from tools.testing.project_fixtures import fixture_project
 
 AS_GOOD = 4  # what a held term may cost, in units of the reduced chi-square
 STRONG = 0.99  # a correlation above it is that of a pair
 DETERMINED = 2  # uncertainties a value is away from zero
-EXAMPLES = Path(__file__).parents[3] / 'docs/user/cli'
 KEPT = ('pd-neut-cwl_lbco-hrpt', 'pd-neut-tof_si-sepd')
 
 
@@ -36,7 +35,7 @@ def small(folder, name):
 
 
 def example(folder, name):
-    shutil.copytree(EXAMPLES / name / 'project', folder / name)
+    shutil.copytree(fixture_project(name), folder / name)
     return edi.Project.load(str(folder / name))
 
 

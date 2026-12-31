@@ -13,6 +13,7 @@ from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.single_crystal.freeze_taurine_converged import extract
 from tests.integration.py.test_single_crystal import engine
+from tools.testing.project_fixtures import fixture_project
 
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = ROOT / 'tests/fixtures/single_crystal/example_fits/taurine_converged'
@@ -74,7 +75,7 @@ def test_converged_artifacts_and_parameter_conventions_are_independent():
 def test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties(tmp_path):  # noqa: PLR0914
     record = json.loads((REFERENCE / 'reference.json').read_text())
     source = (
-        ROOT / 'docs/user/cli/sc-neut-tof_taurine-senju/project'
+        fixture_project('sc-neut-tof_taurine-senju')
         if BACKEND == 'edi'
         else ROOT / 'tests/fitting' / CASE / 'project'
     )
@@ -216,7 +217,7 @@ def restore_taurine_equalities(tied, components):
 
 
 def test_shared_taurine_matches_the_prior_explicit_equalities(tmp_path):
-    source = ROOT / 'docs/user/cli/sc-neut-tof_taurine-senju/project'
+    source = fixture_project('sc-neut-tof_taurine-senju')
     shared = tmp_path / 'shared'
     tied = tmp_path / 'tied'
     shutil.copytree(source, shared)

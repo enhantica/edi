@@ -39,7 +39,7 @@ def _is_magnetic(path: Path) -> bool:
 
 BUNDLED = {
     f'{path.parents[2].name}-{path.stem}': path
-    for path in sorted((ROOT / 'docs/user/cli').glob('*/project/structures/*.edi'))
+    for path in sorted((ROOT / 'tests/fixtures/projects').glob('*/project/structures/*.edi'))
     if _is_magnetic(path)
 }
 

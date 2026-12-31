@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "UiInteraction.js" as Ui
 import "ApprovedPalette.js" as Approved
@@ -221,7 +222,7 @@ Rectangle {
             setBothSchemes(data.scheme);
             const expected = reference.schemes.find(row => row.id === data.scheme).palette;
             verify(expected !== undefined, "The report colour gate reaches its independently approved palette");
-            const folder = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
+            const folder = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt_start-2/project"));
             verify(Session.openProject(folder), "The light-report colour gate opens the real lbco project in the dark app theme");
             tryCompare(Session.project, "calculating", false, 15000, "The report colour input finishes its actual pattern and reflection calculation");
             page = reportFactory.createObject(parent, {

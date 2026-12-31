@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 
@@ -38,7 +40,7 @@ Item {
         readonly property string pattern: "20 10 1\n30 12 1\n40 11 1\n"
 
         function initTestCase() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), "The example opens");
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The example opens");
             tryVerify(() => !Session.project.calculating, 30000, "The example is calculated");
             page.active = true;
         }
@@ -64,7 +66,7 @@ Item {
             ];
         }
         function test_count(data) {
-            const folder = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures")) + "/runs";
+            const folder = TestFiles.copyFolder(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project/structures")) + "/runs";
             for (const name of ["a.xye", "scan 030K.xye", "scan (1)+é.xye"])
                 verify(TestFiles.writeText(`${folder}/${name}`, pattern), "The data file is written");
             verify(TestFiles.writeText(`${folder}/read me.pdf`, "no measurement"), "The other file is written");

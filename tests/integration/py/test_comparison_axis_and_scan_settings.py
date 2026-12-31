@@ -14,7 +14,7 @@ go = pytest.importorskip('plotly.graph_objects')
 go.Figure(go.Scatter(line={'dash': 'dash'}), layout={'template': 'plotly_white'})
 
 _ROOT = Path(__file__).resolve().parents[3]
-_CLI = _ROOT / 'docs/user/cli'
+_CLI = _ROOT / 'tests/fixtures/projects'
 
 
 @pytest.mark.parametrize(

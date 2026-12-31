@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "source": {
+    "engine": "crysta via python -m edi (re-pinned: fast_descent, chi_square_tolerance 1e-4)",
+    "artifact": "project/analysis/results.csv",
+    "provenance": "PROVENANCE.md",
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so the one at 497.379 K takes 7 iterations instead of 8."
+    }
+  },
+  "quantities": {
+    "n_free": {
+      "value": 39.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "results[52.345].fit_result.reduced_chi_square": {
+      "value": 4.824058617361176,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "results[299.394].fit_result.reduced_chi_square": {
+      "value": 4.4285638308161435,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "results[497.379].fit_result.reduced_chi_square": {
+      "value": 3.8791422408297667,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "results[52.345].fit_result.iterations": {
+      "value": 4.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "results[299.394].fit_result.iterations": {
+      "value": 7.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "results[497.379].fit_result.iterations": {
+      "value": 7.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    }
+  }
+}

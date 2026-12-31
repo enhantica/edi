@@ -22,6 +22,10 @@ from tests.fixtures.tutorial_cases.example_contract import (
     expected_rows,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The case shown to readers must use the current published example vocabulary.'
+)
+
 
 def observe_examples(
     folder, records, mode, *, case='test_observe_case_catalogue_and_painted_tags'

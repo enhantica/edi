@@ -14,8 +14,9 @@ from pathlib import Path
 import edi
 import pytest
 
+from tools.testing.project_fixtures import fixture_project
+
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = ROOT / 'docs/user/cli'
 AS_GOOD = 4
 REPEAT = 1e-6
 CASES = (
@@ -31,14 +32,14 @@ CASES = (
 def take_back(case, folder):
     """Undo what a fit wrote into the folder; the open project keeps its values."""
     shutil.rmtree(folder)
-    shutil.copytree(EXAMPLES / case / 'project', folder)
+    shutil.copytree(fixture_project(case), folder)
 
 
 @pytest.mark.parametrize('case', CASES)
 @pytest.mark.parametrize('first', ['plain', 'auto'])
 def test_auto_fit_after_a_fit_is_as_good_as_that_fit(tmp_path, first, case):
     folder = tmp_path / 'project'
-    shutil.copytree(EXAMPLES / case / 'project', folder)
+    shutil.copytree(fixture_project(case), folder)
     project = edi.Project.load(str(folder))
     marked = [parameter for parameter in project.parameters if parameter.free]
     if first == 'plain':

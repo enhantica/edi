@@ -11,6 +11,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+pytestmark = pytest.mark.live_examples(
+    'The release CLI selects and executes the current FullProf examples.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = json.loads((ROOT / 'tests/fixtures/c13_t6_background/reference.json').read_text())
 

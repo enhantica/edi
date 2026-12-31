@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -14,8 +15,8 @@ Item {
     width: 600
     height: 300
 
-    readonly property url cosio: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
-    readonly property url other: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan")
+    readonly property url cosio: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url other: ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan")
 
     SequentialFitGroup {
         id: group

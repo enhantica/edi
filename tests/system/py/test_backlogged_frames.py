@@ -12,7 +12,7 @@ import pytest
 from tests.fixtures.fast_chart_redraws.rendering import ROOT, capture
 from tests.fixtures.scan_app.harness import files, measured
 
-FULL = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project'
+FULL = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-162f/project'
 
 
 @pytest.fixture(scope='module')

@@ -12,10 +12,12 @@ import edi
 import gemmi
 import pytest
 
+from tools.testing.project_fixtures import fixture_project
+
 ROOT = Path(__file__).resolve().parents[3]
-COSIO = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project'
-MAGNETIC_COSIO = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
-SILICON = ROOT / 'docs/user/cli/pd-neut-tof_si-sepd/project/structures/si.edi'
+COSIO = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project'
+MAGNETIC_COSIO = fixture_project('pd-neut-cwl_cosio-d20_2k') / 'structures/cosio.edi'
+SILICON = ROOT / 'tests/fixtures/projects/pd-neut-tof_si-sepd/project/structures/si.edi'
 PATTERN_COLUMNS = [
     'two_theta',
     'intensity_meas',

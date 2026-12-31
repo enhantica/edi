@@ -534,8 +534,8 @@ Item {
                 verify(Session.openProject(archive), "A read-only ZIP still opens for viewing");
             } else {
                 const example = "pd-neut-cwl_lbco-hrpt";
-                verify(Examples.bundled(this, Session, example), "The report witness opens a real bundled example");
-                Examples.waitForOpen(this, Session, example);
+                verify(Examples.fixture(Session, example), "The report witness opens a real bundled example");
+
             }
             verify(Session.needsSaveAs, "The opened project has no writable destination under ADR-0052");
             const report = Session.project.report;

@@ -111,7 +111,7 @@ def generated(tmp_path_factory):
     for declaration in (False, True):
         case = root / str(declaration)
         project = case / 'examples/witness/project'
-        shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+        shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
         text = (FIXTURE / 'occupancy.cif').read_text()
         if declaration:
             text += "\n_chemical_formula_sum 'La Co O3'\n"

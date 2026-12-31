@@ -21,7 +21,7 @@ def _compared(text: str) -> bool:
 
 EXAMPLES = sorted(
     path
-    for path in (ROOT / 'docs' / 'user' / 'cli').glob('*/project/structures/*.edi')
+    for path in (ROOT / 'tests/fixtures/projects').glob('*/project/structures/*.edi')
     if _compared(path.read_text(encoding='utf-8'))
 )
 

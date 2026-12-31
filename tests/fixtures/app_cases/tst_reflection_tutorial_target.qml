@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -34,7 +35,7 @@ Item {
         }
 
         function test_sorted_fit_cells_keep_their_miller_indices() {
-            const project = "../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project";
+            const project = "../../../" + ExampleRoots.fixed("sc-neut-cwl_tb2ti2o7-heidi/project");
             verify(Session.openProject(Qt.resolvedUrl(project)), Session.lastError);
             tryVerify(() => !Session.project.calculating);
             const experiment = table.experiment;

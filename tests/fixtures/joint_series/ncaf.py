@@ -11,7 +11,7 @@ import pytest
 from tests.fixtures.joint_series.cases import clear_free_flags
 
 ROOT = Path(__file__).resolve().parents[3]
-CASE = ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof'
+CASE = ROOT / 'tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-fullprof'
 BANKS = ('wish_5_6', 'wish_4_7', 'wish_3_8', 'wish_2_9', 'wish_1_10')
 
 MAX_POINTS = 100

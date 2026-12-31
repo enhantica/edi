@@ -26,7 +26,14 @@ QT_ONLY = {
 
 def _programs() -> list[Path]:
     fixtures = ROOT / 'tests/fixtures'
-    files = [*(ROOT / 'app').rglob('*.cpp'), *fixtures.rglob('*.cpp')]
+    app = ROOT / 'app'
+    files = [*fixtures.rglob('*.cpp'), *app.glob('*.cpp')]
+    files.extend(
+        path
+        for folder in app.iterdir()
+        if folder.name != 'examples' and folder.is_dir()
+        for path in folder.rglob('*.cpp')
+    )
     exempt = {fixtures / name for name in QT_ONLY}
     texts = {path: path.read_text(encoding='utf-8') for path in files if path not in exempt}
     return sorted(

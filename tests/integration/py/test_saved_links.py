@@ -3,12 +3,13 @@
 
 import shutil
 import zipfile
-from pathlib import Path
 
 import edi
 import pytest
 
-PROJECT = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project'
+from tools.testing.project_fixtures import fixture_project
+
+PROJECT = fixture_project('pd-neut-cwl_lbco-hrpt_nexus')
 
 
 @pytest.fixture

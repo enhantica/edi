@@ -29,7 +29,7 @@ def inventory(root):
 
 def source(tmp_path, case):
     result = tmp_path / 'source'
-    shutil.copytree(ROOT / 'docs/user/cli' / case / 'project', result)
+    shutil.copytree(ROOT / 'tests/fixtures/projects' / case / 'project', result)
     reports = result / 'reports'
     reports.mkdir(exist_ok=True)
     (reports / 'opaque.html').write_bytes(b'<p>Independently authored report: \xce\xb1</p>\n')

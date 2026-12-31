@@ -14,7 +14,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lbco_simulation/project'
+PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project'
 SOURCES = Path('/usr/share/i18n/locales')
 # No short month name is an English one in Russian, in any month.
 NAME = 'russian.UTF-8'

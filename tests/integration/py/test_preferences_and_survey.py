@@ -146,7 +146,7 @@ def test_citation_uses_zenodo_doi_and_consistent_title():
 
 
 def test_cosio_example_starting_moments():
-    path = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+    path = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
     source = path.read_text().split('_atom_site_moment.symmform', 1)[1]
     for site, expected in [('Co1', [2, 2, 2]), ('Co2', [0, 2, 0])]:
         row = re.search(r'^' + site + r'\s+([^\n]+)', source, re.MULTILINE)

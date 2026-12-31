@@ -7,7 +7,7 @@ from pathlib import Path
 import edi
 from edi import __main__ as cli
 
-PROJECTS = Path(__file__).resolve().parents[3] / 'docs/user/cli'
+PROJECTS = Path(__file__).resolve().parents[3] / 'tests/fixtures/projects'
 SOURCE = PROJECTS / 'pd-neut-cwl_y2o3-spodi/project'
 EARLIER = PROJECTS / 'pd-neut-cwl_ceb6-d20/project'
 

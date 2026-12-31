@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SCAN = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project'
+SCAN = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project'
 FREE = ('_cell.length_', '_instrument.calib_twotheta_offset', 'cosio ')
 RUNS = ('threads-1', 'cores-1', 'cores-2', 'cores-8')
 
