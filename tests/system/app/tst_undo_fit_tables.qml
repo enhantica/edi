@@ -28,9 +28,9 @@ TestCase {
         return cell.value;
     }
 
-    function resultBytes(names = reports) {
+    function resultBytes(names = reports, directory = folder) {
         return names.map(name => {
-            const file = SettingsProof.fileObservation(folder, "analysis/" + name);
+            const file = SettingsProof.fileObservation(directory, "analysis/" + name);
             verify(!file.error, "The actual result file can be read: " + name + " " + (file.error ?? ""));
             return file.exists ? file.base64 : null;
         });
@@ -93,13 +93,20 @@ TestCase {
         const second = fit(first);
         const secondValue = value();
         verify(firstValue !== secondValue, "The two accepted fits have distinct cell values");
+        const provenance = "file_path,source\nexternal.xy,carried\n";
+        verify(SettingsProof.write(folder, "analysis/results-provenance.csv", provenance),
+               "An independently authored provenance file sits beside the fit reports");
         goBack(project, firstValue);
         compare(resultBytes(), first, "Undo restores both exact tables of the first accepted fit before Save");
+        compare(SettingsProof.text(folder, "analysis/results-provenance.csv"), provenance,
+                "Undo leaves the adjacent provenance file byte for byte");
         verify(project.canRedo, "The second measured fit remains available to Redo");
         project.redo();
         tryVerify(() => !project.calculating && value() === secondValue, 10000,
                   "Redo restores the second measured cell");
         compare(resultBytes(), second, "Redo restores both exact tables of the second accepted fit");
+        compare(SettingsProof.text(folder, "analysis/results-provenance.csv"), provenance,
+                "Redo leaves the adjacent provenance file byte for byte");
         save(project, "Ordinary Save writes the redone project");
         compare(resultBytes(), second, "Save keeps the redone fit's exact tables");
         Session.closeProject();
@@ -139,23 +146,139 @@ TestCase {
         compare(resultBytes(), [null, null], "Reopening never brings back the retired saved fit tables");
     }
 
-    function test_undo_with_unwritable_tables() {
+    function noticeObservers(project) {
+        const signals = ["refused", "message"].map(name => createTemporaryObject(spy, this,
+            {target: project, signalName: name}));
+        verify(signals.every(item => item && item.valid), "The real project's messages and refusals can be read");
+        return signals;
+    }
+
+    function warnsAboutTables(signals, requireMismatch = true) {
+        const reason = requireMismatch
+            ? /\b(?:another|different|earlier|previous) fit\b|unknown|not (?:restored|updated|replaced)/i
+            : /could not|cannot|not (?:written|replaced)|unknown/i;
+        return signals.some(item => item.signalArguments.some(args =>
+            /result|table/i.test(args[0]) && reason.test(args[0])));
+    }
+
+    function tellParent(name) {
+        verify(SettingsProof.write(Probe.referenceUrl(""), name, "ready"), "The app reached " + name);
+    }
+
+    function waitForParent(name) {
+        tryVerify(() => SettingsProof.fileObservation(Probe.referenceUrl(""), name).exists, 12000,
+                  "The parent completed " + name);
+    }
+
+    function test_undo_with_unwritable_tables_data() {
+        return [{tag: "folder", packed: false}, {tag: "packed", packed: true}];
+    }
+
+    function test_undo_with_unwritable_tables(data) {
         const project = open();
         const first = fit();
         const firstValue = value();
         const second = fit(first);
-        const signals = ["refused", "message"].map(name => createTemporaryObject(spy, this, {target: project, signalName: name}));
-        verify(signals.every(item => item && item.valid), "The real project's messages and refusals can be read");
+        const signals = noticeObservers(project);
         const receipt = Probe.referenceUrl("");
-        verify(SettingsProof.write(receipt, "tables-ready", "ready"), "The parent can now make the analysis folder read-only");
-        tryVerify(() => SettingsProof.fileObservation(receipt, "folder-blocked").exists, 10000,
-                  "The parent proves the analysis folder refuses writes before Undo");
+        tellParent("tables-ready");
+        waitForParent("folder-blocked");
         goBack(project, firstValue);
         verify(project.canRedo, "The history operation completed despite the inaccessible tables");
         compare(resultBytes(), second, "Refused table publication leaves both current outputs intact");
-        tryVerify(() => signals.some(item => item.signalArguments.some(args =>
-            /result|table/i.test(args[0]) && /\b(?:another|different) fit\b/i.test(args[0]))),
-            5000, "The user is told that the tables still belong to a different fit");
+        tryVerify(() => warnsAboutTables(signals), 5000, "The user is told that Undo did not restore the fit tables");
+
+        const destination = SettingsProof.childUrl(receipt, data.packed ? "restored.zip" : "restored");
+        SaveOutcome.verifySave(test, Session, () => Session.saveProjectAs(destination, data.packed, false),
+                               "Save As publishes the held fit in a writable destination");
+        compare(resultBytes(), second, "Save As leaves the unwritable source's two files intact");
+        Session.closeProject();
+        verify(Session.openProject(destination), "The Save As destination reopens: " + Session.lastError);
+        tryVerify(() => !Session.project.calculating && Session.project.fit.results.count > 0, 10000,
+                  "The destination holds the restored fit after reopening");
+        verify(Math.abs(value() - firstValue) < 1e-5, "The destination holds A's fitted model");
+        const target = Session.projectDirectoryUrl(Session.project.path);
+        const saved = resultBytes(reports, target);
+        verify(saved.every((bytes, index) => bytes === first[index]) || saved.every(bytes => bytes === null),
+               "The new folder or archive contains A's complete pair or no pair");
+    }
+
+    function test_failed_write_does_not_give_redo_the_earlier_tables() {
+        const project = open();
+        const first = fit();
+        const firstValue = value();
+        const signals = noticeObservers(project);
+        tellParent("tables-ready");
+        waitForParent("folder-blocked");
+        finishFit();
+        const secondValue = value();
+        verify(secondValue !== firstValue, "Fit B was adopted despite the result-file write failure");
+        tryVerify(() => warnsAboutTables(signals, false), 10000,
+                  "The failed publication is reported before retrying history");
+        compare(resultBytes(), first, "Only A's known pair remains when B cannot write it");
+        tellParent("write-failed");
+        waitForParent("folder-writable");
+
+        goBack(project, firstValue);
+        compare(resultBytes(), first, "Undo returns to fit A with its own pair");
+        signals.forEach(item => item.clear());
+        verify(project.canRedo, "Redo can restore the fitted model even though its pair is unknown");
+        project.redo();
+        tryVerify(() => !project.calculating && value() === secondValue, 10000,
+                  "Redo restores B's measured value");
+        const after = resultBytes();
+        if (after.some(bytes => bytes !== null)) {
+            compare(after, first, "Redo can retain A's files only as its unchanged existing pair");
+            tryVerify(() => warnsAboutTables(signals), 5000, "Redo warns again if it leaves A's files beside B");
+        }
+    }
+
+    function test_undo_and_redo_preserve_a_pair_edited_outside_edi() {
+        const project = open();
+        const first = fit();
+        const firstValue = value();
+        fit(first);
+        const secondValue = value();
+        verify(secondValue !== firstValue, "Both history sides hold different fitted values");
+        for (const [index, column] of ["fit_result.reduced_chi_square", "fit_result.chi_square"].entries()) {
+            const path = "analysis/" + reports[index];
+            const lines = SettingsProof.text(folder, path).split("\n");
+            const at = lines[0].split(",").indexOf(column);
+            const cells = lines[1].split(",");
+            verify(at >= 0 && at < cells.length && cells[at] !== "644.125",
+                   "The user's edit changes a specific result while retaining its normal CSV shape");
+            cells[at] = "644.125";
+            lines[1] = cells.join(",");
+            verify(SettingsProof.write(folder, path, lines.join("\n")), "The edited table has been saved outside Edi");
+        }
+        const edited = resultBytes();
+        goBack(project, firstValue);
+        compare(resultBytes(), edited, "Undo preserves both externally edited tables byte for byte");
+        verify(project.canRedo, "Redo of the second fit is available");
+        project.redo();
+        tryVerify(() => !project.calculating && value() === secondValue, 10000, "Redo restores the measured model");
+        compare(resultBytes(), edited, "Redo preserves both externally edited tables byte for byte");
+    }
+
+    function test_prepare_saved_fit_for_writer_overlap() {
+        const project = open();
+        fit();
+        save(project, "Save fit A before the interrupted history action");
+    }
+
+    function test_undo_and_close_with_active_writer() {
+        const project = open();
+        verify(project.fit.results.count > 0, "The project opens with the saved fit A");
+        const firstValue = value();
+        finishFit();
+        verify(value() !== firstValue, "Fit B is adopted before Undo");
+        waitForParent("writer-parked");
+        verify(project.canUndo, "Undo is available while the real file writer is parked");
+        project.undo();
+        compare(value(), firstValue, "The model has already reverted to A while the writer is still parked");
+        tellParent("close-requested");
+        Session.closeProject();
+        tryVerify(() => Session.project === null, 12000, "The restored project closes without Save");
     }
 
     function test_scan_tables_survive_history() {
