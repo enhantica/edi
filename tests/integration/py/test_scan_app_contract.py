@@ -610,22 +610,27 @@ def test_view_model_names_each_outcome_from_owner_table(key, word, icon, color):
 
 
 def experiment_column_bindings(table):
-    bindings = []
-    for name in (
-        'sharedRoom',
-        'nameLeast',
-        'fileLeast',
-        'fileNatural',
-        'shares',
-        'nameColumnWidth',
-        'fileColumnWidth',
-    ):
+    def binding(name, declaration='const'):
         expression = property_value(table, name)
         # The fixture already supplies the ExperimentViewModel fields as JS objects.
         expression = expression.replace(' as ExperimentViewModel', '')
         if expression.startswith('{'):
             expression = f'(function(){expression})()'
-        bindings.append(f'const {name}=({expression});')
+        return f'{declaration} {name}=({expression});'
+
+    bindings = [binding('sharedRoom')]
+    measurements = ('nameLeast', 'fileLeast', 'fileNatural')
+    if 'function measureTexts(' in lexical_mask(table, strings=True):
+        # Run the real measurement pass against the fixture's text metrics before reading shares.
+        bindings.extend(binding(name, 'let') for name in (*measurements, 'nameNatural'))
+        bindings.extend((
+            'const forgetWidths=()=>{};',
+            'function measureTexts()' + function_body(table, 'measureTexts'),
+            'measureTexts();',
+        ))
+    else:
+        bindings.extend(binding(name) for name in measurements)
+    bindings.extend(binding(name) for name in ('shares', 'nameColumnWidth', 'fileColumnWidth'))
     return ''.join(bindings)
 
 
