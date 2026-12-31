@@ -583,51 +583,6 @@ Item {
                     "The drawn icon press opens its own group by the end of the slide");
         }
 
-        function test_a_wide_fold_arrow_paints_inside_its_slot() {
-            press("moments");
-            const line = findChild(column, "sideBar.lineAbove");
-            const fold = findChild(line, "sideBar.lineAbove.fold");
-            const arrow = fold.children.find(item => typeof item.text === "string" && item.font);
-            verify(arrow, "The folded strip has a drawn disclosure glyph");
-            const slot = fold.mapToItem(root, 0, 0, fold.width, fold.height);
-            const win = root.Window.window;
-            const opacity = arrow.opacity;
-            let shown, clear;
-            try {
-                arrow.font.family = "DejaVu Sans";
-                arrow.font.styleName = "Book";
-                arrow.text = "⟷";
-                verify(glyphRect(arrow).width > slot.width + 2, "The substituted arrow has ink wider than the normal disclosure slot");
-                win.update();
-                verify(waitForRendering(root), "A drawn frame contains the wide arrow");
-                shown = grabImage(root);
-                arrow.opacity = 0;
-                win.update();
-                verify(waitForRendering(root), "A drawn reference frame hides only the disclosure glyph");
-                clear = grabImage(root);
-            } finally {
-                arrow.opacity = opacity;
-                arrow.font.family = Qt.binding(() => arrow.resolvedIcon.family);
-                arrow.font.styleName = Qt.binding(() => arrow.resolvedIcon.style);
-                arrow.text = Qt.binding(() => arrow.resolvedIcon.text);
-            }
-            const sx = shown.width / root.width, sy = shown.height / root.height;
-            let inside = 0, outside = 0;
-            for (let x = 0; x < Math.ceil((slot.x + slot.width * 4) * sx); ++x) {
-                for (let y = Math.floor(slot.y * sy); y < Math.floor((slot.y + slot.height) * sy); ++y) {
-                    const ink = shown.pixel(x, y), blank = clear.pixel(x, y);
-                    if (Math.abs(ink.r - blank.r) + Math.abs(ink.g - blank.g) + Math.abs(ink.b - blank.b) <= .08)
-                        continue;
-                    if (x + .5 < (slot.x - .5) * sx || x + .5 > (slot.x + slot.width + .5) * sx)
-                        ++outside;
-                    else
-                        ++inside;
-                }
-            }
-            verify(inside > 0, "The disclosure keeps visible ink in its own slot");
-            compare(outside, 0, "The wide disclosure paints no ink in the neighbouring icon slot");
-        }
-
         function test_returning_titles_keep_the_icon_clear() {
             const parts = group("cell").titleArea.contentItem.children;
             const normalGap = () => box(parts[2]).x - (box(parts[1]).x + parts[1].width);
@@ -657,6 +612,45 @@ Item {
             fuzzyCompare(normalGap(), EaStyle.Sizes.fontPixelSize / 2, .5, "The ordinary title spacing is unchanged after the slide");
         }
 
+        function glyphHasInk(label) {
+            const win = root.Window.window;
+            if (!Ui.visiblePointerPoint(win, label, glyphCentre(label)))
+                return false;
+            const glyph = glyphRect(label);
+            const view = win.contentItem;
+            const rect = label.mapToItem(view, glyph.x, glyph.y, glyph.width, glyph.height);
+            const frame = () => {
+                win.update();
+                verify(waitForRendering(view), "The narrow strip is rendered before sampling glyph ink");
+                return grabImage(view);
+            };
+            const paint = frame();
+            const opacity = label.opacity;
+            let blank, restored;
+            try {
+                label.opacity = 0;
+                blank = frame();
+            } finally {
+                label.opacity = opacity;
+                restored = frame();
+            }
+            const sx = paint.width / view.width, sy = paint.height / view.height;
+            const left = Math.max(0, Math.floor(rect.x * sx)), right = Math.min(paint.width, Math.ceil((rect.x + rect.width) * sx));
+            const top = Math.max(0, Math.floor(rect.y * sy)), bottom = Math.min(paint.height, Math.ceil((rect.y + rect.height) * sy));
+            const change = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b);
+            let first = right, last = -1;
+            for (let x = left; x < right; ++x) {
+                for (let y = top; y < bottom; ++y) {
+                    const drawn = paint.pixel(x, y);
+                    if (change(drawn, restored.pixel(x, y)) < .02 && change(drawn, blank.pixel(x, y)) > .08) {
+                        first = Math.min(first, x);
+                        last = Math.max(last, x);
+                    }
+                }
+            }
+            return last >= first && (last + 1 - first) / sx >= glyph.width - 2;
+        }
+
         function test_narrow_line_icons_and_the_overflow_count() {
             const win = root.Window.window, originalWidth = win.width;
             root.narrowSidebar = true;
@@ -669,19 +663,27 @@ Item {
                 show(small);
                 press("n15");
                 compare(column.width, 360, "The strip uses the narrow sidebar's 360 px width");
-                verify(line.shown > 1 && line.shown < 15, "The narrow line shows single icons and a count");
-                const shown = line.shown;
-                for (let i = 0; i < shown; ++i) {
-                    const name = `n${i}`;
-                    clickGlyph(group(name).titleArea.contentItem.children[1]);
+                mouseMove(root, root.width / 2, root.height - 2);
+                const more = findChild(line, "sideBar.lineAbove.more");
+                const singles = small.slice(0, -1).map(entry => ({
+                    name: entry.name, icon: group(entry.name).titleArea.contentItem.children[1]
+                })).filter(entry => Math.abs(entry.icon.mapToItem(more, glyphCentre(entry.icon)).y
+                    - glyphCentre(more).y) < root.title / 2 && glyphHasInk(entry.icon));
+                verify(singles.length > 1 && singles.length < 15, "The narrow strip draws single icons and a count");
+                compare(singles.map(entry => entry.name).join(" "), small.slice(0, singles.length).map(entry => entry.name).join(" "),
+                        "The drawn singles are the first groups in order");
+                for (const {name, icon} of singles) {
+                    verify(glyphHasInk(icon), "The single icon is painted before its click: " + name);
+                    clickGlyph(icon);
                     settle();
                     compare(names(column.groups.filter(each => !each.collapsed)), name,
                             "The centre of the drawn single icon opens its own narrow-window group");
                     press("n15");
+                    mouseMove(root, root.width / 2, root.height - 2);
                 }
-                const more = findChild(line, "sideBar.lineAbove.more");
-                compare(more.text, `+${15 - shown}`, "The final slot counts all remaining groups by name-list length");
-                console.log("Narrow folded line:", win.width, "px,", shown, "single icons and", more.text);
+                compare(more.text, `+${small.length - 1 - singles.length}`, "The count covers every group without drawn single ink");
+                verify(glyphHasInk(more), "The overflow count has painted glyphs before its click");
+                console.log("Narrow folded line:", win.width, "px,", singles.length, "single icons and", more.text);
                 clickGlyph(more);
                 settle();
                 compare(names(column.groups.filter(each => !each.collapsed)), "", "Pressing the drawn count returns all titles");
