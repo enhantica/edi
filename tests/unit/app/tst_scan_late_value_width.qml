@@ -41,6 +41,25 @@ TestCase {
         // The real composer sits beside the table so it can keep focus without covering the test viewport.
         AssistantComposer { assistant: Session.assistant; toggleControl: null; width: 350; x: 25; y: 80; z: 50 }
     }
+    Component {
+        id: singleLine
+        Rectangle {
+            width: 350
+            height: 40
+            x: 25
+            y: 80
+            z: 50
+            color: Style.Colors.themeBackground
+            readonly property alias firstFocusItem: field
+            TextInput {
+                id: field
+                anchors.fill: parent
+                verticalAlignment: TextInput.AlignVCenter
+                color: Style.Colors.themeForeground
+                text: "A single-line edit outside Datasets"
+            }
+        }
+    }
     QtObject { id: firstRowReader }
     FontMetrics { id: metrics }
 
@@ -103,7 +122,7 @@ TestCase {
     }
 
     function test_wide_value_waits_for_the_table_only_data() {
-        return [{tag: "first-read-drag"}, {tag: "drag-at-start"}, {tag: "chat-focused"}];
+        return [{tag: "first-read-drag"}, {tag: "drag-at-start"}, {tag: "chat-focused"}, {tag: "outside-input-focused"}];
     }
 
     function test_wide_value_waits_for_the_table_only(data) {
@@ -114,13 +133,16 @@ TestCase {
         const view = app.contentItem;
         const bar = table.ScrollBar.vertical;
         let editor, point, pressed = false;
-        if (data.tag === "chat-focused") {
-            const composer = chat.createObject(view);
-            verify(composer && composer.firstFocusItem, "The production chat composer displays its message field");
-            editor = composer.firstFocusItem;
+        if (data.tag.endsWith("-focused")) {
+            const outside = data.tag === "outside-input-focused";
+            const host = (outside ? singleLine : chat).createObject(view);
+            verify(host && host.firstFocusItem, "An editable field outside Datasets is visibly available");
+            editor = host.firstFocusItem;
+            if (outside)
+                verify(editor instanceof TextInput, "The focus control is a real single-line TextInput");
             Ui.clickDrawn(test, app, editor);
             tryVerify(() => editor.activeFocus && !editor.readOnly, 3000,
-                      "The user is in the editable chat field as the value arrives");
+                      "The editable field outside Datasets has the keyboard before the wider value arrives");
         } else {
             const thumb = bar?.contentItem;
             verify(thumb && bar.visible, "The table has an exposed vertical scroll thumb");
@@ -189,6 +211,6 @@ TestCase {
         app.update();
         verify(waitForRendering(table) && Ui.exposed(labelAt(table, 1)), "The whole value reaches the visible table frame");
         if (editor)
-            verify(editor.activeFocus, "The user keeps the keyboard in chat while the value becomes whole");
+            verify(editor.activeFocus, "The outside editor keeps the keyboard while the value becomes whole");
     }
 }
