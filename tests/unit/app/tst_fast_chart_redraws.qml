@@ -86,7 +86,7 @@ Item {
                 surface.Window.window.update();
             verify(waitForPolish(item) && waitForRendering(item), "Chart acceptance observes a completed production frame");
         }
-        function open(mode, count = 3) {
+        function open(mode, count = 3, observeFrame = settled) {
             Preferences.resetToDefaults();
             Style.Colors.theme = Style.Colors.LightTheme;
             const location = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/scan_template/project"));
@@ -108,7 +108,7 @@ Item {
             else
                 tryVerify(() => chart.scan.loaded > 0 && chart.scan.pending === 0, 8000,
                           "ADR-0102: the dense scan loads the patterns needed by its visible stack");
-            settled(chart);
+            observeFrame(chart);
         }
         function named(name) {
             const found = findChild(chart, "scanView." + chart.mode + "." + name);
@@ -260,12 +260,16 @@ Item {
 
         function test_exact_edge_zoom_keeps_every_trace() {
             const total = 324, first = 264, count = 24;
-            open("stacked", total);
+            const draw = item => tryVerify(() => {
+                surface.Window.window.update();
+                return waitForPolish(item, 250) && waitForRendering(item, 250);
+            }, 5000, "The Stacked view paints the settled frame at the requested edge");
+            open("stacked", total, draw);
             choose(named("toolbar.spacing"), "Separate");
             const layer = named("layer"), axes = named("axes");
             // ADR-0041: Separate uses equal steps inside the half-em margin.
             const margin = chart.em / (2 * layer.height), plot = 1 - 2 * margin;
-            const bottom = margin + plot * first / total;
+            const requested = margin + plot * first / total;
             const top = margin + plot * (first + count - .5) / total;
             const span = Array.from({length: count}, (_, i) => first + i);
             const missing = () => span.filter(row => !Number.isFinite(layer.peakOf(row)));
@@ -273,15 +277,52 @@ Item {
                 chart.zoomY = [low, top];
                 tryVerify(() => axes.axisY.min === low && axes.axisY.max === top, 3000,
                           "The Stacked view publishes the requested zoom without rounding its ends");
-                settled(layer);
+                draw(layer);
             };
-            zoom(bottom - plot / (2 * total));
+            zoom(requested - plot / (2 * total));
             tryVerify(() => chart.scan.pending === 0 && missing().length === 0, 8000,
-                      "All authored traces in the span are loaded and drawn in its interior");
-            zoom(bottom);
-            tryVerify(() => chart.scan.pending === 0, 8000, "The view finishes any reads at the exact edge");
-            settled(layer);
-            compare(missing(), [], "The first baseline lies on the exact edge and every trace in the span is drawn");
+                      "All authored traces in the span are loaded inside the view");
+            const placed = layer.rowOf(first);
+            closeEnough(placed, requested, "Separate places the baseline at its authored rank inside ADR-0041's margin");
+            const highlight = Preferences.chartHighlightSelected;
+            try {
+                Preferences.chartHighlightSelected = false;
+                zoom(placed);
+                verify(layer.yMin === placed, "The renderer receives the exact placed baseline as its lower edge");
+                tryCompare(chart.scan, "pending", 0, 8000, "The exact view finishes any reads");
+                draw(layer);
+                compare(missing(), [], "The exact edge keeps all traces in the span");
+
+                const frame = grabImage(chart);
+                const paper = chart.colors.chartBackground, colour = layer.colourOf(first);
+                const channels = ["r", "g", "b"];
+                const expected = channels.map(channel => .75 * colour[channel] + .25 * paper[channel]);
+                verify(channels.some((channel, i) => Math.abs(expected[i] - paper[channel]) > 16 / 255),
+                       "The edge trace colour is distinguishable from its paper within the pixel tolerance");
+                let traced = 0;
+                for (const x of [24, 27, 30, 33, 36]) {
+                    const y = placed + (plot / total) * (x - 10) / 30; // Authored rise from 10° to 40°.
+                    const point = layer.mapToItem(chart, (x - layer.xMin) / (layer.xMax - layer.xMin) * layer.width,
+                                                  (layer.yMax - y) / (layer.yMax - layer.yMin) * layer.height);
+                    const column = Math.floor(point.x * frame.width / chart.width);
+                    const row = Math.floor(point.y * frame.height / chart.height);
+                    if ([-2, -1, 0, 1, 2].some(dy => {
+                        const pixel = frame.pixel(column, row + dy);
+                        return channels.every((channel, i) => Math.abs(pixel[channel] - expected[i]) <= 8 / 255);
+                    }))
+                        ++traced;
+                }
+                verify(traced >= 3, "The exact-edge triangle paints its Stacked colour along the authored rise: " + traced);
+            } finally {
+                Preferences.chartHighlightSelected = highlight;
+            }
+            // The independently calculated zoom edge can land one rounding step away from the placed baseline.
+            if (placed !== requested) {
+                zoom(requested);
+                tryCompare(chart.scan, "pending", 0, 8000, "The near-edge view finishes any reads");
+                draw(layer);
+                compare(missing(), [], "The span keeps the trace whose baseline is one rounding step beside the edge");
+            }
         }
 
         function test_wheel_reaches_last_dataset_data() {
