@@ -1355,10 +1355,44 @@ Item {
             armPolicyEscapes(data, records[records.length - 2], records[records.length - 1]);
             verify(Math.abs(wideWidths[0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
-        function test_ordinary_datablock_names_at_minimum_width() { checkDatablockNamesFit({scan: false}); }
-        function test_scan_datablock_names_with_extracts_at_minimum_width() { checkDatablockNamesFit({scan: true}); }
+        function compactExperiments() {
+            const group = createTemporaryObject(experiments, surface, {width: 360, project: Session.project, pageShown: true});
+            verify(group, "The production Experiments group opens");
+            const table = Ui.find(group, "experiments.list", true);
+            verify(table, "The actual Experiments table is present");
+            table.width = 360;
+            table.forceLayout();
+            settleGeometry(table, group);
+            verify(!table.scrollsSideways && table.atXBeginning && table.atXEnd, "The compact Experiments table stays at its only horizontal position");
+            assertDatablockRowFits(table, table.headerItem, "header");
+            return table;
+        }
+        // Slot B's test covers sizing and the heading metadata. These witness actual Remove and hover input.
+        function test_ordinary_datablock_names_at_minimum_width() {
+            const kept = "experiment1", removed = "experimentCalibrationForTheWarmDetector2026";
+            Session.project.currentExperiment.name = kept;
+            verify(Session.project.createExperiment(), "The real project gains a second ordinary experiment");
+            Session.project.currentExperiment.name = removed;
+            const table = compactExperiments();
+            tryCompare(table, "count", 2, 3000, "Both independently authored experiments are displayed");
+            for (let index = 0; index < 2; ++index)
+                assertDatablockRowFits(table, table.itemAtIndex(index), "row " + (index + 1));
+            const button = assertTrailingRemoveFits(table, table.itemAtIndex(1), "experiments.remove.1");
+            const point = Ui.pointerAfterFrame(test, surface.Window.window, button);
+            mouseClick(button, point.x, point.y);
+            tryCompare(table, "count", 1, 2000, "The second experiment is removed by a real press without scrolling");
+            compare(Probe.rows(Session.project.experimentGroups).map(row => row.name), [kept],
+                "The first named experiment survives the press");
+        }
         function test_ordinary_instrument_header_fits_at_minimum_width() {
-            checkDatablockNamesFit({scan: false, instrumentHeaderOnly: true});
+            const table = compactExperiments();
+            for (const [key, words] of [["instrument", "Instrument file"], ["fitted", "Fitted"]]) {
+                const heading = Render.cells(table.headerItem).find(cell => cell.objectName === "experiments.header." + key);
+                verify(heading && heading.drawn && heading.text !== words && heading.text.length > 0,
+                    "At 360 px the heading draws an icon in place of its words: " + words);
+                verify(wholeExperimentCell(table, heading), "The compact heading is wholly visible");
+                assertWholeTooltip(heading, words);
+            }
         }
 
         function openDatablockScan(names) {
@@ -1390,8 +1424,11 @@ Item {
             compare(JSON.stringify(loadedRules), JSON.stringify(rules),
                 "The loaded scratch project retains each extract rule's id, target, pattern and required flag in order");
         }
-        function assertDatablockRowFits(table, row, header, separateEdge = "") {
-            const cells = Render.cells(row).filter(cell => cell.visible);
+        function assertDatablockRowFits(table, row, header) {
+            const cells = Render.cells(row).reduce((parts, cell) => parts.concat(cell.showsParts
+                ? Render.descendants(cell).filter(item => item.objectName.startsWith("datasets.header.value.")
+                    || typeof item.shownNumber === "string")
+                : [cell]), []).filter(cell => Ui.rendered(cell) && cell.opacity > 0);
             verify(cells.length > 0, "The minimum-width observation finds the actual " + header + " cells");
             let last = 0;
             for (const [index, cell] of cells.entries()) {
@@ -1400,10 +1437,9 @@ Item {
                 const name = cell.objectName || cell.text || "column " + (index + 1);
                 verify(cell.width > 0 && left >= last - 0.6,
                     "Every visible " + header + " cell has width and does not overlap its neighbour: " + name);
-                if (name !== separateEdge)
-                    verify(right <= table.width + 0.6,
-                        "The " + header + " cell " + name + " overflows the minimum-width table: "
-                        + right + " in " + table.width + " px");
+                verify(right <= table.width + 0.6,
+                    "The " + header + " cell " + name + " overflows the minimum-width table: "
+                    + right + " in " + table.width + " px");
                 last = right;
             }
         }
@@ -1425,80 +1461,120 @@ Item {
             verify(bounds !== null && bounds.left >= -0.6 && bounds.right <= table.width + 0.6,
                 `${table.width} px: all of ${text} is inside the visible table`);
         }
-        function assertTrailingRemoveFits(table, row, name) {
+        function trailingRemove(row, name) {
             const cell = Render.descendants(row).find(item => item.objectName === name);
-            const button = cell?.children.find(item => typeof item.clicked === "function");
-            verify(button && button.enabled && button.visible && button.opacity > 0 && button.width > 0,
+            return cell?.children.find(item => typeof item.clicked === "function");
+        }
+        function assertTrailingRemoveFits(table, row, name) {
+            const button = trailingRemove(row, name);
+            verify(button && button.enabled && Ui.rendered(button) && button.width > 0,
                 `${table.width} px: the Remove control is visible and reachable for ${name}`);
             const left = button.mapToItem(table, 0, 0).x;
             const right = button.mapToItem(table, button.width, 0).x;
             verify(left >= -0.6 && right <= table.width + 0.6,
                 `${table.width} px: the entire Remove control fits for ${name}, from ${left} to ${right} px`);
+            const point = Ui.visiblePointerPoint(surface.Window.window, button);
+            verify(point && !Ui.pointerCover(surface.Window.window, button, point),
+                "The whole Remove control accepts a real press: " + name);
+            return button;
         }
-        function assertDatablockHover(cell, name) {
+        function scrollExperimentTable(table, group, key, reached, pinned) {
+            verify(table.scrollsSideways && table.ScrollBar.horizontal?.visible,
+                "The narrow table offers its real sideways scroll bar");
+            table.forceActiveFocus(Qt.TabFocusReason);
+            for (let turn = 0; turn < 24 && !reached(); ++turn) {
+                const from = table.contentX;
+                keyClick(key);
+                tryVerify(() => Math.abs(table.contentX - from) > 0.5, 1500,
+                    "A real arrow key moves to the next whole column");
+                settleGeometry(table, group);
+                verify(waitForRendering(table), "The scrolled table renders before inspecting its cells");
+                pinned();
+            }
+            verify(reached(), "The sideways scroll reaches the requested whole table column");
+        }
+        function wholeExperimentCell(table, cell) {
+            return cell && Ui.rendered(cell) && cell.opacity > 0 &&
+                cell.mapToItem(table, 0, 0).x >= -0.6 &&
+                cell.mapToItem(table, cell.width, 0).x <= table.width + 0.6;
+        }
+        function assertWholeTooltip(cell, name) {
             const level = Preferences.toolTipLevel;
             try {
                 Preferences.toolTipLevel = "All";
                 const point = Ui.clickPoint(cell);
-                verify(point !== null, "The shortened Datablock cell has a reachable hover point");
+                verify(point !== null, "The shortened table label has a reachable hover point");
                 mouseMove(cell, point.x, point.y);
                 tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip =>
                     SettingsProof.tooltipOwnedBy(tip, cell) && tip.opened && tip.visible
                     && tip.text === name && tip.contentItem && tip.contentItem.width > 0), 3000,
-                    "Hovering the shortened Datablock opens its own visible tooltip with the full unelided name");
+                    "Hovering the shortened label shows its complete text in its own tooltip");
             } finally {
                 mouseMove(surface, surface.width - 1, surface.height - 1);
                 Preferences.toolTipLevel = level;
             }
         }
-        function checkDatablockNamesFit(data) {
-            const longName = data.scan ? "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026"
-                : "experimentCalibrationForTheWarmDetector2026";
-            const names = [data.scan ? longName + "A" : "experiment1", data.scan ? longName + "B" : longName];
+        function test_scan_datablock_names_with_extracts_at_minimum_width() {
+            const longName = "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026";
+            const names = [longName + "A", longName + "B"];
             const headings = ["Temperature", "Pressure", "Field"];
             const values = ["295 K", "12.5", "3.7"];
-            if (data.scan) {
-                openDatablockScan(names);
-            } else {
-                Session.project.currentExperiment.name = names[0];
-                verify(Session.project.createExperiment(), "The real project gains a second ordinary experiment");
-                Session.project.currentExperiment.name = names[1];
-                compare(Probe.rows(Session.project.experimentGroups).map(row => row.name), names,
-                        "The production model owns both independent experiment names");
-            }
-            compare(Session.project.scan, data.scan, "The name actor uses the requested real project mode");
-            const widths = data.instrumentHeaderOnly ? [930, AppSizes.minimumAppWidth] : data.scan
-                ? [1150, AppSizes.minimumAppWidth] : [1150, 930, AppSizes.minimumAppWidth];
-            const owner = data.scan ? datasets : experiments;
-            const prefix = data.scan ? "datasets" : "experiments";
+            openDatablockScan(names);
+            verify(Session.project.scan, "The name actor uses the requested real scan");
+            const narrowWidth = 360;
+            const widths = [1150, narrowWidth];
+            const owner = datasets;
+            const prefix = "datasets";
             for (const width of widths) {
                 const group = createTemporaryObject(owner, surface, {width, project: Session.project, pageShown: true});
                 verify(group !== null, "The names appear in their production experiment or dataset group");
                 const table = Ui.find(group, prefix + ".list");
                 verify(table !== null, "The expanded group exposes its production table");
-                if (data.scan)
-                    compare(Array.from(group.scanColumns), headings,
-                        "The production Datasets table receives the configured extract columns in order");
+                compare(Array.from(group.scanColumns), headings,
+                    "The production Datasets table receives the configured extract columns in order");
                 table.width = width;
                 compare(table.width, width, "The production table receives the requested content width");
                 table.maxRowCountShow = names.length;
                 table.forceLayout();
                 tryCompare(table, "count", names.length, 2000, "Both independently supplied names reach the table");
-                if (data.scan)
-                    tryVerify(() => Probe.rows(table.sourceModel).every(row =>
-                        JSON.stringify(row.extracted) === JSON.stringify(values)), 3000,
-                        "The actual visible scan rows have loaded all three independently supplied extracts");
+                tryVerify(() => Probe.rows(table.sourceModel).every(row =>
+                    JSON.stringify(row.extracted) === JSON.stringify(values)), 3000,
+                    "The actual visible scan rows have loaded all three independently supplied extracts");
                 settleGeometry(table, group);
 
-                const atMinimum = width === AppSizes.minimumAppWidth;
-                if (atMinimum)
+                const atMinimum = width === narrowWidth;
+                const left = index => Render.cells(table.itemAtIndex(index))[0].mapToItem(table, 0, 0).x;
+                const numberX = names.map((_, index) => left(index));
+                const pinned = () => {
+                    for (let index = 0; index < table.count; ++index) {
+                        const number = Render.cells(table.itemAtIndex(index))[0];
+                        assertWholeTableText(table, number, String(index + 1));
+                        fuzzyCompare(left(index), numberX[index], 0.6, "The row number stays pinned throughout the scroll");
+                    }
+                };
+                const firstName = () => Ui.find(table.itemAtIndex(0), prefix + ".name.0", true);
+                const firstStart = firstName().mapToItem(table, 0, 0).x;
+                const exposed = () => {
+                    pinned();
+                    assertDatablockRowFits(table, table.headerItem, "header");
+                    for (let index = 0; index < table.count; ++index)
+                        assertDatablockRowFits(table, table.itemAtIndex(index), "row " + (index + 1));
+                };
+                const scroll = (key, reached) => {
+                    scrollExperimentTable(table, group, key, reached, exposed);
+                    exposed();
+                };
+                const returnToFirst = () => {
+                    scroll(Qt.Key_Left, () => table.atXBeginning);
+                    verify(wholeExperimentCell(table, firstName()), "Scrolling back restores the whole first name cell");
+                    fuzzyCompare(firstName().mapToItem(table, 0, 0).x, firstStart, 0.6,
+                        "The first scrollable name column returns to its starting place");
+                    pinned();
+                };
+                if (atMinimum) {
                     verify(waitForRendering(table), "The settled minimum-width table draws before inspecting its contents");
-                if (data.instrumentHeaderOnly) {
-                    const instrument = Render.cells(table.headerItem)
-                        .find(cell => cell.objectName === "experiments.header.instrument");
-                    assertWholeTableText(table, instrument, "Instrument file");
-                    group.destroy();
-                    continue;
+                    verify(table.atXBeginning, "Each narrow table starts at its first column");
+                    exposed();
                 }
                 for (let index = 0; index < names.length; ++index) {
                     const name = names[index];
@@ -1508,7 +1584,7 @@ Item {
                     verify(cell !== null && cell.visible, "The real Datablock name cell is displayed");
                     verify(cell.mapToItem(table, cell.width, 0).x <= table.width + 0.6,
                         "The Datablock cell must fit inside the table even at its minimum width");
-                    if (!atMinimum || (!data.scan && index === 0)) {
+                    if (!atMinimum) {
                         assertWholeTableText(table, cell, name);
                         continue;
                     }
@@ -1526,22 +1602,22 @@ Item {
                         "The middle ellipsis preserves both ends and at least ten name characters: "
                         + drawn + " in " + room + " px");
                     if (index === names.length - 1)
-                        assertDatablockHover(cell, name);
+                        assertWholeTooltip(cell, name);
                 }
-                if (data.scan) {
+                if (atMinimum) {
+                    for (const [index, title] of headings.entries()) {
+                        const label = Render.descendants(table.headerItem).find(item => item.text === title);
+                        verify(label, "The scan declares the authored heading " + title);
+                        scroll(Qt.Key_Right, () => wholeExperimentCell(table, label));
+                        assertWholeTableText(table, label, title);
+                        for (let row = 0; row < names.length; ++row)
+                            assertExtractCells(table, table.itemAtIndex(row), [values[index]]);
+                    }
+                    returnToFirst();
+                } else {
                     for (let index = 0; index < names.length; ++index)
                         assertExtractCells(table, table.itemAtIndex(index), values);
                     assertExtractCells(table, table.headerItem, headings);
-                } else if (atMinimum) {
-                    for (let index = 0; index < names.length; ++index)
-                        assertTrailingRemoveFits(table, table.itemAtIndex(index), `experiments.remove.${index}`);
-                }
-                if (atMinimum) {
-                    verify(!table.scrollsSideways, "Experiments and Datasets present their columns without sideways scrolling");
-                    assertDatablockRowFits(table, table.headerItem, "header",
-                                           data.scan ? "" : "experiments.header.instrument");
-                    for (let index = 0; index < names.length; ++index)
-                        assertDatablockRowFits(table, table.itemAtIndex(index), "row");
                 }
                 group.destroy();
             }
