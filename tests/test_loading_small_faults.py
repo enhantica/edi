@@ -9,6 +9,7 @@ from pathlib import Path
 
 import edi
 import pytest
+
 from tests.fixtures.powder_reader_weights import TOF, fullprof
 
 CIF = """data_same
