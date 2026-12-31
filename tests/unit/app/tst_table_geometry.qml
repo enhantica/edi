@@ -1340,29 +1340,6 @@ Item {
                     rows.push({tag: prefix + "-" + count, rules: rules.slice(0, count)});
             return rows;
         }
-        function headingInk(header, label) {
-            if (label.width <= 0 || label.height <= 0 || label.opacity <= 0)
-                return {left: 0, right: 0};
-            nameMetrics.font = label.font;
-            const room = label.width - label.leftPadding - label.rightPadding;
-            const text = label.truncated && label.elide !== Text.ElideNone
-                ? nameMetrics.elidedText(label.text, label.elide, room) : label.text;
-            const bounds = nameMetrics.tightBoundingRect(text);
-            const spare = room - nameMetrics.advanceWidth(text);
-            const alignment = label.effectiveHorizontalAlignment ?? label.horizontalAlignment;
-            const align = alignment === Text.AlignHCenter ? spare / 2 : alignment === Text.AlignRight ? spare : 0;
-            const left = label.mapToItem(header, label.leftPadding + align + bounds.x, 0).x;
-            let visible = {left: Math.max(0, left), right: Math.min(header.width, left + bounds.width)};
-            for (let parent = label; parent && parent !== header; parent = parent.parent) {
-                if (parent.clip) {
-                    visible = {
-                        left: Math.max(visible.left, parent.mapToItem(header, 0, 0).x),
-                        right: Math.min(visible.right, parent.mapToItem(header, parent.width, 0).x)
-                    };
-                }
-            }
-            return visible;
-        }
         function test_scan_extract_headings_do_not_overlap(data) {
             const base = "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026";
             openDatablockScan([base + "A", base + "B"], data.rules);
@@ -1398,17 +1375,21 @@ Item {
                 const following = ["Start", ...names];
                 let previous = null;
                 for (const name of following) {
-                    const label = Render.descendants(header).find(item => item.visible
-                        && (item.text === name || item.fullText === name));
+                    const label = Render.descendants(header).find(item =>
+                        item.text === name || item.fullText === name);
                     verify(label !== undefined, "The actual header includes the authored column " + name);
-                    const ink = headingInk(header, label);
-                    // A header outside the table's clip cannot overpaint a visible neighbour.
-                    if (ink.right <= ink.left)
+                    const ink = Render.glyphInk(label, table, nameMetrics, label.text, true);
+                    if (!ink?.paints) {
+                        // Only the manual minimum may clip a heading completely.
+                        const visible = ink?.visible;
+                        if (width === 440 || (visible && visible.right > visible.left && visible.bottom > visible.top))
+                            errors.push(`${width} px: ${name} has no visible heading ink`);
                         continue;
-                    if (previous && ink.left < previous.right)
+                    }
+                    if (previous && ink.visible.left < previous.right)
                         errors.push(`${width} px: ${previous.name} and ${name} overlap by `
-                            + `${(previous.right - ink.left).toFixed(1)} px`);
-                    previous = {name, right: ink.right};
+                            + `${(previous.right - ink.visible.left).toFixed(1)} px`);
+                    previous = {name, right: ink.visible.right};
                 }
             }
         }
