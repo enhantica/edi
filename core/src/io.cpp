@@ -9538,8 +9538,8 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             const std::shared_ptr<void> known = hold_known_warnings(project);
             project.refresh_calculated_pattern(DueEstimates::Defer);
         }
-        // Independent fits keep the figures of their fit, as the results files have them.
-        if (project.fit_result.scope != "independent") refresh_agreement_records(project);
+        // After the save of a new fit, whose results files are written next, independent fits keep the figures it has.
+        if (project.fit_result.scope != "independent" || detail::FitRecordLater::pending()) refresh_agreement_records(project);
         write();
         settle_saved_values(project, read, write);
         require_saved_parameters(project, read());

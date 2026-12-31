@@ -492,8 +492,9 @@ thread_local FitRecordLater* fit_record_later = nullptr;
 FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
 FitRecordLater::~FitRecordLater() { fit_record_later = before_; }
 bool FitRecordLater::active() { return fit_record_later != nullptr; }
+bool FitRecordLater::pending() { return active() && fit_record_later->write_; }
 std::string FitRecordLater::write_copy(const FitResultBase& outcome, const Project& saved) {
-    return active() && fit_record_later->write_ ? fit_record_later->write_(outcome, &saved) : std::string();
+    return pending() ? fit_record_later->write_(outcome, &saved) : std::string();
 }
 void FitRecordLater::keep(Write write) {
     if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
