@@ -243155,6 +243155,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.p
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_scan_tutorial_follows_a_changed_name[d20]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_taken_name_is_refused_with_the_ways_on[export_zip]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_taken_name_is_refused_with_the_ways_on[save_as]
+UNMEASURED:requires-the-parent-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_refuses_a_retargeted_parent_link_before_recovery[complete]
+UNMEASURED:requires-the-parent-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_core_save_refuses_a_retargeted_parent_link_before_recovery[stopped-save]
 1.120	tests/integration/py/test_save_link_and_archive_drafts.py::test_first_archive_save_leaves_its_only_copy_if_stopped[h5]
 0.690	tests/integration/py/test_save_link_and_archive_drafts.py::test_first_archive_save_leaves_its_only_copy_if_stopped[zip]
 UNMEASURED:requires-the-archive-cleanup-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_next_archive_save_reaps_only_the_unused_edi_draft[h5]

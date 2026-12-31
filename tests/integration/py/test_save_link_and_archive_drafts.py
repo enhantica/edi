@@ -154,6 +154,59 @@ def test_save_keeps_the_folder_resolved_at_opening_when_link_is_retargeted(tmp_p
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
+@pytest.mark.parametrize('stopped', [False, True], ids=['complete', 'stopped-save'])
+def test_core_save_refuses_a_retargeted_parent_link_before_recovery(tmp_path, stopped):
+    original = materialize(tmp_path / 'A' / 'run')
+    other = materialize(tmp_path / 'B' / 'run')
+    (other / 'foreign.bin').write_bytes(b'the other run belongs to the user\0')
+    current = tmp_path / 'current'
+    current.symlink_to(original.parent, target_is_directory=True)
+    project = edi.Project.load(current / 'run')
+    project.metadata.title = AFTER
+    original_bytes = members(original.parent)
+    holder = other.with_name(f'.{other.name}.crysta-save-stopped')
+    if stopped:
+        holder.mkdir()
+        (holder / 'journal').write_text(f'crysta-folder-swap\naside\n{other.name}\n')
+        other.rename(holder / 'previous')
+    other_bytes = members(other.parent)
+    current.unlink()
+    current.symlink_to(other.parent, target_is_directory=True)
+
+    with pytest.raises(edi.IoError) as failure:
+        project.save()
+
+    assert members(other.parent) == other_bytes, (
+        'The other run and its stopped save must be untouched even if Save refuses'
+    )
+    if stopped:
+        assert holder.is_dir() and not other.exists(), (
+            'The refused Save leaves the stopped exchange in its original aside phase'
+        )
+    note = str(failure.value)
+    assert str(original.resolve()) in note and str(other.parent.resolve() / 'run') in note, (
+        'The refusal names both the opened folder and the new destination: ' + note
+    )
+    assert members(original.parent) == original_bytes, (
+        'The refused Save leaves the open project intact'
+    )
+    assert current.is_symlink() and current.readlink() == other.parent, (
+        'Save must not replace or retarget the parent link'
+    )
+
+    if not stopped:
+        current.unlink()
+        current.symlink_to(original.parent, target_is_directory=True)
+        project.save()
+        assert edi.Project.load(original).metadata.title == AFTER, (
+            'Putting the link back allows the same open project to save its edit'
+        )
+        assert members(other.parent) == other_bytes, (
+            'The successful retry still leaves B untouched'
+        )
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
 def test_parent_relative_scan_data_belongs_to_the_real_project_folder(tmp_path):
     actual = scan_project(tmp_path / 'store' / 'source')
     scans = actual.parent / 'observations'
