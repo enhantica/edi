@@ -60,19 +60,13 @@ TestCase {
             "\nC La a Uiso 0.32 0.12 0.41 0.5 0.04");
         verify(structure !== original && SettingsProof.write(folder, structureFile, structure),
                "The fixture stores independent authored B and U numbers and an unused U alias target");
-        let analysis = "_edi.schema_version 3\n_fitting_mode.type single\n_minimizer.max_iterations 80\n" +
+        const analysis = hasFit ? SettingsProof.text(
+            Probe.repoUrl("tests/fixtures/constraint_expressions"), "mixed_saved_fit.edi"
+        ) : "_edi.schema_version 3\n_fitting_mode.type single\n_minimizer.max_iterations 80\n" +
             "loop_\n_alias.id\n_alias.parameter_unique_name\na " + aId + "\nb " + bId + "\n" +
             "loop_\n_constraint.id\n_constraint.expression\n_constraint.enabled\n" +
             'tie "' + expression + '" ' + (enabled ? "true\n" : "false\n");
-        if (hasFit) {
-            analysis += "_fit_result.result_kind deterministic\n_fit_result.success true\n" +
-                "_fit_result.iterations 7\n_fit_result.scope single\n" +
-                "loop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n_fit_result_parameter.uncertainty\n" +
-                aId + " 0.3 0.01\n" +
-                "loop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n" +
-                aId + " 0.21 0.02\n";
-        }
-        verify(SettingsProof.write(folder, analysisFile, analysis),
+        verify(analysis.length > 0 && SettingsProof.write(folder, analysisFile, analysis),
                "The file holds the authored constraint and, for the Undo case, its independent saved start");
         return folder;
     }
@@ -205,22 +199,39 @@ TestCase {
         compare(files(folder), original, "The original project bytes survive the refused Save");
     }
 
-    function test_saved_fit_undo_waits_for_repair_save_and_reopening() {
+    function test_saved_fit_undo_waits_for_repair_save_and_reopening_data() {
+        return [{tag: "toolbar"}, {tag: "keyboard"}];
+    }
+
+    function test_saved_fit_undo_waits_for_repair_save_and_reopening(data) {
         const folder = fixture("Uiso", 0.3, "b = a", true, true);
         const original = files(folder);
         let project = open(folder);
         paused(project, "A (Biso)", "B (Uiso)");
         verify(project.canUndo && project.fit.canUndo && !project.canRedo,
                "The opened project retains the authored saved fit as an Undo step");
-        compare(project.analysis.fitStart.count, 1, "The old file stores one prior parameter");
+        compare(Probe.rows(project.analysis.fitStart).map(row => [row.id, row.startValue]),
+                [["structure.A.adp_iso", 0.21]], "The saved start is loaded under its own slot name");
         compare(project.parameterNamed(aId).value, 0.3, "The fitted B differs from the saved 0.21 start");
         const before = historyAndModel(project);
-        Ui.click(test, Probe, app, "appBar.button.undo");
-        tryVerify(() => [project.lastError, Session.lastError, ...notices()].includes(savedFitRefusal),
-                  5000, "Undo explains repair, saving, reopening and which start values will be restored");
+        const refusal = findChild(app, "refusal.dialog");
+        verify(refusal !== null && !refusal.opened, "The genuine refusal dialog starts closed");
+        if (data.tag === "toolbar") {
+            Ui.click(test, Probe, app, "appBar.button.undo");
+        } else {
+            app.contentItem.forceActiveFocus();
+            verify(app.active && !app.textFocused && app.undoBlocked === "",
+                   "The main window, rather than a text editor, owns the Undo shortcut");
+            keyClick(Qt.Key_Z, Qt.ControlModifier);
+        }
+        tryCompare(refusal, "opened", true, 5000, "The attempted Undo opens a refusal for the user");
+        const sentence = findChild(refusal.contentItem, "refusal.dialog.message");
+        verify(sentence !== null && sentence.visible, "The refusal sentence is visibly drawn in the open dialog");
+        compare(sentence.text, savedFitRefusal, "The dialog says how to repair the tie and which values Undo restores");
         compare(historyAndModel(project), before, "Refused Undo changes neither the saved fit nor the history cursor or parameters");
         compare(files(folder), original, "Refused Undo does not rewrite the saved fit");
-        closeRefusal();
+        refusal.close();
+        tryCompare(refusal, "visible", false, 5000, "The refusal closes before the user repairs the project");
 
         verify(project.analysis.constraints.setEnabled(0, false), "The mixed constraint can be switched off");
         ready(project);
