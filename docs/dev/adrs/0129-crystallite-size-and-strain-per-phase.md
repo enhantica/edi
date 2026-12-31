@@ -119,10 +119,10 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
     check, with no power of ten hidden in the definition: Stephens's S_HKL in Å⁻⁴ as in Stephens' paper, a platelet or
     needle term and a harmonic one in Å⁻¹, a term of the quadratic form in Å⁻³, the strain a fraction. They used to be
     FullProf's scaled numbers. A file with such a number is of `_edi.schema_version 8`, in the experiment, in
-    `analysis.edi` and as the last column of a scan's results. The numbers of an older file are
-    converted as it is opened, its uncertainties, starts, results and constraints too. The file itself changes when you
-    save, or before a scan adds its rows; a fit alone leaves it as it is. An older program refuses the newer file. In a
-    file of version 8 a value below 10⁻⁴ is written with a power of ten, `6.52e-9(84)`.
+    `analysis.edi` and as the last column of a scan's results. The numbers of an older file are converted
+    as it is opened, its uncertainties, starts, results and constraints too. The file itself changes when you save. A fit
+    or a scan changes only the results files it writes, which say their own units. An older program refuses the newer
+    file. In a file of version 8 a value below 10⁻⁴ is written with a power of ten, `6.52e-9(84)`.
     crysta holds the one table of the factors and units. Every surface asks `units_label` with the coefficient's basis
     label, and the FullProf and GSAS-II readers and writers change to and from the other program's units at their own
     edge, so nothing between them knows a scaled number.
