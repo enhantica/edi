@@ -291,7 +291,10 @@ void write_cw_bank(Bank& bank, int res, const std::optional<std::string>& probe,
     if (fcj) {
         // One zero aperture: FullProf takes the other as the sum of two equal apertures.
         double s = (*asym)[0], d = (*asym)[1];
-        if ((s == 0.) != (d == 0.)) s = d = (s + d) / 2.;
+        if ((s == 0.) != (d == 0.)) {
+            s = d = (s + d) / 2.;
+            bank.computed({"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"});
+        }
         bank.item("_instrument_profile.asym_fcj_sl", s);
         bank.item("_instrument_profile.asym_fcj_dl", d);
     }
@@ -309,6 +312,7 @@ void write_cw_bank(Bank& bank, int res, const std::optional<std::string>& probe,
         // FullProf's CTHM is cos²(2θ_m) of a monochromator with K = 0.5, as the pcr importer reads its own CTHM.
         bank.item("_instrument.setup_polarization_coefficient", 0.5);
         bank.item("_instrument.setup_monochromator_twotheta", std::acos(std::sqrt(*polarization)) * 180. / std::numbers::pi);
+        bank.computed({"_instrument.setup_monochromator_twotheta"});
     }
     if (res == 4) {
         bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm");
