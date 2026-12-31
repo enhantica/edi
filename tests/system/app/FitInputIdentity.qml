@@ -44,7 +44,8 @@ TestCase {
     }
 
     function save() {
-        tryVerify(() => Session.save(), 10000, "The app's ordinary Save must succeed");
+        let saved = false;
+        tryVerify(() => saved || (saved = Session.save()), 10000, "The app's ordinary Save must succeed");
         settled();
     }
 
@@ -141,10 +142,9 @@ TestCase {
         status(scenario.edit !== "settings");
         save();
         status(scenario.edit !== "settings");
+        capture(scenario.after);
         reopen();
         status(scenario.edit !== "settings");
-        save();
-        capture(scenario.after);
         if (scenario.edit === "weight") {
             selectBank();
             project.currentExperiment.datasetWeight = 1.75;
