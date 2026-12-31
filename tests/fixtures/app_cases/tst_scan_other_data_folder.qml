@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -23,7 +24,7 @@ Item {
         name: "ScanOtherDataFolder"
         when: windowShown
 
-        readonly property string examples: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_"
+        readonly property string examples: "../../../" + ExampleRoots.fixed("pd-neut-cwl_cosio-d20_")
 
         function copyOf(part) {
             const folder = TestFiles.copyFolder(String(Qt.resolvedUrl(examples + part)).replace("file://", ""));

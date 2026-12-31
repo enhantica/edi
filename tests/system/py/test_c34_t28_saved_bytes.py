@@ -44,6 +44,7 @@ from tests.fixtures.report_units.iucr_reference import saved_record, without_def
 from tests.fixtures.report_units.saved_iucr import rounded_pins
 from tests.fixtures.table_display import metadata_bytes, stored_id_bytes
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c34_t28_baseline'
@@ -512,7 +513,9 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
         tmp_path / 'saved',
         calculator=True,
         order_reference=order_reference,
-        authored_banks=experiment_blocks.packed_experiment(ROOT / case.removeprefix('repo:')),
+        authored_banks=experiment_blocks.packed_experiment(
+            ROOT / fixed_source_path(case.removeprefix('repo:'))
+        ),
         case=case,
     )
     # Both historical views concern the same written bytes. A second identical
@@ -569,7 +572,7 @@ def assert_relation_input_hashes(source, tmp_path, case, expected):
     source = grouped_bank_copy(
         source,
         tmp_path / 'relation-input-banks',
-        experiment_blocks.packed_experiment(ROOT / case.removeprefix('repo:')),
+        experiment_blocks.packed_experiment(ROOT / fixed_source_path(case.removeprefix('repo:'))),
     )
     current = historical_input_hashes(source)
     excluded = historical_input_hashes(source, excluded=True)
@@ -694,7 +697,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
             'independently of the position of main'
         )
         source = REFERENCE.committed_input(
-            ROOT / case.removeprefix('repo:'), tmp_path / 'pre-move'
+            ROOT / fixed_source_path(case.removeprefix('repo:')), tmp_path / 'pre-move'
         )
         if case in estimate_bytes.CASES:
             (source / estimate_bytes.EXPERIMENT).write_bytes(

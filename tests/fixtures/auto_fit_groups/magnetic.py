@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import edi
 
 ROOT = Path(__file__).parents[3]
-EXAMPLE = ROOT / 'docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project'
+EXAMPLE = ROOT / 'tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project'
 MOMENT = 1.911  # Bohr magnetons, the size of the Ni moment the pattern was calculated from
 NUCLEAR = """data_nio
 

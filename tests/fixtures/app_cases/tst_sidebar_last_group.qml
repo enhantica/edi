@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -104,7 +105,7 @@ TestCase {
     }
 
     function test_a_hidden_scan_groups() {
-        checkProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        checkProject(FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt"));
         AppState.open(AppState.Page.Analysis);
         const sidebar = findChild(window, "workflow.analysis.manualSidebar");
         findChild(sidebar, "sideBar.tab.settings").click();
@@ -113,7 +114,7 @@ TestCase {
         verify(shown.last, "Parameters shown is last: the scan-only groups after it are hidden");
     }
     function test_b_scan_groups_shown() {
-        checkProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+        checkProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f"));
         AppState.open(AppState.Page.Analysis);
         const sidebar = findChild(window, "workflow.analysis.manualSidebar");
         findChild(sidebar, "sideBar.tab.settings").click();

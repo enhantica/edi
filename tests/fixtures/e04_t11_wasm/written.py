@@ -32,6 +32,7 @@ from tests.fixtures.web_parallel.numeric import (
     compare_scientific,
     scientific_rows,
 )
+from tools.testing.project_fixtures import CLI_DIR, fixture_project
 
 EXTRA = {'_instrument', '_linked_structure', '_absorption'}
 ARRAY_FIELDS = (
@@ -94,9 +95,10 @@ def inputs(root, case):
     raw = json.loads(raw_path.read_text())
     if sha(raw_path) != condition['raw_capture_sha256']:
         raise ValueError('raw anchor bytes differ from the frozen conditioning capture')
-    source = root / 'docs/user/cli' / CASES[case] / 'project'
-    if source != root / fixture['project']:
+    identity_path = CLI_DIR / CASES[case] / 'project'
+    if identity_path != Path(fixture['project']):
         raise ValueError('written reference case cannot retarget the frozen input owner')
+    source = fixture_project(CASES[case], root)
     digest = hashlib.sha256()
     for path in sorted(experiment_blocks.source_files(source, root=root)):
         digest.update(path.relative_to(source).as_posix().encode() + b'\0')

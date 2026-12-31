@@ -15,11 +15,11 @@ _scattering_source.xray_form_factor it1992
 _scattering_source.xray_dispersion sasaki1989
 
 _peak_profile.function cwl_tch_pseudo_voigt
-_instrument_profile.broad_gauss_u 0.04()
+_instrument_profile.broad_gauss_u 0.05()
 _instrument_profile.broad_gauss_v -0.01()
-_instrument_profile.broad_gauss_w 0.001()
-_instrument_profile.broad_lorentz_x 0.1()
-_instrument_profile.broad_lorentz_y 0
+_instrument_profile.broad_gauss_w 0.003()
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0()
 _peak_profile.cutoff_widths 30
 
 _instrument.setup_wavelength 0.207109

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import edi
 
-SOURCE = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+SOURCE = Path(__file__).parents[1] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 MEASUREMENT = """data_scan
 _edi_edi.schema_version 3
 _edi_experiment_type.sample_form powder

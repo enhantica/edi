@@ -133,19 +133,19 @@ def test_dispersion_change_rechecks_a_retained_parameter_handle(api, tmp_path):
 @pytest.mark.parametrize('case', ['basic', 'powder', 'constrained'])
 def test_real_projects_expose_the_same_blocker_text(api, case):
     if case == 'basic':
-        root = ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
+        root = ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
         project = api.Project.load(root)
         require_refusal(project.structure.cell.length_a, DATA)
         with pytest.warns(UserWarning, match='set by symmetry'):
             project.structure.cell.length_b.free = True
     elif case == 'powder':
-        root = ROOT / 'docs/user/cli/pd-neut-cwl_hs-hrpt/project'
+        root = ROOT / 'tests/fixtures/projects/pd-neut-cwl_hs-hrpt/project'
         project = api.Project.load(root)
         require_refusal(
             project.experiments[0].instrument_profile.asym_bb_limit, 'a descriptor, never fitted'
         )
     else:
-        root = ROOT / 'docs/user/cli/sc-neut-tof_taurine-senju/project'
+        root = ROOT / 'tests/fixtures/projects/sc-neut-tof_taurine-senju/project'
         project = api.Project.load(root)
         targets = [parameter for parameter in project.parameters if parameter.user_constrained]
         assert targets, 'The real taurine project carries declared dependent parameters'

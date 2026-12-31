@@ -18,7 +18,7 @@ def test_cli_executes_doublet_and_declared_corrections(project_id):
     rows = [row for row in registry(ROOT) if row['id'] == project_id]
     assert len(rows) == 1, 'Each X-ray case must have its declared CLI project'
     assert rows[0]['executing'], 'Both X-ray projects must be in the CLI executing set'
-    project = edi.Project.load(ROOT / 'docs/user/cli' / project_id / 'project')
+    project = edi.Project.load(ROOT / 'tests/fixtures/projects' / project_id / 'project')
     instrument = project.experiment.instrument
     assert hasattr(instrument, 'setup_wavelength_2'), (
         'The CLI instrument must carry the second wavelength'

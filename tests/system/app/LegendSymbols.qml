@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -34,7 +35,7 @@ Item {
             Preferences.patternMeasuredStyle = "line";
             Preferences.toolTips = false;
             const project = data.single ? "sc-neut-cwl_pr2nio4-5c2_basic" : data.many ? "pd-neut-cwl_yalo3-al2o3-spodi" : "pd-neut-cwl_lbco-hrpt";
-            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + project + "/project"));
+            const location = SettingsProof.copyProject(ExampleRoots.fixedUrl(project + "/project"));
             verify(String(location).startsWith("file:") && Session.openProject(location), "Symbol preservation uses a private copy of an independently saved catalogue project");
             app = application.createObject(null);
             app.requestActivate();

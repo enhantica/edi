@@ -68,7 +68,7 @@ def native_notebook_views(folder, views):
 @pytest.fixture(scope='module')
 def delivered_views(tmp_path_factory):
     folder = tmp_path_factory.mktemp('shared-delivered-views')
-    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     project = api().Project.load(fixture)
     project.analysis.calculate()
     project.report.html_offline = True
@@ -248,7 +248,7 @@ def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_documen
 
 
 def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(tmp_path):
-    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     copied = shutil.copytree(fixture, tmp_path / 'project')
     project = api().Project.load(copied)
     project.analysis.fit(verbosity='off')

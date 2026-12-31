@@ -31,7 +31,7 @@ def structure_views(tmp_path_factory, delivered_views):  # noqa: F811 - shared m
         ('pd-neut-cwl_lbco-hrpt', 'crystal'),
         ('pd-neut-cwl_cosio-d20_2k', 'magnetic'),
     ]:
-        project = api().Project.load(ROOT / 'docs/user/cli' / case / 'project')
+        project = api().Project.load(ROOT / 'tests/fixtures/projects' / case / 'project')
         project.report.html_offline = True
         view = project.display.structure()
         parsed = Scripts(view._repr_html_())

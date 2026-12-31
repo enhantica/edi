@@ -9,7 +9,7 @@ from pathlib import Path
 import easydiffraction as edi
 import pytest
 
-CASE = Path(__file__).resolve().parents[1] / 'docs/user/cli'
+CASE = Path(__file__).resolve().parents[1] / 'tests/fixtures/projects'
 WISH = CASE / 'pd-neut-tof_y2cugamn4o12-wish_scan-32p'
 LATP = CASE / 'pd-xray-cwl_latp-bm01_scan'
 

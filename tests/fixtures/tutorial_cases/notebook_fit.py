@@ -1,6 +1,5 @@
 """Observe real notebook fits with an offline collection; never supply fitted answers."""
 
-import importlib.util
 import json
 import os
 from contextlib import contextmanager
@@ -10,6 +9,7 @@ from nbclient import NotebookClient
 
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.presentation import text
+from tools.data import build_collection
 
 PRELUDE = """import json as _stage_json, socket as _stage_socket
 import easydiffraction as _stage_edi
@@ -51,15 +51,11 @@ def environment(values):
                 os.environ[name] = value
 
 
-def local_collection(destination):
-    spec = importlib.util.spec_from_file_location(
-        'tutorial_collection_builder', ROOT / 'tools/data/build_collection.py'
-    )
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
-    assert builder.populate(destination) == 0 and builder.index(destination) == 0, (
-        'Gate 3: the real collection producer supplies local inputs without a remote transport'
-    )
+def local_collection(destination, *, fixed=True):
+    assert (
+        build_collection.populate(destination, fixed=fixed) == 0
+        and build_collection.index(destination, fixed=fixed) == 0
+    ), 'Gate 3: the real collection producer supplies local inputs without a remote transport'
     return destination
 
 

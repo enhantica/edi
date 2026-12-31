@@ -15,7 +15,7 @@ import pytest
 from edi.__main__ import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]
-CERIA = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/project'
+CERIA = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin/project'
 STANDARD = CERIA / 'experiments/standard.edi'
 
 # A plus marks a writable property. Each entry gives the nearest listed base and its own names.

@@ -1100,10 +1100,9 @@ def test_one_shared_labelled_regression_baseline_and_pairs():
         )
         and not is_verification(row)
     }
-    assert retained_single_crystal <= {
-        row['id']
-        for row in yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
-    }, 'Image subjects from the existing single-crystal fixtures must remain registered'
+    assert retained_single_crystal <= {row['id'] for row in REGISTRY['projects']}, (
+        'Image subjects from the existing single-crystal fixtures must remain registered'
+    )
     example_names.update(f'ex-{identity}.png' for identity in retained_single_crystal)
     example_names.add('ex-pd-xray-cwl_lif.png')
     captures = json.loads((ROOT / 'docs/dev/design/app-review-captures.json').read_text())[
@@ -1274,6 +1273,9 @@ def assert_displayed_pages(project, corpus, cases):
         )
 
 
+@pytest.mark.live_examples(
+    'The published CLI and app inventories must match their declared project table.'
+)
 def test_example_table_covers_the_registry():
     # Before: the table of an earlier list, thirteen projects named beside it, the old app list.
     # After: every registered project with text files is in the table, with the present app list.

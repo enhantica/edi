@@ -23,7 +23,7 @@ PROGRAMS = ('GSAS-II', 'TOPAS', 'MAUD', 'Jana2020')
 )
 def test_powder_export_refuses_single_crystal_models(tmp_path, program, case):
     source = tmp_path / 'source'
-    shutil.copytree(ROOT / 'docs/user/cli' / case / 'project', source)
+    shutil.copytree(ROOT / 'tests/fixtures/projects' / case / 'project', source)
     surface.refusal(source, tmp_path / 'out', program, r'(?i)single.crystal|extinction')
 
 

@@ -23,3 +23,17 @@ list. `scan` is what the collection publishes as that entry. The other three ban
 (`"template": true`). `n_free` is the number of parameters the FullProf input frees, which the one structure frees as well. The reduced χ² and the number of
 iterations are regression pins. Run 45350 holds about five times the counts of the others, so its χ² is the
 highest of the series.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 123 | 122 |
+| reduced χ² of the first point, 1 K, fitted alone | 40.14 | 40.31 |
+| reduced χ² of the last point, 200 K | 7.581 | 7.581 |
+| R<sub>wp</sub> of the last point, 200 K | 4.59 % | 4.59 % |
+
+The A″ moment of Mn is tied to A′. `expected.json` holds the first point, `live-quality.json` every point. The patterns at 1 K and 150 K were counted five and four times longer, so their χ² is higher, 40 and 28; the weighted profile R factors compare.

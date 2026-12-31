@@ -75,7 +75,7 @@ def both_entry_points(tmp_path_factory):
     )
     assert binary is not None, 'Gate 5 prerequisite: build the standalone easydiffraction target'
     folder = tmp_path_factory.mktemp('cli-human-parity')
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     project = folder / 'project'
     shutil.copytree(source, project)
     before = {

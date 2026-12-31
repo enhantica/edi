@@ -1,0 +1,540 @@
+{
+  "source": "one fit of the example from its start",
+  "chi_square": "0.627322",
+  "points": {},
+  "parameters_source": "one fit of the example from its start",
+  "parameters": {
+    "param.heidi_2k5.Co1.adp_11.value": [
+      "0.001956070648",
+      "0.0001333600341"
+    ],
+    "param.heidi_2k5.Co1.adp_12.value": [
+      "-0.0002153008726",
+      "0.0001206258971"
+    ],
+    "param.heidi_2k5.Co1.adp_13.value": [
+      "8.842135663e-06",
+      "0.0001021871289"
+    ],
+    "param.heidi_2k5.Co1.adp_22.value": [
+      "0.001525378125",
+      "0.0002613867707"
+    ],
+    "param.heidi_2k5.Co1.adp_23.value": [
+      "1.561734272e-05",
+      "0.0001373402521"
+    ],
+    "param.heidi_2k5.Co1.adp_33.value": [
+      "0.001531834766",
+      "0.0001294718912"
+    ],
+    "param.heidi_2k5.Co1.crystalaxis_x.value": [
+      "1.19885389",
+      "0.04698177325"
+    ],
+    "param.heidi_2k5.Co1.crystalaxis_y.value": [
+      "3.556525028",
+      "0.04239124873"
+    ],
+    "param.heidi_2k5.Co1.crystalaxis_z.value": [
+      "0.7515271746",
+      "0.1379723846"
+    ],
+    "param.heidi_2k5.Co2.adp_11.value": [
+      "0.001974379431",
+      "0.0001403894778"
+    ],
+    "param.heidi_2k5.Co2.adp_13.value": [
+      "0.0001120778361",
+      "0.0001084439389"
+    ],
+    "param.heidi_2k5.Co2.adp_22.value": [
+      "0.0006665730305",
+      "0.0002572264537"
+    ],
+    "param.heidi_2k5.Co2.adp_33.value": [
+      "0.002045770443",
+      "0.0001317461703"
+    ],
+    "param.heidi_2k5.Co2.crystalaxis_y.value": [
+      "3.311348658",
+      "0.0447645715"
+    ],
+    "param.heidi_2k5.Co2.fract_x.value": [
+      "0.2760213388",
+      "5.609974457e-05"
+    ],
+    "param.heidi_2k5.Co2.fract_z.value": [
+      "0.991324505",
+      "0.0001233252985"
+    ],
+    "param.heidi_2k5.O1.adp_11.value": [
+      "0.003455861207",
+      "6.770540684e-05"
+    ],
+    "param.heidi_2k5.O1.adp_13.value": [
+      "4.099270231e-05",
+      "5.267068403e-05"
+    ],
+    "param.heidi_2k5.O1.adp_22.value": [
+      "0.002791636554",
+      "0.0001351783411"
+    ],
+    "param.heidi_2k5.O1.adp_33.value": [
+      "0.00186505348",
+      "6.787648388e-05"
+    ],
+    "param.heidi_2k5.O1.fract_x.value": [
+      "0.09179049206",
+      "2.781894403e-05"
+    ],
+    "param.heidi_2k5.O1.fract_z.value": [
+      "0.7674419731",
+      "5.426847951e-05"
+    ],
+    "param.heidi_2k5.O2.adp_11.value": [
+      "0.002030782084",
+      "6.610161741e-05"
+    ],
+    "param.heidi_2k5.O2.adp_13.value": [
+      "0.0001162926589",
+      "5.543578161e-05"
+    ],
+    "param.heidi_2k5.O2.adp_22.value": [
+      "0.002933976577",
+      "0.0001339904803"
+    ],
+    "param.heidi_2k5.O2.adp_33.value": [
+      "0.002835281204",
+      "6.691055885e-05"
+    ],
+    "param.heidi_2k5.O2.fract_x.value": [
+      "0.4485244991",
+      "2.355759061e-05"
+    ],
+    "param.heidi_2k5.O2.fract_z.value": [
+      "0.2160135437",
+      "5.678036499e-05"
+    ],
+    "param.heidi_2k5.O3.adp_11.value": [
+      "0.003479866466",
+      "4.937680616e-05"
+    ],
+    "param.heidi_2k5.O3.adp_12.value": [
+      "0.0007581809955",
+      "4.024810254e-05"
+    ],
+    "param.heidi_2k5.O3.adp_13.value": [
+      "0.0001554671099",
+      "4.2142163e-05"
+    ],
+    "param.heidi_2k5.O3.adp_22.value": [
+      "0.00206376607",
+      "9.513188211e-05"
+    ],
+    "param.heidi_2k5.O3.adp_23.value": [
+      "-0.0003016055013",
+      "4.530460243e-05"
+    ],
+    "param.heidi_2k5.O3.adp_33.value": [
+      "0.003005294475",
+      "4.700836985e-05"
+    ],
+    "param.heidi_2k5.O3.fract_x.value": [
+      "0.164404329",
+      "1.774402981e-05"
+    ],
+    "param.heidi_2k5.O3.fract_y.value": [
+      "0.03315788625",
+      "4.108798481e-05"
+    ],
+    "param.heidi_2k5.O3.fract_z.value": [
+      "0.2813089325",
+      "3.839638535e-05"
+    ],
+    "param.heidi_2k5.Si.adp_11.value": [
+      "0.001840360522",
+      "8.564394706e-05"
+    ],
+    "param.heidi_2k5.Si.adp_13.value": [
+      "1.329340148e-05",
+      "6.785526675e-05"
+    ],
+    "param.heidi_2k5.Si.adp_22.value": [
+      "0.001285184991",
+      "0.0001595835997"
+    ],
+    "param.heidi_2k5.Si.adp_33.value": [
+      "0.00140449585",
+      "8.598802004e-05"
+    ],
+    "param.heidi_2k5.Si.fract_x.value": [
+      "0.09477016155",
+      "3.545161452e-05"
+    ],
+    "param.heidi_2k5.Si.fract_z.value": [
+      "0.4283311603",
+      "6.778504346e-05"
+    ],
+    "param.heidi_2k5.coefficient_11.value": [
+      "0.1405372025",
+      "0.00921962757"
+    ],
+    "param.heidi_2k5.coefficient_22.value": [
+      "0.2957107661",
+      "0.03471440809"
+    ],
+    "param.heidi_2k5.coefficient_33.value": [
+      "1.219498443",
+      "0.03960235475"
+    ],
+    "param.heidi_2k5.scale.value": [
+      "16.07399285",
+      "0.05868474625"
+    ],
+    "param.heidi_300k.Co1.adp_11.value": [
+      "0.006717593492",
+      "0.0002473869988"
+    ],
+    "param.heidi_300k.Co1.adp_12.value": [
+      "-0.0009509713953",
+      "0.0001957376817"
+    ],
+    "param.heidi_300k.Co1.adp_13.value": [
+      "7.6811532e-05",
+      "0.000178169195"
+    ],
+    "param.heidi_300k.Co1.adp_22.value": [
+      "0.004111505741",
+      "0.0002140353997"
+    ],
+    "param.heidi_300k.Co1.adp_23.value": [
+      "-0.0005095440232",
+      "0.0001841007684"
+    ],
+    "param.heidi_300k.Co1.adp_33.value": [
+      "0.004106829251",
+      "0.0001824983212"
+    ],
+    "param.heidi_300k.Co2.adp_11.value": [
+      "0.004445382019",
+      "0.0002317779604"
+    ],
+    "param.heidi_300k.Co2.adp_13.value": [
+      "0.0003183939886",
+      "0.0001907519621"
+    ],
+    "param.heidi_300k.Co2.adp_22.value": [
+      "0.005355037729",
+      "0.0002189990294"
+    ],
+    "param.heidi_300k.Co2.adp_33.value": [
+      "0.005252177301",
+      "0.000205195474"
+    ],
+    "param.heidi_300k.Co2.fract_x.value": [
+      "0.2765573708",
+      "9.070235403e-05"
+    ],
+    "param.heidi_300k.Co2.fract_z.value": [
+      "0.9913422259",
+      "0.0001855978972"
+    ],
+    "param.heidi_300k.O1.adp_11.value": [
+      "0.006389189952",
+      "0.0001158363229"
+    ],
+    "param.heidi_300k.O1.adp_13.value": [
+      "3.123158696e-05",
+      "7.999265651e-05"
+    ],
+    "param.heidi_300k.O1.adp_22.value": [
+      "0.005835984262",
+      "0.0001056020811"
+    ],
+    "param.heidi_300k.O1.adp_33.value": [
+      "0.003075919494",
+      "8.644794337e-05"
+    ],
+    "param.heidi_300k.O1.fract_x.value": [
+      "0.09206269366",
+      "4.436878176e-05"
+    ],
+    "param.heidi_300k.O1.fract_z.value": [
+      "0.7670826687",
+      "7.452190603e-05"
+    ],
+    "param.heidi_300k.O2.adp_11.value": [
+      "0.004142188805",
+      "0.0001068336029"
+    ],
+    "param.heidi_300k.O2.adp_13.value": [
+      "2.605700344e-05",
+      "8.544796651e-05"
+    ],
+    "param.heidi_300k.O2.adp_22.value": [
+      "0.006400827824",
+      "0.0001085507856"
+    ],
+    "param.heidi_300k.O2.adp_33.value": [
+      "0.004945726396",
+      "9.149200496e-05"
+    ],
+    "param.heidi_300k.O2.fract_x.value": [
+      "0.448693099",
+      "3.749843708e-05"
+    ],
+    "param.heidi_300k.O2.fract_z.value": [
+      "0.2155576558",
+      "8.417982595e-05"
+    ],
+    "param.heidi_300k.O3.adp_11.value": [
+      "0.007153626632",
+      "8.350273233e-05"
+    ],
+    "param.heidi_300k.O3.adp_12.value": [
+      "0.001901266297",
+      "6.520715435e-05"
+    ],
+    "param.heidi_300k.O3.adp_13.value": [
+      "0.0002423622468",
+      "6.902252516e-05"
+    ],
+    "param.heidi_300k.O3.adp_22.value": [
+      "0.005344355853",
+      "7.569108659e-05"
+    ],
+    "param.heidi_300k.O3.adp_23.value": [
+      "-0.000357743959",
+      "5.545384925e-05"
+    ],
+    "param.heidi_300k.O3.adp_33.value": [
+      "0.005205320452",
+      "6.204082631e-05"
+    ],
+    "param.heidi_300k.O3.fract_x.value": [
+      "0.1641913258",
+      "2.956835378e-05"
+    ],
+    "param.heidi_300k.O3.fract_y.value": [
+      "0.03359411571",
+      "4.63409738e-05"
+    ],
+    "param.heidi_300k.O3.fract_z.value": [
+      "0.2817078475",
+      "5.288594992e-05"
+    ],
+    "param.heidi_300k.Si.adp_11.value": [
+      "0.003885643513",
+      "0.0001417930199"
+    ],
+    "param.heidi_300k.Si.adp_13.value": [
+      "0.0001854388525",
+      "0.0001026722767"
+    ],
+    "param.heidi_300k.Si.adp_22.value": [
+      "0.003950504823",
+      "0.0001323616514"
+    ],
+    "param.heidi_300k.Si.adp_33.value": [
+      "0.00277686537",
+      "0.000118685416"
+    ],
+    "param.heidi_300k.Si.fract_x.value": [
+      "0.09487369891",
+      "5.452218851e-05"
+    ],
+    "param.heidi_300k.Si.fract_z.value": [
+      "0.4281491035",
+      "9.263044034e-05"
+    ],
+    "param.heidi_300k.coefficient_11.value": [
+      "0.09835923538",
+      "0.0113347643"
+    ],
+    "param.heidi_300k.coefficient_22.value": [
+      "0.2793662934",
+      "0.01546353971"
+    ],
+    "param.heidi_300k.coefficient_33.value": [
+      "1.101006044",
+      "0.06727566517"
+    ],
+    "param.heidi_300k.scale.value": [
+      "18.72588696",
+      "0.08725311177"
+    ],
+    "param.heidi_55k.Co1.adp_11.value": [
+      "0.002489945356",
+      "0.0001481369596"
+    ],
+    "param.heidi_55k.Co1.adp_12.value": [
+      "-0.0001214187871",
+      "0.0001034463705"
+    ],
+    "param.heidi_55k.Co1.adp_13.value": [
+      "5.88459765e-05",
+      "0.0001085533433"
+    ],
+    "param.heidi_55k.Co1.adp_22.value": [
+      "0.0009680741241",
+      "0.000240666108"
+    ],
+    "param.heidi_55k.Co1.adp_23.value": [
+      "-0.0001118300353",
+      "0.0001296949631"
+    ],
+    "param.heidi_55k.Co1.adp_33.value": [
+      "0.001644276988",
+      "0.0001425319613"
+    ],
+    "param.heidi_55k.Co2.adp_11.value": [
+      "0.001764611462",
+      "0.0001473732574"
+    ],
+    "param.heidi_55k.Co2.adp_13.value": [
+      "-0.0001721896878",
+      "0.0001100044993"
+    ],
+    "param.heidi_55k.Co2.adp_22.value": [
+      "0.0016375357",
+      "0.0002331221512"
+    ],
+    "param.heidi_55k.Co2.adp_33.value": [
+      "0.001904785276",
+      "0.0001428955847"
+    ],
+    "param.heidi_55k.Co2.fract_x.value": [
+      "0.276030498",
+      "5.525316868e-05"
+    ],
+    "param.heidi_55k.Co2.fract_z.value": [
+      "0.9913101964",
+      "0.0001285753025"
+    ],
+    "param.heidi_55k.O1.adp_11.value": [
+      "0.00348955379",
+      "7.290064604e-05"
+    ],
+    "param.heidi_55k.O1.adp_13.value": [
+      "4.228333337e-05",
+      "5.401929128e-05"
+    ],
+    "param.heidi_55k.O1.adp_22.value": [
+      "0.003001301792",
+      "0.0001194922181"
+    ],
+    "param.heidi_55k.O1.adp_33.value": [
+      "0.002020851352",
+      "7.321859346e-05"
+    ],
+    "param.heidi_55k.O1.fract_x.value": [
+      "0.09185321793",
+      "2.673250416e-05"
+    ],
+    "param.heidi_55k.O1.fract_z.value": [
+      "0.7673874096",
+      "5.674428424e-05"
+    ],
+    "param.heidi_55k.O2.adp_11.value": [
+      "0.002247942407",
+      "7.108553376e-05"
+    ],
+    "param.heidi_55k.O2.adp_13.value": [
+      "4.545015145e-05",
+      "5.74775704e-05"
+    ],
+    "param.heidi_55k.O2.adp_22.value": [
+      "0.002954590487",
+      "0.0001161336851"
+    ],
+    "param.heidi_55k.O2.adp_33.value": [
+      "0.002982044749",
+      "7.257615871e-05"
+    ],
+    "param.heidi_55k.O2.fract_x.value": [
+      "0.4484865829",
+      "2.313128512e-05"
+    ],
+    "param.heidi_55k.O2.fract_z.value": [
+      "0.2157671656",
+      "5.984102655e-05"
+    ],
+    "param.heidi_55k.O3.adp_11.value": [
+      "0.003524964801",
+      "5.302723565e-05"
+    ],
+    "param.heidi_55k.O3.adp_12.value": [
+      "0.0007135145029",
+      "3.51841748e-05"
+    ],
+    "param.heidi_55k.O3.adp_13.value": [
+      "0.0001508056435",
+      "4.272836577e-05"
+    ],
+    "param.heidi_55k.O3.adp_22.value": [
+      "0.002241680476",
+      "8.137802994e-05"
+    ],
+    "param.heidi_55k.O3.adp_23.value": [
+      "-0.0001527038587",
+      "4.496219001e-05"
+    ],
+    "param.heidi_55k.O3.adp_33.value": [
+      "0.003112617279",
+      "5.153318589e-05"
+    ],
+    "param.heidi_55k.O3.fract_x.value": [
+      "0.1642794295",
+      "1.715984979e-05"
+    ],
+    "param.heidi_55k.O3.fract_y.value": [
+      "0.03321431403",
+      "3.741579261e-05"
+    ],
+    "param.heidi_55k.O3.fract_z.value": [
+      "0.2811729447",
+      "3.987413534e-05"
+    ],
+    "param.heidi_55k.Si.adp_11.value": [
+      "0.001813598037",
+      "9.078833281e-05"
+    ],
+    "param.heidi_55k.Si.adp_13.value": [
+      "-3.866109694e-05",
+      "7.001825263e-05"
+    ],
+    "param.heidi_55k.Si.adp_22.value": [
+      "0.001139573968",
+      "0.0001428444768"
+    ],
+    "param.heidi_55k.Si.adp_33.value": [
+      "0.001591887563",
+      "9.272250147e-05"
+    ],
+    "param.heidi_55k.Si.fract_x.value": [
+      "0.09488412105",
+      "3.401944693e-05"
+    ],
+    "param.heidi_55k.Si.fract_z.value": [
+      "0.4282642755",
+      "7.153480837e-05"
+    ],
+    "param.heidi_55k.coefficient_11.value": [
+      "0.1631438795",
+      "0.01053968688"
+    ],
+    "param.heidi_55k.coefficient_22.value": [
+      "0.2617831316",
+      "0.03849228876"
+    ],
+    "param.heidi_55k.coefficient_33.value": [
+      "1.353498587",
+      "0.05205098916"
+    ],
+    "param.heidi_55k.scale.value": [
+      "16.02331737",
+      "0.06469008769"
+    ]
+  }
+}

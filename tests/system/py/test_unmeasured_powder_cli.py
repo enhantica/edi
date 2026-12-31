@@ -25,7 +25,7 @@ from tests.fixtures.unmeasured_powder import (
 from tools.checks.cli_projects import run_project
 
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = ROOT / 'docs/user/cli'
+EXAMPLES = ROOT / 'tests/fixtures/projects'
 TEMPLATES = {
     'constant wavelength': ('pd-neut-cwl_cosio-d20_2k', 'd20', 'two_theta'),
     'time-of-flight': ('pd-neut-tof_ceo2-pearl', 'pearl', 'time_of_flight'),

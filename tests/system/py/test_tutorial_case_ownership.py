@@ -152,7 +152,7 @@ def test_docs_do_not_link_to_or_list_the_removed_builtin_guides():
     ],
 )
 def test_manual_simulation_state_checks_reject_each_independent_model_escape(field):
-    reference = ROOT / 'docs/user/cli' / SIMULATION / 'project/structures/lbco.edi'
+    reference = ROOT / 'tests/fixtures/projects' / SIMULATION / 'project/structures/lbco.edi'
     record = {
         'structure': reference.read_text(),
         'links': ['lbco'],

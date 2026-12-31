@@ -5,6 +5,11 @@ import pytest
 from tools import assistant_matrix as matrix
 
 
+@pytest.fixture(autouse=True)
+def fixed_examples(monkeypatch):
+    monkeypatch.setattr(matrix, 'CASES', matrix.ROOT / 'tests/fixtures/projects')
+
+
 @pytest.mark.parametrize(
     ('rule', 'path', 'label', 'held'),
     [

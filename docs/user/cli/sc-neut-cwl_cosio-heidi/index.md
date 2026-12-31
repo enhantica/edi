@@ -18,12 +18,14 @@ The app lists it as **Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ
 - **Python:** the tutorial [sc-neut-cwl_cosio-heidi](../../tutorials/sc-neut-cwl_cosio-heidi.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-cwl_cosio-heidi/project`.
+The command line reads the files in `docs/user/cli/sc-neut-cwl_cosio-heidi/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-Each structure starts from its published positions with one small isotropic-equivalent value for every displacement
-tensor, no extinction and a rough scale. At 2.5 K the cobalt moments start at zero. The 2.5 K uncertainties are
+Each structure starts from its positions to two decimals, with one small isotropic-equivalent value for every displacement
+tensor and a rough scale. The three diagonal terms of the extinction start at rounded values and are fitted; the mixed terms
+stay at 0. At 2.5 K both cobalt moments start near 3 μB. The 2.5 K uncertainties are
 estimated from the 55 K data, as the provenance explains.
 
 ## Sources

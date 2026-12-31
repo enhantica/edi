@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -24,7 +25,7 @@ TestCase {
         window.visible = true;
         panel = findChild(window, "tutorialPanel");
         verify(panel);
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
         AppState.open(AppState.Page.Experiment);
         tryVerify(() => shownToolbar() !== null, 20000);

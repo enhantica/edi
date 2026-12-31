@@ -73,7 +73,7 @@ def actor(request, tmp_path_factory):
         ignore=shutil.ignore_patterns('d20.edi'),
     )
     if f'test_magnetic_structure_controls[{WISH_CASE}]' in selected:
-        wish = ROOT / 'docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project'
+        wish = ROOT / 'tests/fixtures/projects/pd-neut-tof_ho2bacuo5-wish/project'
         shutil.copytree(wish, inputs / 'wish')
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(

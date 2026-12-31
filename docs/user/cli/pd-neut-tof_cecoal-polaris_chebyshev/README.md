@@ -1,12 +1,12 @@
 ---
-title: CeCoAl3 on POLARIS, Chebyshev background
+title: CeCoAl4 on POLARIS, Chebyshev background
 description: >-
-  CeCoAl3 against POLARIS (ISIS) time-of-flight neutron powder data with the Jorgensen-Von Dreele profile and FullProf's 24-term Chebyshev background: 32 parameters — the cell, eight coordinates, five isotropic ADPs, the Al3 occupancy, the Gaussian (σ₁) and Lorentzian (γ₁) widths, the TOF zero and quadratic terms, the absorption, the scale and twelve background coefficients.
+  CeCoAl4 against POLARIS (ISIS) time-of-flight neutron powder data with the Jorgensen-Von Dreele profile and FullProf's 24-term Chebyshev background: 32 parameters — the cell, eight coordinates, five isotropic ADPs, the Al3 occupancy, the Gaussian (σ₁) and Lorentzian (γ₁) widths, the TOF zero and quadratic terms, the absorption, the scale and twelve background coefficients.
 ---
 
-# CeCoAl3 on POLARIS, Chebyshev background
+# CeCoAl4 on POLARIS, Chebyshev background
 
-CeCoAl3 against POLARIS (ISIS) time-of-flight neutron powder data with the Jorgensen-Von Dreele profile and FullProf's 24-term Chebyshev background: 32 parameters — the cell, eight coordinates, five isotropic ADPs, the Al3 occupancy, the Gaussian (σ₁) and Lorentzian (γ₁) widths, the TOF zero and quadratic terms, the absorption, the scale and twelve background coefficients.
+CeCoAl4 against POLARIS (ISIS) time-of-flight neutron powder data with the Jorgensen-Von Dreele profile and FullProf's 24-term Chebyshev background: 32 parameters — the cell, eight coordinates, five isotropic ADPs, the Al3 occupancy, the Gaussian (σ₁) and Lorentzian (γ₁) widths, the TOF zero and quadratic terms, the absorption, the scale and twelve background coefficients.
 
 The background is `_background.type chebyshev`: the sum of `_background.coef` times the Chebyshev polynomial of each row's `_background.order`, over the domain `_background.x_min`..`_background.x_max`. Every value starts at FullProf's converged state and FullProf's free set is free, so the fit shows whether
 edi's minimum is FullProf's.

@@ -1,6 +1,8 @@
 // Observe the real Session. Only asynchronous I/O and authored failures are held.
 // Read the native model before Qt introduces its signals/slots keyword macros.
 // clang-format off
+#include "../projects/example_roots.hpp"
+
 #include "crysta/model.hpp"
 // clang-format on
 #include <QCoreApplication>
@@ -392,7 +394,7 @@ void start(Session& session, const QString& route, const QString& key) {
 constexpr auto kExample = "pd-neut-cwl_cosio-d20";
 void publishExample(const QString& folder, const QString& source) {
     const QString project =
-        QDir::cleanPath(source + "/../../../../docs/user/cli/" + kExample + "/project");
+        QDir::cleanPath(source + "/../../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/" + kExample + "/project");
     need(QFileInfo(project + "/project.edi").isFile(), "The checkout holds the example's project");
     need(QDir().mkpath(folder + "/projects"), "The collection folder can be made");
     const QString path = QString("projects/%1.zip").arg(kExample);

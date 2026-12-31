@@ -14,7 +14,7 @@ from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bra
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
-D20_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project'
+D20_PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project'
 WISH_BANK = wish_banks.bank_paths(ROOT / wish_banks.PROJECT)[0]
 
 
@@ -30,7 +30,7 @@ def write_wish_pattern(mailbox):
 
 
 def wavelength_refusal_inputs(mailbox):
-    source = ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
+    source = ROOT / 'tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
     project = mailbox / 'missing-wavelength'
     shutil.copytree(source, project, ignore=shutil.ignore_patterns('analysis'))
     experiment = next((project / 'experiments').glob('*.edi'))
@@ -51,7 +51,7 @@ def wavelength_refusal_inputs(mailbox):
 
 
 def prepared_shared_xray(mailbox):
-    source = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab/project'
+    source = ROOT / 'tests/fixtures/projects/pd-xray-cwl_pbso4-lab/project'
     project = mailbox / 'shared-xray'
     shutil.copytree(source, project)
     lab = project / 'experiments/lab.edi'

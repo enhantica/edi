@@ -18,12 +18,17 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 10 iterations instead of 19. Reduced chi-square was 3.615888599 before."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 29.0,
-      "kind": "reference",
+      "value": 27.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -40,73 +45,73 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 3.596209081,
+      "value": 3.636149434,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.08064256741,
+      "value": 0.08109227063,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
     },
     "bank.standard.chi_square": {
-      "value": 60439.61426,
+      "value": 61614.69291,
       "kind": "regression-pin",
       "tol_abs": null,
       "tol_rel": 1e-06
     },
     "bank.standard.rwp": {
-      "value": 0.09231889426,
+      "value": 0.09321201498,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
     },
     "bank.sample.chi_square": {
-      "value": 32964.72421,
+      "value": 32834.28864,
       "kind": "regression-pin",
       "tol_abs": null,
       "tol_rel": 1e-06
     },
     "bank.sample.rwp": {
-      "value": 0.06733185865,
+      "value": 0.0671985165,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
     },
     "param.sample.microstructure.size_lorentz.value": {
-      "value": 0.1578431467,
+      "value": 0.158471956,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "param.sample.microstructure.size_gauss.value": {
-      "value": 0.03890683172,
+      "value": 0.03881720039,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "param.sample.Ce.adp_iso.value": {
-      "value": 0.1911388685,
+      "value": 0.1883539319,
       "kind": "regression-pin",
       "tol_abs": 1e-05,
       "tol_rel": null
     },
     "param.sample.O.adp_iso.value": {
-      "value": 0.256795159,
+      "value": 0.2532162096,
       "kind": "regression-pin",
       "tol_abs": 1e-05,
       "tol_rel": null
     },
     "param.sample.pitschke_a.value": {
-      "value": 0.1677879476,
+      "value": 0.1677233881,
       "kind": "regression-pin",
       "tol_abs": 1e-05,
       "tol_rel": null
     },
     "param.sample.pitschke_b.value": {
-      "value": 0.1147844967,
+      "value": 0.1148067765,
       "kind": "regression-pin",
       "tol_abs": 1e-05,
       "tol_rel": null

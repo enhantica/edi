@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -16,11 +18,11 @@
 #include "edi/online_link.hpp"
 
 namespace e04_t9 {
-inline constexpr auto linked_latp_scan = "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project";
-inline constexpr auto linked_wish_scan = "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project";
-inline constexpr auto linked_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project";
-inline constexpr auto nexus_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project";
-inline constexpr auto copied_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
+inline constexpr auto linked_latp_scan = EDI_TEST_FIXED_EXAMPLES_DIR "/pd-xray-cwl_latp-bm01_scan/project";
+inline constexpr auto linked_wish_scan = EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project";
+inline constexpr auto linked_pattern = EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_web/project";
+inline constexpr auto nexus_pattern = EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_nexus/project";
+inline constexpr auto copied_pattern = EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project";
 
 inline std::string reference_project(const std::string& path) {
     // The NeXus case PROVENANCE.md identifies the copied project as its source.
@@ -28,7 +30,7 @@ inline std::string reference_project(const std::string& path) {
     return path;
 }
 
-// The linked examples keep these measured scan inputs in the documentation corpus.
+// The linked examples keep these measured scan inputs beside their fixed projects.
 inline std::string scan_observation(const std::string& path, std::string_view experiment) {
     const auto example = std::filesystem::path(path).parent_path();
     if (path == linked_latp_scan) return (example / "data/bm01.xye").string();
@@ -77,7 +79,7 @@ inline edi::Project load_calculation_input(const std::string& path) {
 
 inline std::vector<std::string> projects() {
     std::vector<std::string> paths;
-    for (const auto& entry : std::filesystem::directory_iterator("docs/user/cli")) {
+    for (const auto& entry : std::filesystem::directory_iterator(EDI_TEST_FIXED_EXAMPLES_DIR)) {
         const auto path = entry.path() / "project";
         const auto relative = path.generic_string();
         if (std::filesystem::exists(path / "project.edi")) paths.push_back(relative);

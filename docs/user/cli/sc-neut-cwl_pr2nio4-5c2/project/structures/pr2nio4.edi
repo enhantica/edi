@@ -10,6 +10,7 @@ _cell.angle_beta 90
 _cell.angle_gamma 90
 
 _space_group.name_h_m "F m m m"
+_space_group.coord_system_code abc
 
 loop_
 _atom_site.id
@@ -21,12 +22,12 @@ _atom_site.wyckoff_letter
 _atom_site.occupancy
 _atom_site.adp_type
 _atom_site.adp_iso
-Pr Pr 0 0 0.3620() i 1 Bani 0
-Ni Ni 0 0 0 a 1 Bani 0
-O1 O 0.25 0.25 0 e 1 Bani 0
-O2 O 0 0 0.1760() i 0.722965 Bani 0
-Oi O 0.25 0.25 0.25 f 0.074655 Bani 0
-Od O 0.0750() 0.0750() 0.1750() p 0.074654 Biso 0()
+Pr Pr 0 0 0.36() i 1 Bani 0.005
+Ni Ni 0 0 0 a 1 Bani 0.005
+O1 O 0.25 0.25 0 e 1 Bani 0.005
+O2 O 0 0 0.17() i 0.722965 Bani 0.005
+Oi O 0.25 0.25 0.25 f 0.074655 Bani 0.005
+Od O 0.09() 0.08() 0.17() p 0.074654 Biso 0.5()
 
 loop_
 _atom_site_aniso.id
@@ -36,8 +37,8 @@ _atom_site_aniso.adp_33
 _atom_site_aniso.adp_12
 _atom_site_aniso.adp_13
 _atom_site_aniso.adp_23
-Pr 0() 0() 0() 0 0 0
-Ni 0() 0() 0() 0 0 0
-O1 0() 0() 0() 0() 0 0
-O2 0() 0() 0() 0 0 0
-Oi 0() 0() 0() 0 0 0
+Pr 0.005() 0.005() 0.005() 0 0 0
+Ni 0.005() 0.005() 0.005() 0 0 0
+O1 0.005() 0.005() 0.005() 0() 0 0
+O2 0.005() 0.005() 0.005() 0 0 0
+Oi 0.005() 0.005() 0.005() 0 0 0

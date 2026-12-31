@@ -1,3 +1,4 @@
+import "../../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -33,7 +34,7 @@ TestCase {
         if (Qt.platform.os === "osx") {
             compare(appWindow.contentItem.GraphicsInfo.api, GraphicsInfo.Metal, "The macOS joint fit uses the Metal renderer");
         }
-        const copy = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        const copy = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project"));
         verify(Session.openProject(copy), "The measured project opens in the production window");
         verify(Session.project.duplicateExperiment(), "A second measured bank admits a joint fit");
         Session.project.analysis.fittingMode = "joint";

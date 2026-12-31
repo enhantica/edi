@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 # A rough CeO2 sample with small crystallites, its diffractometer's file, and both models chosen.
-EXAMPLE = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+EXAMPLE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
 SIZE = {'size_gauss', 'size_lorentz'}
 ROUGHNESS = {'pitschke_a', 'pitschke_b'}
 

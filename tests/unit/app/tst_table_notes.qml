@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -143,7 +144,7 @@ Item {
             selector.popup.close();
         }
         function test_template_marker_follows_its_filename() {
-            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"));
             const file = "all594791.dat";
             verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0,
                 "The positive template names an actual independently supplied scan dataset");

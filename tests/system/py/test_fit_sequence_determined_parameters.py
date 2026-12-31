@@ -2,7 +2,6 @@
 
 import re
 import shutil
-from pathlib import Path
 
 import edi
 import pytest
@@ -23,8 +22,7 @@ from tests.fixtures.assistant_sequence.determined_terms import (
     Y,
     determined_pattern,
 )
-
-EXAMPLES = Path(__file__).resolve().parents[3] / 'docs/user/cli'
+from tools.testing.project_fixtures import fixture_project
 
 
 def held_report_reason(report, path):
@@ -268,7 +266,7 @@ def test_a_copy_left_by_a_refused_stage_is_not_listed_when_its_shared_value_is_f
 def test_a_background_point_inside_an_excluded_region_is_held(tmp_path, ticked):
     # The region covers the points on both sides too, so no measured point tells the middle one.
     folder = tmp_path / 'project'
-    shutil.copytree(EXAMPLES / 'pd-neut-cwl_lbco-hrpt' / 'project', folder)
+    shutil.copytree(fixture_project('pd-neut-cwl_lbco-hrpt'), folder)
     project = edi.Project.load(str(folder))
     experiment = project.experiments[0]
     _, left, middle, right, _ = experiment.background

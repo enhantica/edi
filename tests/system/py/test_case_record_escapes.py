@@ -15,6 +15,10 @@ from tests.fixtures.tutorial_cases.controls import (
     write_json,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The release case record checker must refuse corrupted copies of the published records.'
+)
+
 
 @pytest.fixture(scope='module')
 def complete_tree(tmp_path_factory):

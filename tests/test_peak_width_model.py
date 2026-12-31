@@ -18,7 +18,7 @@ import edi
 import numpy as np
 import pytest
 
-DOCS = Path(__file__).parents[1] / 'docs/user/cli'
+DOCS = Path(__file__).parents[1] / 'tests/fixtures/projects'
 CW = DOCS / 'pd-neut-cwl_lbco-hrpt/project'  # TCH, one phase with an isotropic size
 TOF = DOCS / 'pd-neut-tof_fe_pseudo-voigt/project'  # TOF pseudo-Voigt, one phase
 # Berar-Baldinozzi pseudo-Voigt, no microstructure

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtCore
 import QtQuick
 import QtQuick.Controls
@@ -14,7 +15,7 @@ Item {
     width: 1100
     height: 700
 
-    readonly property url scan: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url scan: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
     readonly property string out: StandardPaths.writableLocation(StandardPaths.TempLocation)
 
     SaveDataButton {

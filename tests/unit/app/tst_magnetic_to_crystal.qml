@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -108,7 +110,7 @@ Item {
 
         // The example ties two components of its moment; the structures written here have other moments.
         function copyOfNiOWithoutItsRelation() {
-            const copy = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+            const copy = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_nio-d20_synthetic"));
             const text = SettingsProof.text(copy, "analysis/analysis.edi"), settings = text.split("loop_")[0];
             verify(settings !== text, "The example relates two components of its moment");
             verify(SettingsProof.write(copy, "analysis/analysis.edi", settings), "The copy keeps the settings without the relation");
@@ -548,7 +550,7 @@ B O i 0.16 0.34 0.32 1 0.4 Biso
         }
 
         function test_crystal_preserves_zero_moment_structure(data) {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/" + data.folder + "/project");
+            const example = ExampleRoots.fixedUrl(data.folder + "/project");
             const copy = SettingsProof.copyProject(example);
             const file = "structures/" + data.structure + ".edi";
             const originalText = SettingsProof.text(copy, file);

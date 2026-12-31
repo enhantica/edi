@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "08c152ed83a0a6120d804d2c6615362a0d14ea063da1d9d0f23ebae7b6f9b17a",
+  "chi_square": "13.7866",
+  "points": {
+    "fit": {"ferrite.atom_site.Fe.adp_iso":["1.7154","0.0089"]}
+  }
+}

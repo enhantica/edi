@@ -35,7 +35,7 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
             )
         (root / 'structures' / (phase + '.edi')).write_text(text)
     experiment = (
-        ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
     ).read_text()
     links = '\n'.join(f'{phase} 1.817226() {str(phase == active).lower()}' for phase in PHASES)
     experiment = replace_once(
@@ -76,7 +76,8 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
     aliases = '\n'.join(f'{name} {path}' for name, path in relation.items())
     scan = ''
     if sequential:
-        points = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan'
+        project = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project'
+        points = project / 'experiments/d20_scan'
         (root / 'scan').mkdir()
         for name in ('all594687.dat', 'all594791.dat'):
             shutil.copyfile(points / name, root / 'scan' / name)

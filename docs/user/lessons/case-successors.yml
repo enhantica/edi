@@ -307,11 +307,11 @@ successors:
       create-a-project:
         lesson: '3.7'
         step: step-10
-        action: Open the CeCoAl₃ example measured on POLARIS.
+        action: Open the CeCoAl₄ example measured on POLARIS.
       define-the-project:
         lesson: '3.7'
         step: step-10
-        action: Open the CeCoAl₃ example measured on POLARIS.
+        action: Open the CeCoAl₄ example measured on POLARIS.
       background:
         lesson: '3.7'
         step: step-11

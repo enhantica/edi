@@ -20,13 +20,23 @@ from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
 
 ROOT = Path(__file__).resolve().parents[3]
 TAB_FIXTURES = (
-    dict(tag='powder-cw', name='pd-neut-cwl_lbco-hrpt', measured=True, powder=True),
-    dict(tag='powder-xray', name='pd-xray-cwl_pbso4-lab', measured=True, powder=True),
-    dict(tag='powder-tof', name='pd-neut-tof_ncaf-wish', measured=True, powder=True),
-    dict(tag='powder-simulated', name='pd-neut-cwl_lbco_simulation', measured=False, powder=True),
-    dict(tag='crystal-cw', name='sc-neut-cwl_tb2ti2o7-heidi', measured=True, powder=False),
-    dict(tag='crystal-tof', name='sc-neut-tof_taurine-senju', measured=True, powder=False),
-    dict(tag='crystal-simulated', name='sc-neut-cwl_tb2ti2o7-heidi_simulation', measured=False, powder=False),
+    {'tag': 'powder-cw', 'name': 'pd-neut-cwl_lbco-hrpt', 'measured': True, 'powder': True},
+    {'tag': 'powder-xray', 'name': 'pd-xray-cwl_pbso4-lab', 'measured': True, 'powder': True},
+    {'tag': 'powder-tof', 'name': 'pd-neut-tof_ncaf-wish', 'measured': True, 'powder': True},
+    {
+        'tag': 'powder-simulated',
+        'name': 'pd-neut-cwl_lbco_simulation',
+        'measured': False,
+        'powder': True,
+    },
+    {'tag': 'crystal-cw', 'name': 'sc-neut-cwl_tb2ti2o7-heidi', 'measured': True, 'powder': False},
+    {'tag': 'crystal-tof', 'name': 'sc-neut-tof_taurine-senju', 'measured': True, 'powder': False},
+    {
+        'tag': 'crystal-simulated',
+        'name': 'sc-neut-cwl_tb2ti2o7-heidi_simulation',
+        'measured': False,
+        'powder': False,
+    },
 )
 LOAD_DIALOG_CASES = (
     'test_pattern_choice_layout',
@@ -47,7 +57,15 @@ REQUIRED_MAIN = {
     'project': {'description'},
     'structure': {'structure', 'pattern'},
     'experiment': {'pattern', 'meascalc', 'stacked', 'map'},
-    'analysis': {'structure', 'pattern', 'meascalc', 'correlations', 'stacked', 'map', 'evolution'},
+    'analysis': {
+        'structure',
+        'pattern',
+        'meascalc',
+        'correlations',
+        'stacked',
+        'map',
+        'evolution',
+    },
     'report': {'report'},
 }
 REQUIRED_SIDEBAR = {'basic', 'extras', 'info', 'text', 'tools', 'settings'}
@@ -117,10 +135,16 @@ def write_inventory(directory):
         }
         for area, entries in areas.items():
             missing = required[area] - {tab['key'] for tab in entries}
-            assert not missing, f'{page} {area} declares every required tab, missing {sorted(missing)}'
+            assert not missing, (
+                f'{page} {area} declares every required tab, missing {sorted(missing)}'
+            )
             areas[area] = [
-                dict(tab, required=tab['key'] in required[area],
-                     invites_ideas=area == 'sidebar' and tab['key'] in INVITATION_TABS.get(page, ()))
+                dict(
+                    tab,
+                    required=tab['key'] in required[area],
+                    invites_ideas=area == 'sidebar'
+                    and tab['key'] in INVITATION_TABS.get(page, ()),
+                )
                 for tab in entries
             ]
     (directory / 'workflow-tabs.json').write_text(
@@ -204,10 +228,11 @@ def run_release_case(tmp_path, file, suite, case, *, limit=120):
 
 def qt_selector(case):
     # Qt reserves names ending in _data for data providers. Keep the pytest node IDs stable.
-    return {
-        'test_wish_axis_padding_follows_the_drawn_data': 'test_wish_axis_padding_matches_drawn_samples',
-        'test_one_pattern_asks_about_copy_in_measured_data': 'test_one_pattern_asks_about_copy_in_measured_dialog',
-    }.get(case, case)
+    if case == 'test_wish_axis_padding_follows_the_drawn_data':
+        return 'test_wish_axis_padding_matches_drawn_samples'
+    if case == 'test_one_pattern_asks_about_copy_in_measured_data':
+        return 'test_one_pattern_asks_about_copy_in_measured_dialog'
+    return case
 
 
 def run_tab_census(tmp_path, file, suite, case):
@@ -219,4 +244,6 @@ def run_tab_census(tmp_path, file, suite, case):
         write_inventory(directory)
         remaining = deadline - time.monotonic()
         assert remaining > 0, f'The tab census must reach {tag} within {TAB_CENSUS_LIMIT} seconds'
-        run_release_case(directory, file, suite, f'{case}:{tag}', limit=min(TAB_CASE_LIMIT, remaining))
+        run_release_case(
+            directory, file, suite, f'{case}:{tag}', limit=min(TAB_CASE_LIMIT, remaining)
+        )

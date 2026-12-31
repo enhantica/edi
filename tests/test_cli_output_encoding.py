@@ -15,7 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tests/fixtures/fit_quality/joint_fit_record_repro.py'
-POWDER = ROOT / 'docs/user/cli/pd-neut-cwl_y2o3-spodi/project'
+POWDER = ROOT / 'tests/fixtures/projects/pd-neut-cwl_y2o3-spodi/project'
 
 
 def _run(*arguments):

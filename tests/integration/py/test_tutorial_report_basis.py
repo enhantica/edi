@@ -73,7 +73,7 @@ def test_notebook_figures_share_report_data_and_drawing_code(case, monkeypatch):
     frontend.display = lambda value: value
     monkeypatch.setitem(sys.modules, 'IPython', shell)
     monkeypatch.setitem(sys.modules, 'IPython.display', frontend)
-    project = api().Project.load(ROOT / 'docs/user/cli' / case / 'project')
+    project = api().Project.load(ROOT / 'tests/fixtures/projects' / case / 'project')
     assert hasattr(project, 'display'), (
         'Both powder and single-crystal projects need notebook displays'
     )

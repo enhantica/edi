@@ -14,17 +14,14 @@ _instrument.facility ?
 _scattering_source.xray_form_factor it1992
 _scattering_source.xray_dispersion sasaki1989
 
-_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
-_instrument_profile.broad_gauss_u 0.02()
-_instrument_profile.broad_gauss_v -0.02()
-_instrument_profile.broad_gauss_w 0.008()
-_peak_profile.mixing_eta_0 0.5()
-_peak_profile.mixing_eta_1 0
-_instrument_profile.asym_bb_a0 0()
-_instrument_profile.asym_bb_b0 0()
-_instrument_profile.asym_bb_a1 0
-_instrument_profile.asym_bb_b1 0
-_instrument_profile.asym_bb_limit 160
+_peak_profile.function cwl_tch_pseudo_voigt_fcj
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.002()
+_instrument_profile.broad_lorentz_x 0.05()
+_instrument_profile.broad_lorentz_y 0.05()
+_instrument_profile.asym_fcj_sl 0()
+_instrument_profile.asym_fcj_dl 0
 _peak_profile.cutoff_widths 48
 
 _instrument.setup_wavelength 1.54056

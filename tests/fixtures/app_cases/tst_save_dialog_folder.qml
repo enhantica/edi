@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -70,7 +71,7 @@ Item {
             ];
         }
         function test_the_folder(row) {
-            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")));
             verify(folder !== "");
             open(TestFiles.url(folder));
             let place = folder + "/reports";

@@ -99,7 +99,7 @@ def chromium():
 @pytest.fixture(scope='module')
 def delivered_toolbar(tmp_path_factory):
     folder = tmp_path_factory.mktemp('pattern-toolbar')
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    project = api().Project.load(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project')
     project.analysis.calculate()
     report = project.report.as_html(offline=True, excluded=['data', 'reflections', 'correlations'])
     document = model(html(report))

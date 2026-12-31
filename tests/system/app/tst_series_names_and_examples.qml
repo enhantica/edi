@@ -1,9 +1,11 @@
+// live_examples: This case checks the checkout and packaged collection locations.
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/ExampleProjects.js" as Examples
 import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
@@ -26,15 +28,15 @@ TestCase {
         const collection = JSON.parse(Probe.readReferenceFile("collection.json"));
         compare(exampleLocations(), [collection],
                 "A checkout build serves its own Examples without an online replacement");
-        verify(Session.openExample("pd-neut-tof_ncaf-wish"), "The default Examples path opens WISH");
+        verify(Examples.openPublished(test, Session, "pd-neut-tof_ncaf-wish"), "The default Examples path opens WISH");
         tryVerify(() => Session.project !== null && Session.project.experiments.count > 0,
                   15000, "The local WISH archive finishes opening: " + Session.lastError);
         const project = Session.project;
         compare(project.experimentGroups.count, 1, "The local WISH example has one experiment");
         compare(project.datasets.count, 1, "The local WISH experiment has one banked dataset");
         compare(Array.from(project.bankLabels),
-                ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"],
-                "The local archive exposes the five WISH bank names");
+                ["wish_5_6", "wish_4_7", "wish_3_8", "wish_2_9", "wish_1_10"],
+                "The default local example exposes all five WISH banks from highest to lowest angle");
     }
 
     function test_released_examples() {

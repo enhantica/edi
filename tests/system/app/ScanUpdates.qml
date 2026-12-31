@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -57,7 +58,7 @@ Item {
             app.update();
             verify(waitForRendering(app.contentItem), "Qt renders before scan timing observes its actual backend");
             tryVerify(() => ChartBackendProof.facts(app.contentItem).api !== undefined, 2000, "Every timed scan has an independent actual Qt backend reference");
-            const location = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project"));
+            const location = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-162f/project"));
             verify(Session.openProject(location), "Scan-update acceptance opens a private saved 162-file scan");
             Ui.click(test, Probe, app, "appBar.tab.analysis");
             Ui.click(test, Probe, app, "sideBar.tab.settings");

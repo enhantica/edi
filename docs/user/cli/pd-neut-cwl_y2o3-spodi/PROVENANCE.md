@@ -29,3 +29,16 @@ machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`: iterations 5 →
 **Re-pinned 2026-11-11.** The default descent now runs fast descent and the ladder for three iterations each from the
 start and continues with the one at the lower χ². Measured with `python -m edi fit --report machine --verbosity full`
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 4 → 2. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 43 | 44 |
+| reduced χ² | 1.199 | 1.17 |
+| R<sub>wp</sub> | 1.34 % | 1.33 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

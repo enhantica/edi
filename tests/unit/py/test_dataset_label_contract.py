@@ -3,6 +3,12 @@
 import json
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.live_examples(
+    'The released example tags must use the declared data labels.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 
 

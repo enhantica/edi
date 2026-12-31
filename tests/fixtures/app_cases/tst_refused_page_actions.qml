@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -14,7 +15,7 @@ Item {
     width: 1400
     height: 900
 
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
     readonly property ProjectViewModel project: Session.project
     readonly property StructureViewModel structure: project ? project.currentStructure : null
     readonly property ExperimentViewModel experiment: project ? project.currentExperiment : null

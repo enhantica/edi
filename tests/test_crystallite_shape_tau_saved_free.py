@@ -9,7 +9,7 @@ from pathlib import Path
 import edi
 import pytest
 
-PROJECT = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
+PROJECT = Path(__file__).parents[1] / 'tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project'
 
 
 @pytest.mark.parametrize('form', ['ellipsoid', 'cylinder', 'prism'])

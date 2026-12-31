@@ -86,7 +86,10 @@ def _registry_interfaces(payload):
 
 
 def interfaces_for(case, root=ROOT):
-    rows = _registry_interfaces((root / 'docs/user/cli/projects.yml').read_text())
+    registry = (
+        'tests/fixtures/projects/projects.yml' if root == ROOT else 'docs/user/cli/projects.yml'
+    )
+    rows = _registry_interfaces((root / registry).read_text())
     matches = [row for row in rows if row['id'] == case]
     if not matches and case in CASES:
         # Missing records cannot opt out of surfaces; Gate 1 diagnoses the absence.

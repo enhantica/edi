@@ -62,3 +62,16 @@ reduced χ² 1.0482 and Rwp 5.04 %, and a saved project opens with 1.0482:
 
 `expected.json` uses the generating values as the references, each within two of edi's standard uncertainties, with
 the three free parameters. The iterations and reduced χ² are regression pins of edi's own fit.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 3 | 3 |
+| reduced χ² | 1.048 | 1.048 |
+| R<sub>wp</sub> | 5.04 % | 5.04 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

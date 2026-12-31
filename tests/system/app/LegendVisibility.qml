@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -166,7 +167,7 @@ Item {
             Preferences.patternLegendShown = true;
             Preferences.patternMeasuredStyle = "line";
             Preferences.structureCurves = true;
-            const source = data.single ? Probe.repoUrl("docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project") : Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project");
+            const source = data.single ? Probe.repoUrl(ExampleRoots.fixed("sc-neut-cwl_pr2nio4-5c2_basic/project")) : Probe.repoUrl(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-4/project"));
             const location = SettingsProof.copyProject(source);
             verify(Session.openProject(location), "The legend gate uses an independent saved powder or single-crystal project");
             app = application.createObject(null);

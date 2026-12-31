@@ -97,6 +97,7 @@ def test_sequential_count_colours_follow_zero_and_nonzero_state():
         'pd-neut-cwl_y2o3_beta-adp',
     ],
 )
+@pytest.mark.live_examples('The app release catalogue must exclude verification projects.')
 def test_fullprof_comparison_projects_retain_verification_purpose(project):
     # The declared FullProf comparison corpus is an input independent of the app filter.
     rows = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']

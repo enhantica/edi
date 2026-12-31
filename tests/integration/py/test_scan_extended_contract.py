@@ -783,6 +783,7 @@ def assert_source_inventory(actual, count):
 
 
 @pytest.mark.parametrize('count', [162, 324])
+@pytest.mark.live_examples('The shipped inventory and registry must match the measured runs.')
 def test_scan_examples_have_exact_source_file_inventory_and_checksums(count):
     assert_source_inventory(example_inventory(count), count)
     project_id = f'pd-neut-cwl_cosio-d20_scan-{count}f'

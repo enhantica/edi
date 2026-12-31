@@ -56,7 +56,7 @@ Item {
             supplied.clear();
             supplied.stale = false;
             supplied.calculationError = "";
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The independently named measured example opens");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The independently named measured example opens");
         }
         function cleanup() {
             Session.closeProject();

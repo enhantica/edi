@@ -18,11 +18,11 @@ FORMATS = ('folder', 'zip', 'h5')
 NOTES = 'These notebook notes belong to the user.\n'
 DATA = b'15.125 231 7\n19.375 127 4\n'
 OLD_TITLE = 'Independent destination project'
-H5_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5'
+H5_PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_h5/project.h5'
 H5_TITLE = 'La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI'
 NEW_TITLE = 'Only the saving project has this title'
 TUTORIAL_FILES = {'folder': 'lbco_hrpt_copy', 'zip': 'lbco_simulation.zip', 'h5': 'lbco.h5'}
-EXAMPLE = ROOT / 'docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project'
+EXAMPLE = ROOT / 'tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project'
 CASES = [
     (route, action, kind, collision)
     for route, action, kinds, collisions in [

@@ -12,13 +12,13 @@ _instrument.name D20
 _instrument.facility ILL
 
 _peak_profile.function cwl_tch_pseudo_voigt_fcj
-_instrument_profile.broad_gauss_u 0.273527()
-_instrument_profile.broad_gauss_v -0.589718()
-_instrument_profile.broad_gauss_w 0.413007()
+_instrument_profile.broad_gauss_u 0.20643
+_instrument_profile.broad_gauss_v -0.4441
+_instrument_profile.broad_gauss_w 0.32317
 _instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0.0114
-_instrument_profile.asym_fcj_sl 0.0619
-_instrument_profile.asym_fcj_dl 0.0619
+_instrument_profile.broad_lorentz_y 0.03431
+_instrument_profile.asym_fcj_sl 0.05551
+_instrument_profile.asym_fcj_dl 0.05551
 _peak_profile.cutoff_widths 8
 
 _absorption.type cylinder-hewat
@@ -32,7 +32,7 @@ _excluded_region.id
 _excluded_region.start
 _excluded_region.end
 1 0 6
-2 64.65 64.74
+2 64.5 64.8
 3 150 180
 
 loop_
@@ -46,22 +46,27 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 6 603.5()
-2 6.5 585.0()
-3 7 568.5()
-4 7.6 528.8()
-5 12.6 418.9()
-6 13 420.2()
-7 13.5 416.5()
-8 15 416.0542()
-9 25 394.7747()
-10 30 373.1628()
-11 50 406.3737()
-12 70 408.5056()
-13 90 395.9971()
-14 110 345.9223()
-15 130 279.0409()
-16 150 230.6987()
+6 6.0953 593.921()
+12 11.8953 433.537()
+14 13.9953 415.642()
+22 21.7953 418.885()
+27 27.1953 378.88()
+41 40.9953 387.923()
+42 41.7953 387.923()
+46.8 46.7953 392.663()
+46.9 46.8953 392.663()
+50 49.5953 407.026()
+53 53.3953 389.715()
+55 55.4953 419.022()
+64 63.9953 389.217()
+70 69.9953 403.696()
+94 93.7953 373.906()
+98 97.9953 406.721()
+122 121.5953 293.462()
+132 132.3953 288.618()
+136 135.8953 276.131()
+139 139.0953 270.365()
+150 149.9953 257.02()
 
 loop_
 _data.two_theta

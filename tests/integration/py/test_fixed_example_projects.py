@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""The fixed cases remain usable when the release examples change."""
+
+import hashlib
+import os
+import re
+import shutil
+
+import edi
+import pytest
+
+from tools.checks import cli_projects
+from tools.testing.live_example_guard import LiveExampleAccessError
+from tools.testing.project_fixtures import (
+    APP_DIR,
+    CLI_DIR,
+    ROOT,
+    fixture_manifest,
+    fixture_project,
+    live_case,
+)
+
+CASE = 'pd-neut-cwl_lbco-hrpt'
+
+
+SOURCE_TYPES = {
+    '.c',
+    '.cc',
+    '.cpp',
+    '.cxx',
+    '.h',
+    '.hh',
+    '.hpp',
+    '.hxx',
+    '.inc',
+    '.inl',
+    '.ipp',
+    '.tpp',
+    '.js',
+    '.mjs',
+    '.qml',
+}
+RESOLVERS = {
+    'tests/fixtures/projects/ExampleRoots.js',
+    'tests/unit/app/ExampleProjects.js',
+    'tests/fixtures/projects/example_roots.hpp',
+}
+LIVE_SOURCE = re.compile(
+    rf'{APP_DIR.as_posix()}|{CLI_DIR.as_posix()}|\b(?:liveApp|liveCli)\(|::live_(?:app|cli)\b|\b(?:openPublished|open_published)\s*\('
+)
+LIVE_MARKER = re.compile(r'^[ \t]*//[ \t]*live_examples:[ \t]*\S', re.MULTILINE)
+
+
+def _unmarked_native_sources(root):
+    for folder in ('tests', 'app/tests'):
+        for path in (root / folder).rglob('*'):
+            if path.suffix not in SOURCE_TYPES or path.relative_to(root).as_posix() in RESOLVERS:
+                continue
+            source = path.read_text(encoding='utf-8')
+            if LIVE_SOURCE.search(source) and not LIVE_MARKER.search(source):
+                yield path.relative_to(root).as_posix()
+
+
+def test_fixed_snapshot_matches_its_manifest(tmp_path):
+    assert not (sources := sorted(_unmarked_native_sources(ROOT))), (
+        'Native test sources use the example resolver and declare each live release use: '
+        + ', '.join(sources)
+    )
+    for folder, name, source in [
+        ('tests/helpers', 'probe.js', 'Examples.openPublished(test, session, id);'),
+        ('app/tests', 'probe.hpp', 'open_published(session, id);'),
+        ('tests/cases', 'probe.qml', f'const path = "{CLI_DIR.as_posix()}/project";'),
+    ]:
+        witness = tmp_path / folder / name
+        witness.parent.mkdir(parents=True, exist_ok=True)
+        witness.write_text(source, encoding='utf-8')
+    assert set(_unmarked_native_sources(tmp_path)) == {
+        'tests/helpers/probe.js',
+        'app/tests/probe.hpp',
+        'tests/cases/probe.qml',
+    }, 'The source guard reaches JS helpers, native headers and QML callers'
+    live = ROOT.joinpath(*CLI_DIR.parts)
+    with pytest.raises(LiveExampleAccessError, match='live example open'):
+        (live / 'projects.yml').read_bytes()
+    with pytest.raises(LiveExampleAccessError, match=r'live example os\.listdir'):
+        os.listdir(live)  # noqa: PTH208 - exercise the requested audit event directly
+    with pytest.raises(LiveExampleAccessError, match=r'live example shutil\.copytree'):
+        shutil.copytree(live / CASE, tmp_path / 'copy')
+    with pytest.raises(LiveExampleAccessError, match=r'live example edi\.tests\.Project\.load'):
+        edi.Project.load(live / CASE / 'project')
+    projects = fixture_manifest()['projects']
+    for case, entry in projects.items():
+        directory = fixture_project(case).parent
+        actual = {
+            file.relative_to(directory).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in directory.rglob('*')
+            if file.is_file()
+        }
+        assert actual == entry['sha256'], f'The fixed fixture retains every declared byte: {case}'
+
+
+@pytest.mark.live_examples('The custody control mutates a scratch copy of the real release input.')
+def test_live_edit_does_not_change_the_fixed_input(tmp_path, monkeypatch):
+    for source in (
+        ROOT / 'app/examples/metadata.json',
+        ROOT / 'tests/fixtures/projects/manifest.json',
+        ROOT / 'docs/user/cli/projects.yml',
+    ):
+        target = tmp_path / source.relative_to(ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    live = live_case(CASE)
+    fixed = fixture_project(CASE)
+    shutil.copytree(live, tmp_path / live.relative_to(ROOT))
+    shutil.copytree(fixed.parent, tmp_path / fixed.parent.relative_to(ROOT))
+    payload = (fixed / 'project.edi').read_bytes()
+
+    edited = live_case(CASE, tmp_path) / 'project/project.edi'
+    original = b'_metadata.name pd-neut-cwl_lbco-hrpt'
+    replacement = b'_metadata.name changed-live-example'
+    assert original in payload, 'The fixture has the authored project name'
+    edited.write_bytes(payload.replace(original, replacement, 1))
+    assert replacement in edited.read_bytes(), 'The release path reads the changed app input'
+    fixed = fixture_project(CASE, tmp_path) / 'project.edi'
+    assert fixed.read_bytes() == payload, 'A release edit leaves the fixed regression input intact'
+    (tmp_path / 'docs/user/cli/projects.yml').unlink()
+    seen = []
+    monkeypatch.setattr(
+        cli_projects, 'run_project', lambda _root, case, *, fixed: seen.append((case, fixed)) or []
+    )
+    arguments = ['--root', str(tmp_path), '--project', CASE]
+    assert cli_projects.main([*arguments, '--fixed']) == 0 and seen == [(CASE, True)], (
+        'The development CLI selects its case even after the live registry is removed'
+    )
+    assert cli_projects.main(arguments) == 1, 'The release CLI requires its own live registry'
+    fixed.unlink()
+    with pytest.raises(ValueError, match='Incomplete fixed example project'):
+        fixture_project(CASE, tmp_path)
+
+
+def test_cli_archive_and_unregistered_case_are_distinct():
+    archive = fixture_project('pd-neut-cwl_lbco-hrpt_h5')
+    assert archive.name == 'project.h5', 'The CLI-only NeXus case keeps its original archive'
+    with pytest.raises(ValueError, match='Unknown fixed example or CLI fixture'):
+        fixture_project('unknown-case')

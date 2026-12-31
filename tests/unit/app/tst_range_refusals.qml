@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -11,7 +12,7 @@ TestCase {
     name: "RangeRefusals"
 
     function open(example) {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/" + example + "/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl(example + "/project")), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
     }
     function cleanup() {

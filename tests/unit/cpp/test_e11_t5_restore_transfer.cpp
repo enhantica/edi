@@ -1,3 +1,5 @@
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 #include <array>
 #include <string>
@@ -188,7 +190,7 @@ TEST_CASE("E11 restore full-state-equal absorption preserves each current writte
         "E11 G3 an actual changed restored value still renews its native written identity");
 }
 TEST_CASE("E11 restore actual experiment control Undo retains exact saved scientific state") {
-    auto project=edi::load_project("docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+    auto project=edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
     auto& bank=project.experiment();
     const auto saved=edi::project_edi_files(project);
     auto peak=edi::capture_experiment_controls(project,bank,true);

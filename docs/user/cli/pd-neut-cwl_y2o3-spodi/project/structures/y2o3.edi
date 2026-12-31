@@ -22,9 +22,9 @@ _atom_site.wyckoff_letter
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Y1 Y -0.03() 0 0.25 d 1 0.5 beta
-Y2 Y 0.25 0.25 0.25 b 1 0.5 beta
-O1 O 0.39() 0.15() 0.38() e 1 0.5 beta
+Y1 Y -0.03() 0 0.25 d 1 0.002 Uani
+Y2 Y 0.25 0.25 0.25 b 1 0.002 Uani
+O1 O 0.39() 0.15() 0.38() e 1 0.002 Uani
 
 loop_
 _atom_site_aniso.id
@@ -34,6 +34,6 @@ _atom_site_aniso.adp_33
 _atom_site_aniso.adp_12
 _atom_site_aniso.adp_13
 _atom_site_aniso.adp_23
-Y1 0.00111() 0.00111() 0.00111() 0 0 0()
-Y2 0.00111() 0.00111 0.00111 0() 0 0
-O1 0.00111() 0.00111() 0.00111() 0() 0() 0()
+Y1 0.002() 0.002() 0.002() 0 0 0()
+Y2 0.002() 0.002 0.002 0() 0 0
+O1 0.002() 0.002() 0.002() 0() 0() 0()

@@ -95,6 +95,8 @@ no database server.
   `EDI_ONLINE_SOURCES=<id>=<url>;<id>=<url>` in the environment, points a source at another URL for the run; a
   `file:` URL names a folder holding `index.json` and the files it lists, so a test runs with no network. A COD
   source pointed at a folder is read as a collection. An override is shown in the table and never stored.
+  Qt regression tests serve the retained projects under `tests/fixtures/projects` through this same seam.
+  Acceptance tests that check published inputs supply a published collection explicitly.
 
 ## Consequences
 

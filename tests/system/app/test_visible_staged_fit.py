@@ -1738,7 +1738,7 @@ def test_rejected_one_fit_with_a_changed_selection_visibly_refits(correlated_bac
 
 
 def observe_cosio_fit(tmp_path):
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20/project'
     project = tmp_path / 'project'
     shutil.copytree(source, project)
     with shown_fit(tmp_path, project, None, show_actions=False) as actor:

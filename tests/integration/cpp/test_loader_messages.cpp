@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // What the project loader tells its caller beside the project: the file each warning comes from,
 // the order of the warnings, and the file a refusal is about.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -26,7 +28,7 @@ struct Folder {
                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     Folder() {
         fs::copy(fs::path(__FILE__).parent_path() /
-                     "../../../docs/user/cli/pd-neut-cwl_lbco_simulation/project",
+                     "../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project",
                  path, fs::copy_options::recursive);
     }
     ~Folder() {

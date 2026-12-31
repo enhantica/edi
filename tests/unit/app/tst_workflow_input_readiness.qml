@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -77,7 +78,7 @@ TestCase {
 
     function test_real_opening_before_original_input_pipeline(data) {
         const tabs = actualTabs();
-        const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project"));
+        const source = SettingsProof.copyProject(FixedExamples.fixtureSource("sc-neut-tof_taurine-senju"));
         verify(Session.openProject(source), "The unchanged readiness fixture opens through the original real owner");
         const project = Session.project;
         const before = snapshot(tabs);

@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -672,8 +673,7 @@ TestCase {
     }
     function test_reference_projects_expose_every_carried_category(data) {
         Session.closeProject();
-        const directory = Probe.repoUrl("docs/user/cli/" + data.project + "/project");
-        verify(Session.openProject(directory), "Each required reference project opens through the production application: " + Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl(data.project + "/project")), "Each required reference project opens through the production application: " + Session.lastError);
         let projectAppearance = false;
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);

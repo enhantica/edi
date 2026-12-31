@@ -19,7 +19,7 @@ TEMPLATES = {
         'setup_wavelength',
     ),
     'tof': (
-        ROOT / 'docs/user/cli/pd-neut-tof_cecoal-polaris/project',
+        ROOT / 'tests/fixtures/projects/pd-neut-tof_cecoal-polaris/project',
         'polaris',
         'time_of_flight',
         'calib_d_to_tof_linear',

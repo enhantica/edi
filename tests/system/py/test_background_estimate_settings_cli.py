@@ -76,7 +76,7 @@ def test_auto_cli_and_python_calculate_the_same_reference_points(tmp_path):
 
 def test_auto_estimation_precedes_cli_and_python_fit(tmp_path):
     source = tmp_path / 'input'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project', source)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project', source)
     analysis = source / 'analysis/analysis.edi'
     analysis.write_text(
         re.sub(
@@ -106,7 +106,7 @@ def test_auto_estimation_precedes_cli_and_python_fit(tmp_path):
 
 def test_published_cli_project_records_manual_estimate_settings():
     settings = read_settings(
-        ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project', experiment='hrpt'
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project', experiment='hrpt'
     )
     assert settings['mode'] == 'manual', (
         'The published LBCO project must record manual mode and keep its saved free points'

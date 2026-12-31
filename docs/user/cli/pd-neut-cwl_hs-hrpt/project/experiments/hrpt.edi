@@ -15,13 +15,13 @@ _scattering_source.neutron_scattering_length sears1992
 
 _peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
 _instrument_profile.broad_gauss_u 0.1()
-_instrument_profile.broad_gauss_v -0.2()
-_instrument_profile.broad_gauss_w 0.2()
+_instrument_profile.broad_gauss_v -0.1()
+_instrument_profile.broad_gauss_w 0.1()
 _peak_profile.mixing_eta_0 0.5()
-_peak_profile.mixing_eta_1 0
+_peak_profile.mixing_eta_1 0()
 _instrument_profile.asym_bb_a0 0()
 _instrument_profile.asym_bb_b0 0()
-_instrument_profile.asym_bb_a1 0()
+_instrument_profile.asym_bb_a1 0
 _instrument_profile.asym_bb_b1 0()
 _instrument_profile.asym_bb_limit 180
 _peak_profile.cutoff_widths 8
@@ -40,16 +40,22 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 4 460.0()
-2 20 460.0()
-3 40 460.0()
-4 60 460.0()
-5 80 460.0()
-6 100 460.0()
-7 120 460.0()
-8 140 460.0()
-9 160 460.0()
-10 165 460.0()
+10 10 460.0()
+20 20 460()
+40 40 460()
+60 60 460()
+80 80 460()
+100 100 460()
+120 120 460()
+140 140 460()
+160 160 460()
+
+loop_
+_excluded_region.id
+_excluded_region.start
+_excluded_region.end
+1 0 10
+2 160 180
 
 loop_
 _data.two_theta

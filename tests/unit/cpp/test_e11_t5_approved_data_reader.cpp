@@ -1,3 +1,5 @@
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 #include <algorithm>
 #include <chrono>
@@ -53,7 +55,7 @@ TEST_CASE("E11 reader approved captured bytes and original source identity remai
         "sc-neut-cwl_tb2ti2o7-heidi_basic","sc-neut-tof_taurine-unknown_basic"}) {
         INFO(corpus);const std::string name=corpus;
         const bool single=name.starts_with("sc-"),tof=name.find("-tof_")!=std::string::npos;
-        auto project=edi::load_project("docs/user/cli/"+name+"/project");
+        auto project=edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/"+name+"/project");
         const auto before=edi::project_edi_files(project);const auto template_name=project.experiment().name.value();
         ReaderScratch scratch;
         const auto source=scratch.root/(single?"publication_owner.hkl":"publication_owner.xye");
@@ -99,7 +101,7 @@ TEST_CASE("E11 reader captured FullProf INT preserves independent CW and TOF inp
         std::ifstream fullprof("tests/fixtures/single_crystal/fullprof/"+example+"/"+stem+".int");
         const std::string bytes{std::istreambuf_iterator<char>(fullprof),{}};
         REQUIRE_MESSAGE(!bytes.empty(),"E11 FullProf reader reference retains actual independently published input bytes");
-        auto project=edi::load_project("docs/user/cli/"+project_name+"/project");
+        auto project=edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/"+project_name+"/project");
         const auto before=edi::project_edi_files(project);ReaderScratch scratch;
         const auto source=scratch.root/"publication_owner.InT",captured=scratch.root/"measurement.int";
         const auto ordinary=scratch.root/"ordinary_control.INT";
@@ -138,8 +140,8 @@ TEST_CASE("E11 reader captured FullProf INT preserves independent CW and TOF inp
 TEST_CASE("E11 reader FullProf dataset partitions wavelength zero sigma and physical diagnostics survive capture") {
     for(bool tof:{false,true}) {
         INFO(tof);ReaderScratch scratch;
-        auto project=edi::load_project(tof?"docs/user/cli/sc-neut-tof_taurine-unknown_basic/project":
-            "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project");
+        auto project=edi::load_project(tof?EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-tof_taurine-unknown_basic/project":
+            EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi_basic/project");
         const std::string bytes="FullProf independent input\n(3i4,2f12.4,i4,2f8.4)\n"+
             std::string(tof?"0 0 0\n":"1.375 0 0\n")+
             "2 1 3 9 .3 2 1.3 84\n1 2 3 -4 .7 7 1.5 88\n2 1 3 12 .4 2 1.7 92\n"

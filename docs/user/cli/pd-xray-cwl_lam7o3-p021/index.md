@@ -17,11 +17,12 @@ The app lists it as **La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III**
 - **App:** open it from the Examples on the Home page.
 - **Python:** the tutorial [pd-xray-cwl_lam7o3-p021](../../tutorials/pd-xray-cwl_lam7o3-p021.ipynb) loads this project and works through it.
 
-All three read the same files, in `docs/user/cli/pd-xray-cwl_lam7o3-p021/project`.
+The command line reads the files in `docs/user/cli/pd-xray-cwl_lam7o3-p021/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The background is 20 points placed by hand, all starting at 300, and the project selects the fast descent (`_minimizer.descent fast_descent`).
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The background is 20 points placed by hand, all starting at 300, and the project selects the fast descent (`_minimizer.descent fast_descent`).
 
 ## Sources
 

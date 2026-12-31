@@ -1,0 +1,10 @@
+_metadata.name             pd-neut-tof_lamn-pol-str
+_metadata.title            "LaMnO3 (Pbnm) Polaris RT (Bank: backscattering)"
+_metadata.description      "Imported from FullProf: lamn_pol_str.pcr"
+_metadata.created          "05 Dec 2026 11:23:15"
+_metadata.last_modified    "05 Dec 2026 11:23:16"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

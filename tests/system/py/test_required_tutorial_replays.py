@@ -646,7 +646,7 @@ def test_hand_built_simulation_has_its_independent_case_structure(tutorial, walk
     assert not simulation_construction_errors(steps), (
         'The actual walk constructs the model through the required manual controls'
     )
-    reference = ROOT / 'docs/user/cli' / SIMULATION / 'project/structures/lbco.edi'
+    reference = ROOT / 'tests/fixtures/projects' / SIMULATION / 'project/structures/lbco.edi'
     assert not model_errors(records[0], reference), (
         'The hand-built simulation keeps the saved case cell, group, sites, links and data-free '
         'calculated pattern: ' + repr(model_errors(records[0], reference))

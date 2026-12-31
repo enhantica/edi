@@ -8,7 +8,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-FIXTURE = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+FIXTURE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
 TERM = '_instrument.setup_monochromator_twotheta'
 SCALAR = re.compile(rf'^{re.escape(TERM)}[ \t]+([^\n]+)$', re.MULTILINE)
 LISTED = re.compile(rf'^"{re.escape(TERM)}"[ \t]+([^\n]+)$', re.MULTILINE)

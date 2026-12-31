@@ -1,0 +1,8 @@
+{
+  "source": "one fit of the example from its start",
+  "results_sha256": "a2eb3314994710c504926236468b97ff6f42265dc7d3f259b60b71d3919b27cd",
+  "chi_square": "2.85818",
+  "points": {
+    "fit": {"cecoal.cell.length_a":["7.65141","0.00065"],"cecoal.cell.length_b":["4.05155","0.00035"],"cecoal.cell.length_c":["6.90565","0.00059"],"cecoal.atom_site.Ce.fract_z":["0.38228","0.00017"],"cecoal.atom_site.Ce.adp_iso":["0.510","0.019"],"cecoal.atom_site.Co.fract_z":["0.81553","0.00033"],"cecoal.atom_site.Co.adp_iso":["0.389","0.025"],"cecoal.atom_site.Al1.adp_iso":["0.677","0.023"],"cecoal.atom_site.Al2.fract_z":["0.04315","0.00022"],"cecoal.atom_site.Al2.adp_iso":["0.638","0.024"],"cecoal.atom_site.Al3.fract_x":["0.06962","0.00014"],"cecoal.atom_site.Al3.fract_z":["0.70173","0.00017"],"cecoal.atom_site.Al3.adp_iso":["0.536","0.018"]}
+  }
+}

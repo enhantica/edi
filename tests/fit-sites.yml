@@ -197,6 +197,11 @@ sites:
     case: cosio-d20-s1
     why: The displayed table and CLI and notebook progress fit separate copies of the same corpus start.
     assertion_feed: The published table vocabulary and the CLI's actual progress stream.
+  - file: tests/system/slow/test_live_example_quality.py
+    catalogue: true
+    live_examples: true
+    why: Each app example is fitted from a disposable copy of the exact packaged input.
+    assertion_feed: The published example's fit claim, reference quantities and physical bounds.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]

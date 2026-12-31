@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-LATP = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-xray-cwl_latp-bm01_scan'
+LATP = Path(__file__).resolve().parents[1] / 'tests/fixtures/projects/pd-xray-cwl_latp-bm01_scan'
 FILES = ('latp_311.dat', 'latp_312.dat')  # the template's file and one more
 
 
