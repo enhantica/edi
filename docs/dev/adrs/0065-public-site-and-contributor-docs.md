@@ -38,6 +38,10 @@ served users and contributors together, with the web application at `/webapp/` (
 - The published layout of the earlier preview site is kept: pages, anchors and redirects keep their paths, now under
   the edi address.
 
+- `enhantica.github.io/edi/webapp/` stays the address for web app builds tried during development. A workflow started
+  by hand replaces that whole site with one stored build and a page that links to it; the older copy of the docs there
+  goes. The page says that the build is not a release, and it carries no release's name. The released web app and the
+  public site are published elsewhere and are not touched by it.
 
 ## Recorded assistant prompt trials
 

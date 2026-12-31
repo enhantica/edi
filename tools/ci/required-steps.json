@@ -2530,6 +2530,7 @@
   "branch-artifacts.yml": "cleans up the artifacts of deleted branches",
   "coverage.yml": "a measurement, not a gate",
   "dev-nightly.yml": "starts the nightly route of ci.yml and checks the download host daily",
+  "dev-webapp.yml": "publishes a trial web app, started by hand",
   "focused-replay.yml": "a diagnostic started by hand",
   "installer-accessibility.yml": "a check started by hand",
   "labels.yml": "keeps the issue labels"
