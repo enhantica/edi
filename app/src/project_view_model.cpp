@@ -2959,7 +2959,8 @@ SaveDataPlan ProjectViewModel::saveDataPlan(bool wholeTree, bool countCarried, b
             }
         }
         // The save writes the calculated values, and nothing is calculated to count them. A project unchanged since it was
-        // opened has them in its experiment files, whose sizes count until its first calculation ends, well or refused.
+        // opened has them in its experiment and structure files, whose sizes count until its first calculation ends, well
+        // or refused.
         const bool in_files = !embedded && !modified() && !calculated_once_ && !project_->path.empty() &&
                               std::ranges::any_of(project_->experiments, [](const auto& experiment) {
                                   return experiment->carried_calculation && experiment->computed_source == nullptr;
@@ -2968,7 +2969,7 @@ SaveDataPlan ProjectViewModel::saveDataPlan(bool wholeTree, bool countCarried, b
         const auto texts = embedded ? edi::project_edi_files(*embedded) : savedFiles();
         for (const auto& [name, text] : texts) {
             const auto size = static_cast<qint64>(text.size());
-            const bool held = in_files && name.starts_with("experiments/");
+            const bool held = in_files && (name.starts_with("experiments/") || name.starts_with("structures/"));
             bytes += held ? std::max(size, QFileInfo(folder.filePath(QString::fromStdString(name))).size()) : size;
             ++files;
             generated.insert(QString::fromStdString(name));
