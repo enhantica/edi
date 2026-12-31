@@ -453,25 +453,35 @@ def newest_lists(folder: Path) -> list[Path]:
     return [path for _, path in lists.values()]
 
 
+def newest_records(folder: Path) -> list[Path]:
+    """The record each part's newest attempt kept; the artifact's name ends with the attempt."""
+    records: dict[tuple[str, str], tuple[int, Path]] = {}
+    for path in sorted(folder.glob('outcomes-*/**/*.jsonl')):
+        artifact, _, file = path.relative_to(folder).as_posix().partition('/')
+        job, _, attempt = artifact.rpartition('-')
+        if not attempt.isdecimal():
+            job, attempt = artifact, '0'
+        if int(attempt) >= records.get((job, file), (0, path))[0]:
+            records[job, file] = int(attempt), path
+    return [path for _, path in records.values()]
+
+
 def torn(folder: Path) -> list[str]:
     """The lists that are empty or cut, and the records whose first line names no part."""
     lists = [path for path in newest_lists(folder) if not lines_of(path)[1]]
-    records = [
-        path for path in sorted(folder.glob('outcomes-*/**/*.jsonl')) if not lines_of(path)[0]
-    ]
+    records = [path for path in newest_records(folder) if not lines_of(path)[0]]
     return [
         f'{path.relative_to(folder).as_posix()}: empty or cut short' for path in lists + records
     ]
 
 
 def gather(folder: Path) -> tuple[list[dict], list[dict]]:
-    """The newest list of each platform, and every part's record, from the run's artifacts.
+    """The newest list of each platform and record of each part, from the run's artifacts.
 
     A record without its first line belongs to no part; `torn` names it.
     """
     expected = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
-    records = sorted(folder.glob('outcomes-*/**/*.jsonl'))
-    parts = [outcomes.read(path) for path in records if lines_of(path)[0]]
+    parts = [outcomes.read(path) for path in newest_records(folder) if lines_of(path)[0]]
     return expand_files(expected), parts
 
 

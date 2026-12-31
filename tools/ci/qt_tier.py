@@ -456,7 +456,7 @@ def execute(
 
     Also says whether the job's time ran out, and whether the runner exited badly with no failure
     to show for it (a crash). In a file with a function limit, the batch's one function fails when
-    it reaches the limit.
+    it reaches the limit. A run without Qt's closing totals has a failed row of its own, `totals`.
     """
     left = outcomes.seconds_left()
     stop = min((x for x in (left, limit) if x is not None), default=None)
@@ -493,6 +493,9 @@ def execute(
     crashed = status not in {0, None} and (
         not ended or all(outcome != 'failed' for outcome, _ in done.values())
     )
+    if not ended:  # what the program does after its last function may not have run
+        why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
+        done |= {f'{case.stem}::totals': ('failed', why)}
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
 
