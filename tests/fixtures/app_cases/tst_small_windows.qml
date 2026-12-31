@@ -112,9 +112,8 @@ TestCase {
     function rising(values, sign) {
         return values.every((value, index) => index === 0 || sign * (value - values[index - 1]) >= -0.5);
     }
-    // The quiet time after a page, a project or a resize is over.
     function settled() {
-        tryVerify(() => Date.now() > AppState.stillUntil && !AppState.slide.running && AppState.slidesIn === AppState.sideShown);
+        tryVerify(() => !AppState.sideMoving);
         wait(50);
     }
     function record(act) {
@@ -196,6 +195,139 @@ TestCase {
         wait(400);
         verify(!slides(frames), "a resize");
         frames = null;
+    }
+    // Counts what reaches a side.
+    Component {
+        id: probe
+
+        MouseArea {
+            property int got: 0
+
+            anchors.fill: parent
+            z: 1000
+            acceptedButtons: Qt.AllButtons
+            onPressed: ++got
+            onWheel: ++got
+        }
+    }
+    // A slide slow enough to act in the middle of it.
+    function halfway() {
+        settled();
+        EaStyle.Times.translationChange = 3000;
+        mouseClick(button);
+        tryVerify(() => AppState.sideIn > 0.3 && AppState.sideIn < 0.9 && AppState.slide.running);
+    }
+    function lands() {
+        EaStyle.Times.translationChange = duration;
+        settled();
+    }
+    property int duration: EaStyle.Times.translationChange
+    function test_only_the_button_answers_during_a_slide_data() {
+        return test_the_sidebar_slides_data();
+    }
+    function test_only_the_button_answers_during_a_slide(data) {
+        const chosen = Preferences.sideBarSide, time = EaStyle.Times.translationChange;
+        duration = time;
+        Preferences.sideBarSide = data.left ? "Left" : "Right";
+        resize(data.width);
+        AppState.showSideBar(true);
+        settled();
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const probes = [probe.createObject(side), probe.createObject(main)];
+        const got = () => probes[0].got + probes[1].got;
+        const at = part => (data.left ? 0 : window.width - side.width) + side.width * part;
+        for (const shown of [false, true]) {
+            halfway();
+            button.forceActiveFocus();
+            for (const part of [0.05, 0.5, 0.95]) {
+                mouseClick(window.contentItem, at(part), window.height / 2);
+                mouseWheel(window.contentItem, at(part), window.height / 2, 0, -120);
+            }
+            for (const modifier of [Qt.NoModifier, Qt.ShiftModifier]) {
+                keyClick(modifier ? Qt.Key_Backtab : Qt.Key_Tab, modifier);
+                compare(window.activeFocusItem, button);
+            }
+            verify(AppState.slide.running, "still on its way");
+            compare(got(), 0);
+            lands();
+            compare(AppState.sideStands, shown);
+        }
+        // Where it stands, it answers.
+        mouseClick(window.contentItem, at(0.5), window.height / 2);
+        compare(got(), 1);
+        keyClick(Qt.Key_Tab);
+        verify(window.activeFocusItem !== button);
+        for (const one of probes)
+            one.destroy();
+        Preferences.sideBarSide = chosen;
+        settled();
+    }
+    function test_a_held_number_comes_back_once_the_sidebar_stands() {
+        duration = EaStyle.Times.translationChange;
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const editor = openEditor();
+        type("-");
+        mouseClick(button);
+        settled();
+        verify(!editor.activeFocus);
+        halfway();
+        wait(100);
+        verify(AppState.slide.running && !editor.activeFocus && !editor.visible, "not while it moves");
+        lands();
+        tryVerify(() => editor.activeFocus && editor.visible);
+        compare(editor.text, "-");
+        keyClick(Qt.Key_Escape);
+    }
+    // The change itself ends the slide, however long the window has drawn nothing.
+    function test_a_change_of_context_ends_a_slide_data() {
+        return [
+            {
+                tag: "page",
+                act: () => AppState.open(AppState.Page.Experiment)
+            },
+            {
+                tag: "breakpoint",
+                act: () => resize(700)
+            },
+            {
+                tag: "tutorial stopped",
+                begin: () => ask("side"),
+                act: () => AppState.tutorialRunning = false
+            },
+            {
+                tag: "project",
+                act: () => Session.closeProject()
+            }
+        ];
+    }
+    function test_a_change_of_context_ends_a_slide(data) {
+        duration = EaStyle.Times.translationChange;
+        for (const delay of [0, 600]) {
+            resize(1400);
+            data.begin?.();
+            halfway();
+            const until = Date.now() + delay;
+            while (Date.now() < until) {}
+            data.act();
+            // Of a slide of 3 s, so nothing but the change has ended it.
+            verify(!AppState.slide.running && !AppState.sideMoving, `at once: ${AppState.slid} ${AppState.sideShown}`);
+            compare(AppState.sideStands, AppState.sideShown);
+            compare(AppState.slid, AppState.sideShown ? 1 : 0);
+            frames = [];
+            wait(300);
+            verify(frames.every(frame => frame.in < 1 || frame.in > frame.width - 1), frames.map(frame => frame.in).join(" "));
+            frames = null;
+            EaStyle.Times.translationChange = duration;
+            if (data.tag === "page")
+                openStructure();
+            if (data.tag === "project") {
+                verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+                openStructure();
+            }
+            ask("");
+        }
     }
     // Together with the assistant only its sheet moves.
     function test_the_assistant_moves_alone() {

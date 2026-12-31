@@ -221,26 +221,36 @@ QtObject {
     property bool behindAssistant: false
     property bool slidesIn: false
     property bool assistantWasInFront: false
-    // Another page, another project or a resize over the breakpoint shows its own state at once.
-    property double stillUntil: 0
+    // Until it stands nothing in either side answers, by pointer or by Tab (WorkflowPage, Main); its button does, and
+    // turns it round. What was typed in a side comes back once that side stands (giveBackTyping).
+    readonly property bool sideMoving: slide.running || slidesIn !== sideShown
+    onSideMovingChanged: Qt.callLater(giveBackTyping)
+    // Another page, another project, a resize over the breakpoint or a tutorial's end shows its own state at once, in
+    // that change itself: a slide on its way jumps to its end, and what the change does to the side is placed as well.
+    property bool contextChanges: false
     readonly property int pageNow: EaGlobals.Vars.appBarCurrentIndex
     readonly property var projectNow: Session.project
     readonly property bool oneSideNow: AppSizes.oneSide
-    onOneSideNowChanged: keepStill()
-    onPageNowChanged: keepStill()
-    onProjectNowChanged: keepStill()
-    onSideShownChanged: Qt.callLater(moveSide)
-    onAssistantInFrontChanged: Qt.callLater(moveSide)
-    Component.onCompleted: {
-        keepStill();
-        moveSide();
+    onOneSideNowChanged: settleSide()
+    onPageNowChanged: settleSide()
+    onProjectNowChanged: settleSide()
+    onTutorialRunningChanged: if (!tutorialRunning)
+        settleSide()
+    onSideShownChanged: contextChanges ? settleSide() : Qt.callLater(moveSide)
+    onAssistantInFrontChanged: contextChanges ? settleSide() : Qt.callLater(moveSide)
+    Component.onCompleted: settleSide()
+    function settleSide(): void {
+        contextChanges = true;
+        slidesIn = sideShown;
+        assistantWasInFront = assistantInFront;
+        placeSide();
+        Qt.callLater(endContextChange);
     }
-    function keepStill(): void {
-        stillUntil = Date.now() + EaStyle.Times.translationChange;
-        Qt.callLater(moveSide);
+    function endContextChange(): void {
+        contextChanges = false;
     }
     function moveSide(): void {
-        const still = EaStyle.Times.translationChange <= 0 || Date.now() < stillUntil;
+        const still = EaStyle.Times.translationChange <= 0;
         const withAssistant = assistantInFront !== assistantWasInFront;
         assistantWasInFront = assistantInFront;
         const turned = sideShown !== slidesIn;
@@ -257,10 +267,10 @@ QtObject {
         }
     }
     function placeSide(): void {
-        slide.stop();
         behindAssistant = false;
         slid = slidesIn ? 1 : 0;
         sideStands = slidesIn;
+        slide.stop();
     }
     property FrameAnimation slide: FrameAnimation {
         onTriggered: {
@@ -306,8 +316,6 @@ QtObject {
     readonly property bool sideUsable: sideShown && !assistantInFront && !assistantActs
     onSideUsableChanged: Qt.callLater(giveBackTyping)
     onMainShownChanged: Qt.callLater(giveBackTyping)
-    onSideDrawnChanged: Qt.callLater(giveBackTyping)
-    onMainDrawnChanged: Qt.callLater(giveBackTyping)
     function holds(editor: Item): bool {
         return editor !== null && (editor === heldInSide || editor === heldInMain);
     }
@@ -331,6 +339,8 @@ QtObject {
         editor.popupOwner?.contextMenu.close();
     }
     function giveBackTyping(): void {
+        if (sideMoving)
+            return;
         for (const place of ["heldInSide", "heldInMain"]) {
             const editor = appState[place];
             const at = editor?.popupOwner?.menuAnchor ?? editor;
