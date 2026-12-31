@@ -6,6 +6,7 @@ import importlib
 import json
 import math
 import re
+from itertools import starmap
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     restore_representative,
 )
 from tests.fixtures.cif_import_baseline.current_profile import schema_six
+from tests.fixtures.fittability.saved_field_rules import same_double, within_last_printed_digit
 from tests.fixtures.joint_series.oracle import reported_token
 from tests.fixtures.metadata_transition import (
     example_constraints,
@@ -35,11 +37,13 @@ from tests.fixtures.project_save.authored_values import project_reader_values
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
-TRANSITIONS = {
-    (row['kind'], row['path']): row['changes']
-    for row in json.loads(
-        gzip.decompress((BASE / 'rounded-save-transitions.json.gz').read_bytes())
-    )['rows']
+SAVE_TRANSITIONS = json.loads(
+    gzip.decompress((BASE / 'rounded-save-transitions.json.gz').read_bytes())
+)
+TRANSITIONS = {(row['kind'], row['path']): row['changes'] for row in SAVE_TRANSITIONS['rows']}
+CONTROLLED_COLUMNS = {
+    (row['kind'], row['path'], row['field']): row
+    for row in SAVE_TRANSITIONS.get('calculated_column_controls', ())
 }
 
 
@@ -168,7 +172,18 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         'The regression pin retains exactly the declared saved model fields: '
         + repr((sorted(expected.keys() - actual.keys()), sorted(actual.keys() - expected.keys())))
     )
-    for name, values in expected.items():
+    for name, previous_values in expected.items():
+        values = previous_values
+        control = CONTROLLED_COLUMNS.get((row['kind'], row['path'], name))
+        if control is not None:
+            assert control['before'] == values, 'The rounded control uses the exact old column'
+            assert len(control['controlled']) == len(values) == len(control['after']), (
+                'The rounded control and the renewed pin keep every point in the old column'
+            )
+            assert all(
+                starmap(within_last_printed_digit, zip(values, control['controlled'], strict=True))
+            ), 'Rounding the input recovers each old calculated value to its last printed digit'
+            values = control['after']
         found = actual[name]
         assert len(found) == len(values), (
             'The reader regression pin retains every row of every model column'
@@ -184,10 +199,15 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
                 original, current = before[:-2], after[:-2]
             else:
                 original, current = before, after
-            try:
-                equal = math.isclose(float(current), float(original), rel_tol=1e-12, abs_tol=1e-12)
-            except ValueError:
-                equal = current == original
+            if control is not None or name == '_data_time_of_flight':
+                equal = same_double(original, current)
+            else:
+                try:
+                    equal = math.isclose(
+                        float(current), float(original), rel_tol=1e-12, abs_tol=1e-12
+                    )
+                except ValueError:
+                    equal = current == original
             assert equal, (
                 'The main-reader regression pin preserves scientific model '
                 'values outside the declared rounded-save and published-state '
@@ -196,6 +216,18 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
 
 
 def test_reader_regression_pin_population_is_not_empty():
+    assert within_last_printed_digit('154.118', '154.117'), 'One last printed digit is allowed'
+    assert not within_last_printed_digit('154.118', '154.11699'), 'A greater change is a finding'
+    assert within_last_printed_digit('200.004', '200.003'), 'Trailing places set the actual limit'
+    assert not within_last_printed_digit('200.004', '200.000'), (
+        'A wider tolerance would hide a change'
+    )
+    assert same_double('40094.52341631884', '40094.523416318843'), (
+        'Reader text can spell the same floating-point value in two ways'
+    )
+    assert not same_double('40094.52341631884', '40094.52341631886'), (
+        'A different double is still a different measured value'
+    )
     control = '#\\#CIF_2.0\ndata_control\nloop_\n_x\n_y\n1 [1.0 2.0]\n2 [. .]\n'
     assert reference.saved_columns(control) == {
         '_x': ['1', '2'],

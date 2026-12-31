@@ -5273,6 +5273,54 @@
       "before": "2fef5314fe0a03e4e602e769981e6d803d1fde63fce1e1e33789c5dac6a6f6ae",
       "after": "1a917f2c5f9d37385c0b46a41cbb48f01bfebefe8ae0d3d56e69726ec23afabc",
       "reason": "Historical hash recovered by reversing only fixed-given (3)"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_pr2nio4-5c2_basic/project",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_pr2nio4-5c2_basic/project",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/powder",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/powder",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/projects/sc-neut-cwl_pr2nio4_basic",
+      "rule": "iucr_19",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
+    },
+    {
+      "case": "tests/fixtures/single_crystal/projects/sc-neut-cwl_pr2nio4_basic",
+      "rule": "iucr_99",
+      "path": "structures/structure.edi",
+      "before": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9",
+      "after": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683",
+      "reason": "Every changed fixed token matches its authored text; reversing those tokens reproduces the reproduced historical file byte for byte"
     }
   ],
   "retained_path_mismatches": [],

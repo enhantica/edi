@@ -3956,13 +3956,13 @@
         "analysis/analysis.edi": "840ec89a79889d8eea4aec4b1f0e96f7cb26dcccf1ed223d284c14ebe7ab0957",
         "experiments/experiment.edi": "4a2d1db09cae668ab942b64d2bf536c339dcb326c713cc859a2d361a509d629e",
         "project.edi": "e677997c09d31cc7b34fc6c5497b9f1b36be2a0eb0b613f47043d7a7e7239bcc",
-        "structures/structure.edi": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9"
+        "structures/structure.edi": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683"
       },
       "iucr_99": {
         "analysis/analysis.edi": "840ec89a79889d8eea4aec4b1f0e96f7cb26dcccf1ed223d284c14ebe7ab0957",
         "experiments/experiment.edi": "4a2d1db09cae668ab942b64d2bf536c339dcb326c713cc859a2d361a509d629e",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/structure.edi": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9"
+        "structures/structure.edi": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683"
       }
     },
     "tests/fixtures/single_crystal/fitting/fullprof/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project": {
@@ -4026,13 +4026,13 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/experiment.edi": "8bed18b538bfbd9f07d9e7d9d5b82532592ac4ca52d7ba9f6116a02abf41a9bc",
         "project.edi": "e677997c09d31cc7b34fc6c5497b9f1b36be2a0eb0b613f47043d7a7e7239bcc",
-        "structures/structure.edi": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9"
+        "structures/structure.edi": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683"
       },
       "iucr_99": {
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/experiment.edi": "8bed18b538bfbd9f07d9e7d9d5b82532592ac4ca52d7ba9f6116a02abf41a9bc",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/structure.edi": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9"
+        "structures/structure.edi": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683"
       }
     },
     "tests/fixtures/single_crystal/projects/sc-neut-cwl_pr2nio4_basic": {
@@ -4040,13 +4040,13 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/experiment.edi": "027ce45e0764ed0fe628d1ae262d7717dcb9fbc7c2005cda05c268c4898cb900",
         "project.edi": "e677997c09d31cc7b34fc6c5497b9f1b36be2a0eb0b613f47043d7a7e7239bcc",
-        "structures/structure.edi": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9"
+        "structures/structure.edi": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683"
       },
       "iucr_99": {
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/experiment.edi": "027ce45e0764ed0fe628d1ae262d7717dcb9fbc7c2005cda05c268c4898cb900",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/structure.edi": "5442dbd5c163e63107342ad98ba1000d5c470d94b3d862294b7cfa2ca8e7cdc9"
+        "structures/structure.edi": "f275d3290cafe2bc312afb3eb2497ef493d92eec176c090dd14290479a159683"
       }
     },
     "tests/fixtures/single_crystal/projects/sc-neut-cwl_tbti_anisotropic-adp": {

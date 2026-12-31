@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import math
 import re
 from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal, localcontext
@@ -145,6 +146,38 @@ def _unit_conversion(old, new, given, factor: Decimal) -> bool:
         return False
     # IUCr rounds a represented s.u. upward at its written last place.
     return old[1] is None or abs(old[1] * factor - new[1]) <= new[3]
+
+
+def within_last_printed_digit(before: str, controlled: str) -> bool:
+    """The printed precision of the old calculated value sets the absolute limit."""
+    old = _number(before)
+    observed = _number(controlled)
+    return bool(_plain_pair(old, observed) and abs(observed[0] - old[0]) <= old[3])
+
+
+def same_double(before: str, after: str) -> bool:
+    """Compare a reader's binary64 values without treating a small change as equality."""
+    old = _number(before)
+    new = _number(after)
+    if not _plain_pair(old, new):
+        return before == after
+    old_value, new_value = float(old[0]), float(new[0])
+    return math.isfinite(old_value) and old_value == new_value
+
+
+def unfitted_text(previous: str, given: str, saved: str) -> bool:
+    """A free input with no uncertainty must preserve the authored token exactly."""
+    old, source = _number(previous), _number(given)
+    return bool(
+        given == saved
+        and old is not None
+        and old[2]
+        and old[1] is None
+        and source is not None
+        and source[2]
+        and source[1] is None
+        and (old[0] == source[0] or old[0] == six_digits(source[0]))
+    )
 
 
 def unit_factor(cell: Cell) -> Decimal | None:
