@@ -2033,7 +2033,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         auto copy = std::make_shared<edi::Project>(*operation.snapshot);
         QString copiedScratch;
         if(!parent.isEmpty() && !copy->path.empty()) {
-            const auto source=QFileInfo(QString::fromStdString(copy->path)).canonicalFilePath();
+            const auto source=QFileInfo(QString::fromStdString(edi::opened_folder(*copy,staged.folder.toStdString()))).canonicalFilePath();
             if(!source.isEmpty()) {
                 copy->path=source.toStdString();copy->metadata.path=copy->path;
                 const auto relative=QDir(source).relativeFilePath(staged.root);

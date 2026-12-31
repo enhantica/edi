@@ -8963,6 +8963,11 @@ void clear_fit_result(Project& project) {
 static void save_project_impl(const Project& project, const std::string& directory,
                               std::vector<std::string>* migrated_results,
                               SaveFor purpose = SaveFor::Project) {
+    if (std::string from = opened_folder(project, directory); from != project.path) {
+        Project opened = project;
+        opened.path = std::move(from);
+        return save_project_impl(opened, directory, migrated_results, purpose);
+    }
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
     // validation, the staging and the atomic publish are crysta's writer's own.
     // Review r63 F-b: refuse a datablock name carrying a reserved fit-identity delimiter BEFORE
