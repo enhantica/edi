@@ -104,6 +104,9 @@ GsasFileRecords gsas_records(std::istream& file, const std::string& where, bool 
     };
     GsasBankRecords bank;
     if (next()) {
+        // Bytes that are no text would spoil a scan's copy, which begins with the title.
+        std::ranges::replace_if(
+            line, [](char c) { return static_cast<unsigned char>(c) < ' ' || c == '\x7f'; }, ' ');
         records.title = trimmed(line);
         if (bank_record(line, where, bank, true))
             throw IoError(where + ": the first line of a GSAS data file is its title, not a BANK record");
