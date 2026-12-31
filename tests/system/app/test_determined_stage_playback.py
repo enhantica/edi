@@ -4,8 +4,15 @@ import json
 
 import pytest
 
-from tests.fixtures.assistant_sequence.determined_terms import SCALE, X, Y, determined_pattern
+from tests.fixtures.assistant_sequence.determined_terms import (
+    LORENTZ_Y,
+    SCALE,
+    X,
+    Y,
+    determined_pattern,
+)
 from tests.system.app.test_visible_staged_fit import (
+    FINAL_SNAPSHOT,
     FIT_CONTROL,
     LOG,
     UNDO_CONTROL,
@@ -15,6 +22,7 @@ from tests.system.app.test_visible_staged_fit import (
     settle,
     shown_fit,
     submit,
+    visible_held_selection,
     visible_pair,
     watch_script,
 )
@@ -54,17 +62,19 @@ def profile_playbacks(tmp_path_factory):
                 actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
             )
             trace = native.qml(actor, LOG)
+            if kind == 'zero':
+                trace['final'] = native.qml(actor, FINAL_SNAPSHOT)
             work = json.loads(native.qml(actor, 'Session.assistant.workReportDocument()'))
         playbacks[kind] = trace, work['observations']['ui']
     return playbacks
 
 
-def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(profile_playbacks):
+def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile_playbacks):
     trace, ui = profile_playbacks['zero']
     clicks = trace['clicks']
     trial = next((i for i, row in enumerate(clicks) if X in row['free']), None)
-    assert trial is not None and trial + 1 < len(clicks), (
-        'The Lorentzian X trial needs an actual next Fit click with its weak term held'
+    assert trial is not None and trial + 4 < len(clicks), (
+        'The X trial needs its held retry, scale check, second attempt and final scale fit'
     )
     retry = clicks[trial + 1]
     assert retry['visible'] and retry['pointer'] and SCALE in retry['free'], (
@@ -80,12 +90,22 @@ def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(pro
     assert retry['values'][SCALE] == trial_end[SCALE] != clicks[trial]['values'][SCALE], (
         'The retry keeps the scale fitted on the first attempt'
     )
+    published = trace['results'].get(str(trial + 1))
+    assert published and retry['values'] == (published['values'] | {X: 0}), (
+        'The retry keeps the published trial end values other than the width it holds'
+    )
+    assert set(retry['free']) == set(clicks[trial]['free']) - {X}, (
+        'The retry clears only the Free flag for X'
+    )
     events = [i for i, row in enumerate(ui) if control_name(row) == FIT_CONTROL]
     retry_event = 2 * trial + 2
-    assert len(events) > retry_event + 2 and visible_pair([
+    assert len(events) >= 2 * (trial + 5) and visible_pair([
         ui[i] for i in events[retry_event : retry_event + 2]
     ]), 'The follow-up Fit needs its visible delivered attempt and completion'
     before_retry = ui[events[retry_event - 1] + 1 : events[retry_event]]
+    assert visible_held_selection(before_retry, trace['freeClicks'], trial + 1, X), (
+        'One visible click clears the Free box for X without any intervening Undo'
+    )
     edits = [
         row
         for row in before_retry
@@ -98,16 +118,52 @@ def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(pro
         and visible_pair(edits[:2])
         and visible_pair(edits[2:])
     ), 'The real Free box is cleared and the real value field goes to zero before the retry'
-    assert not any(control_name(row) == UNDO_CONTROL for row in before_retry), (
-        'A retry that keeps the fitted scale does not undo the first fit'
+    check_width_undos(trace, ui, events, trial)
+
+    for offset, terms, purpose in (
+        (2, [SCALE], 'The restart first checks the scale alone'),
+        (3, sorted([SCALE, X]), 'The second attempt releases X and scale together'),
+        (4, [SCALE], 'The final fit confirms the restored scale with X held'),
+    ):
+        click = clicks[trial + offset]
+        assert click['visible'] and click['pointer'] and click['free'] == terms, purpose
+        first_event = 2 * (trial + offset)
+        assert visible_pair([ui[i] for i in events[first_event : first_event + 2]]), (
+            f'{purpose} with a delivered Fit attempt and completion'
+        )
+    final = trace['final']
+    # The fixture authors the width and scale and adds measurement errors of about one sigma.
+    assert final['values'][X] == 0 and X not in final['free'], 'X stays held at exactly zero'
+    assert final['values'][Y] == LORENTZ_Y, 'The independently authored Y is preserved'
+    assert final['values'][SCALE] == pytest.approx(9, abs=0.0005), (
+        'The final scale agrees with the authored scale to three decimals'
     )
-    after_retry = ui[events[retry_event + 1] + 1 : events[retry_event + 2]]
-    undo = [row for row in after_retry if control_name(row) == UNDO_CONTROL]
-    assert visible_pair(undo, enabled_at_start=False) and [
-        row for row in trace['undoClicks'] if row['afterFits'] == trial + 2
-    ] == [{'afterFits': trial + 2, 'pointer': True}], (
-        'The real Undo button receives one click when the retried result goes back'
+    assert final['chi'].rsplit('→', 1)[-1].strip() == '1.00', (
+        'The final reduced chi-square is 1.00'
     )
+
+
+def check_width_undos(trace, ui, events, trial):
+    # ADR-0124: restarting from the project and restoring the kept fit are separate steps.
+    undos = trace['undoClicks']
+    assert [(undo['afterFits'], undo['pointer']) for undo in undos] == [
+        (trial + 2, True),
+        (trial + 4, True),
+    ], 'Exactly two toolbar Undo clicks restore the starting values and then the kept result'
+    opening = trace['openingValues']
+    kept = trace['results'].get(str(trial + 2))
+    assert kept and kept['values'][X] == 0 and kept['values'][SCALE] != opening[SCALE], (
+        'The held retry publishes a kept state distinct from the opening model'
+    )
+    for undo, expected, purpose in (
+        (undos[0], opening, 'The restart Undo restores the opening values before fitting scale'),
+        (undos[1], kept['values'], 'The second Undo restores the first kept fit before refitting'),
+    ):
+        after_fits = undo['afterFits']
+        gap = ui[events[2 * after_fits - 1] + 1 : events[2 * after_fits]]
+        reported = [row for row in gap if control_name(row) == UNDO_CONTROL]
+        assert visible_pair(reported, enabled_at_start=False), purpose
+        assert undo['values'] == expected, purpose
 
 
 def test_both_lorentzian_directions_are_first_released_in_one_fit_click(profile_playbacks):
