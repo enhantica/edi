@@ -12,6 +12,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 VARIABLES = ('CMAKE_GENERATOR_PLATFORM', 'CMAKE_GENERATOR_TOOLSET', 'CMAKE_GENERATOR_INSTANCE')
+# The pair took 5.28 s in Windows CI run 52139206374, job 161360532344,
+# and 5.13 s in run 52315699286, job 161843445276.
+CONFIGURE_TIMEOUT_SECONDS = 6
 
 
 class ConfigurationObservedError(Exception):
@@ -85,8 +88,9 @@ def observe_configuration(builder, root, monkeypatch, boundary, system='windows'
 def real_configure(root, command, selected_environment, contaminated):
     source, tree = root / 'tiny', root / 'configured'
     source.mkdir(parents=True)
+    # Generator defaults are checked before language detection.
     (source / 'CMakeLists.txt').write_text(
-        'cmake_minimum_required(VERSION 3.20)\nproject(generator_contract C)\n'
+        'cmake_minimum_required(VERSION 3.20)\nproject(generator_contract LANGUAGES NONE)\n'
         'file(WRITE "$ENV{PROTOCOL_OUTPUT}" "$ENV{CXX}|$ENV{VSCMD_ARG_TGT_ARCH}")\n'
     )
     command = list(command)
@@ -107,7 +111,12 @@ def real_configure(root, command, selected_environment, contaminated):
         environment.pop(name, None)
     environment.update(dict.fromkeys(contaminated, 'unsupported-independent-value'))
     return subprocess.run(
-        command, env=environment, capture_output=True, text=True, check=False, timeout=10
+        command,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=CONFIGURE_TIMEOUT_SECONDS,
     )
 
 
@@ -133,8 +142,11 @@ def test_every_installer_explicit_ninja_boundary_ignores_inherited_vs_defaults(
     assert (tmp_path / 'good/observed.txt').read_text() == 'independent-compiler.exe|x64', (
         'Generator cleanup retains the selected compiler and architecture environment'
     )
+    cache = (tmp_path / 'good/configured/CMakeCache.txt').read_text()
+    assert 'CMAKE_GENERATOR:INTERNAL=Ninja' in cache.splitlines(), (
+        'CMake configured the successful build with Ninja'
+    )
     if boundary == 'desktop':
-        cache = (tmp_path / 'good/configured/CMakeCache.txt').read_text()
         assert 'CMAKE_MSVC_RUNTIME_LIBRARY:UNINITIALIZED=MultiThreadedDLL' in cache, (
             'Installer generator cleanup preserves the shared dynamic release CRT selection'
         )
@@ -143,6 +155,14 @@ def test_every_installer_explicit_ninja_boundary_ignores_inherited_vs_defaults(
     result = real_configure(tmp_path / 'escape', escaped, environment, contaminated)
     assert result.returncode != 0, (
         'Removing explicit generator selection exposes actual inherited VS-only conflicts'
+    )
+    rejected_settings = [name.removeprefix('CMAKE_GENERATOR_').lower() for name in contaminated]
+    assert any(
+        f'does not support {setting} specification' in result.stderr
+        for setting in rejected_settings
+    ), (
+        'CMake rejects an injected generator setting after explicit selection is removed',
+        result.stderr,
     )
 
 

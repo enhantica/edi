@@ -372,12 +372,20 @@ class UsageAccountProof final : public QObject {
         prerequisite(e11_test_inputs::phase("EDI_E11_USAGE_ACCOUNT_PHASE") == e11_usage_phase::phase(),
                      "selected usage phase must match its compiled source adapter");
         const auto root = e11_test_inputs::sourceRoot("EDI_E11_USAGE_ACCOUNT_SOURCE_ROOT");
-        QFile source(root + "/app/qml/Components/AssistantPanel.qml");
+        const auto panelPath = QStringLiteral("/qml/Components/AssistantPanel.qml");
+        QFile source(root + "/app" + panelPath);
         prerequisite(source.open(QIODevice::ReadOnly), "cannot read exact selected Panel source");
-        prerequisite(
-            QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256).toHex() ==
-                e11_usage_phase::panelHash(),
-            "selected phase Panel preimage differs");
+        const auto sourceBytes = source.readAll();
+        if (e11_usage_phase::phase() == "original") {
+            prerequisite(
+                QCryptographicHash::hash(sourceBytes, QCryptographicHash::Sha256).toHex() ==
+                    e11_usage_phase::panelHash(),
+                "selected original phase Panel preimage differs");
+        } else {
+            QFile builtPanel(QStringLiteral(":/qt/qml/edi/app") + panelPath);
+            prerequisite(builtPanel.open(QIODevice::ReadOnly) && builtPanel.readAll() == sourceBytes,
+                         "native Panel bundled in the runner must match the selected source checkout");
+        }
         prerequisite(
             applicationInfo && qjsEngine(applicationInfo) == engine_ && !engine_->hasError(),
             "actual imported singleton and clean proof engine must be identical");
