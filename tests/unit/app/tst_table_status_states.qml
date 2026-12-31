@@ -120,7 +120,7 @@ Item {
                 verify(waitForPolish(table), "A changed outcome completes status layout");
                 compare(Ui.find(group, "experiments.fit.0"), cell, "Fit transitions update the same live cell");
                 compare(cell.toolTip, word, "The tooltip retains the outcome or the exact partial count");
-                verify(!Render.texts(cell).some(item => item.text === word), "Outcome words stay in the tooltip");
+                verify(!Render.texts(cell).some(item => item.text.toLowerCase().includes(word.toLowerCase())), "Outcome words stay in the tooltip");
                 const colour = count ? Style.Colors.green : Style.Colors.themeForegroundDisabled;
                 drawnRing(cell, colour);
                 const visibleMark = () => Render.descendants(cell).find(item => item.visible && typeof item.shape === "string");

@@ -99,7 +99,9 @@ TestCase {
                     verify(site !== undefined && site.length >= 5, "The authored atom loop contains the expected coordinates");
                     const token = /\((0\.\d+)\)$/.exec(site[coordinate + 2]);
                     if (token !== null)
-                        return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
+                        return Object.assign({}, row, {
+                            decimals: 1 - Math.floor(Math.log10(Number(token[1]))), requireRoundedDisplay: true
+                        });
                 }
                 if (data.tag === "pd-neut-cwl_yap-spodi_3k" && block.name === "Al2O3" &&
                     row.category === "cell" && row.name === "length_c") {
@@ -214,7 +216,7 @@ TestCase {
                    "The displayed field owns the full independently implied value: " + key(row));
             const shown = field.text.trim().replace(/ ?[%°]$/, "");
             const fraction = /^(-?\d+)\/(\d+)$/.exec(shown);
-            if (fraction) {
+            if (fraction && !row.requireRoundedDisplay) {
                 verify(Math.abs(Number(fraction[1]) / Number(fraction[2]) - row.value) < 1e-10,
                     " gate 3 the displayed fraction is the exact crysta-implied value: " + key(row));
             } else {
@@ -242,9 +244,9 @@ TestCase {
                         break;
                     }
                 }
-                verify(exact || Math.abs(value - expected) < 1e-10,
+                verify((!row.requireRoundedDisplay && exact) || Math.abs(value - expected) < 1e-10,
                        "The field shows the implied number at a permitted precision: " + key(row) +
-                       " shows " + shown + ", expected " + expected + " or " + row.value);
+                       " shows " + shown + ", expected " + expected + (row.requireRoundedDisplay ? "" : " or " + row.value));
             }
             reached.push(key(row));
         }

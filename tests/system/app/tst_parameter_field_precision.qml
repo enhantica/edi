@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
+import EasyApplication.Gui.Style as Style
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -19,6 +20,12 @@ TestCase {
     Component {
         id: application
         Main { width: 1440; height: 900; visible: true }
+    }
+
+    FontMetrics { id: numberMetrics }
+    Component {
+        id: temporaryBinding
+        Binding {}
     }
 
     function init() {
@@ -90,17 +97,63 @@ TestCase {
         return expected;
     }
 
-    function idleText(control, stored, hasSu, table) {
-        // These values have one integer digit, so six significant digits give five decimal places.
-        // The authored uncertainty uses eight decimal places.
+    function restingText(stored, hasSu, table) {
+        // The authored uncertainty uses eight decimals; six significant digits give five here.
         const decimals = hasSu ? 8 : table ? 5 : stored.split(".")[1].length;
-        for (let places = decimals; places >= 0; --places) {
-            const rounded = Number(stored).toFixed(places);
-            const candidate = hasSu || places === 0 ? rounded : rounded.replace(/\.?0+$/, "");
-            if (control.fullMetrics.advanceWidth(candidate) <= control.room + 0.01)
-                return candidate;
+        const rounded = Number(stored).toFixed(decimals);
+        return hasSu ? rounded : rounded.replace(/\.?0+$/, "");
+    }
+
+    function compareRestingText(control, width, expected, message, differences) {
+        const layout = temporaryBinding.createObject(test, {target: control, property: "width", value: width});
+        try {
+            tryCompare(control, "width", width, 2000, "The witness uses the declared width");
+            verify(waitForPolish(app), "The resting control has finished its layout");
+            if (differences !== undefined) {
+                if (control.text !== expected)
+                    differences.push(message + ": " + control.text + ", expected " + expected);
+            } else {
+                tryCompare(control, "text", expected, 2000, message);
+            }
+            compare(control.font.pixelSize, Style.Sizes.fontPixelSize, "The number uses the normal font size");
+            verify(control.contentWidth <= control.width - control.leftPadding - control.rightPadding + 0.01,
+                   "The resting text fits inside the control's drawn text area");
+        } finally {
+            layout.when = false;
+            layout.destroy();
         }
-        fail("No rounded decimal for " + stored + " fits " + control.objectName + " at its normal size");
+    }
+
+    function checkRoomy(control, stored, hasSu, table, differences) {
+        // Declare enough width for all digits with a generous reserve for the unit and field chrome.
+        const width = 240;
+        const expected = restingText(stored, hasSu, table);
+        numberMetrics.font = control.font;
+        verify(numberMetrics.advanceWidth(expected) <= width - 72, "The expected number fits the roomy witness");
+        compareRestingText(control, width, expected, "Roomy resting value keeps every prescribed digit", differences);
+    }
+
+    function checkNarrowCell(cell, stored, differences) {
+        // Fix both paddings. Set a text budget between the authored three- and four-place forms.
+        const expected = Number(stored).toFixed(3);
+        const longer = Number(stored).toFixed(4);
+        numberMetrics.font = cell.font;
+        const shortWidth = numberMetrics.advanceWidth(expected);
+        const longWidth = numberMetrics.advanceWidth(longer);
+        verify(shortWidth < longWidth, "The next decimal place needs more room");
+        const left = temporaryBinding.createObject(test, {target: cell, property: "leftPadding", value: 12});
+        const right = temporaryBinding.createObject(test, {target: cell, property: "fullRightPadding", value: 12});
+        try {
+            compare(cell.leftPadding, 12, "The narrow witness reserves its left inset");
+            compare(cell.rightPadding, 12, "The narrow witness reserves its right inset");
+            compareRestingText(cell, 24 + (shortWidth + longWidth) / 2, expected,
+                               "Narrow resting value rounds to the longest number that fits", differences);
+        } finally {
+            left.when = false;
+            right.when = false;
+            left.destroy();
+            right.destroy();
+        }
     }
 
     function checkAfterEdit(control, full, table) {
@@ -109,12 +162,9 @@ TestCase {
         Ui.scrollIntoView(control);
         tryCompare(control.item, "hasUncertainty", false, 2000,
                    "A numeric replacement clears the old fit uncertainty");
-        verify(waitForPolish(app), "The resting control has finished its layout");
-        const expected = idleText(control, full, false, table);
-        tryCompare(control, "text", expected, 2000, "Resting text uses the committed value, current uncertainty and available width");
-        verify(control.fullMetrics.advanceWidth(control.text) <= control.room + 0.01 &&
-               control.font.pixelSize === control.fullMetrics.font.pixelSize,
-               "The resting text fits at its normal font size");
+        checkRoomy(control, full, false, table);
+        if (table)
+            checkNarrowCell(control, full);
         checkHoverIsClosed(control);
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
@@ -173,15 +223,8 @@ TestCase {
         compare(item.hasUncertainty, data.hasSu, "The input distinguishes an absent uncertainty");
         const before = snapshot(project, item);
         verify(!project.canUndo && !project.modified, "Opening the witness creates no Undo entry");
-        verify(waitForPolish(app), "The resting field has its normal width");
         const differences = [];
-        const firstText = idleText(field, data.full, data.hasSu, false);
-        if (field.text !== firstText) {
-            differences.push("Original field: " + field.text + ", expected " + firstText
-                + ", text room " + field.room + " px, drawable room "
-                + (field.fittedRoom + field.unitsGiven) + " px, longer text width "
-                + field.fullMetrics.advanceWidth(firstText) + " px");
-        }
+        checkRoomy(field, data.full, data.hasSu, false, differences);
 
         Ui.scrollIntoView(field);
         verify(waitForPolish(app), "The field can be hovered within the real viewport");
@@ -202,10 +245,8 @@ TestCase {
         tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
 
         const cell = tableCell(item);
-        verify(waitForPolish(app), "The Analysis cell has its own resting width");
-        const firstTableText = idleText(cell, data.full, data.hasSu, true);
-        if (cell.text !== firstTableText)
-            differences.push("Original Analysis cell: " + cell.text + ", expected " + firstTableText);
+        checkRoomy(cell, data.full, data.hasSu, true, differences);
+        checkNarrowCell(cell, data.full, differences);
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
         Ui.focusParameter(test, editor);
