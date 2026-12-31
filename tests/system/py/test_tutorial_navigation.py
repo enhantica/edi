@@ -295,12 +295,18 @@ def check_replayed_view(receipt, row):
         + stopped_at(run, lesson)
     )
     if kind == 'field_pointer_aims_at_the_input_center':
-        if target.endswith('.list'):
-            return  # The authored step names the table, not a particular input.
-        measured = markers(run, 'TUTORIAL_FIELD_POINTER ', lesson)
-        assert [step['target'] for step in measured if step['step'] == number] == [target], (
-            'The same authored view measures the pointer at the reached control'
+        magnetic_table = (
+            lesson == 'lesson-5.5' and target == 'generated.space_group_symop_magn_centering.list'
         )
+        marked_control = magnetic_table or lesson == 'lesson-3.5'
+        if target.endswith('.list') and not magnetic_table:
+            return
+        measured = markers(run, 'TUTORIAL_FIELD_POINTER ', lesson)
+        assert [
+            step['target']
+            for step in measured
+            if step['step'] == number and (not marked_control or step.get('measured') is True)
+        ] == [target], 'The same authored view measures the pointer at the reached control'
         return
     arrivals = [
         state

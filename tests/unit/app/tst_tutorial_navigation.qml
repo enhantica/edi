@@ -1812,7 +1812,9 @@ TestCase {
     }
     // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
     function measureWalkedField(tutorial, step, control, index) {
-        if (/^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
+        const table = tutorial === "lesson-5.5" && step.target === "generated.space_group_symop_magn_centering.list";
+        const anchoredCell = tutorial === "lesson-3.5" && /^(parameters\.[^@]+@|correlations\.)/.test(step.target);
+        if (!table && /^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
             return;
         // The atom and parameter tables have rows of their own: here the value typed before still moves their columns.
         if (/^(atomSite|atomSiteAdp)\./.test(step.target)
@@ -1828,18 +1830,31 @@ TestCase {
                 inputs = inputFields(liveTarget(step.target), true);
                 return inputs.length === 1;
             }, 5000, "A walked text or choice field shows its input: " + step.target);
-        if (inputs.length > 0) {
+        const measureInput = !table && inputs.length > 0;
+        const surface = measureInput ? inputs[0].background : table || anchoredCell ? Ui.target(control) : null;
+        if (table || anchoredCell)
+            verify(Ui.rendered(surface), "The authored card reaches its rendered table, cell or tool: " + step.target);
+        if (surface !== null) {
             let before = "";
             tryVerify(() => {
                 OnboardingProbe.advanceClock(1000);
                 OnboardingProbe.incubate(app);
-                const now = JSON.stringify([Geometry.rect(inputs[0].background, app.contentItem), bodyBox()]), still = now === before;
+                const now = JSON.stringify([Geometry.rect(surface, app.contentItem), bodyBox()]), still = now === before;
                 before = now;
                 return still && panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
             }, 5000, "The card and field of a walked step are at rest before the pointer is measured");
-            centredOn(inputs[0].background, step.target);
+            if (measureInput) {
+                centredOn(surface, step.target);
+            } else {
+                const targetBox = Geometry.rect(surface, app.contentItem), frame = targetFrame(), pointer = paintedPointer();
+                verify(Geometry.overlap(frame, targetBox) > 0, "The visible frame belongs to the named table, cell or tool: " + step.target);
+                verify(Geometry.pointDistance(pointer.tip, frame) <= 2, "The painted pointer touches that target frame: " + step.target);
+                verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+                    "The painted pointer reaches the named rendered control: " + step.target);
+            }
         }
-        console.info("TUTORIAL_FIELD_POINTER " + JSON.stringify({id: tutorial, step: index + 1, target: step.target, field: named ? inputs.length === 1 : inputs.length > 0}));
+        console.info("TUTORIAL_FIELD_POINTER " + JSON.stringify({id: tutorial, step: index + 1, target: step.target,
+            field: named ? inputs.length === 1 : measureInput, measured: surface !== null}));
     }
     function test_field_pointer_aims_at_the_input_center_data() {
         return lessonRows(true);
@@ -2246,14 +2261,15 @@ TestCase {
     }
     function aboveDialog(dialog) {
         // Class: a tutorial callout is occluded by a later-opened modal surface.
-        verify(dialog && dialog.visible && panel.visible, "A tutorial dialog and its guiding callout are both visible");
-        verify(panel.opacity > 0.99 && panel.contentItem.opacity > 0.99, "The dialog's callout is fully visible after injected settling");
-        verify(dialog.contentItem && Ui.rendered(dialog.contentItem), "The actual open dialog exposes its rendered surface for inspection");
+        verify(dialog !== null && dialog !== undefined, "The actual tutorial dialog is present");
         // ADR-0120: a modal dialog lies above the card, so the card stands beside what the dialog holds.
         tryVerify(() => {
             settleTour();
-            return dialog.opacity === 1 && !panel.settling && panel.shownStep === panel.step;
+            return dialog.visible && dialog.opacity === 1 && panel.visible &&
+                panel.opacity > 0.99 && panel.contentItem.opacity > 0.99 &&
+                !panel.settling && panel.shownStep === panel.step;
         }, 5000, "The dialog and its callout finish appearing before they are compared");
+        verify(dialog.contentItem && Ui.rendered(dialog.contentItem), "The actual open dialog exposes its rendered surface for inspection");
         const content = Geometry.rect(dialog.contentItem, app.contentItem);
         compare(Geometry.overlap(bodyBox(), content), 0, "The callout covers nothing the open dialog holds: " + JSON.stringify({card: bodyBox(), content: content}));
         // Compare the composed window with the callout's own subtree. Clear
@@ -3515,6 +3531,7 @@ TestCase {
         selectAuthoredStep(fit);
         panel.show();
         settleTour();
+        settleCard();
         compare(tourFitStarted, false, "Entering the Fit explanation waits for an actual user action");
         press(one(panel, "tutorial.next"), "Next runs the described fit");
         tryVerify(() => tourFitStarted, 15000, "Next on the Fit step actually starts the real LBCO fit");

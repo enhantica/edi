@@ -29,6 +29,7 @@
     "examples.search"
   ],
   "lesson-2.5": [
+    "alias.parameter.7",
     "alias.remove.6",
     "atomSite.wyckoffLetter.1",
     "constraint.remove.2",
@@ -136,6 +137,7 @@
   ],
   "lesson-5.4": [
     "atomSiteMoment.modulus.0",
+    "atomSiteMoment.symmform.0",
     "atomSiteMoments.list",
     "examples.search",
     "magneticSpaceGroup.numberBns",
@@ -160,6 +162,7 @@
   "lesson-5.9": [
     "examples.search",
     "propagationVector.vector.0",
+    "propagationVector.vector.1",
     "symmetryModes.list"
   ],
   "lesson-6.1": [
