@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """The order in which the banks of one time-of-flight measurement are loaded."""
 
+import shutil
+from pathlib import Path
+
 import edi
 import pytest
 
@@ -31,3 +34,20 @@ def test_the_banks_of_a_gsas_file(tmp_path, banks, kept):
         name='s', data_path=path, beam_mode='time-of-flight'
     )
     assert [bank.name.removeprefix('s_bank') for bank in loaded] == [str(k) for k in kept]
+
+
+def banks(project):
+    return [bank.name for bank in project.experiments['wish'].datasets[0].banks]
+
+
+def test_the_banks_of_a_project_file(tmp_path):
+    saved = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project'
+    root = tmp_path / 'project'
+    shutil.copytree(saved, root)
+    # The project is saved with the lower angle first, and opening it moves nothing.
+    assert banks(edi.Project.load(str(root))) == ['wish_4_7', 'wish_5_6']
+    project = edi.Project.load(str(root))
+    for name in ('wish_4_7', 'wish_5_6'):
+        project.experiments.remove(name)
+    project.experiments.add_from_edi_path(root / 'experiments/wish.edi')
+    assert banks(project) == ['wish_5_6', 'wish_4_7']

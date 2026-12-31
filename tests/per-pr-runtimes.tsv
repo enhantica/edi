@@ -353271,6 +353271,7 @@ UNMEASURED:not-measured-in-this-join	tests/test_linked_scan_refit.py::test_a_lin
 0.000	tests/test_loaded_bank_order.py::test_the_banks_of_a_gsas_file[one without either: the name]
 0.000	tests/test_loaded_bank_order.py::test_the_banks_of_a_gsas_file[the angle outweighs DIFC]
 0.000	tests/test_loaded_bank_order.py::test_the_banks_of_a_gsas_file[the same angle: as given]
+0.000	tests/test_loaded_bank_order.py::test_the_banks_of_a_project_file
 1.860	tests/test_magnetic_child_reflections.py::test_a_child_has_the_size_broadening_of_its_parent
 2.120	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[cosio]
 0.960	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[lbco]

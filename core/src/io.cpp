@@ -6040,7 +6040,8 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                           (held ? "in the project" : "in this load"));
         }
     };
-    std::vector<std::string> files;  // of each loaded experiment
+    std::vector<std::string> files;     // of each loaded experiment
+    std::vector<std::string> measured;  // and its dataset, when it is one bank of several
     for (const std::string& path : paths) {
         if (going && !going()) return loaded;
         const std::vector<std::string> texts =
@@ -6066,6 +6067,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
             require_held_links(project, experiment, path + ": ");
             settle_extracted_intensities(project, experiment, path + ": ", on_warning);
             taken(path, experiment.name);
+            measured.push_back(shared_dataset);
             if (grouped) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
@@ -6078,15 +6080,22 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
         }
         if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
-    // One file of several datasets keeps the order it was saved in; files loaded together take the
-    // rule's.
-    if (files.size() != paths.size()) return loaded;
-    std::vector<const BraggPdExperiment*> banks;
-    banks.reserve(loaded.size());
-    for (const BraggPdExperiment& each : loaded) banks.push_back(&each);
+    // Files of one experiment each are ordered together, else the banks of each dataset of a file.
+    const bool together = files.size() == paths.size();
     std::vector<BraggPdExperiment> ordered;
     ordered.reserve(loaded.size());
-    for (const std::size_t at : loaded_bank_order(banks, files)) ordered.push_back(loaded[at]);
+    for (std::size_t from = 0, to = 0; from < loaded.size(); from = to) {
+        std::vector<const BraggPdExperiment*> banks;
+        do {
+            banks.push_back(&loaded[to++]);
+        } while (to < loaded.size() &&
+                 (together || (!measured[to].empty() && files[to] == files[from] &&
+                               measured[to] == measured[from])));
+        const std::vector<std::string> theirs(files.begin() + static_cast<std::ptrdiff_t>(from),
+                                              files.begin() + static_cast<std::ptrdiff_t>(to));
+        for (const std::size_t at : loaded_bank_order(banks, theirs))
+            ordered.push_back(*banks[at]);
+    }
     return ordered;
 }
 

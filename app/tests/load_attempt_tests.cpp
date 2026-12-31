@@ -12788,7 +12788,7 @@ private slots:
         QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), before + 6);
-        const double expected[] = {4100, 3100, 2200, 2100, 1200, 1100};  // the larger DIFC first (ADR-0134)
+        const double expected[] = {1200, 1100, 2200, 2100, 3100, 4100};  // each file its larger DIFC first (ADR-0134)
         for (std::size_t i = 0; i < 6; ++i) QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(), expected[i]);
     }
 
