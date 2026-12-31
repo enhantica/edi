@@ -44,7 +44,9 @@ std::string harmonic(const ExampleCopy& copy) {
     std::string pattern = copy.read("experiments/pattern.edi");
     const std::size_t at = pattern.find("LaMnO3 S040 ");
     REQUIRE(at != std::string::npos);
-    pattern.replace(at, pattern.find('\n', at) - at, "LaMnO3 S040 1656.178");
+    const std::size_t mark = pattern.find("()", at);
+    REQUIRE(mark < pattern.find('\n', at));
+    pattern.erase(mark, 2);
     const std::size_t row = pattern.find("LaMnO3 isotropic stephens ");
     REQUIRE(row != std::string::npos);
     pattern.replace(row, pattern.find('\n', row) + 1 - row,
