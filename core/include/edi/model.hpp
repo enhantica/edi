@@ -6435,6 +6435,7 @@ struct FittedInputs {
     struct Value {
         double value = 0.0;
         crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
+        bool given = false;  // in digits a save keeps
     };
     std::string model;
     std::vector<Value> values;

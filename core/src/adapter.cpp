@@ -14538,7 +14538,8 @@ void know_fit_inputs(Project& project) {
     auto inputs = std::make_shared<FittedInputs>();
     inputs->model = model.text;
     inputs->values.reserve(model.values.size());
-    for (const Parameter* parameter : model.values) inputs->values.push_back({parameter->value.get(), parameter->uncertainty.get()});
+    for (const Parameter* parameter : model.values)
+        inputs->values.push_back({parameter->value.get(), parameter->uncertainty.get(), holds_given(*parameter)});
     project.fit_result.inputs = std::move(inputs);
 }
 
@@ -14551,10 +14552,12 @@ FitInputsChanged fit_inputs_changed(const Project& project) {
         changed.model = true;
         return changed;
     }
-    // A save writes a value with an uncertainty in the digits that has, so the number it leaves is no other one.
+    // A save writes a value with an uncertainty in the digits that has, and one without in six unless it was given in more
+    // (a background point placed by the program is not), so the number it leaves is no other one.
     const auto same = [](const Parameter& parameter, const FittedInputs::Value& was) {
         const double value = parameter.value.get();
         if (value == was.value || (std::isnan(value) && std::isnan(was.value))) return true;
+        if (!was.given && was.uncertainty.is_none() && crysta::round_plain(was.value) == value) return true;
         return std::ranges::any_of(std::array{was.uncertainty, parameter.uncertainty.get()}, [&](const crysta::Uncertainty& su) {
             return !su.is_none() && crysta::same_fitted_value(value, was.value, su, crysta::kDefaultSuRule);
         });

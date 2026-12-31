@@ -249,6 +249,7 @@ NOT_STORAGE = {
     'FitResultRecord::inputs': 'the values and the model the fit used, not saved (ADR-0152)',
     'FittedInputs::model': "that model's text, not saved",
     'FittedInputs::values': 'those values, not saved',
+    'Value::given': 'whether a save keeps the digits of one of them, not saved',
     'Value::value': 'one of them, not saved',
     'Value::uncertainty': 'its uncertainty, not saved',
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',

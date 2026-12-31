@@ -9144,6 +9144,11 @@
       "not_storage": "its uncertainty, not saved"
     },
     {
+      "member": "Value::given",
+      "type": "bool",
+      "not_storage": "whether a save keeps the digits of one of them, not saved"
+    },
+    {
       "member": "FitResultRecord::result_kind",
       "type": "std::string",
       "category": "_fit_result"

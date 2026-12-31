@@ -99,7 +99,7 @@ def test_a_save_and_what_only_the_next_fit_reads_change_nothing(tmp_path: Path) 
     project = edi.Project.load(root)
     assert not _changed(project)
     project.experiments['east'].background_terms[0].coef.free = False
-    project.analysis.minimizer.max_iterations = 7
+    project.analysis.stop_rules = 'chi_square_change'
     project.calculate()
     project.save()
     assert _figures(root) == before
@@ -112,8 +112,7 @@ def _other_weight(project: edi.Project) -> None:
 
 def _other_window(project: edi.Project) -> None:
     # As many points as before, but others.
-    region = next(iter(project.experiments['west'].excluded_regions))
-    region.start, region.end = 5003.5, 5004.5
+    project.experiments['west'].excluded_regions = [(5003.5, 5004.5)]
 
 
 def _gone(project: edi.Project) -> None:
@@ -199,6 +198,7 @@ def test_an_older_file_saves_as_it_was_and_is_not_called_outdated(tmp_path: Path
     'example',
     [
         'pd-neut-cwl_lbco-hrpt',
+        'pd-neut-cwl_cosio-d20_2k',  # the program places its background points
         'pd-neut-xray-cwl_pbso4-d1a-lab',
         'sc-neut-cwl_tb2ti2o7-heidi_exclusions',
     ],
@@ -209,6 +209,7 @@ def test_a_real_fit_stays_current_through_saves(example, tmp_path: Path) -> None
     project.analysis.fit()
     project.save()
     first = _loop(root, '_fit_result_bank')
+    figures = _figures(root)
     assert first
     assert all(row['points_digest'] != '.' for row in first)
     assert not _changed(project)
@@ -216,10 +217,20 @@ def test_a_real_fit_stays_current_through_saves(example, tmp_path: Path) -> None
     assert not _changed(project)
     project.calculate()
     project.save()
-    assert [row['points_digest'] for row in _loop(root, '_fit_result_bank')] == [
-        row['points_digest'] for row in first
-    ]
+    assert _figures(root) == figures
     assert not _changed(edi.Project.load(root))
+
+
+def test_a_fixed_value_changed_in_its_seventh_digit_is_a_change(tmp_path: Path) -> None:
+    root = Path(shutil.copytree(fixture_project('pd-neut-cwl_lbco-hrpt'), tmp_path / 'project'))
+    project = edi.Project.load(root)
+    wavelength = project.experiments[0].instrument.setup_wavelength
+    wavelength.value = 1.494123
+    project.analysis.fit()
+    project.save()
+    assert not _changed(project)
+    wavelength.value = 1.494124
+    assert 'wavelength' in _changed(project)
 
 
 def test_a_digest_that_is_none_is_refused_by_name(tmp_path: Path) -> None:

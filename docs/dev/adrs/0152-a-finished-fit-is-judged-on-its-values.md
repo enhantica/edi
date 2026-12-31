@@ -149,8 +149,9 @@ a value outside its documented range.
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that
    names nothing. The result then carries one mark, that the model lost something the fit used (`fit_lost_part`), which
    an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
-   Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
-   correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
+   Results, the reports and the assistant call the result outdated. A saved file holds the mark in two
+   ways: the fit's correlations keep their names, and the fit's whole count of points is larger than the sum of its
+   experiments where one of them is gone. A project opened again shows no mark where neither tells.
 7. **A value nobody fitted keeps the digits it was given** (the owner, 2026-12-25). A saved project opened again gives
    the same fit, so a value without an uncertainty is saved as the file or the person gave it, character for character:
    `54902.1875`, `0.50`, `1.50e-3`. `Parameter::given` holds that text beside the number, and crysta writes it only
