@@ -2803,6 +2803,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Components/AtomTypeDialog.qml",
+    "app/qml/Globals/NumberText.qml",
     "app/qml/Pages/Analysis/ParametersGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/qml/Style/AppSizes.qml",
