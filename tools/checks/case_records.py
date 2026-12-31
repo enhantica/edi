@@ -56,7 +56,7 @@ def section(structure_from: str, case_tags: list[dict[str, str]]) -> str:
     return 'Powder'
 
 
-# Families of the registry with one value each, there for the experiment type's boxes; no list shows them.
+# The registry's families of one value each, for the experiment type's boxes; no list shows them.
 ONE_VALUE = ('dimensionality', 'polarisation')
 
 
