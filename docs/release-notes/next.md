@@ -12,11 +12,12 @@
 ## 🔄 Changed
 
 - Auto fit chooses what to free when nothing is ticked, and marks values that cannot be true. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- Fits can end at other values: Combined replaces the older fit methods, and Le Bail and joint fits are improved. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Combined replaces Auto and Fast descent and ladder; scans that used Fast descent and ladder can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Le Bail and joint fits are improved and can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Patterns can change: corrected X-ray values of some elements, Eu²⁺ for a magnetic Eu, and atoms given at an equivalent point. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Data without usable uncertainties get counting errors, and masked points are left out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - After loading or replacing data, choose Joint again. `desktop` `web` <!-- interfaces: desktop,web -->
-- Instrument files end in .edi. 26.20 cannot open projects that use the new features. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Instrument files end in .edi. 26.20 cannot open projects saved with Combined or other new features. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Import or export FullProf time-of-flight projects with extinction again. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed

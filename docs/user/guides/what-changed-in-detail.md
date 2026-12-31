@@ -65,10 +65,12 @@ The notes in the app name the main changes. This page has all of them.
 - A fit of your own can stop when you click New session or Disconnect in the assistant after an Auto fit with Show actions. The assistant then takes no messages until you open the project again.
 - A project saved and opened again can give a slightly different χ², as fixed values are saved with six digits.
 - Natural Sm, Eu, Gd and Cd scatter neutrons with the real part of their scattering length only.
+- On a Mac, the picture can stand still for up to two seconds while a project opens.
 - Auto fit can be slow with several large datasets; turn off Show actions to speed it up.
 - With Show actions on, Auto fit can use Free boxes, constraints or a new background it does not show.
 - A change in the Text tab that is not applied before a fit puts the old values back when you apply it afterwards; apply it first.
 - Do not save the same project from two computers at the same time.
+- Open a project by its real folder, not through a link to it; a save may not reach the real folder.
 - Save project as needs a new name, even after Replace; use Save to update the open project.
 - A project made from an example without authors is saved with '.' as its author.
 - The first save of a report with PDF can be refused just after its page opens; save it again.
