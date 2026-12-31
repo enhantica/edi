@@ -279,6 +279,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     std::set<std::string> visible;
     for (const NamedSlot& slot : named_slots(measured)) {
         visible.insert(slot.unique_name);
+        visible.insert(slot.id);  // the other spelling an alias may have
     }
     for (const auto& alias : project.aliases) {
         if (!visible.contains(alias->parameter_unique_name.value())) {
@@ -602,6 +603,7 @@ constexpr std::size_t every_fit = static_cast<std::size_t>(-1);  // a constraint
 struct RelationOwners {
     std::map<std::string, std::optional<std::size_t>> alias_owner;  // alias id -> its experiment, if any
     std::map<std::string, std::size_t> constraint_owner;            // constraint id -> its experiment, or every_fit
+    std::map<std::string, std::string> alias_target;                // alias id -> its parameter's unique name
 };
 
 // Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
@@ -625,9 +627,15 @@ RelationOwners relation_owners(const Project& project, const std::string& surfac
             }
         }
     }
-    std::map<std::string, std::string> alias_target;
+    std::map<std::string, std::string>& alias_target = out.alias_target;
+    // An alias may name its parameter by its slot id, which does not begin with the datablock.
+    const ActiveView view(project);
+    std::map<const Parameter*, std::string> unique;
+    if (!project.aliases.empty())
+        for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) unique.emplace(slot.parameter, slot.unique_name);  // only read
     for (const auto& alias : project.aliases) {
-        const std::string& name = alias->parameter_unique_name.value();
+        std::string name = alias->parameter_unique_name.value();
+        if (const auto found = unique.find(view.resolve(name)); found != unique.end()) name = found->second;
         const auto found = datablock.find(name.substr(0, name.find('.')));
         alias_owner[alias->id.value()] = found == datablock.end() ? std::nullopt : std::optional(found->second);
         alias_target[alias->id.value()] = name;
@@ -722,6 +730,8 @@ void build_copies(std::deque<One>& fits, const Project& project, const std::opti
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
             if (relations.alias_owner.at(alias->id.value()) == e) {
+                // A slot id depends on how many structures the project has, and the copy may have fewer.
+                alias->parameter_unique_name = relations.alias_target.at(alias->id.value());
                 own_aliases.push_back(alias);
             }
         }
@@ -840,20 +850,52 @@ void write_parameters_back(One& one, const std::map<ParameterKey, const Paramete
 
 }  // namespace
 
-std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names) {
-    std::vector<BankMetric> banks;
+BankMetric PhaseCurves::agreement() const {
+    double sum = 0, weight = 0;
+    for (std::size_t i = 0; i < residual.size(); ++i) sum += residual[i] * residual[i], weight += observed[i] * observed[i];
+    return {bank, residual.size(), rwp_of(sum, weight), sum};
+}
+
+std::optional<PhaseCurves> stored_phase_curves(const BraggPdExperiment& experiment) {
+    if (!experiment.data) return std::nullopt;
+    const PdDataBase& data = *experiment.data;
+    const auto& residual = data.residual.values();
+    const auto& order = data.component_order.values();
+    const auto& net = data.component_intensities_net.values();
+    const std::vector<double>&observed = data.intensity_meas.get(), &su = data.intensity_meas_su.get();
+    if (residual.empty() || observed.size() != residual.size() || su.size() != residual.size() || net.size() != residual.size() * order.size()) return std::nullopt;
+    PhaseCurves curves{.bank = experiment.name.value(), .rows = {}, .residual = {}, .observed = {}, .phases = {}};
+    for (std::size_t row = 0; row < residual.size(); ++row) {
+        if (!std::isfinite(residual[row]) || !(su[row] > 0)) continue;  // left out of the fit
+        curves.rows.push_back(row);
+        curves.residual.push_back(residual[row] / su[row]);
+        curves.observed.push_back(observed[row] / su[row]);
+    }
+    for (std::size_t phase = 0; phase < order.size(); ++phase) {
+        auto& curve = curves.phases[order[phase]];
+        curve.reserve(curves.rows.size());
+        for (const auto row : curves.rows) curve.push_back(net[row * order.size() + phase] / su[row]);
+    }
+    return curves;
+}
+
+std::optional<PhaseCurves> phase_curves(const Project& project, const std::string& name, const std::string& only) {
     for (std::size_t at = 0; at < project.experiments.size(); ++at) {
-        if (std::ranges::find(names, project.experiments[at]->name.value()) == names.end()) continue;
+        if (project.experiments[at]->name.value() != name) continue;
         try {
             One one(project, at);
-            one.copy.constraints.assign({});  // the values are set, and one may name another experiment
+            one.copy.constraints.assign({});  // the values are set; the caller moves none a constraint names
             one.copy.aliases.assign({});
-            const auto held = present_agreement(one.copy);
-            if (held.chi_square) banks.push_back(held_bank(one, held));
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it is missing from the list
+            if (!only.empty())
+                for (const auto& link : one.copy.experiment().linked_structures)
+                    if (linked_name(project, *link) != only) link->enabled = false;
+            one.copy.calculate(DueEstimates::Defer);
+            return stored_phase_curves(one.copy.experiment());
+        } catch (const std::exception&) {
+            return std::nullopt;
         }
     }
-    return banks;
+    return std::nullopt;
 }
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it

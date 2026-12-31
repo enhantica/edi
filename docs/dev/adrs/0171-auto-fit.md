@@ -41,14 +41,21 @@ squares, χ²ᵣ is χ² / (N − P).
    group the magnetic one names, or the only one there if it names none. Without such a phase there is no tie: the
    scale is fitted, or held when the moments are fitted. On a pattern with no nuclear phase it is fitted only when
    ticked with the moments held and not all 0. Magnetic peaks go with the scale times the moments squared. When all
-   patterns that see a phase change its scale by the same factor k, its moments start at 1/√k of their value, so the
-   pattern stays. This needs that all moments that are not 0 are to be fitted, that no constraint of the user, on or
-   off, names one, and that all stay within their limits. Of modes the amplitudes start so, of a moment in spherical
-   form its modulus. Every tie is checked before any fit: with all ties so far, χ² of each dataset is at most 2 %
-   above that of the project as opened, beside 10⁻⁹ per point for rounding. A tie that fails, or cannot be compared,
-   is not set: the scale is held, and the result says why. The scale on an X-ray pattern is not tied. User ties, on or
-   off, go first. A magnetic scale neither tied nor fitted is named: the moments depend on it. With only this tie to
-   set, the run completes without a fit.
+   patterns that see a phase change its scale by the same factor k, its moments start at 1/√k of their value. The
+   pattern then stays, unless the phase has an extinction in a dataset: that goes with the size of F. This needs that
+   all moments that are not 0 are to be fitted, that no constraint of the user, on or off, names one, and that all
+   stay within their limits. Of modes the amplitudes start so, of a moment in spherical form its modulus. Any other
+   tie, and one with extinction, is checked before the first fit, with the moments as the tie leaves them: the scale
+   follows if χ² after setting the tie is no more than 2 % higher in any dataset, else it stays. Compared is χ² of each
+   dataset, calculated with all ties so far, with that of the project as opened, beside 10⁻⁹ per point for rounding.
+   The last calculation of each pattern serves all ties, or a new one where it is not current, as a phase's curve goes
+   with its scale. A phase with an extinction whose moments start at 1/√k is calculated alone for that pattern, with
+   those moments, and so is one whose scale is 0. If the tie of a phase in several datasets fails,
+   each dataset is asked by itself with the moments as they are, and the result names each that stays and why. The list
+   of a shown run calculates no pattern: it says this before the click, and the box is clear either way. The scale on
+   an X-ray pattern is not tied. User ties, on or off, go first: a scale or a moment such a constraint names, by any
+   name of the parameter, is left to it. A magnetic scale neither tied nor fitted is named: the moments depend on it.
+   With nothing else to fit, nothing is tied and nothing runs.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
@@ -74,7 +81,8 @@ squares, χ²ᵣ is χ² / (N − P).
 15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8.
+    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8. A
+    background the project lacks is estimated before it, which the report says.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
 18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
 19. Before a release every single example runs with and without boxes, beside plain fit and last version.

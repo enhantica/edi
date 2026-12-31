@@ -150,8 +150,20 @@ struct PresentAgreement {
     std::size_t n_points = 0;
 };
 PresentAgreement present_agreement(const Project& alone);
-// The same of each named experiment of a project, but for those that cannot be calculated.
-std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names);
+// One powder pattern at the project's values: at each fitted point, over its uncertainty, the measured minus the
+// calculated intensity, the measured one, and the curve of each phase.
+struct PhaseCurves {
+    std::string bank;
+    std::vector<std::size_t> rows;  // the fitted points, by their place in the data
+    std::vector<double> residual, observed;
+    std::map<std::string, std::vector<double>, std::less<>> phases;
+    BankMetric agreement() const;
+};
+// Those of one experiment as its last calculation left them, whether or not that is still current; nothing without one.
+std::optional<PhaseCurves> stored_phase_curves(const BraggPdExperiment& experiment);
+// Those of the named experiment, calculated, or nothing where that cannot be. With `only`, that phase alone is
+// calculated: its curve is the same, and the residual then leaves the other phases out.
+std::optional<PhaseCurves> phase_curves(const Project& project, const std::string& name, const std::string& only = {});
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits
