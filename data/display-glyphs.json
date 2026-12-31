@@ -177,7 +177,6 @@
     "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/2.1.json",
@@ -247,7 +246,6 @@
     "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
@@ -269,6 +267,7 @@
     "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/cif_import.cpp",
     "crysta:src/core/magnetic.cpp",
+    "crysta:src/core/microstructure_units.cpp",
     "crysta:src/core/single_crystal.cpp",
     "crysta:src/core/single_crystal_residual.cpp"
    ],
@@ -285,7 +284,6 @@
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/4.3.json",
     "core/src/report_html.cpp",
     "core/src/safe_names.cpp"
@@ -301,10 +299,10 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
-    "core/src/safe_names.cpp"
+    "core/src/safe_names.cpp",
+    "crysta:src/core/microstructure_units.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -315,7 +313,6 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
@@ -335,13 +332,13 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/experiment_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
     "core/src/fit_notes.cpp",
     "core/src/fullprof_irf.cpp",
-    "core/src/nexus_read.cpp"
+    "core/src/nexus_read.cpp",
+    "crysta:src/core/microstructure_units.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -485,7 +482,6 @@
     "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
@@ -505,10 +501,10 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
-    "core/src/safe_names.cpp"
+    "core/src/safe_names.cpp",
+    "crysta:src/core/microstructure_units.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -589,12 +585,12 @@
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
     "app/qml/Pages/Structure/RotationalModesGroup.qml",
     "app/src/app_info.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/tutorials/lbco-simulation-by-hand.json",
     "app/tutorials/lessons/2.1.json",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -630,7 +626,6 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
-    "app/src/experiment_view_model.cpp",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
@@ -645,6 +640,7 @@
     "crysta:src/core/constraints.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
+    "crysta:src/core/microstructure_units.cpp",
     "crysta:src/core/model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -663,6 +659,7 @@
     "app/src/structure_view_controller.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/bruker_data.cpp",
     "core/src/report_html.cpp"
@@ -1902,7 +1899,7 @@
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
+    "app/tutorials/lessons/3.16.json",
     "core/src/jana_export.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -1916,9 +1913,9 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "core/src/jana_export.cpp",
-    "core/src/report.cpp"
+    "core/src/report.cpp",
+    "crysta:src/core/microstructure_units.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1954,7 +1951,6 @@
    "code": "U+2076",
    "font": "Edi Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
@@ -1968,7 +1964,6 @@
    "code": "U+2076",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "core/src/report.cpp"
@@ -2035,7 +2030,8 @@
     "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/3.16.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2081,9 +2077,9 @@
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/src/irrep_label.hpp",
     "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
@@ -2102,10 +2098,10 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp",
     "app/src/irrep_label.hpp",
     "core/src/report.cpp",
-    "core/src/report_html.cpp"
+    "core/src/report_html.cpp",
+    "crysta:src/core/microstructure_units.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200

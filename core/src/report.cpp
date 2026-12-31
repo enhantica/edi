@@ -1353,7 +1353,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         const PathItem read = read_path(path);
         const std::string uid = uid_it != uids.end() ? uid_it->second : read.uid;
         const auto variant_it = variants.find(path);
-        const std::string variant = variant_it == variants.end() ? std::string() : variant_it->second;
+        const std::string variant = !read.basis.empty() ? read.basis : variant_it == variants.end() ? std::string() : variant_it->second;
         std::string name = uid.empty() ? std::string() : label(uid, variant);
         if (!read.basis.empty()) name = coefficient_name(uid.substr(0, uid.find('.')), read.basis);
         if (const std::string units = uid.empty() ? std::string() : units_label(uid, variant); !units.empty()) {

@@ -882,24 +882,24 @@ double to_double(const std::string& text, const std::string& where) {
 // crysta's reference loader (`src/core/edi.cpp::decode_su`) bit-for-bit, using the identical regex so
 // the accepted grammar is the same by construction, not merely by argument: the MANTISSA
 // `[+-]?(?:\d+\.?\d*|\.\d+)` accepts leading-dot (`.5(3)`) and trailing-dot (`18.(1)`) spellings — the
-// FULL reference mantissa — and still rejects an in-bracket exponent `1.2e3(4)` (the reference
-// rejects it too), which misses the mantissa and falls through to the fixed-value parse (which
-// rejects the trailing bracket). The BRACKET carries three forms:
+// FULL reference mantissa — and an exponent before the bracket, as CIF 1.1 defines a number:
+// `6.52e-9(84)`. The BRACKET carries three forms:
 //   * all-digit su -> esd in units of the mantissa's last decimal, read as the one decimal number
-//     `<digits>e-<decimals>` (scaled_uncertainty): `3.89(2)` -> 0.02; `18.(1)` -> 1.0; `.5(3)` -> 0.3;
-//   * a su containing a '.' -> ABSOLUTE standard uncertainty (`383.2(1.2)` -> 1.2);
+//     `<digits>e<exponent - decimals>` (scaled_uncertainty): `3.89(2)` -> 0.02; `18.(1)` -> 1.0;
+//     `6.52e-9(84)` -> 8.4e-10;
+//   * a su containing a '.' -> ABSOLUTE standard uncertainty (`383.2(1.2)` -> 1.2), refused behind an exponent;
 //   * empty bracket `value()` -> refinable (free) with no prior esd (std::nullopt), distinct from a
 //     fixed value (esd 0.0, not free) and a zero-esd refined `value(0)`.
 // A bare token (no bracket) is fixed: present esd 0.0, not free — preserving the public esd==0.0
 // save->load fixed point. `to_double` rejects non-finite at the boundary.
-// An integer s.u. in units of the mantissa's last decimal place, read as the decimal number
-// `<digits>e-<decimals>`, which the token reader rounds correctly on every platform, subnormals
+// An integer s.u. in units of the last digit's place, 10^`place`, read as the decimal number
+// `<digits>e<place>`, which the token reader rounds correctly on every platform, subnormals
 // included. Dividing by pow(10, decimals) gave zero past 308 decimals; digits that underflow even a
 // subnormal are refused naming the token.
-double scaled_uncertainty(const std::string& digits, int decimals, const std::string& token,
+double scaled_uncertainty(const std::string& digits, int place, const std::string& token,
                           const std::string& where) {
     double value = 0.0;
-    switch (detail::read_number(digits + "e-" + std::to_string(decimals), value)) {
+    switch (detail::read_number(digits + "e" + std::to_string(place), value)) {
         case detail::NumberToken::ok:
             return value;
         case detail::NumberToken::underflow:
@@ -919,23 +919,44 @@ Uncertainty read_uncertainty_cell(const std::string& token, const std::string& w
     return Uncertainty::known(to_double(token, where));
 }
 
+// The shortest text that reads as this number.
+std::string shortest_text(double value) {
+    std::array<char, 32> buffer{};
+    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value).ptr;
+    return {buffer.data(), end};
+}
+
+// An older file's uncertainty in the present unit, its state kept (ADR-0129).
+Uncertainty in_present_unit(const Uncertainty& state, const detail::NumberChange& change) {
+    const std::optional<double> number = state.number();
+    return number ? Uncertainty::known(change(*number)) : state;
+}
+
 Parameter parse_parameter(const std::string& token, const std::string& where) {
-    static const std::regex pattern(R"(^([+-]?(?:\d+\.?\d*|\.\d+))\((\d+|\d*\.\d+|\d+\.)?\)$)");
+    static const std::regex pattern(
+        R"(^([+-]?(?:\d+\.?\d*|\.\d+))([eE][+-]?\d{1,4})?\((\d+|\d*\.\d+|\d+\.)?\)$)");
     std::smatch match;
     if (std::regex_match(token, match, pattern)) {
         const std::string mantissa = match[1].str();
-        const std::string uncertainty = match[2].str();
-        const double value = to_double(mantissa, where);
+        const std::string exponent = match[2].str();
+        const std::string uncertainty = match[3].str();
+        const double value = to_double(mantissa + exponent, where);
         if (uncertainty.empty()) {
             Parameter unfitted(value, Uncertainty::none(), true);  // refinable, no prior esd
-            unfitted.given = mantissa;
+            unfitted.given = mantissa + exponent;
             return unfitted;
         }
-        const double esd = uncertainty.find('.') != std::string::npos
-                               ? to_double(uncertainty, where)  // decimal su -> absolute
-                               : scaled_uncertainty(uncertainty, fractional_digits(mantissa), token, where);
+        const bool absolute = uncertainty.find('.') != std::string::npos;
+        if (absolute && !exponent.empty()) {
+            fail_schema(where, "invalid-number",
+                        "invalid number '" + token +
+                            "': behind a power of ten the bracket holds whole digits only, as in 6.52e-9(84)");
+        }
+        const int power = exponent.empty() ? 0 : std::stoi(exponent.substr(1));
+        const double esd = absolute ? to_double(uncertainty, where)
+                                    : scaled_uncertainty(uncertainty, power - fractional_digits(mantissa), token, where);
         Parameter fitted(value, esd, true);
-        fitted.given = mantissa;  // a save asks the s.u. first
+        fitted.given = mantissa + exponent;  // a save asks the s.u. first
         return fitted;
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
@@ -1049,16 +1070,21 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
 
 // ---- .edi schema helpers --------------------------------------------------------------------------
 
+// An experiment's or the analysis file of a newer version may hold its numbers in units this one does not know.
+void refuse_newer_schema(const std::string& version, const std::string& where) {
+    if (detail::experiment_schema_is_newer(version)) {
+        fail_schema(where, "unsupported-schema-version",
+                    "the file is from a newer version of edi (_edi.schema_version " + version +
+                        "), and this one reads up to " +
+                        std::to_string(detail::newest_experiment_schema_version()) +
+                        ": open it with the newer version");
+    }
+}
+
 void require_edi_schema(const Block& block, const std::string& where) {
     const std::string& version = block.require("_edi.schema_version", where);
     if (detail::experiment_schema_version(version) == 0) {
-        if (detail::experiment_schema_is_newer(version)) {
-            fail_schema(where, "unsupported-schema-version",
-                        "the file is from a newer version of edi (_edi.schema_version " + version +
-                            "), and this one reads up to " +
-                            std::to_string(detail::newest_experiment_schema_version()) +
-                            ": open it with the newer version");
-        }
+        refuse_newer_schema(version, where);
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
                         "' (this build reads experiment schemas 1 to " +
@@ -4143,6 +4169,7 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
             }
         }
     }
+    const bool older_units = detail::holds_older_units(block.require("_edi.schema_version", where));
     const auto read_coefficients = [&](auto& rows, const std::string& category) {
         using Row = typename std::remove_reference_t<decltype(rows)>::Ptr::element_type;
         const Loop* loop = block.loop_with(category + ".structure_id");
@@ -4169,8 +4196,13 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
                             category + " '" + item->label.value() + "' is given twice for structure '" +
                                 item->structure_id.value() + "'");
             }
-            read_into(item->value, parse_parameter(loop_cell(*loop, row, category + ".value", where), where),
-                      where);
+            Parameter value = parse_parameter(loop_cell(*loop, row, category + ".value", where), where);
+            if (older_units) {
+                const auto change = detail::coefficient_unit_change(category, item->label.value());
+                value.value = change(value.value);
+                value.uncertainty = in_present_unit(value.uncertainty, change);
+            }
+            read_into(item->value, value, where);
             rows.push_back(std::move(item));
         }
     };
@@ -4657,7 +4689,16 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             columns.push_back(tag.rfind("_refln.", 0) == 0 ? tag.substr(7) : tag);
         }
         carried.columns = std::move(columns);
-        carried.rows = refln->rows;
+        std::vector<std::vector<std::string>> rows = refln->rows;
+        const int strain = refln->column("_refln.strain");
+        if (strain >= 0 && detail::holds_older_units(block.require("_edi.schema_version", where))) {
+            const auto change = detail::reflection_strain_unit_change();
+            for (std::vector<std::string>& row : rows) {
+                std::string& cell = row[static_cast<std::size_t>(strain)];
+                if (cell != "." && cell != "?") cell = shortest_text(change(to_double(cell, where)));
+            }
+        }
+        carried.rows = std::move(rows);
         experiment.carried_reflections = std::move(carried);
     }
 
@@ -5244,6 +5285,84 @@ void refuse_older_parameter_name(Project& project, const std::string& name) {
 // The fit's own list of what it varied, crysta's read mirrored. One row of three `.` is a fit that varied no named
 // parameter; a result without the loop is an older file's, whose fit's parameters are not known. Returned are the names of
 // the rows whose parameter is gone: each is checked as any other and left out.
+// The size and strain coefficients whose numbers an analysis file holds in the units of before: by its own version,
+// whatever that of the experiments beside it. None for a file in present units.
+std::map<const Parameter*, detail::CoefficientName> older_coefficients(const Block& analysis, const Project& project) {
+    std::map<const Parameter*, detail::CoefficientName> older;
+    const std::string* version = analysis.find("_edi.schema_version");
+    if (!detail::holds_older_units(version != nullptr ? *version : std::string())) return older;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->size_coefficients) {
+            older.emplace(&row->value,
+                          detail::CoefficientName{detail::size_coefficient_category(), row->label.value()});
+        }
+        for (const auto& row : experiment->strain_coefficients) {
+            older.emplace(&row->value,
+                          detail::CoefficientName{detail::strain_coefficient_category(), row->label.value()});
+        }
+    }
+    return older;
+}
+
+std::map<const Parameter*, detail::NumberChange> older_unit_changes(const Block& analysis, const Project& project) {
+    std::map<const Parameter*, detail::NumberChange> changes;
+    for (const auto& [parameter, name] : older_coefficients(analysis, project)) {
+        changes.emplace(parameter, detail::coefficient_unit_change(name.category, name.label));
+    }
+    return changes;
+}
+
+// A constraint's text before and after the units of size and strain changed.
+struct RewrittenConstraint {
+    std::string before;
+    std::string now;
+};
+
+// Rewrites the constraints of an analysis file in the units of before; returns each that changed. Throws, before
+// changing any, when one names no parameter: the units of its numbers are then unknown.
+std::vector<RewrittenConstraint> convert_older_constraints(const Block& analysis, const std::string& where,
+                                                           Project& project) {
+    std::vector<RewrittenConstraint> rewritten;
+    const auto older = older_coefficients(analysis, project);
+    if (older.empty() || project.constraints.empty()) return rewritten;
+    std::map<std::string, const Parameter*> parameters;
+    for (const NamedSlot& slot : named_slots(project)) parameters.emplace(slot.unique_name, slot.parameter);
+    std::map<std::string, std::string> aliases;
+    for (const auto& alias : project.aliases) aliases.emplace(alias->id.value(), alias->parameter_unique_name.value());
+    std::vector<std::optional<std::string>> present;
+    for (const auto& constraint : project.constraints) {
+        const std::string& text = constraint->expression.value();
+        present.push_back(detail::constraint_in_present_units(
+            text, [&](const std::string& name) -> std::optional<detail::CoefficientName> {
+                const auto alias = aliases.find(name);
+                const auto parameter = parameters.find(alias == aliases.end() ? name : alias->second);
+                if (parameter == parameters.end()) {
+                    throw IoError(detail::joined({where, ": the constraint '", text, "' names '", name,
+                                                  "', which is no parameter of the project; correct or remove it, then "
+                                                  "open the project again"}));
+                }
+                const auto found = older.find(parameter->second);
+                return found == older.end() ? std::nullopt : std::optional(found->second);
+            }));
+    }
+    std::size_t place = 0;
+    for (const auto& constraint : project.constraints) {
+        const std::optional<std::string>& text = present[place++];
+        if (!text) continue;
+        rewritten.push_back({constraint->expression.value(), *text});
+        constraint->expression = *text;
+    }
+    return rewritten;
+}
+
+// The last part of a path, also of `.` and of a folder with a trailing slash.
+std::string last_name(const std::string& path) {
+    std::error_code error;
+    fs::path whole = fs::absolute(path, error).lexically_normal();
+    if (!whole.has_filename()) whole = whole.parent_path();
+    return whole.filename().string();
+}
+
 std::vector<std::string> read_fitted_parameters(const Block& block, Project& project,
                                                 const std::map<std::string, std::string>& legacy,
                                                 const std::map<std::string, int>& versions, const std::string& where) {
@@ -5259,8 +5378,9 @@ std::vector<std::string> read_fitted_parameters(const Block& block, Project& pro
         return gone;
     }
     const auto cell = [&](const auto& cells, const char* item) { return loop_cell(*loop, cells, item, where); };
-    std::set<std::string> parameters;
-    for (const NamedSlot& slot : named_slots(project)) parameters.insert(slot.unique_name);
+    std::map<std::string, const Parameter*> parameters;
+    for (const NamedSlot& slot : named_slots(project)) parameters.emplace(slot.unique_name, slot.parameter);
+    const auto changes = older_unit_changes(block, project);
     std::vector<FittedParameter> rows;
     std::set<std::string> named;
     for (const auto& cells : loop->rows) {
@@ -5286,9 +5406,13 @@ std::vector<std::string> read_fitted_parameters(const Block& block, Project& pro
         if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
             throw refuse("needs a finite value and an uncertainty that is `?` or not negative");
         if (!named.insert(name).second) throw refuse("is declared more than once");
-        if (!parameters.contains(name)) {
+        const auto parameter = parameters.find(name);
+        if (parameter == parameters.end()) {
             gone.push_back(name);
             rows.pop_back();
+        } else if (const auto change = changes.find(parameter->second); change != changes.end()) {
+            row.uncertainty = in_present_unit(given, change->second);
+            row.value = change->second(row.value.get());
         }
     }
     result.set_members(rows);
@@ -6675,6 +6799,12 @@ class SourcedWarningsScope {
 // `data_root`, when given, is where a scan's data files are, for a project read from a scratch save of one.
 static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
+// The archive or folder an open project came from, by its last name; empty for one saved nowhere yet.
+static std::string opened_name(const Project& project) {
+    const std::string& place = project.archive.empty() ? project.path : project.archive;
+    return place.empty() ? std::string() : last_name(place);
+}
+
 struct PreparedTextEdit {
     const Project& live;
     // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound wherever the edit is built
@@ -6774,7 +6904,8 @@ static void require_star_timestamp(const char* tag, const std::string& value, co
 //     rest, silently — nothing saved is substituted, and a diagnostic here fired on all
 //     prior output forever, breaking the shipped stderr-silence contracts;
 //   - an absent record defaults with the named diagnostic below.
-static void read_project_record(Project& project, const fs::path& root, const std::string& directory,
+// Returns whether the record gives the project a name.
+static bool read_project_record(Project& project, const fs::path& root, const std::string& directory,
                                 const WarningSink& warn) {
     const fs::path record_file = root / "project.edi";
     // Presence is decided IN THE NAMESPACE (symlink_status — the only query that does not
@@ -7023,6 +7154,8 @@ static void read_project_record(Project& project, const fs::path& root, const st
                              [&key](const auto& a, const auto& b) { return key(a) < key(b); });
             project.experiments.assign(std::move(ordered));
         }
+        const auto name = restored.find("_metadata.name");
+        return name != restored.end() && !name->second.empty();
     } else {
         // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
         // every directory saved before the record writer landed is in this state, and refusing
@@ -7032,6 +7165,7 @@ static void read_project_record(Project& project, const fs::path& root, const st
         warn("no project.edi in '" + directory +
              "' - loading with default metadata (name 'untitled_project')");
     }
+    return false;
 }
 
 // The `_minimizer` items of the analysis file `where`.
@@ -7597,6 +7731,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         // the keep-prior rule that IS the prior.
         const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
         std::vector<TiedStartRow> tied_rows;
+        const auto changes = older_unit_changes(block, project);
         std::map<std::string, Parameter> gone_starts;  // each read and checked as any other, and left out
         for (const auto& row : fit_rows->rows) {
             // An older file's position name is refused, never guessed.
@@ -7626,6 +7761,10 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             const bool none = stated != had_none.end();
             if (none) stated->second = true;
             slot->start_uncertainty = start_state(su, none, where);
+            if (const auto change = changes.find(slot); change != changes.end()) {
+                slot->start_value = change->second(slot->start_value.get().value());
+                slot->start_uncertainty = in_present_unit(slot->start_uncertainty, change->second);
+            }
             const std::optional<std::string> tied =
                 has_tied ? std::optional<std::string>(loop_cell(*fit_rows, row, "_fit_parameter.start_tied", where))
                          : std::nullopt;
@@ -7651,9 +7790,11 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
                                const PreparedTextEdit* edit,
                                const std::map<std::string, std::string>& legacy_names,
                                const std::map<std::string, std::string>& legacy_ids,
-                               const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
+                               const std::map<std::string, int>& experiment_versions,
+                               std::vector<RewrittenConstraint>& rewritten, const WarningSink& warn) {
     const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
     const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
+    if (const std::string* version = block.find("_edi.schema_version")) refuse_newer_schema(*version, analysis_file.string());
     const std::string* mode = block.find("_fitting_mode.type");
     if (assistant_result && (block.find("_sequential_fit.data_dir") || (mode && *mode == "sequential"))) {
         throw IoError("assistant result external scan declarations are unsupported");
@@ -7694,6 +7835,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
     read_minimizer_settings(block, analysis_file.string(), project, warn);
     read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
     read_relation_rows(block, analysis_file.string(), project, legacy_names, experiment_versions);
+    rewritten = convert_older_constraints(block, analysis_file.string(), project);
     // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
     if (project.fitting_mode == "sequential" &&
         !project.sequential_fit.declared()) {
@@ -8070,9 +8212,11 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
 
 }  // namespace
 
+// `opened`: what the user opened when it is not `given`; empty when that is a copy of the program's own.
 static Project load_project_folder(const std::string& given, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
+                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr,
+                                   const std::optional<std::string>& opened = std::nullopt) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
     const std::string directory = real_project_folder(given);
     // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
@@ -8145,9 +8289,10 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
     // An older project's names of the experiments' size and strain terms, read as the first phase's copies.
     const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
     const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
+    std::vector<RewrittenConstraint> rewritten;
     if (fs::is_regular_file(analysis_file)) {
         read_analysis_file(project, analysis_file, assistant_result, prepared, legacy_names, legacy_ids, experiment_versions,
-                           file_warning);
+                           rewritten, file_warning);
     }
     detail::place_sites(project);
 
@@ -8161,7 +8306,18 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
     }
 
     source = "project.edi";
-    read_project_record(project, root, directory, file_warning);
+    const bool named = read_project_record(project, root, directory, file_warning);
+
+    // Said only now that the project's own name is read; one without a name is called by the folder or archive the user
+    // opened it from.
+    source = "analysis/analysis.edi";
+    for (const RewrittenConstraint& constraint : rewritten) {
+        const std::string name = named ? project.metadata.name : opened ? *opened : last_name(directory);
+        warn(detail::joined({"The units of size and strain changed, so the constraint '", constraint.before, "'",
+                             name.empty() ? "" : " of the project '" + name + "'", " now reads '", constraint.now,
+                             "'. It means the same."}));
+    }
+    source = "project.edi";
 
     project.path = directory;
     project.metadata.path = directory;
@@ -8250,6 +8406,7 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
         source.clear();
     }
     project.link()->files = as_read;
+    if (as_read) note_written_digits(project);
     return project;
 }
 
@@ -8310,7 +8467,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         auto files = std::make_shared<ProjectFiles>(*read_project_files(path));
         files->members = project_members_in(path);
         const std::string folder = unpack_project_to_open(path, notes);
-        Project project = load_project_folder(folder, on_warning,policy);
+        Project project = load_project_folder(folder, on_warning, policy, false, {}, nullptr, file);
         project.link()->files = files;
         // The unpacked folder is edi's own: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
@@ -8329,6 +8486,10 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
 Project load_project(const std::string& path, ProjectLoadMode mode, const SourcedWarningSink& on_warning) {
     const SourcedWarningsScope scope(&on_warning);
     return load_project(path, mode, WarningSink{});
+}
+Project load_kept_copy(const std::string& directory, const SourcedWarningSink& on_warning) {
+    const SourcedWarningsScope scope(&on_warning);
+    return load_project_folder(directory, {}, ProjectLoadPolicy::Construction, false, {}, nullptr, std::string());
 }
 
 namespace detail {
@@ -9492,6 +9653,7 @@ void adopt_settled_project(Project& project, const Project& settled) {
     for (std::size_t s = 0; s < project.structures.size() && s < geometry.size(); ++s)
         if (!geometry[s]) project.structures[s]->geometry_source = geometry_before[s];
     mark_calculation_current(project, computed, geometry);
+    project.link()->digits = settled.link()->digits;
 }
 
 namespace {
@@ -9528,6 +9690,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             settle_saved_values(project, read, write);
             require_saved_parameters(project, read());
         }
+        note_written_digits(project);
         return changed;
     }
     // Calculated again with its due background estimates deferred (ADR-0040): every other bank's results describe its
@@ -9551,6 +9714,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
         }
         throw;
     }
+    note_written_digits(project);
     return changed;
 }
 
@@ -9705,7 +9869,7 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                policy, false, data_root_, prepared);
+                policy, false, data_root_, prepared, prepared == nullptr ? std::string() : opened_name(prepared->live));
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }

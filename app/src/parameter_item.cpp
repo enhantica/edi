@@ -89,7 +89,7 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
                            : category_ + QLatin1Char('.') + name_;
     // Every name the parameter shows comes from crysta's dictionary through the core's bridge.
     display_name_ = spec != nullptr ? QString::fromStdString(edi::shown_label(uid_.toStdString())) : name_;
-    display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
+    display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString(), entry.coefficient_label)) : QString();
     // The field's title follows the label rule; the display name stays as the dictionary writes it.
     applyNames(!coefficient_label_.isEmpty() ? coefficient_label_
                : spec != nullptr             ? label_case(QString::fromStdString(edi::shown_label(uid_.toStdString())))
@@ -263,7 +263,9 @@ void ParameterItem::refreshFileText() {
             // save keeps more digits than the rounded display, so an assistant told "the file's text" would read a
             // spelling the file does not hold.
             if (exact_) shows_file_text = text.value == shown && text.su == shown_su;
-            saved = QString::fromStdString(text.value);
+            // A size or strain coefficient's field has the power of ten its file has.
+            const crysta::FileNumbers numbers(isCoefficient());
+            saved = QString::fromStdString(edi::file_text(*parameter_, su_rule_, exact_).value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {
@@ -434,6 +436,8 @@ double ParameterItem::sliderStep() const {
     if (parameter_->spec == nullptr) {
         return 0.0;
     }
+    // A size or strain coefficient steps by its kind's scale near zero, where its own digits give no step.
+    if (isCoefficient()) return edi::display_step(uid_.toStdString(), std::max(std::abs(value_), sliderFloor()));
     return edi::display_step(*parameter_, variant_.toStdString());
 }
 
@@ -670,6 +674,11 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | peak width U, V, W                 | instrument_profile.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
 // | peak width X, Y                    | instrument_profile.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
 // | size and strain                    | microstructure size and strain widths  | —         | 0.01           | small broadening terms                     |
+// | Stephens strain S_HKL              | microstructure_strain_coefficient.value | Å⁻⁴       | 1e-9           | LaMnO3 of 3T2 has 6.5e-9                   |
+// | platelet, needle, harmonics        | microstructure_size_coefficient.value   | Å⁻¹       | 1e-4           | a breadth of 1e-3 is a size of 100 nm      |
+// | size in the quadratic form b_HKL   | microstructure_size_coefficient.value   | Å⁻³       | 1e-5           | the breadth over d², d of a few Å          |
+// | spheroid D⊥, D‖                    | microstructure_size_coefficient.value   | µm        | 0.01           | sizes are 0.01-1 µm                        |
+// | size tensor S11, S22, …            | microstructure_size_coefficient.value   | µm⁻²      | 1              | a size of 1 µm                             |
 // | asymmetry (FCJ S/L, D/L)           | instrument_profile.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
 // | asymmetry (Bérar-Baldinozzi)       | instrument_profile.asym_bb_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
 // | pseudo-Voigt mixing                | peak_profile.mixing_eta_*                       | —, 1/deg  | 0.1            | η runs from 0 to 1                         |
@@ -738,6 +747,15 @@ double ParameterItem::sliderFloor() const {
         return short_name_.startsWith(QLatin1Char('U'), Qt::CaseInsensitive) ? 0.005
                : short_name_.startsWith(QChar(0x03B2)) || short_name_.startsWith(QLatin1String("beta")) ? 0.001
                                                                                                        : 0.5;
+    }
+    if (isCoefficient()) {
+        if (category_ == QLatin1String("microstructure_strain_coefficient")) return 1e-9;
+        switch (coefficient_label_.at(0).unicode()) {
+            case 'b': return 1e-5;
+            case 'D': return 0.01;
+            case 'S': return 1.0;
+            default: return 1e-4;
+        }
     }
     for (const SliderFloor& floor : kSliderFloors) {
         if (category_ == QLatin1String(floor.category) && name_.startsWith(QLatin1String(floor.name))) {

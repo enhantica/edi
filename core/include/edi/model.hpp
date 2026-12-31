@@ -59,6 +59,7 @@ using Uncertainty = crysta::Uncertainty;
 
 struct SavedScanNames;
 struct ProjectFiles;
+struct WrittenDigits;
 
 // The engine's file and presentation vocabulary, exposed without an engine header.
 namespace microstructure {
@@ -1571,6 +1572,8 @@ struct ProjectLink {
     std::shared_ptr<const SavedScanNames> saved_scan_names;
     // What the project's files held when it was read from them or last saved (project_files.hpp).
     std::shared_ptr<const ProjectFiles> files;
+    // Which values the project's files hold with every digit, while its numbers stay as they are (display.hpp).
+    std::shared_ptr<const WrittenDigits> digits;
 
     // An assignment, such as an Undo's, brings an earlier state of the project: never an earlier state of the disk.
     void keep_files(std::shared_ptr<const ProjectFiles> other) noexcept {
@@ -1593,17 +1596,20 @@ class ProjectAnchor {
         open();
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->files = other.link_->files;
+        link_->digits = other.link_->digits;
     }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) {
         open();
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
         link_->files = std::move(other.link_->files);
+        link_->digits = std::move(other.link_->digits);
     }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
+        link_->digits = other.link_->digits;
         link_->keep_files(other.link_->files);
         return *this;
     }
@@ -4742,6 +4748,15 @@ inline bool reads_as_isotropic(const std::string& model, const Parameter& gauss,
            crysta::IsotropicReading::Isotropic;
 }
 
+// Whether the row's models use the isotropic term: its kind's Isotropic model does, and the platelet and needle the size.
+inline bool uses_isotropic_term(const SampleBroadening& row, Parameter SampleBroadening::*term) {
+    const bool size = term == &SampleBroadening::broad_gauss_size || term == &SampleBroadening::broad_lorentz_size;
+    const std::string& model = size ? row.size_model.value() : row.strain_model.value();
+    return model == "isotropic" || (row.*term).free.get() ||
+           (size ? reads_as_isotropic(model, row.broad_gauss_size, row.broad_lorentz_size) || reads_isotropic_size(row)
+                 : reads_as_isotropic(model, row.broad_gauss_strain, row.broad_lorentz_strain));
+}
+
 // ADR-0129: the crystallite shape of the structure `structure_id` names, a row of
 // `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
 // (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the
@@ -4975,7 +4990,7 @@ struct PowderReflnDataBase {
     ComputedColumn<double> f_squared_meas;
     ComputedColumn<double> f_squared_meas_su;
     ComputedColumn<double> position;
-    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (10⁻⁶),
+    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (a fraction),
     // as crysta reports them for a phase with a size or strain model (NaN for a part it does not model); empty when
     // no phase has one.
     ComputedColumn<double> size_lvol;

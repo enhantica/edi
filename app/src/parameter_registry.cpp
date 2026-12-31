@@ -247,6 +247,8 @@ void ParameterRegistry::refreshElements(const edi::Project& project) {
         item->setElementSymbol(site != element.end() ? QString::fromStdString(site->second) : QString());
         const auto owner = phase.find(item->parameter());
         item->setPhaseIndex(owner != phase.end() ? owner->second : -1);
+        // A coefficient has the name and the units of its basis label from the start.
+        if (item->isCoefficient()) continue;
         if (const auto variant = variants.find(item->parameter()); variant != variants.end()) {
             const std::string uid = item->uid().toStdString();
             item->setLabel(QString::fromStdString(edi::shown_label(uid, variant->second)),
@@ -353,7 +355,7 @@ void ParameterRegistry::publishValues() {
 void ParameterRegistry::refreshSpelling(const edi::Project& project) {
     // Widget formatting checks whether rounded inputs load. Rebuilding a current pattern here and
     // checking its rounded outputs repeated a full TOF calculation on the GUI thread after each edit.
-    setSpelling(project, edi::input_spelling(project));
+    setSpelling(project, edi::shown_spelling(project));
 }
 
 void ParameterRegistry::setSpelling(const edi::Project& project, const edi::SaveSpelling& spelling) {
@@ -367,7 +369,7 @@ void ParameterRegistry::applySpelling(edi::Project& project, const edi::SaveSpel
     const QPointer<ParameterRegistry> receiver(this);
     const auto filePublication = beginFileText(project);
     const auto releaseFileText = qScopeGuard([receiver] { if (receiver) --receiver->file_text_publication_depth_; });
-    setSpelling(project, spelling);
+    setSpelling(project, edi::shown_spelling(project, spelling));
     for (ParameterItem* item : items_) {
         item->publish();
     }

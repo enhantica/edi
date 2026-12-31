@@ -91,7 +91,7 @@ for coefficient in experiment.microstructure_strain_coefficients:
     print(coefficient.basis_label, coefficient.value)
 
 # %% [markdown]
-# Reduced χ² is back at 2.48, and S040 at about 1630, FullProf's value in edi's units: the
+# Reduced χ² is back at 2.48, and S040 at about 6.5·10⁻⁹ Å⁻⁴, as in FullProf: the
 # strain is along b.
 #
 # ## A crystallite shape
@@ -127,7 +127,7 @@ for coefficient in experiment.microstructure_strain_coefficients:
 
 # %% [markdown]
 # Reduced χ² drops to 2.34. The crystallite comes out about 155, 80 and 122 nm long, shortest
-# along b, and S040 falls to about 0 with an s.u. near 300: a crystallite short along b widens
+# along b, and S040 falls to about 0: a crystallite short along b widens
 # the 0k0 peaks as the strain did, and these data cannot tell the two apart. Fix one of them, or
 # take the one that keeps reduced χ² lower, and say which in the results.
 #
@@ -141,7 +141,7 @@ for name, (value, uncertainty) in experiment.crystallite('LaMnO3').items():
 # ## Sizes per reflection
 #
 # Each reflection sees the crystallite along its own direction: LVol and LArea are its
-# volume-weighted and area-weighted sizes in nm, and the strain is its apparent strain in 10⁻⁶.
+# volume-weighted and area-weighted sizes in nm, and the strain is its apparent strain, a fraction.
 
 # %%
 sizes = experiment.apparent_sizes('LaMnO3')
@@ -149,5 +149,5 @@ for i in range(8):
     hkl = f'{sizes["index_h"][i]} {sizes["index_k"][i]} {sizes["index_l"][i]}'
     print(
         f'{hkl:>8}  d {sizes["d_spacing"][i]:.3f} Å  LVol {sizes["size_lvol"][i]:.1f} nm  '
-        f'LArea {sizes["size_larea"][i]:.1f} nm  strain {sizes["strain"][i]:.0f}'
+        f'LArea {sizes["size_larea"][i]:.1f} nm  strain {sizes["strain"][i]:.2e}'
     )
