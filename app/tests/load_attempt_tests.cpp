@@ -2005,8 +2005,8 @@ Item {
         // one digit only once the gap before its unit gave way, the third time-of-flight width stands two to a row there.
         struct Case { const char* field; double value; std::array<const char*, 2> shown; };
         QList<Case> cases;
-        if (stephens) cases = {{"microstructure.LaMnO3.strain.S400", 3.452e-10, {"3.452e-10", "3.452e-10"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
-        if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {"-1.234567e-12", "-1.234567e-12"}}};
+        if (stephens) cases = {{"microstructure.LaMnO3.strain.S400", 3.452e-10, {"3.452×10⁻¹⁰", "3.452×10⁻¹⁰"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
+        if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {"-1.234567×10⁻¹²", "-1.234567×10⁻¹²"}}};
         for (const Case& one : cases) {
             QQuickItem* field = nullptr;
             for (QQuickItem* const each : fields())
