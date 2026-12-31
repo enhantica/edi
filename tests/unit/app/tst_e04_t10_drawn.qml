@@ -4,6 +4,7 @@ import edi.app
 import EdiAcceptance 1.0
 import EdiChartReference 1.0
 import EdiStructureReference 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "../../../app/qml/Components" as Components
@@ -91,6 +92,7 @@ TestCase {
     // This also keeps animation frames outside A1/A2's existing measured intervals.
     function settledView() {
         tryCompare(view.controller, "animating", false, 5000, " animated view reaches its final state before measurement or picking");
+        appWindow.update();
         verify(waitForRendering(view), " animated view final state reaches the real rendered frame");
     }
     function clickViewButton(name) {
@@ -119,7 +121,7 @@ TestCase {
     }
     function verifyCamera(actual, expected) {
         verify(Math.abs(rotationGap(actual.rotation, expected.rotation)) < 1e-6, " animation endpoint orientation equals the instant view up to quaternion sign");
-        actual.position.forEach((value, i) => verify(Math.abs(value - expected.position[i]) < .001, " animation endpoint camera position equals the instant fitted view"));
+        actual.position.forEach((value, i) => verify(Math.abs(value - expected.position[i]) < .001, " animation endpoint camera position equals the instant fitted view: " + JSON.stringify({actual: actual.position, expected: expected.position})));
         actual.centre.forEach((value, i) => verify(Math.abs(value - expected.centre[i]) < .001, " animation endpoint restores the same independently chosen atom pixel and pan as the instant view"));
         verify(Math.abs(actual.zoom - expected.zoom) < 1e-9, " animation endpoint zoom equals the instant fitted view");
         compare(actual.projection, expected.projection, " animation preserves the selected camera projection");
@@ -179,6 +181,7 @@ TestCase {
         controller.viewAnimationDuration = 0;
         clickViewButton(data.button);
         compare(controller.animating, false, " zero-duration view button takes the instant path");
+        settledView();
         const instant = cameraState();
         verifyCubicTarget(data.button, instant);
         disturbCamera();
@@ -230,6 +233,7 @@ TestCase {
             clickViewButton("projection");
         controller.viewAnimationDuration = 0;
         clickViewButton(data.next);
+        settledView();
         const target = cameraState();
         verifyCubicTarget(data.next, target);
         clickViewButton(data.first);
@@ -290,7 +294,7 @@ TestCase {
         const popup = Ui.parameterPopup(test, editField);
         const editor = Ui.parameterValue(test, editField, popup);
         Ui.focusParameter(test, editor);
-        editor.text = String(target);
+        verify(SettingsProof.type(editor, String(target)), "The focused coordinate receives the requested digits as real text input");
         StructureOracle.start();
         verify(StructureOracle.returnKey(appWindow, editor), " O1 Return is delivered through the real production window to its focused parameter field");
         compare(parameter.value, target, " O1 Return committed the independently requested input");
@@ -395,7 +399,7 @@ TestCase {
             const popup = Ui.parameterPopup(test, editField);
             const editor = Ui.parameterValue(test, editField, popup);
             Ui.focusParameter(test, editor);
-            editor.text = String(requested);
+            verify(SettingsProof.type(editor, String(requested)), "The focused coordinate receives each timed edit as real text input");
             StructureOracle.start();
             verify(StructureOracle.returnKey(appWindow, editor), " O1 each Return is delivered through the real production window to its focused parameter field");
             compare(parameter.value, requested, " O1 each Return committed the independently requested input");
