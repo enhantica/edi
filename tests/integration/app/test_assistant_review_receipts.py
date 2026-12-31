@@ -111,6 +111,10 @@ def fit_record(actor):
     project = actor.last['ui']['project']
     return {
         'files': {entry['relative']: entry['text'] for entry in files},
+        'tables': {
+            name: (actor.folder / 'project' / 'analysis' / name).read_bytes().hex()
+            for name in ('results.csv', 'results_experiments.csv')
+        },
         **{key: project[key] for key in ('parameters', 'aliases', 'constraints', 'backgrounds')},
     }
 
@@ -170,8 +174,18 @@ def test_undo_rejected_fit_restores_the_complete_accepted_record(review_evidence
     assert first['files'][analysis] != second['files'][analysis], (
         'Trial B must have a distinct native fit record so Undo has a real restoration target'
     )
+    assert all(first['tables'].values()) and all(second['tables'].values()), (
+        'Both actual accepted fits wrote their summary and experiment tables'
+    )
+    assert first['tables'] != second['tables'], (
+        'The two accepted fits have distinct on-disk report bytes'
+    )
     undo = receipt['replies']['undo-rejected-fit']
     assert undo['success'], 'Rejecting B reaches the ordinary native fit Undo'
-    assert receipt['restored'] == first, (
-        'Undo of B restores the parameters, uncertainties, flags, relationships and saved record'
+    restored = receipt['restored']
+    assert {key: value for key, value in restored.items() if key != 'tables'} == {
+        key: value for key, value in first.items() if key != 'tables'
+    }, 'Undo of B restores the parameters, uncertainties, flags, relationships and saved record'
+    assert restored['tables'] == first['tables'], (
+        'The assistant Undo also restores both byte-exact tables of the earlier accepted fit'
     )
