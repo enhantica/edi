@@ -239518,6 +239518,7 @@ UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusa
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_two_structure_files_with_one_name_are_refused
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_different_structures_with_the_same_cif_block_name_are_disclosed
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fullprof_reflection_row_keeps_its_observation_before_a_remark
+UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_fxye_scan_keeps_the_points_or_explains_how_to_convert
 UNMEASURED:expected-red-on-dev	tests/integration/py/test_loading_leftovers.py::test_gsas_title_with_a_zero_byte_keeps_every_bin
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[cold-app]
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[core]

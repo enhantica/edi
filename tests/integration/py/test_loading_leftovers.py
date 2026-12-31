@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import re
+import shutil
 import warnings
+from pathlib import Path
 
 import edi
 
@@ -73,3 +76,56 @@ def test_gsas_title_with_a_zero_byte_keeps_every_bin(tmp_path):
     data = edi.ExperimentFactory.from_data_path(name='powder', data_path=path, **CW).data
     actual = list(zip(data.two_theta, data.intensity_meas, data.intensity_meas_su, strict=True))
     assert actual == [(12.5, 100, 4.25), (12.75, 81, 3.75), (13, 64, 2.25)]
+
+
+def test_fxye_scan_keeps_the_points_or_explains_how_to_convert(tmp_path):
+    # ADR-0136 sections 10 and 11 put GSAS in native scan copies. The desktop can make those
+    # copies. A Python refusal must identify the file and give an available way forward.
+    fixture = Path(__file__).resolve().parents[2] / 'fixtures/scan_template/project'
+    directory = tmp_path / 'project'
+    shutil.copytree(fixture, directory)
+    declaration = directory / 'analysis/analysis.edi'
+    text = declaration.read_text()
+    assert '_sequential_fit.file_pattern *.dat' in text
+    declaration.write_text(text.replace('*.dat', '*.fxye'))
+    files = {}
+    for scan_index in (1, 2):
+        name = f'point-{scan_index}.fxye'
+        expected = [(12.5 + i / 4, 100 * scan_index + i, 2 + i / 8) for i in range(24)]
+        rows = [f'{round(x * 100)} {y} {su}' for x, y, su in expected]
+        (directory / 'experiments/d20_scan' / name).write_text(
+            f'TEMP {300 + scan_index}\nBANK 1 24 24 CONS 1250 25 0 0 FXYE\n'
+            + '\n'.join(rows)
+            + '\n'
+        )
+        files[name] = expected
+
+    project = edi.Project.load(directory)
+    prior = project.analysis.template_file
+    for index, (name, expected) in enumerate(files.items()):
+        refusal = None
+        try:
+            project.analysis.template_file = name
+        except (ValueError, RuntimeError) as error:
+            refusal = str(error)
+        if refusal is not None:
+            assert index == 0 and project.analysis.template_file == prior, (
+                'A refused scan neither selects a partial scan nor changes the selected dataset'
+            )
+            message = refusal.lower()
+            assert name in message and 'gsas' in message
+            desktop_copy = 'copy data into the project' in message and re.search(
+                r'\b(?:desktop|app|gui)\b', message
+            )
+            text_conversion = '.xye' in message and re.search(r'\b(?:convert|export)\b', message)
+            assert desktop_copy or text_conversion, (
+                f'Python must name a way to load the scan that the caller can use: {refusal}'
+            )
+            return
+        data = project.experiments[0].data
+        actual = list(
+            zip(data.two_theta, data.intensity_meas, data.intensity_meas_su, strict=True)
+        )
+        assert actual == expected, (
+            f'{name} keeps every authored bin in degrees with its counts and s.u.'
+        )
