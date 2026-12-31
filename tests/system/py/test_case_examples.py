@@ -7,9 +7,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
 from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
 from tests.fixtures.example_catalogue.fit_methods import LABELS, example_methods
-
 from tests.fixtures.tutorial_cases.contract import ROOT, read_records
 from tests.fixtures.tutorial_cases.example_contract import (
     PROVENANCE,

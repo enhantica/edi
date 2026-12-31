@@ -11,6 +11,7 @@ import re
 
 import gemmi
 import numpy as np
+
 from tests.fixtures.project_categories.historical_bytes import units
 from tests.fixtures.project_save.reference import six_digits
 
