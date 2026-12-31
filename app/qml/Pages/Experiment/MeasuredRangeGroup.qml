@@ -58,7 +58,6 @@ Column {
             onCommitted: text => group.experiment.setRange(Number(text), group.range.maximum, group.range.step)
             accepts: "number"
             uid: group.rangeItem + "_min"
-            computed: true
             fieldValue: group.range ? group.range.minimum : ""
         }
         ValueField {
@@ -68,7 +67,6 @@ Column {
             onCommitted: text => group.experiment.setRange(group.range.minimum, Number(text), group.range.step)
             accepts: "number"
             uid: group.rangeItem + "_max"
-            computed: true
             fieldValue: group.range ? group.range.maximum : ""
         }
         ValueField {
@@ -80,7 +78,6 @@ Column {
             onCommitted: text => group.experiment.setRange(group.range.minimum, group.range.maximum, Number(text))
             accepts: "number"
             uid: group.rangeItem + "_step"
-            computed: true
             fieldValue: group.increment(group.range)
         }
         ValueField {
