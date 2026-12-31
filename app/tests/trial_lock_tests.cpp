@@ -647,6 +647,150 @@ private slots:
         }
         QVERIFY(checked > 0);
     }
+    // A constraint on a term the chosen model does not have refuses the choice also while the term is a fixed 0, and before
+    // a shape or an Ellipsoid takes the size over. A platelet and a needle keep the terms, so they keep the constraint.
+    void aConstraintMeetsTheTermsAsTheyAre_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<double>("lorentz");
+        QTest::addColumn<bool>("refused");
+        for (const auto& [kind, token, refused] :
+             {std::tuple{"size", "none", true}, std::tuple{"size", "harmonic", true}, std::tuple{"size", "shape", true},
+              std::tuple{"size", "ellipsoid", true}, std::tuple{"size", "uniaxial", false}, std::tuple{"strain", "none", true},
+              std::tuple{"strain", "stephens", true}})
+            for (const double lorentz : {0.0, 0.03})
+                QTest::newRow(qPrintable(QStringLiteral("%1 %2 %3").arg(QLatin1String(kind), QLatin1String(token)).arg(lorentz)))
+                    << QString::fromLatin1(kind) << QString::fromLatin1(token) << lorentz << refused;
+    }
+    void aConstraintMeetsTheTermsAsTheyAre() {
+        QFETCH(QString, kind);
+        QFETCH(QString, token);
+        QFETCH(double, lorentz);
+        QFETCH(bool, refused);
+        const bool size = kind == QLatin1String("size");
+        edi::Project project = isotropicTerms(size);
+        edi::ExperimentBase& experiment = *project.experiments[0];
+        edi::SampleBroadening& row = *experiment.sample_broadening[0];
+        edi::Parameter& gauss = size ? row.broad_gauss_size : row.broad_gauss_strain;
+        edi::Parameter& term = size ? row.broad_lorentz_size : row.broad_lorentz_strain;
+        // The constraint reads the Gaussian term, a fixed 0 beside the Lorentzian one.
+        gauss.value = 0.0;
+        gauss.free = false;
+        term.value = lorentz;
+        term.free = false;
+        for (const auto& [id, name] : {std::pair<std::string, std::string>{"term", "pattern.microstructure.LaMnO3." + kind.toStdString() + "_gauss"},
+                                       std::pair<std::string, std::string>{"scale", "pattern.linked_structure.LaMnO3.scale"}}) {
+            const auto alias = std::make_shared<edi::ParameterAlias>();
+            alias->id = id;
+            alias->parameter_unique_name = name;
+            project.aliases.push_back(alias);
+        }
+        const auto constraint = std::make_shared<edi::ParameterConstraint>();
+        constraint->id = std::string("held");
+        constraint->expression = std::string("scale = 9 + term");
+        project.constraints.push_back(constraint);
+        QString said;
+        try {
+            edi::select_sample_broadening(experiment, *project.structures[0], kind.toStdString() + "_model", token.toStdString(),
+                                          edi::LeftTerms::SetToZero);
+        } catch (const std::invalid_argument& refusal) {
+            said = QString::fromUtf8(refusal.what());
+        }
+        const std::string& chosen = size ? row.size_model.value() : row.strain_model.value();
+        QVERIFY2(said.contains(QStringLiteral("the constraint 'held' (scale = 9 + term) holds its ")) == refused, qPrintable(said));
+        QCOMPARE(QString::fromStdString(chosen), refused ? QStringLiteral("isotropic") : token);
+        QCOMPARE(term.value.get(), lorentz);
+        const QTemporaryDir directory;
+        const std::string saved = directory.filePath("saved").toStdString();
+        edi::save_project(project, saved);
+        QCOMPARE(edi::load_project(saved).constraints.size(), std::size_t(1));
+    }
+    // An alias no constraint reads would keep a project from being saved once its phase's row goes.
+    void anAliasOfAPhaseLeftWithNoModelIsNamed() {
+        edi::Project project = isotropicTerms(true);
+        edi::ExperimentBase& experiment = *project.experiments[0];
+        const auto alias = std::make_shared<edi::ParameterAlias>();
+        alias->id = std::string("term");
+        alias->parameter_unique_name = std::string("pattern.microstructure.LaMnO3.size_gauss");
+        project.aliases.push_back(alias);
+        const auto choose = [&](const char* item) {
+            edi::select_sample_broadening(experiment, *project.structures[0], item, "none", edi::LeftTerms::SetToZero);
+        };
+        choose("size_model");  // the strain model keeps the row, and the alias its target
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, choose("strain_model"));
+        QCOMPARE(QString::fromStdString(experiment.sample_broadening[0]->strain_model.value()), QStringLiteral("stephens"));
+        project.aliases.erase_at(0);
+        choose("strain_model");
+        QCOMPARE(QString::fromStdString(experiment.sample_broadening[0]->strain_model.value()), QStringLiteral("none"));
+    }
+    // A phase that left a shared group and is Isotropic again takes the group's value and Free state, with or without a save
+    // between, and the phase that kept the group leads it in the fit. The other bank keeps its own numbers.
+    void aPhaseReturnsToItsSharedGroup_data() {
+        QTest::addColumn<bool>("size");
+        QTest::addColumn<bool>("reopened");
+        QTest::addColumn<int>("bank");
+        for (const bool size : {true, false})
+            for (const bool reopened : {false, true})
+                for (const int bank : {0, 1})
+                    QTest::newRow(qPrintable(QStringLiteral("%1 %2 bank %3").arg(QLatin1String(size ? "size" : "strain"), QLatin1String(reopened ? "reopened" : "open")).arg(bank)))
+                        << size << reopened << bank;
+    }
+    void aPhaseReturnsToItsSharedGroup() {
+        QFETCH(bool, size);
+        QFETCH(bool, reopened);
+        QFETCH(int, bank);
+        // A fit writes its results beside the project, so it runs on a copy.
+        const QTemporaryDir directory;
+        const std::string source = directory.filePath("source").toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project", source, std::filesystem::copy_options::recursive);
+        edi::Project project = edi::load_project(source);
+        const std::string item = size ? "size_model" : "strain_model";
+        const auto member = size ? &edi::SampleBroadening::broad_lorentz_size : &edi::SampleBroadening::broad_lorentz_strain;
+        const auto term = [&](int at, std::size_t phase) -> edi::Parameter& {
+            return (*edi::phase_row(project.experiments[at]->sample_broadening, project.structures[phase]->name)).*member;
+        };
+        const auto name_of = [&](const edi::Parameter& parameter) {
+            for (const edi::NamedSlot& slot : edi::named_slots(project))
+                if (slot.parameter == &parameter) return slot.unique_name;
+            return std::string();
+        };
+        const auto choose = [&](const char* token) {
+            edi::select_sample_broadening(*project.experiments[bank], *project.structures[0], item, token, edi::LeftTerms::SetToZero);
+        };
+        for (const int at : {0, 1}) {
+            for (std::size_t phase : {0U, 1U}) {
+                edi::select_sample_broadening(*project.experiments[at], *project.structures[phase], item, "isotropic");
+                term(at, phase).value = at == bank ? 0.5 : 0.25;
+                term(at, phase).free = at == bank;
+            }
+        }
+        const auto listed = std::make_shared<edi::ParametricSharedParameter>();
+        listed->parameter_unique_name = name_of(term(bank, 0));
+        project.sequential_fit.shared.push_back(listed);
+        choose("none");
+        term(bank, 1).value = 0.75;
+        if (reopened) {
+            const std::string saved = directory.filePath("saved").toStdString();
+            edi::save_project(project, saved);
+            project = edi::load_project(saved);
+        }
+        choose("isotropic");
+        QCOMPARE(term(bank, 0).value.get(), 0.75);
+        QVERIFY(term(bank, 0).free.get());
+        QCOMPARE(term(bank, 1).value.get(), 0.75);
+        QVERIFY(term(bank, 1).free.get());
+        const std::vector<std::vector<std::string>> led{{name_of(term(bank, 1)), name_of(term(bank, 0))}};
+        QVERIFY(edi::phase_ties(project) == led);
+        project.minimizer_max_iterations = 1;
+        (void)project.fit_joint();
+        QVERIFY(term(bank, 1).value.get() != 0.75);
+        QCOMPARE(term(bank, 0).value.get(), term(bank, 1).value.get());
+        for (std::size_t phase : {0U, 1U}) QCOMPARE(term(1 - bank, phase).value.get(), 0.25);
+        // When the last phase that uses the term leaves, no group is left to come back to, as after a save.
+        choose("none");
+        edi::select_sample_broadening(*project.experiments[bank], *project.structures[1], item, "none", edi::LeftTerms::SetToZero);
+        QVERIFY(project.sequential_fit.shared.empty());
+    }
     // A size or strain model that cannot take the Isotropic terms over sets them to 0 and fixed as it is chosen; one Undo
     // brings values, uncertainties and Free boxes back, and Redo makes the change again (edi ADR-0129).
     void leavingIsotropicEmptiesItsTerms_data() {
