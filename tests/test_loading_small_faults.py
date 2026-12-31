@@ -322,10 +322,14 @@ def test_a_damaged_declared_number_is_refused_whatever_the_format(
 ) -> None:
     header = 'title\n(3i4,2f8.2' + ',i4' * (count > 5) + f',{count - 6}f8.4' * (count > 6)
     good = ['1', '0', '0', '523.1', '4.2', '1', '1.5', '2.5'][:count]
+    header += ')\n1.5 0 0\n'
+    refln = _crystal(_write(tmp_path / 'list.int', header + ' '.join(good) + '\n')).refln
+    assert (list(refln.intensity_meas), list(refln.intensity_meas_su)) == ([523.1], [4.2])
     for at in range(count):
-        row = [*good[:at], good[at] + 'x', *good[at + 1 :], 'weak']
-        path = _write(tmp_path / 'list.int', header + ')\n1.5 0 0\n' + ' '.join(row) + '\n')
-        with pytest.raises(edi.IoError, match='line 4'):
+        damaged = good[at] + 'x'
+        row = [*good[:at], damaged, *good[at + 1 :]]
+        path = _write(tmp_path / 'list.int', header + ' '.join(row) + '\n')
+        with pytest.raises(edi.IoError, match=f"line 4: '{damaged}' is not a"):
             _crystal(path)
 
 
