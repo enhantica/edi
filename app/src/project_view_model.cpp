@@ -845,9 +845,7 @@ void ProjectViewModel::retire() noexcept {
     // A run still in its worker may write yet: its end settles what was set aside for it (the destructor).
     if (cleared_for_run_ && !(fit_ && fit_->running())) {
         try {
-            if (run_note_)
-                returnResults();
-            else putResultsBack();
+            putResultsBack();
         } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
     }
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
@@ -897,9 +895,7 @@ ProjectViewModel::~ProjectViewModel() {
     worker_.reset();
     if (cleared_for_run_ && !results_tried_) {
         try {
-            if (run_note_)
-                returnResults();
-            else putResultsBack();
+            putResultsBack();
         } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
     }
     // The view-models read the core model and this object's block lists: they go first, while both
@@ -11578,7 +11574,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
             previous_run_.reset();
             return refusal;
         }
-        if (!taken.files.empty()) cleared_for_run_ = std::move(taken);
+        if (!taken.aside.empty()) cleared_for_run_ = std::move(taken);
         return {};
     }
     if (const QString refusal = scan_session_->clearFiles(*project_, taken); !refusal.isEmpty()) {
@@ -11609,9 +11605,17 @@ void ProjectViewModel::scanNotStarted() {
 
 void ProjectViewModel::putResultsBack() {
     if (!cleared_for_run_ || scan_session_ == nullptr) return;
-    const QString refusal = scan_session_->putBack(*project_, *cleared_for_run_);
+    bool kept = false;
+    const QString refusal = scan_session_->putBack(*project_, *cleared_for_run_, !retired_, kept);
     if (refusal.isEmpty()) {
+        const QString place = QDir::toNativeSeparators(QString::fromStdString(cleared_for_run_->aside));
+        const bool found = cleared_for_run_->found;
         cleared_for_run_.reset();
+        if (kept && !retired_) {
+            if (!found) setModified(true, true);
+            if (found) announceKeptResults(place);
+            else emit message(tr("The scan holds results this fit did not report. The earlier ones are kept in %1").arg(place));
+        }
         if (std::exchange(results_missing_, {}).isEmpty() || retired_) return;
         setLastError({});
         showReturnedResults();
@@ -11641,6 +11645,14 @@ void ProjectViewModel::putResultsBack() {
     if (self && !retired_) syncUndoBlocked();
 }
 
+void ProjectViewModel::announceKeptResults(const QString& place) {
+    // Said once a window can show it.
+    const QString text =
+        tr("The last fit of this scan did not end, and there are results after it. The earlier ones are kept in %1")
+            .arg(place);
+    QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
+}
+
 void ProjectViewModel::takeSetAside() {
     if (retired_ || cleared_for_run_ || scan_session_ == nullptr) return;
     ScanSession::SetAside aside = scan_session_->setAside(*project_);
@@ -11651,17 +11663,8 @@ void ProjectViewModel::takeSetAside() {
         // Said once a window can show it.
         QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
     }
-    if (!aside.kept.isEmpty() && results_missing_.isEmpty()) {
-        const QString text = tr("A fit of this scan ended before its first dataset. The results "
-                                "it had before are kept in %1")
-                                 .arg(aside.kept.join(QStringLiteral(", ")));
-        QMetaObject::invokeMethod(
-            this,
-            [this, text] {
-                if (!retired_) emit message(text);
-            },
-            Qt::QueuedConnection);
-    }
+    if (!aside.kept.isEmpty() && results_missing_.isEmpty())
+        announceKeptResults(aside.kept.join(QStringLiteral(", ")));
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")
@@ -11754,33 +11757,11 @@ void ProjectViewModel::settleUnreadRun(const ScanSession::Run& provenance) {
         }
     } else {
         run_note_.reset();
-        if (cleared_for_run_) returnResults();
+        if (cleared_for_run_) putResultsBack();
     }
     if (retired_) return;
     if (results_missing_.isEmpty()) showReturnedResults();
     else syncUndoBlocked();
-}
-
-void ProjectViewModel::returnResults() {
-    if (!cleared_for_run_ || scan_session_ == nullptr) return;
-    if (cleared_for_run_->copied && ScanSession::holdsSame(*project_, *cleared_for_run_)) {
-        putResultsBack();
-        return;
-    }
-    (void)scan_session_->reindex(*project_);
-    if (scan_session_->index().fitted == 0 && scan_session_->index().error.empty()) {
-        putResultsBack();
-        return;
-    }
-    // Rows this run did not report: another window's, or its own before it failed.
-    const QString kept = QDir::toNativeSeparators(QString::fromStdString(cleared_for_run_->aside));
-    ScanSession::keepCleared(*cleared_for_run_);
-    cleared_for_run_.reset();
-    if (!retired_) setModified(true, true);
-    if (!retired_)
-        emit message(
-            tr("The scan holds results this fit did not report. The earlier ones are kept in %1")
-                .arg(kept));
 }
 
 bool ProjectViewModel::runChangedFiles(bool certain) {
@@ -12341,7 +12322,7 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
     } else if (!wrote) {
         run_note_.reset();  // it wrote nothing, so the project and the record of the run before stay as they were
         if (cleared_for_run_) {
-            returnResults();
+            putResultsBack();
             if (retired_) return false;
             (void)scan_session_->reindex(*project_);
         }

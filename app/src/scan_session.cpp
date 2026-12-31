@@ -13,12 +13,14 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <algorithm>
+#include <array>
 #include <type_traits>
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <string_view>
@@ -600,10 +602,32 @@ std::shared_ptr<QLockFile> hold_aside(const fs::path& aside) {
     return held->tryLock() ? held : nullptr;
 }
 
-// Where the copies of `texts` go: a new folder of the project's own, held in `taken`.
-std::vector<std::pair<std::string, std::string>> copies_aside(
-    const edi::Project& project, const std::vector<std::pair<std::string, std::string>>& texts,
-    ScanSession::Cleared& taken) {
+// Marks in a set-aside folder. `partial`: still being copied, or its app ended meanwhile, so it is no
+// whole set. `kept`: never put back by itself. `newer`: the same, and no window has said so yet.
+constexpr const char* kPartial = "partial";
+constexpr const char* kKept = "kept";
+constexpr const char* kNewer = "newer";
+
+// Whether both files are there with the same bytes, or neither is.
+bool same_file(const fs::path& one, const fs::path& other) {
+    const bool there = fs::exists(one);
+    if (there != fs::exists(other)) return false;
+    if (!there) return true;
+    if (fs::file_size(one) != fs::file_size(other)) return false;
+    std::ifstream first(one, std::ios::binary), second(other, std::ios::binary);
+    std::array<char, 1 << 16> a, b;
+    while (first && second) {
+        first.read(a.data(), a.size());
+        second.read(b.data(), b.size());
+        if (first.gcount() != second.gcount() ||
+            !std::equal(a.begin(), a.begin() + first.gcount(), b.begin()))
+            return false;
+    }
+    return first.eof() && second.eof();
+}
+
+// A new folder of the project's own for results set aside, held in `taken`.
+fs::path new_aside(const edi::Project& project, ScanSession::Cleared& taken) {
     const fs::path aside = set_aside_dir(project, fresh_name("results"));
     taken.aside = aside.string();
     // A link on the way becomes a folder of the project's own first, as for every file a write set
@@ -612,10 +636,7 @@ std::vector<std::pair<std::string, std::string>> copies_aside(
     taken.held = hold_aside(aside);
     if (!taken.held)
         throw std::runtime_error("the copy of the scan's results could not be locked");
-    std::vector<std::pair<std::string, std::string>> copies;
-    for (const auto& [path, text] : texts)
-        copies.emplace_back((aside / fs::path(path).filename()).string(), text);
-    return copies;
+    return aside;
 }
 
 // A set-aside folder that cannot be removed stays where it is: its name is never taken again (fresh_name), so nothing
@@ -627,6 +648,28 @@ void drop_set_aside(const fs::path& aside) {
     std::error_code error;
     (void)crysta::output::remove_all(aside, error);
     (void)crysta::output::remove(place, error);  // once nothing is set aside
+}
+
+// The folders of results that may still come back, the newest first. Only folders of the project's own are taken up:
+// a link, or a file in their place, stays as it is and is named in `foreign`.
+std::vector<fs::path> set_aside_folders(const edi::Project& project, std::vector<std::string>* foreign = nullptr) {
+    const fs::path directory = analysis_dir(project), place = directory / ".edi-set-aside";
+    std::vector<fs::path> left;
+    if (!fs::exists(fs::symlink_status(place))) return left;
+    if (const fs::path step = foreign_step({directory, place}); !step.empty()) {
+        if (foreign != nullptr) foreign->push_back(step.string());
+        return left;
+    }
+    for (const auto& each : fs::directory_iterator(place)) {
+        if (!each.path().filename().string().starts_with("results-")) continue;
+        if (!foreign_step({each.path()}).empty()) {
+            if (foreign != nullptr) foreign->push_back(each.path().string());
+        } else if (!fs::exists(each.path() / kKept)) {
+            left.push_back(each.path());
+        }
+    }
+    std::ranges::sort(left, std::greater{});
+    return left;
 }
 
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
@@ -663,64 +706,68 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
 }
 
 bool ScanSession::holdsNewResults(const edi::Project& project) {
+    return newResults(project).value_or(true);
+}
+
+std::optional<bool> ScanSession::newResults(const edi::Project& project) {
     if (!fs::exists(analysis_dir(project) / "results.csv")) return false;
     try {
         const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
-        return index.fitted + index.unlisted > 0 || !index.error.empty() || !index.other_folder.empty();
+        if (!index.error.empty()) return std::nullopt;
+        return index.fitted + index.unlisted > 0 || !index.other_folder.empty();
     } catch (const std::exception&) {
-        return true;
+        return std::nullopt;
     }
 }
 
-bool ScanSession::holdsSame(const edi::Project& project, const Cleared& taken) {
-    if (taken.files.empty()) return false;
+QString ScanSession::putBack(const edi::Project& project, const Cleared& taken, bool told, bool& kept) {
+    kept = false;
+    const std::string root = working_root(project);
+    const fs::path directory = analysis_dir(project), aside(taken.aside);
+    const bool copy = !taken.aside.empty();
     try {
-        return std::ranges::all_of(kResultFiles, [&](const char* name) {
-            const fs::path path = analysis_dir(project) / name;
-            const auto was = std::ranges::find(taken.files, path.string(),
-                                               &std::pair<std::string, std::string>::first);
-            const std::optional<std::string> now = read_file(path);
-            return was == taken.files.end() ? !now : now == was->second;
-        });
-    } catch (const std::exception&) {
-        return false;
-    }
-}
-
-QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
-    try {
-        const crysta::output::ProjectLock locked(working_root(project));
-        crysta::output::recover_project_writes(working_root(project));
-        if (taken.copied && holdsSame(project, taken)) {
+        const crysta::output::ProjectLock locked(root);
+        crysta::output::recover_project_writes(root);
+        const auto same = [&](const char* name) { return same_file(directory / name, aside / name); };
+        if (copy && !fs::exists(aside / kKept) && std::ranges::all_of(kResultFiles, same)) {
             dropCleared(taken);
             run_ = taken.run;
             return {};
         }
-        if (taken.found && holdsNewResults(project)) {
-            keepCleared(taken);
+        const bool retired = copy && fs::exists(aside / kKept);
+        // A result the set does not have.
+        const std::optional<bool> newer = !retired && (copy ? !same("results.csv") : taken.files.empty())
+                                              ? newResults(project)
+                                              : std::optional<bool>(false);
+        if (retired || newer.value_or(true)) {
+            // What cannot be read may be no result: that set may still come back.
+            if (copy && newer.value_or(false))
+                edi::change_project_files(root, {{(aside / (told ? kKept : kNewer)).string(), ""}}, {});
+            if (taken.held) taken.held->unlock();
+            kept = copy;
             return {};
         }
+        std::vector<std::pair<std::string, std::string>> files = taken.files;
+        if (files.empty() && copy)
+            for (const char* name : kResultFiles)
+                if (std::optional<std::string> text = read_file(aside / name))
+                    files.emplace_back((directory / name).string(), std::move(*text));
         // What the run wrote before its first dataset goes.
         std::vector<std::string> removed;
         for (const char* name : kResultFiles) {
-            const std::string path = (analysis_dir(project) / name).string();
-            if (fs::exists(path) && std::ranges::none_of(taken.files, [&](const auto& file) {
-                    return file.first == path;
-                }))
+            const std::string path = (directory / name).string();
+            if (fs::exists(path) &&
+                std::ranges::none_of(files, [&](const auto& file) { return file.first == path; }))
                 removed.push_back(path);
         }
-        edi::change_project_files(working_root(project).string(), taken.files, removed);
-        edi::note_scan_results(working_root(project).string(), taken.lost);
+        edi::change_project_files(root, files, removed);
+        edi::note_scan_results(root, taken.lost);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
     dropCleared(taken);
     run_ = taken.run;
     return {};
-}
-
-void ScanSession::keepCleared(const Cleared& taken) {
-    if (taken.held) taken.held->unlock();
 }
 
 void ScanSession::dropCleared(const Cleared& taken) {
@@ -731,63 +778,44 @@ void ScanSession::dropCleared(const Cleared& taken) {
 ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
     SetAside answer;
     if (project.path.empty() && project.scan_data_root.empty()) return answer;
-    const fs::path directory = analysis_dir(project);
-    const fs::path place = directory / ".edi-set-aside";
-    // Only folders of the project's own are taken up. A link, or a file in their place, stays as it is.
-    const auto foreign = [&answer](const fs::path& step) {
-        answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step.string())));
-    };
     try {
-        if (!fs::exists(fs::symlink_status(place))) return answer;
-        if (const fs::path step = foreign_step({directory, place}); !step.empty()) {
-            foreign(step);
-            return answer;
-        }
-        std::vector<fs::path> left;
-        for (const auto& each : fs::directory_iterator(place)) {
-            if (!each.path().filename().string().starts_with("results-")) continue;
-            if (foreign_step({each.path()}).empty()) left.push_back(each.path());
-            else foreign(each.path());
-        }
-        std::ranges::sort(left);  // the newest last
-        const bool replaced = !left.empty() && holdsNewResults(project);
-        for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
-            const bool wanted = !answer.results && !replaced;
-            const bool holds = std::ranges::any_of(
-                kResultFiles, [&](const char* name) { return fs::exists(*aside / name); });
+        std::vector<std::string> foreign;
+        const std::vector<fs::path> left = set_aside_folders(project, &foreign);
+        for (const std::string& step : foreign)
+            answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step)));
+        for (const fs::path& aside : left) {
+            const bool holds =
+                !fs::exists(aside / kPartial) &&
+                std::ranges::any_of(kResultFiles, [&](const char* name) { return fs::exists(aside / name); });
             Cleared taken;
             taken.found = true;
-            taken.aside = aside->string();
-            taken.held = hold_aside(*aside);
+            taken.aside = aside.string();
+            taken.held = hold_aside(aside);
             if (!taken.held) {
-                if (wanted && holds) {
+                if (holds && !answer.results && !holdsNewResults(project)) {
                     answer.why = tr("another edi is starting a fit of this scan and has them set aside in %1")
                                      .arg(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
                     return answer;
                 }
                 continue;
             }
-            for (const char* name : kResultFiles)
-                if (std::optional<std::string> text = read_file(*aside / name))
-                    taken.files.emplace_back((directory / name).string(), std::move(*text));
-            if (holdsSame(project, taken)) {
+            if (!holds) {
                 dropCleared(taken);
                 continue;
             }
-            if (wanted && holds) {
-                const auto record = std::ranges::find(taken.files, (directory / "scan-run.json").string(),
-                                                      &std::pair<std::string, std::string>::first);
-                if (record != taken.files.end()) (void)decodeRun(record->second, taken.run);
+            // The newest is settled by what the project holds (putBack); an older one stays.
+            if (!answer.results && !fs::exists(aside / kNewer)) {
+                if (const std::optional<std::string> record = read_file(aside / "scan-run.json"))
+                    (void)decodeRun(*record, taken.run);
                 answer.results = std::move(taken);
                 continue;
             }
-            // Whose the results there now are is not known.
-            if (holds) {
-                answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
-                keepCleared(taken);
-                continue;
+            answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
+            taken.held->unlock();
+            try {
+                edi::change_project_files(working_root(project).string(), {{(aside / kKept).string(), ""}}, {});
+            } catch (const std::exception&) {  // said again by the next opening
             }
-            dropCleared(taken);
         }
     } catch (const std::exception& problem) {  // what cannot be read stays where it is
         answer.results.reset();
@@ -825,8 +853,15 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
             texts.emplace_back(removed.back(), std::move(*text));
         }
         std::vector<std::pair<std::string, std::string>> copies;
-        if (keep && !removed.empty()) copies = copies_aside(project, texts, taken);
-        writing = !removed.empty();
+        if (keep && !removed.empty()) {
+            const fs::path aside = new_aside(project, taken);
+            for (const auto& [path, text] : texts)
+                copies.emplace_back((aside / fs::path(path).filename()).string(), text);
+        }
+        if (!keep)  // no earlier set comes back after a Reset
+            for (const fs::path& aside : set_aside_folders(project))
+                copies.emplace_back((aside / kKept).string(), "");
+        writing = !removed.empty() || !copies.empty();
         if (writing) edi::change_project_files(working_root(project).string(), copies, removed);
         taken.files = std::move(texts);
     } catch (const std::exception& refusal) {
@@ -862,20 +897,26 @@ QString ScanSession::copyFiles(const edi::Project& project, Cleared& taken) {
         crysta::output::recover_project_writes(working_root(project));
         std::optional<crysta::PublicationReadLock> held;
         hold_results(project, held);
-        for (const char* name : kResultFiles) {
-            const fs::path path = analysis_dir(project) / name;
-            if (std::optional<std::string> text = read_file(path))
-                taken.files.emplace_back(path.string(), std::move(*text));
-        }
-        if (taken.files.empty()) return {};
+        const fs::path directory = analysis_dir(project);
+        std::vector<const char*> names;
+        for (const char* name : kResultFiles)
+            if (fs::exists(directory / name)) names.push_back(name);
+        if (names.empty()) return {};
         taken.lost = edi::lost_scan_results(working_root(project).string());
-        const auto copies = copies_aside(project, taken.files, taken);
-        edi::change_project_files(working_root(project).string(), copies, {});
+        const fs::path aside = new_aside(project, taken);
+        crysta::output::write_durably(aside / kPartial, "");
+        for (const char* name : names) {
+            fs::copy_file(directory / name, aside / name);
+            crysta::output::flush_to_disk(aside / name);
+        }
+        fs::remove(aside / kPartial);
+        crysta::output::flush_to_disk(aside);
     } catch (const std::exception& refusal) {
-        const QString why = QString::fromUtf8(refusal.what());
         dropCleared(taken);
         taken = {};
-        return why;
+        return tr("The fit was not started, as the scan's results could not be copied first (%1). Nothing was "
+                  "changed.")
+            .arg(QString::fromUtf8(refusal.what()));
     }
     taken.run = run_;
     taken.copied = true;
