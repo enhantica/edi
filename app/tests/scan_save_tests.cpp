@@ -48,6 +48,7 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMap>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QQmlApplicationEngine>
@@ -106,6 +107,7 @@
 #include "pattern_model.hpp"
 #include "structure_view_model.hpp"
 #include "edi/data_source.hpp"
+#include "crysta/su_format.hpp"
 #include "assistant_native_tools.hpp"
 #include "../../core/src/assistant_relation_edits.hpp"
 #include "../../tests/fixtures/assistant_sequence/by_stages.hpp"
@@ -6493,21 +6495,33 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY2(missing.starts_with("missing_prerequisite: experiment 'hrpt' holds no measured data"), missing.c_str());
     }
 
-    // The fit's two result files follow a save after the desktop's own fit, which fits a copy and adopts it: a single
-    // fit and a shown sequence alike. An undone fit leaves nothing to write.
-    void savedProjectWritesTheAdoptedFitsResults_data() {
+    // ADR-0026: the desktop's fit writes the adopted fit's two records once. Save keeps those bytes, also after
+    // Undo restores the model. The two routes here are a single fit and an adopted, shown sequence.
+    void savedProjectKeepsTheAdoptedFitsResults_data() {
         QTest::addColumn<bool>("sequence");
-        QTest::newRow("single fit") << false;
-        QTest::newRow("shown sequence") << true;
+        QTest::addColumn<bool>("delete_record_before_undo");
+        QTest::newRow("single fit") << false << false;
+        QTest::newRow("shown sequence") << true << false;
+        QTest::newRow("deleted record stays absent after undo") << false << true;
     }
-    void savedProjectWritesTheAdoptedFitsResults() {
+    void savedProjectKeepsTheAdoptedFitsResults() {
         QFETCH(bool, sequence);
+        QFETCH(bool, delete_record_before_undo);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto live = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-cwl_tb2ti2o7-heidi/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
         edi::save_project(live, live.path);
+        const double start_scale = reviewScale(live.experiment(), "tb2ti2o7").value.get();
+        const QDir analysis(project_dir.filePath("analysis"));
+        const QStringList names{QStringLiteral("results.csv"), QStringLiteral("results_experiments.csv")};
+        for (const QString& name : names)
+            QVERIFY2(!analysis.exists(name), qPrintable(name));
+        const auto read = [&analysis](const QString& name) {
+            QFile file(analysis.filePath(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
         QObject owner;
         edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
@@ -6531,31 +6545,80 @@ Cu Cu 0 0 0 1 0.3 Biso
         }
         QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
         QVERIFY2(present(done).adopted(), present(done).refusal.c_str());
-        const QDir analysis(project_dir.filePath("analysis"));
-        const auto clear = [&analysis] {
-            for (const char* name : {"results.csv", "results_experiments.csv"}) QFile::remove(analysis.filePath(name));
-        };
-        if (!sequence) QTRY_VERIFY_WITH_TIMEOUT(recorded, 30000);  // the fit writes its own files after it is shown
+        QTRY_VERIFY_WITH_TIMEOUT(recorded, 30000);
+        QList<QByteArray> records;
+        QList<QMap<QByteArray, QByteArray>> rows;
+        for (const QString& name : names) {
+            records << read(name);
+            QVERIFY2(!records.back().isEmpty(), qPrintable(name));
+            const auto lines = records.back().trimmed().split('\n');
+            QCOMPARE(lines.size(), 2);
+            // This witness has one plain row in each file: names, the relative experiment path, and numbers.
+            const auto header = lines.front().trimmed().split(',');
+            const auto cells = lines.back().trimmed().split(',');
+            QCOMPARE(cells.size(), header.size());
+            QMap<QByteArray, QByteArray> row;
+            for (qsizetype column = 0; column < header.size(); ++column)
+                row.insert(header[column], cells[column]);
+            QCOMPARE(row.size(), header.size());
+            QCOMPARE(row.value("point"), QByteArray("fit"));
+            rows << row;
+        }
+        const auto& fit = present(present(done).result);
+        QCOMPARE(rows.front().value("fit_result.success"), QByteArray(fit.converged ? "True" : "False"));
+        QCOMPARE(rows.front().value("fit_result.iterations"), QByteArray::number(fit.iterations));
+        QVERIFY(std::isfinite(fit.reduced_chi_square));
+        bool chi_read = false;
+        const double recorded_chi = rows.front().value("fit_result.reduced_chi_square").toDouble(&chi_read);
+        QVERIFY2(chi_read, "results.csv must have the adopted fit's reduced chi-square");
+        QCOMPARE(recorded_chi, crysta::round_significant(fit.reduced_chi_square, 2));
+        const auto& experiment = rows.back();
+        QCOMPARE(experiment.value("experiment"), QByteArray("heidi"));
+        QCOMPARE(experiment.value("file_path"), QByteArray("experiments/heidi.edi"));
+        const auto& scale = reviewScale(live.experiment(), "tb2ti2o7");
+        QVERIFY(scale.value.get() != start_scale);
+        const auto rounded = edi::file_text(scale, "iucr_99");
+        bool scale_read = false;
+        const double recorded_scale = experiment.value("linked_structure.tb2ti2o7.scale").toDouble(&scale_read);
+        QVERIFY2(scale_read, "results_experiments.csv must have the adopted scale for tb2ti2o7");
+        QCOMPARE(recorded_scale, std::stod(rounded.value));
+        const auto su = scale.uncertainty.get();
+        QVERIFY2(su.is_known() && su.value() > 0.0, "The adopted tb2ti2o7 scale has a positive standard uncertainty");
+        const auto rounded_su = crysta::round_value_su(scale.value.get(), su.value(), crysta::SuRule::Iucr99).su;
+        bool su_read = false;
+        const double recorded_su = experiment.value("linked_structure.tb2ti2o7.scale.uncertainty").toDouble(&su_read);
+        QVERIFY2(su_read, "results_experiments.csv must have the adopted scale's standard uncertainty");
+        QCOMPARE(recorded_su, std::stod(rounded_su));
+
         const auto save = [&live] {  // the two steps of the app's save
             edi::save_project(live, live.path);
             edi::adopt_saved_project(live, live.path);
         };
-        // The fit wrote its files; no save changes them, or writes them again once they are deleted (ADR-0026).
-        const auto files = [&analysis] {
-            QByteArrayList held;
-            for (const char* name : {"results.csv", "results_experiments.csv"}) {
-                QFile file(analysis.filePath(name));
-                held << (file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
-            }
-            return held;
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(!files().contains(QByteArray()), 30000);
-        const QByteArrayList written = files();
         save();
-        QCOMPARE(files(), written);
-        clear();
+        QVERIFY(edi::load_project(live.path).fit_result.held());
+        for (qsizetype index = 0; index < names.size(); ++index)
+            QCOMPARE(read(names[index]), records[index]);
+        if (delete_record_before_undo) {
+            // ADR-0026: only a fit writes a record, so a save of the live fit leaves the deleted files away too.
+            for (const QString& name : names)
+                QVERIFY2(QFile::remove(analysis.filePath(name)), qPrintable(name));
+            save();
+        }
+        edi::Edit::undo_fit(live)();
+        QCOMPARE(reviewScale(live.experiment(), "tb2ti2o7").value.get(), start_scale);
+        QVERIFY(!live.fit_result.held());
+        if (delete_record_before_undo) {
+            for (const QString& name : names)
+                QVERIFY2(!analysis.exists(name), qPrintable(name));
+        }
         save();
-        QCOMPARE(files(), QByteArrayList({QByteArray(), QByteArray()}));
+        QVERIFY(!edi::load_project(live.path).fit_result.held());
+        for (qsizetype index = 0; index < names.size(); ++index) {
+            if (delete_record_before_undo)
+                QVERIFY2(!analysis.exists(names[index]), qPrintable(names[index]));
+            else
+                QCOMPARE(read(names[index]), records[index]);
+        }
     }
 
     // A fitted value was changed, so the fit is outdated: a save leaves its figures as it leaves its tables, and the
