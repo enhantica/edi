@@ -51,6 +51,10 @@ CASES = [
     'test_sidebar_table_uses_available_height',
     'test_existing_completion:single',
     'test_existing_completion:scan',
+    *(
+        f'test_fit_record_survives_edits:{edit}'
+        for edit in ('fitted-value', 'other-bank-held', 'typed-back', 'term-unticked')
+    ),
 ]
 
 

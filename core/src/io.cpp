@@ -8778,7 +8778,6 @@ UndoFitOutcome restore_fit_start(Project& project) {
         restore_dependents(project, restored);
         // The undone fit's result goes with it, and the uncertainties just restored stay, an unknown one included.
         detail::clear_fit_record(project);
-        project.link()->fit_record.reset();
         // A dependent that neither its start row nor this session gives one (a project of 26.20 has no row for a
         // symmetry follower) takes the one that follows from the restored values.
         restore_dependent_uncertainties(project, true);
@@ -8790,7 +8789,6 @@ void copy_fit_result(Project& to, const Project& from) {
     FitResultRecord prepared = from.fit_result;
     static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
     to.fit_result = std::move(prepared);
-    to.link()->fit_record = from.link()->fit_record;  // what a save writes the fit's result files from
     for (std::size_t index = 0; index < to.experiments.size() && index < from.experiments.size(); ++index) {
         copy_fit_share(*to.experiments[index], *from.experiments[index]);
         record_fitted_background(*to.experiments[index]);  // the fitted points, written before (ADR-0040)
@@ -8937,7 +8935,6 @@ void clear_fit_result(Project& project) {
     const std::set<const Parameter*> fitted = detail::fitted_parameters(project);  // the list goes with the record
     detail::clear_fit_record(project);
     detail::clear_undefined_uncertainties(project);
-    project.link()->fit_record.reset();
     detail::clear_fit_starts(project, fitted);
 }
 
@@ -9480,10 +9477,8 @@ void settle_saved_values(Project& project, const std::function<Project()>& read,
     if (adopt_values(project, read())) write();
 }
 
-// The save sequence after its first write, over files that `read` reads back and `write` writes again. `finish` runs
-// after the last write, and its refusal is the save's.
-bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write,
-                 const std::function<void()>& finish = {}) {
+// The save sequence after its first write, over files that `read` reads back and `write` writes again.
+bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write) {
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
@@ -9520,7 +9515,6 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
         write();
         settle_saved_values(project, read, write);
         require_saved_parameters(project, read());
-        if (finish) finish();
     } catch (...) {
         // The recalculation, the records or the second write refused: the project holds what the first write
         // left, the values it took with the results and records that write carried, and the save fails.
@@ -9534,8 +9528,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
 
 }  // namespace
 
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten,
-                         std::vector<std::string>* fit_records) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
     return settle_save(
         project, [&directory] { return read_saved_project(directory); },
         [&project, &directory, rewritten] {
@@ -9544,10 +9537,6 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
             std::vector<std::string> changed;
             save_project_impl(project, directory, &changed);
             if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
-        },
-        [&project, &directory, fit_records] {
-            auto records = write_fit_record_again(project, directory);
-            if (fit_records != nullptr) *fit_records = std::move(records);
         });
 }
 
@@ -9710,8 +9699,6 @@ void save_settled_project(Project& project, const std::string& directory) {
     }
     save_project(project, directory);
     remember_project_files(project, directory);
-    // Into the folder itself, once its files are final: the scratch folder is gone.
-    write_fit_record_again(project, directory);
 }
 
 void save_copy_in_place(const Project& project, Project& copy, const std::string& directory, bool overwrite,

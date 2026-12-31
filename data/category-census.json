@@ -5026,11 +5026,6 @@
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
-      "member": "ProjectLink::fit_record",
-      "type": "std::shared_ptr<const crysta::FitResultBase>",
-      "not_storage": "the revocable record through which nested collections reach their project"
-    },
-    {
       "member": "ProjectLink::files",
       "type": "std::shared_ptr<const ProjectFiles>",
       "not_storage": "the revocable record through which nested collections reach their project"
