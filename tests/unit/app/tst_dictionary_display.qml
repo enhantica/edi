@@ -230,6 +230,12 @@ TestCase {
         ];
     }
     function test_category(data) {
+        if (data.tooWide)
+            Ui.inCompactWindow(test, appWindow, () => checkCategory(data));
+        else
+            checkCategory(data);
+    }
+    function checkCategory(data) {
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
                   2000, "The category's page reaches the viewport before sidebar interaction");
@@ -257,9 +263,12 @@ TestCase {
             Displayed.problem(item, shown, false) === ""), 2000,
             "Every value is drawn with the digits of its place: " + shown + ", not " +
             Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
-        if (data.tooWide)
+        if (data.tooWide) {
+            verify(field.fullMetrics.advanceWidth(data.shown) <= field.room,
+                   "The compact sidebar leaves room for the eight-digit value");
             verify(field.fullMetrics.advanceWidth(data.tooWide) > field.room,
                    "A field drops a digit only where the whole value does not fit: " + field.room);
+        }
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 
