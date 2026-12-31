@@ -31,7 +31,9 @@ takes.
    tolerance there or `max_terms` (blank 12) are used, and sets the origin or domain to the middle and range of
    the included data when the experiment declares none. So a file in auto mode may leave out a polynomial's
    origin or either end of a Chebyshev domain, and both loaders read it; a manual file must declare them, and a
-   save always writes them. An experiment with nothing measured keeps its background.
+   save always writes them. An experiment with nothing measured keeps its background. Choosing the type sets the same
+   middle or range, of the data in use (the owner, 2026-12-29). A later change of an excluded region leaves it: the
+   coefficients refer to it.
    Every term row carries an `id`, as every point and every other loop row does (the owner, 2026-10-20): a file's
    `_background` term loop declares `_background.id`, and the loader refuses one without it. Every committed project,
    fixture and example was rewritten to carry it, with the row ordinals a term read without an id took before, so

@@ -119,8 +119,9 @@ and evaluates the last channel in full without a record after it. Exports up to 
 a record, 0 with an uncertainty of 1, and the import leaves it out. A Chebyshev background of a measured
 pattern is written for the interval of the exported data, the one FullProf takes, with coefficients that give
 the same curve. That holds too when the export leaves out an unmeasured first or last point, which makes the
-data shorter than the interval. The terms of an order mix only into the lower ones, so free terms stay free
-when they are the lowest ones without a gap; other free or constrained terms of a wider interval are refused,
+data shorter than the interval, and for the interval of the data in use, which excluded ends make shorter than the
+data. The terms of an order mix only into the lower ones, so free terms stay free
+when they are the lowest ones without a gap; other free or constrained terms of another interval are refused,
 with that way out. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,

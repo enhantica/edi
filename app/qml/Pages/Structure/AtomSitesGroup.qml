@@ -80,7 +80,7 @@ Column {
         type: {
             const types = group.structure ? group.structure.atomTypes.slice() : [];
             // A typed type the list does not hold is shown too.
-            for (let row = 0; group.sites && table.modelRevision >= 0 && row < table.count; ++row)
+            for (let row = 0; group.sites && table.modelRevision >= 0 && row < group.sites.count; ++row)
                 types.push(group.sites.text(row, "typeSymbol"));
             return types.reduce((widest, type) => typeMetrics.advanceWidth(type) > typeMetrics.advanceWidth(widest) ? type : widest, "");
         }
@@ -99,6 +99,21 @@ Column {
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         readonly property real typeWidth: Math.ceil(widestType.implicitWidth + 2 * AppSizes.tableCellMargin)
         columnKinds: ["index", "name", typeWidth, "value", "value", "value", "code", "value", "control"]
+        // The label, an input unless the modes set it, and the Wyckoff position as its list shows it.
+        columnTexts: {
+            const names = group.sites?.wyckoffNames ?? [];
+            const letters = group.sites?.wyckoffLetters ?? [];
+            const position = row => {
+                const letter = group.sites.text(row, "wyckoffLetter");
+                return names[letters.indexOf(letter)] ?? letter;
+            };
+            return ["",
+                {
+                    role: "label",
+                    edited: !group.hasModeRows
+                },
+                "", "", "", "", position];
+        }
         codeArrowRoom: group.sites !== null && group.sites.wyckoffLabels.length > 0 && !group.hasModeRows ? AppSizes.listArrowRoom : 0
         // Narrowed to a small number's shortest whole form, it scrolls sideways, the row number and the label kept in view
         // (edi ADR-0103, as Atomic displacement).

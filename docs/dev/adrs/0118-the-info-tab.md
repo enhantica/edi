@@ -21,7 +21,11 @@ Everything view shows them. The sidebar did not follow it.
    every page, as every page shows all its tabs. An Info tab with no groups uses the same feedback invitation
    as the other empty tabs. When Info needs a project or dataset first, it directs the user to Main.
 2. **Info holds the groups the Text tab shows under Everything and not under Editable**: the categories the
-   dictionary marks output, the items the program writes, and the magnetic group's derived symbols. On Project: the
+   dictionary marks output, the items the program writes, the magnetic group's derived symbols, and the input categories
+   only a fit, the program or an import records (the owner, 2026-12-29): the extracted intensities, the calculator, the
+   crystal and parent identities, the project's order of experiments, the parent space group, the magnetic setting
+   transforms, and the instrument file with its items and its table of peak widths. `category_is_output` lists these. A
+   project file in which they were edited by hand opens as before. On Project: the
    project's times and location. On Structure: Symmetry operators, Atoms in the cell, Bonds, Magnetic operators,
    Magnetic centring vectors, Moments in the cell, Magnetic group symbols. On Experiment: the measured data and a
    powder's reflections. On Analysis: the fit's start values and results, the fit quality of each experiment among

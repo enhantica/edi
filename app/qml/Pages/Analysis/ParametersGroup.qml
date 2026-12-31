@@ -21,8 +21,8 @@ SideBarGroup {
 
     property ProjectViewModel project: null
     property ParameterItem selected: null
-    // Some experiment holds measured data: without any, nothing can be fitted (edi ADR-0046), so the free column, its
-    // header menu and the free or fixed choice are shown disabled, keeping the layout when data arrive; the other filters stay
+    // Some experiment holds measured data: without any, nothing can be fitted (edi ADR-0046), so the free column is
+    // gone, header and boxes, and the free or fixed choice is shown disabled; the other filters stay
     // (the owner, 2026-11-02), and values stay editable. The disabled choice goes back to all parameters: one left from
     // a project with data showed one row under "Atomic displacement (4)" (the owner, 2026-10-27).
     readonly property bool measured: project !== null && project.fit.measured
@@ -38,7 +38,7 @@ SideBarGroup {
         // Two digits at least, so the width is the same before the parameters are listed.
         const count = Math.max(10, parameterFilter.datablockGroups.length > 0 ? parameterFilter.datablockGroups[0].count : 0);
         const widest = Math.max(...[qsTr("All datablocks (%1)"), qsTr("All categories (%1)"), qsTr("All parameters (%1)")].map(text => filterMetrics.advanceWidth(text.arg(count))));
-        return 3 * Math.ceil(widest + EaStyle.Sizes.fontPixelSize * 1.75 + 2 * categoryPicker.padding + categoryPicker.spacing + categoryPicker.indicator.width) + 2 * AppSizes.inputSpacing + (filters.below ? AppSizes.inputSpacing + filters.resetWidth : 0);
+        return 3 * Math.ceil(widest + EaStyle.Sizes.fontPixelSize * 1.75 + 2 * categoryPicker.padding + categoryPicker.spacing + categoryPicker.indicator.width) + 2 * AppSizes.inputSpacing;
     }
     property int selectedRow: -1
     property real tableViewportHeight: 0
@@ -194,11 +194,7 @@ SideBarGroup {
             }
 
             // Shown with or without measured data: a calculation-only project filters its parameters too.
-            // In the bottom layout there is no name filter, and the reset sits at the end of the pickers' row (the
-            // owner, 2026-11-23).
-            readonly property bool below: EaStyle.Sizes.sideBarBelow
-            readonly property real resetWidth: below ? datablockPicker.height : 0
-            readonly property real third: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing - (below ? AppSizes.inputSpacing + resetWidth : 0)) / 3
+            readonly property real third: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing) / 3
 
             spacing: AppSizes.groupContentSpacing
 
@@ -361,19 +357,8 @@ SideBarGroup {
                         onActivated: index => ApplicationInfo.parameterPickerChanged(2, true, index)
                     }
                 }
-                EaElements.SideBarButton {
-                    objectName: "parameters.clearFiltersBelow"
-                    visible: filters.below
-                    width: filters.resetWidth
-                    height: datablockPicker.height
-                    fontIcon: "ed:eraser"
-                    text: ""
-                    ToolTip.text: qsTr("Clear all filters")
-                    onClicked: filters.clearAll()
-                }
             }
             Row {
-                visible: !filters.below
                 spacing: AppSizes.inputSpacing
 
                 SearchField {
@@ -432,6 +417,8 @@ SideBarGroup {
             // Its columns by kind, measured from their content (DataTable.columnKinds); the widths are this table's
             // own rule below, which drops columns in a narrow sidebar.
             columnKinds: ["index", "name", "value", "value", "unit", "uncertainty", "change", "number", "number"].concat(group.measured ? ["control", "control", "control"] : [])
+            columnTexts: ["", row => ParameterNames.widthLine(parameterFilter.parameterAt(row), nameLines)]
+            property var nameLines: new Map()
             onRowActivated: row => group.selected = parameterFilter.parameterAt(row)
 
             // A layout of its own (the owner, 2026-10-27): every column as wide as its type (ADR-0103 decision 4), the
@@ -511,7 +498,7 @@ SideBarGroup {
                     "values": [6, 8, 7],
                     "compact": [6, 8, 7, 2, 4]
                 })
-            readonly property var droppedColumns: !EaStyle.Sizes.sideBarBelow && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
+            readonly property var droppedColumns: !AppSizes.oneSide && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
             // Each data column at a minimal estimate from its content type plus one cell padding, the same for every
             // project; a value wider than that shows fewer digits (ADR-0017 §21), and the name takes
             // everything left (the owner, 2026-11-22). The estimates are logged once (sweep reports).
@@ -561,7 +548,10 @@ SideBarGroup {
             Timer {
                 id: applyLater
                 interval: 0
-                onTriggered: table.applyColumns()
+                onTriggered: {
+                    table.applyColumns();
+                    table.settledWidth = table.width;
+                }
             }
             Timer {
                 id: refitLater
@@ -569,8 +559,6 @@ SideBarGroup {
                 onTriggered: table.refit()
             }
             onFittedWidthsChanged: reportLater.restart()
-            // Start, Value, s.u. and Change: the columns that narrow when the row is too wide.
-            readonly property var numberColumns: [2, 3, 5, 6]
             function shows(column: int): bool {
                 return !droppedColumns.includes(column);
             }
@@ -616,7 +604,6 @@ SideBarGroup {
             readonly property var stepInputs: [needFor([6, 8, 7, 2, 4]), needFor([]), group.pickerRowNeed, count > 0]
             onStepInputsChanged: noteLater.restart()
             readonly property var shownColumns: fittedColumns.filter(column => shows(column))
-            readonly property real shownSum: shownColumns.reduce((sum, column) => sum + columnWidth(column), 0)
             function fittedColumn(column: int): real {
                 return shownColumns.includes(column) ? Math.ceil(columnWidth(column)) : 0;
             }
@@ -638,8 +625,6 @@ SideBarGroup {
                 const used = taking.reduce((sum, column) => sum + column, 0) + EaStyle.Sizes.tableColumnSpacing * Math.max(0, taking.length - 1);
                 return Math.floor(width - rowPadding * 2 - EaStyle.Sizes.borderThickness * 2 - used);
             }
-            // Nothing shared out before the columns are measured: a leftover of columns of nothing overran the row.
-            readonly property bool measuredColumns: (contentWidths[3] ?? 0) > 0
             // The name takes what is left up to the name budget (the widest bundled example's name), so at the Auto stop
             // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4). A
             // name wider than the budget takes the room up to its own width first: no name is cut while space is spare
@@ -654,8 +639,6 @@ SideBarGroup {
             // A row's cells take these widths by position, hidden cells included, so a hidden Shared keeps its place
             // before Free at width 0. Without it Free got no width and showed no box (owner report of 2026-11-30).
             readonly property var wantedColumns: [shows(0) ? numberColumnWidth : 0, nameWidth].concat(fittedColumns.map(column => fittedColumn(column))).concat(group.measured ? [spareWidth, group.sharedColumnWidth, freeWidth] : [])
-            // Applied a moment later: new widths remake rows and measure them again, which would otherwise feed back
-            // into the widths while they are being worked out.
             function applyColumns() {
                 if (ApplicationInfo.sameColumnWidths(columns, wantedColumns))
                     return;
@@ -665,7 +648,17 @@ SideBarGroup {
                 if (recount)
                     refitLater.restart();
             }
-            onWantedColumnsChanged: applyLater.restart()
+            // For a new width of the table at once: a frame painted with it and the old columns cut the numbers. Any other
+            // change (the rows, a first fit, another number of columns) waits a moment, as it would feed back into the
+            // widths while they are being worked out.
+            property real settledWidth: -1  // the width whose columns have been applied so
+            onWidthChanged: applyLater.restart()
+            onWantedColumnsChanged: {
+                if (width !== settledWidth && columns.length === wantedColumns.length && fittedWidths.length === columns.length)
+                    applyColumns();
+                else
+                    applyLater.restart();
+            }
             Component.onCompleted: {
                 columns = wantedColumns;
                 refitLater.restart();
@@ -789,6 +782,7 @@ SideBarGroup {
                     // Laid out here, not by the table's alignment rule.
                     readonly property bool keepsAlignment: true
                     objectName: "parameters.freeHeader"
+                    visible: group.measured
                     horizontalAlignment: Text.AlignRight
                     rightPadding: freeArrow.width + group.freeGap + group.freeInset
                     color: group.freeTitleColor
@@ -815,6 +809,7 @@ SideBarGroup {
                     MouseArea {
                         id: freeArea
                         parent: freeTitle.parent ? freeTitle.parent.parent : freeTitle
+                        visible: group.measured
                         z: 1
                         x: freeTitle.parent ? freeTitle.parent.x + freeTitle.x : 0
                         y: freeTitle.y
@@ -1018,8 +1013,8 @@ SideBarGroup {
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be
-                // cleared; otherwise disabled, its tooltip naming why (edi ADR-0053). Without measured data every box
-                // is disabled.
+                // cleared; otherwise disabled, its tooltip naming why (edi ADR-0053). Without measured data
+                // the column is gone.
                 Item {
                     // At the table's right edge, under the title's arrow (the owner, 2026-11-17).
                     property int horizontalAlignment: Text.AlignRight

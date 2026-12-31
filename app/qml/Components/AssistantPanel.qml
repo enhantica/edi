@@ -178,7 +178,8 @@ Popup {
     readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
     onShownChanged: ApplicationInfo.panelShownChanged()
-    visible: ApplicationInfo.assistantAvailable && shown
+    // Out of the way while a tutorial's step or a link needs the side it covers.
+    visible: ApplicationInfo.assistantAvailable && shown && !AppState.assistantAway
     x: 0
     y: 0
     width: parent ? parent.width : 0

@@ -1,7 +1,7 @@
 # 0064. Built-in tutorials as written steps
 
 - **Status:** Accepted
-- **Date:** 2026-11-02
+- **Date:** 2026-11-02, amended 2026-12-30 (a step opens a closed group itself)
 - **Implementation:** 🟡 Partially implemented — the written steps, their callouts and the temporary project are in;
   playing the steps in the app comes later
 - **Priority:** Medium
@@ -41,15 +41,16 @@ the app's emulated actions; the step scripts written now are what that player wi
   The tutorial's name opens its first step's text and is the tooltip of the status bar's Step n of N. Each step names
   its page, which opens as the step shows; every change of page is a step of its own, pointing at the page's app bar tab
   ("Open the Analysis page"), before the steps on that page.
-- A step that needs a closed group or another tab first has a step of its own asking to open it ("Open the Cell group"),
-  done once it is open. Every step also sets up its whole context itself, the same on Next, Back or a jump, never
-  relying on an earlier step: its page; the copy of its control on that page that has content (pages and tabs share
-  names: a category has a group on Main and one on Extra) on the step's sidebar tab, which is the step's `tab` or else
-  the tab the last step on its page left open, Main at first; that sidebar tab and the main view's tab (the one the last
-  main-tab step since the page opened chose, else the page's own) made current; every folded
-  group around it unfolded, and the group itself when the step is on a group; and its list scrolled only as far as
-  needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's sideways list
-  while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
+- A step that needs another tab first has a step of its own asking to open it, done once it is open. A field in a
+  closed group needs none (the owner, 2026-12-30): its step opens the group, shows the field and frames it. A lesson
+  that has a step for the group ("Open the Cell group") keeps it. Every step sets up its whole context itself, the
+  same on Next, Back or a jump, never relying on an earlier step: its page; the copy of its control on that page that
+  has content (pages and tabs share names: a category has a group on Main and one on Extra) on the step's sidebar tab,
+  which is the step's `tab` or else the tab the last step on its page left open, Main at first; that sidebar tab and
+  the main view's tab (the one the last main-tab step since the page opened chose, else the page's own) made current;
+  every folded group around it unfolded, and the group itself when the step is on a group; and its list scrolled only
+  as far as needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's
+  sideways list while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the
@@ -59,9 +60,12 @@ the app's emulated actions; the step scripts written now are what that player wi
   gap on the first side with room: right, left, below, above, sliding along that side to stay in the window, never
   covering the control or the status bar's strip. The pointer is always the same size and reaches across the gap, aiming
   at the field or box itself rather than its labelled row, and the control is outlined. On every Next or Back the
-  outline goes at once, the step's page, tab, groups and list change, and the callout keeps the old step until nothing
-  moves any more (its control twice in the same place). Then it takes the new step at its final place, without a fade,
-  so it never moves with its control; the status bar's Step n of N changes with it. It follows the control when the
+  callout and its outline fade out (about 150 ms) with the old step, in their old place. Until nothing of them is left
+  the next step does not exist: no menu or toolbar closes, no entry row is applied, no other experiment is shown, and
+  the title, arrow and buttons are the old step's. Then the step begins as a whole, with its page, tab, groups and list.
+  From the press until the new callout stands, Next, Back, Keep, their keys and the strip do nothing; only Stop works. Once nothing moves any more (its control twice in the
+  same place) it fades in (about 150 ms) with the new step at its final place, so it never moves with its control, and
+  takes clicks from its first frame on; the status bar's Step n of N changes with it. It follows the control when the
   window is resized or the control appears. A control that cannot be shown is pointed at through the nearest group
   holding it (its header), else the step's `via` control; a step whose control is not found shows no callout.
 - The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
@@ -88,6 +92,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   parameters this way, each with the table's filter (cell a with the Cell category, the wavelength with the name filter
   "wave", La's B iso with Atomic displacement, the peak width W with Peak profile): filter, select the row, change it
   with the slider (Next sets a fixed value) and watch the pattern, then clear the filters.
+- A dialog the step did not ask for, opened over its control, takes the callout and the outline away (they fade); the
+  status bar's strip keeps the step, and both are back when the dialog is closed. A dialog opened
+  within a press of the step's own control or the next step's, or by Next itself, and one that holds the control, keep
+  the callout. No time is counted: where that link is not known, the callout goes.
 - The callout is drawn above every dialog and popup, so a step can point into a dialog's field; it keeps clear of that
   dialog's other fields and buttons, and a callout for a control in the main view keeps clear of the sidebar. A step on
   a control in a dialog whose dialog closes goes on when its action is done, else back to the step that opens it. A
@@ -103,8 +111,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   and Return to my project, or Close <project> when no project was open, named from the real projects, each in one
   sentence, on their own row above the back button; Stop there returns to the user's project.
 - A step that asks for an action goes on by itself as soon as its `check` holds through a change made while it is shown,
-  never on arriving with it already true, so Back onto a done step stays there. Next on such a step does the action
-  through the step's own control, as the user would (Create a new project and the dialog's OK, with what the form holds;
+  never on arriving with it already true, so Back onto a done step stays there. While a step without a check shows, the
+  user doing what the following step asks takes the tutorial on past that step, to the one after it; a state true
+  already, on arrival or by the step's own setup, does not, nor does it end the tutorial. Next on a step with an action
+  does the action through the step's own control, as the user would (Create a new project and the dialog's OK, with what the form holds;
   the free column's Free, acting on the rows the filters show), and goes on: at once, or once it is done for one that
   takes time (a fit, asked again while the project still recalculates). A fit that is refused is not asked for again: the
   callout says why, with no popup, and waits for the user. The files step saves the tutorial's files to a temporary

@@ -12,10 +12,13 @@ Row {
 
     property string label: ""
     default property alias content: value.data
+    // The name is framed with its value by a tutorial step.
+    readonly property Item tutorialCaption: name
 
     spacing: AppSizes.descriptionInnerSpacing
 
     EaElements.Label {
+        id: name
         width: AppSizes.descriptionNameColumnWidth
         // PT Sans Bold, by its own loader's family and its style, never by a weight (ADR-0015 §10).
         font.family: EaStyle.Fonts.ptSansBold.name

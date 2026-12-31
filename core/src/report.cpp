@@ -11,6 +11,7 @@
 #include "edi/display.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/su_text.hpp"
+#include "number_token.hpp"
 
 #include <algorithm>
 #include <array>
@@ -23,6 +24,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <unordered_map>
 #include <vector>
@@ -294,9 +296,12 @@ std::string expanded(const std::string& text) {
     return shifted(mantissa, -std::stoi(power));
 }
 
-// A decimal text without the zeros that end its fraction ("0.500" is "0.5").
+// A number's text without the zeros that end its fraction, before a power of ten too ("0.500" is "0.5", "5.00×10⁻⁷" is
+// "5×10⁻⁷").
 std::string trimmed(std::string text) {
-    if (text.find('.') == std::string::npos) return text;
+    const std::size_t power = text.find("\u00D7");
+    if (power != std::string::npos) return trimmed(text.substr(0, power)) + text.substr(power);
+    if (text.find('.') == std::string::npos || text.find_first_not_of("+-0123456789.") != std::string::npos) return text;
     text.erase(text.find_last_not_of('0') + 1);
     if (!text.empty() && text.back() == '.') text.pop_back();
     return text;
@@ -366,17 +371,22 @@ bool shows_zero(const std::string& text) {
 
 }  // namespace
 
+// A number below 0.0001 always has its power of ten, one from there to 1 never: where the count of digits decided, one
+// table could hold both forms of numbers of one size.
+constexpr int kLeastPlainPower = -4;
+
 std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
 
 std::string power_form(const std::string& mantissa, int power) { return mantissa + exponent_text(power, true); }
 
 std::string shorter_form(const std::string& mantissa, int power) {
+    if (power < 0) return power < kLeastPlainPower ? power_form(mantissa, power) : plain_form(mantissa, power);
     const std::string plain = plain_form(mantissa, power);
     const std::string scientific = power_form(mantissa, power);
     return shown_width(scientific) < shown_width(plain) ? scientific : plain;
 }
 
-std::string table_number(double value, const std::string& decimal, bool display) {
+std::string table_number(double value, const std::string& decimal, bool display, bool fixed_decimals) {
     if (!std::isfinite(value)) return decimal;
     if (in_decimal_range(value)) {
         const bool exponent = decimal.find_first_of("eE") != std::string::npos;
@@ -385,12 +395,14 @@ std::string table_number(double value, const std::string& decimal, bool display)
         if (value != 0.0 && shows_zero(text)) {
             text = trimmed(expanded(std::format("{:.3g}", value)));
         }
-        return text;
+        return display && !fixed_decimals ? trimmed(text) : text;
     }
     if (display) {
         const std::string text = std::format("{:.2e}", value);
         const std::size_t e = text.find('e');
-        return shorter_form(text.substr(0, e), std::stoi(text.substr(e + 1)));
+        // The form is chosen with all three digits, so that a round number is written as its neighbours are.
+        const std::string form = shorter_form(text.substr(0, e), std::stoi(text.substr(e + 1)));
+        return fixed_decimals ? form : trimmed(form);
     }
     const int power = power_of(value);
     const std::string text = std::format("{:.2f}", value / std::pow(10.0, power));
@@ -404,10 +416,10 @@ std::string input_number(double value) {
     const std::string text = std::format("{:.5e}", value);
     const std::size_t e = text.find('e');
     std::string mantissa = text.substr(0, e);
-    // At least three digits, as in a table: the two then write a round number alike.
+    // The form is chosen with at least three digits, as in a table: the two then write a round number alike.
     const std::size_t shortest = mantissa.find('.') + 3;
     while (mantissa.size() > shortest && mantissa.back() == '0') mantissa.pop_back();
-    return shorter_form(mantissa, std::stoi(text.substr(e + 1)));
+    return trimmed(shorter_form(mantissa, std::stoi(text.substr(e + 1))));
 }
 
 std::pair<std::string, std::string> table_value_su(double value, const std::string& value_text,
@@ -446,9 +458,49 @@ std::string table_text(double value, const std::string& text, bool display) {
     // Without an s.u. the value alone decides, whatever notation the text came in ("1.8652e-10").
     if (bracket == std::string::npos) return table_number(value, text, display);
     if (in_decimal_range(value)) return number + rest;
-    const int power = power_of(value);
+    // A value its s.u. leaves only zeros of stays so; one that rounds up to 0.0001 is of that size.
+    if (display && shows_zero(number)) return number + rest;
+    // The size of the rounded number, which can be a power of ten above the value's.
+    double sized = value;
+    if (display) (void)detail::read_number(number, sized);
+    const int power = power_of(sized);
+    if (display && power < 0 && power >= kLeastPlainPower) return number + rest;
     const std::string scientific = shifted(number, power) + rest + exponent_text(power, display);
-    return display && shown_width(scientific) >= shown_width(number + rest) ? number + rest : scientific;
+    return display && power > 0 && shown_width(scientific) >= shown_width(number + rest) ? number + rest : scientific;
+}
+
+RestingNumber resting_number(double value, double su, const std::string& su_rule) {
+    if (!std::isfinite(value) || !std::isfinite(su) || su <= 0.0) {
+        const std::string digits = expanded(edit_text(value));
+        // The form is chosen with at least three digits, as in a table, so that 100000 stays plain.
+        const int three = static_cast<int>(digits.size()) - (value < 0.0 ? 4 : 3);
+        const std::string shown = std::isfinite(value) ? trimmed(shown_decimal(digits, std::clamp(three, 0, ending_zeros(digits)))) : digits;
+        return {shown, {}, shown};
+    }
+    const SuText rounded = su_text(value, su, su_rule);
+    auto [shown, shown_su] = table_value_su(value, rounded.value, rounded.su, true, su_rule);
+    return {std::move(shown), std::move(shown_su), table_text(value, rounded.value + "(" + rounded.bracket + ")", true)};
+}
+
+std::string typed_number_text(const std::string& text) {
+    // Matched on the text as it is: a digit above the line counts only as part of the power of ten (2² is not 22).
+    static const std::string space = "(?: |\u00A0|\u2009|\u202F)*", digits = R"((\d+\.?\d*|\.\d+))";
+    static const std::regex report("\\s*(-|\u2212|\\+)?" + digits + R"((?:\((?:\d+\.?\d*|\.\d+)\))?)" + space + "(?:×|·|x)" + space +
+                                   "10(?:\\^(-|\u2212|\\+)?(\\d+)|(⁻|⁺)?((?:⁰|¹|²|³|⁴|⁵|⁶|⁷|⁸|⁹)+))\\s*");
+    std::smatch part;
+    if (!std::regex_match(text, part, report)) return text;
+    const auto minus = [](const std::string& sign) { return sign.empty() || sign == "+" || sign == "⁺" ? "" : "-"; };
+    std::string power = part[4].str();
+    if (part[6].matched) {
+        static const std::array<std::string, 10> raised{"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};
+        const std::string shown = part[6].str();
+        for (std::size_t at = 0; at < shown.size();) {
+            const auto digit = std::find_if(raised.begin(), raised.end(), [&](const std::string& one) { return shown.compare(at, one.size(), one) == 0; });
+            power += static_cast<char>('0' + (digit - raised.begin()));
+            at += digit->size();
+        }
+    }
+    return minus(part[1].str()) + part[2].str() + "e" + minus(part[3].str() + part[5].str()) + power;
 }
 
 std::string display_exponents(const std::string& text) {

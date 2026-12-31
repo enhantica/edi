@@ -19,8 +19,11 @@ import edi.app
 EaComponents.MainContent {
     id: view
 
-    // On screen: its page is shown.
+    // Its page is shown.
     property bool shown: false
+    // On screen: a small window can show the page's sidebar instead. What is drawn rests meanwhile and catches up when
+    // the view is back; the tab stays, as only its page being shown sets that.
+    readonly property bool drawn: shown && AppState.mainDrawn
     // The page's tabs, by key, in the page's order with its own first: the others are hidden.
     property var tabKeys: allKeys
     // Every tab, in the order the tabs and views below are declared: main's order, Structure first, with Meas vs calc
@@ -102,7 +105,7 @@ EaComponents.MainContent {
     readonly property int tabIndex: bar ? bar.currentIndex : 0
     // The tab bar on one line, its listed buttons' own widths summed, each as the button sizes itself (its list reports none
     // until laid out, and a button reads as hidden, of no width, while its page is), which the
-    // switch to the bottom sidebar keeps room for (AppSizes.sideBarBelowWidth; the owner, 2026-11-21).
+    // width with both sides keeps room for (AppSizes.switchWidth; the owner, 2026-11-21).
     readonly property real tabsWidth: {
         if (!bar)
             return 0;
@@ -160,8 +163,7 @@ EaComponents.MainContent {
     // straight onto Analysis showed the previous project's structure under the Pattern tab): put it on the current
     // tab's page whenever the view shows, or the tab changes while it is hidden.
     // A resize keeps the pages' list at its old offset in pixels, another page at the new width, and a relayout through
-    // a zero width (the sidebar moving under the main view) can move the pages' own index: the tab bar holds the
-    // user's choice. The list may take its new layout later than this view, so its place is checked before each frame
+    // a zero width can move the pages' own index: the tab bar holds the user's choice. The list may take its new layout later than this view, so its place is checked before each frame
     // is drawn, after all layout; never during a slide, which only a resize ends.
     property int restingTab: -1
     onWidthChanged: restingTab = tabIndex
@@ -184,11 +186,20 @@ EaComponents.MainContent {
         }
     }
 
+    // The tab Show evolution asked for, also by a view made or shown after it: once the tab is there, and after the
+    // page has opened on its own tab.
+    readonly property bool evolutionReady: AppState.evolutionWanted && shown && evolutionButton.visible && evolutionButton.enabled
+    onEvolutionReadyChanged: Qt.callLater(showWantedEvolution)
+    function showWantedEvolution() {
+        if (!view.evolutionReady || !view.bar || !view.shows("evolution"))
+            return;
+        AppState.evolutionWanted = false;
+        view.showMainTab(view.tabOf("evolution"));
+    }
     Connections {
         target: AppState
         function onEvolutionRequested() {
-            if (view.shown && view.shows("evolution"))
-                view.showMainTab(view.tabOf("evolution"));
+            view.showWantedEvolution();
         }
     }
 
@@ -264,6 +275,7 @@ EaComponents.MainContent {
         },
         // A fitted parameter across a scan's datasets (edi ADR-0017 §19), in a scan project (edi ADR-0046).
         IconTabButton {
+            id: evolutionButton
             objectName: "mainArea.tab.evolution"
             fontIcon: "ed:evolution"
             iconOnly: view.tabsIconOnly
@@ -288,7 +300,7 @@ EaComponents.MainContent {
                 options: view.project ? view.project.structureViewOptions : null
                 // With no structure the tab shows only its empty state, no view and no toolbar.
                 visible: view.hasStructures
-                shown: view.shown && structureFirst.SwipeView.isCurrentItem
+                shown: view.drawn && structureFirst.SwipeView.isCurrentItem
             }
         },
         ProjectPatternChart {
@@ -300,13 +312,13 @@ EaComponents.MainContent {
             settingsPage: "pattern"
             findKPage: view.pageKey === "experiment"
             visible: view.hasExperiments && !view.dataPending
-            shown: view.shown && SwipeView.isCurrentItem
+            shown: view.drawn && SwipeView.isCurrentItem
         },
         Item {
             id: measCalcTab
             opacity: SwipeView.isCurrentItem ? 1 : 0
 
-            readonly property bool shown: view.shown && SwipeView.isCurrentItem
+            readonly property bool shown: view.drawn && SwipeView.isCurrentItem
             readonly property ExperimentViewModel experiment: view.project ? view.project.currentExperiment : null
             readonly property bool singleCrystal: experiment !== null && experiment.sampleForm === ExperimentViewModel.SingleCrystal
             readonly property var reflections: singleCrystal ? experiment.singleCrystalReflections : null
@@ -339,13 +351,13 @@ EaComponents.MainContent {
             opacity: SwipeView.isCurrentItem ? 1 : 0
 
             project: view.project
-            shown: view.shown && SwipeView.isCurrentItem
+            shown: view.drawn && SwipeView.isCurrentItem
         },
         Item {
             id: stackedTab
             opacity: SwipeView.isCurrentItem ? 1 : 0
 
-            readonly property bool shown: view.shown && SwipeView.isCurrentItem
+            readonly property bool shown: view.drawn && SwipeView.isCurrentItem
 
             ScanViewChart {
                 id: stackedChart
@@ -373,14 +385,14 @@ EaComponents.MainContent {
 
             project: view.project
             mode: "map"
-            shown: view.shown && SwipeView.isCurrentItem
+            shown: view.drawn && SwipeView.isCurrentItem
         },
         EvolutionChart {
             id: evolutionChart
             opacity: SwipeView.isCurrentItem ? 1 : 0
 
             project: view.project
-            shown: view.shown && SwipeView.isCurrentItem
+            shown: view.drawn && SwipeView.isCurrentItem
         }
     ]
 
@@ -391,7 +403,7 @@ EaComponents.MainContent {
         readonly property bool experiments: !view.structureShown
         // Shown over the experiments, the rows it shows have their scan values read: the shown experiment's and the
         // open list's (ProjectViewModel.setExperimentListShown, watchExperimentRow).
-        readonly property bool listShown: view.shown && experiments && visible
+        readonly property bool listShown: view.drawn && experiments && visible
         // The open list's rows under an owner of their own, shown only while the list is open; the shown experiment
         // under the selector's.
         // Every registration is bound to the project it was made with, released there (a delegate saves its watcher,

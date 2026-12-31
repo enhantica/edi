@@ -29,7 +29,7 @@ Item {
         }
         function test_the_step_data() {
             return [
-                {tag: "uneven", project: "pd-neut-cwl_yap-spodi_3k", step: "0.0500–0.1000", rows: 2},
+                {tag: "uneven", project: "pd-neut-cwl_yap-spodi_3k", step: "0.05–0.1", rows: 1},
                 {tag: "even", project: "pd-neut-cwl_lbco-hrpt", step: "0.05", rows: 1}
             ];
         }

@@ -132,11 +132,16 @@ EaComponents.ContentPage {
     // The base's fade above Continue, in the sidebar's colour, reads as a shadow over the Text tab's text view,
     // which runs under the Continue pill (edi ADR-0017 §7): hidden on that tab. The base
     // names it nowhere, so it is found as the SideBar's child with a gradient.
-    Component.onCompleted: ApplicationInfo.workflowCompleted(child => {
-        child.visible = Qt.binding(() => page.continueShown && !textLoader.SwipeView.isCurrentItem);
-    }, () => {
-        sideBar.continueButton.anchors.bottomMargin = Qt.binding(() => EaStyle.Sizes.fontPixelSize);
-    })
+    Component.onCompleted: {
+        ApplicationInfo.workflowCompleted(child => {
+            child.visible = Qt.binding(() => page.continueShown && !textLoader.SwipeView.isCurrentItem);
+        }, () => {
+            sideBar.continueButton.anchors.bottomMargin = Qt.binding(() => EaStyle.Sizes.fontPixelSize);
+        });
+        sideBar.parent.visible = Qt.binding(() => AppState.sideDrawn);
+        sideBar.parent.transform = page.slideBy;
+        mainContent.parent.visible = Qt.binding(() => AppState.mainDrawn);
+    }
 
     // The sidebar on the side the preferences set (Preferences.sideBarSide; edi ADR-0017 §12), live. The base's
     // ContentPage anchors its sidebar container to the right and the main area to its left, with the sidebar's
@@ -145,101 +150,60 @@ EaComponents.ContentPage {
     function placeSideBar() {
         ApplicationInfo.placeWorkflowSidebar();
         followOwnBorder();
-        placeBelow();
-    }
-    // In a narrow window the sidebar is under the main view, full width, above the status bar, taking what the main
-    // view's minimum leaves (ADR-0103 decision 3).
-    // Both layouts set every anchor they use from the page itself, so switching back needs nothing remembered; the side
-    // layout's left and right anchors are the base's placement (placeWorkflowSidebar).
-    property bool sideBarBelow: false
-    function placeBelow() {
-        const main = mainContent.parent, side = sideBar.parent;
-        if (!main || !side)
-            return;
-        const below = EaStyle.Sizes.sideBarBelow;
-        if (below) {
-            side.anchors.left = undefined;
-            side.anchors.right = undefined;
-            side.anchors.top = undefined;
-            side.anchors.left = page.left;
-            side.anchors.right = page.right;
-            side.anchors.bottom = page.bottom;
-            // Half the window's height (the owner, 2026-11-23), less what the project's pattern needs (2026-11-24).
-            side.height = Qt.binding(() => AppSizes.bottomSideBarHeight(page.height, page.Window.height > 0 ? page.Window.height : page.height, Session.project ? Session.project.patternBraggRows : 0));
-            main.anchors.left = undefined;
-            main.anchors.right = undefined;
-            main.anchors.bottom = undefined;
-            main.anchors.left = page.left;
-            main.anchors.right = page.right;
-            main.anchors.top = page.top;
-            main.anchors.bottom = side.top;
-        } else if (sideBarBelow) {
-            side.anchors.top = undefined;
-            side.anchors.bottom = undefined;
-            side.anchors.left = undefined;
-            side.anchors.right = undefined;
-            main.anchors.top = undefined;
-            main.anchors.bottom = undefined;
-            main.anchors.left = undefined;
-            main.anchors.right = undefined;
-            side.anchors.top = page.top;
-            side.anchors.bottom = page.bottom;
-            main.anchors.top = page.top;
-            main.anchors.bottom = page.bottom;
-            // Anchoring both edges below replaced the base's width binding; it is given back.
-            side.width = Qt.binding(() => EaStyle.Sizes.sideBarWidth);
-            if (Preferences.sideBarOnLeft) {
-                side.anchors.left = page.left;
-                main.anchors.left = side.right;
-                main.anchors.right = page.right;
-            } else {
-                side.anchors.right = page.right;
-                main.anchors.left = page.left;
-                main.anchors.right = side.left;
-            }
-            ApplicationInfo.placeWorkflowSidebar();
-            followOwnBorder();
+        if (!page.sidesTogether) {
+            // The one side shown has the page to itself; the other keeps its size and is not drawn.
+            const inner = Preferences.sideBarOnLeft ? "left" : "right";
+            mainContent.parent.anchors[inner] = undefined;
+            mainContent.parent.anchors[inner] = page[inner];
         }
-        sideBarBelow = below;
     }
-    Connections {
-        target: EaStyle.Sizes
-        // Later, once the width and every other binding of the switch have settled.
-        function onSideBarBelowChanged() {
-            Qt.callLater(page.placeSideBar);
-        }
+    readonly property bool sidesTogether: !AppSizes.oneSide && AppState.sideStands
+    readonly property Translate slideBy: Translate {
+        x: (Preferences.sideBarOnLeft ? -1 : 1) * Math.round((AppState.sideStands ? 0 : 1 - AppState.sideIn) * EaStyle.Sizes.sideBarWidth)
+    }
+    // The sidebar has no ground of its own: at rest the page's shows. On its way over the main view it brings one.
+    Rectangle {
+        parent: sideBar.parent
+        z: -1
+        width: parent?.width ?? 0
+        height: parent?.height ?? 0
+        visible: !AppState.sideStands
+        color: EaStyle.Colors.contentBackground
+    }
+    // Over the sidebar's place, which is the whole page in a small window, while the sidebar slides, as the assistant has
+    // it for its sheet: neither side takes a press or the wheel on the way.
+    MouseArea {
+        objectName: "workflow.slideShield"
+        visible: AppState.sideMoving
+        z: 10
+        x: Preferences.sideBarOnLeft ? 0 : page.width - width
+        width: EaStyle.Sizes.sideBarWidth
+        height: page.height
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
+        onWheel: wheel => wheel.accepted = true
+    }
+    // Later, once the width and every other binding of the switch have settled; never for a page closed in between.
+    onSidesTogetherChanged: placeLater.restart()
+    Timer {
+        id: placeLater
+
+        interval: 0
+        onTriggered: page.placeSideBar()
     }
     // Hides the sidebar's own border, the base's thin child beside it, while the one main view draws a fixed one: the
     // page's border would slide with the page and pass under the main view.
     property bool ownBorderHidden: false
-    // The side border's colour, read from the base's border, for the one drawn above the sidebar when it is below.
-    property color borderColour: "transparent"
     function followOwnBorder() {
         const host = sideBar.parent;
         for (let index = 0; host && index < host.children.length; ++index) {
             const child = host.children[index];
-            if (child !== sideBar && child !== belowBorder && child.width === EaStyle.Sizes.borderThickness) {
-                child.visible = Qt.binding(() => !page.ownBorderHidden && !page.sideBarBelow);
-                if (child.color !== undefined)
-                    page.borderColour = Qt.binding(() => child.color);
+            if (child !== sideBar && child.width === EaStyle.Sizes.borderThickness) {
+                child.visible = Qt.binding(() => (!page.ownBorderHidden || AppState.sideDrawn && !AppState.sideStands) && !AppSizes.oneSide);
             }
         }
     }
-    // Below the main view the sidebar is parted from it by the same border, run along its top, full width, above its
-    // tab bar (the owner, 2026-11-23).
-    Rectangle {
-        id: belowBorder
-        objectName: "workflow." + page.pageName + ".belowBorder"
-        parent: sideBar.parent
-        visible: page.sideBarBelow
-        z: 10
-        anchors.left: parent ? parent.left : undefined
-        anchors.right: parent ? parent.right : undefined
-        anchors.top: parent ? parent.top : undefined
-        height: EaStyle.Sizes.borderThickness
-        color: page.borderColour
-    }
-
     Connections {
         target: Preferences
         function onSideBarSideChanged() {
@@ -251,7 +215,7 @@ EaComponents.ContentPage {
     // platform where the two differ shows it there (the owner, 2026-11-21: narrow on macOS, right on Linux).
     function logSideBar() {
         if (page.current && sideBar.parent)
-            console.info(`sidebar: page ${page.pageName} window ${page.Window.width} appWidth ${AppSizes.appWidth} sideBarWidth ${EaStyle.Sizes.sideBarWidth} side ${sideBar.parent.width} below ${EaStyle.Sizes.sideBarBelow} switch ${AppSizes.sideBarBelowWidth} tabs ${AppSizes.mainTabsWidth}`);
+            console.info(`sidebar: page ${page.pageName} window ${page.Window.width} appWidth ${AppSizes.appWidth} sideBarWidth ${EaStyle.Sizes.sideBarWidth} side ${sideBar.parent.width} one side ${AppSizes.oneSide} switch ${AppSizes.switchWidth} tabs ${AppSizes.mainTabsWidth}`);
     }
     Connections {
         target: sideBar.parent
@@ -298,6 +262,7 @@ EaComponents.ContentPage {
         }
         function onStayRequested() {
             ApplicationInfo.workflowStayRequested();
+            AppState.returnToText(textLoader.item);
         }
     }
 
@@ -342,7 +307,7 @@ EaComponents.ContentPage {
         id: sideBarWidthButton
         parent: sideBar
         z: 2
-        visible: !EaStyle.Sizes.sideBarBelow
+        visible: !AppSizes.oneSide
         anchors.right: parent ? parent.right : undefined
         // The groups' pins end at the content's right padding; the icon, as wide as a pin, ends there too.
         anchors.rightMargin: EaStyle.Sizes.sideBarPadding
@@ -351,7 +316,7 @@ EaComponents.ContentPage {
     MouseArea {
         parent: sideBar
         z: 2
-        visible: Preferences.sideBarWidthMode === "manual" && !EaStyle.Sizes.sideBarBelow
+        visible: Preferences.sideBarWidthMode === "manual" && !AppSizes.oneSide
         x: -Math.round(EaStyle.Sizes.fontPixelSize * 0.3)
         width: Math.round(EaStyle.Sizes.fontPixelSize * 0.6)
         height: parent ? parent.height : 0

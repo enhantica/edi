@@ -73,6 +73,10 @@ BackgroundEstimate background_estimate_defaults(const ExperimentBase& experiment
 BackgroundEstimate estimate_background(const ExperimentBase& experiment,
                                        const BackgroundEstimateOptions& options = {});
 
+/// The first and last measured point in use, as an estimate takes them: outside the excluded regions and with an
+/// uncertainty a fit can weigh. Nothing when fewer than two points are left.
+std::optional<std::pair<double, double>> used_data_ends(const ExperimentBase& experiment);
+
 /// The options the experiment's `_background_estimate` declares, each blank item at its default.
 BackgroundEstimateOptions background_estimate_options(const ExperimentBase& experiment);
 

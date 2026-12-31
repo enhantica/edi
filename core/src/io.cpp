@@ -6007,7 +6007,7 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
 }
 
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
-                                         const std::function<void(const std::string&)>& warn);
+                                         const std::function<void(const std::string&)>& warn, const Structure* edited = nullptr);
 
 bool experiment_edi_is_grouped(const std::string& path) {
     return reading_file(path, [&] {
@@ -6203,7 +6203,7 @@ static void require_structure_axes(const Project& project, const BraggPdExperime
 // structure the project holds and is moved to its orbit's key, one row per orbit. A Rietveld structure's rows are not
 // read, with one warning.
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
-                                         const std::function<void(const std::string&)>& warn) {
+                                         const std::function<void(const std::string&)>& warn, const Structure* edited) {
     if (experiment.extracted_intensities.empty()) {
         return;
     }
@@ -6217,6 +6217,7 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
         }
         return nullptr;
     };
+    std::vector<std::array<int, 3>> orbit(experiment.extracted_intensities.size());
     // The rows of each structure, so its symmetry is resolved once.
     std::map<const Structure*, std::vector<std::size_t>> rows_of;
     std::set<std::string> dropped;
@@ -6231,9 +6232,13 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
             dropped.insert(structure->name.value());
             continue;
         }
+        // The rows stand for the symmetry before the edit, which joins them (project_with_file_text).
+        if (edited != nullptr && datablock_key(edited->name, "structure") == datablock_key(structure->name, "structure")) {
+            orbit[index] = {row.index_h.get(), row.index_k.get(), row.index_l.get()};
+            continue;
+        }
         rows_of[structure].push_back(index);
     }
-    std::vector<std::array<int, 3>> orbit(experiment.extracted_intensities.size());
     for (const auto& [structure, indices] : rows_of) {
         std::vector<std::array<int, 3>> written;
         written.reserve(indices.size());
@@ -6248,13 +6253,16 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
             throw IoError(named + "_extracted_intensity of the structure '" +
                           detail::printable_id(structure->name.value()) + "': " + error.what());
         }
-        std::set<std::array<int, 3>> seen;
+        const auto spelled = [](const std::array<int, 3>& hkl) {
+            return std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) + " " + std::to_string(hkl[2]);
+        };
+        std::map<std::array<int, 3>, std::size_t> seen;
         for (std::size_t at = 0; at < indices.size(); ++at) {
-            if (!seen.insert(keys.at(at)).second) {
+            if (const auto [first, fresh] = seen.emplace(keys.at(at), at); !fresh) {
                 throw IoError(named + "_extracted_intensity gives two rows of the reflection " +
-                              std::to_string(keys[at][0]) + " " + std::to_string(keys[at][1]) + " " +
-                              std::to_string(keys[at][2]) + " of the structure '" +
-                              detail::printable_id(structure->name.value()) + "'");
+                              spelled(keys[at]) + " of the structure '" +
+                              detail::printable_id(structure->name.value()) + "': " +
+                              spelled(written[first->second]) + " and " + spelled(written[at]));
             }
             orbit[indices[at]] = keys[at];
         }
@@ -6595,6 +6603,16 @@ Project empty_project(const std::string& name, const std::string& description) {
     project.metadata.description = description;
     // A new project declares no stop rules and takes crysta's default set, the one every project shares.
     return project;
+}
+
+std::optional<std::pair<double, double>> parameter_text_value(const std::string& text) {
+    try {
+        const Parameter read = parse_parameter(text, "text");
+        const Uncertainty& su = read.uncertainty.get();
+        return std::pair{read.value.get(), su.is_known() ? *su : 0.0};
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
 }
 
 void register_peak_type(const std::string& token, BeamModeEnum mode) {
@@ -7716,7 +7734,7 @@ static void read_experiment_files(Project& project, const std::string& directory
                                   bool assistant_result, std::string& source, const WarningSink& warn,
                                   detail::LegacyWidthTerms& legacy_isotropic,
                                   std::map<std::string, int>& experiment_versions,
-                                  std::map<std::string, std::string>& experiment_source) {
+                                  std::map<std::string, std::string>& experiment_source, const Structure* edited) {
     const bool whole = policy == ProjectLoadPolicy::Complete;
     // `crysta` is the one calculator. Any other `_calculator.type` warns naming it, once per distinct
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
@@ -7830,7 +7848,7 @@ static void read_experiment_files(Project& project, const std::string& directory
             if (policy!=ProjectLoadPolicy::SavedValues) {
                 require_held_links(project, experiment, "project " + directory + ": ", file.string());
                 require_structure_axes(project, experiment, file.string());
-                settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
+                settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn, edited);
             }
             experiment_source[datablock_key(experiment.name, "experiment")] = source;
             std::string shared_dataset = shared_dataset_id(experiment_block, file.string());
@@ -8115,7 +8133,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
     std::map<std::string, int> experiment_versions;
     read_experiment_files(project, directory, root, experiment_files, policy, assistant_result, source, file_warning,
-                          legacy_isotropic, experiment_versions, experiment_source);
+                          legacy_isotropic, experiment_versions, experiment_source,
+                          prepared != nullptr ? prepared->edited : nullptr);
 
     read_report_settings(project, root, assistant_result, source);
 
@@ -9668,7 +9687,9 @@ class ScratchSave {
     Project read(ProjectLoadPolicy policy, const PreparedTextEdit* prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
-        const auto local = [&folder](std::string message) {
+        const std::string named = "project " + (root_ / "project").string() + ": ";
+        const auto local = [&folder, &named](std::string message) {
+            if (message.starts_with(named)) message.erase(0, named.size());
             for (std::size_t at = message.find(folder); at != std::string::npos; at = message.find(folder, at)) {
                 message.erase(at, folder.size());
             }
@@ -10445,6 +10466,12 @@ Project project_with_file_text(const Project& project, const std::string& given,
     Project read = without_obsolete_state
         ? ScratchSave(*without_obsolete_state, SaveFor::Project).load_with(prepared, text, on_warning)
         : save.load_with(prepared, text, on_warning);
+    if (edited) {
+        // A symmetry typed in the text joins the extracted intensities as one chosen on the page does.
+        for (const auto& structure : read.structures)
+            if (datablock_key(structure->name, "structure") == datablock_key(edited->name, "structure")) rekey_extracted_intensities(*structure);
+        for (const auto& experiment : read.experiments) settle_extracted_intensities(read, *experiment, "", {});
+    }
     end_typed_uncertainties(read, said);
     // The files the text was read with hold no row of what was gone before.
     if (fit_lost_part(project)) read.fit_result.lost_part = true;
