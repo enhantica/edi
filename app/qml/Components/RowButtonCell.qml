@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -14,12 +15,15 @@ Item {
     property int horizontalAlignment: Text.AlignHCenter
     property alias fontIcon: button.fontIcon
     property string toolTip: ""
+    // In a column made narrower than the button: the button is no wider than the column, so never over the cell before it.
+    property bool tight: false
     signal clicked
 
     height: parent ? parent.height : 0
 
     EaComponents.ListViewButton {
         id: button
+        width: cell.tight ? Math.min(EaStyle.Sizes.tableRowHeight, cell.width + AppSizes.tableCellMargin) : EaStyle.Sizes.tableRowHeight
         anchors.right: parent.right
         anchors.rightMargin: -AppSizes.tableCellMargin
         background: Item {}
