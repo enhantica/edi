@@ -28,18 +28,24 @@ T.GroupBox {
     property real titleOffset: 0
     // A control that keeps its presses where this box moves over it: neither the box nor its title takes them there.
     property Item pressedThrough: null
+    property bool givesWay: pressedThrough !== null
+    // Whether a press at the item's point is another control's.
+    function belongsElsewhere(item: Item, point: point): bool {
+        return pressedThrough !== null && pressedThrough.contains(pressedThrough.mapFromItem(item, point));
+    }
+    readonly property Item titleIcon: titleIcon
     component GivesWay: QtObject {
         required property Item over
-        required property Item under
+        property var box: null
         function contains(point: point): bool {
-            return point.x >= 0 && point.y >= 0 && point.x < over.width && point.y < over.height && !(under !== null && under.contains(under.mapFromItem(over, point)));
+            return point.x >= 0 && point.y >= 0 && point.x < over.width && point.y < over.height && !box.belongsElsewhere(over, point);
         }
     }
     readonly property GivesWay boxGivesWay: GivesWay {
         over: control
-        under: control.pressedThrough
+        box: control
     }
-    containmentMask: pressedThrough !== null ? boxGivesWay : null
+    containmentMask: givesWay ? boxGivesWay : null
     // The line under the box, unless something else ends it.
     property bool bottomBorder: !last
     property bool collapsible: true
@@ -118,9 +124,9 @@ T.GroupBox {
         flat: true
         readonly property GivesWay titleGivesWay: GivesWay {
             over: titleArea
-            under: control.pressedThrough
+            box: control
         }
-        containmentMask: control.pressedThrough !== null ? titleGivesWay : null
+        containmentMask: control.givesWay ? titleGivesWay : null
 
         // Group box title layout
         contentItem: Row {

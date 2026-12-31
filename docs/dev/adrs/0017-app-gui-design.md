@@ -231,7 +231,8 @@ The decisions it rests on, unchanged here:
   - The heights alone decide, never what was open before: the same content always looks the same.
   - A line is a folded title's row: its chevron, then the icons of its groups in their order, the first where a title's
     icon stands. It has no text, no pin and no background of its own.
-  - A press on an icon opens its group. A press on the chevron, or on the empty part of the line, folds the open
+  - A press on an icon opens its group, also while the icons still move: it goes to the icon drawn under the pointer,
+    whatever title lies over that. A press on the chevron, or on the empty part of the line, folds the open
     group, and every title is back; so does a press on the open group's title.
   - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It follows
     the tooltip level and delay, as every hover text (ADR-0076).
