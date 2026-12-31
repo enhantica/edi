@@ -237735,7 +237735,7 @@ UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_cif_import_and_first_save_keep_given_fixed_cell_digits[a-5.3611234]
 0.390	tests/integration/py/test_fixed_value_spelling.py::test_cif_import_and_first_save_keep_given_fixed_cell_digits[b-5.4316]
 0.440	tests/integration/py/test_fixed_value_spelling.py::test_computed_displacement_conversion_keeps_six_digits
-0.350	tests/integration/py/test_fixed_value_spelling.py::test_converting_b_to_u_and_back_does_not_restore_the_input_spelling
+0.350	tests/integration/py/test_fixed_value_spelling.py::test_converting_b_to_u_and_back_keeps_spelling_when_the_number_returns
 UNMEASURED:requires-the-plain-unit-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_coefficients_keep_the_exact_legacy_unit_product
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[adp-long]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[adp-trailing-zero]
