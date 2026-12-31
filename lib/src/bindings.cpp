@@ -2079,19 +2079,23 @@ static void add_experiment_checked(edi::views::ExperimentsView& view, const std:
     });
 }
 
-// A loaded structure replaces the one of its name (R15). Two files can name their blocks alike, so
-// a different one that goes is told.
+// A loaded structure replaces the one of its name (R15). Two files can name their blocks alike,
+// and a fitted structure's own file does, so what goes is told, before it goes: a warning raised
+// as an error leaves the project as it was.
 static void add_loaded_structure_told(edi::views::StructuresView& view,
                                       std::shared_ptr<edi::Structure> item) {
     const std::string key = view.key_of(*item);
-    const std::ptrdiff_t at = view.find_first(key);
-    const bool differs =
-        at >= 0 && !edi::same_structure_content(*view.vec()[static_cast<std::size_t>(at)], *item);
+    const std::ptrdiff_t at = view.place_of(key);
+    const auto goes_unchanged = [&](const edi::Structure& held) {
+        return edi::same_structure_state(held, *item) ||
+               edi::same_structure_state(held, edi::Structure{});  // a new project's own
+    };
+    if (at >= 0 && !goes_unchanged(*view.vec()[static_cast<std::size_t>(at)]))
+        warn_text("the project holds another structure named '" +
+                  edi::KeyTraits<edi::Structure>::canonical(key) +
+                  "', and the loaded one replaces it with its values, uncertainties, Free marks "
+                  "and settings. To keep both, give one of them another name first");
     view.set_item(key, std::move(item));
-    if (differs)
-        warn_text("the project held another structure named '" + key +
-                  "', and the loaded one replaced it. To keep both, give one of them another name "
-                  "first");
 }
 
 // Experiments read from a file or a text, and their membership rows, added as one change: a name the project holds is
