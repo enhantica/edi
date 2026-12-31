@@ -612,13 +612,18 @@ TestCase {
         let confirm;
         tryVerify(() => (confirm = appDialog(item => item.objectName === "structures.typeDialog.confirm")) !== undefined,
                   1500, "Changing a magnetic structure to crystal asks for confirmation");
-        verify(Render.texts(confirm.contentItem).some(item => /magnetic moments.*removed/i.test(item.text)),
-               "The confirmation explains the magnetic moments removed by the selected conversion");
+        const warning = Render.texts(confirm.contentItem).map(item => item.text).join(" ");
+        verify(warning.includes("The structure loses its magnetic moments, form factors and magnetic modes."),
+               "The confirmation names all three kinds of magnetic data lost in the conversion");
+        verify(warning.includes("Undo restores the previous description."),
+               "The confirmation explains that Undo restores the previous structure description");
         verify(structure.magnetic, "Choosing Crystal changes no model state before confirmation");
         const accept = confirm.standardButton(Dialog.Ok) || confirm.standardButton(Dialog.Yes);
         verify(accept && accept.enabled, "The conversion confirmation has an enabled acceptance button");
         clickItem(accept);
-        tryCompare(structure, "magnetic", false, 2000, "Accepting the prompt performs the real conversion");
+        const deadline = Ui.readinessDeadline(test, 2000, "Confirming the structure conversion");
+        tryCompare(structure, "magnetic", false, deadline(), "Accepting the prompt performs the real conversion");
+        tryCompare(confirm, "visible", false, deadline(), "The closed confirmation releases input for Undo");
         Ui.click(test, Probe, app, "appBar.button.undo");
         tryCompare(Session.project.currentStructure, "magnetic", true, 2000, "One ordinary app Undo restores the previous magnetic structure");
     }
