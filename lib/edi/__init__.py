@@ -2053,7 +2053,7 @@ class ExperimentFactory:
         ``<name>_bank<k>`` or ``<name>_<group>``, each with its own pattern and d-to-TOF
         calibration; a file of one pattern gives one experiment. A GSAS file's bank ``<k>`` is
         named ``<name>_bank<k>``, and a diffractometer file's range or scan ``<k>``
-        ``<name>_scan<k>``.
+        ``<name>_scan<k>``. Time-of-flight banks come with the highest detector angle first.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,

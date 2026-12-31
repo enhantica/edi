@@ -193,6 +193,12 @@ NOT_STORAGE = {
         'presence metadata kept with those categories (ADR-0078)'
     ),
     'Structure::geometry_source': 'what the stored geometry was computed from',
+    'ExperimentBase::declared_angle': (
+        "a bank's angle as its data file gives it, to order the banks of a load (ADR-0134)"
+    ),
+    'ExperimentBase::declared_difc': (
+        "a bank's DIFC as its data file gives it, to order the banks of a load (ADR-0134)"
+    ),
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'PdDataBase::axis_text': (

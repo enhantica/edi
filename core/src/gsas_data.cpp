@@ -13,13 +13,16 @@
 #include <limits>
 #include <regex>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
 #include "crysta/analysis.hpp"
 #include "edi/io.hpp"
+#include "cif_lexer.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 namespace detail {
@@ -193,7 +196,8 @@ std::optional<double> matched(const std::string& text, const std::regex& pattern
 
 GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
     static const std::regex primary("^#+\\s*Primary flight path\\s+" EDI_GSAS_NUMBER "\\s*m\\b");
-    static const std::regex place("^#+\\s*Total flight path\\s+" EDI_GSAS_NUMBER "\\s*m\\s*,\\s*tth\\s+" EDI_GSAS_NUMBER
+    static const std::regex place("^#+\\s*Total flight path\\s+" EDI_GSAS_NUMBER
+                                  "\\s*m\\s*,\\s*tth\\s+" EDI_GSAS_NUMBER
                                   "\\s*deg\\s*,\\s*DIFC\\s+" EDI_GSAS_NUMBER);
     // Only kelvins: a value marked with another unit is not taken.
     static const std::regex temperature("^#+\\s*(?:Sample\\s+)?Temp(?:erature)?\\s*(?:\\(K\\)\\s*)?[=:]\\s*" EDI_GSAS_NUMBER
@@ -202,7 +206,9 @@ GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
     if (records.banks.empty()) throw IoError(where + ": no GSAS BANK record");
     GsasHeader header;
     header.title = records.title;
-    const auto positive = [](std::optional<double> value) { return value && *value > 0. ? value : std::nullopt; };
+    const auto positive = [](std::optional<double> value) {
+        return value && *value > 0. ? value : std::nullopt;
+    };
     std::set<int> numbers;
     for (const GsasBankRecords& bank : records.banks) {
         if (!numbers.insert(bank.number).second)
@@ -227,7 +233,6 @@ GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
     return header;
 }
 
-#undef EDI_GSAS_NUMBER
 
 struct Digits {
     int decimals = 0;     // the place of the last digit: 3 for 1.250, -2 for 5e2
@@ -612,6 +617,46 @@ GsasHeader read_gsas_header(const std::string& path) {
     const std::string where = std::filesystem::path(path).filename().string();
     return header_of(detail::gsas_records(file, where, false), where);
 }
+
+namespace {
+// Whether crysta's reader of plain columns takes the line as a point: two or three numbers and
+// nothing else, however far it is indented, a comma between them or the decimal mark. That reader
+// takes a path alone, so its rule is asked here.
+bool first_row(const std::string& line) {
+    return std::ranges::any_of(std::string_view(" ."), [&line](char comma) {
+        std::string text = line;
+        for (char& c : text) c = c == ',' ? comma : c == ';' ? ' ' : c;
+        std::istringstream pieces(text);
+        double number = 0.;
+        std::size_t numbers = 0;
+        for (std::string piece; pieces >> piece; ++numbers)
+            if (detail::read_number(piece, number) != detail::NumberToken::ok) return false;
+        return numbers == 2 || numbers == 3;
+    });
+}
+}  // namespace
+
+GsasBankHeader read_bank_heading(const std::string& path) {
+    static const std::regex form("^#*\\s*(?:Total flight path\\s+" EDI_GSAS_NUMBER
+                                 "\\s*m\\s*,\\s*)?(?:tth\\s+" EDI_GSAS_NUMBER
+                                 "\\s*(?:deg)?)?\\s*,?\\s*(?:DIFC\\s+" EDI_GSAS_NUMBER ")?\\s*$");
+    // The points are read already: a file that no longer opens has no known heading.
+    std::ifstream file(path, std::ios::binary);
+    GsasBankHeader found;
+    for (std::string line; std::getline(file, line);) {
+        // crysta's reader takes a byte-order mark away at the start of any line.
+        while (const std::size_t mark = cif_lexer::utf8_bom_size(line)) line.erase(0, mark);
+        if (first_row(line)) break;
+        if (line.size() > 400) continue;
+        if (const auto angle = matched(line, form, 2); angle && *angle > 0.)
+            found.twotheta = angle;
+        if (const auto difc = matched(line, form, 3); difc && *difc > 0.)
+            found.d_to_tof_linear = difc;
+    }
+    return found;
+}
+
+#undef EDI_GSAS_NUMBER
 
 GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const std::string& name) {
     std::ifstream file = opened(path);

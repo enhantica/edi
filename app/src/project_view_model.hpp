@@ -2767,6 +2767,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string path;  // the project's save location the plan was built against
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
+        bool first_data = false;      // `produced` had no data before: see orderLoadedBanks
         std::vector<Reread> rereads;  // by `produced`: how its file is read again; empty, not known
         // By `produced`, found off the GUI thread before publishPlan; null for a plan completed in its own call.
         std::shared_ptr<std::vector<std::optional<edi::DataPlace>>> places;
@@ -3076,7 +3077,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
     // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
-    bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
+    static void orderLoadedBanks(LoadPlan& plan);
+    bool publishPlan(LoadPlan plan, const LoadNotes& notes);
     void keepLinkedOnSave(edi::History::Id load);
     void followLinkedLoad(edi::History::Id step, bool stands);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.

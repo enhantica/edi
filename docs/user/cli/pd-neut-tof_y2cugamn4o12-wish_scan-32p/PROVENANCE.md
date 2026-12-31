@@ -15,7 +15,7 @@ experiment and was left out. Last, the four experiments were put in one dataset 
 in `scan` holds time of flight, intensity per microsecond and its s.u., with the temperature in a `TEMP` line.
 
 The project links these 128 files instead of holding them
-([ADR-0130](../../../dev/adrs/0130-copy-or-link-online-data.md)). The first bank's experiment names the data collection
+([ADR-0130](../../../dev/adrs/0130-copy-or-link-online-data.md)). The last bank's experiment names the data collection
 entry `pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files`, the number of files, their total size and the digest of their
 list. `scan` is what the collection publishes as that entry. The other three banks hold the template point's data.
 

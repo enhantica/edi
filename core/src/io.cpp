@@ -6143,6 +6143,14 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
         }
         experiment.data_path = linked;
     }
+    // The bank's place as its block states it, unless the file it links states it.
+    const InstrumentBase& instrument = experiment.instrument;
+    if (!experiment.declared_angle &&
+        block.find(spec::instrument_twotheta_bank.edi_names[0]) != nullptr)
+        experiment.declared_angle = instrument.setup_twotheta_bank.value;
+    if (const Parameter& difc = instrument.calib_d_to_tof_linear;
+        block.find(difc.spec->edi_names[0]) != nullptr && !difc.placeholder)
+        experiment.declared_difc = difc.value;
     return experiment;
 }
 
@@ -6180,6 +6188,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                           (held ? "in the project" : "in this load"));
         }
     };
+    std::vector<std::string> measurements;  // of each: its file and dataset, or its own name
     for (const std::string& path : paths) {
         if (going && !going()) return loaded;
         const std::vector<std::string> texts =
@@ -6205,6 +6214,9 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
             require_held_links(project, experiment, path + ": ");
             settle_extracted_intensities(project, experiment, path + ": ", on_warning);
             taken(path, experiment.name);
+            measurements.push_back(
+                path + '\n' +
+                (shared_dataset.empty() ? experiment.name.value() : '\n' + shared_dataset));
             if (grouped) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
@@ -6216,7 +6228,15 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
         }
         if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
-    return loaded;
+    // Files of one experiment each are one measurement.
+    if (loaded.size() == paths.size()) measurements.assign(loaded.size(), {});
+    std::vector<const BraggPdExperiment*> banks(loaded.size());
+    std::ranges::transform(loaded, banks.begin(), [](const auto& bank) { return &bank; });
+    std::vector<BraggPdExperiment> ordered;
+    ordered.reserve(loaded.size());
+    for (const std::size_t at : loaded_bank_order(banks, measurements))
+        ordered.push_back(*banks[at]);
+    return ordered;
 }
 
 void add_loaded_structure(Project& project, Structure structure) {
