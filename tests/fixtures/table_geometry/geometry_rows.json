@@ -1,8 +1,4 @@
 {
-  "test_wyckoff_heading_and_values_share_the_right_inset": [
-    "narrow",
-    "roomy"
-  ],
   "test_actual_column_geometry": [
     "atoms-12",
     "atoms-112",
@@ -16,5 +12,9 @@
     "orientation-112",
     "reflections-12",
     "reflections-112"
+  ],
+  "test_wyckoff_heading_and_values_share_the_right_inset": [
+    "narrow",
+    "roomy"
   ]
 }

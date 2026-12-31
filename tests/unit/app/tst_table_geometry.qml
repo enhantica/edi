@@ -125,11 +125,10 @@ Item {
             compare(heading.text, "WP", "The whole Wyckoff heading is drawn");
             verify(!heading.truncated, "The Wyckoff heading is readable in full");
             compare(heading.horizontalAlignment, Text.AlignRight, "The Wyckoff heading is right-aligned");
-            const labelRight = label => label.mapToItem(table, label.width - label.rightPadding, 0).x;
             const positions = ["4a", "4b"]; // F m -3 m, Li1 at 0 and F1 at 1/2.
-            const titleEdge = labelRight(heading);
-            verify(titleEdge <= table.width && titleEdge - advance("WP", heading.font) >= 0,
-                   "The whole Wyckoff heading lies inside the viewport");
+            const headingInk = Render.glyphInk(heading, table, nameMetrics, heading.text);
+            verify(Render.wholeInk(headingInk), "The whole Wyckoff heading paints inside the viewport");
+            const titleEdge = headingInk.visible.right;
             const errors = [];
             for (const [index, position] of positions.entries()) {
                 const selector = Ui.find(table.itemAtIndex(index), "atomSite.wyckoffLetter." + index);
@@ -138,15 +137,17 @@ Item {
                 verify(value && value.visible && !value.truncated, "Each complete position is drawn");
                 compare(value.text, position, "The visible position belongs to the authored site");
                 compare(value.horizontalAlignment, Text.AlignRight, "The position is right-aligned");
-                const valueEdge = labelRight(value);
-                verify(valueEdge <= table.width && valueEdge - advance(position, value.font) >= 0,
-                       "The whole position lies inside the viewport");
-                console.info(`Wyckoff edges in px: WP ${titleEdge}, ${position} ${valueEdge}`);
+                const valueInk = Render.glyphInk(value, table, nameMetrics, value.text);
+                verify(Render.wholeInk(valueInk), "The whole Wyckoff position paints inside the viewport");
+                const valueEdge = valueInk.visible.right;
+                console.info(`Wyckoff glyph edges in px: WP ${titleEdge}, ${position} ${valueEdge}`);
                 if (Math.abs(valueEdge - titleEdge) > 1)
                     errors.push(`WP ends at ${titleEdge} px, ${position} ends at ${valueEdge} px`);
-                verify(selector.indicator.visible
-                       && selector.indicator.mapToItem(table, 0, 0).x >= valueEdge - 1,
-                       "The selector caret follows its right-aligned position");
+                const caret = selector.indicator;
+                verify(caret && caret.width > 0, "The Wyckoff selector provides a nonzero-width caret");
+                const caretInk = Render.glyphInk(caret, table, nameMetrics, caret.text);
+                verify(Render.wholeInk(caretInk) && caretInk.visible.left >= valueEdge - 1,
+                       "The whole caret paints to the right of the Wyckoff position inside the table");
             }
             compare(errors.join("; "), "", "The heading and every position share the right inset (ADR-0103 T9)");
         }
