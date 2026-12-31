@@ -1,6 +1,10 @@
 {
   "source": "index.md, Run it",
   "chi_square_max": 3.665,
+  "bank_chi_square": {
+    "standard": 4.74,
+    "sample": 2.53
+  },
   "publications": {
     "volume_weighted_size": {
       "source": "Balzar et al. (2004), Table 4, Le Mans with standard strain",

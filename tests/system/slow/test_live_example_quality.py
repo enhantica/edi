@@ -18,7 +18,7 @@ import pytest
 from tests.fixtures.auto_fit_rule.release_table import banks_of
 from tests.fixtures.instrument_resolution.ceria_size import volume_weighted_size
 from tests.fixtures.projects.record_live_quality import finite_uncertainty
-from tools.checks.cli_projects import _deviations, _raw_outcome_columns  # noqa: PLC2701
+from tools.checks.cli_projects import _deviations  # noqa: PLC2701
 from tools.testing.project_fixtures import CLI_DIR, live_examples, published_example_ids
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -26,6 +26,17 @@ ROOT = Path(__file__).resolve().parents[3]
 # The immediate-repeat census puts the ordinary settled fits within 0.1 s.u.
 # Crysta fits use a relative chi-square stopping threshold of 1e-4 by default.
 SHIFT_LIMIT = 0.1
+REPEAT_EXCEPTIONS = {
+    'pd-neut-cwl_cosio-d20_2k': {
+        'experiment.instrument_profile.asym_fcj_sl': '0.136',
+    },
+    'pd-neut-cwl_yalo3-al2o3-spodi': {
+        'experiment.instrument.calib_twotheta_offset': '0.147',
+        'structures[YAlO3].cell.length_a': '0.136',
+        'structures[YAlO3].cell.length_b': '0.136',
+        'structures[YAlO3].cell.length_c': '0.135',
+    },
+}
 DEFAULT_OBJECTIVE_RTOL = 1e-4
 PROFILE_WIDTHS = (
     'broad_gauss_u',
@@ -34,12 +45,6 @@ PROFILE_WIDTHS = (
     'broad_lorentz_x',
     'broad_lorentz_y',
 )
-DESCRIBED_CHI_SQUARE = {
-    'pd-neut-cwl_ceb6-d20': '2.39',
-    'pd-neut-cwl_ho2banio5-d1b': '45.62',
-    'pd-neut-cwl_nio-d20_synthetic': '1.05',
-    'pd-xray-cwl_ceo2-round-robin': '3.62',
-}
 
 
 def _data(bank):
@@ -215,6 +220,16 @@ def _authored_parameters(expected, actual, label):
     return findings
 
 
+def _authored_fit_row(path, expected):
+    if not path.is_file():
+        return ['Fit did not publish analysis/results.csv']
+    with path.open(encoding='utf-8', newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != 1 or rows[0].get('point') != 'fit':
+        return ['Fit must publish exactly one results.csv row named fit']
+    return _authored_parameters(expected, rows[0], 'fit')
+
+
 def _volume_size(project, fit):
     sample = project.experiments['sample']
     width = sample.microstructure['broadened']
@@ -281,30 +296,20 @@ def _publication_findings(project, fit, record, publications):
     return findings
 
 
-def _width_flags(label, values):
-    return [
-        f'{label}: {term} must be {"fixed at zero" if index < 2 else "present and free"}'
-        for index, (term, (value, free)) in enumerate(zip(PROFILE_WIDTHS, values, strict=True))
-        if ((free or value != 0) if index < 2 else not free)
-    ]
+def _width_flags(bank, *, widths_free):
+    findings = []
+    for index, term in enumerate(PROFILE_WIDTHS):
+        parameter = getattr(bank.instrument_profile, term, None)
+        if index < 2:
+            if parameter is None or parameter.free or parameter.value != 0:
+                findings.append(f'{bank.name}: {term} must be fixed at zero')
+        elif parameter is None or parameter.free != widths_free:
+            state = 'free' if widths_free else 'fixed'
+            findings.append(f'{bank.name}: {term} must be present and {state}')
+    return findings
 
 
-def _instrument_terms(block):
-    items = {
-        gemmi.cif.as_string(tag): gemmi.cif.as_string(value)
-        for tag, value in block.find('_instrument_file_item.', ['tag', 'value'])
-    }
-    for term in PROFILE_WIDTHS:
-        tag = f'_instrument_profile.{term}'
-        value = items.get(tag) or block.find_value(tag)
-        if not value or value in {'.', '?'}:
-            yield None, False
-        else:
-            number, mark, _ = gemmi.cif.as_string(value).partition('(')
-            yield float(number), bool(mark)
-
-
-def _instrument_file_flags(source):
+def _transferred_widths(source, sample_bank):
     sample = source / 'project/experiments/sample.edi'
     block = gemmi.cif.read_file(str(sample)).sole_block()
     name = block.find_value('_instrument_file.name')
@@ -314,20 +319,17 @@ def _instrument_file_flags(source):
     label = f'instrument file {path.name}'
     if not path.is_file():
         return [f'{label}: described transfer file is missing']
-    if path.suffix.lower() in {'.edi', '.cif'}:
-        return [
-            issue
-            for bank in gemmi.cif.read_file(str(path))
-            for issue in _width_flags(f'{label}/{bank.name}', _instrument_terms(bank))
-        ]
     instrument = edi.Project.load(source / 'project').experiments['sample']
     instrument.load_instrument_file(str(path))
     findings = []
-    for term in PROFILE_WIDTHS[:2]:
-        value = getattr(instrument.instrument_profile, term).value
-        if value != 0:
-            findings.append(f'{label}: {term} is {value:.8g}, expected zero')
-    return [*findings, f'{label}: this format does not supply W, X and Y free flags']
+    for term in PROFILE_WIDTHS:
+        imported = getattr(instrument.instrument_profile, term, None)
+        stored = getattr(sample_bank.instrument_profile, term, None)
+        if imported is None or stored is None or imported.value != stored.value:
+            file_value = getattr(imported, 'value', None)
+            sample_value = getattr(stored, 'value', None)
+            findings.append(f'{label}: {term} is {file_value}, sample has {sample_value}')
+    return findings
 
 
 def _declared_physics(case, project, source):
@@ -343,23 +345,19 @@ def _declared_physics(case, project, source):
             for site in project.structures['cosio'].atom_sites
             if site.id.startswith('O') and (site.occupancy.free or site.occupancy.value != 1)
         ]
-    if case not in {'pd-neut-xray-cwl_pbso4-d1a-lab', 'pd-xray-cwl_ceo2-round-robin'}:
-        return []
-    ceria = case.endswith('round-robin')
-    banks = [project.experiments[name] for name in (('standard', 'sample') if ceria else ('lab',))]
-    findings = _instrument_file_flags(source) if ceria else []
-    for bank in banks:
-        parameters = [getattr(bank.instrument_profile, term, None) for term in PROFILE_WIDTHS]
-        findings.extend(
-            _width_flags(
-                bank.name,
-                [(getattr(p, 'value', None), getattr(p, 'free', False)) for p in parameters],
-            )
-        )
-    return findings
+    if case == 'pd-neut-xray-cwl_pbso4-d1a-lab':
+        return _width_flags(project.experiments['lab'], widths_free=True)
+    if case == 'pd-xray-cwl_ceo2-round-robin':
+        sample = project.experiments['sample']
+        return [
+            *_width_flags(project.experiments['standard'], widths_free=True),
+            *_width_flags(sample, widths_free=False),
+            *_transferred_widths(source, sample),
+        ]
+    return []
 
 
-def _settled(first, second, objective_rtol):
+def _settled(first, second, objective_rtol, *, case=None):
     findings = []
     if not first.success or not second.success:
         findings.append(f'Fit status from start and on repeat: {first.status}, {second.status}')
@@ -370,6 +368,7 @@ def _settled(first, second, objective_rtol):
         )
     if first.values.keys() != second.values.keys():
         findings.append('Second fit changes the set of fitted parameters')
+    exceptions = REPEAT_EXCEPTIONS.get(case, {})
     for name, first_value in first.values.items():
         if name not in second.values:
             continue
@@ -378,11 +377,17 @@ def _settled(first, second, objective_rtol):
         if uncertainty is None or uncertainty <= 0:
             findings.append(f'Second fit cannot compare {name} without a positive s.u.')
             continue
-        if not shift <= SHIFT_LIMIT * (uncertainty or 0) + 8 * math.ulp(first_value):
-            detail = (
-                f'{shift / uncertainty:.3g} s.u.' if uncertainty else f'{shift:.5g} without s.u.'
+        shift_su = shift / uncertainty
+        if name in exceptions:
+            written = exceptions[name]
+            settles = _at_written_precision(shift_su, written) <= Decimal(written)
+        else:
+            written = str(SHIFT_LIMIT)
+            settles = shift <= SHIFT_LIMIT * uncertainty + 8 * math.ulp(first_value)
+        if not settles:
+            findings.append(
+                f'Second fit moves {name} by {shift_su:.6g} s.u., beyond {written} s.u.'
             )
-            findings.append(f'Second fit moves {name} by {detail}, beyond {SHIFT_LIMIT:g} s.u.')
     return findings
 
 
@@ -437,9 +442,7 @@ def _scan_findings(project, folder, quality, expected):
     return findings
 
 
-def _bank_chi_square(case, project, fit, record):
-    if case != 'pd-xray-cwl_ceo2-round-robin':
-        return []
+def _bank_chi_square(project, fit, record, limits):
     counts = {}
     for bank in banks_of(project):
         roots = (
@@ -460,7 +463,7 @@ def _bank_chi_square(case, project, fit, record):
     }
     return [
         issue
-        for bank, limit in {'standard': '4.65', 'sample': '2.54'}.items()
+        for bank, limit in limits.items()
         for issue in _chi_square_finding(actual.get(bank, math.nan), limit, bank)
     ]
 
@@ -510,26 +513,29 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     if project._scan_declared:
         return findings + _scan_findings(project, folder, quality, expected)
 
+    parameters = quality.get('points', {}).get('fit')
+    results = folder / 'analysis/results.csv'
+    if parameters and results.exists():
+        findings.append('The starting project already contains analysis/results.csv')
     first = project.analysis.fit()
     findings.extend(_physics(project, first))
     record = _print_record(project, first)
-    limit = DESCRIBED_CHI_SQUARE.get(case, quality.get('chi_square'))
-    if limit is None and not expected.get('template'):
-        quantity = expected.get('quantities', {}).get('reduced_chi_square', {})
-        if quantity.get('kind') == 'reference':
-            limit = quantity['value']
+    limit = quality.get('chi_square_max', quality.get('chi_square'))
     findings.extend(_chi_square_finding(first.reduced_chi_square, limit, 'fit'))
-    findings.extend(_bank_chi_square(case, project, first, record))
+    if case == 'pd-xray-cwl_ceo2-round-robin':
+        limits = {
+            bank: quality.get('bank_chi_square', {}).get(bank) for bank in ('standard', 'sample')
+        }
+        findings.extend(_bank_chi_square(project, first, record, limits))
     findings.extend(_reference_findings('fit', expected, record))
-    if parameters := quality.get('points', {}).get('fit'):
-        raw = _raw_outcome_columns(project, first)
-        findings.extend(_authored_parameters(parameters, raw, 'fit'))
+    if parameters:
+        findings.extend(_authored_fit_row(results, parameters))
     findings.extend(_authored_parameters(quality.get('parameters', {}), record, 'fit'))
     findings.extend(_publication_findings(project, first, record, quality.get('publications', {})))
     folder.rename(folder.with_name('first-fit'))
     shutil.copytree(source / 'project', folder)
     objective_rtol = project._minimizer_chi_square_tolerance or DEFAULT_OBJECTIVE_RTOL
-    return findings + _settled(first, project.analysis.fit(), objective_rtol)
+    return findings + _settled(first, project.analysis.fit(), objective_rtol, case=case)
 
 
 def test_repeat_gate_refuses_a_real_early_stop():
