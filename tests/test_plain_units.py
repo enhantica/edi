@@ -226,11 +226,24 @@ def unchanged_scan_inputs(files: dict[Path, bytes], before: dict[Path, bytes]) -
     assert not changed, f'The scan changed saved project files: {changed}'
 
 
-def check_saved_scan_template(folder: Path) -> None:
+def saved_scan_coefficient(folder: Path) -> str:
     experiment = (folder / 'experiments/pattern.edi').read_text('utf-8')
     expected = Decimal('0.0300') * Decimal('4e-12')
-    assert '_edi.schema_version 8\n' in experiment
-    assert f'LaMnO3 S400 {expected:e}' in experiment.splitlines()
+    assert '_edi.schema_version 8\n' in experiment, 'Save marks the converted experiment'
+    (line,) = [row for row in experiment.splitlines() if row.startswith('LaMnO3 S400 ')]
+    token = line.split()[-1]
+    assert '(' not in token, 'The converted coefficient stays fixed'
+    assert Decimal(token) == expected, 'The saved fixed coefficient has the converted value'
+    return token
+
+
+def save_scan_twice(project: edi.Project, folder: Path, table: bytes) -> None:
+    project.save()
+    spelling = saved_scan_coefficient(folder)
+    assert (folder / SCAN_RESULTS).read_bytes() == table, 'Save retains the marked results'
+    project.save()
+    assert saved_scan_coefficient(folder) == spelling, 'A second Save keeps the converted text'
+    assert (folder / SCAN_RESULTS).read_bytes() == table, 'A second Save retains the results'
 
 
 @pytest.mark.parametrize('stop_before_first_row', [True, False], ids=['before-row', 'after-row'])
@@ -276,9 +289,7 @@ def test_a_scan_leaves_the_project_in_its_saved_units(
     assert (folder / SCAN_RESULTS).read_bytes() == first_table, 'Stop retains the first row'
     unchanged_scan_inputs(project_file_bytes(folder), before)
 
-    project.save()
-    check_saved_scan_template(folder)
-    assert (folder / SCAN_RESULTS).read_bytes() == first_table, 'Save retains the marked results'
+    save_scan_twice(project, folder, first_table)
     continue_after_saving(folder, first_table)
 
 
@@ -352,9 +363,7 @@ def test_a_26_20_scan_converts_its_existing_results_only_once(scan_in_old_units:
     assert scan_result_rows(notes) == scan_result_rows(before[SCAN_NOTES])
     assert project._scan_notes() == {'skipped': 1, 'negative_points': len(grid), 'refused': []}
 
-    project.save()
-    check_saved_scan_template(folder)
-    assert (folder / SCAN_RESULTS).read_bytes() == converted_table
+    save_scan_twice(project, folder, converted_table)
     finished = []
     reopened = edi.Project.load(folder)
     reopened.analysis.fit(on_file_complete=finished.append)
