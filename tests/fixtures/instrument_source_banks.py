@@ -13,6 +13,7 @@ import pytest
 
 from tests.fixtures import instrument_cif_source as native
 from tests.fixtures.maud_asymmetry import reference as maud
+from tests.fixtures.project_save.reference import six_digits
 
 FIXTURES = Path(__file__).resolve().parent
 FULLPROF = FIXTURES / 'instrument_resolution/fullprof'
@@ -23,6 +24,14 @@ POLARIZATION = '_instrument.setup_polarization_coefficient'
 MONOCHROMATOR = '_instrument.setup_monochromator_twotheta'
 BANK_ANGLE = '_instrument.setup_twotheta_bank'
 FCJ = ('_instrument_profile.asym_fcj_sl', '_instrument_profile.asym_fcj_dl')
+# Legacy GSAS CW records give variances and centidegree widths.
+GSAS_CW_WIDTH_CONVERSIONS = (
+    '_instrument_profile.broad_gauss_u',
+    '_instrument_profile.broad_gauss_v',
+    native.WIDTH,
+    '_instrument_profile.broad_lorentz_x',
+    '_instrument_profile.broad_lorentz_y',
+)
 TYPE = '_peak_profile.function'
 PROBE = '_experiment_type.radiation_probe'
 GAUSS = '_instrument_profile.broad_gauss_law'
@@ -52,6 +61,7 @@ class Case:
     diagnostic: str = ''
     receiver: dict = field(default_factory=dict)
     grid: tuple = ()
+    converted: tuple[str, ...] = ()
 
     @property
     def tof(self):
@@ -404,7 +414,18 @@ def gsas_cases():
     }
     for key in (POLARIZATION, MONOCHROMATOR, native.SECOND, native.RATIO):
         valid.pop(key)
-    yield Case('instprm-bank-2', '.instprm', 'gsas-ii-instprm', text, valid, '2', ('1', '2'))
+    # GSAS-II also gives the sum of the aperture terms.
+    converted = (*GSAS_CW_WIDTH_CONVERSIONS, '_instrument_profile.broad_lorentz_z', *FCJ)
+    yield Case(
+        'instprm-bank-2',
+        '.instprm',
+        'gsas-ii-instprm',
+        text,
+        valid,
+        '2',
+        ('1', '2'),
+        converted=converted,
+    )
     absent_zero = {tag: value for tag, value in valid.items() if tag != native.CW_ZERO}
     yield Case(
         'instprm-omitted-zero',
@@ -414,6 +435,7 @@ def gsas_cases():
         absent_zero,
         '2',
         ('1', '2'),
+        converted=converted,
     )
     yield Case(
         'instprm-ambiguous',
@@ -442,6 +464,7 @@ def gsas_cases():
         valid,
         '2',
         ('1', '2'),
+        converted=converted,
     )
 
 
@@ -793,11 +816,16 @@ def assert_replaced(case, root, accepted, error, saved):
         f'{case.name} must record the identifier of the selected source bank.'
     )
     fields = expected_fields(case)
+    for tag in case.converted:
+        fields[tag] = six_digits(fields[tag])
+        actual = token(block, tag)
+        assert numeric(actual) == fields[tag], (
+            f'{case.name} must save converted {tag} as {fields[tag]}, got {actual!r}.'
+        )
     assert_values(case, fields, block, experiment_block(root / 'before'))
     if case.grid:
         fields |= assert_maud_grid(case, block)
-    # Native readback rounds coefficients to exchange precision. Give the
-    # independently authored control the same persistence boundary.
+    # The reference already has the source values at their required saved precision.
     direct = project(case, fields, case.knots)
     direct.save_as(root / 'reference')
     reference = native.profile(edi.Project.load(root / 'reference'))

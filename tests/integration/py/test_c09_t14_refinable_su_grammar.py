@@ -40,9 +40,11 @@ def _experiment_path(project: Path) -> Path:
     return experiments[0]
 
 
-def _project_variant(tmp_path: Path, name: str, structure_token: str) -> Path:
+def _project_variant(
+    tmp_path: Path, name: str, structure_token: str, *, fixture: Path | None = None
+) -> Path:
     destination = tmp_path / name
-    shutil.copytree(_base_project(), destination)
+    shutil.copytree(_base_project() if fixture is None else fixture, destination)
     experiment = _experiment_path(destination)
     text = experiment.read_text(encoding='utf-8')
     assert PARAMETER_RE.search(text) is not None
@@ -114,6 +116,45 @@ def test_c09_t14_reference_mantissas_are_accepted_on_edi(tmp_path: Path) -> None
             esd_hex=case['esd_hex'],
             free=case['free'],
         )
+
+    # The integer s.u. follows the mantissa's last place after applying the exponent.
+    exponent_cases = [
+        ('9.0e-1(1)', 0.01),
+        ('9.0E-1(1)', 0.01),
+        ('9e-1(1)', 0.1),
+        ('9.0e-1()', None),
+    ]
+    for index, (token, uncertainty) in enumerate(exponent_cases):
+        _assert_parameter(
+            _load_cell(tmp_path, f'exponent-{index}', token),
+            value_hex=(0.9).hex(),
+            esd_hex=None if uncertainty is None else uncertainty.hex(),
+            free=True,
+        )
+
+
+def test_c09_t14_scaled_uncertainty_survives_save(tmp_path: Path) -> None:
+    # The historical reference refused exponent notation. CIF puts the
+    # uncertainty on the last digit of the scaled mantissa, so this is 400.
+    (scaled_spelling,) = _reference()['strict_rejections']
+    assert scaled_spelling == '1.2e3(4)'
+    fixture = ROOT / 'tests/fixtures/excluded_display/tof'
+    source = _project_variant(tmp_path, 'scaled-source', scaled_spelling, fixture=fixture)
+    project = edi.Project.load(source)
+    _assert_parameter(
+        project.experiment.instrument_profile.broad_gauss_sigma_0,
+        value_hex=(1200.0).hex(),
+        esd_hex=(400.0).hex(),
+        free=True,
+    )
+    destination = tmp_path / 'scaled-saved'
+    project.save_as(destination)
+    _assert_parameter(
+        edi.Project.load(destination).experiment.instrument_profile.broad_gauss_sigma_0,
+        value_hex=(1200.0).hex(),
+        esd_hex=(400.0).hex(),
+        free=True,
+    )
 
 
 def test_c09_t14_four_parser_and_public_parameter_states_are_distinct(
@@ -415,7 +456,7 @@ def test_c09_t14_exponent_non_finite_and_malformed_forms_stay_rejected(
 ) -> None:
     reference = _reference()
     rejected = [
-        *reference['strict_rejections'],
+        '9.0e-1(1.0)',
         *reference['non_finite_rejections'],
         *reference['malformed_rejections'],
     ]
