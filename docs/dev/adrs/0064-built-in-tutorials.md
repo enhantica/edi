@@ -24,11 +24,11 @@ the app's emulated actions; the step scripts written now are what that player wi
 ## Decision
 
 - The tutorials are one file, `app/tutorials/manifest.json`. Each has an `id`, a title, a description, a `project` rule
-  and its steps; a step has a title of one to three words (`title`, such as Space group or Free the B iso), names the
-  control it is about (`target`, an object name) and says what to do (`text`) and what should hold after it
-  (`expected`). It may name the control that leads to it (`via`), the condition that is its state (`check`, such as
-  `space-group:221`, `open:group.cell` or `fits:1`) and whether it opens the tab it describes (`open`). The Interface
-  tour's steps are their own file, `app/tutorials/tour.json`, one list per page keyed by object name, for the
+  and its steps; a step has a short title that fits the card on one line (`title`, such as Space group or Find the
+  structure), names the control it is about (`target`, an object name) and says what to do (`text`) and what should hold
+  after it (`expected`). It may name the control that leads to it (`via`), the condition that is its state (`check`,
+  such as `space-group:221`, `open:group.cell` or `fits:1`) and whether it opens the tab it describes (`open`). The
+  Interface tour's steps are their own file, `app/tutorials/tour.json`, one list per page keyed by object name, for the
   documentation and later tours to share. The Interface tour (`interface`) comes first; every catalogue case adds its
   own (ADR-0082). The Simulation and Fitting guides were removed (owner, 2026-11-10).
 - Home → Tutorials lists them, one row each, so the list grows with the file, as the Examples list draws an example
