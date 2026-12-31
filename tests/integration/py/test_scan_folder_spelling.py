@@ -63,7 +63,7 @@ def spell_folder(place, folder):
         ('data/scan', '{tmp}/data/scan', '../data/scan'),
         ('project/experiments/scan', '{tmp}/project/experiments/scan', 'experiments/scan'),
         ('data/scan', '{tmp}/data/scan/', '../data/scan'),
-        ('data/scan', '../data/../data/scan', '../data/scan'),
+        ('data/scan', '../data/../data/scan', '../data/../data/scan'),
         ('data/scan', '{tmp}/link/scan', '../data/scan'),
         ('data/scan', '../data/scan', '../data/scan'),
     ],
@@ -82,6 +82,9 @@ def test_scan_goes_on_after_reopening(tmp_path, folder, declared, saved):
     project = edi.Project.load(place)
     assert project.analysis.sequential_fit.data_dir == saved, (
         'The saved project names the folder relative to itself'
+    )
+    assert (place / project.analysis.sequential_fit.data_dir).samefile(tmp_path / folder), (
+        'The spelling still resolves to the same measured folder'
     )
     project.fit_sequential()
     assert rows(place) == PATTERNS, 'The scan has fitted every pattern once'
