@@ -1946,8 +1946,9 @@ std::string fresh_archive_directory(const std::string& kind) {
 }
 }  // namespace edi
 extern "C" void transaction_real_fresh_archive(const std::string&, const std::string&);
-extern "C" void transaction_real_fresh_archive_with_project(const std::string&, const std::string&,
-                                                            const edi::Project&, const std::string&);
+std::shared_ptr<const edi::ProjectFiles> transaction_real_fresh_archive_with_project(
+    const std::string&, const std::string&, const edi::Project&, const std::string&)
+    TRANSACTION_SYMBOL(transaction_real_fresh_archive_with_project);
 std::string transaction_real_archive_bytes(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_archive_bytes);
 std::string transaction_real_archive_bytes_with_replacements(
@@ -1958,11 +1959,15 @@ void write_project_archive_fresh(const std::string& source, const std::string& t
     observe_archive_write(source, target, true,
                           [&] { transaction_real_fresh_archive(source, target); });
 }
-void write_project_archive_fresh(const std::string& source, const std::string& target,
-                                 const Project& project, const std::string& owned) {
+std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::string& source,
+                                                                const std::string& target,
+                                                                const Project& project,
+                                                                const std::string& owned) {
+    std::shared_ptr<const ProjectFiles> written;
     observe_archive_write(source, target, true, [&] {
-        transaction_real_fresh_archive_with_project(source, target, project, owned);
+        written = transaction_real_fresh_archive_with_project(source, target, project, owned);
     });
+    return written;
 }
 }  // namespace edi::detail
 namespace edi {
