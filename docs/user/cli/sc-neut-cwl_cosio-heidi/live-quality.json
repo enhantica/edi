@@ -1,6 +1,7 @@
 {
   "source": "one fit of the example from its start",
-  "chi_square_max": 0.633,
+  "chi_square": "0.627322",
+  "points": {},
   "parameters_source": "one fit of the example from its start",
   "parameters": {
     "param.heidi_2k5.Co1.adp_11.value": [
