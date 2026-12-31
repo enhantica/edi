@@ -1518,8 +1518,10 @@ are required; source repair is not final browser or scientific acceptance.
   come back. Where the scan holds others by then, both stay and a message says where the earlier ones are. A new pass
   over fitted datasets starts each from its own row (crysta), so there a copy is set aside and the files stay in place.
   A copy that cannot be made refuses the fit, with nothing changed. A stop, a failed start, closing and the next
-  opening decide alike, by what the project holds then. Earlier results once found beside newer ones never come back by
-  themselves, and *Reset fits* makes that so for all set aside.
+  opening decide alike, by what the project holds then. A copy comes back only whole and on the computer that made it: a
+  list written last names its files with their size and digest. Earlier results once found beside others never come
+  back by themselves, and *Reset fits* makes that so for all set aside: their folder is renamed, to a name 26.21 does not
+  take up either. A parametric fit needs no copy, as it replaces the whole set at its end.
 
 ### 20. The Correlations tab's toolbar
 

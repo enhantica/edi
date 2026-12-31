@@ -11569,6 +11569,8 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     if (!fresh) {
         if (!refit) previous_run_ = scan_session_->run();
         if (!refit && !scanRefitsDatasets()) return {};
+        // A parametric fit replaces the whole set at its end, or nothing.
+        if (edi::fit_kind(scanTemplateOrModel()) == "parametric") return {};
         if (const QString refusal = scan_session_->copyFiles(*project_, taken); !refusal.isEmpty()) {
             run_note_.reset();
             previous_run_.reset();
@@ -11665,6 +11667,12 @@ void ProjectViewModel::takeSetAside() {
     }
     if (!aside.kept.isEmpty() && results_missing_.isEmpty())
         announceKeptResults(aside.kept.join(QStringLiteral(", ")));
+    if (!aside.unfinished.isEmpty() && results_missing_.isEmpty()) {
+        const QString text = tr("Earlier results of this scan were not put back, as their copy is not complete or was made on "
+                                "another computer. It is kept in %1")
+                                 .arg(aside.unfinished.join(QStringLiteral(", ")));
+        QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
+    }
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")
