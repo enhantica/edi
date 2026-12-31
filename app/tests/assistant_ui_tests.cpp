@@ -12969,6 +12969,56 @@ private slots:
         QVERIFY2(second == initial, qPrintable(stagedDifference(initial, second)));
         QVERIFY(!more);
     }
+    // A fit the user starts after a shown Auto fit is the user's own: New session and Disconnect leave it running, and
+    // the assistant can be connected again and takes the next message.
+    void aShownFitThatEndedLetsTheNextFitGo_data() {
+        QTest::addColumn<bool>("disconnect");
+        QTest::newRow("New session") << false;
+        QTest::newRow("Disconnect") << true;
+    }
+    void aShownFitThatEndedLetsTheNextFitGo() {
+        QFETCH(bool, disconnect);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] {
+            qunsetenv("EDI_UI_RECORD_RESULTS");
+            qunsetenv("EDI_UI_TURN_END");
+        });
+        const QString receipt = storage.filePath("peer");
+        // Nothing free at the start and one parameter to fit keep the shown Auto fit short.
+        const QJsonArray offset{QStringLiteral("experiment.instrument.calib_twotheta_offset")};
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"},
+                                                                     {"givens", QJsonObject{{"subset", offset}}}}}}};
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* assistant = session.assistant();
+            auto* fit = session.project()->fit();
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !session.project()->calculating(), 30000);
+            QQuickItem *tab = nullptr, *button = nullptr;
+            QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            QTRY_VERIFY(fit->running());
+            // A connection made after this ends each turn without a tool call.
+            qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
+            if (disconnect) assistant->disconnectAccount();
+            else assistant->clearHistory();
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 60000);
+            QCOMPARE(fit->outcome(), QString("success"));
+            if (!disconnect) return;
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            const auto turns = [&] { return fileText(receipt + ".turns").count('\n'); };
+            const auto before = turns();
+            assistant->send("Hello again.");
+            QTRY_VERIFY2_WITH_TIMEOUT(turns() > before, qPrintable(assistant->lastError()), 10000);
+        };
+        QList<QJsonObject> out;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) { unfreeAll(*session.project()); };
+        toolAnswers(untied_lbco(), receipt, tools, true, out, watch, settled, 300000);
+    }
     // A description typed while a stage calculates waits in its field through the pauses between the stages. It ends no
     // shown fit, and is written once the fit has its result, or has been stopped and taken back.
     void visibleFitSequenceKeepsAWaitingDescription_data() {
