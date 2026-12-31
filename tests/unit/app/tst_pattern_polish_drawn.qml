@@ -19,6 +19,7 @@ TestCase {
     property var chart
     property var reference
     property var originalTheme
+    property string originalMeasuredStyle
     Component {
         id: application
         Main {}
@@ -28,6 +29,7 @@ TestCase {
     }
     function init() {
         originalTheme = Style.Colors.theme;
+        originalMeasuredStyle = Preferences.patternMeasuredStyle;
         Preferences.experimentXAxis = "native";
         Preferences.experimentYScale = "linear";
         Preferences.analysisYScale = "linear";
@@ -41,6 +43,7 @@ TestCase {
         chart = null;
         Session.closeProject();
         Style.Colors.theme = originalTheme;
+        Preferences.patternMeasuredStyle = originalMeasuredStyle;
         if (appWindow)
             appWindow.destroy();
         appWindow = null;
@@ -58,6 +61,8 @@ TestCase {
     }
     function pattern(kind, name) {
         reference = JSON.parse(Probe.readFile("tests/fixtures/excluded_display/" + (kind === "cw-scan" ? "cw" : kind) + ".json"));
+        // The exclusion counts observe the marker layer, which exists in Points mode.
+        Preferences.patternMeasuredStyle = "points";
         open("tests/fixtures/excluded_display/" + kind);
         page(name);
         chart = Review.find(Ui.page(appWindow), "chart");
@@ -242,11 +247,11 @@ TestCase {
         pattern(data.kind, data.page);
         const x = Review.find(chart, "chart.toolbar.xaxis"), y = Review.find(chart, "chart.toolbar.yscale");
         verify(x !== null && y !== null, "Both axis selectors are visible on the selected pattern chart");
-        const native = data.kind === "tof" ? "time-of-flight" : "2θ";
-        const xChoices = [native, "d-spacing"];
-        const xClosed = [data.kind === "tof" ? "x: TOF" : "x: 2θ", "x: d-spacing"];
-        const yChoices = ["linear", "square root", "log"];
-        const yClosed = ["y: linear", "y: square root", "y: log"];
+        const native = data.kind === "tof" ? "TOF" : "2θ";
+        const xChoices = [native, "x: d-spacing", "x: Q", "x: sin θ/λ"];
+        const xClosed = [data.kind === "tof" ? "x: TOF" : "x: 2θ", ...xChoices.slice(1)];
+        const yChoices = ["Linear", "Square root", "Log"];
+        const yClosed = ["y: Linear", "y: Square root", "y: Log"];
         checkAxisWidth(x, xChoices, xClosed);
         checkAxisWidth(y, yChoices, yClosed);
         mouseClick(x, x.width / 2, x.height / 2);
@@ -389,8 +394,16 @@ TestCase {
                 verify(Render.descendants(delegate).some(item => item.iconColor && item.icon && String(item.iconColor) === String(AppColors.experiment(bank))), "Each dataset name has its coloured experiment icon");
             }
         }
-        verify(Render.texts(table.headerItem).some(item => item.text === "ncaf"), "Phase columns name their linked structure under the factor headers");
-        verify(Render.descendants(table.headerItem).some(item => item.iconColor && item.icon && String(item.iconColor) === String(AppColors.structure(0))), "The phase header has its coloured structure icon");
+        for (const index of [5, 6]) {
+            const icon = Review.find(table.headerItem, "fit.results.agreement.structure." + index);
+            verify(icon && Ui.exposed(icon) && icon.icon && String(icon.iconColor) === String(AppColors.structure(0)),
+                "Each phase factor header shows the linked structure's coloured icon");
+            const heading = icon.parent.parent;
+            mouseMove(heading, heading.width / 2, heading.height / 2);
+            tryVerify(() => Array.from(Probe.objectsWithProperty(heading, "backgroundColor"))
+                .some(tip => tip.visible && tip.text === "ncaf"), 2500,
+                "Hovering each phase factor header shows the saved linked structure's name");
+        }
         const popupItem = dialog.contentItem.parent;
         compare(popupItem.height, dialog.height, "The geometry check covers the entire dialog including its header and footer");
         const top = popupItem.mapToItem(appWindow.contentItem, 0, 0);

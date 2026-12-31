@@ -33,7 +33,7 @@ Item {
             Preferences.structureCurves = true;
             Preferences.patternMeasuredStyle = "line";
             Preferences.toolTips = false;
-            const project = data.single ? "sc-neut-cwl_pr2nio4-5c2_fit" : data.many ? "pd-neut-cwl_yalo3-al2o3-spodi" : "pd-neut-cwl_lbco-hrpt";
+            const project = data.single ? "sc-neut-cwl_pr2nio4-5c2_basic" : data.many ? "pd-neut-cwl_yalo3-al2o3-spodi" : "pd-neut-cwl_lbco-hrpt";
             const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + project + "/project"));
             verify(String(location).startsWith("file:") && Session.openProject(location), "Symbol preservation uses a private copy of an independently saved catalogue project");
             app = application.createObject(null);

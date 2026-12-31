@@ -27,7 +27,7 @@ BOUNDARIES = (
 def gui_run():
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), 'GUI: app-build must supply the real Qt test runner'
-    result = subprocess.run(
+    return subprocess.run(
         native_arguments([
             str(binary),
             '-input',
@@ -43,14 +43,11 @@ def gui_run():
         check=False,
     )
 
-    if result.returncode == 0:
-        require_readable_elements(result.stdout + result.stderr)
-    return result
-
 
 def test_gui_owner_decisions_pass_in_the_production_host(gui_run):
     output = gui_run.stdout + gui_run.stderr
     assert gui_run.returncode == 0, 'GUI: every owner boundary must pass: ' + output
+    require_readable_elements(output)
 
 
 @pytest.mark.parametrize('boundary', BOUNDARIES)
@@ -59,3 +56,5 @@ def test_each_gui_boundary_actually_executes(gui_run, boundary):
     assert f'PASS   : edi_app::C13T2Gui::{boundary}()' in output, (
         'GUI: each owner decision must execute in the real host: ' + boundary + output
     )
+    if boundary == 'test_atom_icon_colours_follow_structure_palette_in_both_tables':
+        require_readable_elements(output)
