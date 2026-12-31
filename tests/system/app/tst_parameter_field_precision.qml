@@ -189,6 +189,47 @@ TestCase {
                   SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
     }
 
+    function test_unticking_free_and_saving_keeps_every_stored_digit() {
+        const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
+        const file = "structures/structure.edi";
+        const full = "3.890790346";
+        const original = SettingsProof.text(location, file);
+        const originalLine = "_cell.length_a 4.026700";
+        verify(original.includes(originalLine), "The witness replaces the authored cell length");
+        verify(SettingsProof.write(location, file, original.replace(originalLine,
+            "_cell.length_a " + full + "(0.00000012)")), "Write the full value and its uncertainty");
+        verify(Session.openProject(location), "Open the project with a free length bearing an uncertainty");
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All workflow pages are ready for Analysis input");
+        const length = () => Session.project.currentStructure.cell.lengthA;
+        const item = length();
+        compare(item.value, Number(full), "Opening preserves the independently authored digits");
+        verify(item.free && item.hasUncertainty, "The original length is free and has an uncertainty");
+
+        const cell = tableCell(item);
+        const popup = Ui.parameterPopup(test, cell);
+        const free = Ui.parameterPopupItem(test, cell, popup, "free");
+        const point = Ui.clickPoint(free);
+        verify(point !== null && free.checked, "The popup exposes the checked Free box");
+        mouseClick(free, point.x, point.y);
+        tryCompare(item, "free", false, 2000, "The real Free box holds the length without typing");
+        mouseClick(app.contentItem, app.width / 2, 12);
+        tryCompare(popup, "visible", false, 2000, "Clicking outside dismisses the editor");
+        compare(item.value, Number(full), "The flag edit leaves the live length untouched");
+
+        verify(Session.project.modified, "Changing Free needs to be saved");
+        Ui.click(test, Probe, app, "appBar.button.save");
+        tryCompare(Session.project, "modified", false, 2000, "Save finishes through the application");
+        const saved = /^_cell\.length_a\s+([^\s(]+)/m.exec(SettingsProof.text(location, file));
+        verify(saved !== null, "The project's saved structure contains its cell length");
+        Session.closeProject();
+        verify(Session.openProject(location), "The saved project reopens");
+        const reopened = length();
+        verify(!reopened.free, "The reopened length stays held");
+        compare([saved[1], reopened.value], [full, Number(full)],
+                "Free and Save keep every authored digit in the file and on reopening");
+    }
+
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
