@@ -19478,7 +19478,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t10.qml(45) (ncaf) ' P# view exposes its declared object identity: structure.view.hint' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t10.qml(46) (ncaf) ' P# view exposes its declared object identity: structure.view.hint' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23068,7 +23068,7 @@ owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 issue = "505"
 expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_accent.qml(88) (parameters-dark) Uncaught exception: Cannot read property 'duplicateStructure' of null"
+error = "tests/unit/app/tst_current_row_accent.qml(90) (parameters-dark) Uncaught exception: Cannot read property 'duplicateStructure' of null"
 
 [[test]]
 nodeid = "tests/unit/app/tst_current_row_accent.qml::CurrentRowAccent::test_move_matches_tab_animation"
@@ -23077,7 +23077,7 @@ owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 issue = "505"
 expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_accent.qml(88) (parameters-dark) Uncaught exception: Cannot read property 'duplicateStructure' of null"
+error = "tests/unit/app/tst_current_row_accent.qml(90) (parameters-dark) Uncaught exception: Cannot read property 'duplicateStructure' of null"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fit_table_polish.qml::FitTablePolish::test_summary_width"
