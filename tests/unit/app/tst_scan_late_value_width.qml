@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -20,6 +21,20 @@ TestCase {
     Component {
         id: application
         Main { width: 1400; height: 900; visible: true }
+    }
+    Component {
+        id: emptyExtractWindow
+        Window {
+            width: 900
+            height: 620
+            visible: true
+            DatasetsGroup {
+                width: 624
+                collapsed: false
+                pageShown: false
+                project: Session.project
+            }
+        }
     }
     Component {
         id: chat
@@ -53,31 +68,35 @@ TestCase {
         verify(pattern.length > 0, "The released scan fixture supplies a real measured pattern");
         for (let i = 1; i <= 24; ++i) {
             const value = (i === 2 ? wideValue : shortValue).split(" ")[0];
-            verify(SettingsProof.write(location, folder + String(i).padStart(2, "0") + ".xy", "# TEMP " + value + "\n" + pattern),
-                   "Each scan file has its own authored temperature: " + i);
+            const metadata = readFirst || i === 2 ? "# TEMP " + value + "\n" : "";
+            verify(SettingsProof.write(location, folder + String(i).padStart(2, "0") + ".xy", metadata + pattern),
+                   "Each scan file has its authored metadata state: " + i);
         }
         verify(Session.openProject(location), "The desktop opens the private scan: " + Session.lastError);
-        tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000,
-                  "The real workflow pages are ready");
-        Ui.click(test, Probe, app, "appBar.tab.experiment");
-        Ui.waitForWorkflowPage(test, app);
-        Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        const group = Ui.find(Ui.page(app), "group.datasets", true);
-        verify(group, "The Experiment sidebar contains Datasets");
+        if (readFirst) {
+            tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                      "The real workflow pages are ready");
+            Ui.click(test, Probe, app, "appBar.tab.experiment");
+            Ui.waitForWorkflowPage(test, app);
+            Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        }
+        const group = Ui.find(app.contentItem, "group.datasets", true);
+        verify(group, "The window contains the real Datasets group");
         // Hold list demand at the existing producer boundary. The first file reads normally, and enabling
         // the list below lets its real background reader publish the other files under the active gesture.
         group.pageShown = false;
-        Ui.expandGroup(test, Probe, app, "group.datasets");
         if (readFirst) {
+            Ui.expandGroup(test, Probe, app, "group.datasets");
             Session.project.setExperimentListShown(firstRowReader, true);
             Session.project.watchExperimentRow(firstRowReader, 0, true);
         }
         const table = Ui.find(group, "datasets.list", true);
         verify(table, "The expanded group has the production Datasets table");
         tryVerify(() => labelAt(table, 0) && labelAt(table, 1) &&
-                  (!readFirst || labelAt(table, 0).text === shortValue) &&
+                  (readFirst ? labelAt(table, 0).text === shortValue :
+                   [0, 1].every(index => !(table.itemAtIndex(index).extracted ?? []).some(Boolean))) &&
                   !(table.itemAtIndex(1).extracted ?? []).includes(wideValue), 7000,
-                  "The table has rendered its initial value column before the wider file is read");
+                  "The initial data is shown before the wider file, with both value cells empty on the first-read route");
         app.update();
         verify(waitForRendering(table), "The narrow numeric column is drawn before the wider value can arrive");
         return {group, table};
@@ -88,9 +107,10 @@ TestCase {
     }
 
     function test_wide_value_waits_for_the_table_only(data) {
-        app = application.createObject(null);
+        const readFirst = data.tag !== "first-read-drag";
+        app = (readFirst ? application : emptyExtractWindow).createObject(null);
         verify(app, "The desktop window opens");
-        const {group, table} = openWithDelayedValues(data.tag !== "first-read-drag");
+        const {group, table} = openWithDelayedValues(readFirst);
         const view = app.contentItem;
         const bar = table.ScrollBar.vertical;
         let editor, point, pressed = false;
