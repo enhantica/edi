@@ -163,11 +163,14 @@ TestCase {
         settled();
     }
     function test_a_second_press_turns_the_slide_round() {
+        const time = EaStyle.Times.translationChange;
+        EaStyle.Times.translationChange = 1500;
         const seen = record(() => {
             mouseClick(button);
             tryVerify(() => AppState.sideIn > 0.2 && AppState.sideIn < 0.8);
             mouseClick(button);
         });
+        EaStyle.Times.translationChange = time;
         const parts = seen.map(frame => frame.in);
         const lowest = parts.indexOf(Math.min(...parts));
         verify(parts[lowest] > 0, parts.join(" "));
@@ -253,7 +256,7 @@ TestCase {
             "assistant": () => findChild(window, "assistant.toggle"),
             "tutorial": () => ItemLocator.findAnywhere(window, "statusBar.tutorial.next")
         })
-    function startsMoving(movement) {
+    function startsMoving(movement, time) {
         settled();
         if (movement === "tutorial") {
             panel.begin({
@@ -268,7 +271,7 @@ TestCase {
             }, false);
             tryVerify(() => panel.opened && !AppState.cardMoving && !AppState.moving, 10000);
         }
-        EaStyle.Times.translationChange = 1500;
+        EaStyle.Times.translationChange = time ?? 1500;
         verify(!AppState.moving);
         mouseClick(movements[movement]());
         verify(AppState.moving);
@@ -392,7 +395,8 @@ TestCase {
         const press = () => mouseClick(area, window.width / 2, window.height / 2);
         cover.visible = false;
         for (const blocked of [false, true]) {
-            startsMoving(data.tag);
+            // Far longer than the pause, so a slow machine still sees the pause end before the movement.
+            startsMoving(data.tag, 4000);
             const from = Date.now();
             cover.visible = true;
             got = 0;
@@ -404,7 +408,7 @@ TestCase {
                 tryVerify(() => !AppState.moving, 1000);
             press();
             compare(got, 1);
-            verify(Date.now() - from < 900, `${Date.now() - from} ms`);
+            verify(Date.now() - from < 3500, `${Date.now() - from} ms`);
             if (data.tag !== "tutorial")
                 verify(AppState.sideMoving || AppState.sheetMoving, "still on its way");
             cover.visible = false;
