@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner, 2026-11-21: the four-range proposal)
 - **Date:** 2026-11-18, amended 2026-11-21, 2026-11-22, 2026-11-23 and 2026-11-24 (the owner's numbered rules, decisions
-  3, 4, 6 and 7), 2026-12-10 (T5, the work to find widths) and 2026-12-30 (decision 3: one side at a time in a small window)
+  3, 4, 6 and 7), 2026-12-10 (T5, the work to find widths) 2026-12-30 (decision 3: one side at a time in a small window)
+  and 2026-12-31 (decision 2: the app bar's gaps in a narrow window)
 - **Implementation:** ✅ Implemented
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new control, column or status item declares its priority and its
@@ -52,6 +53,10 @@ built from it was accepted on 2026-11-21.
    hides Redo, Clear and the tooltip switch, and the status bar hides its fit values; from 600 px the app bar shows
    icons with labels as soon as the names fit between the buttons at its sides (amended 2026-12-30, with the sidebar's
    button). The tabs are in the middle of the window, or as near to it as those buttons leave them.
+   In a window narrower than 465 px the app bar's gaps shrink evenly, those between the buttons most: at 360 px the page
+   icons, as large as always, are 11 px apart and the buttons' icons 5 px; from 465 px all are 16 px apart. The line under
+   the current page stays under its icon while the window changes, and slides only when the page changes (the owner,
+   2026-12-31).
 
 3. **The sidebar width (rules W1-W7).** Lengths are in em, the app font's pixel size (14 px by default); the numbers
    are the owner's (2026-11-23, "the GUI acceptance numbers are the binding contract") and a change to one needs an
