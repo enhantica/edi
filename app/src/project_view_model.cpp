@@ -14336,7 +14336,7 @@ void ProjectViewModel::holdFitTables() {
 
 void ProjectViewModel::putFitTables() {
     if (scan_ || (fit_ != nullptr && fit_->writesRecord())) return;
-    const std::string refusal = edi::put_fit_tables(*project_);
+    const std::string refusal = edi::put_fit_tables(*project_, saved_tables_.get());
     if (!refusal.empty())
         emit message(tr("The results tables in the analysis folder are still those of another fit: %1")
                          .arg(QString::fromStdString(refusal)));
@@ -14344,6 +14344,7 @@ void ProjectViewModel::putFitTables() {
 
 void ProjectViewModel::recordOpenedFit() {
     holdFitTables();
+    saved_tables_ = project_->fit_result.tables;
     // The file keeps the start of its last fit: one step, worked out on a copy. Nothing older is known.
     if (!fit_->canUndo()) return syncUndo();
     const edi::Project& held = scanTemplateOrModel();
@@ -16059,7 +16060,12 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // The staged save included the linked data: the project reads what it wrote from here on.
     if (linkedState && !retired_) adoptIncludedData(*linkedState, scan.included);
     // What was saved is the new accepted baseline, as after a folder Save (edi ADR-0055).
-    if (fit_ != nullptr && !retired_) fit_->saved();
+    if (fit_ != nullptr && !retired_) {
+        project_->fit_result.tables.reset();  // read again: the save may have named their columns anew
+        holdFitTables();
+        saved_tables_ = project_->fit_result.tables;
+        fit_->saved();
+    }
     for (const QString& warning : std::as_const(scan.warnings)) {
         if (retired_) return;
         if (engine_told_.contains(warning)) continue;

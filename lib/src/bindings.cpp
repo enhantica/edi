@@ -7807,7 +7807,7 @@ NB_MODULE(_edi, m) {
                 return nb::make_tuple(outcome.restored_parameters, outcome.was_no_op);
             },
             "Internal: undo the last fit (restored slot ids, was_no_op).")
-        .def("_put_fit_tables", &edi::put_fit_tables,
+        .def("_put_fit_tables", [](const edi::Project& self) { return edi::put_fit_tables(self); },
              "Internal: remove the results files of a fit no longer held; why they stay, else empty.")
         .def("_scan_unfitted_reason", &edi::scan_unfitted_reason,
              "Internal: why the scan fitted none of its files, else empty (edi fit's exit code).")

@@ -3802,9 +3802,27 @@ Item {
         ProjectViewModel* model = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
         QCOMPARE(files(), first);
+        // An Undo nobody saves takes nothing from the saved project: its files stay, also past a fit never saved.
         QVERIFY(model->canUndo());
         model->undo();
         QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QCOMPARE(files(), first);
+        QVERIFY(fits(model));
+        QVERIFY(files() != first);
+        for (int count = 0; count < 2; ++count) {
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        }
+        QCOMPARE(files(), first);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        model = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QCOMPARE(files(), first);
+        // The save without a fit takes them away, and Redo brings them back.
+        model->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(model) && !model->modified(), 60000);
         QVERIFY(files().isEmpty());
         model->redo();
         QTRY_VERIFY_WITH_TIMEOUT(ready(model), 60000);

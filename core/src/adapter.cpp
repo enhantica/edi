@@ -18334,12 +18334,13 @@ FitTables read_fit_tables(const std::string& root) {
     return out;
 }
 
-std::string put_fit_tables(const Project& project) {
+std::string put_fit_tables(const Project& project, const FitTables* saved) {
     const std::string root = fit_tables_root(project);
     if (root.empty()) return {};
-    const std::shared_ptr<FitTables>& held = project.fit_result.tables;
-    if (held ? !held->known : recorded_fit(project).held()) return {};
-    const FitTables wanted = held ? *held : FitTables{true, {}, {}};
+    const FitTables* const held = project.fit_result.tables.get();
+    if (!held && recorded_fit(project).held()) return {};
+    const FitTables wanted = held ? *held : saved ? *saved : FitTables{true, {}, {}};
+    if (!wanted.known) return {};
     if (read_fit_tables(root) == wanted) return {};
     try {
         std::vector<std::pair<std::string, std::string>> files;
@@ -18350,6 +18351,17 @@ std::string put_fit_tables(const Project& project) {
         return error.what();
     }
     return {};
+}
+
+std::vector<std::string> drop_fit_tables(const Project& project, const std::string& folder) {
+    std::vector<std::string> dropped;
+    const std::filesystem::path root = folder;
+    if (project.sequential_fit.declared() || recorded_fit(project).held() ||
+        crysta::results_kind(root / "analysis") != crysta::ResultsKind::FitRecord)
+        return dropped;
+    for (const char* name : {"analysis/results.csv", "analysis/results_experiments.csv"})
+        if (std::filesystem::remove(root / name)) dropped.emplace_back(name);
+    return dropped;
 }
 
 std::string detail::write_independent_record(const Project& project, const FitResultBase& outcome) {

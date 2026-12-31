@@ -643,10 +643,12 @@ std::string results_problem_text(const std::string& problem);
 std::string fit_tables_root(const Project& project);
 /// Those files as they are now. Not `known` for no `root` or files that cannot be read; none are read of a scan.
 FitTables read_fit_tables(const std::string& root);
-/// Makes those files the ones of the fit the project holds, after an Undo or Redo: its record's texts, or none when no
-/// fit is held or it had none. A scan's results stay, and so does everything where the held fit's files are not known.
-/// The reason when they cannot be written, else empty.
-std::string put_fit_tables(const Project& project);
+/// Makes those files the ones of the fit the project holds, after an Undo or Redo: its record's texts. With no fit held
+/// they are those of `saved`, the fit the saved project holds, else none. A scan's results stay, and so does everything
+/// where the files wanted are not known. The reason when they cannot be written, else empty.
+std::string put_fit_tables(const Project& project, const FitTables* saved = nullptr);
+/// Removes them from `folder`, where a save writes `project`, when it holds no fit: the names of those removed.
+std::vector<std::string> drop_fit_tables(const Project& project, const std::string& folder);
 /// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
 /// results gave, for a save that calculates its rounded values again.
 std::shared_ptr<void> hold_known_warnings(const Project& project);

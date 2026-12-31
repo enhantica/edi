@@ -2080,6 +2080,9 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         edi::EngineWarningReading reading;  // said once the save is published, and never for one that failed
         edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
         for (const std::string& warning : reading.take()) staged.scan.warnings << QString::fromStdString(warning);
+        for (std::string& file : edi::drop_fit_tables(*copy, staged.folder.toStdString()))
+            if (std::ranges::find(migratedResults, file) == migratedResults.end())
+                migratedResults.push_back(std::move(file));
         staged.scan.unsaved = QString::fromStdString(unsaved.note());
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {

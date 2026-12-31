@@ -2272,6 +2272,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // are not touched.
     void holdFitTables();
     void putFitTables();
+    // Those of the fit in the saved project: an Undo that is not saved leaves them, the save that holds no fit drops them.
+    std::shared_ptr<edi::FitTables> saved_tables_;
     // Writes the run record; `settled` runs once a write that had to be settled later came to `wanted`.
     bool writeRunRecord(const std::optional<std::string>& wanted, std::optional<std::string>& earlier,
                         std::function<void()> settled);
