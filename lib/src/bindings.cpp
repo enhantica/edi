@@ -1481,6 +1481,7 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         candidate.metadata.update_last_modified();
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
+        edi::require_same_place(candidate);
         // The project keeps the checksum of each outside file the archive links, so later saves keep that file.
         edi::record_linked_file_digests(candidate);
         edi::save_project(candidate, stage);
@@ -7808,6 +7809,7 @@ NB_MODULE(_edi, m) {
                 // from, may wait for another Python thread, so they run without the interpreter.
                 warn_missing_files(self);
                 const nb::gil_scoped_release unlocked;
+                edi::require_same_place(self);
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");

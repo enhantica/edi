@@ -8066,10 +8066,11 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
 
 }  // namespace
 
-static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
+static Project load_project_folder(const std::string& given, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
+    const std::string directory = real_project_folder(given);
     // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
     // settled; one that cannot be settled refuses the load.
     // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
@@ -9008,6 +9009,7 @@ static void save_project_impl(const Project& project, const std::string& directo
 }
 
 void save_project(const Project& project, const std::string& directory) {
+    require_same_place(project);
     save_project_impl(project, directory, nullptr);
 }
 
@@ -9022,6 +9024,7 @@ void save_project_as(Project& project, const std::string& directory) {
 
 void save_project_as(Project& project, const std::string& directory,
                      std::vector<std::string>& migrated_results) {
+    require_same_place(project);
     const std::string previous = project.metadata.last_modified;
     project.metadata.update_last_modified();
     try {
@@ -9738,6 +9741,7 @@ void save_copy_in_place(const Project& project, Project& copy, const std::string
                         const std::string& advice) {
     // One lock from the look at the files to the write, so no other save, fit or calculation comes between.
     const std::shared_ptr<void> held = lock_project(directory);
+    require_same_place(project);  // before anything there is touched
     recover_project_writes(directory);
     if (!overwrite) require_unchanged_files(project, directory, advice);
     try {
