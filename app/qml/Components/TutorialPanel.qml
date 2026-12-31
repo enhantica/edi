@@ -3073,9 +3073,22 @@ Popup {
             chain.unshift(ancestor);
         return chain;
     }
+    // The page `item` belongs to, "" for one of no page, as in a bar or a dialog. The pages share the names of their views
+    // and of their Text tab.
+    function pageOf(item) {
+        const part = panel.ancestors(item).find(ancestor => /^workflow\..+\.(sidebarHost|mainContent)$/.test(ancestor.objectName));
+        return part?.objectName.split(".")[1] ?? "";
+    }
+    // Whether `item` is not the one the step is about: on another page, or a chart several tabs share, on another of them.
+    function elsewhere(item) {
+        if (!["", panel.current.page].includes(panel.pageOf(item)))
+            return true;
+        const view = item.standsForView ? panel.mainViewOf(item) : null;
+        return view !== null && view.bar?.currentItem !== view.tabs.find((tab, i) => panel.current.mainTab ? tab.objectName === panel.current.mainTab : i === view.ownTab);
+    }
     function anchorItem(window) {
         const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
-        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
+        const shown = item => item && !panel.elsewhere(item) && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -3805,8 +3818,8 @@ Popup {
         return best;
     }
 
-    function fitBesideTarget(rect, width, height, wantedWidth) {
-        const areas = [Qt.rect(0, 0, width, rect.y), Qt.rect(0, rect.y + rect.height, width, height - rect.y - rect.height), Qt.rect(0, 0, rect.x, height), Qt.rect(rect.x + rect.width, 0, width - rect.x - rect.width, height)];
+    function fitBesideTarget(rect, width, top, bottom, wantedWidth) {
+        const areas = [Qt.rect(0, top, width, rect.y - top), Qt.rect(0, rect.y + rect.height, width, bottom - rect.y - rect.height), Qt.rect(0, top, rect.x, bottom - top), Qt.rect(rect.x + rect.width, top, width - rect.x - rect.width, bottom - top)];
         let best = null;
         for (const area of areas) {
             const cardWidth = Math.min(wantedWidth, area.width - 2);
@@ -3843,6 +3856,16 @@ Popup {
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
     property point dragOffset: Qt.point(0, 0)
+    // Where the card may stand: between `top` and `bottom`, and over none of `firm`, which are what the step points at and
+    // reads, the bars and the tabs.
+    property var room: null
+
+    // The one check of a place, wherever it comes from: the search, the room beside a large target, a drag or a resize.
+    // At a level above 0 the card may lie over what gives way at it (yieldsAt).
+    function keepsClear(outer, level) {
+        const inside = outer.x >= 0 && outer.x + outer.width <= Overlay.overlay.width && outer.y >= panel.room.top && outer.y + outer.height <= panel.room.bottom;
+        return inside && !panel.room.firm.some(entry => !panel.yieldsAt(entry, level) && panel.intersects(entry.rect, outer));
+    }
 
     function arrowTip(w, h) {
         const vertical = panel.side === "above" || panel.side === "below";
@@ -3998,7 +4021,7 @@ Popup {
         const railWidth = Math.max(leftRail, rightRail) - 1;
         // Wrap in the available space beside a dialog when the rail can hold the header and controls.
         const em = panel.instructionSize;
-        const preferredWidth = railWidth >= 12 * em ? Math.min(26 * em, railWidth) : 26 * em;
+        const preferredWidth = Math.min(26 * em, width - 2, railWidth >= 12 * em ? railWidth : Infinity);
         const activePage = Object.keys(panel.pages).find(key => panel.pages[key] === EaGlobals.Vars.appBarCurrentIndex);
         const sidebar = ItemLocator.find(window, `workflow.${activePage}.sidebarHost`);
         const view = AppState.mainView as MainView;
@@ -4033,6 +4056,20 @@ Popup {
                 rect: r,
                 popup
             });
+        const reach = panel.cardReach(keepClear);
+        const tabs = Qt.rect(0, reach.top, width, activePage && activePage !== "home" ? EaStyle.Sizes.tabBarHeight : 0);
+        const firm = keepClear.filter(entry => [target, "appBar", "statusBar"].includes(entry.name) || entry.yieldsToArrow === false);
+        panel.room = {
+            top: reach.top,
+            bottom: reach.bottom,
+            underTabs: reach.top + tabs.height,
+            // A card may lie over the tabs to point at a control, not to stand beside a whole view.
+            firm: firm.concat({
+                name: "tabs",
+                rect: tabs,
+                yields: item === null || !panel.framesView(item)
+            })
+        };
         // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
         const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
         let cardWidth = preferredWidth;
@@ -4083,6 +4120,8 @@ Popup {
             cardWidth = panel.placedWidth;
             level = stands.level;
         }
+        if (item && position && !panel.keepsClear(Qt.rect(position.x, position.y, cardWidth, panel.heightAtWidth(cardWidth)), Math.max(level, 1)))
+            position = null;
         panel.yielded = level > 0;
         panel.yieldedLast = level > 1;
         panel.standing = position?.side && position.covered === 0 ? {
@@ -4093,15 +4132,28 @@ Popup {
             rect: r,
             window: Qt.size(width, height)
         } : null;
-        const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;
+        // Beside the target and all the step reads, taken together.
+        const data = position ? [] : firm.filter(entry => !["appBar", "statusBar"].includes(entry.name)).map(entry => entry.rect).filter(rect => rect.width > 0 && rect.height > 0);
+        const left = Math.min(...data.map(rect => rect.x)), top = Math.min(...data.map(rect => rect.y));
+        const all = Qt.rect(left, top, Math.max(...data.map(rect => rect.x + rect.width)) - left, Math.max(...data.map(rect => rect.y + rect.height)) - top);
+        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.underTabs, reach.bottom, preferredWidth) : null;
+        if (item && !position && (!compact || !panel.keepsClear(compact, 0))) {
+            // No place is clear, as beside a view that fills the page: the card says so and stands over a bar, with the data
+            // in sight, or where even that leaves no place, with its target.
+            panel.needsRoom = true;
+            panel.targetHelp = qsTr("Make the window larger to see this.");
+            compact = panel.fitBesideTarget(all, width, 0, height, preferredWidth) ?? panel.fitBesideTarget(r, width, 0, height, preferredWidth);
+        }
         if (compact) {
             position = compact;
             cardWidth = compact.width;
         }
-        panel.placedHeightLimit = compact?.height ?? Infinity;
+        // A text longer than the window scrolls in its card.
+        const ends = panel.introducing ? Qt.point(em, height - em) : Qt.point(reach.top, reach.bottom);
+        panel.placedHeightLimit = compact?.height ?? ends.y - ends.x;
         panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
-        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(ends.x, (height - panel.heightAtWidth(cardWidth)) / 2));
         panel.side = position?.covered === 0 && item && e.width > 4 && e.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = position.anchor;
@@ -4201,12 +4253,12 @@ Popup {
             const along = side === "above" || side === "below" ? panel.arrowAnchor.x - panel.width / 2 - panel.arrowOffset : panel.arrowAnchor.y - panel.height / 2 - panel.arrowOffset;
             return panel.originAtEdge(side, panel.arrowAnchor, along, panel.width, panel.height);
         }
-        if (!panel.cardMoved || !Overlay.overlay)
+        if (!panel.cardMoved || !Overlay.overlay || !panel.room)
             return placed;
-        const margin = EaStyle.Sizes.fontPixelSize;
+        const margin = Math.max(0, Math.min(EaStyle.Sizes.fontPixelSize, (Overlay.overlay.width - panel.width) / 2));
         const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
-        const y = Math.max(margin, Math.min(Overlay.overlay.height - panel.height - margin, placed.y + panel.dragOffset.y));
-        return panel.intersects(panel.placedTargetRect, Qt.rect(x, y, panel.width, panel.height)) ? placed : Qt.point(x, y);
+        const y = Math.max(panel.room.underTabs, Math.min(panel.room.bottom - panel.height, placed.y + panel.dragOffset.y));
+        return panel.keepsClear(Qt.rect(x, y, panel.width, panel.height), 0) ? Qt.point(x, y) : placed;
     }
 
     objectName: "tutorial"

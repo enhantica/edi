@@ -6693,7 +6693,7 @@ private slots:
         QTest::newRow("Bragg ticks") << powder << "analysis" << "pattern" << "chart.view.bragg" << false << QString();
         QTest::newRow("the difference curve") << powder << "analysis" << "pattern" << "chart.view.residual" << false << QString();
         QTest::newRow("a toolbar button") << powder << "analysis" << "pattern" << "chart.toolbar.reset" << false << QString();
-        // The steps of the lessons themselves, whose plots have no room in the smallest window.
+        // The steps of the lessons themselves.
         QTest::newRow("lesson 3.5") << powder << "analysis" << "correlations" << "correlations.grid" << true << "3.5";
         QTest::newRow("lesson 3.5, the cell") << powder << "analysis" << "correlations" << "correlations.cell@La.adp_iso|Ba.adp_iso" << false << "3.5";
         QTest::newRow("lesson 4.2") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.2";
@@ -6823,7 +6823,7 @@ private slots:
             const QQuickItem* help = item_named(window, QStringLiteral("tutorial.targetHelp"));
             return help != nullptr && help->isVisible() && help->property("text").toString() == "Make the window larger to see this.";
         };
-        // In the smallest window the matrix and the plot of the points have no room and are not drawn: their view is framed.
+        // The smallest window shows the view alone, over the whole page, so every plot has room there too.
         // The step is begun in the wide window, kept while the window shrinks, and begun again in the small one.
         // At last the window grows again under the same step.
         for (const auto& [size, begins] : {std::pair(QSize(1440, 900), true), std::pair(QSize(360, 640), false), std::pair(QSize(360, 640), true), std::pair(QSize(1440, 900), false)}) {
@@ -6850,13 +6850,10 @@ private slots:
             QVERIFY(view);
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
-            const bool in_small_window = window->width() < 400;
-            // The card says so where the plot cannot be read, as in every step of the lessons here, and nowhere else.
-            QTRY_COMPARE(asks(), !readable());
-            if (!in_small_window) QVERIFY2(!asks(), where);
-            if (in_small_window && !lesson.isEmpty()) QVERIFY2(asks(), where);
-            // The difference has no room in the smallest window: its view has the frame.
-            if (whole || (in_small_window && (target == "chart.view.residual" || cell))) {
+            QTRY_VERIFY2(readable(), where);
+            // Beside a view that fills the small window the card has no place clear of the bars, and asks for a larger one.
+            QTRY_COMPARE(asks(), whole && window->width() < 400);
+            if (whole) {
                 QCOMPARE(frame.left(), main.left());
                 QCOMPARE(frame.right(), main.right());
                 QCOMPARE(frame.bottom(), main.bottom());
@@ -6877,11 +6874,12 @@ private slots:
             QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
         }
         if (target == "chart.view.residual") {
-            // Between the two sizes: a low window keeps the difference about 40 px high, drawn but too low to read.
+            // In a window lower than the app allows the difference is about 40 px high, drawn but too low to read.
             const auto height = [&plot] { return plot->property("plotArea").toRectF().height(); };
             const auto between = [&] { return window->width() < 400 && height() >= 30 && height() <= 50; };
-            for (int tall = 640; tall <= 1000 && !between(); tall += 20) {
-                window->resize(QSize(360, tall).expandedTo(window->minimumSize()));
+            window->setMinimumSize(QSize(360, 400));
+            for (int tall = 640; tall >= 400 && !between(); tall -= 20) {
+                window->resize(360, tall);
                 QTest::qWait(400);
             }
             QVERIFY2(between(), qPrintable(QString::number(height())));
