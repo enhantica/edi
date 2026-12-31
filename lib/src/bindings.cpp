@@ -172,7 +172,7 @@ static void warn_text(const std::string& message) {
 
 // The fit stands, and the results table in its folder is not its own.
 static void warn_of_old_results(const edi::FitResultBase& outcome) {
-    if (!outcome.results_problem.empty()) warn_text("The results table was not replaced: " + outcome.results_problem);
+    if (!outcome.results_problem.empty()) warn_text(edi::results_problem_text(outcome.results_problem));
 }
 
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached
@@ -8008,6 +8008,7 @@ NB_MODULE(_edi, m) {
                     // estimate waits for the next calculation.
                     if (!report.project_restored) self.refresh_calculated_pattern(edi::DueEstimates::Defer);
                 }
+                if (report.result) warn_of_old_results(*report.result);
                 nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
                 result["table"] = edi::fit_sequence_report_text(report);
                 result["notes"] = fit_note_rows(edi::fit_notes(self, &report));
