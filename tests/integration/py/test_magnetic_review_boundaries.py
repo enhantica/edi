@@ -1,6 +1,7 @@
 """Magnetic fit and input boundaries against grammar and differential invariants."""
 
 import re
+import warnings
 from fractions import Fraction
 
 import edi as api
@@ -310,18 +311,32 @@ _atom_site_occupancy
 _atom_site_B_iso_or_equiv
 Fe1 Fe {coordinate}{suffix} .23 .31 {occupancy}{suffix} .2
 """
-    # Ordinary external CIFs settle the cell to the native writer's six significant digits.
-    # The standalone report cases below check the marked report's exact cell precision.
-    settled_length = float(f'{length:.6g}')
-    with pytest.warns(UserWarning, match=r'_cell_length_a .*the written model differs'):
+    with warnings.catch_warnings(record=True) as captured:
+        warnings.simplefilter('always', UserWarning)
         parent = api.StructureFactory.from_cif_str(source)
+    notices = [str(item.message) for item in captured]
+    if uncertain:
+        assert len(notices) == 1 and 'published s.u.' in notices[0], (
+            'Import names the uncertainties it discards when it fixes the supplied model'
+        )
+        assert all(
+            field in notices[0]
+            for field in ('_cell_length_a', '_atom_site_fract_x', '_atom_site_occupancy')
+        ), 'The import names each supplied uncertainty that it cannot carry'
+    else:
+        assert notices == [], (
+            'A fixed value kept at its authored precision needs no rounding notice'
+        )
     iron = parent.atom_sites[0]
-    assert (iron.fract_x.value, iron.occupancy.value) == pytest.approx(
-        (coordinate, occupancy), rel=0, abs=1e-9
-    ), 'The direct Crystal CIF bridge keeps the exact site values used by the child record'
-    assert parent.cell.length_a.value == settled_length, (
-        'An ordinary external Crystal CIF takes the cell from the first native document'
-    )
+    assert (iron.fract_x.value, iron.occupancy.value, parent.cell.length_a.value) == (
+        coordinate,
+        occupancy,
+        length,
+    ), 'The Crystal CIF bridge keeps the exact authored sites and parent cell'
+    assert all(
+        parameter.uncertainty is None and not parameter.free
+        for parameter in (iron.fract_x, iron.occupancy, parent.cell.length_a)
+    ), 'Imported CIF values start fixed and do not claim a fitted uncertainty'
 
 
 def test_report_bridge_keeps_ionic_crystal_site_type(tmp_path):
