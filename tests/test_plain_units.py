@@ -85,53 +85,40 @@ def with_constraint(folder: Path, constraint: str) -> Path:
     return folder
 
 
-def with_name(folder: Path, spelled: str | None) -> Path:
-    """Write the record's name as `spelled`, or leave its tag out."""
+def with_project_name(folder: Path, name: str | None) -> None:
     record = folder / 'project.edi'
     lines = record.read_text('utf-8').splitlines(keepends=True)
-    at = next(i for i, line in enumerate(lines) if line.startswith('_metadata.name'))
-    lines[at : at + 1] = [] if spelled is None else [f'_metadata.name {spelled}\n']
-    record.write_text(''.join(lines), 'utf-8')
-    return folder
+    kept = [line for line in lines if not line.startswith('_metadata.name')]
+    if name is not None:
+        kept.insert(1, f'_metadata.name "{name}"\n')
+    record.write_text(''.join(kept), 'utf-8')
 
 
-def opened_as(kind: str, folder: Path) -> tuple[Path, str]:
-    """Return what the user opens and the name a message gives the project."""
-    if kind == 'named':
-        return folder, 'pd-neut-cwl_lamn-3t2'
-    if kind == 'named as a new project':
-        return with_name(folder, 'untitled_project'), 'untitled_project'
-    with_name(folder, '?' if kind.startswith('empty') else None)
-    if kind.endswith('archive'):
-        packed = shutil.make_archive(str(folder.parent / 'sent'), 'zip', folder)
-        return Path(packed), 'sent.zip'
-    return (folder / 'project.edi' if kind.endswith('record') else folder), folder.name
-
-
+@pytest.mark.parametrize('kind', ['folder', 'record', 'archive'])
 @pytest.mark.parametrize(
-    'kind',
-    [
-        'named',
-        'named as a new project',
-        'folder',
-        'record',
-        'archive',
-        'empty folder',
-        'empty record',
-        'empty archive',
-    ],
+    'name',
+    ['pd-neut-cwl_lamn-3t2', 'untitled_project', '', None],
+    ids=['named', 'untitled', 'empty', 'missing'],
 )
 def test_a_changed_constraint_is_told_with_the_name_the_user_knows(
-    kind: str, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+    kind: str, name: str | None, tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
     folder = with_constraint(tmp_path / 'lamno3', 's004 = s040/10 + 20')
-    place, name = opened_as(kind, folder)
+    with_project_name(folder, name)
+    place, fallback = folder, folder.name
+    if kind == 'archive':
+        place = Path(shutil.make_archive(str(folder.parent / 'sent'), 'zip', folder))
+        fallback = place.name
+    elif kind == 'record':
+        place = folder / 'project.edi'
     edi.Project.load(str(place))
     told = capfd.readouterr().err
-    assert (
+    expected = (
         "The units of size and strain changed, so the constraint 's004 = s040/10 + 20' "
-        f"of the project '{name}' now reads 's004 = s040/10 + 8e-11'. It means the same."
-    ) in told
+        f"of the project '{name or fallback}' now reads 's004 = s040/10 + 8e-11'. "
+        'It means the same.'
+    )
+    assert expected in told, 'The migration names the saved project or its location'
 
 
 # Each constraint of before, as it reads in the present units, and the older number it sets.

@@ -1309,7 +1309,7 @@ Names names_by_parameter(Project& project) {
 std::string phase_key(const std::string& structure) { return datablock_key(structure, "structure"); }
 
 // The parameters of the phase `key` in the experiment: its size and strain rows, its shape and its texture.
-std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, const std::string& key) {
+std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, const std::string& key, bool texture) {
     std::set<const Parameter*> out;
     for (const auto& row : experiment.sample_broadening)
         if (phase_key(row->structure_id.value()) == key)
@@ -1321,6 +1321,7 @@ std::set<const Parameter*> phase_parameters(const ExperimentBase& experiment, co
     for (const auto& row : experiment.microstructure_shape)
         if (phase_key(row->structure_id.value()) == key)
             for (const Parameter* parameter : row->parameters()) out.insert(parameter);
+    if (!texture) return out;
     for (const auto& row : experiment.preferred_orientation)
         if (phase_key(row->structure_id.value()) == key)
             for (const Parameter* parameter : row->parameters()) out.insert(parameter);
@@ -1358,8 +1359,9 @@ struct PhaseRemoval {
 
 // Adds the phase `key` of the experiment to `removal`: each of its shared isotropic copies' names, mapped to the same
 // term's copy in the next phase with a row, if there is one. An alias reading another of its parameters refuses.
+// Without `texture` its texture stays, as for a link given another structure.
 void plan_phase_removal(const Project& project, const ExperimentBase& experiment, const std::string& key,
-                        const Names& names, PhaseRemoval& removal, bool strict = true) {
+                        const Names& names, PhaseRemoval& removal, bool strict = true, bool texture = true) {
     std::vector<SampleBroadening*> others;
     const SampleBroadening* going = nullptr;
     std::set<std::string> staying;
@@ -1372,9 +1374,10 @@ void plan_phase_removal(const Project& project, const ExperimentBase& experiment
     std::map<std::string, std::string> out;
     if (going != nullptr && !others.empty()) {
         for (Parameter SampleBroadening::*term : kIsotropicTerms) {
-            // The first phase that uses the term takes the group over; the first of all while none does.
+            // The first phase that uses the term takes the group over; without one the group ends.
             const auto user = std::ranges::find_if(others, [&](const SampleBroadening* row) { return uses_isotropic_term(*row, term); });
-            SampleBroadening* const next = user != others.end() ? *user : others.front();
+            if (user == others.end()) continue;
+            SampleBroadening* const next = *user;
             const auto from = names.find(&((*going).*term));
             const auto to = names.find(&((*next).*term));
             if (from != names.end() && to != names.end() && in_listed_group(project, from->second)) {
@@ -1384,7 +1387,7 @@ void plan_phase_removal(const Project& project, const ExperimentBase& experiment
             }
         }
     }
-    const std::set<const Parameter*> goes = phase_parameters(experiment, key);
+    const std::set<const Parameter*> goes = phase_parameters(experiment, key, texture);
     const auto reads_going = [&](const std::string& target) {
         return std::any_of(goes.begin(), goes.end(), [&](const Parameter* parameter) {
             const auto name = names.find(parameter);
@@ -1564,62 +1567,6 @@ void append_phase(Project& project, ExperimentBase& experiment, const LinkedStru
     experiment.sample_broadening.push_back(std::move(row));
 }
 
-void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id) {
-    const std::string from = phase_key(link.structure_id.value());
-    if (from == phase_key(id)) {
-        link.structure_id = id;
-        return;
-    }
-    const Names before = names_by_parameter(project);
-    // The coefficients go with the models: a relation reading one refuses, before anything changes.
-    std::set<const Parameter*> coefficients;
-    for (const auto& row : experiment.size_coefficients)
-        if (phase_key(row->structure_id.value()) == from) coefficients.insert(&row->value);
-    for (const auto& row : experiment.strain_coefficients)
-        if (phase_key(row->structure_id.value()) == from) coefficients.insert(&row->value);
-    for (const auto& row : experiment.microstructure_shape)
-        if (phase_key(row->structure_id.value()) == from)
-            for (const Parameter* parameter : row->parameters()) coefficients.insert(parameter);
-    for (const auto& alias : project.aliases) {
-        for (const Parameter* parameter : coefficients) {
-            const auto name = before.find(parameter);
-            if (name != before.end() && name->second == alias->parameter_unique_name.value()) {
-                throw std::invalid_argument("the alias '" + alias->id.value() + "' reads '" + name->second +
-                                            "', which this change removes; change or remove that alias first");
-            }
-        }
-    }
-    // So does a link, a size and strain row or a texture row the new structure already has here.
-    if (const auto* links = link.structure_id.owner()) links->admit_rename(link.structure_id, id);
-    const auto admit = [&from, &id](const auto& rows) {
-        for (const auto& row : rows)
-            if (phase_key(row->structure_id.value()) == from) rows.admit_rename(row->structure_id, id);
-    };
-    admit(experiment.sample_broadening);
-    admit(experiment.preferred_orientation);
-    link.structure_id = id;
-    for (const auto& row : experiment.sample_broadening) {
-        if (phase_key(row->structure_id.value()) != from) continue;
-        row->structure_id = id;
-        row->size_model = std::string("none");
-        row->strain_model = std::string("none");
-    }
-    const auto keep = [&from](auto& rows) {
-        using Ptr = typename std::decay_t<decltype(rows)>::Ptr;
-        std::vector<Ptr> kept;
-        for (const auto& row : rows)
-            if (phase_key(row->structure_id.value()) != from) kept.push_back(row);
-        if (kept.size() != rows.size()) rows.assign(std::move(kept));
-    };
-    keep(experiment.size_coefficients);
-    keep(experiment.strain_coefficients);
-    keep(experiment.microstructure_shape);
-    keep(experiment.extracted_intensities);
-    for (const auto& row : experiment.preferred_orientation)
-        if (phase_key(row->structure_id.value()) == from) row->structure_id = id;
-    follow_names(project, before, {});
-}
-
 namespace {
 
 void drop_phase_rows(ExperimentBase& experiment, const std::string& key) {
@@ -1673,29 +1620,46 @@ void leave_phase_groups(Project& project, const std::set<const Parameter*>& left
     }
 }
 
-void join_phase_groups(Project& project, const std::set<const Parameter*>& joined) {
+const Parameter* phase_group_leader(const Project& project, const ExperimentBase& experiment, const std::string& structure,
+                                    Parameter SampleBroadening::*term) {
     for (const auto& row : project.sequential_fit.shared) {
         const auto members = phase_group(project, row->parameter_unique_name.value());
         if (!members) continue;
-        const auto own = std::ranges::find_if(*members, [&](const PhaseMember& member) { return joined.contains(member.parameter); });
-        if (own == members->end() || own->dependent) continue;
         std::vector<PhaseMember> others;
-        for (const PhaseMember& member : *members)
-            if (!member.dependent && !joined.contains(member.parameter)) others.push_back(member);
-        const PhaseMember* source = leading_member(others, row->parameter_unique_name.value());
-        if (source == nullptr && !others.empty()) {
-            const auto listed = std::ranges::find(others, row->parameter_unique_name.value(), &PhaseMember::name);
-            source = listed != others.end() ? &*listed : &others.front();
+        for (const auto& phase : experiment.sample_broadening) {
+            const auto member = std::ranges::find(*members, &((*phase).*term), &PhaseMember::parameter);
+            if (member != members->end() && phase_key(phase->structure_id.value()) != phase_key(structure)) others.push_back(*member);
         }
-        if (source == nullptr) source = &*own;  // the only phase that uses the term: the group is its own
-        if (source != &*own) {
-            auto& term = const_cast<Parameter&>(*own->parameter);  // one of the project's own parameters
-            join_value(term, *source->parameter);
-            term.free = source->parameter->free.get();
-        }
-        if (std::ranges::find(*members, row->parameter_unique_name.value(), &PhaseMember::name) == members->end())
-            row->parameter_unique_name = source->name;
+        if (others.empty()) continue;
+        const PhaseMember* leader = leading_member(others, row->parameter_unique_name.value());
+        return leader != nullptr ? leader->parameter : others.front().parameter;
     }
+    return nullptr;
+}
+
+void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id) {
+    const std::string from = phase_key(link.structure_id.value());
+    if (from == phase_key(id)) {
+        link.structure_id = id;
+        return;
+    }
+    const Names before = names_by_parameter(project);
+    PhaseRemoval removal(project);
+    plan_phase_removal(project, experiment, from, before, removal, true, false);
+    // A link, a size and strain row or a texture row the new structure already has here refuses too.
+    if (const auto* links = link.structure_id.owner()) links->admit_rename(link.structure_id, id);
+    const auto admit = [&from, &id](const auto& rows) {
+        for (const auto& row : rows)
+            if (phase_key(row->structure_id.value()) == from) rows.admit_rename(row->structure_id, id);
+    };
+    admit(experiment.sample_broadening);
+    admit(experiment.preferred_orientation);
+    write_phase_removal(project, removal);
+    link.structure_id = id;
+    for (const auto& row : experiment.preferred_orientation)
+        if (phase_key(row->structure_id.value()) == from) row->structure_id = id;
+    drop_phase_rows(experiment, from);
+    follow_names(project, before, removal.successor);
 }
 
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {

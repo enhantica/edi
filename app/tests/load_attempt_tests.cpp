@@ -1787,18 +1787,49 @@ Item {
     // selector offers (edi ADR-0017 section 5). The rows of the Peak profile group stay on one grid.
     void aRowOfFieldsHoldsItsNumbers_data() {
         QTest::addColumn<QString>("project");
-        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi", "pd-xray-cwl_pbso4-lab"}) QTest::newRow(name) << name;
+        QTest::addColumn<bool>("exactSave");
+        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi", "pd-xray-cwl_pbso4-lab"})
+            QTest::newRow(name) << QString::fromLatin1(name) << false;
+        QTest::newRow("3T2 exact save") << QStringLiteral("pd-neut-cwl_lamn-3t2") << true;
     }
     void aRowOfFieldsHoldsItsNumbers() {
         QFETCH(const QString, project);
+        QFETCH(const bool, exactSave);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        const bool stephens = project.contains("lamn-3t2");
+        // The exact-save constraint reads S040, which the model-selection checks need to remove.
+        if (exactSave) {
+            QFile bank(folder + QStringLiteral("/experiments/pattern.edi"));
+            QVERIFY2(bank.open(QIODevice::ReadOnly), "Read the Stephens experiment fixture");
+            auto text = bank.readAll();
+            bank.close();
+            QVERIFY2(text.contains("LaMnO3 S040 6.624712e-9()"), "The fixture has one free S040 coefficient");
+            text.replace("LaMnO3 S040 6.624712e-9()", "LaMnO3 S040 6.518e-9(837)");
+            QVERIFY2(bank.open(QIODevice::WriteOnly), "Open the copy for the fitted strain witness");
+            QCOMPARE(bank.write(text), text.size());
+            const QString analysis = folder + QStringLiteral("/analysis/analysis.edi");
+            QVERIFY2(QFile::remove(analysis), "Replace the copied analysis");
+            QVERIFY2(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/plain_strain/exact_save_analysis.edi"), analysis),
+                     "The exact-save constraint refuses a rounded S040");
+        }
         QQmlApplicationEngine engine;
         configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        if (exactSave) {
+            const QString saved = root.filePath(QStringLiteral("saved"));
+            QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session->lastError()));
+            QFile bank(saved + QStringLiteral("/experiments/pattern.edi"));
+            QVERIFY2(bank.open(QIODevice::ReadOnly), "Read the actual saved experiment");
+            QVERIFY2(bank.readAll().contains("\nLaMnO3 S040 6.518e-9(840)\n"),
+                     "Saving keeps all the fitted S040 digits when rounding breaks the calculation");
+            session->closeProject();
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        }
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
@@ -1863,25 +1894,34 @@ Item {
         };
         check(QStringLiteral("the project's models"));
         if (QTest::currentTestFailed()) return;
-        const bool stephens = project.contains("lamn-3t2");
-        if (stephens) {
-            // The strain coefficients three to a row where the other rows of the group stand in six, on edges of the same
-            // grid; two at the minimum width.
-            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649));
+        if (exactSave) {
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649.0));
             QTest::qWait(60);
             QSet<int> six, strain;
-            QQuickItem* first = nullptr;
+            std::map<int, QSet<int>> rows;
+            qsizetype strain_fields = 0;
+            QQuickItem* fitted = nullptr;
             for (QQuickItem* const field : fields()) {
                 const QString name = field->objectName();
-                if (name.startsWith("instrument_profile.")) six.insert(qRound(left_of(field)));
+                const int edge = qRound(left_of(field));
+                if (name.startsWith("instrument_profile.")) six.insert(edge);
                 if (!name.contains(".strain.") || !field->property("units").toString().contains(QStringLiteral("Å⁻⁴"))) continue;
-                strain.insert(qRound(left_of(field)));
-                if (first == nullptr) first = field;
+                ++strain_fields;
+                strain.insert(edge);
+                rows[qRound(field->mapToScene(QPointF()).y())].insert(edge);
+                if (name == QLatin1String("microstructure.LaMnO3.strain.S040")) fitted = field;
             }
-            QVERIFY(first);
             QCOMPARE(six.size(), 6);
+            QCOMPARE(strain_fields, 6);
             QCOMPARE(strain.size(), 3);
+            QCOMPARE(rows.size(), 2);
+            for (const auto& [top, edges] : rows)
+                QVERIFY2(edges == strain, qPrintable(QStringLiteral("The strain row at %1 uses all three columns").arg(top)));
             for (const int edge : strain) QVERIFY2(std::ranges::any_of(six, [&](int one) { return std::abs(one - edge) <= 1; }), qPrintable(QString::number(edge)));
+            QVERIFY2(fitted, "The fitted S040 coefficient has a visible field");
+            QCOMPARE(fitted->property("text").toString(), QStringLiteral("6.518e-9"));
+            QCOMPARE(fitted->property("units").toString(), QStringLiteral("Å⁻⁴"));
+            return;
         }
         // Values a fit left, the whole text at the normal sidebar and at the minimum: V has room for
         // one digit only once the gap before its unit gave way, the third time-of-flight width stands two to a row there.

@@ -23,7 +23,7 @@ def pure_lorentzian_report(size, strain, wavelength):
         area = 18 * wavelength / (math.pi**2 * size)
         wanted.update({b'_refln.size_lvol': 2 * area, b'_refln.size_larea': area})
     if strain > 0:
-        wanted[b'_refln.strain'] = 250000 * math.pi**2 * strain / 360
+        wanted[b'_refln.strain'] = 0.25 * math.pi**2 * strain / 360
     return wanted
 
 

@@ -51475,7 +51475,7 @@
       "minimizer": "crysta (fast_descent)",
       "inputs_sha256": {
         "analysis/analysis.edi": "08eb2ea013f8014bd0672706a5cd58ab2831ec1ac8fcb0e21fc3702a5041e020",
-        "experiments/pattern.edi": "be8309c6533735432b6d140af833d34ecd6f5d44b5a3a53d966681520a99fbcc",
+        "experiments/pattern.edi": "ed93e6a3bc669eaf909529a3bae2d91fcbb2a9149b496cfb277ee8499270a7eb",
         "project.edi": "093157d8a7ec42ca4222bb8816425ae203ea4d5173716cdaba2d30edd120ddee",
         "structures/LaMnO3.edi": "92d7702227c584aaa19b7a5916b8fc31aee5d5bb6da5f7ec5162d9514184fb28"
       },
@@ -51577,8 +51577,8 @@
         "param.cell_length_c.uncertainty": "0.0001204271867",
         "param.microstructure.size_lorentz.value": "0.03174419054",
         "param.microstructure.size_lorentz.uncertainty": "0.001346438118",
-        "param.microstructure_strain_coefficient.S040.value": "1629.426111",
-        "param.microstructure_strain_coefficient.S040.uncertainty": "209.2953196",
+        "param.microstructure_strain_coefficient.S040.value": "6.517704444e-9",
+        "param.microstructure_strain_coefficient.S040.uncertainty": "8.371812784e-10",
         "param.scale.value": "0.08618892183",
         "param.scale.uncertainty": "0.0004020802091",
         "x-edi.correlations": "351"
@@ -51881,8 +51881,8 @@
           "free": false
         },
         {
-          "value": 1629.4261109700672,
-          "uncertainty": 209.29531961503056,
+          "value": 6.5177044438802688e-9,
+          "uncertainty": 8.3718127846012224e-10,
           "free": true
         },
         {
@@ -51949,7 +51949,7 @@
       "minimizer": "crysta (fast_descent)",
       "inputs_sha256": {
         "analysis/analysis.edi": "cf8943aafd45b4adfa20933e2d8f227f3af52c6eda93ba4c1b85b08bc99d2af9",
-        "experiments/pattern.edi": "0e6936cba122f72493d551db75d0f6d478811851b8dce469e76711af627f29eb",
+        "experiments/pattern.edi": "d6c76d91ff835cd1a60352403926b7a4583cc049d0c961f3b874d644083d7fd1",
         "project.edi": "07bb38784251265df8bc9fac03881b1aa47c2fa9ed2cc9a03f9109b98d21b8ee",
         "structures/LaMnO3.edi": "9e763a392d7c7b6e5e29dc715c5e3f09c98fc706b1e5541c97c33e15cc400592"
       },
@@ -52063,12 +52063,12 @@
         "param.cell_length_b.uncertainty": "0.0001218891592",
         "param.cell_length_c.value": "7.694170702",
         "param.cell_length_c.uncertainty": "0.0001726612441",
-        "param.microstructure_strain_coefficient.S004.value": "14.12781346",
-        "param.microstructure_strain_coefficient.S004.uncertainty": "177.2943386",
-        "param.microstructure_strain_coefficient.S022.value": "2343.761764",
-        "param.microstructure_strain_coefficient.S022.uncertainty": "903.3692629",
-        "param.microstructure_strain_coefficient.S040.value": "2914.781081",
-        "param.microstructure_strain_coefficient.S040.uncertainty": "690.9140626",
+        "param.microstructure_strain_coefficient.S004.value": "5.651125384e-11",
+        "param.microstructure_strain_coefficient.S004.uncertainty": "7.091773544e-10",
+        "param.microstructure_strain_coefficient.S022.value": "9.375047056e-9",
+        "param.microstructure_strain_coefficient.S022.uncertainty": "3.613477052e-9",
+        "param.microstructure_strain_coefficient.S040.value": "1.165912432e-8",
+        "param.microstructure_strain_coefficient.S040.uncertainty": "2.763656250e-9",
         "param.scale.value": "512.1710284",
         "param.scale.uncertainty": "6.143415999",
         "x-edi.correlations": "406"
@@ -52326,13 +52326,13 @@
           "free": false
         },
         {
-          "value": 2914.7810807885326,
-          "uncertainty": 690.9140626043139,
+          "value": 1.16591243231541304e-8,
+          "uncertainty": 2.7636562504172556e-9,
           "free": true
         },
         {
-          "value": 14.127813464561527,
-          "uncertainty": 177.2943385807937,
+          "value": 5.6511253858246108e-11,
+          "uncertainty": 7.091773543231748e-10,
           "free": true
         },
         {
@@ -52346,8 +52346,8 @@
           "free": false
         },
         {
-          "value": 2343.761763775865,
-          "uncertainty": 903.3692629142993,
+          "value": 9.375047055103460e-9,
+          "uncertainty": 3.6134770516571972e-9,
           "free": true
         },
         {
