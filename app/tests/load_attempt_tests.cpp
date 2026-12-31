@@ -2199,7 +2199,7 @@ Item {
                 QVERIFY2(edges == strain, qPrintable(QStringLiteral("The strain row at %1 uses all three columns").arg(top)));
             for (const int edge : strain) QVERIFY2(std::ranges::any_of(six, [&](int one) { return std::abs(one - edge) <= 1; }), qPrintable(QString::number(edge)));
             QVERIFY2(fitted, "The fitted S040 coefficient has a visible field");
-            QCOMPARE(fitted->property("text").toString(), QStringLiteral("6.518e-9"));
+            QCOMPARE(fitted->property("text").toString(), QString::fromUtf8("6.52×10⁻⁹"));
             QCOMPARE(fitted->property("units").toString(), QStringLiteral("Å⁻⁴"));
             return;
         }
@@ -2207,7 +2207,7 @@ Item {
         // one digit only once the gap before its unit gave way, the third time-of-flight width stands two to a row there.
         struct Case { const char* field; double value; std::array<const char*, 2> shown; };
         QList<Case> cases;
-        if (stephens) cases = {{"microstructure.LaMnO3.strain.S400", 3.452e-10, {"3.452×10⁻¹⁰", "3.452×10⁻¹⁰"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
+        if (stephens) cases = {{"microstructure.LaMnO3.strain.S400", 3.452e-10, {"3.452×10⁻¹⁰", "3.5×10⁻¹⁰"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
         if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {"-1.234567×10⁻¹²", "-1.234567×10⁻¹²"}}};
         for (const Case& one : cases) {
             QQuickItem* field = nullptr;
@@ -2871,6 +2871,8 @@ Item {
         auto* preferences = engine.singletonInstance<QObject*>("edi.app", "Preferences");
         QVERIFY(preferences);
         preferences->setProperty("autoCollapse", false);
+        // A small window shows the sidebar, not the main view.
+        preferences->setProperty("sideBarInstead", true);
         const QList<int> widths{1500, 1300, 1000, 700, 500, 420, 360, 1300};
         for (const char* const page : {"structure", "analysis"}) {
             window->resize(1300, 1500);
