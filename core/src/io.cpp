@@ -8212,6 +8212,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // unfittable marks are cleared from the flags the groups end with, and a group stays one flag (the group rule).
     source.clear();
     settle_read_uncertainties(project);
+    know_saved_fit_points(project);
     for (const std::string& note : settle_parametric_shared(project)) {
         warn("crysta.domain.shared_ignored: " + note);
     }
@@ -8824,6 +8825,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.fit_points = from.fit_points;
     to.fit_exit_reason = from.fit_exit_reason;
     to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
@@ -8842,6 +8844,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
+    experiment.fit_points.reset();
     experiment.admission.reset();
     experiment.fit_exit_reason.clear();
     for (std::optional<double>* field :
@@ -10350,6 +10353,18 @@ void end_typed_uncertainties(Project& read, const std::map<std::string, Paramete
     }
     if (ended) (void)apply_relations(read);
 }
+
+// Which points the fit used is in no file, so the project read from the text takes it from the open one: by an
+// experiment's name, or its place where the text renamed it.
+void keep_fitted_points(const Project& live, Project& read) {
+    const bool same_places = live.experiments.size() == read.experiments.size();
+    for (std::size_t index = 0; index < read.experiments.size(); ++index) {
+        ExperimentBase& experiment = *read.experiments[index];
+        const auto named = std::ranges::find_if(live.experiments, [&experiment](const auto& item) { return item->name.value() == experiment.name.value(); });
+        const ExperimentBase* const own = named != live.experiments.end() ? &**named : same_places ? &*live.experiments[index] : nullptr;
+        if (own != nullptr && own->fit_share_held() && experiment.fit_share_held()) experiment.fit_points = own->fit_points;
+    }
+}
 }  // namespace
 
 Project project_with_file_text(const Project& project, const std::string& given, const std::string& text,
@@ -10491,6 +10506,7 @@ Project project_with_file_text(const Project& project, const std::string& given,
     };
     keep_order(project.structures, read.structures);
     keep_order(project.experiments, read.experiments);
+    keep_fitted_points(project, read);
     if (check_sources) {
         if (before_source_edit) keep_order(project.experiments, before_source_edit->experiments);
         protect_experiment_text_edits(project, before_source_edit ? *before_source_edit : read, read, changed_data);

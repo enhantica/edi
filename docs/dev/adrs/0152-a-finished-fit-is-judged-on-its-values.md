@@ -111,9 +111,22 @@ a value outside its documented range.
    its list included, and says "changed since the fit" with the names of the listed values that have another number
    now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
    after a change of the template, with the names in its tooltip, the window of fit results has the note above its
-   table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
-   the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
-   number typed back.
+   table, and the report has a line in its fit result. The line above the chart gives Rwp and χ² only while the status
+   bar shows that fit's result: not when it says Outdated, nor after a fit that was refused or stopped. The mark is
+   worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
+   opening too; Undo ends it, and so does the fit's number typed back.
+   The same holds for the points the fit used (`fit_points_changed`): the result is outdated after a region or a
+   reflection was excluded or taken back, in one experiment of a joint fit too. The session remembers the fitted
+   points, and an applied text keeps them. The file does not hold them: an opened project compares the number of points
+   in the fit's record with that of its powder data, so a region moved over as many points is not noticed there. A
+   single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
+   one over a limit, so the numbers can differ after a fit that is not outdated. Over other points a save leaves the
+   record and the fit's files (`analysis/results.csv`, `analysis/results_experiments.csv`) as the fit wrote them. The
+   tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
+   data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
+   In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
+   points. Refit and the note over Evolution stay about the whole scan. With another dataset on screen that fit's
+   values are not held, so nothing is said of them.
 6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
    parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that

@@ -165,7 +165,7 @@ namespace {
 // Whether the project shows a fit of what it holds, or of its scan; one of a dataset it does not hold is history, and one
 // from before a change is outdated, as Fit Results says.
 bool fit_is_current(edi_app::ProjectViewModel& project) {
-    return project.fit()->results()->rowCount() > 0 && project.fit()->changedSinceFit().isEmpty() &&
+    return project.fit()->results()->rowCount() > 0 && !project.fit()->outdated() &&
            edi::recorded_fit(project.project()).of != edi::FitReading::Of::dataset;
 }
 

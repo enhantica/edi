@@ -241,8 +241,8 @@ Row {
                     "fixed": row.chipWidth(chip)
                 });
             }
-            // The shown experiment's last fit: its Rwp and χ².
-            const agreement = row.experimentList && !inList && index >= 0 ? row.blocks.text(index, "agreement") : "";
+            // The shown experiment's last fit: its Rwp and χ², while they are those of the values shown.
+            const agreement = row.experimentList && !inList && index >= 0 && row.project.fit.current ? row.blocks.text(index, "agreement") : "";
             if (agreement !== "")
                 line.push({
                     "text": agreement,

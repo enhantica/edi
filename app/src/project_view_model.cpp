@@ -270,17 +270,6 @@ void StructureListModel::setStructures(const QList<StructureViewModel*>& structu
     setTableRows(rows);
 }
 
-namespace {
-// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
-// superseded, failed or refused leave it unfitted.
-bool dataset_fitted(const QString& outcome) {
-    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
-                                      QStringLiteral("failed"), QStringLiteral("refused")};
-    return !unfitted.contains(outcome);
-}
-
-}  // namespace
-
 ExperimentListModel::ExperimentListModel(QObject* parent)
     : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block",
                      "fileLabel", "fitted", "banked"}, parent) {}
@@ -11783,8 +11772,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
     summary.seconds = seconds;
     // The saved record is this run's unless the run wrote nothing or was of another folder's files.
     if (!unwritten_outcome_ && scan_session_->index().other_folder.empty())
-        if (const edi::FitReading fit = edi::recorded_fit(*project_); fit.of == edi::FitReading::Of::series)
+        if (const edi::FitReading fit = edi::recorded_fit(*project_); fit.of == edi::FitReading::Of::series) {
             summary.data_points = fit.n_data_points;
+            summary.free_parameters = fit.n_free_parameters;
+        }
     // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
     // reason recorded), else Success.
     static const QStringList severity{QStringLiteral("notPhysical"), QStringLiteral("refused"),
@@ -13942,6 +13933,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
                 rows.back().file_path = file;
             }
         }
+        project_->shown_dataset = project_->shown_not_physical = false;  // the values shown are this fit's now
         project_->fit_result.scan_results = held->results;
         project_->fit_result.scan_results.erase(file);
         edi::hold_template_rows(project_->fit_result, rows, held->rows, file);
@@ -16351,7 +16343,11 @@ void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
     for (const auto& experiment : project_->experiments) {
         take(*experiment);
         shown.data.push_back(experiment->data ? experiment->data->written.value() : 0);
+        if (experiment->reflections) shown.data.push_back(experiment->reflections->intensity_meas.written());
     }
+    // An excluded region or reflection changes which points the result is of.
+    if (shown.held)
+        for (const std::size_t index : edi::fit_points_changed(*project_)) mix(index + 1);
     shown.values = digest;
     // The result itself: a new fit may end on the same values with others varied or with other uncertainties.
     digest = 14695981039346656037ULL;
@@ -16392,6 +16388,9 @@ ProjectViewModel::FitMarksOf ProjectViewModel::shownFit() const {
 }
 
 void ProjectViewModel::syncFitMarks(FitMarks why) {
+    // Redo of a fit of the start's own dataset: the project is the start itself again, its values the fit's.
+    if (scan_ && !scan_template_ && edi::recorded_fit(*project_).of == edi::FitReading::Of::own_values)
+        project_->shown_dataset = project_->shown_not_physical = false;
     const bool ended = why == FitMarks::Ended || why == FitMarks::Refused;
     // A running fit keeps the marks of the result before it, and a point is judged once its data stand with its values.
     if (!ended && (applying_view_ || (fit_ != nullptr && fit_->running()))) return;

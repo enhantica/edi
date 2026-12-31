@@ -377,7 +377,7 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.outcome"
             readonly property string outcome: bar.fit ? bar.fit.outcome : ""
             // So does a result of fitted values that were changed since (edi ADR-0152).
-            readonly property bool outdated: bar.fit !== null && (bar.fit.outOfDate || (bar.fit.changedSinceFit || []).length > 0)
+            readonly property bool outdated: bar.fit !== null && bar.fit.outdated
             // The dataset of a fit the project does not hold the data of, and that its numbers are not checked.
             readonly property string note: bar.fit ? bar.fit.recordNote : ""
             shown: !bar.onHome && fitArea.summary && outcome !== ""

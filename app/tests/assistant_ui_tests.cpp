@@ -7231,6 +7231,38 @@ private slots:
             QVERIFY2(results() == held, "Every file of the earlier results stays as it was");
         }
     }
+    // A scan fitted from another model than the one it has now: the assistant is told its result is not current, as the
+    // status bar says Outdated.
+    void scanFittedFromAnotherModelIsNotCurrent() {
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "The answers need a folder");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const edi::Project archived = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip");
+        const QString scan = QString::fromStdString(archived.scan_data_root);
+        const auto removeScan = qScopeGuard([&] { QDir(scan).removeRecursively(); });
+        const auto current = [](const QJsonObject& answer) { return answer.value("native_state").toObject().value("fit_result_current"); };
+        const QJsonObject look{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}};
+        QList<QJsonObject> fitted;
+        toolAnswers(scan, storage.filePath("fitted"), {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{}}}, look}, false, fitted);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(fitted.at(0).value("scan").toObject().value("fitted").toInt() > 0);
+        QCOMPARE(current(fitted.at(1)), QJsonValue(true));
+
+        QList<QJsonObject> changed;
+        const ToolRunHook changeTheModel = [](QQuickWindow&, edi_app::Session& session) {
+            auto* project = session.project();
+            auto* cell = project->parameterNamed(QStringLiteral("cosio.cell.length_a"));
+            QVERIFY(cell);
+            QVERIFY(!project->fit()->outOfDate());
+            cell->setFree(false);
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 30000);
+            QVERIFY(project->fit()->outOfDate());
+        };
+        toolAnswers(scan, storage.filePath("changed"), {look}, false, changed, changeTheModel);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(current(changed.at(0)), QJsonValue(false));
+    }
     // Show actions plays each Fit with the group's Free boxes and starting values, and names it in the status bar,
     // chat and closing table. The ordinary run takes one chat step. Both end at the same parameters.
     void fitSequenceShownStageByStage() {
