@@ -2629,6 +2629,8 @@ Item {
         auto* preferences = engine.singletonInstance<QObject*>("edi.app", "Preferences");
         QVERIFY(preferences);
         preferences->setProperty("autoCollapse", false);
+        // A small window shows the sidebar, not the main view.
+        preferences->setProperty("sideBarInstead", true);
         const QList<int> widths{1500, 1300, 1000, 700, 500, 420, 360, 1300};
         for (const char* const page : {"structure", "analysis"}) {
             window->resize(1300, 1500);
