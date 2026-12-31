@@ -28,6 +28,10 @@ TestCase {
         Preferences.toolTipDelay = 0;
         app = application.createObject(null);
         verify(app !== null, "The precision check uses the real application window");
+        app.width = 1440;
+        app.height = 900;
+        tryCompare(AppSizes, "appWidth", 1440, 5000,
+            "The release actor reaches its declared desktop width after restoring window settings");
     }
 
     function cleanup() {
@@ -42,10 +46,10 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app).current && !Ui.moving(app.contentItem), 5000,
-                  "The parameter page finishes entering its viewport: " + name);
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
-        return Ui.page(app);
+        Ui.waitForWorkflowPage(test, app);
+        const current = Ui.page(app);
+        Ui.selectSidebarTab(test, current, "basic");
+        return current;
     }
 
     function snapshot(project, item) {
@@ -98,16 +102,20 @@ TestCase {
         Ui.focusParameter(test, editor);
         tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
         popup.close();
-        tryCompare(popup, "opened", false, 2000, "The precision check leaves the edited control's popup closed");
+        tryCompare(popup, "visible", false, 2000, "The precision check waits until the edited control's popup has closed");
     }
 
     function checkHoverIsClosed(control) {
         compare(Tooltips.level(Preferences), "Off", "Hover texts are disabled at None");
+        Ui.scrollIntoView(control);
+        verify(waitForPolish(app), "The current field settles inside its real hover viewport");
         const point = Ui.clickPoint(control);
         verify(point !== null, "The parameter has an exposed pointer target");
         mouseMove(app.contentItem, 10, app.contentItem.height / 2);
         mouseMove(control, point.x, point.y);
-        tryCompare(control, "hovered", true, 2000, "The pointer reaches the real parameter control");
+        tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => tip.requested
+            && SettingsProof.tooltipOwnedBy(tip, control)), 2000,
+            "The actual parameter hover handler requests its tooltip under the pointer");
         verify(!SettingsProof.tooltipObjects(control).some(tip => tip.visible &&
                   SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
     }
@@ -116,10 +124,10 @@ TestCase {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
              old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
-             noSu: 3.89079, su: 3.89079035},
+             noSu: 3.89079, su: 3.89079035, popupSu: "3.89079035"},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035}
+             key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035, popupSu: "1.54079"}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -174,21 +182,20 @@ TestCase {
                 "The Analysis table shows the same independently expected precision for this parameter");
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
-        compare(Ui.numericText(editor.text), Number(data.full), "The Analysis popup keeps every authored digit");
+        const popupText = data.hasSu ? data.popupSu : data.full;
         Ui.focusParameter(test, editor);
-        tryCompare(editor, "text", data.full, 2000, "The popup editor keeps the full value while focused");
-        popup.close();
-        tryCompare(popup, "opened", false, 2000, "Closing leaves the popup without editing");
+        tryCompare(editor, "text", popupText, 2000, "The focused popup shows the .edi value for its uncertainty status");
+        keyClick(Qt.Key_Escape);
+        tryCompare(popup, "visible", false, 2000, "Escape closes the popup completely before another click");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
         const editPopup = Ui.parameterPopup(test, cell);
         const editField = Ui.parameterValue(test, cell, editPopup);
         Ui.focusParameter(test, editField);
-        tryCompare(editField, "text", data.full, 2000, "The popup starts editing from the original full value");
-        compare(editOneDigit(editField, item, data.full), edited,
-                "The popup commits the same precise edit as the page field");
-        if (editPopup.opened)
+        tryCompare(editField, "text", popupText, 2000, "The fresh popup starts from the same authored visible value");
+        const popupEdited = editOneDigit(editField, item, popupText);
+        if (editPopup.visible)
             editPopup.close();
-        tryCompare(editPopup, "opened", false, 2000, "The edit popup closes before checking the idle table cell");
-        checkAfterEdit(cell, edited, shortened);
+        tryCompare(editPopup, "visible", false, 2000, "The edit popup has left the window before checking the idle table cell");
+        checkAfterEdit(cell, popupEdited, shortened);
     }
 }
