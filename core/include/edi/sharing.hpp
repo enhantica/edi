@@ -123,8 +123,11 @@ void remove_phase(Project& project, ExperimentBase& experiment, std::size_t inde
 /// drops a listed group of a parameter that went and follows renamed names.
 std::function<void()> admit_parameter_removal(Project& project, const std::set<const Parameter*>& going);
 /// After a phase's model stopped using the isotropic terms `left`: a shared group listed under one of them is listed
-/// under the first phase that still uses the term, so those phases keep sharing it.
+/// under the first phase that still uses the term, so those phases keep sharing it. A group no phase uses any more goes.
 void leave_phase_groups(Project& project, const std::set<const Parameter*>& left);
+/// After a phase's model started to use the isotropic terms `joined`: each takes the value and the Free state of the
+/// shared group of its term, if there is one, and the group stays listed under the phase it was.
+void join_phase_groups(Project& project, const std::set<const Parameter*>& joined);
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);
