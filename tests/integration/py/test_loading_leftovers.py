@@ -316,9 +316,20 @@ def test_grid_like_xye_with_four_columns_never_invents_grid_points(tmp_path, rag
     except (ValueError, RuntimeError) as error:
         refusal = str(error)
     if refusal is not None:
-        assert re.search(
-            r'(?is)(?=.*ambiguous-table[.]xye)(?=.*(?:ambig|column|row|grid))', refusal
-        ), 'An explicit refusal identifies the file and why its layout cannot be read'
+        # The pathname itself contains both "ambiguous" and "table".
+        details = refusal.lower().replace(str(path).lower(), '').replace(path.name, '')
+        conflicting_layouts = (
+            re.search(r'\b(?:ambig\w*|conflict\w*|disagree\w*|cannot distinguish)\b', details)
+            and re.search(r'\b(?:grid|packed|start[-, /]+step[-, /]+end)\b', details)
+            and re.search(r'\b(?:xye|table|observations?)\b', details)
+        )
+        unsupported_shape = re.search(
+            r'\b(?:four|4)[ -]+(?:numeric )?(?:columns?|fields?)\b', details
+        ) and re.search(r'\b(?:unsupported|not supported|expect\w*|invalid)\b', details)
+        assert path.name in refusal and (conflicting_layouts or unsupported_shape), (
+            'The refusal names the file and distinguishes packed data from XYE observations '
+            f'or rejects the four-column shape explicitly: {refusal}'
+        )
     else:
         assert actual == [first, *(row[:3] for row in rows)], (
             'If read as observations, keep every authored row instead of guessing a packed grid'
