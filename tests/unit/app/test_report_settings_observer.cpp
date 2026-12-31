@@ -169,12 +169,14 @@ void observe_scan_stop_file(const std::string& file,
         return;
     }
     hold->blocked = true;
+    hold->changed.notify_all();
     // Existing completion bound, solely a fatal deadlock guard, not a success wait.
     const auto safety = std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
     if (!hold->changed.wait_until(lock, safety, [&] { return hold->released || hold->resumed == entry; }))
         hold->expired = true;
     hold->blocked = false;
     ++hold->exited;
+    hold->changed.notify_all();
 }
 
 QString scan_stop_thread_name(std::thread::id id) {
@@ -506,6 +508,7 @@ public:
         for (const auto& [name, value] : hold->starts)
             starts.append(QVariantMap{{"name", QString::fromStdString(name)}, {"value", value}});
         facts.insert("ready", ready);
+        facts.insert("pid", QString::number(QCoreApplication::applicationPid()));
         facts.insert("generation", QString::number(hold->generation));
         facts.insert("owner_current", current);
         facts.insert("native_running", nativeRunning);
@@ -546,6 +549,31 @@ public:
         hold->changed.notify_all();
         return true;
     }
+    // The test kills the app at this boundary. Do not deliver a queued row while the
+    // worker completes one file and reaches the next, or while the parent reads the receipt.
+    Q_INVOKABLE bool nextScanStopWithoutDelivery(QObject* object, const QString& file) {
+        const auto hold = scan_stop_hold_;
+        if (!resumeHeldScanFile(object)) return false;
+        const auto target = file.toStdString();
+        std::unique_lock lock(hold->mutex);
+        const auto reached = [&] {
+            return hold->blocked && hold->file == target && hold->entered == hold->exited + 1;
+        };
+        hold->changed.wait_for(lock, std::chrono::seconds(10), [&] {
+            return reached() || hold->expired || hold->released;
+        });
+        return reached() && !hold->expired && !hold->released;
+    }
+
+    Q_INVOKABLE void waitForScanCrash() {
+        const auto hold = scan_stop_hold_;
+        if (!hold) return;
+        std::unique_lock lock(hold->mutex);
+        hold->changed.wait_for(lock, std::chrono::seconds(10), [&] {
+            return hold->expired || hold->released;
+        });
+    }
+
     Q_INVOKABLE void releaseScanStop() {
         const auto hold = scan_stop_hold_;
         if (!hold) return;
