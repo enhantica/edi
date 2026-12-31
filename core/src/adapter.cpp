@@ -6051,11 +6051,14 @@ bool holds_gsas_data(std::istream& input) {
     static const std::regex record("[ \t]*BANK[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9]+[ \t]+[A-Z][A-Z0-9_]{2}");
     input.clear();
     input.seekg(0);
-    // What the file holds decides, not its name. A text file has no zero bytes; an HDF5 file does from its first block.
+    // What the file holds decides, not its name. A text file has no zero bytes behind its title,
+    // which some programs fill up with any; an HDF5 file does from its first block.
     std::string start_of_file(4096, '\0');
     input.read(start_of_file.data(), static_cast<std::streamsize>(start_of_file.size()));
     start_of_file.resize(static_cast<std::size_t>(input.gcount()));
-    if (start_of_file.find('\0') != std::string::npos) return false;
+    if (start_of_file.find('\0', std::min(start_of_file.find('\n'), start_of_file.size())) !=
+        std::string::npos)
+        return false;
     input.clear();
     input.seekg(0);
     std::string line;

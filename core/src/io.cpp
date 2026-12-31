@@ -6263,9 +6263,13 @@ void add_loaded_structure(Project& project, Structure structure) {
     project.structures.push_back(structure);
 }
 
-bool same_structure_content(const Structure& one, const Structure& other) {
+namespace {
+
+bool same_structure(const Structure& one, const Structure& other, bool with_state) {
     Project first;
     Project second;
+    first.structures.clear();  // a new project holds one named "structure"
+    second.structures.clear();
     first.structures.push_back(one);
     second.structures.push_back(other);
     (void)apply_relations(first);
@@ -6281,11 +6285,16 @@ bool same_structure_content(const Structure& one, const Structure& other) {
         return x == y || (std::isnan(x) && std::isnan(y)) ||
                std::abs(x - y) <= 1e-15 + 1e-12 * std::max(std::abs(x), std::abs(y));
     };
-    const auto same_numbers = [&near](auto& x, auto& y) {
+    const auto same_state = [](const Parameter& p, const Parameter& q) {
+        return p.free.get() == q.free.get() && p.uncertainty.get() == q.uncertainty.get() &&
+               p.start_value.get() == q.start_value.get() &&
+               p.start_uncertainty.get() == q.start_uncertainty.get();
+    };
+    const auto same_numbers = [&near, &same_state, with_state](auto& x, auto& y) {
         const std::vector<Parameter*> left = x.parameters();
         const std::vector<Parameter*> right = y.parameters();
-        return std::ranges::equal(left, right, [&near](const Parameter* p, const Parameter* q) {
-            return near(p->value.get(), q->value.get());
+        return std::ranges::equal(left, right, [&](const Parameter* p, const Parameter* q) {
+            return near(p->value.get(), q->value.get()) && (!with_state || same_state(*p, *q));
         });
     };
     // Rows in the same order, with the same ids, numbers and the given texts.
@@ -6307,22 +6316,49 @@ bool same_structure_content(const Structure& one, const Structure& other) {
            a.space_group.it_number == b.space_group.it_number && a.calc_method == b.calc_method &&
            a.mode_families == b.mode_families && magnetic(a) == magnetic(b) &&
            std::ranges::equal(a.scattering_lengths_fm.get(), b.scattering_lengths_fm.get(),
-                              [&near](const auto& p, const auto& q) { return p.first == q.first && near(p.second, q.second); }) &&
+                              [&near](const auto& p, const auto& q) {
+                                  return p.first == q.first && near(p.second, q.second);
+                              }) &&
            same_numbers(a.cell, b.cell) &&
            same_rows(a.atom_sites, b.atom_sites, &AtomSite::type_symbol, &AtomSite::wyckoff_letter,
                      &AtomSite::signed_site_symmetry, &AtomSite::adp_type) &&
            same_rows(a.atom_site_aniso, b.atom_site_aniso) &&
            same_rows(a.atom_site_moment, b.atom_site_moment, &AtomSiteMoment::symmform) &&
-           std::ranges::equal(a.atom_site_moment, b.atom_site_moment, [&near](const auto& p, const auto& q) {
-               // A spherical form has its own numbers; the components follow them.
-               if (!p->spherical_form.get() || !q->spherical_form.get()) return true;
-               return near(p->spherical_modulus.value.get(), q->spherical_modulus.value.get()) &&
-                      near(p->spherical_polar.value.get(), q->spherical_polar.value.get()) &&
-                      near(p->spherical_azimuthal.value.get(), q->spherical_azimuthal.value.get());
-           }) &&
+           std::ranges::equal(a.atom_site_moment, b.atom_site_moment,
+                              [&](const auto& p, const auto& q) {
+                                  // The form decides which numbers are fitted. A spherical one has
+                                  // its own; the components follow them.
+                                  if (p->spherical_form.get() != q->spherical_form.get())
+                                      return false;
+                                  if (!p->spherical_form.get()) return true;
+                                  const auto same = [&](const Parameter& x, const Parameter& y) {
+                                      return near(x.value.get(), y.value.get()) &&
+                                             (!with_state || same_state(x, y));
+                                  };
+                                  return same(p->spherical_modulus, q->spherical_modulus) &&
+                                         same(p->spherical_polar, q->spherical_polar) &&
+                                         same(p->spherical_azimuthal, q->spherical_azimuthal);
+                              }) &&
            same_rows(a.magnetic_form_factors, b.magnetic_form_factors, &MagneticFormFactor::ion,
                      &MagneticFormFactor::approximation) &&
-           same_rows(a.mode_amplitudes, b.mode_amplitudes);
+           same_rows(a.mode_amplitudes, b.mode_amplitudes) &&
+           (!with_state ||
+            (a.fixed_target_uncertainty_companions == b.fixed_target_uncertainty_companions &&
+             a.preserve_crystal_identity == b.preserve_crystal_identity &&
+             a.view.get() == b.view.get() &&
+             a.geom.min_bond_distance_cutoff.get() == b.geom.min_bond_distance_cutoff.get() &&
+             a.geom.bond_distance_inc.get() == b.geom.bond_distance_inc.get() &&
+             a.geom.bond_rules.get() == b.geom.bond_rules.get()));
+}
+
+}  // namespace
+
+bool same_structure_content(const Structure& one, const Structure& other) {
+    return same_structure(one, other, false);
+}
+
+bool same_structure_state(const Structure& one, const Structure& other) {
+    return same_structure(one, other, true);
 }
 
 void require_held_links(const Project& project, const BraggPdExperiment& experiment, const std::string& where,

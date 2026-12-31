@@ -20,7 +20,7 @@ Words words(std::string_view text);
 double number(std::string_view token, const std::string& where);
 Row numbers(const Words& fields, const std::string& where);
 int integer(double value, const std::string& where);
-std::ifstream input(const std::filesystem::path& path);
+std::ifstream input(const std::filesystem::path& path, std::ios::openmode mode = std::ios::in);
 
 struct Data {
     std::vector<double> x, y, sigma;

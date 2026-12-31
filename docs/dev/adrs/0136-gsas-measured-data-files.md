@@ -19,7 +19,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 
 ## Decision
 
-1. **Layouts.** The last word of the `BANK` record is the record type, `STD` when left out.
+1. **Layouts.** The last word of the `BANK` record is the record type, `STD` when left out. The title line may hold any
+   byte, as some programs fill it up; an ASCII control character is read as a blank.
 
    | Steps | STD, ESD | ALT, FXY, FXYE | Beam mode |
    |---|---|---|---|

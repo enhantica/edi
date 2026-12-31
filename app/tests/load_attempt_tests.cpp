@@ -15789,6 +15789,41 @@ private slots:
         }
     }
 
+    // Two structures of one name listed with an experiment: the first is used, and the user is
+    // told of a different second.
+    void twoListedStructuresOfOneNameAreTold() {
+        const QString source =
+            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/");
+        const QString first = source + QStringLiteral("structures/y2o3.edi");
+        QFile file(first);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray text = file.readAll();
+        const qsizetype start = text.indexOf("_cell.length_a"), end = text.indexOf('\n', start);
+        QVERIFY(start >= 0 && end > start);
+        QTemporaryDir folder;
+        for (const bool changed : {false, true}) {
+            const QString second = folder.filePath(QStringLiteral("second.edi"));
+            QVERIFY(write(second, changed
+                                      ? text.left(start) + "_cell.length_a 10.7" + text.mid(end)
+                                      : text));
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QSignalSpy told(project, &ProjectViewModel::message);
+            QVERIFY2(project->loadExperimentWithStructures(
+                         QUrl::fromLocalFile(source + QStringLiteral("experiments/spodi.edi")),
+                         {QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}, {}),
+                     qPrintable(project->lastError()));
+            QCOMPARE(project->project().structures.size(), std::size_t{1});
+            QVERIFY(project->project().structures.back()->cell.length_a.value.get() != 10.7);
+            const auto different = std::ranges::count_if(told, [](const QVariantList& each) {
+                return each.at(0).toString().contains(
+                    QStringLiteral("is different and was not loaded"));
+            });
+            QCOMPARE(different, changed ? 1 : 0);
+        }
+    }
+
     // A web download's folder goes when the download is refused or cancelled, and when the app ends after it was delivered.
     void aDownloadLeavesNoFolderBehind() {
         QTemporaryDir cache;

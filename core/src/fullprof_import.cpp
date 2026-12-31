@@ -490,7 +490,7 @@ Data dmc_data(const fs::path& path) {
 }
 
 Data gsas_data(const fs::path& path, bool isis) {
-    auto file = input(path);
+    auto file = input(path, std::ios::binary);  // a Ctrl-Z in the title would end a text file on Windows
     const GsasFileRecords records = gsas_records(file, path.string());
     const auto header = records.banks.size() == 1 ? words(records.banks.front().record) : Words{};
     // FullProf takes comments before an ISIS bank, and the bank straight after the title in the other form.

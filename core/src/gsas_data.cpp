@@ -103,10 +103,16 @@ GsasFileRecords gsas_records(std::istream& file, const std::string& where, bool 
         return true;
     };
     GsasBankRecords bank;
-    if (next()) {
-        records.title = trimmed(line);
+    // The title may hold any byte, the one that ends a DOS text file too.
+    if (std::getline(file, line)) {
         if (bank_record(line, where, bank, true))
-            throw IoError(where + ": the first line of a GSAS data file is its title, not a BANK record");
+            throw IoError(where +
+                          ": the first line of a GSAS data file is its title, not a BANK record");
+        // Bytes that are no text would spoil a scan's copy, which begins with the title.
+        std::ranges::replace_if(
+            line, [](char c) { return static_cast<unsigned char>(c) < ' ' || c == '\x7f'; }, ' ');
+        records.title = trimmed(line);
+        if (bank_record(line, where, bank, true)) records.title.insert(0, "# ");
     }
     std::vector<std::string> comments;
     // Where a line that is neither a comment nor a BANK record belongs.
