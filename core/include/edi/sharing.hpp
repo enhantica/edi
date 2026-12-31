@@ -111,8 +111,8 @@ std::map<std::string, std::string> phase_redirects(const Project& project);
 
 /// ADR-0129: a change of an experiment's links that keeps each phase's size and strain with it.
 /// Appending links `link`; a phase of an experiment whose terms are shared starts at the groups' values. Retargeting
-/// moves the phase's row to the new structure, its models back to none (the new class may not allow them), and its
-/// texture as it is; its shape and extracted intensities go. Removing drops the phase's rows, its texture included.
+/// is a removal that keeps the link and its texture: the new structure starts with no size or strain model, as its class
+/// may not allow the old one. Removing drops the phase's rows, its texture included.
 /// A listed group named after a copy that goes is renamed after the next phase's copy, and an alias reading it
 /// reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
 void append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link);
@@ -125,9 +125,10 @@ std::function<void()> admit_parameter_removal(Project& project, const std::set<c
 /// After a phase's model stopped using the isotropic terms `left`: a shared group listed under one of them is listed
 /// under the first phase that still uses the term, so those phases keep sharing it. A group no phase uses any more goes.
 void leave_phase_groups(Project& project, const std::set<const Parameter*>& left);
-/// After a phase's model started to use the isotropic terms `joined`: each takes the value and the Free state of the
-/// shared group of its term, if there is one, and the group stays listed under the phase it was.
-void join_phase_groups(Project& project, const std::set<const Parameter*>& joined);
+/// The parameter that leads the shared group of the isotropic `term` among the experiment's phases other than
+/// `structure`: a phase whose model starts to use the term takes its value and Free state. Null without such a group.
+const Parameter* phase_group_leader(const Project& project, const ExperimentBase& experiment, const std::string& structure,
+                                    Parameter SampleBroadening::*term);
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);

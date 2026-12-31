@@ -89,7 +89,10 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group. A phase without the model leaves a
    shared group of the term, and the other phases keep sharing it, one phase alone too. A phase whose model uses the term
    again joins the group with the group's value and Free state, not its own, and the phase that leads the group stays the
-   leader. A saved project does the same after it is opened. When no phase uses the term any more, the group ends.
+   leader. A constraint that sets such a term refuses the choice and is named. A saved project does the same after it is
+   opened. When the last phase that uses the term leaves the model, the experiment or the project, the group ends; an
+   alias that would lose its target refuses the removal. A phase given another structure leaves in the same way. The
+   doublet's refusal above asks only for the terms carried over.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
    profile · Instrument, filled from an instrument file and fittable on a standard. The TCH X and Y of a
