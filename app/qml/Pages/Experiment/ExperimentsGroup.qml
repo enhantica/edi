@@ -183,26 +183,59 @@ SideBarGroup {
             insetButtons: true
             autoColumnPadding: 0
             // Where the columns do not fit (a window of 360 px), Fitted gives way down to its mark and Instrument file down to
-            // its arrow, evenly, then the name; so the remove button stays (edi ADR-0134).
+            // its arrow, evenly, then the name down to its title. With a larger font or longer titles that is not enough:
+            // the name gives way further, then what is around the chips and the remove icon. The remove button always
+            // stays (edi ADR-0134).
             readonly property var narrowed: {
-                const fit = group.fitColumnWidth;
-                const file = showsInstrument ? EaStyle.Sizes.fontPixelSize * 5 : 0;
-                const name = widestRole("name", qsTr("Name"), 0, true);
-                const others = [numberColumnWidth, AppSizes.tableControlWidth, typeColumnWidth, datasetsWidth, controlColumnWidth];
-                const spaces = (others.length + (showsInstrument ? 2 : 1)) * EaStyle.Sizes.tableColumnSpacing;
-                const over = others.reduce((sum, column) => sum + column, fit + file + name + spaces + 2 * rowPadding) - width;
+                const margins = 2 * AppSizes.tableCellMargin;
+                const icon = Math.ceil(EaStyle.Sizes.mediumIconPixelSize) + margins;
+                const all = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), typeColumnWidth, datasetsWidth, showsInstrument ? EaStyle.Sizes.fontPixelSize * 5 : 0, controlColumnWidth];
+                const spaces = (all.length - (showsInstrument ? 1 : 2)) * EaStyle.Sizes.tableColumnSpacing;
+                let over = all.reduce((sum, column) => sum + column, spaces + 2 * rowPadding) - width;
                 if (over <= 0)
                     return null;
-                const margins = 2 * AppSizes.tableCellMargin;
-                const fitGives = fit - Math.ceil(EaStyle.Sizes.mediumIconPixelSize) - margins;
-                const fileGives = showsInstrument ? file - Math.ceil(EaStyle.Sizes.smallIconPixelSize) - margins : 0;
+                const wanted = all[3];
+                const give = (column, least) => {
+                    const given = Math.max(0, Math.min(over, all[column] - least));
+                    all[column] -= given;
+                    over -= given;
+                };
+                const fitGives = all[2] - icon;
+                const fileGives = showsInstrument ? all[6] - Math.ceil(EaStyle.Sizes.smallIconPixelSize) - margins : 0;
                 const share = Math.min(1, over / (fitGives + fileGives));
-                const nameLeft = name - Math.max(0, over - fitGives - fileGives);
-                return [numberColumnWidth, AppSizes.tableControlWidth, fit - share * fitGives, Math.max(advance(qsTr("Name")) + margins, nameLeft), typeColumnWidth, datasetsWidth, showsInstrument ? file - share * fileGives : 0.001, controlColumnWidth];
+                over -= share * (fitGives + fileGives);
+                all[2] -= share * fitGives;
+                all[6] -= share * fileGives;
+                give(3, advance(qsTr("Name")) + margins);
+                give(3, advance("M…M") + margins);
+                let carets = 2;
+                if (over > 0.01) {
+                    const chips = widestRole("datasetsTag", "", 0);
+                    give(5, chips + caretWidth);
+                    give(7, icon);
+                    // A chip keeps its press without its caret.
+                    for (const column of [4, 5]) {
+                        if (over > 0.01) {
+                            all[column] -= caretWidth;
+                            over -= caretWidth;
+                            --carets;
+                        }
+                    }
+                    for (const column of [3, 4, 5])
+                        give(column, 0);
+                    // What the last of them left over is the name's.
+                    all[3] = Math.min(wanted, all[3] + Math.max(0, -over));
+                }
+                all[6] = Math.max(0.001, all[6]);
+                return {
+                    "columns": all,
+                    "typeCaret": carets === 2,
+                    "datasetsCaret": carets > 0
+                };
             }
             // Whether the instrument column no longer holds "Load ▾".
-            readonly property bool fileArrowOnly: narrowed !== null && showsInstrument && narrowed[6] < loadWidth(qsTr("Load")) + 2 * AppSizes.tableCellMargin
-            columns: narrowed ?? [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
+            readonly property bool fileArrowOnly: narrowed !== null && showsInstrument && narrowed.columns[6] < loadWidth(qsTr("Load")) + 2 * AppSizes.tableCellMargin
+            columns: narrowed?.columns ?? [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {
@@ -339,6 +372,7 @@ SideBarGroup {
                     objectName: `experiments.type.${row.index}`
                     tags: row.typeTags
                     shownCount: table.typeChipsShown(row.typeTags, table.typeColumnWidth)
+                    caretVisible: editable && (table.narrowed?.typeCaret ?? true)
                     toolTip: qsTr("Change type")
                     onClicked: group.openType(row.index, row.experiment)
                 }
@@ -355,6 +389,7 @@ SideBarGroup {
                         visible: !row.loadsData
                         tags: [row.datasetsTag]
                         editable: row.experiment !== null && row.experiment.canLoadData
+                        caretVisible: editable && (table.narrowed?.datasetsCaret ?? true)
                         toolTip: row.pendingData !== "" ? qsTr("Not downloaded yet: %1").arg(row.pendingData) : row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
                         onClicked: {
                             let experiment = row.experiment;
@@ -394,6 +429,7 @@ SideBarGroup {
                 RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.remove.${row.index}`
+                    tight: table.narrowed !== null
                     visible: !group.scan
                     fontIcon: "ed:fit-skipped-or-superseded"
                     toolTip: row.datasetCount > 1 ? qsTr("Remove this experiment and its datasets") : qsTr("Remove this experiment")

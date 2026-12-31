@@ -81,7 +81,9 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
   Load ▾.
 - In a window too narrow for its columns the Experiments table keeps them all and its remove button whole: Fitted gives
   way down to its mark and Instrument file down to its arrow, each under an icon whose tooltip has the title, then the
-  name is cut in its middle (the owner, 2026-12-31).
+  name is cut in its middle (the owner, 2026-12-31). With a larger font or longer titles the name gives way further, then
+  the space around the chips and the remove icon; the remove button never does. The arrow keeps a press area of 24 px by
+  the row's height.
 
 ## Alternatives considered
 

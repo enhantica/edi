@@ -28,8 +28,10 @@ EaElements.AppBarTabButton {
         const column = contentItem && contentItem.children.length > 0 ? contentItem.children[0] : null;
         if (column && column.children.length > 1)
             column.children[1].visible = Qt.binding(() => !tab.iconOnly);
+        if (column)
+            column.children[0].font.pixelSize = Qt.binding(() => tab.iconOnly ? AppSizes.bar.pageIcon : EaStyle.Sizes.largeIconPixelSize);
     }
-    width: iconOnly ? EaStyle.Sizes.largeIconPixelSize + AppSizes.barPageGap : namedWidth
+    width: iconOnly ? AppSizes.bar.pageIcon + AppSizes.bar.page : namedWidth
 
     // The base's name label as the selected tab draws it, never shown.
     EaElements.Label {

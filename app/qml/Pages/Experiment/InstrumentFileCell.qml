@@ -35,6 +35,7 @@ Item {
         visible: cell.holds && (cell.arrowOnly || cell.experiment.instrumentFile === "")
         text: cell.arrowOnly ? "" : qsTr("Load")
         arrowOnly: cell.arrowOnly
+        accessibleName: cell.arrowOnly ? qsTr("Load an instrument file") : text
         toolTip: cell.arrowOnly && cell.experiment.instrumentFile !== "" ? cell.experiment.instrumentFile : cell.arrowOnly ? qsTr("Load an instrument file") : qsTr("Without a file, you enter the instrument values yourself")
         onClicked: anchor => cell.menuRequested(anchor)
     }

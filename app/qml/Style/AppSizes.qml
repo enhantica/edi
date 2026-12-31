@@ -40,21 +40,35 @@ QtObject {
     property real appBarNames: 0
     readonly property string range: appWidth < 600 ? "compact" : appWidth < 1024 ? "medium" : appWidth < 1600 ? "expanded" : "large"
     readonly property bool compact: range === "compact"
-    // The app bar's gaps between its icons (ADR-0103 decision 2): between two buttons, two pages, a button and a page, and
-    // at the window's edges. In the narrowest window the pages come first; from there to barFull, from which nothing
-    // changes, every gap grows with the window.
-    readonly property real barFullGap: EaStyle.Sizes.toolButtonHeight - EaStyle.Sizes.mediumIconPixelSize
-    readonly property real barFullPartGap: barFullGap + Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
-    readonly property real barFullMargin: EaStyle.Sizes.fontPixelSize + barFullGap / 2
-    readonly property real barFull: 5 * EaStyle.Sizes.mediumIconPixelSize + 6 * EaStyle.Sizes.largeIconPixelSize + 8 * barFullGap + 2 * barFullPartGap + 2 * barFullMargin
-    readonly property real barShare: Math.max(0, Math.min(1, (appWidth - minimumAppWidth) / (barFull - minimumAppWidth)))
-    function barGap(narrow: real, full: real): real {
-        return narrow + (full - narrow) * barShare;
+    // Where the first button starts under macOS' window buttons, set by the window; -1 without them.
+    property real barLeftInset: -1
+    // The app bar's gaps between its icons, from the room there is (ADR-0103 decision 2): between two buttons, two pages,
+    // a button and a page, and at the window's edges. In a narrow window they shrink evenly from the full ones to the
+    // narrow ones, which suit a window of 360 px, then to the least, which leave a button 24 px to press; only then do the
+    // page icons shrink, down to the buttons' size.
+    readonly property var bar: {
+        const button = EaStyle.Sizes.mediumIconPixelSize;
+        const page = EaStyle.Sizes.largeIconPixelSize;
+        const buttons = compact ? 5 : 8;
+        const under = barLeftInset >= 0;
+        const between = EaStyle.Sizes.toolButtonHeight - button;
+        const pages = Math.round(EaStyle.Sizes.fontPixelSize * 2.8) - page;
+        const full = [between, pages, Math.round(EaStyle.Sizes.fontPixelSize * 0.4) + (between + pages) / 2, EaStyle.Sizes.fontPixelSize + between / 2];
+        const narrow = [5, 11, 14, 8];
+        const least = [Math.max(2, 24 - button), 2, 4, 4];
+        const sum = gaps => (buttons - 2 + (under ? 0.5 : 0)) * gaps[0] + 5 * gaps[1] + 2 * gaps[2] + (under ? 1 : 2) * gaps[3];
+        const room = appWidth - Math.max(0, barLeftInset) - buttons * button - 6 * page;
+        const [from, to] = room >= sum(narrow) ? [narrow, full] : [least, narrow];
+        const share = Math.max(0, Math.min(1, (room - sum(from)) / (sum(to) - sum(from))));
+        const gaps = from.map((gap, index) => gap + (to[index] - gap) * share);
+        return {
+            "button": Math.floor(gaps[0]),
+            "page": Math.floor(gaps[1]),
+            "part": gaps[2],
+            "margin": gaps[3],
+            "pageIcon": Math.max(button, Math.min(page, page + Math.floor((room - sum(least)) / 6)))
+        };
     }
-    readonly property int barButtonGap: Math.floor(barGap(5, barFullGap))
-    readonly property int barPageGap: Math.floor(barGap(11, barFullGap))
-    readonly property real barPartGap: barGap(14, barFullPartGap)
-    readonly property real barMargin: barGap(8, barFullMargin)
     // Below this width the window shows either the main view or the sidebar (AppState.sideShown): the narrowest window whose main view, beside the sidebar,
     // still holds the widest main-view tab bar (the Analysis page's seven tabs) on one line, so no tabs overlap and no
     // chart gets narrower than its tabs (the owner, 2026-11-21). 800 until the pages report their tab bars.

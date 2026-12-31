@@ -35,13 +35,22 @@ EaComponents.ApplicationWindow {
     // buttons then sit in a strip at the top of the app bar, and every group of the app bar moves down below it.
     topPadding: mergedTitleBar ? 0 : undefined
     // macOS: the red traffic light's left edge, set from C++ (mac_titlebar.mm); the first app bar button lines up
-    // with it. The bar keeps its height.
+    // with it, and the bar's gaps are worked out from there. The bar keeps its height.
     property real trafficLightsLeft: -1
     function setUpAppBar() {
+        // In a small window, where the buttons are narrow, each takes the press over the whole height of the bar; its icon
+        // and its hover circle stay as and where they always are (ADR-0103 decision 2).
+        const lower = () => window.mergedTitleBar ? 4 : 0;
+        const around = () => (window.appBar.height - EaStyle.Sizes.toolButtonHeight) / 2;
         for (const row of [appBar.children[0], appBar.children[2]]) {
-            row.anchors.verticalCenterOffset = Qt.binding(() => window.mergedTitleBar ? 4 : 0);
-            for (const button of row.children)
-                button.width = Qt.binding(() => EaStyle.Sizes.mediumIconPixelSize + AppSizes.barButtonGap);
+            row.anchors.verticalCenterOffset = Qt.binding(() => AppSizes.compact ? 0 : lower());
+            for (const button of row.children) {
+                button.width = Qt.binding(() => EaStyle.Sizes.mediumIconPixelSize + AppSizes.bar.button);
+                button.height = Qt.binding(() => AppSizes.compact ? window.appBar.height : EaStyle.Sizes.toolButtonHeight);
+                button.topInset = Qt.binding(() => AppSizes.compact ? around() + lower() : 0);
+                button.bottomInset = Qt.binding(() => AppSizes.compact ? around() - lower() : 0);
+                button.topPadding = Qt.binding(() => AppSizes.compact ? 2 * lower() : 0);
+            }
         }
         // The tabs are in the middle of the window, or as near to it as the buttons at either side leave them.
         appBar.children[1].anchors.horizontalCenterOffset = Qt.binding(() => {
@@ -49,31 +58,35 @@ EaComponents.ApplicationWindow {
             const middle = Math.min(Math.max(appBar.width / 2, window.appBarRoomStart + half), window.appBarRoomStart + AppSizes.appBarRoom - half);
             return Math.round(middle - appBar.width / 2);
         });
-        // The first icon's place at either side of the bar.
-        const margin = () => AppSizes.barMargin - AppSizes.barButtonGap / 2;
+        const margin = () => AppSizes.bar.margin - AppSizes.bar.button / 2;
         appBar.children[2].anchors.rightMargin = Qt.binding(margin);
-        const lights = mergedTitleBar && Qt.platform.os === "osx";
-        appBar.children[0].anchors.leftMargin = Qt.binding(() => lights && trafficLightsLeft >= 0 ? trafficLightsLeft : margin());
-    }
-    // The line under the current page slides when the page changes, never when the window does: there it would be left
-    // behind its icon.
-    Timer {
-        id: barResized
-        interval: 300
-    }
-    Connections {
-        target: AppSizes
-        function onAppWidthChanged() {
-            barResized.restart();
-        }
+        appBar.children[0].anchors.leftMargin = Qt.binding(() => AppSizes.barLeftInset >= 0 ? AppSizes.barLeftInset : margin());
     }
     Binding {
-        target: window.appBarCentralTabs.contentItem
-        property: "highlightMoveDuration"
-        value: barResized.running ? 0 : 250
+        target: AppSizes
+        property: "barLeftInset"
+        value: window.trafficLightsLeft
+    }
+    // The line under the current page slides when the page changes; where the window's width moves the page's icon, the line
+    // goes with it at once.
+    Connections {
+        target: window.appBarCentralTabs.currentItem
+        function onXChanged() {
+            Qt.callLater(window.placeLine);
+        }
+        function onWidthChanged() {
+            Qt.callLater(window.placeLine);
+        }
+    }
+    function placeLine() {
+        const list = appBarCentralTabs.contentItem;
+        const slide = list.highlightMoveDuration;
+        list.highlightMoveDuration = 0;
+        list.forceLayout();
+        list.highlightMoveDuration = slide;
     }
     // The room for the tabs, clear of the buttons at both sides.
-    readonly property real appBarGap: AppSizes.barPartGap - (AppSizes.barPageGap + AppSizes.barButtonGap) / 2
+    readonly property real appBarGap: AppSizes.bar.part - (AppSizes.bar.page + AppSizes.bar.button) / 2
     readonly property real appBarRoomStart: appBar.children[0].x + appBar.children[0].width + appBarGap
     Binding {
         target: AppSizes
