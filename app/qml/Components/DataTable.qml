@@ -292,7 +292,8 @@ EaComponents.ListView {
                     continue;
                 followed.add(cell);
                 const clear = () => cell.x + 0.01 >= last.x + last.width + table.contentX - table.originX;
-                cell.opacity = Qt.binding(() => clear() && !cutAtRight(cell, last) ? 1 : 0);
+                if (cell.showsParts !== true)
+                    cell.opacity = Qt.binding(() => clear() && !cutAtRight(cell, last) ? 1 : 0);
             }
         };
         follow();
@@ -326,6 +327,12 @@ EaComponents.ListView {
     // when it got the focus.
     function cutAtRight(cell: Item, last: Item): bool {
         return cell.x + cell.width > width + contentX - originX + 0.01 && cell.width <= width - last.x - last.width && (cell !== focusedCell || table.Window.activeFocusItem?.readOnly === true);
+    }
+    // A cell of several numbers side by side (`showsParts`, a scan's values) shows each of them that is whole in view, from
+    // `left` to `right` in the cell, as if each had its own column.
+    function partInView(cell: Item, left: real, right: real): bool {
+        const last = scrollsSideways && cell.parent !== null ? cell.parent.children[pinnedColumns - 1] : null;
+        return last === null || cell.x + left + 0.01 >= last.x + last.width + contentX - originX && cell.x + right <= width + contentX - originX + 0.01;
     }
     // The cell that has the focus, itself or in its field or list. The keyboard may give it to one that is not shown, which
     // then comes into view; scrolled under the kept columns it loses it, as nobody types into a field that is not seen.

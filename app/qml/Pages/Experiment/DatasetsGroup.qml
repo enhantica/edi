@@ -68,6 +68,8 @@ SideBarGroup {
             defaultInfoText: qsTr("No datasets yet")
             sourceModel: group.project ? group.project.datasets : null
             marksCurrentRow: true
+            // A scan's numbers are never narrowed: past the panel's width the table scrolls (ADR-0103).
+            scrollsInSidebar: true
             currentRow: group.currentRow
             onRowActivated: row => ApplicationInfo.activateFormBlock(group.blockOf(row), false)
 
@@ -171,32 +173,34 @@ SideBarGroup {
             property real fileLeast: 0
             property real fileNatural: 0
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
-            // does not hold them all, the values narrow first, their numbers with fewer digits, then the files and then the
-            // names give way down to ten characters (T10). A row narrower than that closes the gaps between the values,
-            // then shortens the files and the names further, since a number is never cut (T8); nothing passes the edge.
+            // does not hold them all, the values' titles give way first, then the files and then the names, down to ten
+            // characters (T10), then the gaps between the values. The numbers keep their full typical width (T5), and a row
+            // still too narrow scrolls sideways. Without scan values the files and the names shorten further instead.
             readonly property var shares: {
                 const values = group.scanColumns.length;
                 let gap = contentGap;
                 const room = () => sharedRoom - (values > 0 ? 2 * AppSizes.tableCellMargin + (values - 1) * gap : 0);
-                const most = Math.ceil(Math.max(...group.scanColumns.concat("0000.000 K").map(text => advance(text))));
+                const number = Math.ceil(advance("0000.000 K"));
+                const most = Math.max(number, ...group.scanColumns.map(text => Math.ceil(advance(text))));
                 const names = nameNatural;
-                let value = values > 0 ? Math.min(most, Math.max(Math.ceil(advance("000 K")), Math.floor((room() - names - fileNatural) / values))) : 0;
+                const value = values > 0 ? Math.min(most, Math.max(number, Math.floor((room() - names - fileNatural) / values))) : 0;
                 let file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
                 let name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
                 const over = () => Math.max(0, name + file + values * value - room());
                 if (values > 1)
                     gap = Math.max(EaStyle.Sizes.tableColumnSpacing, gap - Math.ceil(over() / (values - 1)));
-                const shortest = EaStyle.Sizes.fontPixelSize * 3;
-                file = Math.max(group.scan ? fileLeast : Math.min(file, shortest), file - over());
-                name = Math.max(Math.min(name, shortest), name - over());
-                if (values > 0)
-                    value = Math.max(0, value - Math.ceil(over() / values));
-                file = Math.max(group.scan ? fileLeast : 0, file - over());
+                if (values === 0) {
+                    const shortest = EaStyle.Sizes.fontPixelSize * 3;
+                    file = Math.max(group.scan ? fileLeast : Math.min(file, shortest), file - over());
+                    name = Math.max(Math.min(name, shortest), name - over());
+                    file = Math.max(group.scan ? fileLeast : 0, file - over());
+                }
                 return {
                     "name": name,
                     "file": file,
                     "value": value,
                     "gap": gap,
+                    "scrolls": values > 0 && over() > 0,
                     "values": values > 0 ? values * value + (values - 1) * gap + 2 * AppSizes.tableCellMargin : 0
                 };
             }
@@ -210,7 +214,7 @@ SideBarGroup {
             autoColumnPadding: 0
             // Datablock as wide as its widest name (ADR-0103 T5): a narrow row cuts the data file, never the datablock, and
             // the room goes to the data file and the scan values.
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? (shares.scrolls ? valuesWidth : -1) : 0.001, group.scan ? 0.001 : controlColumnWidth]
             // No column is measured from its rows, so a scan's rows changing one by one never measure rows again (ADR-0103
             // rule 4); the data file's long paths elide.
             columnTypes: ["", "", "", "", "", "", "", ""]
@@ -252,6 +256,8 @@ SideBarGroup {
                 }
                 // Keep the scan's repeated cells in one width-controlled column (ADR-0029).
                 Item {
+                    id: titles
+                    readonly property bool showsParts: true
                     readonly property real reservedWidth: table.valuesWidth
                     property int horizontalAlignment: Text.AlignHCenter
                     visible: group.scanColumns.length > 0
@@ -270,6 +276,7 @@ SideBarGroup {
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
+                                opacity: table.partInView(titles, AppSizes.tableCellMargin + x, AppSizes.tableCellMargin + x + width) ? 1 : 0
                                 // The rule's name, given by the user: cut in its middle where its column is narrower, whole
                                 // on hover (ADR-0103 T10).
                                 EaComponents.ListViewLabel {
@@ -423,6 +430,8 @@ SideBarGroup {
                 }
                 // What the scan's extract rules take from the dataset, with their units.
                 Item {
+                    id: values
+                    readonly property bool showsParts: true
                     property int horizontalAlignment: Text.AlignHCenter
                     visible: group.scanColumns.length > 0
                     height: parent.height
@@ -439,6 +448,7 @@ SideBarGroup {
                                 property int horizontalAlignment: Text.AlignHCenter
                                 width: table.valueWidth
                                 height: EaStyle.Sizes.tableRowHeight
+                                opacity: table.partInView(values, AppSizes.tableCellMargin + x, AppSizes.tableCellMargin + x + width) ? 1 : 0
                                 // A scan value fitted to its column, in full on hover (NumberLabel).
                                 NumberLabel {
                                     anchors.fill: parent
