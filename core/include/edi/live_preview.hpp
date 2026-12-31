@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "edi/calculation.hpp"
 #include "edi/edit.hpp"
@@ -23,6 +24,7 @@ namespace edi {
 struct PreviewResult {
     std::uint64_t generation = 0;  // the request this publication serves
     std::string refusal;           // empty, or why crysta refused the calculation
+    std::vector<std::string> codes{};  // the codes of its problems, when it carries any
 };
 
 class LivePreview {

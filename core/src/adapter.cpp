@@ -10471,13 +10471,18 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     }
 }
 
-// crysta's coded problems as edi's DomainValidationError, each code kept (ADR-0024).
-DomainValidationError coded_refusal(const std::vector<crysta::RelationProblem>& problems) {
+// crysta's coded problems as edi's DomainValidationError, each code kept (ADR-0024). `from_file`: an earlier version
+// saved the project, and calculated with such a constraint.
+DomainValidationError coded_refusal(const std::vector<crysta::RelationProblem>& problems, bool from_file = false) {
     std::vector<Diagnostic> diagnostics;
     diagnostics.reserve(problems.size());
+    Diagnostic* mixed = nullptr;
     for (const crysta::RelationProblem& problem : problems) {
         diagnostics.push_back({problem.code, Severity::Error, "analysis", problem.message, {}, "crysta"});
+        if (problem.code == kMixedDisplacementCode) mixed = &diagnostics.back();
     }
+    if (from_file && mixed != nullptr)
+        mixed->message += " Earlier versions copied the number without converting it, so the saved value may be wrong.";
     return DomainValidationError(std::move(diagnostics));
 }
 
@@ -13822,7 +13827,7 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
             problems, [](const auto& problem) { return problem.code == "crysta.domain.constraint_reference"; });
         if (const std::string text = from_file && only_names ? aliases_of_nothing(project) : std::string(); !text.empty())
             throw DomainValidationError({Diagnostic{"crysta.domain.constraint_reference", Severity::Error, "analysis", text, {}, "crysta"}});
-        throw coded_refusal(problems);
+        throw coded_refusal(problems, from_file);
     }
     mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file,
                     aside);
@@ -16388,10 +16393,13 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
         previous_estimates.emplace_back(bank->background_estimate_inputs, bank->background_estimate_points);
     }
     std::string refusal;
+    std::vector<std::string> codes;
     try {
         snapshot.project.calculate(snapshot.estimates);
     } catch (const std::exception& error) {
         refusal = type_symbol_refusal(error.what());
+        if (const auto* coded = dynamic_cast<const ValidationError*>(&error))
+            for (const Diagnostic& diagnostic : coded->diagnostics()) codes.push_back(diagnostic.code);
     } catch (...) {
         refusal = "the calculation failed";
     }
@@ -16403,6 +16411,7 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
         return result;
     }
     result = stage_computed(snapshot.project, std::move(result.stamps), std::move(refusal));
+    result.codes = std::move(codes);
     for (std::size_t index = 0; index < experiments.size(); ++index) {
         const auto& bank = *experiments[index];
         const auto [inputs, points] = previous_estimates[index];

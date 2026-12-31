@@ -115,7 +115,7 @@ struct LivePreview::State {
             self->trace(work::EventKind::Rejected, generation);
             self->owed = true;
         } else {
-            PreviewResult shown{generation, result.refusal};
+            PreviewResult shown{generation, result.refusal, result.codes};
             if (publish(self->live, std::move(result)) == PublishOutcome::Published) {
                 self->trace(work::EventKind::Published, generation);
                 if (self->open && self->hooks.published) {

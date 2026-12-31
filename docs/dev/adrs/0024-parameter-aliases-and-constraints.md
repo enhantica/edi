@@ -79,6 +79,14 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    value. A new constraint links the first two aliases of one kind. Closing asks before a row not applied is lost.
    While a table's question is open, a fit, a save, a report and a project export are refused with its title. It counts
    as cancelled when its page goes or its project is set aside.
+10. **Displacement values of two kinds.** A constraint names displacement values of one kind only: B, U, or the terms
+    of a β tensor. crysta refuses one that ties two kinds, also through another parameter, and never converts it. A new
+    or changed constraint is refused. A changed atom type stays, so that a tied pair can be moved from B to U one atom
+    at a time: the constraint is named, and nothing is calculated, fitted or saved until it is repaired or switched
+    off. The app opens a saved project with such a constraint and keeps its values; Python and the command line refuse
+    to load it. In a project whose constraints do not hold, a change to one constraint or to an alias's parameter is
+    refused only for a problem it adds. Undo of a saved fit is refused, and nothing changes, when the project
+    opened with a constraint that does not hold. It is there again once the repaired project is saved and opened.
 
 ## Consequences
 

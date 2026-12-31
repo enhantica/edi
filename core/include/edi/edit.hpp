@@ -1496,8 +1496,18 @@ class Edit {
         });
     }
     static Edit alias_parameter(Project& project, ParameterAlias& alias, std::string name) {
-        return change_relation_row(project, &Project::aliases, alias,
-                                   [name = std::move(name)](ParameterAlias& row) { row.parameter_unique_name = name; });
+        return Edit(Footprint::relations(), [&project, &alias, name = std::move(name)] {
+            std::size_t at = 0;
+            while (at < project.aliases.size() && project.aliases[at].get() != &alias) ++at;
+            if (at == project.aliases.size()) throw std::invalid_argument("The alias is no longer in this project");
+            if (!project.constraints.empty() && !project.structures.empty()) {
+                Project candidate = project;
+                candidate.aliases[at]->parameter_unique_name = name;
+                complete_changed(project, candidate);
+                readmit_shared(project, candidate);
+            }
+            alias.parameter_unique_name = name;
+        });
     }
     static Edit rename_constraint(ParameterConstraint& constraint, std::string id) {
         if (const auto* owner = constraint.id.owner(); owner != nullptr && owner->host() != nullptr) {
@@ -3121,7 +3131,8 @@ class Edit {
     // constraint now sets a copy of is dropped from the live project too (Undo restores the rows with the relations).
     static void readmit_shared(Project& live, Project& candidate) {
         (void)settle_parametric_shared(candidate);
-        if (detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) {
+        if ((detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) &&
+            (relation_problems(live).empty() || relation_problems(candidate).empty())) {
             detail::complete_edit_relations(candidate);
             detail::check_mode_amplitude_edit(live, candidate);
         }
@@ -3134,6 +3145,16 @@ class Edit {
         }
     }
 
+    // Completes `candidate`, a changed copy of `live`. A project whose constraints do not hold already refuses only what
+    // the change adds, so several can be put right one after another.
+    static void complete_changed(const Project& live, Project& candidate) {
+        const std::vector<std::string> before = relation_problems(live);
+        const std::vector<std::string> after = before.empty() ? before : relation_problems(candidate);
+        if (const std::vector<std::string> added = added_problems(before, after); !added.empty())
+            throw std::invalid_argument("The aliases and constraints would no longer hold: " + added.front());
+        if (after.empty()) complete_relations(candidate);
+    }
+
     // FIRST ordinary relation edits: complete the prospective declaration inside
     // serialized execution, after Input observers and BEFORE the live assignment.
     static Edit constraint_append(Project& project, const ParameterConstraint& complete) {
@@ -3144,7 +3165,7 @@ class Edit {
                 candidate.constraints.push_back(std::make_shared<ParameterConstraint>(*complete));
                 if (complete->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             auto inserted = std::make_shared<ParameterConstraint>(*complete);
@@ -3162,7 +3183,7 @@ class Edit {
                 candidate.constraints[at]->expression = text;
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             member.expression = text;
@@ -3180,7 +3201,7 @@ class Edit {
                 candidate.constraints[at]->expression = text;
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             if (member.id.value() != id) member.id = id;
@@ -3198,7 +3219,7 @@ class Edit {
                 candidate.constraints[at]->enabled = enabled;
                 if (enabled && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             member.enabled = enabled;
