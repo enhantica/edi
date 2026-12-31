@@ -16,7 +16,7 @@
    "final": false,
    "host": "desk",
    "run": "desk",
-   "sent": 3,
+   "sent": 4,
    "started": "2026-12-31T20:17:14Z"
   }
  ],
@@ -197,7 +197,14 @@
    "run": "desk",
    "step": "search",
    "utc": "2026-12-31T20:17:33Z"
+  },
+  {
+   "attempt": 1,
+   "n": 26,
+   "run": "desk",
+   "step": "k",
+   "utc": "2026-12-31T20:17:40Z"
   }
  ],
- "used": 25
+ "used": 26
 }
