@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
+import EasyApplication.Gui.Style as Style
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -19,6 +20,12 @@ TestCase {
     Component {
         id: application
         Main { width: 1440; height: 900; visible: true }
+    }
+
+    FontMetrics { id: numberMetrics }
+    Component {
+        id: temporaryBinding
+        Binding {}
     }
 
     function init() {
@@ -42,10 +49,8 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app).current && !Ui.moving(app.contentItem), 5000,
-                  "The parameter page finishes entering its viewport: " + name);
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
-        return Ui.page(app);
+        Ui.waitForWorkflowPage(test, app);
+        return Ui.selectSidebarTab(test, Ui.page(app), "basic");
     }
 
     function snapshot(project, item) {
@@ -74,8 +79,17 @@ TestCase {
         const position = full.length - 2;
         const expected = full.slice(0, position) + "8" + full.slice(position + 1);
         verify(full[position] !== "8", "The chosen final-place digit changes on the authored value");
-        editor.select(position, position + 1);
-        verify(SettingsProof.key(editor, Qt.Key_8), "The focused editor receives one real digit");
+        if (editor.text === full) {
+            editor.select(position, position + 1);
+            verify(SettingsProof.key(editor, Qt.Key_8), "The focused editor receives one real digit");
+        } else {
+            // The popup rounds by the original uncertainty. Type the full authored edit into it.
+            editor.selectAll();
+            for (const digit of expected) {
+                const key = digit === "." ? Qt.Key_Period : Qt.Key_0 + Number(digit);
+                verify(SettingsProof.key(editor, key), "The popup receives each authored digit");
+            }
+        }
         tryCompare(editor, "text", expected, 2000, "One digit changes without rounding any of the other digits");
         verify(SettingsProof.key(editor, Qt.Key_Return), "Return commits the one-digit edit through the real editor");
         tryVerify(() => item.value === Number(expected), 2000,
@@ -83,43 +97,149 @@ TestCase {
         return expected;
     }
 
-    function checkAfterEdit(control, full, shown) {
+    function restingText(stored, hasSu, table) {
+        // The authored uncertainty uses eight decimals; six significant digits give five here.
+        const decimals = hasSu ? 8 : table ? 5 : stored.split(".")[1].length;
+        const rounded = Number(stored).toFixed(decimals);
+        return hasSu ? rounded : rounded.replace(/\.?0+$/, "");
+    }
+
+    function compareRestingText(control, width, expected, message, differences) {
+        const layout = temporaryBinding.createObject(test, {target: control, property: "width", value: width});
+        try {
+            tryCompare(control, "width", width, 2000, "The witness uses the declared width");
+            verify(waitForPolish(app), "The resting control has finished its layout");
+            if (differences !== undefined) {
+                if (control.text !== expected)
+                    differences.push(message + ": " + control.text + ", expected " + expected);
+            } else {
+                tryCompare(control, "text", expected, 2000, message);
+            }
+            compare(control.font.pixelSize, Style.Sizes.fontPixelSize, "The number uses the normal font size");
+            verify(control.contentWidth <= control.width - control.leftPadding - control.rightPadding + 0.01,
+                   "The resting text fits inside the control's drawn text area");
+        } finally {
+            layout.when = false;
+            layout.destroy();
+        }
+    }
+
+    function checkRoomy(control, stored, hasSu, table, differences) {
+        // Declare enough width for all digits with a generous reserve for the unit and field chrome.
+        const width = 240;
+        const expected = restingText(stored, hasSu, table);
+        numberMetrics.font = control.font;
+        verify(numberMetrics.advanceWidth(expected) <= width - 72, "The expected number fits the roomy witness");
+        compareRestingText(control, width, expected, "Roomy resting value keeps every prescribed digit", differences);
+    }
+
+    function checkNarrowCell(cell, stored, differences) {
+        // Fix both paddings. Set a text budget between the authored three- and four-place forms.
+        const expected = Number(stored).toFixed(3);
+        const longer = Number(stored).toFixed(4);
+        numberMetrics.font = cell.font;
+        const shortWidth = numberMetrics.advanceWidth(expected);
+        const longWidth = numberMetrics.advanceWidth(longer);
+        verify(shortWidth < longWidth, "The next decimal place needs more room");
+        const left = temporaryBinding.createObject(test, {target: cell, property: "leftPadding", value: 12});
+        const right = temporaryBinding.createObject(test, {target: cell, property: "fullRightPadding", value: 12});
+        try {
+            compare(cell.leftPadding, 12, "The narrow witness reserves its left inset");
+            compare(cell.rightPadding, 12, "The narrow witness reserves its right inset");
+            compareRestingText(cell, 24 + (shortWidth + longWidth) / 2, expected,
+                               "Narrow resting value rounds to the longest number that fits", differences);
+        } finally {
+            left.when = false;
+            right.when = false;
+            left.destroy();
+            right.destroy();
+        }
+    }
+
+    function checkAfterEdit(control, full, table) {
         app.contentItem.forceActiveFocus();
         tryCompare(control, "activeFocus", false, 2000, "Hover checks the real input after it leaves editing focus");
         Ui.scrollIntoView(control);
-        tryVerify(() => Ui.numericText(control.text) === shown, 2000,
-                  "The edited value is abbreviated again in the idle control");
-        verify(control.fullMetrics.advanceWidth(control.text) < control.room &&
-               control.font.pixelSize === control.fullMetrics.font.pixelSize,
-               "The shortened display fits at its normal size with room to spare");
+        tryCompare(control.item, "hasUncertainty", false, 2000,
+                   "A numeric replacement clears the old fit uncertainty");
+        checkRoomy(control, full, false, table);
+        if (table)
+            checkNarrowCell(control, full);
         checkHoverIsClosed(control);
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
         Ui.focusParameter(test, editor);
         tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
         popup.close();
-        tryCompare(popup, "opened", false, 2000, "The precision check leaves the edited control's popup closed");
+        tryCompare(popup, "visible", false, 2000, "The precision check leaves the edited control's popup closed");
     }
 
     function checkHoverIsClosed(control) {
         compare(Tooltips.level(Preferences), "Off", "Hover texts are disabled at None");
+        Ui.scrollIntoView(control);
+        verify(waitForPolish(app), "The current field settles inside its real hover viewport");
         const point = Ui.clickPoint(control);
         verify(point !== null, "The parameter has an exposed pointer target");
         mouseMove(app.contentItem, 10, app.contentItem.height / 2);
         mouseMove(control, point.x, point.y);
-        tryCompare(control, "hovered", true, 2000, "The pointer reaches the real parameter control");
+        tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => tip.requested
+            && SettingsProof.tooltipOwnedBy(tip, control)), 2000,
+            "The actual parameter hover handler requests its tooltip under the pointer");
         verify(!SettingsProof.tooltipObjects(control).some(tip => tip.visible &&
                   SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
+    }
+
+    function test_unticking_free_and_saving_keeps_the_last_uncertainty_digits() {
+        const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
+        const file = "structures/structure.edi";
+        const full = "3.890790346";
+        // Owner decision of 25 December, 20:26 CET, point 4 (ADR-0152 §7):
+        // the last uncertainty 0.00000012 gives eight decimal places.
+        const held = "3.89079035";
+        const original = SettingsProof.text(location, file);
+        const originalLine = "_cell.length_a 4.026700";
+        verify(original.includes(originalLine), "The witness replaces the authored cell length");
+        verify(SettingsProof.write(location, file, original.replace(originalLine,
+            "_cell.length_a " + full + "(0.00000012)")), "Write the full value and its uncertainty");
+        verify(Session.openProject(location), "Open the project with a free length bearing an uncertainty");
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All workflow pages are ready for Analysis input");
+        const length = () => Session.project.currentStructure.cell.lengthA;
+        const item = length();
+        compare(item.value, Number(full), "Opening preserves the independently authored digits");
+        verify(item.free && item.hasUncertainty, "The original length is free and has an uncertainty");
+
+        const cell = tableCell(item);
+        const popup = Ui.parameterPopup(test, cell);
+        const free = Ui.parameterPopupItem(test, cell, popup, "free");
+        const point = Ui.clickPoint(free);
+        verify(point !== null && free.checked, "The popup exposes the checked Free box");
+        mouseClick(free, point.x, point.y);
+        tryCompare(item, "free", false, 2000, "The real Free box holds the length without typing");
+        mouseClick(app.contentItem, app.width / 2, 12);
+        tryCompare(popup, "visible", false, 2000, "Clicking outside dismisses the editor");
+        compare(item.value, Number(full), "The flag edit leaves the live length untouched");
+
+        verify(Session.project.modified, "Changing Free needs to be saved");
+        Ui.click(test, Probe, app, "appBar.button.save");
+        tryCompare(Session.project, "modified", false, 2000, "Save finishes through the application");
+        const saved = /^_cell\.length_a[ \t]+(\S+)/m.exec(SettingsProof.text(location, file));
+        verify(saved !== null, "The project's saved structure contains its cell length");
+        Session.closeProject();
+        verify(Session.openProject(location), "The saved project reopens");
+        const reopened = length();
+        verify(!reopened.free && !reopened.hasUncertainty, "The reopened length stays held without an uncertainty");
+        compare([saved[1], reopened.value], [held, Number(held)],
+                "Free and Save keep the digits given by the last uncertainty in the file and on reopening");
     }
 
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
-             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
-             noSu: 3.89079, su: 3.89079035},
+             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346"},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035}
+             key: "_instrument.setup_wavelength", full: "1.540790346"}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -147,8 +267,8 @@ TestCase {
         compare(item.hasUncertainty, data.hasSu, "The input distinguishes an absent uncertainty");
         const before = snapshot(project, item);
         verify(!project.canUndo && !project.modified, "Opening the witness creates no Undo entry");
-        const expected = data.hasSu ? data.su : data.noSu;
-        compare(Ui.numericText(field.text), expected, "The idle field shows the authored precision rule");
+        const differences = [];
+        checkRoomy(field, data.full, data.hasSu, false, differences);
 
         Ui.scrollIntoView(field);
         verify(waitForPolish(app), "The field can be hovered within the real viewport");
@@ -164,31 +284,32 @@ TestCase {
         field.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(field, "text", data.full, 2000, "The focused page field starts editing from the original full value");
         const edited = editOneDigit(field, item, data.full);
-        const shortened = data.hasSu ? Number(Number(edited).toFixed(8)) : data.noSu;
-        checkAfterEdit(field, edited, shortened);
+        checkAfterEdit(field, edited, false);
         project.undo();
         tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
 
         const cell = tableCell(item);
-        compare(Ui.numericText(cell.text), expected,
-                "The Analysis table shows the same independently expected precision for this parameter");
+        checkRoomy(cell, data.full, data.hasSu, true, differences);
+        checkNarrowCell(cell, data.full, differences);
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
-        compare(Ui.numericText(editor.text), Number(data.full), "The Analysis popup keeps every authored digit");
         Ui.focusParameter(test, editor);
-        tryCompare(editor, "text", data.full, 2000, "The popup editor keeps the full value while focused");
+        const openedText = editor.text;
+        if (openedText !== data.full)
+            differences.push("Original Analysis popup: " + openedText + ", expected all digits " + data.full);
         popup.close();
-        tryCompare(popup, "opened", false, 2000, "Closing leaves the popup without editing");
+        tryCompare(popup, "visible", false, 2000, "Closing leaves the popup without editing");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
         const editPopup = Ui.parameterPopup(test, cell);
         const editField = Ui.parameterValue(test, cell, editPopup);
         Ui.focusParameter(test, editField);
-        tryCompare(editField, "text", data.full, 2000, "The popup starts editing from the original full value");
+        tryCompare(editField, "text", openedText, 2000, "A no-edit dismissal preserves the popup's original value");
         compare(editOneDigit(editField, item, data.full), edited,
                 "The popup commits the same precise edit as the page field");
-        if (editPopup.opened)
+        if (editPopup.visible)
             editPopup.close();
-        tryCompare(editPopup, "opened", false, 2000, "The edit popup closes before checking the idle table cell");
-        checkAfterEdit(cell, edited, shortened);
+        tryCompare(editPopup, "visible", false, 2000, "The edit popup closes before checking the idle table cell");
+        checkAfterEdit(cell, edited, true);
+        compare(differences, [], "Original values follow the resting-text and full editor precision rules");
     }
 }

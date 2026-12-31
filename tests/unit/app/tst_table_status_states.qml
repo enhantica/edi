@@ -56,39 +56,39 @@ Item {
             supplied.clear();
             supplied.stale = false;
             supplied.calculationError = "";
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The independently named measured example opens");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The independently named measured example opens");
         }
         function cleanup() {
             Session.closeProject();
         }
-        function status(cell, glyph, colour, word, ring) {
-            verify(cell !== null, "The state reaches an actual rendered status cell");
-            compare(cell.icon, glyph, "The rendered status uses the independently specified state glyph");
-            compare(cell.ring, ring === true, "Only the independently declared unfitted state uses a hollow circle");
-            compare(String(cell.iconColor).toLowerCase(), String(colour).toLowerCase(), "The status colour changes with its input state");
-            verify(String(cell.toolTip).toLowerCase().includes(word.toLowerCase()), "The status tooltip retains the state word");
-            const visible = Render.texts(cell);
-            verify(!visible.some(item => item.text.toLowerCase().includes(word.toLowerCase())), "Status words stay in tooltips rather than the status column");
-            if (glyph !== "") {
-                const ink = visible.find(item => item.text === glyph);
-                verify(ink !== undefined, "The requested glyph is actually drawn by the cell");
-                tryCompare(ink, "color", colour, 2000, "The actual glyph settles through its declared colour Behavior");
-                compare(ink.color, colour, "The actual glyph ink has the state colour");
-            } else {
-                const circle = Render.descendants(cell).find(item => item.visible && item.radius > 0 && item.border && item.border.width > 0);
-                verify(circle !== undefined, "The unfitted hollow circle is actually drawn");
-                tryVerify(() => Qt.colorEqual(circle.border.color, colour), 2000, "The hollow circle settles to its declared neutral colour");
-                compare(circle.border.color, colour, "The hollow circle has the neutral status colour");
-            }
+        function drawnIcon(cell, icon, colour) {
+            const glyph = Style.Fonts.icon(icon).text;
+            verify(glyph !== "", "The expected status icon resolves to a glyph");
+            let ink;
+            tryVerify(() => {
+                ink = Render.texts(cell).find(item => item.text === glyph);
+                return ink !== undefined;
+            }, 2000, "The expected glyph is actually drawn in the row");
+            tryVerify(() => Qt.colorEqual(ink.color, colour), 2000, "The glyph settles to the required colour");
+        }
+        function drawnRing(cell, colour) {
+            const circle = Render.descendants(cell).find(item => item.visible && item.radius > 0 && item.border && item.border.width > 0);
+            verify(circle !== undefined && circle.width > 0 && circle.height > 0, "The status draws a hollow circle");
+            tryVerify(() => Qt.colorEqual(circle.border.color, colour), 2000, "The ring settles to the required colour");
         }
         function test_fit_outcomes_update_the_existing_cell() {
             supplied.append({
                 experiment: Session.project.currentExperiment,
                 name: "bank",
-                file: "pattern.dat",
-                extracted: [],
-                isTemplate: false,
-                fitOutcome: ""
+                fitOutcome: "",
+                datasetCount: 3,
+                bankCount: 0,
+                banked: false,
+                typeTags: null,
+                datasetsTag: {label: "×3"},
+                firstDataset: 0,
+                fittedCount: 0,
+                pendingData: ""
             });
             const group = createTemporaryObject(experimentGroup, surface, {
                 project: Session.project
@@ -98,14 +98,43 @@ Item {
             table.sourceModel = supplied;
             verify(waitForPolish(table), "The fit status delegate completes actual layout");
             const cell = Ui.find(group, "experiments.fit.0");
-            // ADR-0017's state family predates this task. Do not ask FitOutcomes for expectations.
-            const cases = [["", "", Style.Colors.themeForegroundMinor, "Not fitted", true], ["success", "check-circle", Style.Colors.green, "Success", false], ["maxIterations", "exclamation-circle", Style.Colors.orange, "Max iterations", false], ["noStep", "exclamation-circle", Style.Colors.orange, "No step", false], ["notConverged", "exclamation-circle", Style.Colors.orange, "Not converged", false], ["stopped", "stop-circle", Style.Colors.themeForegroundMinor, "Stopped", false], ["superseded", "minus-circle", Style.Colors.themeForegroundMinor, "Superseded", false], ["skipped", "minus-circle", Style.Colors.themeForegroundMinor, "Skipped", false], ["failed", "times-circle", Style.Colors.red, "Failed", false], ["refused", "times-circle", Style.Colors.red, "Refused", false], ["success", "check-circle", Style.Colors.green, "Success", false]];
-            for (const expected of cases) {
-                supplied.setProperty(0, "fitOutcome", expected[0]);
+            verify(cell !== null, "The experiment has a real Fitted cell");
+            // ADR-0134: draw aggregate progress. Each completed outcome still has its own tooltip.
+            const cases = [
+                ["", 0, "empty", "Not fitted"],
+                ["success", 3, "fitted", "Success"],
+                ["maxIterations", 3, "fitted", "Max iterations"],
+                ["noStep", 3, "fitted", "No step"],
+                ["notConverged", 3, "fitted", "Not converged"],
+                ["stopped", 3, "fitted", "Stopped"],
+                ["superseded", 0, "empty", "Superseded"],
+                ["skipped", 0, "empty", "Skipped"],
+                ["failed", 0, "empty", "Failed"],
+                ["refused", 0, "empty", "Refused"],
+                ["success", 1, "partial", "1 of 3 datasets fitted"],
+                ["success", 3, "fitted", "Success"]
+            ];
+            for (const [outcome, count, shape, word] of cases) {
+                supplied.setProperty(0, "fitOutcome", outcome);
+                supplied.setProperty(0, "fittedCount", count);
                 verify(waitForPolish(table), "A changed outcome completes status layout");
-                compare(Ui.find(group, "experiments.fit.0"), cell, "Fit transitions update the same live cell without recreating the table");
-                status(cell, expected[1], expected[2], expected[3], expected[4]);
+                compare(Ui.find(group, "experiments.fit.0"), cell, "Fit transitions update the same live cell");
+                compare(cell.toolTip, word, "The tooltip retains the outcome or the exact partial count");
+                verify(!Render.texts(cell).some(item => item.text.toLowerCase().includes(word.toLowerCase())), "Outcome words stay in the tooltip");
+                const colour = count ? Style.Colors.green : Style.Colors.themeForegroundDisabled;
+                drawnRing(cell, colour);
+                const visibleMark = () => Render.descendants(cell).find(item => item.visible && typeof item.shape === "string");
+                if (shape === "empty") {
+                    tryVerify(() => visibleMark() === undefined, 2000, "An unfitted experiment has no mark inside its ring");
+                } else {
+                    tryVerify(() => {
+                        const canvas = visibleMark();
+                        return canvas !== undefined && canvas.available && canvas.width > 0 && canvas.height > 0
+                            && canvas.shape === shape && Qt.colorEqual(canvas.inkColor, colour);
+                    }, 2000, "Partial and full completion draw their own green circle marks");
+                }
             }
+            table.sourceModel = null;
         }
         function test_calculation_states_update_the_existing_cell() {
             tryVerify(() => Session.project !== null, 5000, "The requested asynchronous example becomes the active project");
@@ -156,71 +185,29 @@ Item {
             compare(group.shown("pd_calc.component_intensities_net", NaN), "", "The actual measured-table display bridge renders the missing sentinel as blank");
             compare(group.shown("pd_calc.component_intensities_net", 1.375), "1.375", "The actual measured-table display bridge renders a nontrivial contribution");
             const cell = cells[8];
+            const neutral = Style.Colors.themeForegroundMinor;
+            const pending = [true, "", "incl", "pending", neutral, ""];
             const states = [
-                {
-                    stale: true,
-                    error: "",
-                    key: "incl",
-                    word: "pending",
-                    colour: null,
-                    glyph: /clock|hourglass|spinner|exclamation|question/
-                },
-                {
-                    stale: false,
-                    error: "supplied calculation failure",
-                    key: "incl",
-                    word: "failed",
-                    colour: Style.Colors.red,
-                    glyph: /times|exclamation/
-                },
-                {
-                    stale: false,
-                    error: "",
-                    key: "incl",
-                    word: "incl",
-                    colour: Style.Colors.green,
-                    glyph: /check/
-                },
-                {
-                    stale: false,
-                    error: "",
-                    key: "excl",
-                    word: "excl",
-                    colour: Style.Colors.themeForegroundMinor,
-                    glyph: /minus|ban/
-                },
-                {
-                    stale: true,
-                    error: "",
-                    key: "incl",
-                    word: "pending",
-                    colour: null,
-                    glyph: /clock|hourglass|spinner|exclamation|question/
-                }
+                pending,
+                [false, "supplied calculation failure", "incl", "failed", Style.Colors.red, "ed:fit-failed-or-was-refused"],
+                [false, "", "incl", "incl", Style.Colors.green, "ed:fit-converged"],
+                [false, "", "excl", "excl", neutral, "ed:assistant-activity-hidden"],
+                pending
             ];
-            for (const state of states) {
-                supplied.stale = state.stale;
-                supplied.calculationError = state.error;
-                supplied.setProperty(0, "calcStatus", state.key);
+            for (const [stale, error, key, word, colour, icon] of states) {
+                supplied.stale = stale;
+                supplied.calculationError = error;
+                supplied.setProperty(0, "calcStatus", key);
                 verify(waitForPolish(table), "A calculation-state transition completes actual layout");
                 compare(Render.cells(table.itemAtIndex(0))[8], cell, "Pending, failed, included and excluded states update the same cell");
-                verify(typeof cell.icon === "string" && (state.glyph.test(cell.icon) || (state.word === "pending" && cell.ring)), "Calculation states draw a meaningful nonconstant status glyph");
-                if (state.colour !== null)
-                    compare(String(cell.iconColor), String(state.colour), "Calculation states have the independently required colour");
+                compare(cell.icon, icon, "Calculation states give the specified mark");
+                compare(cell.ring, icon === "", "Only pending calculation draws a ring");
+                verify(Qt.colorEqual(cell.iconColor, colour), "The calculation state has its required colour");
+                verify(String(cell.toolTip).toLowerCase().includes(word), "Calculation tooltips retain their corresponding state word");
+                if (!icon)
+                    drawnRing(cell, colour);
                 else
-                    verify([String(Style.Colors.orange), String(Style.Colors.themeForegroundMinor)].includes(String(cell.iconColor)), "Pending calculation stays neutral or amber rather than masquerading as success or failure");
-                verify(String(cell.toolTip).toLowerCase().includes(state.word), "Calculation tooltips retain their corresponding state word");
-                const ink = Render.texts(cell).find(item => item.text === cell.icon);
-                if (cell.ring) {
-                    const circle = Render.descendants(cell).find(item => item.visible && item.radius > 0 && item.border && item.border.width > 0);
-                    verify(circle !== undefined, "The pending calculation circle is actually visible");
-                    tryVerify(() => Qt.colorEqual(circle.border.color, cell.iconColor), 2000, "The pending ring settles to its current declared neutral ink");
-                    compare(String(circle.border.color), String(cell.iconColor), "The pending ring has the actual neutral status ink");
-                } else {
-                    verify(ink !== undefined, "The calculation glyph is actually visible");
-                    tryCompare(ink, "color", cell.iconColor, 2000, "The calculation glyph settles through its declared colour Behavior");
-                    compare(String(ink.color), String(cell.iconColor), "Calculation ink follows the state instead of remaining successful green");
-                }
+                    drawnIcon(cell, icon, colour);
             }
         }
         function test_recent_availability_updates_the_existing_cell() {
@@ -240,14 +227,12 @@ Item {
                 supplied.setProperty(0, "available", available);
                 verify(waitForPolish(table), "Availability changes complete actual layout");
                 compare(Ui.find(group, "recentProjects.status.0"), cell, "Availability changes update the existing Recent projects status cell");
-                verify(available ? /check/.test(cell.icon) : /exclamation/.test(cell.icon), "Found draws a check and Missing draws a warning");
-                verify(String(cell.toolTip).includes(available ? "Found" : "Missing"), "Availability remains named by the corresponding tooltip");
+                const icon = available ? "ed:fit-converged" : "ed:messages";
                 const colour = available ? Style.Colors.green : Style.Colors.red;
-                verify(available ? String(cell.iconColor) === String(colour) : [String(colour), String(Style.Colors.orange)].includes(String(cell.iconColor)), "Found is green and Missing is red or amber");
-                const ink = Render.texts(cell).find(item => item.text === cell.icon);
-                verify(ink !== undefined, "The availability glyph is actually rendered");
-                tryCompare(ink, "color", cell.iconColor, 2000, "The availability glyph settles through its declared colour Behavior");
-                compare(String(ink.color), String(cell.iconColor), "The actual availability ink uses the specified state colour");
+                compare(cell.icon, icon, "Found and Missing use their distinct status marks");
+                compare(cell.toolTip, available ? "Found" : "Missing", "Availability stays named in the tooltip");
+                verify(Qt.colorEqual(cell.iconColor, colour), "Found is green and Missing is red");
+                drawnIcon(cell, icon, colour);
             }
         }
     }
