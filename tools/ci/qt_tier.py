@@ -29,6 +29,7 @@ from pathlib import Path
 from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import ci_shard  # noqa: E402 - beside this script; it imports this module too
@@ -247,6 +248,18 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
+def native_environment(case: Path, folder: Path) -> dict[str, str]:
+    environment = os.environ.copy()
+    if case.name == 'tst_post_release_stability.qml':
+        if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
+            from tests.fixtures.post_release_stability.inputs import generate
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
+        source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
+        environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
+    return environment
+
+
 def execute(
     runner: str, case: Path, batch: list[str], limit: float | None
 ) -> tuple[dict, bool, bool]:
@@ -264,7 +277,10 @@ def execute(
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         try:
             status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
+                command,
+                check=False,
+                env=native_environment(case, Path(folder)),
+                timeout=None if stop is None else max(stop, 1),
             ).returncode
         except subprocess.TimeoutExpired:
             status = None
