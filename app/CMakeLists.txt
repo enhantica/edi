@@ -491,6 +491,7 @@ if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP)
     set(EDI_UI_INSTRUMENTATION OFF CACHE BOOL "Build the UI observation trace the GUI watchdog reads" FORCE)
 endif()
 target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)
+target_compile_definitions(edi_core PRIVATE EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)
 target_link_libraries(edi_app_module
     PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Graphs Qt6::Quick3D Qt6::Concurrent Qt6::Network edi::core
     PRIVATE ${EDI_GUI_BASE_TARGETS} Qt6::CorePrivate Qt6::QuickPrivate Qt6::QmlModelsPrivate)
@@ -823,7 +824,7 @@ add_custom_target(edi_app_build_marker
 target_sources(edi_app PRIVATE "${EDI_APP_BUILD_MARKER_CPP}")
 add_dependencies(edi_app edi_app_build_marker)
 target_link_libraries(edi_app_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
-                                            Qt6::QuickTest Qt6::QmlPrivate Qt6::GuiPrivate)
+                                            Qt6::QuickTest Qt6::QmlPrivate Qt6::GuiPrivate Qt6::QuickTemplates2Private)
 # The demo and the test observers open test projects the app does not bundle from the source tree (ADR-0048).
 # The session opens a project in that folder as a copy, so a run never writes into a committed example.
 set_source_files_properties(src/demo_driver.cpp src/demo_documentation.cpp src/session.cpp PROPERTIES

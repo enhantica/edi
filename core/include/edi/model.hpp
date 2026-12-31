@@ -6000,6 +6000,15 @@ struct WeightFraction {
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
 /// The same for every link of experiment `experiment`, in link order, from one conversion of the project.
 std::vector<std::optional<WeightFraction>> weight_fractions(const Project& project, std::size_t experiment);
+
+#if EDI_UI_INSTRUMENTATION
+namespace detail {
+// Test observation at the native readers, including calls made on a worker.
+enum class DerivedWork { WeightFractions, MagneticReflections };
+using DerivedWorkObserver = void (*)(DerivedWork, std::string_view bank, std::string_view phase);
+void set_derived_work_observer(DerivedWorkObserver observer);
+}  // namespace detail
+#endif
 /// Whether `link` names a structure with magnetic moments in the project that holds it.
 bool links_magnetic_structure(const LinkedStructure& link);
 /// The lower d (Å) of the magnetic reflections of `link`'s structure in use: the typed one when its mode is
