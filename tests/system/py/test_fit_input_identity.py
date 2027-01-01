@@ -243,25 +243,41 @@ def exclude_on_disk(path, mode, selection):
     write(path, text)
 
 
+def uncertainties(path, mode):
+    """The row key and the uncertainty of each measured row, whatever columns the file has."""
+    category, keys = (
+        ('_refln.', ['index_h', 'index_k', 'index_l'])
+        if mode == 'crystal'
+        else ('_data.', ['two_theta'])
+    )
+    table = (
+        gemmi.cif.read_file(str(path)).sole_block().find(category, [*keys, 'intensity_meas_su'])
+    )
+    return [(tuple(row)[:-1], float(row[len(keys)])) for row in table]
+
+
 def edit_sigma(path, mode):
-    tag = '_refln.intensity_meas_su' if mode == 'crystal' else '_data.intensity_meas_su'
-    text = path.read_text()
-    pattern = rf'(?m)(^{re.escape(tag)}\n(?:_[^\n]+\n)*)([^\n]+)'
-    match = re.search(pattern, text)
-    assert match, 'The test must change one uncertainty in the measured loop'
-    rows = text[match.start(2) :].splitlines(keepends=True)
+    # Save adds columns to this loop, so the uncertainty is found by its name.
+    category = '_refln.' if mode == 'crystal' else '_data.'
+    before = uncertainties(path, mode)
     index = (
         2
         if mode == 'crystal'
-        else next(
-            i for i, row in enumerate(rows) if row.strip() and 31 <= float(row.split()[0]) <= 32
-        )
+        else next(i for i, (key, _) in enumerate(before) if 31 <= float(key[0]) <= 32)
     )
-    columns = rows[index].split()
-    sigma = 4 if mode == 'crystal' else 2
-    columns[sigma] = str(float(columns[sigma]) * 3)
-    rows[index] = ' '.join(columns) + '\n'
-    write(path, text[: match.start(2)] + ''.join(rows))
+    text = path.read_text()
+    loop = re.search(rf'(?m)^loop_\n((?:{re.escape(category)}\S+\n)+)', text)
+    assert loop, 'The test must find the measured loop'
+    column = loop[1].split().index(category + 'intensity_meas_su')
+    rows = text[loop.end() :].splitlines(keepends=True)
+    cells = rows[index].split()
+    cells[column] = str(before[index][1] * 3)
+    rows[index] = ' '.join(cells) + '\n'
+    write(path, text[: loop.end()] + ''.join(rows))
+    expected = [(key, value * 3 if i == index else value) for i, (key, value) in enumerate(before)]
+    assert uncertainties(path, mode) == expected, (
+        'The edit must triple one measured uncertainty and change no other'
+    )
 
 
 def select_weight(root, weight):
@@ -341,7 +357,7 @@ def weights_for(mode):
         return {'amber': 1.0}
     if mode == 'single':
         return {'lab': 1.0}
-    return WEIGHTS if mode == 'joint' else {'d1a': 1.0, 'lab': 1.0}
+    return dict(WEIGHTS) if mode == 'joint' else {'d1a': 1.0, 'lab': 1.0}
 
 
 @pytest.mark.parametrize('route', ['python', 'cli'])
