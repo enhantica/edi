@@ -59,15 +59,21 @@ EaComponents.ContentPage {
     property bool extrasLeft: false
     property bool infoLeft: false
     property bool textLeft: false
+    property bool toolsLeft: false
+    property bool settingsLeft: false
     function leaveUnfinishedTabs() {
         extrasLeft = extrasLeft || extrasLoader.status === Loader.Loading;
         infoLeft = infoLeft || infoLoader.status === Loader.Loading;
         textLeft = textLeft || textLoader.status === Loader.Loading;
+        toolsLeft = toolsLeft || toolsLoader.status === Loader.Loading;
+        settingsLeft = settingsLeft || settingsLoader.status === Loader.Loading;
     }
     function buildLeftTabs() {
         extrasLeft = false;
         infoLeft = false;
         textLeft = false;
+        toolsLeft = false;
+        settingsLeft = false;
     }
     // For a page that is to be there at once: the sidebar's tabs that do not show are built when the page is drawn, not
     // before it (edi ADR-0052). One the user opens earlier is built at once.
@@ -460,7 +466,7 @@ EaComponents.ContentPage {
                 id: toolsLoader
                 objectName: "sideBar.content.tools"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: page.restDue || SwipeView.isCurrentItem
+                active: !page.toolsLeft && (page.restDue || SwipeView.isCurrentItem)
                 asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
                 sourceComponent: page.toolsItem ?? inviteNote
             },
@@ -468,7 +474,7 @@ EaComponents.ContentPage {
                 id: settingsLoader
                 objectName: "sideBar.content.settings"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: page.restDue || SwipeView.isCurrentItem
+                active: !page.settingsLeft && (page.restDue || SwipeView.isCurrentItem)
                 asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
                 sourceComponent: page.settingsItem ?? inviteNote
             }

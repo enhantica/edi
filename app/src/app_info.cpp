@@ -12719,7 +12719,7 @@ QJSValue ApplicationInfo::workflowPageTurn(const QJSValue& loader) const {
     return panelUsageMemberCall(f, earlier, "every", {panelUsageClosure(f, 383, {}, 1)});
 }
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static): called from QML
-void ApplicationInfo::workflowPartLater(QObject* loader) const { edi_app::add_workflow_page(loader); }
+void ApplicationInfo::workflowPartLater(QObject* loader) const { edi_app::add_later_tab(loader); }
 void ApplicationInfo::workflowProjectChanging() const {
     const auto f = panelUsageEngine(this);
     const bool replaces = !assistantContextField(f, "Session", "project").isNull();

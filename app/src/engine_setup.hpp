@@ -66,8 +66,10 @@ void require_freetype_engine();
 // Fixed in Qt after 6.12.0. The app keeps the steps, since a whole collection stops the window for up to 0.3 s; while
 // a workflow page loads, configure_engine holds collections back.
 void finish_each_garbage_collection();
-// Tells the engine's controller of a workflow page's Loader, or of one in it that is built after it: garbage collections are held back while it loads.
+// Tells the engine's controller of a workflow page's Loader: garbage collections are held back while it loads.
 void add_workflow_page(QObject* loader);
+// The same for a tab of a page that is built after the page.
+void add_later_tab(QObject* loader);
 // A finished page that its Loader is about to let go of is deleted once the window has drawn its next frame, and no other
 // page is built until then. For a page made without a project, so that nothing of a replaced project outlives it.
 void retire_page_after_frame(QObject* page);

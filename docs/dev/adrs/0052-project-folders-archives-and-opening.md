@@ -187,8 +187,8 @@ not the project being read (measured with the app's software renderer, as on the
    While the pages slide to a finished one, no slice is built, for at most 2 s; a page opened before it is there goes on
    in slices of 4 ms, so it slides in evenly too and is there as soon as before.
    The Project page is the first one seen, so it waits only for what it shows: the sidebar's closed tabs and the rows of
-   the closed Examples group are built in the same slices once the page is drawn, before the other pages. A tab or group
-   opened earlier is built at once, so neither is ever shown empty.
+   the closed Examples group are built once the page is drawn, before the other pages: the tabs in the same slices, the
+   rows in view in one step. A tab or group opened earlier is built at once, so neither is ever shown empty.
 
 1. **The web app** (owner, 2026-10-25). Every project there has a place, and Save writes into it: no download and no
    dialog. The place is the browser's own storage (its origin private file system, which survives a reload), shown as
@@ -493,8 +493,8 @@ too. With such steps forced on Linux, a `Connections` of a page had lost a handl
 completed, and the app crashed in the same call as at Start on macOS. Qt 6.11.3 checks for the missing function
 (QTBUG-148459), which leaves the page without its handler.
 
-The controller therefore holds collections back while one of the five workflow Loaders is loading. It reads their
-state at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold
+The controller therefore holds collections back while one of the five workflow Loaders is loading, or one of the four
+of the Project page's tabs Extra, Info, Tools and Settings, which are built after it. It reads their state at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold
 also ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. The
 next project's pages start with limits of their own. The Project page stays when the project is replaced; if it is
 still loading then, the hold goes on without a gap. Whatever else is built in slices (figures of the Report, rows of a
@@ -503,7 +503,7 @@ list) does not hold collections back, so scrolling never waits for one to be fin
 A page let go before it was finished is deleted once every page has let go of the project and before the next one is
 announced, not in a handler of that signal: Qt ends the program when an object is deleted while a handler of its own
 runs. Left to the event loop, its bindings could still reach a part of the engine that is already freed. The same
-holds for a tab of the Project page, which stays: an Extra, Info or Text tab still being built lets go of what it had
+holds for a tab of the Project page, which stays: a tab still being built lets go of what it had
 and is built anew for the next project, or for none. A button that opens or closes a project does so on the next turn
 of the event loop, never in its own handler.
 
