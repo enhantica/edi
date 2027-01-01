@@ -336,7 +336,7 @@ QtObject {
         if (item === null)
             return "";
         const uncertainty = item.hasUncertainty ? item.uncertainty : 0;
-        return item.fileValue !== "" && (uncertainty > 0 && item.fileSu !== "" || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
+        return item.fileValue !== "" && (item.fileSu !== "" && !item.suUndefined || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
     }
 
     // Whether `text`, what a cell or a field shows for `item`, is another number than the one stored. A fraction and a size
