@@ -33,10 +33,18 @@
         },
         {
           "title": "Read the three datasets",
-          "text": "Find `heidi_2k5`, `heidi_300k` and `heidi_55k` in **Experiments**. The first row, at 2.5 K, is selected.",
+          "text": "Find `heidi_300k`, `heidi_55k` and `heidi_2k5` in **Experiments**, one row for each temperature.",
           "page": "experiment",
           "target": "experiments.list",
           "tab": "basic"
+        },
+        {
+          "title": "Select the 2.5 K dataset",
+          "text": "Click the `heidi_2k5` row, the third one, to select the 2.5 K data.",
+          "page": "experiment",
+          "target": "experiments.row.2",
+          "tab": "basic",
+          "check": "shown-experiment:heidi_2k5"
         },
         {
           "title": "Read the structure link",

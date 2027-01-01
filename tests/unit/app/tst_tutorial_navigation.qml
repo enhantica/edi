@@ -4742,16 +4742,19 @@ TestCase {
         return "basic";
     }
     function test_next_opens_the_steps_tabs_after_the_user_left_them_data() {
-        return [{tag: "lesson-2.3-10", tutorial: "lesson-2.3", index: 9}];
+        return [{tag: "lesson-3.9", tutorial: "lesson-3.9"}];
     }
     function test_next_opens_the_steps_tabs_after_the_user_left_them(data) {
         // Class: a card points at a control on a tab the user has left.
         const fixture = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
         const example = fixture.placementCases[data.tutorial];
         verify(example, "The handoff test has the lesson's measured example in the independent roster");
-        const steps = isolateLessonStep(data, true, example), following = steps[data.index + 1];
+        const reads = step => step && step.page === "analysis" && step.target.startsWith("parameters.") && !step.check;
+        const index = scripts().find(entry => entry.id === data.tutorial).steps.findIndex((step, at, all) => reads(step) && reads(all[at + 1]));
+        verify(index >= 0, "The lesson has two cards in a row that only read a cell of the parameter table; choose another lesson for this check");
+        data = {tutorial: data.tutorial, index: index};
+        const steps = isolateLessonStep(data, true, example), following = steps[index + 1];
         verify(!Session.project.currentExperiment.calculationOnly, "The Meas vs calc tab needs the lesson's measured experiment");
-        verify([steps[data.index], following].every(step => step.page === "analysis" && step.target.startsWith("parameters.")) && !steps[data.index].check, "The user reads about one parameter and goes on to the next in the same table");
         settleCard();
         const main = "mainArea.tab.pattern", side = "sideBar.tab." + authoredTab(steps, data.index + 1);
         verify(side !== "sideBar.tab.extras", "The sidebar has another tab to go to");

@@ -92,7 +92,7 @@
         },
         {
           "title": "Read the fitted TOF d",
-          "text": "**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4685.",
+          "text": "**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at about 4680.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.value@experiment.instrument.calib_d_to_tof_linear",
