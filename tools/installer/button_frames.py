@@ -16,7 +16,7 @@ Qt (6.9.3) and no installer:
         [--font PIXELS]
 
 --mac-room gives Linux or Windows the room macOS leaves around its own push buttons and its late
-Cancel button. --font is a larger system font, as a user can set one.
+Cancel button. --font is a size in place of the one the style sheet sets.
 """
 
 import argparse
@@ -33,6 +33,7 @@ from PySide6.QtQml import QJSEngine
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QLabel,
     QMessageBox,
     QProxyStyle,
@@ -272,7 +273,7 @@ def list_pages(theme: str, sheet: str) -> dict[str, QWidget]:
     text = QLabel(f'<p style="margin: 0 6px">{sums}</p>' + table.replace(ICONS, ICON_FILES))
     pages = {}
     for title, widget in (('Change components', form), ('Ready to apply', text)):
-        page = QWidget()
+        page = QDialog()  # the sheet sets the font inside a dialog or wizard only
         page.setStyleSheet(sheet)
         page.setAutoFillBackground(True)
         page.setLayout(QVBoxLayout())
@@ -334,6 +335,8 @@ def main() -> int:  # noqa: PLR0915 - one walk over every page
         app.setStyle(MacRoom(app.style().objectName()))
     sheet = package.installer_stylesheet('light', options.sheet.resolve())
     sheet = sheet.replace(ICONS, ICON_FILES)
+    if options.font:
+        sheet = sheet.replace('font-size: 14px', f'font-size: {options.font}px')
     print(f'Qt {qVersion()}, {QSysInfo.prettyProductName()}, style {app.style().name()}')
     wizard = Wizard(sheet)
     level = []
@@ -377,6 +380,8 @@ def main() -> int:  # noqa: PLR0915 - one walk over every page
         inner = package.installer_stylesheet(theme).replace(
             ICONS + 'CheckMark', (HERE / 'CheckMark').as_posix()
         )
+        if options.font:
+            inner = inner.replace('font-size: 14px', f'font-size: {options.font}px')
         for title, page in list_pages(theme, inner.replace(ICONS, ICON_FILES)).items():
             page.show()
             for _ in range(3):
