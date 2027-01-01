@@ -1010,8 +1010,7 @@ Popup {
         case "web-dialog":
             {
                 // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
-                // data menu's From web address…. The status bar's Next is a
-                // press outside the menu, which closes it, so the menu is opened again first when it has closed.
+                // data menu's From web address….
                 // Over measured data the app asks first (edi ADR-0149): "web-asked" is done once that question is up,
                 // and "web-dialog" then agrees to it with its OK, as the user does.
                 const asked = panel.replaceQuestion();
@@ -1020,21 +1019,24 @@ Popup {
                         asked.click();
                     return;
                 }
-                const name = panel.webEntries[argument];
-                const entry = panel.locate(name) as T.AbstractButton;
-                if (entry !== null && entry.visible) {
+                const entry = panel.locate(panel.webEntries[argument]) as T.AbstractButton;
+                if (entry !== null && entry.visible && entry.enabled) {
                     entry.click();
                     return;
                 }
-                const button = panel.menuButton(name);
-                if (button !== null && button.enabled) {
-                    panel.press(button);
-                    Qt.callLater(() => {
-                        const opened = panel.locate(name) as T.AbstractButton;
-                        if (opened !== null && opened.visible)
-                            opened.click();
-                    });
-                }
+                // The status bar's Next is a press outside the menu, which closes it, and a closing menu takes no click:
+                // the menu is opened again and its entry chosen, as the download step does.
+                panel.download = {
+                    kind: argument,
+                    entry: "",
+                    run: panel.run,
+                    step: panel.step,
+                    stage: 0,
+                    until: 2,
+                    since: 0
+                };
+                downloading.tries = 0;
+                downloading.start();
                 return;
             }
         case "menu-closed":
@@ -4695,11 +4697,11 @@ Popup {
             } else if (job.stage === 1) {
                 // Its From web… entry, once the menu has opened; the menu again if it did not.
                 const entry = panel.locate(panel.webEntries[job.kind]) as T.AbstractButton;
-                if (entry !== null && entry.visible) {
+                if (entry !== null && entry.visible && entry.enabled) {
                     entry.click();
                     RunLog.note(`tutorial download ${job.kind} ${job.entry}: From web chosen`);
                     job.stage = 2;
-                } else if (tries - job.since > 8) {
+                } else if (!entry?.visible && tries - job.since > 8) {
                     job.stage = 0;
                 }
             } else if (job.stage === 2 && dialog !== null) {
