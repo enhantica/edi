@@ -13,6 +13,7 @@
 #include <memory>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -92,6 +93,20 @@ class ScanSession : public QObject {
     // never holding part of what was read.
     int addRow(const edi::Project& project, const std::vector<std::string>& cells, const std::string& termination,
                QString& error);
+    // This app's run writes the results from `beginRun` to `endRun`, so the files may be ahead of the index until its next
+    // event. `passDecided`: the run told whether it fits every dataset anew, which it does before it changes a file.
+    void beginRun() { own_run_.emplace(); }
+    void passDecided(bool new_pass) {
+        if (own_run_) own_run_->new_pass = new_pass;
+    }
+    void endRun() { own_run_.reset(); }
+    // Thrown by `rowNow` where the files have changed and the run has yet to tell its pass: to be asked again then.
+    struct PassNotTold : std::runtime_error {
+        using std::runtime_error::runtime_error;
+    };
+    // `row` of the files as they are now: where the run has replaced the rows since the index was read, the index is read
+    // again. What the run does not explain is refused as `row` refuses it, and the index stays.
+    std::vector<std::string> rowNow(const edi::Project& project, int dataset);
     // The Rp and Rwp the run sent with a row it appended: kept in the row, with the banks of a series that the row's
     // own cells lack, so they go when the row does (an Undo, new results, another project).
     void keepAgreement(int dataset, const std::vector<edi::ScanFileRecord::Factors>& sent);
@@ -212,6 +227,14 @@ class ScanSession : public QObject {
    private:
     // Replaces the index with a refused one saying why: no row, no count.
     void refuseIndex(const std::string& why);
+    int indexRow(const edi::Project& project, const std::vector<std::string>& cells, const std::string& termination,
+                 QString& error);
+    void followRun(const edi::Project& project);
+    struct OwnRun {
+        std::optional<bool> new_pass;
+        std::unordered_map<std::size_t, std::uint64_t> told;  // the digest of each row its events brought
+    };
+    std::optional<OwnRun> own_run_;
 
     edi::ScanDatasets datasets_;
     // Raised at every change of datasets_, so sharedDatasets() copies it once per listing.
