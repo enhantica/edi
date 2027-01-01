@@ -588,18 +588,19 @@ def test_undo_gives_a_shared_width_its_start_back_in_each_dataset(tmp_path):
     for before, after in (
         (
             'expt_s2.linked_structure.ferrite.scale\n',
-            'expt_s2.linked_structure.ferrite.scale\n'
-            'expt_s2.instrument_profile.broad_gauss_sigma_1\n',
+            'expt_s2.linked_structure.ferrite.scale\nexpt_s2.instrument_profile.broad_gauss_sigma_1\n',
         ),
         ('expt_n2.broad_gauss_sigma_1 1000 . .\n', ''),
+        ('expt_n2.broad_gauss_sigma_1 none\n', ''),
     ):
         assert text.count(before) == 1, 'The released fit names its shared scale and both widths'
         text = text.replace(before, after)
     settings.write_text(text)
-    for path in (source / 'experiments').glob('*.edi'):
-        text, count = re.subn(r'(broad_gauss_sigma_1) \S+', r'\1 1400(50)', path.read_text())
-        assert count == 1, 'Each dataset has the width'
-        path.write_text(text)
+    [path] = (source / 'experiments').glob('*.edi')
+    width = r'(_instrument_profile\.broad_gauss_sigma_1) \S+'
+    text, count = re.subn(width, r'\1 1400(50)', path.read_text())
+    assert count == 2, 'Each dataset has the width'
+    path.write_text(text)
     project = edi.Project.load(source)
     widths = [item for item in project.parameters if item.name == 'broad_gauss_sigma_1']
     assert [(item.value, item.shared) for item in widths] == [(1400, True)] * 2, (
