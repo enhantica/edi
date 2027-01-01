@@ -13,14 +13,15 @@
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/stat.h>
+#include <sys/ucontext.h>
 #include <sys/wait.h>
-#include <ucontext.h>
 #include <unistd.h>
 
 #if defined(__linux__)
 #include <elf.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <csignal>
 #include <cstdint>
@@ -99,10 +100,14 @@ void write_stack(int out, int signal, const siginfo_t* info, const void* context
     say(out, line.data());
     std::array<void*, kFrames> frames{};
     const int count = backtrace(frames.data(), kFrames);
-    const void* fault = fault_address(context);
-    int first = 0;  // the frames of this handler come before the one that failed
-    for (int i = 0; i < count; ++i) {
-        if (frames[static_cast<std::size_t>(i)] == fault) first = i;
+    void* fault = fault_address(context);
+    const auto found = std::find(frames.begin(), frames.begin() + count, fault);
+    // This handler's own frames come before the one that failed. macOS leaves that one out: it takes the signal frame's
+    // place, after the handler.
+    int first = static_cast<int>(found - frames.begin());
+    if (first == count) {
+        first = fault != nullptr && count > 2 ? 1 : 0;
+        if (first == 1) frames[1] = fault;
     }
     for (int i = first; i < count; ++i) {
         auto address = reinterpret_cast<std::uintptr_t>(frames[static_cast<std::size_t>(i)]);
