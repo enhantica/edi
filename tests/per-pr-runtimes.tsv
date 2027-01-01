@@ -242622,7 +242622,6 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_numb
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_page_of_a_project_with_a_b_tied_to_a_u_is_not_saved_over_a_link[reports/small.html]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_page_of_a_project_with_a_b_tied_to_a_u_is_not_saved_over_a_link[reports]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run
-UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run[26.21-mixed_displacements]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_is_the_same_after_a_save[2026.11.14-anisotropic_displacements]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_is_the_same_after_a_save[2026.11.14-fitted]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_is_the_same_after_a_save[2026.11.14-parent_marks]
