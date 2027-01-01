@@ -88,10 +88,7 @@ def test_it_refuses_by_the_constraints_name(opened, saved, tmp_path, action):
 
 
 def states(project):
-    return {
-        parameter.unique_name: (parameter.value, parameter.uncertainty, parameter.free)
-        for parameter in project.parameters
-    }
+    return [(one.value, one.uncertainty, one.free) for one in project.parameters]
 
 
 @pytest.fixture
@@ -101,7 +98,7 @@ def saved_fit(saved):
     text = analysis.read_text(encoding='utf-8')
     start = (
         'loop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n'
-        'lbco.La.adp_iso 0.4 .\n'
+        'structure.La.adp_iso 0.4 .\n'
     )
     analysis.write_text(f'{text.rstrip()}\n\n{start}', encoding='utf-8')
     return saved
@@ -240,12 +237,21 @@ def test_the_command_line_opens_it_and_fits_nothing(saved, tmp_path, place):
     assert not target.exists()
 
 
-def test_the_command_line_saves_no_other_change(saved):
+@pytest.mark.parametrize(
+    ('command', 'arguments', 'status'),
+    [
+        ('bonds', ['list', '{project}', 'lbco'], 0),
+        ('bonds', ['margin', '{project}', 'lbco', '0.3'], 1),
+        ('instrument', ['save', '{project}', 'hrpt', '{out}/hrpt.instr'], None),
+        ('export', ['FullProf', '{project}', '{out}/fullprof'], 1),
+    ],
+    ids=['bonds list', 'bonds margin', 'instrument save', 'export'],
+)
+def test_the_other_commands_say_it_and_change_nothing(saved, tmp_path, command, arguments, status):
     before = files(saved)
-    listed = cli('bonds', 'list', saved, 'lbco')
-    assert listed.returncode == 0
-    assert CODE in listed.stderr
-    changed = cli('bonds', 'margin', saved, 'lbco', '0.3')
-    assert changed.returncode == 1
-    assert NAMED in changed.stderr
+    run = cli(command, *(text.format(project=saved, out=tmp_path) for text in arguments))
+    assert run.stderr.startswith(f'edi {command}: {CODE}: {NAMED}')
+    assert status is None or run.returncode == status
+    if status == 1:
+        assert sum(NAMED in line for line in run.stderr.splitlines()) == 2
     assert files(saved) == before

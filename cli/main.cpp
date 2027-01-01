@@ -299,12 +299,17 @@ void print_scan_end(const edi::FitResultBase& result, const std::string& skipped
         std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
 }
 
+// The project at `source`, what its loading says on lines that name the command.
+edi::Project open_project(const std::string& source, std::string_view command) {
+    return edi::load_project(source, [command](const std::string& warning) {
+        std::cerr << "edi " << command << ": " << warning << '\n';
+    });
+}
+
 // Returns why a scan fitted none of its files; empty after every other fit.
 std::string fit(const std::string& source, const std::string& output, bool dry, bool overwrite,
                 edi::VerbosityEnum verbosity, bool machine) {
-    auto project = edi::load_project(source, [](const std::string& warning) {
-        std::cerr << "edi fit: " << warning << '\n';
-    });
+    auto project = open_project(source, "fit");
     // Linked collection data is read from the shared cache, or downloaded once (ADR-0130). A series read in blocks
     // stays served while `prepared` lives, through the fit.
     const edi::online::PreparedData prepared = edi::online::fill_linked_data(
@@ -505,7 +510,7 @@ int run_export(int argc, char** argv) {
     const std::string program = named ? argv[2] : "FullProf";
     const char* source = argv[first];
     try {
-        auto project = edi::load_project(source);
+        auto project = open_project(source, command);
         const std::string unpacked = project.scan_data_root;
         const auto clean = [&] {
             if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
@@ -552,7 +557,7 @@ int run_bonds(int argc, char** argv) {
         if (action != "list" && edi::is_project_archive(argv[3])) {
             throw std::invalid_argument("bonds " + std::string(action) + " needs a project folder, not an archive");
         }
-        auto project = edi::load_project(argv[3]);
+        auto project = open_project(argv[3], "bonds");
         edi::Structure* structure = nullptr;
         for (const auto& candidate : project.structures) {
             if (candidate->name.value() == argv[4]) structure = candidate.get();
@@ -616,7 +621,7 @@ int run_instrument(int argc, char** argv) {
         if (load && edi::is_project_archive(argv[3])) {
             throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
         }
-        auto project = edi::load_project(argv[3]);
+        auto project = open_project(argv[3], "instrument");
         const std::string unpacked = project.scan_data_root;
         const auto cleanup = [&] {
             if (!unpacked.empty() && edi::is_project_archive(argv[3])) edi::remove_archive_directory(unpacked);

@@ -355278,12 +355278,21 @@ UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[fit]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[save]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[save_as]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_undo_of_the_saved_fit_refuses_and_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[removed]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[switched off]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[changed]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[one kind]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_two_such_constraints_are_put_right_one_after_another
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_another_fault_still_refuses_the_load
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-calc]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-fit]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-undo]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[dry-calc]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[dry-fit]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[dry-undo]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_nothing_is_left_at_the_output[calc]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_nothing_is_left_at_the_output[fit]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[in place]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[output]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[dry]
