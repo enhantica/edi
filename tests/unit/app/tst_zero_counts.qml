@@ -33,6 +33,12 @@ TestCase {
         }
     }
     Connections {
+        target: Session.project
+        function onRefused(message) {
+            test.refusals = test.refusals.concat([message]);
+        }
+    }
+    Connections {
         target: Session
         function onRefused(message) {
             test.refusals = test.refusals.concat([message]);
