@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PLACES = {'first': ('01.xy',), 'middle': ('02.xy',), 'every': zero_counts.FILES}
 # The ways to say that a file holds nothing above zero.
 NO_SIGNAL = r'(?i)\bzeros?\b|\bno (?:point|intensity|count|signal)'
+LEFT_OUT = NO_SIGNAL + r'|\bskip|\bleft out\b|\bnot fitted\b'
 MODES = ('sequential', 'independent')
 
 
@@ -92,9 +93,10 @@ def test_the_command_line_names_a_skipped_file_of_zeros(tmp_path, place):
         )
     else:
         assert result.returncode == 0, 'The other files are fitted'
-        lines = said.splitlines()
-        assert any(zero[0] in line for line in lines), f'The skipped file is named: {said}'
-        left_out = [line for line in lines if re.search(r'(?i)skip|left out|not fitted', line)]
+        left_out = [line for line in said.splitlines() if re.search(LEFT_OUT, line)]
+        assert any(zero[0] in line for line in left_out), (
+            f'One line names the skipped file {zero[0]} and says that or why it was left out: {said}'
+        )
         assert not any(
             name in line for line in left_out for name in zero_counts.FILES if name not in zero
         ), f'No measured file is named as skipped: {said}'
