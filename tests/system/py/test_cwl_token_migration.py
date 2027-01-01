@@ -1,5 +1,6 @@
 """The migration sweep must also reject newly introduced retired spellings."""
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -94,27 +95,59 @@ def test_external_profile_literal_is_limited_to_its_reader_boundary(tmp_path, es
     )
 
 
-@pytest.mark.parametrize('name', ['saved-before-rounded.json', 'saved-main.json'])
-def test_historical_refusal_capture_requires_exact_bytes_and_location(tmp_path, name):
-    fixture = tmp_path / 'tests/fixtures/cwl_family'
+def copied_capture(root, name):
+    fixture = root / 'tests/fixtures/cwl_family'
     fixture.mkdir(parents=True)
     shutil.copyfile(
         ROOT / 'tests/fixtures/cwl_family/rename-input-sha256.json',
         fixture / 'rename-input-sha256.json',
     )
     original = ROOT / 'tests/fixtures/fittability' / name
-    historical = tmp_path / original.relative_to(ROOT)
+    historical = root / original.relative_to(ROOT)
     historical.parent.mkdir(parents=True)
     historical.write_bytes(original.read_bytes())
+    return historical
+
+
+@pytest.mark.parametrize('name', ['saved-before-rounded.json', 'saved-main.json'])
+def test_historical_refusal_capture_requires_exact_bytes_and_location(tmp_path, name):
+    historical = copied_capture(tmp_path, name)
     assert not profiles.migration_hits([historical], tmp_path), (
-        'An immutable old refusal record may retain its original diagnostic spelling'
+        'An old refusal record may retain its original diagnostic spelling'
     )
     copied = historical.with_name('copied.json')
     copied.write_bytes(historical.read_bytes())
     assert profiles.migration_hits([copied], tmp_path) == [str(copied)], (
         'Copying an old refusal record to a new file cannot bypass the migration scan'
     )
-    historical.write_bytes(historical.read_bytes() + b'\n')
+    if name == 'saved-before-rounded.json':
+        historical.write_bytes(historical.read_bytes() + b'\n')
+    else:
+        # This record is pinned again when saved values move; only its refusal is historical.
+        text = historical.read_text(encoding='utf-8')
+        historical.write_text(text.replace("unsupported _peak.type '", "unknown _peak.type '"))
     assert profiles.migration_hits([historical], tmp_path) == [str(historical)], (
-        'Even a whitespace-only change removes the exact historical refusal exemption'
+        'A change of the historical bytes, in the record pinned again those of its refusal, '
+        'removes the exemption'
+    )
+
+
+@pytest.mark.parametrize('change', ['digest', 'second-refusal', 'token-elsewhere'])
+def test_pinned_record_keeps_only_its_one_old_refusal(tmp_path, change):
+    historical = copied_capture(tmp_path, 'saved-main.json')
+    text = historical.read_text(encoding='utf-8')
+    (refusal,) = profiles.HISTORICAL_LINES['tests/fixtures/fittability/saved-main.json']
+    if change == 'digest':
+        digest = re.search(r'[0-9a-f]{64}', text)[0]
+        historical.write_text(text.replace(digest, '0' * 64))
+        assert not profiles.migration_hits([historical], tmp_path), (
+            'A digest pinned again leaves the old refusal text exempt'
+        )
+        return
+    if change == 'second-refusal':
+        historical.write_text(text.replace(refusal, refusal * 2))
+    else:
+        historical.write_text(text.replace('"excluded": {', f'"{profiles.RETIRED[1]}": {{', 1))
+    assert profiles.migration_hits([historical], tmp_path) == [str(historical)], (
+        'The record may hold the retired spelling in its one old refusal and nowhere else'
     )
