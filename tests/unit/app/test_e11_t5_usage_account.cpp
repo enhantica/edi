@@ -372,12 +372,20 @@ class UsageAccountProof final : public QObject {
         prerequisite(e11_test_inputs::phase("EDI_E11_USAGE_ACCOUNT_PHASE") == e11_usage_phase::phase(),
                      "selected usage phase must match its compiled source adapter");
         const auto root = e11_test_inputs::sourceRoot("EDI_E11_USAGE_ACCOUNT_SOURCE_ROOT");
-        QFile source(root + "/app/qml/Components/AssistantPanel.qml");
+        const auto panelPath = QStringLiteral("/qml/Components/AssistantPanel.qml");
+        QFile source(root + "/app" + panelPath);
         prerequisite(source.open(QIODevice::ReadOnly), "cannot read exact selected Panel source");
-        prerequisite(
-            QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256).toHex() ==
-                e11_usage_phase::panelHash(),
-            "selected phase Panel preimage differs");
+        const auto sourceBytes = source.readAll();
+        if (e11_usage_phase::phase() == "original") {
+            prerequisite(
+                QCryptographicHash::hash(sourceBytes, QCryptographicHash::Sha256).toHex() ==
+                    e11_usage_phase::panelHash(),
+                "selected original phase Panel preimage differs");
+        } else {
+            QFile builtPanel(QStringLiteral(":/qt/qml/edi/app") + panelPath);
+            prerequisite(builtPanel.open(QIODevice::ReadOnly) && builtPanel.readAll() == sourceBytes,
+                         "native Panel bundled in the runner must match the selected source checkout");
+        }
         prerequisite(
             applicationInfo && qjsEngine(applicationInfo) == engine_ && !engine_->hasError(),
             "actual imported singleton and clean proof engine must be identical");
@@ -1414,6 +1422,9 @@ class UsageAccountProof final : public QObject {
                     restorePresentation = true;
                     prerequisite(presentationPreferences->setProperty("assistantShown", true),
                                  "the real public shown preference admits the live Panel");
+                    prerequisite(applicationInfo->property("assistantAvailable").toBool(),
+                                 "a shown Panel needs an assistant component installed with the "
+                                 "runner, or one named by EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
                     prerequisite(
                         owner->property("shown").toBool() && owner->property("visible").toBool(),
                         "unchanged Panel bindings enter the ordinary shown lifecycle");
@@ -2173,21 +2184,32 @@ class UsageAccountProof final : public QObject {
                 std::unique_ptr<QObject> working;
                 QObject* target = owner.get();
                 if (kind == "schedule") {
+                    // The chat and the status bar share one clock, which picks their glyph. It is a
+                    // singleton, so its own source is made here in the context with the test's Math.
+                    const QString place =
+                        QStringLiteral("/qt/qml/edi/app/qml/Components/AssistantWorkingClock.qml");
+                    QFile shared(":" + place);
+                    prerequisite(shared.open(QIODevice::ReadOnly),
+                                 "the runner holds the shared working clock");
+                    QString source = QString::fromUtf8(shared.readAll());
+                    const QString single = QStringLiteral("pragma Singleton\n");
+                    const QString root = QStringLiteral("\nItem {\n");
+                    prerequisite(source.count(single) == 1 && source.count(root) == 1,
+                                 "the shared working clock is one singleton Item");
+                    source.remove(single);
+                    source.replace(root, root + "    property var unitMathCapture: null\n");
                     QQmlComponent component(engine_);
-                    component.setData(
-                        "import QtQuick\nimport edi.app\n"
-                        "AssistantWorking { assistant: Session.assistant;"
-                        "property var unitMathCapture: null; }",
-                        QUrl("qrc:/tests/UsageMathActualWorking.qml"));
-                    prerequisite(!component.isError(), "actual Working component compiles");
+                    component.setData(source.toUtf8(), QUrl(QStringLiteral("qrc:/working-clock/Source.qml")));
+                    if (component.isError())
+                        throw std::runtime_error(component.errorString().toStdString());
                     working.reset(component.createWithInitialProperties(
                         {{"parent", QVariant::fromValue(owner.host.get())}}, &context));
-                    prerequisite(working != nullptr, "actual Working with typed Session exists");
+                    prerequisite(working != nullptr, "the working clock's own source makes an Item");
                     auto* item = qobject_cast<QQuickItem*>(working.get());
                     prerequisite(item && item->window() == host_->window() &&
                                      QQmlEngine::contextForObject(item) &&
                                      QQmlEngine::contextForObject(item)->engine() == engine_,
-                                 "actual Working uses the same genuine Item/window/engine");
+                                 "the working clock uses the same genuine Item/window/engine");
                     target = working.get();
                 }
                 for (const auto& mode :

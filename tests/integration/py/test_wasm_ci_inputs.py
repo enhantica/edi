@@ -252,8 +252,8 @@ def verify_wasm_cache_route(job, *, release):
     for event, ref, tool_writer, object_writer in (
         ('push', 'refs/heads/dev', True, True),
         ('workflow_dispatch', 'refs/heads/dev', True, True),
-        ('push', 'refs/heads/main', False, release),
-        ('workflow_dispatch', 'refs/heads/main', False, release),
+        ('push', 'refs/heads/main', release, release),
+        ('workflow_dispatch', 'refs/heads/main', release, release),
         ('push', 'refs/heads/next-cache-check', not release, not release),
         ('workflow_dispatch', 'refs/heads/next-cache-check', not release, not release),
         ('workflow_dispatch', 'refs/heads/probe', False, False),
@@ -413,6 +413,12 @@ def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validatio
                 save['with'].pop('ccache')
             with pytest.raises(AssertionError):
                 verify_wasm_cache_route(damaged, release=release)
+    for path in ('~/.cache/edi-wasm', '~/.cache/edi-ccache'):
+        damaged = copy.deepcopy(pages['wasm'])
+        save = save_for(damaged['steps'], path)
+        save['if'] = save['if'].replace(" || github.ref == 'refs/heads/main'", '')
+        with pytest.raises(AssertionError, match='permitted branch'):
+            verify_wasm_cache_route(damaged, release=True)
     action = yaml.safe_load((ROOT / '.github/actions/wasm-cache/action.yml').read_text())
     cache_action_boundary(action)
     key = next(step for step in action['runs']['steps'] if step.get('id') == 'keys')

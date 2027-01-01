@@ -18,6 +18,7 @@
 #include <QUrlQuery>
 #include <QtTest/QtTest>
 
+#include "combined_suites.hpp"
 #include "engine_setup.hpp"
 #include "online_search.hpp"
 #include "online_sources.hpp"
@@ -250,6 +251,10 @@ class OnlineSearchPaging : public QObject {
 };
 
 int online_search_more_tests(int argc, char** argv);  // online_search_more_tests.cpp
+static int online_search_paging_tests(int argc, char** argv) {
+    OnlineSearchPaging test;
+    return QTest::qExec(&test, argc, argv);
+}
 
 int main(int argc, char** argv) {
     // The settings and folders of whoever runs the test are neither read nor written.
@@ -260,11 +265,9 @@ int main(int argc, char** argv) {
     edi_app::select_freetype_engine(argc, argv);
     const QGuiApplication app(argc, argv);
     edi_app::use_fresh_settings();
-    OnlineSearchPaging test;
-    int failed = QTest::qExec(&test, argc, argv);
-    // A function named on the command line is one of this file's.
-    if (argc == 1) failed += online_search_more_tests(argc, argv);
-    return failed;
+    // A named test function belongs to Paging. Listing and recording cover both suites.
+    if (argc > 1 && argv[1][0] != '-') return online_search_paging_tests(argc, argv);
+    return run_suites(argc, argv, {online_search_paging_tests, online_search_more_tests});
 }
 
 #include "online_search_paging_tests.moc"

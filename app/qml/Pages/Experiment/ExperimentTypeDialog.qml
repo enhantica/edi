@@ -22,6 +22,34 @@ AppDialog {
     property ProjectViewModel project: null
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
+    // The experiment's row (RowTableModel.keptRow), whichever experiment is current: the dialog shows that row's
+    // experiment and closes when the row is gone. A type choice makes the row anew, which is then held. A scan's rows
+    // are its runs, all of one experiment, so none is held.
+    property var experimentRow: null
+    function holdRow() {
+        experimentRow = project.scan ? null : project.experiments.keptRow(experimentIndex);
+        if (experimentRow !== null)
+            experiment = project.experiments.item(experimentIndex, "experiment");
+    }
+    function followRow() {
+        if (typeGroup.choosing || experimentRow === null && project.scan)
+            return;
+        experimentIndex = experimentRow?.row ?? -1;
+        if (experimentIndex < 0)
+            close();
+    }
+    Connections {
+        target: dialog.creating ? null : dialog.project?.experiments ?? null
+        function onRowsRemoved() {
+            dialog.followRow();
+        }
+        function onRowsInserted() {
+            dialog.followRow();
+        }
+        function onRowsMoved() {
+            dialog.followRow();
+        }
+    }
     property bool creating: true
     // Its files were chosen for this type.
     readonly property bool holdsFiles: creating && project !== null && project.newExperimentHoldsFiles
@@ -42,8 +70,6 @@ AppDialog {
         begin();  // it may be showing already, for a type
         open();
     }
-    // Follows the experiment at its slot: a type choice replaces the slot's view model, and the next choice must read
-    // and change the replacement, not the one the dialog opened with.
     // A Create still showing is cancelled first; one that cannot be cancelled any more stays.
     function openType(experiment: ExperimentViewModel, index: int) {
         if (creating && visible && !settle()) {
@@ -52,7 +78,8 @@ AppDialog {
         }
         creating = false;
         experimentIndex = index;
-        dialog.experiment = Qt.binding(() => dialog.project && dialog.project.currentExperimentIndex === dialog.experimentIndex && dialog.project.currentExperiment ? dialog.project.currentExperiment : experiment);
+        dialog.experiment = Qt.binding(() => dialog.project?.currentExperiment ?? experiment);
+        holdRow();
         open();
     }
 
@@ -212,6 +239,9 @@ AppDialog {
                     drafting: dialog.holdsFiles || dialog.creating && dialog.waiting
                     experiment: dialog.experiment
                     experimentIndex: dialog.experimentIndex
+                    experimentRow: dialog.experimentRow
+                    onChoosingChanged: if (!choosing)
+                        dialog.holdRow()
                 }
             }
             Section {

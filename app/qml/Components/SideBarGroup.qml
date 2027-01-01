@@ -91,6 +91,20 @@ EaElements.GroupBox {
     iconOnly: inLine && textShown < 0.02
     // On its way into a line the title still lies over the line's chevron, once that shows.
     pressedThrough: line !== null && line.foldButton.visible && line.foldButton.enabled ? line.foldButton : null
+    // Titles on their way into a line or out of it lie over each other's icons: a press on an icon is its own group's.
+    givesWay: pressedThrough !== null || (held && textShown < 1 && !iconOnly)
+    function belongsElsewhere(item: Item, point: point): bool {
+        if (pressedThrough?.contains(pressedThrough.mapFromItem(item, point)))
+            return true;
+        if (!held || textShown === 1 || iconOnly)
+            return false;
+        const pressed = sideBarColumn.iconAt(sideBarColumn.mapFromItem(item, point));
+        if (pressed !== null)
+            return pressed !== group;
+        // The number of the groups that have no place is the line's.
+        const more = line?.moreLabel ?? null;
+        return more !== null && more.visible && more.contains(more.mapFromItem(item, point));
+    }
     enabled: iconFits
     opacity: iconFits ? 1 : textShown
     z: inLine || textShown < 0.98 ? 3 : 0
