@@ -65,9 +65,12 @@ TestCase {
     function open(path) {
         const source = path && ExampleRoots.fixedArchivePath(path);
         verify(Session.openProject(Probe.repoUrl(source || ExampleRoots.fixed("pd-neut-tof_ncaf-wish-2bank_start-3/project"))), " amended M1 project fixture opens through the real app: " + Session.lastError);
-        if (source && !source.startsWith(ExampleRoots.fixed(""))) {
-            const experiments = Probe.rows(Session.project.experiments);
-            compare(experiments.length, 1, " amended M1 saved fixture retains exactly one experiment");
+        // The observer names the example by its full path, the other callers by its path in the repository.
+        const example = !source || source.includes(ExampleRoots.fixed(""));
+        const experiments = Probe.rows(Session.project.experiments);
+        compare(experiments.length, example ? 2 : 1,
+                example ? " the WISH example opens with its two banks" : " amended M1 saved fixture retains exactly one experiment");
+        if (!example) {
             verify(Session.project.currentExperiment.calculationOnly, " amended M1 saved fixture retains a calculation-only grid");
         }
         Ui.click(test, Probe, appWindow, "appBar.tab.structure");

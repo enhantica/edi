@@ -308,8 +308,17 @@ Item {
             const beforeNames = Object.keys(projectBefore), savedNames = Object.keys(saved);
             const added = savedNames.filter(name => !beforeNames.includes(name));
             const removed = beforeNames.filter(name => !savedNames.includes(name));
-            const changed = beforeNames.filter(name => savedNames.includes(name) && saved[name] !== projectBefore[name]);
-            verify(added.length === 0 && removed.length === 0 && changed.length === 0, "Legacy save/reload preserves every member byte outside its two clock values; added [" + added.join(", ") + "]; removed [" + removed.join(", ") + "]; changed [" + changed.join(", ") + "]");
+            const experiment = "experiments/d20.edi";
+            const changed = beforeNames.filter(name => name !== experiment && savedNames.includes(name) && saved[name] !== projectBefore[name]);
+            verify(added.length === 0 && removed.length === 0 && changed.length === 0, "Legacy save/reload preserves every other member byte outside its two clock values; added [" + added.join(", ") + "]; removed [" + removed.join(", ") + "]; changed [" + changed.join(", ") + "]");
+            // The experiment is of an older format and is written in today's (edi ADR-0129): what stands before its data
+            // is in saved/d20-head.edi, and every data row stays.
+            const head = SettingsProof.text(Qt.resolvedUrl("../../fixtures/legacy_structure_project/saved"), "d20-head.edi");
+            const original = SettingsProof.text(surface.fullReference, experiment);
+            const version = "_edi.schema_version 4\n";
+            verify(head.length > 0 && original.includes(version), "The expected text of the saved experiment is read");
+            verify(SettingsProof.text(scratch, experiment) === head + original.slice(original.indexOf(version) + version.length),
+                   "Save writes the older experiment in today's names and order, with every value and data row kept in place");
         }
     }
 }

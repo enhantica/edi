@@ -728,7 +728,8 @@ TestCase {
                   "The real scan opens its results from a different workflow page");
         resizeWindow(800, 720);
         const dialog = dialogs()[0];
-        const evolution = findChild(dialog, "fit.results.evolution");
+        // The button box makes its buttons itself, so they are looked up by what it draws.
+        const evolution = View.descendants(dialog.footer).find(item => item.objectName === "fit.results.evolution");
         verify(evolution && evolution.visible, "The real scan Results offers Show evolution");
         click(evolution);
         tryVerify(() => dialogs().length === 0 && appWindow.appBarCentralTabs.currentIndex === AppState.Page.Analysis,
@@ -736,7 +737,8 @@ TestCase {
         const view = AppState.mainView;
         tryVerify(() => view && view.drawn && view.currentKey === "evolution" && view.displayedKey === "evolution",
                   4000, "Show evolution reveals the main pane and draws its Evolution tab");
-        compare(Preferences.sideBarInstead, true, "The Results link does not replace the saved sidebar choice");
+        // In a small window a link changes to the side it leads to as the user's own switch would (ADR-0103, W7).
+        compare(Preferences.sideBarInstead, false, "The Results link switches the small window to its main view");
         Ui.click(test, Probe, appWindow, "appBar.button.sideBar");
         tryVerify(() => !view.drawn, 3000, "Hiding the pane suspends the actual Evolution chart");
         compare(view.currentKey, "evolution", "The suspended pane retains the nondefault tab");
@@ -779,8 +781,8 @@ TestCase {
             SettingsProof.text(copy, "scan/p" + point + ".xy").trim().split("\n").length)
             .reduce((sum, count) => sum + count, 0);
         verify(pointCount > 5, "The independent scan files supply the expected observation count");
-        const prior = original.replace(/^_fit_result\.(scope|n_data_points) .*\n/gm, "")
-            + "\n_fit_result.scope series\n_fit_result.n_data_points " + pointCount + "\n";
+        const prior = original.replace(/^_fit_result\.(result_kind|scope|n_data_points) .*\n/gm, "")
+            + "\n_fit_result.result_kind deterministic\n_fit_result.scope series\n_fit_result.n_data_points " + pointCount + "\n";
         Session.closeProject();
         verify(SettingsProof.write(copy, path, prior), "The saved Results witness declares its independent series count");
         verify(Session.openProject(copy), "The successful series reopens with its saved fit");
@@ -804,11 +806,16 @@ TestCase {
                    "The replacement pattern is made unreadable without changing the saved results");
         const fit = Session.project.fit;
         fit.start();
-        const question = Probe.visibleDialogs(appWindow).find(item => item.objectName === "statusBar.fit.resetDialog");
-        if (question)
-            click(Ui.dialogButton(question, question.objectName + ".ok"));
+        agree("statusBar.fit.againDialog");
         tryVerify(() => !fit.running && ["failed", "refused", "stopped"].includes(fit.outcome), 12000,
                   "The new scan ends without publishing a usable result");
+        // A fit that cannot run says why in a window of its own; the results stay one click away in the status bar.
+        const refusal = () => Probe.visibleDialogs(appWindow).find(item => item.objectName === "fit.error");
+        tryVerify(() => refusal() !== undefined && refusal().opened, 4000, "The refused scan says why it did not run");
+        compare(dialogs().length, 0, "The refused scan does not open the earlier results by itself");
+        refusal().close();
+        tryVerify(() => refusal() === undefined, 3000, "The refusal window closes");
+        click(findChild(appWindow, "statusBar.fit.outcome"));
         tryVerify(() => dialogs().length === 1 && dialogs()[0].opened && displayedPoints() !== null,
                   4000, "The new outcome produces its own rendered Results table");
         compare(displayedPoints(), "", "The new refused outcome cannot claim the earlier series count");

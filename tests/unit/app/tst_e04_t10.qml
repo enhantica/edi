@@ -221,10 +221,12 @@ TestCase {
                   "The nuclear Atoms selector is exposed after the toolbar settles");
         const atoms = object("structure.toolbar.atoms");
         Atoms.checkEntries(test, atoms, ["All", "Asymmetric unit (crystal)", "None"]);
-        const all = view.controller.spheres.count;
+        // Perovskite: one Co in the centre and the six face centres of O. La and Ba share the corners, so they are
+        // drawn as shared atoms, not as spheres. The asymmetric unit has one Co and one O.
+        const all = 7;
+        tryCompare(view.controller.spheres, "count", all, 5000, "All draws the centre and the six faces of the cubic cell");
         Atoms.select(test, Probe, appWindow, atoms, "Asymmetric unit (crystal)");
-        tryVerify(() => view.controller.spheres.count > 0 && view.controller.spheres.count < all, 2000,
-                  "The nuclear asymmetric-unit choice draws a proper subset");
+        tryCompare(view.controller.spheres, "count", 2, 2000, "The nuclear asymmetric-unit choice draws one Co and one O");
         Atoms.select(test, Probe, appWindow, atoms, "None");
         tryCompare(view.controller.spheres, "count", 0, 2000, "None removes all nuclear atoms");
         Atoms.select(test, Probe, appWindow, atoms, "All");

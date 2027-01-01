@@ -109,6 +109,8 @@ EaComponents.ListViewParameter {
             "units": cell.derivedUnits,
             "url": cell.uid !== "" ? Session.documentationUrl(cell.uid).toString() : ""
         })
+    // A derived value's popup keeps the box, disabled, so it looks as the other popups do (ADR-0103, F3a).
+    fitOffered: fittable
     menuValue: fullValue !== "" ? fullValue : shownValue
     clickOpensMenu: shownValue !== "" && (editable || shownValue !== "—")
     // Nothing is typed into the cell itself.

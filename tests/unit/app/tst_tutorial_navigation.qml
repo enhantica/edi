@@ -2184,19 +2184,46 @@ TestCase {
         }
         return samples;
     }
+    // The owner chose the card's amber header colour for its header row and its buttons (ADR-0120, point 3). They are
+    // asked for that colour itself, undimmed, and for the card's own background behind them. Everything else on the card
+    // keeps the 4.5:1 contrast.
+    function wrongHeaderInk(labels, theme) {
+        const amber = amberColours[theme];
+        // A colour that changed over a moment can rest one step of 255 from its end.
+        const same = (one, other) => ["r", "g", "b", "a"].every(part => Math.abs(Qt.color(one)[part] - Qt.color(other)[part]) < 1.5 / 255);
+        return labels.map(label => {
+            let opacity = label.color.a;
+            for (let parent = label; parent; parent = parent.parent)
+                opacity *= parent.opacity;
+            return {object: label.objectName, text: label.text, colour: String(label.color), opacity, background: calloutInk(label).background};
+        }).filter(ink => !same(ink.colour, amber.header) || ink.opacity < 1 - 1.5 / 255 || !Qt.colorEqual(ink.background, amber.fill));
+    }
+    function footerGlyphs(action) {
+        return Render.texts(one(panel, "tutorial." + action)).filter(item => Ui.rendered(item));
+    }
     function test_callout_text_is_readable(data) {
         const saved = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
-            verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
+            settleCard();
+            app.update();
+            verify(waitForRendering(app.contentItem), "The single callout shape is painted in the selected theme");
             if (data.footer) {
-                const first = footerInk();
+                // A button's colour changes over a moment when it becomes active, so the colour is read once it rests.
+                const wrong = actions => [].concat(...actions.map(action => wrongHeaderInk(footerGlyphs(action), data.theme)));
+                const rests = actions => {
+                    for (let wait = 0; wait < 100 && wrong(actions).length > 0; ++wait)
+                        test.wait(50);
+                    return wrong(actions);
+                };
+                const failures = rests(["stop", "next"]), first = footerInk();
                 verify(first.stop.active && first.next.active && !first.back.active,
                     "The first step exposes two active actions and a disabled Back glyph");
                 next(2, tourSteps().length);
                 settleCard();
-                const second = footerInk(), failures = [];
+                failures.push(...rests(["stop", "back", "next"]));
+                const second = footerInk();
                 verify(second.back.active && second.stop.active && second.next.active,
                     "The second step exposes the same Back glyph as an enabled action");
                 compare(first.back.ink.length, second.back.ink.length,
@@ -2204,13 +2231,7 @@ TestCase {
                 for (let index = 0; index < first.back.ink.length; ++index)
                     verify(first.back.ink[index].ratio > 1 && first.back.ink[index].ratio < second.back.ink[index].ratio,
                         "The disabled Back glyph is visible and visibly quieter than its enabled state");
-                for (const [index, footer] of [first, second].entries())
-                    for (const [action, sample] of Object.entries(footer))
-                        if (sample.active)
-                            for (const ink of sample.ink)
-                                if (ink.ratio < 4.5)
-                                    failures.push(Object.assign({step: index + 1, action}, ink));
-                verify(failures.length === 0, "The active callout footer glyphs retain 4.5:1 contrast: " + JSON.stringify(failures));
+                compare(JSON.stringify(failures), "[]", "The card's active buttons have exactly the approved amber of its header");
                 return;
             }
             const title = one(panel, "tutorial.title");
@@ -2220,16 +2241,16 @@ TestCase {
             for (const action of ["stop", "back", "next"])
                 for (const label of Render.texts(one(panel, "tutorial." + action)))
                     footerLabels.add(label);
-            const headerFailures = [], failures = [];
-            for (const label of visible.filter(item => !footerLabels.has(item))) {
+            const shown = visible.filter(item => !footerLabels.has(item)), header = shown.filter(item => item.parent === title.parent);
+            verify(header.length >= 2 && shown.length > header.length, "The card shows its header row and its instruction");
+            const failures = [];
+            for (const label of shown.filter(item => item.parent !== title.parent)) {
                 const ink = calloutInk(label);
-                if (ink.ratio < 4.5) {
-                    const sample = Object.assign({object: label.objectName, text: label.text}, ink);
-                    (label.parent === title.parent ? headerFailures : failures).push(sample);
-                }
+                if (ink.ratio < 4.5)
+                    failures.push(Object.assign({object: label.objectName, text: label.text}, ink));
             }
             verify(failures.length === 0, "The rest of the callout retains 4.5:1 contrast: " + JSON.stringify(failures));
-            verify(headerFailures.length === 0, "The callout header retains 4.5:1 contrast: " + JSON.stringify(headerFailures));
+            compare(JSON.stringify(wrongHeaderInk(header, data.theme)), "[]", "The card's header row has exactly the approved amber");
         } finally {
             Style.Colors.theme = saved;
         }

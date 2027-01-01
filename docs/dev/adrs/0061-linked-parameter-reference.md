@@ -33,6 +33,8 @@ vocabulary for its parameter reference, and its experiment tags should look like
   it are the inputs, each with its title above as in the sidebar's groups, the titles on one baseline and the
   sidebar's spacing: the value, its s.u. and its range read-only, then Free in a field-high cell with the inputs'
   frame, its box centred, and, in a joint fit, Shared beside it in the same kind of cell.
+  A cell that is read-only (a value symmetry sets, the scale of a disabled linked structure) has no Free there, and its
+  Shared box is disabled. A derived value keeps Free, disabled (ADR-0103, F3a).
 
 ## Consequences
 

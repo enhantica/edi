@@ -163,7 +163,7 @@ EaElements.ParamTextField {
             item.height = 0;
             item.objectName = field.objectName + ".menu";
             item.item = Qt.binding(() => field.item);
-            item.locked = Qt.binding(() => field.readOnly);
+            item.active = Qt.binding(() => !field.readOnly);
         }
     }
     function openPopup(): void {

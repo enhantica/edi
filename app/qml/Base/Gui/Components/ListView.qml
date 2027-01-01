@@ -66,10 +66,12 @@ ListView {
         let row = currentRow;
         if (row < 0 || row >= count) {
             const selected = selectedIndexes;
-            row = selected.length === 1 ? selected[0].row : -1;
+            row = selected.length === 1 ? selected[0].row : selected.length === 0 ? clickedRow : -1;
         }
         return selectionActive && row >= 0 && row < count ? row : -1;
     }
+    // The row last clicked where the rows are a plain list: the selection model needs an item model and holds nothing then.
+    property int clickedRow: -1
     property Item markerItem: null
     // Where the marker stands across the content.
     property real markerX: EaStyle.Sizes.borderThickness
@@ -126,6 +128,7 @@ ListView {
     function clearSelection() {
         selectionModel.clearSelection();
         anchorRow = -1;
+        clickedRow = -1;
     }
 
     // Release any cell editor that currently owns focus inside the list.
@@ -145,6 +148,8 @@ ListView {
     onCountChanged: {
         if (anchorRow >= count)
             anchorRow = -1;
+        if (clickedRow >= count)
+            clickedRow = -1;
         refreshMarker();
     }
 
@@ -200,7 +205,7 @@ ListView {
     // Used by: ListViewDelegate (row background color)
     function isSelected(row) {
         let idx = _index(row);
-        return idx && idx.valid ? selectionModel.isSelected(idx) : false;
+        return idx && idx.valid ? selectionModel.isSelected(idx) : row >= 0 && row === clickedRow;
     }
 
     // Select row with ctrl/shift modifier logic.
@@ -209,8 +214,13 @@ ListView {
         if (!selectable)
             return;
         let idx = _index(row);
-        if (!idx)
+        if (!idx) {
+            // One row at a time; a click with Ctrl on the marked row clears it.
+            if (row >= 0 && row < count)
+                clickedRow = modifiers & Qt.ControlModifier && clickedRow === row ? -1 : row;
             return;
+        }
+        clickedRow = -1;
 
         // SHIFT: range selection
         if (listView.multiSelection && modifiers & Qt.ShiftModifier) {

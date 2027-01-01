@@ -159,6 +159,9 @@ Item {
                 verify(!Preferences.dialogShown, "The new window starts with Preferences closed");
                 app = application.createObject(null, {width: 1200, height: 1000});
                 verify(app !== null, "The production window owns the Assistant preferences");
+                // Keys and the focus belong to the active window, as for a user.
+                app.requestActivate();
+                tryCompare(app, "active", true, 5000, "The production window is active before the input");
                 openSkillSources();
             } else {
                 const component = Qt.createComponent("edi.app", data.type);

@@ -135,9 +135,10 @@ def test_connected_consent_notice_retires_after_same_owner_approval(main_actor, 
         assert consent['current'] is False, (
             'Required: connected consent notice retires after same owner approval.'
         )
-        assert consent['events'] in ([], [True, False]), (
-            'Nested approval may coalesce to initial false or announce true then false; '
-            'it never announces stale or duplicate consent'
+        # A page reads the value afresh at each announcement: a repeated false changes nothing.
+        assert consent['events'] in ([], [False], [True, False]), (
+            'After the nested approval a listener reads that no consent is required; '
+            'no announcement leaves it with a consent notice'
         )
         assert not actor.last['ui']['context_consent_required'], (
             'Required: connected consent notice retires after same owner approval.'
