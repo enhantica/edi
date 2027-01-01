@@ -1487,7 +1487,8 @@ class Edit {
         });
     }
     static Edit remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
-        return Edit(Footprint::document(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
+        return removing(Footprint::document(), [&project] { return &project; },
+                        [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
     }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {

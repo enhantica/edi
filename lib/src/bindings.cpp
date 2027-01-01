@@ -1661,6 +1661,13 @@ static void relations_changed(edi::Project& project) {
     warn_dependents(project);
 }
 
+// Says which aliases and constraints a removal took along (edi ADR-0024).
+static void warn_removed_names(edi::Project& project, const edi::RemovedNames& gone) {
+    if (gone.empty()) return;
+    relations_changed(project);
+    warn_text("removed with it: " + gone.text());
+}
+
 // The project a parameter handle belongs to, through the row it is attached to (X12); null for one no
 // project holds. The row's collection names the project that adopted it, which may have been destroyed
 // (the link then reads none) or may no longer hold the row (removed, replaced or moved to another
@@ -1934,7 +1941,12 @@ static void set_background_type(edi::ExperimentBase& experiment, const std::stri
         if (old != "chebyshev" && experiment.background_x_min) gone.emplace_back("background_x_min");
         if (old != "chebyshev" && experiment.background_x_max) gone.emplace_back("background_x_max");
     }
-    edi::select_background_type(experiment, token);
+    const auto select = [&] { edi::select_background_type(experiment, token); };
+    if (edi::Project* const project = experiment.background.host()) {
+        warn_removed_names(*project, edi::remove_with_names(*project, select));
+    } else {
+        select();
+    }
     if (gone.empty()) return;
     std::string names;
     for (std::size_t index = 0; index < gone.size(); ++index) {
@@ -2080,10 +2092,7 @@ static void change_collection_membership(View& view, const Change& change) {
     // What leaves takes the aliases of its parameters with it, and the constraints that use them (edi ADR-0024).
     edi::Project* const project = static_cast<const edi::detail::KeyedBase&>(view.vec()).host();
     if (project == nullptr) return change_all();
-    const edi::RemovedNames gone = edi::remove_with_names(*project, change_all);
-    if (gone.empty()) return;
-    relations_changed(*project);
-    warn_text("removed with it: " + gone.text());
+    warn_removed_names(*project, edi::remove_with_names(*project, change_all));
 }
 
 // An experiment added from Python: proven on a copy of the project first, then its membership rows settled and the
