@@ -6647,7 +6647,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         const QList<QByteArray> headings{"point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,",
                                          "point,experiment,file_path,"};
         for (const QString& name : names) {
-            const auto heading = headings.at(records.size());
+            const auto& heading = headings.at(records.size());
             records << read(name);
             QVERIFY2(!records.back().isEmpty(), qPrintable(name));
             const auto lines = records.back().split('\n');

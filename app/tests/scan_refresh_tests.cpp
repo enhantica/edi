@@ -449,13 +449,15 @@ class ScanRefreshTests : public QObject {
         const std::string other = "\n" + before.substr(fewer.size(), before.find(',', fewer.size()) - fewer.size() + 1);
         std::string both;
         for (const std::string& file : datasets.point_files[all - 2])
-            both.append(series.sequential_fit.data_dir).append("/").append(file).append(",0,True,\n");
+            both += series.sequential_fit.data_dir + "/" + file + ",0,True,\n";
         both += last;
         write("results_experiments.csv", banks.substr(0, banks.find(other) + 1) + banks.substr(banks.find(point) + 1));
         for (const std::string& cut : {row.substr(0, row.size() - 3), key + ",", row.substr(0, 1)}) {
             for (const std::string& note : {std::string(), last.substr(0, 9)}) {
                 write("results.csv", fewer + cut);
-                write("scan-notes.csv", head + both + note);
+                std::string notes = head;
+                notes.append(both).append(note);
+                write("scan-notes.csv", notes);
                 QVERIFY2(index().error.empty(), index().error.c_str());
                 QCOMPARE(index().fitted, all - 2);
                 QCOMPARE(index().skipped, std::size_t{1});

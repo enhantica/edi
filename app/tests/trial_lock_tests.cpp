@@ -1194,7 +1194,10 @@ private slots:
         QVERIFY2(project.sequential_fit.shared.size() == 1 && edi::phase_ties(project).empty(),
                  "The group's last user holds the declaration while two phases without models stay linked");
 
-        const auto remove = removeStructure ? edi::Edit::remove_structure(project, 0) : edi::Edit::remove_phase(project, bank, 0);
+        const edi::Edit remove = [&] {
+            if (removeStructure) return edi::Edit::remove_structure(project, 0);
+            return edi::Edit::remove_phase(project, bank, 0);
+        }();
         if (withAlias) {
             edi::ParameterAlias alias;
             alias.id = "last_width";
