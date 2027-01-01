@@ -3407,6 +3407,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
     std::optional<std::unordered_map<const edi::Parameter*, edi::SharedMark>> shared_marks_;
     int view_waits_download_ = -1;
+    bool view_waits_pass_ = false;  // the wanted dataset is read once the run has told its pass (ScanSession::rowNow)
+    void readWaitingView();
+    // Whether dataset `index` has another results row now than `asked`, the one its read took.
+    bool scanRowMoved(int index, const std::vector<std::string>& asked);
     // The scan demand whose template file was here but could not be read: reported once, not at every arrival.
     std::shared_ptr<edi::ScanDemand> template_refused_;
     void watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand);

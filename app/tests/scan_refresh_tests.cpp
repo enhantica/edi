@@ -180,6 +180,123 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(model.loaded(), 2);
     }
 
+    // The run replaces its results before it tells of a new row. A dataset chosen then has the row the files hold.
+    void rowsFollowTheRunThatReplacesThem() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto base = std::filesystem::path(root.path().toStdString()) / "project";
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", base,
+                              std::filesystem::copy_options::recursive);
+        auto fitted = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+        fitted.fit_sequential();
+        const auto project = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the scan must load");
+        const auto first = session.row(project, 0), second = session.row(project, 1);
+        QVERIFY(!first.empty() && !second.empty());
+
+        // Each answer, or why there is none.
+        const auto now = [&](int dataset) -> std::vector<std::string> {
+            try {
+                return session.rowNow(project, dataset);
+            } catch (const std::exception& refusal) {
+                return {"refused", refusal.what()};
+            }
+        };
+        using Rows = std::vector<std::vector<std::string>>;
+        Rows at_start, emptied, untold, told, sent;
+        session.beginRun();
+        fitted.fit_sequential(
+            [&](const edi::IterationRecord&) {
+                if (emptied.empty()) emptied = {now(0), now(1)};
+                if (sent.size() == 1 && told.empty()) {
+                    untold = {now(0), now(1)};
+                    QString error;
+                    QCOMPARE(session.addRow(project, sent.front(), {}, error), 0);
+                    told = {now(0), now(1)};
+                }
+            },
+            {},
+            [&](const edi::ScanPreamble& start) {
+                at_start = {now(0), now(1)};
+                QVERIFY(start.new_pass);
+                session.passDecided(start.new_pass);
+            },
+            [&](const edi::ScanFileRecord& record) { sent.push_back(record.cells); });
+        const std::vector<std::string> none;
+        QCOMPARE(at_start, (Rows{first, second}));
+        QCOMPARE(emptied, (Rows{none, none}));
+        QCOMPARE(untold, (Rows{none, none}));
+        QCOMPARE(sent.size(), std::size_t(2));
+        QCOMPARE(told, (Rows{sent[0], none}));
+        QString error;
+        QCOMPARE(session.addRow(project, sent[1], {}, error), 1);
+        QCOMPARE(now(1), sent[1]);
+
+        // Somebody else's change is refused: of a row this run told, and of any row in a Continue.
+        const auto results = base / "analysis" / "results.csv";
+        std::ifstream input(results, std::ios::binary);
+        const std::string whole(std::istreambuf_iterator<char>(input), {});
+        input.close();
+        const auto iterations = [&](const std::string& count) {
+            auto cells = sent[1];
+            cells[session.index().iterations] = count;
+            std::string row, old;
+            for (std::size_t i = 0; i < cells.size(); ++i) {
+                row += (i ? "," : "") + cells[i];
+                old += (i ? "," : "") + sent[1][i];
+            }
+            const auto at = whole.rfind(old);
+            QVERIFY(at != std::string::npos);
+            std::ofstream(results, std::ios::binary) << std::string(whole).replace(at, old.size(), row);
+        };
+        iterations("1234");
+        QCOMPARE(now(1).front(), std::string("refused"));
+        session.endRun();
+        QVERIFY(session.reindex(project).isEmpty());
+        session.beginRun();
+        iterations("12345");
+        QVERIFY_THROWS_EXCEPTION(edi_app::ScanSession::PassNotTold, session.rowNow(project, 1));
+        session.passDecided(false);
+        QCOMPARE(now(1).front(), std::string("refused"));
+        session.endRun();
+        QCOMPARE(now(1).front(), std::string("refused"));
+    }
+
+    // A Joint fit of a scan replaces every row at once, then tells of them one by one.
+    void rowsFollowAJointFitOfTheScan() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto base = std::filesystem::path(root.path().toStdString()) / "project";
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project", base,
+                              std::filesystem::copy_options::recursive);
+        auto fitted = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+        fitted.minimizer_max_iterations = 2;
+        fitted.fit_sequential();
+        fitted.fitting_mode = "joint";
+        const auto project = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the scan must load");
+        const std::vector<std::vector<std::string>> before{session.row(project, 0), session.row(project, 1),
+                                                           session.row(project, 2)};
+        std::vector<std::vector<std::string>> meanwhile, at_once, sent;
+        session.beginRun();
+        const auto all = [&] {
+            return std::vector<std::vector<std::string>>{session.rowNow(project, 0), session.rowNow(project, 1),
+                                                         session.rowNow(project, 2)};
+        };
+        fitted.fit_scan([&](const edi::IterationRecord&) { meanwhile = all(); }, {},
+                        [&](const edi::ScanPreamble& start) { session.passDecided(start.new_pass); },
+                        [&](const edi::ScanFileRecord& record) {
+                            if (sent.empty()) at_once = all();
+                            sent.push_back(record.cells);
+                        });
+        QCOMPARE(meanwhile, before);
+        QCOMPARE(sent.size(), std::size_t(3));
+        QVERIFY(at_once != before);
+        QCOMPARE(at_once, sent);
+    }
+
     // Rows go by file until every value is read, then to their values: 100.5, 110 and 300 lie 9.5 apart at the least,
     // so the labels have one decimal, one digit past that gap. A row reaches halfway to its neighbour, an outer one as
     // far beyond as the smallest gap allows: 100.5 - 9.5 / 2 and 300 + 9.5 / 2.

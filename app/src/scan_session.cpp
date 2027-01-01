@@ -390,6 +390,13 @@ void ScanSession::keepAgreement(int dataset, const std::vector<edi::ScanFileReco
 
 int ScanSession::addRow(const edi::Project& project, const std::vector<std::string>& cells,
                         const std::string& termination, QString& error) {
+    const int dataset = indexRow(project, cells, termination, error);
+    if (dataset >= 0 && own_run_) own_run_->told[static_cast<std::size_t>(dataset)] = edi::scan_row_digest(cells);
+    return dataset;
+}
+
+int ScanSession::indexRow(const edi::Project& project, const std::vector<std::string>& cells,
+                          const std::string& termination, QString& error) {
     if (!index().error.empty()) {
         error = QString::fromStdString(index().error);
         return -1;
@@ -439,7 +446,7 @@ int ScanSession::addRow(const edi::Project& project, const std::vector<std::stri
                 return static_cast<int>(dataset);
             }
             // The run's own event brings other cells for a row indexed before: the run published a whole new set (a
-            // Joint fit replaces every row at once), so that set is read now, before anything reads a row of it.
+            // Joint fit replaces every row at once), so that set is read now.
             // Only the run's own events come here; a change made outside still meets the refusal on read.
             return reread();
         }
@@ -533,6 +540,42 @@ std::vector<std::string> ScanSession::row(const edi::Project& project, int datas
                                     "' names another file");
     }
     return cells;
+}
+
+std::vector<std::string> ScanSession::rowNow(const edi::Project& project, int dataset) {
+    if (!own_run_) return row(project, dataset);
+    // One set from the first look to the last: the run replaces its files under the same lock.
+    const crysta::PublicationReadLock reading(analysis_dir(project));
+    try {
+        return row(project, dataset);
+    } catch (const std::exception&) {
+        if (!changedOnDisk(project)) throw;
+    }
+    followRun(project);
+    return row(project, dataset);
+}
+
+void ScanSession::followRun(const edi::Project& project) {
+    if (!own_run_->new_pass) throw PassNotTold("the run has yet to tell whether it fits every dataset anew");
+    edi::ScanResultIndex now = edi::index_scan_results(project, datasets_, places_, true);
+    if (!now.error.empty()) throw std::invalid_argument(now.error);
+    for (std::size_t at = 0; at < index().rows.size() && at < now.rows.size(); ++at) {
+        const edi::ScanResultIndex::Row& was = index().rows[at];
+        edi::ScanResultIndex::Row& is = now.rows[at];
+        const bool same = is.offset >= 0 && is.digest == was.digest;
+        const auto told = own_run_->told.find(at);
+        // A new pass replaces the rows of the earlier run, never one of its own; a Continue replaces none.
+        if (told != own_run_->told.end() ? is.offset < 0 || is.digest != told->second
+                                         : was.offset >= 0 && !same && !*own_run_->new_pass) {
+            throw std::invalid_argument("analysis/results.csv changed under the app: the row for '" + datasets_.files[at] +
+                                        "' is not the one read before");
+        }
+        if (same) is.agreement = was.agreement;  // the run's events bring more than the files hold
+    }
+    index_ = std::make_shared<edi::ScanResultIndex>(std::move(now));
+    whole_index_ = false;
+    bank_rule_ = {};
+    noteIndexedStamp(project);
 }
 
 QString ScanSession::outcome(int dataset) const {
