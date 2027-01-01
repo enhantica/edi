@@ -337722,6 +337722,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_cwl_cli.py::test_each_cw_prof
 0.000	tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[wrong-backend]
 0.010	tests/system/py/test_cwl_token_migration.py::test_historical_refusal_capture_requires_exact_bytes_and_location[saved-before-rounded.json]
 0.010	tests/system/py/test_cwl_token_migration.py::test_historical_refusal_capture_requires_exact_bytes_and_location[saved-main.json]
+UNMEASURED:awaiting-ci	tests/system/py/test_cwl_token_migration.py::test_pinned_record_keeps_only_its_one_old_refusal[digest]
+UNMEASURED:awaiting-ci	tests/system/py/test_cwl_token_migration.py::test_pinned_record_keeps_only_its_one_old_refusal[second-refusal]
+UNMEASURED:awaiting-ci	tests/system/py/test_cwl_token_migration.py::test_pinned_record_keeps_only_its_one_old_refusal[token-elsewhere]
 1.620	tests/system/py/test_cwl_token_migration.py::test_no_tracked_file_keeps_a_retired_cw_token
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[changed-input]
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[copied-path]
