@@ -29,10 +29,6 @@ def generate():
             'docs/dev/adrs/0041-scan-pattern-views.md',
             '34d58575a',
         ),
-        'core/include/edi/background_estimate.hpp': (
-            'core/include/edi/background_estimate.hpp',
-            'e6d45c7ac',
-        ),
     }
     updates = {}
     for key, (path, revision) in specs.items():

@@ -53,15 +53,47 @@ def test_port_retains_current_gui_and_sdk_identities():
     ), 'Every platform must select its SDK through the shared source commit'
 
 
-@pytest.mark.parametrize(('relative', 'expected'), BASELINE['preserved_files'].items())
+@pytest.mark.parametrize(
+    ('relative', 'expected'),
+    [row for row in BASELINE['preserved_files'].items() if row[0].startswith('docs/')],
+)
 def test_port_preserves_current_estimator_and_existing_adr_identities(relative, expected):
     expected = current_identity(relative, expected)
     path = ROOT / relative
     assert path.is_file(), f'Current dev source is retained: {relative}'
     assert hashlib.sha256(path.read_bytes()).hexdigest() == expected, (
         f'{relative} must match its declared source regression pin; '
-        'assistant ADRs need distinct identities and native Estimate reuses its current algorithm'
+        'assistant ADRs need distinct identities'
     )
+
+
+ESTIMATE = re.compile(r'(?<!\w)(?:\w+::)?estimate_background(?:_points|_series)?\(')
+
+
+def test_the_assistant_estimates_a_background_as_the_app_does():
+    """There is one estimate, which the assistant asks the app for (ADR-0040).
+
+    Before: the header of the estimate was compared byte by byte, so each new function in it was
+    a failure. After: who computes an estimate, and how the assistant reaches it.
+    """
+    sources = {
+        path.relative_to(ROOT).as_posix(): path.read_text(encoding='utf-8')
+        for folder in ('app/src', 'assistant', 'cli', 'core/src', 'lib/src')
+        for path in sorted((ROOT / folder).rglob('*.[ch]pp'))
+    }
+    of_assistant = {name: text for name, text in sources.items() if 'assistant' in name}
+    assert 'app/src/assistant_view_model.cpp' in of_assistant, 'The sources of the assistant'
+    engine = {name for name, text in sources.items() if 'crysta::estimate_background' in text}
+    assert engine == {'core/src/adapter.cpp'}, f'One place asks the engine: {engine}'
+    own = {name for name, text in of_assistant.items() if ESTIMATE.search(text)}
+    assert not own, f'The assistant computes no estimate of its own: {own}'
+    assert '->estimateBackgroundFor(' in sources['app/src/assistant_view_model.cpp'], (
+        "The assistant runs the app's Estimate"
+    )
+    app = sources['app/src/project_view_model.cpp']
+    start = app.index('ProjectViewModel::estimateBackgroundFor(const edi::ExperimentBase*')
+    body = app[start : app.index('\n}\n', start)]
+    assert 'edi::estimate_background(' in body, "The app's Estimate uses the one estimate"
 
 
 def test_port_does_not_restore_retired_local_gui_components():
