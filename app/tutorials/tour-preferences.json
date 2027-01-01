@@ -8,7 +8,10 @@
           "text": "The cog opens **Preferences**, the settings for the whole app. It is open now on its first tab, **Appearance**, where **Theme** chooses Light, Dark or the system's colours.",
           "page": "home",
           "target": "appBar.button.preferences",
-          "open": true
+          "open": true,
+          "reads": [
+            "preferences.theme"
+          ]
         },
         {
           "title": "Appearance",
