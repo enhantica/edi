@@ -346,7 +346,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -355,7 +355,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -364,7 +364,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -373,7 +373,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -382,7 +382,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -391,7 +391,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -400,7 +400,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -409,7 +409,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
