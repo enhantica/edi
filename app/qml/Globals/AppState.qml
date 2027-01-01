@@ -342,20 +342,55 @@ QtObject {
 
     // Text being typed on a side that goes out of sight stays as it is, neither taken nor given up, and has the focus
     // again when its side is back. One editor for each side; `popupOwner` is the cell whose menu an editor is in.
-    // `typedIn` is the text field with the keyboard: while there is one, no other gets its text back.
+    // `typedIn` is the text field in use: while there is one, no other gets its text back. Each held text keeps the value
+    // its field had (`heldValues`).
     property Item typedIn: null
-    onTypedInChanged: Qt.callLater(endHold)
+    onTypedInChanged: {
+        if (typedIn !== null)
+            messageCut = false;
+        Qt.callLater(endHold);
+        Qt.callLater(giveBackTyping);
+    }
     property Item heldInSide: null
     property Item heldInMain: null
+    property var heldValues: ({})
+    // A press on the sidebar's button or the assistant's is not over yet.
+    property bool pressed: false
+    // The assistant closed by itself while the user wrote to it: what the user types next is meant for it, so a held text
+    // waits for a click.
+    property bool messageCut: false
+    readonly property bool dialogOpen: openDialogs.some(dialog => dialog?.visible ?? false)
+    onDialogOpenChanged: Qt.callLater(giveBackTyping)
     // The assistant is on its way out: Qt moves the focus once more when it is gone, so typing comes back after that.
     property bool assistantLeaves: false
     onAssistantLeavesChanged: Qt.callLater(giveBackTyping)
     readonly property bool sideUsable: sideShown && !assistantInFront && !assistantActs
     onSideUsableChanged: Qt.callLater(giveBackTyping)
     onMainShownChanged: Qt.callLater(giveBackTyping)
-    // Still as it was typed: the editor keeps its text and commits nothing.
+    // Still as it was typed: the editor keeps its text and commits nothing. So does one under the assistant that loses the
+    // focus: nobody would see what it enters.
     function holds(editor: Item): bool {
-        return keeps(editor) && !takingTyped;
+        if (!takingTyped && !keeps(editor) && !editor.activeFocus && underAssistant(editor))
+            holdTyping(editor);
+        const held = keeps(editor) && !takingTyped;
+        // What the field enters itself is its value from then on.
+        if (!held && editor === covered)
+            Qt.callLater(cover, editor);
+        return held;
+    }
+    function underAssistant(editor: Item): bool {
+        const side = assistantInFront && !assistantActs ? sideOf(editor) : "";
+        return side === "side" || side === "main" && AppSizes.oneSide;
+    }
+    // The value a field stands for, to tell whether a fit, an Undo or the assistant changed it under the text.
+    function valueOf(editor: var): var {
+        return editor.item?.value ?? editor.value ?? editor.popupOwner?.editText;
+    }
+    property Item covered: null
+    property var coveredValue: undefined
+    function cover(editor: Item): void {
+        covered = editor;
+        coveredValue = editor === null ? undefined : valueOf(editor);
     }
     // The same until its text is taken: an editor that shows a shorter number at rest goes on showing what was typed.
     property bool takingTyped: false
@@ -373,13 +408,20 @@ QtObject {
     }
     function holdTyping(editor: var): void {
         const side = editor !== null && editor.cursorPosition !== undefined ? sideOf(editor) : "";
-        if (side === "side")
-            heldInSide = editor;
-        else if (side === "main")
-            heldInMain = editor;
-        else
+        const place = side === "side" ? "heldInSide" : "heldInMain";
+        if (side === "" || appState[place] === editor)
             return;
-        editor.popupOwner?.contextMenu.close();
+        heldValues[place] = editor === covered ? coveredValue : valueOf(editor);
+        appState[place] = editor;
+        const menu = editor.popupOwner?.contextMenu ?? null;
+        menu?.close();
+        // Nor does the field used before this one get the focus back from the menu.
+        PopupRetirement.leaveFocus(menu);
+    }
+    function inSight(place: string): bool {
+        const editor = appState[place];
+        const at = editor?.popupOwner?.menuAnchor ?? editor;
+        return at !== null && at.visible && (place === "heldInSide" ? sideUsable && !assistantLeaves : mainShown);
     }
     // The user went back to a held text, which goes on as any other.
     function endHold(): void {
@@ -389,26 +431,31 @@ QtObject {
             heldInMain = null;
     }
     function giveBackTyping(): void {
-        if (sideMoving || typedIn !== null && !keeps(typedIn))
+        if (sideMoving || pressed || messageCut || dialogOpen || typedIn !== null && !keeps(typedIn))
             return;
         for (const place of ["heldInSide", "heldInMain"]) {
             const editor = appState[place];
             const at = editor?.popupOwner?.menuAnchor ?? editor;
-            if (at === null || !at.visible || !at.enabled || !(place === "heldInSide" ? sideUsable && !assistantLeaves : mainShown))
+            if (!inSight(place) || !at.enabled)
                 continue;
             if (editor.popupOwner)
                 editor.popupOwner.openContextMenu(editor.popupOwner, at);
             else
                 editor.forceActiveFocus();
             appState[place] = null;
+            // The other one comes back once this is done.
+            return;
         }
     }
-    // Saving or closing takes what is typed, as in a field with the focus.
+    // Saving or closing takes what is typed on a side out of sight, as in a field with the focus. Not where the user sees
+    // the field's value instead, nor over a value that changed since: that text waits for the user.
     function takeHeldTyping(): void {
         for (const place of ["heldInSide", "heldInMain"]) {
             const editor = appState[place];
+            if (editor === null || inSight(place) || !Object.is(heldValues[place], valueOf(editor)))
+                continue;
             takingTyped = true;
-            editor?.editingFinished();
+            editor.editingFinished();
             takingTyped = false;
             appState[place] = null;
         }

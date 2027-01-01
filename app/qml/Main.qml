@@ -188,7 +188,7 @@ EaComponents.ApplicationWindow {
     }
     function restoreAssistantFocus() {
         // A field that gets back what was typed into it takes the focus itself (AppState.giveBackTyping).
-        if (AppState.heldInSide !== null) {
+        if (AppState.heldInSide !== null || AppState.messageCut && assistantPreviousFocus !== null && "cursorPosition" in assistantPreviousFocus) {
             assistantPreviousFocus = null;
             assistantPreviousPage = null;
             assistantPreviousHost = null;
@@ -810,6 +810,16 @@ EaComponents.ApplicationWindow {
     // (ADR-0108 §3). A field the chat comes to cover keeps it too, until the focus moves on.
     readonly property var focusedItem: activeFocusItem
     readonly property bool typingOutsideChat: focusedItem !== null && "cursorPosition" in focusedItem && !focusedItem.readOnly && assistantPanel !== null && !containsAssistantItem(assistantPanel.contentItem, focusedItem)
+    // The chat's field the user writes in; the focus that leaves it because the chat closes changes nothing.
+    property var messageField: null
+    onFocusedItemChanged: {
+        // Asked of the chat itself: what is bound to it may not have followed yet.
+        const item = window.activeFocusItem;
+        if (item !== null && "cursorPosition" in item && !item.readOnly && assistantPanel !== null && containsAssistantItem(assistantPanel.contentItem, item))
+            messageField = item;
+        else if (assistantPanel?.shown && !AppState.assistantAway)
+            messageField = null;
+    }
     property bool chatAsked: false  // the user's click on the toggle is opening or closing the chat
     property bool chatOpenedByUser: false
     property Item fieldInUse: null  // had the keyboard before the chat covered it
@@ -833,6 +843,8 @@ EaComponents.ApplicationWindow {
             panel.userTypes = Qt.binding(() => window.typingOutsideChat);
             panel.aboutToShow.connect(() => window.chatOpenedByUser = window.chatAsked);
             panel.aboutToHide.connect(() => {
+                AppState.messageCut = !window.chatAsked && AppState.mover === null && window.messageField !== null && window.messageField.text !== "";
+                window.messageField = null;
                 if (window.chatAsked || !window.typingOutsideChat)
                     window.retireAssistantFocus();
             });
@@ -995,20 +1007,25 @@ EaComponents.ApplicationWindow {
     Binding {
         target: AppState
         property: "typedIn"
-        value: window.textFocused && !window.activeFocusItem.readOnly ? window.activeFocusItem : null
+        value: window.textFocused && window.activeFocusItem.visible && !window.activeFocusItem.readOnly ? window.activeFocusItem : null
     }
     // A side that goes out of sight keeps what is typed there (AppState.holdTyping) and gives up the focus, which
     // would otherwise stay with a control nobody sees; Tab goes on from the button that shows the side again. Under an
     // assistant that opened by itself the field keeps the focus (ADR-0108 §3).
     function leaveHiddenSide(): void {
+        if (!AppState.assistantInFront)
+            AppState.covered = null;
         const item = window.activeFocusItem;
         if (item === null)
             return;
         const side = AppState.sideOf(item);
         if (side === "side" ? AppState.sideUsable : side !== "main" || AppState.mainShown)
             return;
-        if (AppState.assistantInFront && !AppState.assistantActs && !window.chatAsked && AppState.typedIn === item)
+        if (AppState.underAssistant(item) && !window.chatAsked && AppState.typedIn === item) {
+            if (AppState.covered !== item)
+                AppState.cover(item);
             return;
+        }
         AppState.holdTyping(item);
         if (side === "main" || !AppState.sideShown)
             sideBarToggle.forceActiveFocus();
@@ -1024,21 +1041,26 @@ EaComponents.ApplicationWindow {
         function onAssistantActsChanged() {
             window.leaveHiddenSide();
         }
+        // A fit that starts makes the field read-only.
+        function onTypedInChanged() {
+            if (AppState.typedIn === null)
+                window.leaveHiddenSide();
+        }
     }
     onAssistantCurrentPageChanged: Qt.callLater(AppState.giveBackTyping)
     // A press on one of the two buttons, before it closes the menu a value is typed into (ApplicationInfo): the text is
     // kept, and given back if the press hides nothing.
     function pressedAt(x: real, y: real): void {
         const over = button => button.visible && button.contains(button.mapFromItem(null, x, y));
-        heldByPress = over(sideBarToggle) || over(assistantToggle);
-        if (heldByPress)
+        AppState.pressed = over(sideBarToggle) || over(assistantToggle);
+        if (AppState.pressed)
             AppState.holdTyping(window.activeFocusItem);
     }
-    property bool heldByPress: false
     function pressEnded(): void {
-        if (heldByPress)
+        if (AppState.pressed || AppState.messageCut)
             Qt.callLater(AppState.giveBackTyping);
-        heldByPress = false;
+        AppState.pressed = false;
+        AppState.messageCut = false;
     }
     // The width steps as last measured, so a chosen width mode holds before any project's table is laid out, and kept
     // whenever a table notes them again (the owner, 2026-11-22).
@@ -1097,8 +1119,14 @@ EaComponents.ApplicationWindow {
         AppState.finishDescription();
         if (!window.textFocused || Session.project === null || Session.project.saving)
             return;
-        window.typedField = window.activeFocusItem;
+        // Under the assistant nobody sees the text or that its value changed meanwhile.
+        const item = window.activeFocusItem;
+        if (item === AppState.covered && AppState.underAssistant(item) && !Object.is(AppState.coveredValue, AppState.valueOf(item)))
+            return;
+        window.typedField = item;
+        AppState.takingTyped = true;
         window.typedField.focus = false;
+        AppState.takingTyped = false;
         window.typedField?.forceActiveFocus();
         window.typedField = null;
     }
