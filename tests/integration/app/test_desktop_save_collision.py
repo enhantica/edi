@@ -134,6 +134,16 @@ def snapshot(path):
     return path.read_bytes() if path.exists() else None
 
 
+def mark_as_own(path, kind, case):
+    """Give the archive of one case bytes no other has, where its format takes them."""
+    if kind == 'zip':
+        with zipfile.ZipFile(path, 'a') as archive:
+            archive.comment = case.encode()
+    elif kind == 'h5':
+        with path.open('ab') as file:
+            file.write(case.encode())
+
+
 def prepare(tmp_path, route, kind, collision):
     suffix = '' if kind == 'folder' else '.' + kind
     source_kind = kind if route == 'ordinary' else 'folder'
@@ -148,6 +158,8 @@ def prepare(tmp_path, route, kind, collision):
         destination = source
     elif collision == 'project':
         author_project(destination, kind, OLD_TITLE)
+        # All cases share one trash, where this file must be told from another case's.
+        mark_as_own(destination, kind, tmp_path.name)
     elif collision == 'notes' and kind == 'folder':
         destination.mkdir()
         (destination / 'notes.txt').write_text(NOTES, encoding='utf-8')
