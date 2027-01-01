@@ -160,5 +160,11 @@ TestCase {
         const before = Session.project.experiments.count;
         verify(!Session.project.duplicateExperiment(), "Direct invocation must also refuse a scan experiment duplicate");
         compare(Session.project.experiments.count, before, "A refused scan duplicate must leave its template inventory unchanged");
+        const refusal = findChild(appWindow, "refusal.dialog");
+        tryCompare(refusal, "opened", true, 3000, "The app says why it refuses the copy");
+        verify(findChild(refusal.contentItem, "refusal.dialog.message").text !== "", "The refusal has a reason the user can read");
+        // Left open, it would take the next test's press.
+        refusal.close();
+        tryCompare(refusal, "visible", false, 2000, "The refusal closes before the next press");
     }
 }
