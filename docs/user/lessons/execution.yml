@@ -74,20 +74,21 @@
       - '^3001 reference points, 3001 imported points, largest intensity difference 0\.(?:00[0-9]{2}|0100)$'
 
 '2.3':
+  # The example is the pattern at 300 K with the occupancies held at 1, so the lesson frees them.
   app:
     manual: Inspect the fitted structure values in the App.
   python:
     result:
       step-08:
-        - '^O1 occupancy .* -> <occ = 0\.91[5-7]\(\d+\) \(free=True\)>, y 0\.2500$'
-        - '^O2 occupancy .* -> <occ = 0\.9(?:5[89]|60)\(\d+\) \(free=True\)>, y 0\.2500$'
+        - '^O1 occupancy .* -> <occ = 0\.91[6-8]\(\d+\) \(free=True\)>, y 0\.2500$'
+        - '^O2 occupancy .* -> <occ = 0\.9(?:59|6[01])\(\d+\) \(free=True\)>, y 0\.2500$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
       step-08:
-        - '^O1 O \S+ 0\.25\s+\S+ c 4 0\.91[5-7]\('
-        - '^O2 O \S+ 0\.25\s+\S+ c 4 0\.9(?:5[89]|60)\('
-        - '^O3 O .* d 8 0\.95[3-5]\('
+        - '^O1 O \S+ 0\.25\s+\S+ c 4 0\.91[6-8]\('
+        - '^O2 O \S+ 0\.25\s+\S+ c 4 0\.9(?:59|6[01])\('
+        - '^O3 O .* d 8 0\.96[0-2]\('
 
 '2.4':
   app:
