@@ -23,13 +23,13 @@
     "new_start": {
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
-      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference."
     }
   },
   "quantities": {
     "n_free": {
       "value": 23.0,
-      "kind": "regression-pin",
+      "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -46,9 +46,9 @@
       "tol_rel": null
     },
     "param.cell_length_a.value": {
-      "value": 5.431100116,
-      "kind": "regression-pin",
-      "tol_abs": 0.00011910360698,
+      "value": 5.4308834,
+      "kind": "reference",
+      "tol_abs": 0.0001191783385,
       "tol_rel": null
     },
     "iterations": {
@@ -58,30 +58,10 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 3.614037061,
+      "value": 3.610940912,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
-    }
-  },
-  "references": {
-    "engine": "FullProf 8.40",
-    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-tof_si-sepd/reference.json",
-    "project": "tests/fixtures/projects/pd-neut-tof_si-sepd",
-    "difference": "The value belongs to the model with alpha1 fixed at 0.5971; the project now fixes it at 0.5.",
-    "quantities": {
-      "n_free": {
-        "value": 23.0,
-        "kind": "reference",
-        "tol_abs": 0.0,
-        "tol_rel": null
-      },
-      "param.cell_length_a.value": {
-        "value": 5.4308834,
-        "kind": "reference",
-        "tol_abs": 0.0001191783385,
-        "tol_rel": null
-      }
     }
   }
 }

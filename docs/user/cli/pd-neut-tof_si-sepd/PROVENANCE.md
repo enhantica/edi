@@ -19,7 +19,7 @@ started the way a user's own measurement would be.
 | --- | --- | --- |
 | d-to-TOF zero | 0, free | the catalogue's zero-shift rule |
 | σ₀, σ₁, γ₁, β₀, β₁ | 3, 30, 3, 0.04, 0.01, free | one significant figure of the tutorial's values |
-| α₁ | 0.5, fixed | rounded; the source has 0.5971 |
+| α₁ | 0.5971, fixed | the instrument's value, as in the source |
 | cell a | 5.43, free | two decimals |
 | Si Biso | 0, free | visibly below the result |
 | scale | 350, free | visibly away from the result |
@@ -54,22 +54,10 @@ another start or result, the project's files and this section hold. One fit from
 | | Before | Now |
 | --- | --- | --- |
 | free parameters | 23 | 23 |
-| reduced χ² | 3.611 | 3.614 |
+| reduced χ² | 3.611 | 3.611 |
 | R<sub>wp</sub> | 6.94 % | 6.94 % |
 
 A second fit from the result changes χ² by less than 0.03 %.
 
-The fixed α₁ makes the difference: it is now 0.5, and with 0.5971, as in the reference, the new start gives a = 5.430882 Å.
-
-### A value of FullProf for the former model
-
-`expected.json` keeps this value of FullProf under `references`, with its limit. It is compared with a fit of the
-former example, kept unchanged in `tests/fixtures/projects/pd-neut-tof_si-sepd`. It belongs to the former model, with
-α₁ fixed at 0.5971.
-
-| | FullProf | Limit | edi, former model | edi, present model |
-| --- | --- | --- | --- | --- |
-| cell a | 5.430883 | 0.00012 | 5.430882 | 5.4311 |
-
-From the former start the present model ends at the same reduced χ² (3.614), so the model makes the difference, not
-the start.
+α₁ is fixed, so it keeps the reference's 0.5971: a fixed value is no start, and a rounded 0.5 moved the cell to
+5.4311 Å. The fit from the new start gives a = 5.430882 Å, where the reference has 5.430883 Å.
