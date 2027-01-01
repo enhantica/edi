@@ -2,8 +2,8 @@
 """The app collects no QML garbage while a workflow page loads (app/src/engine_setup.cpp).
 
 Starts of the real app. Its engine names each step of a collection. Its trace says when collections
-are held back and let go, how many pages were loading and ready then, and when a 10 ms timer runs,
-so when other work goes on.
+are held back and let go, how many pages and tabs were loading and ready then, and when a 10 ms
+timer runs, so when other work goes on.
 """
 
 from __future__ import annotations
@@ -48,6 +48,8 @@ REPLACE = 'open-cli-project:pd-neut-cwl_hs-hrpt'
 WORKFLOW_PAGES = 5
 # Without a project only Project and Structure are built, one after the other (ADR-0052).
 PAGES_AHEAD = 2
+# The Project page's closed tabs, built after it: Extra, Info, Tools and Settings (ADR-0052).
+CLOSED_TABS = 4
 
 
 def run_app(tmp_path: Path, steps: str) -> list[tuple[str, dict]]:
@@ -94,7 +96,11 @@ def last_release(happened: list[tuple[str, dict]]) -> int:
             assert about['held'] is not held
             held = about['held']
             assert not about['given_up'], 'a hold reached its limit'
-            assert (about['loading'] > 0) is held, 'a hold is not the time in which a page loads'
+            loading = about['loading'] + about['tabs_loading']
+            assert (loading > 0) is held, 'a hold is not the time in which a page or tab loads'
+            assert about['tabs_loading'] + about['tabs_ready'] <= CLOSED_TABS, (
+                'more tabs are built than the Project page has closed ones'
+            )
             release = place
         else:
             assert not (held and what == 'step'), 'a collection ran while a page was loading'

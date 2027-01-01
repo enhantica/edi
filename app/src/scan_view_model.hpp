@@ -138,10 +138,12 @@ class ScanViewModel : public QObject {
     // Actual model listing, captured from the files the view model adopted, plus the independent session encoding.
     const QJsonObject& traceSource() const { return trace_source_; }
     static QJsonObject traceSource(const edi::ScanDatasets& datasets);
-    bool traceDatasetRead(std::size_t dataset) const {
+#endif
+    // Whether a dataset's points have come, or its file was found unreadable. Its generation does not tell: a new axis
+    // gives those not read yet one too.
+    bool datasetRead(std::size_t dataset) const {
         return dataset < state_.size() && state_[dataset] == State::Read;
     }
-#endif
 
     bool wanted() const { return wanted_; }
     void setWanted(bool wanted);

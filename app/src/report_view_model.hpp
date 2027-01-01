@@ -67,6 +67,7 @@ struct ReportHeader {
     Q_PROPERTY(QStringList structure_ids MEMBER structure_ids CONSTANT)
     Q_PROPERTY(QStringList experiment_ids MEMBER experiment_ids CONSTANT)
     Q_PROPERTY(QStringList sections MEMBER sections CONSTANT)
+    Q_PROPERTY(QString generated MEMBER generated CONSTANT)
 
    public:
     QString title;
@@ -76,22 +77,23 @@ struct ReportHeader {
     QStringList structure_ids;
     QStringList experiment_ids;
     QStringList sections;
+    QString generated;
 };
 
 // The Report page (edi ADR-0036): the report model built from the project and the page's Contents and Export, given to
 // QML as the model's JSON values, rebuilt once per coalesced change. Its options are the project's report settings
 // (ADR-0036 §7), which the Contents boxes, the Embed checkbox and the Analysis page's correlation level and x axis
 // edit; the page reads the model only, never the project.
-// A long report table's rows, one `cells` string per row (cells joined by U+001F, as ReportTable splits them), for the
-// preview's windowed list: the rows stay in C++, so a table of thousands of points is never converted to QML values.
+// A report table's rows, one `cells` string per row (cells joined by U+001F, as ReportTable splits them), for the
+// preview's lists. A long table's are the report's own and stay in C++, so thousands of points are never converted to QML
+// values. New rows are one change of the rows that differ (ADR-0102 rule 2), so a row keeps its delegate while it exists.
 class ReportRowsModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by the report")
 
    public:
-    explicit ReportRowsModel(QObject* parent) : QAbstractListModel(parent) {}
-    void setRows(const QStringList& rows);
+    explicit ReportRowsModel(QObject* parent = nullptr) : QAbstractListModel(parent) {}
+    Q_INVOKABLE void setRows(const QStringList& rows);
     int rowCount(const QModelIndex& parent = QModelIndex()) const override { return parent.isValid() ? 0 : static_cast<int>(rows_.size()); }
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole + 1, "cells"}}; }
@@ -302,6 +304,7 @@ class ReportViewModel : public QObject {
         std::shared_ptr<const InView> in_view;  // see showsPart
         std::function<bool()> wanted;           // whether no newer request replaced this one
         bool renews = false;  // a whole report is on view, which stays but for the parts in view
+        std::string generated;  // the time the report states (report_time_); empty: when it is made
     };
     // What a build makes, on any thread: the model, its JSON and QML text, and the saved reports' digests.
     struct Built {
@@ -417,8 +420,12 @@ class ReportViewModel : public QObject {
     mutable qint64 trace_project_revision_ = 0;
     qint64 trace_completed_refreshes_ = 0;
     std::uint64_t trace_work_generation_ = 0;
+    std::uint64_t trace_parts_generation_ = 0;  // the newest build of which a part was shown
 #endif
     std::uint64_t running_generation_ = 0;
+    // The time the page's next report states, from when its header is read or its build begins until that build ends, so
+    // the title block shown first stays as it is.
+    mutable std::string report_time_;
     mutable std::uint64_t queued_generation_ = 0;
     mutable bool running_withdrawn_ = false;
     std::shared_ptr<std::atomic<std::uint64_t>> wanted_ = std::make_shared<std::atomic<std::uint64_t>>(0);
