@@ -17816,7 +17816,7 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
             continue;
         }
         if (!p.uncertainty.get().is_none()) {
-            p.start_value = p.value.get();
+            p.start_value = before_fit.at(&p).first;  // a phase left out has its group's fitted value by now
             p.start_uncertainty = p.uncertainty.get();
             p.uncertainty = crysta::Uncertainty::none();
         } else {
