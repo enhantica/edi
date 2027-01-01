@@ -10677,13 +10677,34 @@ private slots:
     }
 
     // A save takes the list of results edi has when the result files are carried as they are, and it is the one a new
-    // read of the saved files gives; files that changed on disk refuse the save as before.
+    // read of the saved files gives; files that changed on disk refuse the save as before. Of a scan inside the project
+    // the list is read again: the save stages its files in another folder.
+    void aSaveKeepsTheResultsListOfUnchangedFiles_data() {
+        QTest::addColumn<bool>("linked");
+        QTest::newRow("files beside the project") << true;
+        QTest::newRow("files inside the project") << false;
+    }
     void aSaveKeepsTheResultsListOfUnchangedFiles() {
+        QFETCH(const bool, linked);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString place = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_context/long-scan", place.toStdString(),
                               std::filesystem::copy_options::recursive);
+        if (linked) {
+            QVERIFY(QDir().rename(place + QStringLiteral("/scan"), root.filePath(QStringLiteral("scan"))));
+            const auto relink = [&place](const char* name, const QByteArray& before, const QByteArray& after) {
+                QFile file(place + QLatin1String(name));
+                if (!file.open(QIODevice::ReadOnly)) return false;
+                QByteArray text = file.readAll();
+                file.close();
+                if (!text.contains(before) || !file.open(QIODevice::WriteOnly)) return false;
+                text.replace(before, after);
+                return file.write(text) == text.size();
+            };
+            QVERIFY(relink("/analysis/analysis.edi", "_sequential_fit.data_dir scan", "_sequential_fit.data_dir ../scan"));
+            QVERIFY(relink("/analysis/results.csv", "\nscan/", "\n../scan/"));
+        }
         edi_app::Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         auto* project = session.project();
@@ -10708,11 +10729,18 @@ private slots:
                 QCOMPARE(held.rows[i].extracted, read.rows[i].extracted);
             }
         };
+        project->setIncludeDataOnSave(QStringLiteral("linked"));
+        // The first save writes the project in today's form, and so reads its results again.
+        project->setTitle(QStringLiteral("In the present form"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        sameAsRead(place);
+        if (QTest::currentTestFailed()) return;
         const auto before = project->scanSession()->indexSnapshot();
         project->setTitle(QStringLiteral("Saved"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        QCOMPARE(project->scanSession()->indexSnapshot().get(), before.get());
+        QCOMPARE(project->scanSession()->indexSnapshot().get() == before.get(), linked);
         sameAsRead(place);
         if (QTest::currentTestFailed()) return;
         const QString copy = root.filePath(QStringLiteral("elsewhere/copy"));
@@ -10727,7 +10755,10 @@ private slots:
         QVERIFY(results.open(QIODevice::WriteOnly) && results.write(rows.left(rows.lastIndexOf('\n', -2) + 1)) > 0);
         results.close();
         project->setTitle(QStringLiteral("Changed"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         QVERIFY(!session.save());
+        QVERIFY2(session.lastError().startsWith(QStringLiteral("analysis/results.csv changed on disk")),
+                 qPrintable(session.lastError()));
     }
 
     // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
