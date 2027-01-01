@@ -89,6 +89,7 @@ def assert_command_pairs(page):
     return len(pairs)
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_every_built_command_line_page_uses_equivalent_command_tab_pairs(
     built_site,  # noqa: F811 - shared real build fixture
 ):
@@ -100,6 +101,7 @@ def test_every_built_command_line_page_uses_equivalent_command_tab_pairs(
     assert pairs, 'Gate 5: the page walk actually observes command examples'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_selecting_a_package_tab_switches_all_command_pairs_on_the_built_page(
     built_site,  # noqa: F811 - shared real build fixture
     tmp_path,

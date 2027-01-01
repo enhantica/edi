@@ -279,6 +279,7 @@ def private_findings(entries):
     ]
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_tree_has_no_personal_paths_or_private_citations():
     findings = private_findings(publication_texts())
     assert not findings, (
@@ -317,6 +318,7 @@ def process_findings(entries):
     return findings
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_process_references_are_confined_to_test_names():
     findings = process_findings(publication_texts())
     assert not findings, (
@@ -325,6 +327,7 @@ def test_process_references_are_confined_to_test_names():
     )
 
 
+@pytest.mark.live_examples('The search for build files covers the whole app folder.')
 def test_source_and_application_licences_are_complete():
     source = ROOT / 'LICENSE'
     application = ROOT / 'COPYING'
@@ -476,6 +479,7 @@ def test_python_distribution_includes_binding_licences():
         )
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_production_sources_carry_bsd_spdx():
     # The unmodified pugixml 1.15 files from fec97749a keep their original MIT terms.
     # Keep the exception to these exact bytes, including the bundled licence.
@@ -2252,6 +2256,7 @@ def secret_findings(entries):
     ]
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_independent_secret_predicate_checks_every_decoded_member():
     findings = secret_findings(publication_texts())
     assert not findings, (

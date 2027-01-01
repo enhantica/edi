@@ -12,10 +12,11 @@ from tests.fixtures import wish_banks
 from tests.fixtures.project_exports import powder
 from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, write_xye
 from tests.integration.app.online_load_host import run_online_host
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 D20_PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project'
-WISH_BANK = wish_banks.bank_paths(ROOT / wish_banks.PROJECT)[0]
+WISH_BANK = wish_banks.bank_paths(ROOT / fixed_source_path(wish_banks.PROJECT))[0]
 
 
 def write_wish_pattern(mailbox):

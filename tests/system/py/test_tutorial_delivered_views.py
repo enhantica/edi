@@ -102,6 +102,7 @@ def delivered_views(tmp_path_factory):
     return results
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 @pytest.mark.parametrize('target', ['point', 'tick'])
 def test_hover_box_matches_the_app_readout_including_miller_indices(
@@ -118,6 +119,7 @@ def test_hover_box_matches_the_app_readout_including_miller_indices(
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 def test_bragg_ticks_use_the_actual_app_structure_colour(surface, delivered_views):
     ticks = [row for row in delivered_views[surface]['traces'] if row.get('yaxis') == 'y2']
@@ -131,6 +133,7 @@ def test_bragg_ticks_use_the_actual_app_structure_colour(surface, delivered_view
     ), 'Gate 9: Bragg ticks follow the actual app structure colour without a palette offset'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 @pytest.mark.parametrize('target', ['point', 'tick'])
 def test_hover_lines_and_segments_have_the_apps_semantic_colours(surface, target, delivered_views):
@@ -152,6 +155,7 @@ def test_hover_lines_and_segments_have_the_apps_semantic_colours(surface, target
             ), 'Gate 9: each hover line or rich-text segment has its exact app semantic colour'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, delivered_views):
     labels = delivered_views[surface]['structureLabels']
@@ -235,6 +239,7 @@ def chart_spec_with_checked_pane_spacing(view, structure_count):
     return spec
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography(
     delivered_views,
 ):
@@ -247,6 +252,7 @@ def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_documen
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(tmp_path):
     fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     copied = shutil.copytree(fixture, tmp_path / 'project')
@@ -287,6 +293,7 @@ def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(t
     ), 'Gate 9: fitted-parameter tables have identical computed padding and row stripes'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 def test_all_eight_pattern_buttons_are_present_on_report_and_notebook(surface, delivered_views):
     figures = [
@@ -324,6 +331,7 @@ def test_notebook_layer_adds_no_chart_or_parameter_table_overrides():
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 def test_every_delivered_view_places_save_image_rightmost_in_its_own_group(
     surface, delivered_views
@@ -361,6 +369,7 @@ def test_every_delivered_view_places_save_image_rightmost_in_its_own_group(
         )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['report', 'pattern'])
 def test_each_delivered_pattern_hides_the_default_plotting_toolbar(surface, delivered_views):
     assert delivered_views[surface]['modebar'] is False, (

@@ -412,11 +412,11 @@ def _tutorial_stage_matches(repo: Path, node_file: str, staged: Path) -> bool:
     actual = _catalogue_tree_bytes(staged)
     if not actual or any(not path.resolve().is_relative_to(staged) for path in staged.rglob('*')):
         return False
-    rows = yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
-    for row in rows:
+    # The recipes start from the fixed copies, which a change of a shipped example does not reach.
+    for row in fixture_manifest(repo)['cli']:
         if row.get('user-facing') is not True:
             continue
-        source = repo / 'docs/user/cli' / row['id'] / 'project'
+        source = fixture_project(row['id'], repo)
         before = _catalogue_tree_bytes(source)
         if not set(before) <= set(actual):
             continue

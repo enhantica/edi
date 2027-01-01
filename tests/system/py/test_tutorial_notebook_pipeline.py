@@ -33,6 +33,7 @@ def all_run(tmp_path_factory):
     return root, result
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_run_task_executes_every_case_and_writes_real_outputs(all_run):
     root, result = all_run
     assert result.returncode == 0, (
@@ -56,6 +57,7 @@ def test_run_task_executes_every_case_and_writes_real_outputs(all_run):
         )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_each_notebook_uses_a_fresh_kernel_and_working_folder(all_run):
     root, result = all_run
     assert result.returncode == 0, 'Gate 3: the namespace-isolation control must run successfully'
@@ -83,6 +85,7 @@ def test_each_notebook_uses_a_fresh_kernel_and_working_folder(all_run):
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_a_failing_cell_fails_the_run_task_and_names_the_case(tmp_path):
     root = stage(tmp_path / 'source')
     case = CASES[-1]
@@ -96,6 +99,7 @@ def test_a_failing_cell_fails_the_run_task_and_names_the_case(tmp_path):
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('invalid', ['unrun', 'error'])
 def test_strict_converter_refuses_unrun_or_failed_notebooks(tmp_path, invalid):
     root = stage(tmp_path / 'source')
@@ -165,6 +169,7 @@ def test_strict_converter_refuses_unrun_or_failed_notebooks(tmp_path, invalid):
             )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_conversion_preserves_outputs_drops_hidden_cells_and_never_executes(tmp_path):
     root = stage(tmp_path / 'source')
     lesson_inputs(root)
