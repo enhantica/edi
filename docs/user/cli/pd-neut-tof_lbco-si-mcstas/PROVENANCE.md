@@ -64,11 +64,18 @@ A second fit from the result changes χ² by less than 0.03 %.
 
 B iso of La and Ba is fixed at 0.2 Å² and that of Si at 0.89 Å², the values of diffraction-lib's tutorial; they were 0.5.
 
-These values of the other program stay the reference, and the fit from the new start misses their limits:
-
-| | Reference | edi now | Limit |
-| --- | --- | --- | --- |
-| R<sub>wp</sub> | 0.0504 | 0.04575959 | 0.0025 |
-| lbco.O, B iso | 2.347119 | 2.1678 | 0.063 |
-
 The reference has the B iso of La, Ba and Si at 0.5 Å².
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-tof_lbco-si-mcstas`. They belong to the former
+model, with the B iso of La, Ba and Si at 0.5 Å².
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.0504 | 0.0025 | 0.05040848 | 0.04575959 |
+| lbco O, B iso | 2.347119 | 0.063 | 2.347121 | 2.1678 |
+
+From the former start the present model ends at the same reduced χ² (3.425), so the model makes the difference, not
+the start.
