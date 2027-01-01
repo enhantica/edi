@@ -2271,7 +2271,16 @@ def publication_scan_parts():
     require_success(tracked, 'publication partitions must enumerate every committed file')
     require_success(untracked, 'publication partitions must enumerate every additional input')
     # Partition every source byte. Archives remain intact and literal symlink targets survive.
-    excluded = ('.git/', '.pixi/', 'build/', 'site/', 'node_modules/', '__pycache__/')
+    # CI unpacks the engine it tests with into the checkout; that is never published from here.
+    excluded = (
+        '.git/',
+        '.pixi/',
+        'build/',
+        'site/',
+        'node_modules/',
+        '__pycache__/',
+        'crysta-sdk-archives/',
+    )
     names = set(tracked.stdout.split('\0')) | {
         name for name in untracked.stdout.split('\0') if not name.startswith(excluded)
     }
