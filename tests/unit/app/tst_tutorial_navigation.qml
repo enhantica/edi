@@ -1259,8 +1259,13 @@ TestCase {
     }
     // A window the row before opened would take this row's first click.
     function closeDialogs() {
-        for (const dialog of Probe.visibleDialogs(app)) {
-            dialog.close();
+        // A question about an entry hangs on the window's overlay, out of reach of the probe. It is answered with Cancel.
+        const asked = AppState.openDialogs.filter(dialog => dialog && dialog.visible && dialog.objectName === "entry.question");
+        for (const dialog of [...asked, ...Probe.visibleDialogs(app).filter(dialog => !asked.includes(dialog))]) {
+            if (asked.includes(dialog))
+                dialog.reject();
+            else
+                dialog.close();
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 return !dialog.visible;
@@ -1903,6 +1908,12 @@ TestCase {
             jumpToStep(index + 1);
             const reached = checkSidebarArrival(step, index, group, "Back", () => {
                 press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false);
+                // Leaving a new row can ask about it, once the step has changed.
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.incubate(app);
+                    return authoredStep === index && !panel.settling;
+                }, cardLimit, "Back reaches the card before");
                 // ADR-0064: the window the following card opened may still cover this control. The learner closes it.
                 if (!Probe.visibleDialogs(app).some(dialog => dialog.contentItem && Render.descendants(dialog.contentItem).includes(requiredTargetItems(step.target)[0])))
                     closeDialogs();
@@ -2028,8 +2039,13 @@ TestCase {
                 const targetBox = Geometry.rect(surface, app.contentItem), frame = targetFrame(), pointer = paintedPointer();
                 verify(Geometry.overlap(frame, targetBox) > 0, "The visible frame belongs to the named table, cell or tool: " + step.target);
                 verify(Geometry.pointDistance(pointer.tip, frame) <= 2, "The painted pointer touches that target frame: " + step.target);
-                verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize,
-                    "The painted pointer reaches the named rendered control: " + step.target);
+                if (step.target === "correlations.grid")
+                    // A step on a whole view frames the area of the view, not the matrix drawn in it.
+                    verify(frame.x <= targetBox.x && frame.y <= targetBox.y && frame.x + frame.width >= targetBox.x + targetBox.width
+                           && frame.y + frame.height >= targetBox.y + targetBox.height, "The frame of the view holds the whole matrix: " + JSON.stringify({frame, targetBox}));
+                else
+                    verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+                        "The painted pointer reaches the named rendered control: " + step.target);
             }
         }
         console.info("TUTORIAL_FIELD_POINTER " + JSON.stringify({id: tutorial, step: index + 1, target: step.target,
