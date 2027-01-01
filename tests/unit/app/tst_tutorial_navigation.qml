@@ -3147,6 +3147,8 @@ TestCase {
                     progress.push(label.text);
         const at = bodyBox();
         return {
+            page: app.appBarCentralTabs.currentIndex,
+            tabs: JSON.stringify(selectedContext(items)),
             context: JSON.stringify([app.appBarCentralTabs.currentIndex, selectedContext(items), groups.map(item => [item.objectName, item.height]), scrolls.map(item => [item.objectName, item.contentY])]),
             opacity: panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0,
             x: at.x,
@@ -3233,6 +3235,13 @@ TestCase {
         compare(final.shownStep, shown, "The trace ends at the destination step");
         const blank = trace.findIndex(frame => frame.opacity === 0);
         verify(blank > 0, "The old card completely disappears before the destination is painted");
+        // Next first does what the old step asks (ADR-0064): that may open its page or tab, or add a line to its card.
+        const action = data.index ? previousStep.check ?? "" : "";
+        const opensPage = /^page:(\w+)$/.exec(action), opensTab = /^open:/.test(action);
+        const leaving = action ? trace.slice(0, blank).map(frame => frame.opacity).lastIndexOf(1) : 0;
+        const held = trace[leaving];
+        if (opensPage)
+            compare(held.page, workflowPages[opensPage[1]], "The old step's action opens the page it names before the card fades");
         const appearing = trace.findIndex((frame, index) => index > blank && frame.opacity > 0);
         verify(appearing > blank, "A rendered blank separates the old and new cards");
         verify(trace.slice(1, blank).some(frame => frame.opacity > 0 && frame.opacity < 1),
@@ -3247,7 +3256,7 @@ TestCase {
                 continue;
             }
             const old = index < blank;
-            const card = old ? initial : final, progress = old ? oldText : nextText;
+            const card = old ? held : final, progress = old ? oldText : nextText;
             if (index > 0) {
                 const prior = trace[index - 1].opacity;
                 verify(old ? frame.opacity <= prior : frame.opacity >= prior,
@@ -3257,8 +3266,22 @@ TestCase {
             compare(frame.calloutProgress, progress, "The callout shows the step it is actually painting");
             verify(frame.progress.includes(progress) && !frame.progress.includes(old ? nextText : oldText),
                    "Only the painted step is shown in the status strip while its card is visible");
+            if (old && action) {
+                verify(frame.page === initial.page || (opensPage && frame.page === held.page),
+                       "While the old card is visible, only its own action changes the page");
+                if (!opensPage && !opensTab)
+                    compare(frame.tabs, initial.tabs, "While the old card is visible, no other tab opens");
+                if (index < leaving)
+                    continue;
+            }
             for (const edge of ["x", "y", "width", "height"])
                 fuzzyCompare(frame[edge], card[edge], 0.5, "The displayed card keeps its settled geometry through the fade: " + edge);
+            if (old && opensPage) {
+                // The opened page still builds its groups.
+                compare(frame.page, held.page, "The page stays while the old card fades");
+                compare(frame.tabs, held.tabs, "The tabs stay while the old card fades");
+                continue;
+            }
             compare(frame.context, card.context, old
                 ? "The page, tabs, groups and scrolls retain the old context while its card is visible"
                 : "The page, tabs, groups and scrolls are already settled when the new card becomes visible");
