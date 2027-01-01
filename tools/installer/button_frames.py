@@ -13,10 +13,10 @@ Qt (6.9.3) and no installer:
 
     pip install PySide6-Essentials==6.9.3
     python tools/installer/button_frames.py [--pictures FOLDER] [--sheet OTHER.qss] [--mac-room]
-        [--font PX]
+        [--font PIXELS]
 
 --mac-room gives Linux or Windows the room macOS leaves around its own push buttons and its late
-Cancel button. --font draws the text at another size than the sheets' 14 px.
+Cancel button. --font is a larger system font, as a user can set one.
 """
 
 import argparse
@@ -162,12 +162,13 @@ class Picture:
 
 def capital(picture: Picture, widget: QWidget, area: QRect, column: float) -> float:
     """The middle of the capital starting at `column` of `area`, from the area's top."""
+    height = QFontMetricsF(widget.font()).capHeight()
     letter = QRect(area)
     letter.setLeft(area.x() + int(column) - 1)
-    letter.setWidth(6)
+    letter.setWidth(max(6, round(height * 0.65)))  # up to the tip of an A
     # From its top, as the tail of a Q or a letter touching it reaches lower than a capital does.
     top = picture.runs(letter, across=False, least=15)[0][0]
-    return top + QFontMetricsF(widget.font()).capHeight() / 2
+    return top + height / 2
 
 
 def button_middle(picture: Picture, button: QPushButton, rect: QRect) -> float | None:
@@ -294,19 +295,21 @@ def rows(title: str, page: QWidget) -> tuple[bool, list]:
         band = QRect(0, round(middle) - 12, page.width(), 24)
         off = middle - band.y()
         name = picture.runs(QRect(27, band.y(), 300, 24), across=True)[0]
-        size = picture.runs(QRect(500, band.y(), 118, 24), across=True)[-1]
+        size = picture.runs(QRect(500, band.y(), 118, 24), across=True)
         label = page.findChild(QLabel)
         text = capital(picture, label, QRect(27, band.y(), 300, 24), name[0]) - off
-        unit = picture.middle(QRect(500, band.y(), 118, 24), size) - off
+        unit = picture.middle(QRect(500, band.y(), 118, 24), (size[0][0], size[-1][1])) - off
         step = middle - seen[-1] if seen else 32
         level &= abs(step - 32) <= 0.5 and max(abs(text), abs(unit)) <= 1
         seen.append(middle)
         print(
             f'    box middle {middle:>6.1f} high {bottom - top:>4.1f} step {step:>4.1f}'
-            f'  name to box {text:+.1f}  size to box {unit:+.1f}, ends at {500 + size[1]:.1f}'
+            f'  name to box {text:+.1f}  size to box {unit:+.1f}, ends at {500 + size[-1][1]:.1f}'
         )
-    heads = picture.runs(QRect(400, 24, 218, 24), across=False)
-    seen.append(24 + heads[0][0])
+    # The heads stand a row above the first box.
+    above = round(seen[0]) - 48
+    heads = picture.runs(QRect(400, above, 218, 32), across=False)
+    seen.append(above + heads[0][0])
     print(f'    heads start at {seen[-1]:.1f}')
     return level and len(boxes) == 6, seen
 
@@ -316,16 +319,17 @@ def main() -> int:  # noqa: PLR0915 - one walk over every page
     parser.add_argument('--pictures', type=Path)
     parser.add_argument('--sheet', type=Path, default=HERE / 'InstallerChrome.qss')
     parser.add_argument('--mac-room', action='store_true')
-    parser.add_argument('--font', type=int, metavar='PX')
+    parser.add_argument('--font', type=int)
     options = parser.parse_args()
-    if options.font:
-        for theme in package.INSTALLER_THEMES.values():
-            theme.update(FONT_PX=str(options.font), HALF_FONT_PX=str(options.font // 2))
     if sys.platform.startswith('linux'):
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     app = QApplication(sys.argv[:1])
     if sys.platform.startswith('linux'):
         app.setStyle('Fusion')  # as the Framework, which has no other there
+    if options.font:
+        font = app.font()
+        font.setPixelSize(options.font)
+        app.setFont(font)
     if options.mac_room:
         app.setStyle(MacRoom(app.style().objectName()))
     sheet = package.installer_stylesheet('light', options.sheet.resolve())
@@ -407,6 +411,9 @@ def main() -> int:  # noqa: PLR0915 - one walk over every page
                     palette.setColor(role, QColor(colour))
                 app.setPalette(palette)
                 look(theme)
+        except BaseException:
+            level.append(False)  # Qt prints what a slot raises and goes on
+            raise
         finally:
             app.quit()
 

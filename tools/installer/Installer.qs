@@ -1131,11 +1131,11 @@ function describeChoices(page) {
         var component = installer.componentByName(row.name);
         if (component) {
             // A name too long for the page gives way to the sizes beside it, about 8 px a character (shortenFolder), and
-            // stands whole in the tooltip.
+            // stands whole in the tooltip. A page not shown yet has no width of its own (settleForm asks again).
             var name = listName(component);
             var fit = Math.floor((page.width - 2 * LIST_COLUMN - 2 * LIST_EDGE - LIST_BOX - 7) / 8);
-            var cut = page.width > 0 && name.length > fit;
-            box.text = cut ? name.substr(0, Math.max(1, fit - 1)) + "\u2026" : name;
+            var cut = page.visible && fit >= 8 && name.length > fit;
+            box.text = cut ? name.substr(0, fit - 1) + "\u2026" : name;
             box.toolTip = (cut ? name + ". " : "") + component.value("Description");
         }
         // Screen readers get the same text as the tooltip, the form's own included.
@@ -1307,6 +1307,7 @@ function settleForm(page, round, waited) {
             later(100, function () { settleForm(page, round, (waited || 0) + 1); });
         return;
     }
+    describeChoices(page);
     var previous = false;
     formRows.forEach(function (row) {
         var box = gui.findChild(page, row[0] + "Box");
@@ -1771,12 +1772,12 @@ function headerWordmark() {
             });
             // Cancel is never the page's main action, even as its only button (the style fills a default button). In an
             // active window it takes the focus of the button the last page had, and with it the default, which Qt gives
-            // back whenever another button loses it. So the hidden Details button holds the default here.
+            // back whenever another button loses it. So the Details button holds the default here, while it is hidden.
             var cancel = gui.findChild(gui, "qt_wizard_cancel");
             if (cancel)
                 cancel.autoDefault = false;
             if (detailsButton)
-                detailsButton["default"] = true;
+                detailsButton["default"] = !detailsButton.visible;
             // The Framework shows its download line again once a maintenance tool downloads (updating, changing
             // components), and the page then asked for its height: on macOS the window grew 8 px for the rest of the
             // walk. Kept without height, it changes nothing however often it is shown.
