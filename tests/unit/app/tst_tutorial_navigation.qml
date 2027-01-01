@@ -332,9 +332,9 @@ TestCase {
             return label.text === expected;
         }, cardLimit, "Every actual navigation input publishes the requested step and total after its injected transition");
     }
-    function next(number, total) {
+    function next(number, total, fast = false) {
         press(one(panel, "tutorial.next"), "Next at step " + (number - 1));
-        progress(number, total);
+        progress(number, total, fast);
     }
     function tourSteps(id = "interface") {
         // The script is content under test, never a source for expected geometry or behavior.
@@ -4354,7 +4354,8 @@ TestCase {
         let tabs = 0;
         for (let index = 0; index < steps.length; ++index) {
             if (index)
-                next(index + 1, steps.length);
+                // Only the texts are read here, so the cards need not be watched as they move.
+                next(index + 1, steps.length, true);
             finishPages();
             const step = steps[index];
             if (!step.target.includes(".tab."))
