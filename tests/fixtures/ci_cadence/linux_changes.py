@@ -42,7 +42,8 @@ LINUX_STEP_LIMITS = {
         "List this platform's tests": 20,
     },
     'lint': {
-        # 596b8a83d: the installer's page is measured on every change.
+        # 596b8a83d: the installer's page is measured on every change. Reading the package list
+        # may take one of these minutes.
         "The installer's buttons and lists stand in line, also with a larger font": 3,
     },
     'native-linux': {
@@ -179,6 +180,7 @@ CHANGES = {
             'command': [
                 (
                     "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests'",
+                    # 57d193d9f: the scan-save program is listed and run like the others.
                     (
                         'EDI_QML_CACHEGEN=OFF '
                         "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests "

@@ -1790,7 +1790,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }
     const auto revision=operation.revision;
     Staged staged;
-    staged.leaves_set_aside=true;
+    // A temporary working folder goes with the save, so the results set aside in it go along (ADR-0137 point 5).
+    staged.leaves_set_aside=copy || (temporary_folder_.isEmpty() && web_copy_.isEmpty() && !target->project().path.empty());
     // A folder is staged beside the destination at its own depth, so a linked folder declared relative to the stage is
     // declared the same for the destination; a .zip is archived from a folder inside its stage.
     if(!stageCopy(operation,copy?"copy":"saved",zip?QStringLiteral("project"):QString(),staged,requested.absolutePath(),true,zip))return false;

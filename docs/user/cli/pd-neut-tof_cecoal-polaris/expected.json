@@ -131,6 +131,12 @@
     "project": "tests/fixtures/projects/pd-neut-tof_cecoal-polaris",
     "difference": "The value belongs to the model with the occupancy of Al3 free; the project now fixes it at 1.",
     "quantities": {
+      "n_free": {
+        "value": 32.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
       "param.Al3.occupancy.value": {
         "value": 1.01977146,
         "kind": "reference",

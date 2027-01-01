@@ -58,6 +58,8 @@ ASSISTANT_TABLES = {row['table'] for row in ADDITIONAL if row.get('offlineAssist
 ASSISTANT_ACTOR = ROOT / 'tests/fixtures/current_row_input/tst_assistant_rows.qml'
 NATIVE_ACTORS = ROOT / 'tests/unit/app'
 CASES += sorted(ADDITIONAL_CASES)
+# Escape while a choice is being sent: the dialog closes at once and the choice still applies.
+CASES += ['assistant.choice.efforts-escape-light', 'assistant.choice.models-escape-light']
 
 
 def test_every_production_table_has_a_real_input_case():

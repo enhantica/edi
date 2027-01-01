@@ -3350,6 +3350,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleUnreadRun(const ScanSession::Run& provenance);
     // Results an earlier app or another one set aside: taken back, or the project held until they can be.
     void takeSetAside();
+    // Names each folder of results that stays set aside once per opened project.
+    void tellKeptResults(const QStringList& places);
+    QStringList kept_told_;
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
     // The run ended without a dataset: what was set aside for it comes back, or stays where it is

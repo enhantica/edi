@@ -14224,14 +14224,17 @@ HeldIntensities held_intensities(const crysta::Project& project) {
 
 // crysta's write of a fit's values. A reflection that wider peaks or a moved cell bring into the
 // range gets a row, a free one in a Pawley structure; among intensities that were all held before
-// the fit (`held`) it is held too.
+// the fit (`held`) it is held too, so it has no uncertainty.
 void write_fitted_values(crysta::Project& project, const crysta::FitResultBase& result,
                          const HeldIntensities& held) {
     crysta::write_fit_result_into(project, result);
     for (std::size_t index = 0; index < held.size(); ++index)
         for (crysta::ExtractedIntensity& row : project.experiments[index].extracted_intensities)
-            if (row.f_squared.free() && held[index].contains(row.structure_id.get()))
+            if (held[index].contains(row.structure_id.get())) {
                 row.f_squared.set_free(false);
+                // Each write of the result, the trial's and the project's, gives the added row crysta's again.
+                row.f_squared.set_uncertainty_state(crysta::Uncertainty::none());
+            }
 }
 }  // namespace
 

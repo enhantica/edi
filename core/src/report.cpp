@@ -1212,6 +1212,8 @@ std::string sample_broadening_summary(const Project& project) {
     out.imbue(std::locale::classic());
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
+            // A disabled phase takes no part.
+            if (!ActiveView::links_of(*experiment, row->structure_id.value())) continue;
             const std::string& size = row->size_model.value();
             const std::string& strain = row->strain_model.value();
             if (size == "none" && strain == "none") continue;
@@ -1255,6 +1257,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     if (project != nullptr) {
         std::string methods;
         for (const auto& structure : project->structures) {
+            if (project->structure_hidden(structure->name.value())) continue;  // no enabled link reads it
             std::string token;
             try {
                 token = calc_method_token(*structure);
