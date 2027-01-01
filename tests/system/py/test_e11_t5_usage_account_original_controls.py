@@ -591,10 +591,14 @@ def _check_account_row(actor, expected):
     # A plan of separators alone has no name, and usage is shown only when the account reports it.
     tags = ['ChatGPT', expected['plan_label'].strip()]
     tags.append(expected['button'] if expected['global'] else '')
-    detail = next(at for at, entry in enumerate(texts) if entry['text'].endswith(' · in use'))
+    in_use = [at for at, entry in enumerate(texts) if entry['text'].endswith(' · in use')]
+    assert len(in_use) == 1, f'One grey line of the row says that the account is in use: {texts}'
+    detail = in_use[0]
     assert [entry['text'] for entry in texts[1:detail]] == [tag for tag in tags if tag], (
         'The tags name the provider, the plan and the usage the account reports, and nothing else'
     )
+    formatted = [entry['text'] for entry in texts[1:detail] if not entry['plain']]
+    assert not formatted, f'The tags are shown letter for letter, as plain text: {formatted}'
     assert texts[detail] == {'text': 'your existing login · in use', 'plain': True}, (
         'The grey line says where the account comes from and that it is in use'
     )
