@@ -59,6 +59,8 @@ LINUX_STEP_LIMITS = {
     },
     'system': {
         'Fetch the pinned HDF5, zlib and HighFive sources': 10,
+        # The app builders alone: a test that installs the toolchain itself has two minutes for it.
+        'Install the WebAssembly toolchain for the app builders': 15,
         'Add 16 GB of swap for the browser app': 5,
         'Tests (declared group, system part)': (
             "${{ (env.SYSTEM_TIER == 'builders' || env.SYSTEM_TIER == 'system' "
