@@ -1404,6 +1404,9 @@ TestCase {
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
+            // The card the row before left can still go on by itself, and opens its own page as it does.
+            if (!selectStep && !AppState.cardMoving && !panel.settling && app.appBarCentralTabs.currentIndex !== pageIndex)
+                AppState.open(pageIndex);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
         if (scanned) {
@@ -1416,6 +1419,8 @@ TestCase {
                 press(tab, "The isolated card starts after the learner opens Evolution");
             tryCompare(tab, "checked", true, 2000, "The isolated card shows the actual Evolution view");
         }
+        if (/^constraint\./.test(step.target))
+            placementTutorial = ""; // The next isolated card starts without the unfinished row, which the app would ask about.
         if (selectStep) {
             settleStepCard(step);
             settleTour();
@@ -1877,6 +1882,19 @@ TestCase {
         sidebarArrivalTab(step, owner, route);
         return owner;
     }
+    function chooseFolder(step) {
+        // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
+        if (!(step.check || "").startsWith("opened-local:"))
+            return;
+        const name = step.check.slice("opened-local:".length);
+        let folder = OnboardingProbe.preparedProject(name);
+        if (String(folder) === "") {
+            // A run without the published folders opens the lesson's example, saved under the same name.
+            folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), name);
+            verify(Session.saveProjectAs(folder, false, true), "The lesson's example is saved under the folder's name: " + Session.lastError);
+        }
+        verify(Session.openProject(folder), "The saved project the lesson starts from opens");
+    }
     function checkSidebarArrival(step, index, group, direction, navigate) {
         group.collapsed = true;
         verify(group.collapsed, "The owning group starts closed before " + direction + ": " + group.objectName);
@@ -1921,6 +1939,9 @@ TestCase {
         tryVerify(cardRests, cardLimit, "The step is shown, or its control is not there yet");
         if (panel.targetAbsent && panel.current.target.startsWith("fit.results.")) {
             // The dialog of the saved fit, opened as the placement of its steps opens it.
+            discoverStepControl(panel.current);
+        } else if (panel.targetAbsent && step.target === "entry.question.ok") {
+            // The app asks once the new row's id is typed, which an earlier card does.
             discoverStepControl(panel.current);
         } else if (panel.targetAbsent && step.target.startsWith("dataLoad.") && steps.slice(0, index).some(card => card.target === "webAddress.ok")) {
             // The lesson downloads its data here. The options of a local file are the same window.
@@ -2014,8 +2035,10 @@ TestCase {
         checkSidebarReturnRoutes(step, data.index, group);
         if (data.index > 0) {
             jumpToStep(data.index - 1);
-            checkSidebarArrival(step, data.index, group, "Next", () =>
-                press(one(panel, "tutorial.next"), "Next to the sidebar field", false, false));
+            checkSidebarArrival(step, data.index, group, "Next", () => {
+                press(one(panel, "tutorial.next"), "Next to the sidebar field", false, false);
+                chooseFolder(previous);
+            });
         }
     }
     function inputFields(control, choices = false) {
@@ -4903,9 +4926,7 @@ TestCase {
                 }, 2000, "The learner's click selects the sidebar tab named by the card: " + step.target);
             } else if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step), !asyncPrefix);
-            // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
-            if ((step.check || "").startsWith("opened-local:"))
-                verify(Session.openProject(OnboardingProbe.preparedProject(step.check.slice("opened-local:".length))), "The saved project the lesson starts from opens");
+            chooseFolder(step);
             if (requiredFitStep(step)) {
                 verify(Number.isInteger(fitDatasets) && fitDatasets > 0, "A fit-completion guard has a positive actual dataset count");
                 const fitWaitMs = requiredFitWaitMs(fitDatasets);
