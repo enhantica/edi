@@ -926,15 +926,6 @@ error = "tests/unit/app/tst_structure_bonds_and_types.qml(80) () 'The real Struc
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_tooltip_style.qml::ToolTipStyle::test_shared_wrap_width"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_tooltip_style.qml(506) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_free_success_colour"
 platforms = ["Linux"]
 owner = "slot D"
