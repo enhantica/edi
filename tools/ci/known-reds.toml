@@ -647,15 +647,6 @@ error = "AssertionError tests/system/app/test_release_application_behavior.py:21
 issue = "508"
 
 [[test]]
-nodeid = "tests/system/py/test_parametric_sharing_controls.py::test_current_parameter_values_use_the_status_badge_renderers"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_parametric_sharing_controls.py:92"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_simulation_parameter_filters.py::test_analysis_filter_availability_and_real_selection[simulation]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -1140,15 +1131,6 @@ reason = "The status bar does not show the page count while pages build, or the 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_description.qml::LegacyStructurePersistence::test_legacy_saved_project_regression_pin_retains_bytes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(305) () 'Legacy save/reload preserves every member byte outside its two clock values"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]"
