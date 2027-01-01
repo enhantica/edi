@@ -3250,7 +3250,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The Undo step a slider drag is making, trimmed to what the drag changed when it is let go (edi ADR-0070).
     std::unique_ptr<StepRecorder> drag_undo_;
     void closeDragUndo() noexcept;
-    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce=false);
+    // `measured_alone`: from the measured pattern, also where a calculated one is there to subtract.
+    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce=false,bool measured_alone=false);
+    // A project set-up's estimate, the same whether its steps are shown (calculated as they go) or not (ADR-0126).
+    EditOutcome estimateSetupBackground(const edi::ExperimentBase* expected,EditOutcome* receipt) { return estimateBackgroundFor(expected,receipt,false,true); }
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
