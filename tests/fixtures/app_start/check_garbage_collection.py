@@ -39,11 +39,15 @@ WHILE_LOADING = (
     'shot("start", "project", ["preference:loggingLevel=Debug", "home.start"]), '
     'shot("report-open-1", "project", ["open-cli-project:pd-neut-cwl_lbco-hrpt", "%s", '
     '"capture-now"]), '
-    'shot("settled", "project", ["wait-settled"])'
+    # A tab is enabled once its page is built, so these two name the pages that are there at the end.
+    'shot("settled", "project", ["wait-settled", "wait-enabled:appBar.tab.project", '
+    '"wait-enabled:appBar.tab.structure"])'
 )
 CLOSE = 'close-project'
 REPLACE = 'open-cli-project:pd-neut-cwl_hs-hrpt'
 WORKFLOW_PAGES = 5
+# Without a project only Project and Structure are built, one after the other (ADR-0052).
+PAGES_AHEAD = 2
 
 
 def run_app(tmp_path: Path, steps: str) -> list[tuple[str, dict]]:
@@ -132,13 +136,43 @@ def test_a_project_closed_while_its_pages_load_lets_collections_go(tmp_path: Pat
     last_release(happened)
     before, after = holds_around(happened, CLOSE)
     assert before['held'] and before['loading'], 'no page was loading when the project closed'
-    # Without a project, Project and Structure are built ahead, with their own hold (ADR-0052).
-    assert [about['held'] for about in after] == [False, True, False], (
-        'closing did not let go, or the pages built ahead had no hold of their own'
+    only_pages_ahead(after)
+
+
+def only_pages_ahead(after: list[dict]) -> None:
+    """After a close nothing is built but Project and Structure, however often collections wait."""
+    assert after, 'closing did not let go'
+    assert not after[0]['held'], 'closing did not let go first'
+    assert after[0]['ready'] < PAGES_AHEAD, 'no page built ahead was left to build'
+    for about in after:
+        assert about['loading'] + about['ready'] <= PAGES_AHEAD, (
+            'a page of the closed project was still built'
+        )
+    assert [about['held'] for about in after[1:]] == [True, False], (
+        'the page built ahead had no single hold of its own'
     )
-    assert all(about['ready'] < WORKFLOW_PAGES for about in after), (
-        'the pages of the closed project were still built'
-    )
+    assert after[-1]['ready'] == PAGES_AHEAD, 'Project and Structure were not both built ahead'
+
+
+@pytest.mark.parametrize(
+    'after',
+    [
+        # Experiment of the closed project goes on beside the two pages.
+        [(False, 0, 1), (True, 1, 1), (False, 0, 3)],
+        [(False, 0, 1), (True, 2, 1), (False, 0, 2)],
+        # It goes on after them, with a hold of its own.
+        [(False, 0, 1), (True, 1, 1), (False, 0, 2), (True, 1, 2), (False, 0, 3)],
+        # Closing lets nothing go.
+        [(True, 1, 1), (False, 0, 2)],
+    ],
+    ids=['beside', 'beside-unfinished', 'after', 'no-release'],
+)
+def test_a_page_of_the_closed_project_that_goes_on_is_found(
+    after: list[tuple[bool, int, int]],
+) -> None:
+    told = [dict(zip(('held', 'loading', 'ready'), about, strict=True)) for about in after]
+    with pytest.raises(AssertionError):
+        only_pages_ahead(told)
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='the code is the same on every system')
