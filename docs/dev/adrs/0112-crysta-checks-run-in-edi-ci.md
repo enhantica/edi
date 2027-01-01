@@ -1,14 +1,14 @@
 # 0112. crysta's checks run in edi's CI
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0148](0148-crysta-built-in-its-own-public-repository.md)
 - **Date:** 2026-11-29
-- **Implementation:** 🟡 The jobs run on every round; crysta's own workflows are retired when this work merges
+- **Implementation:** 🟡 Moved to the public crysta repository
 - **Priority:** High
 - **Amended by:** [ADR-0147](0147-ci-routes-and-required-steps.md). The checks run once per crysta commit, in
   `crysta-pin.yml`. Item 2 below is replaced, and `crysta-diagnostic.yml`, `crysta_final_round.py` and
   `crysta-inputs.txt` are gone.
-- **Forward constraint (binding on new features):** a crysta check is added to `.github/workflows/crysta.yml`, never to
-  a workflow in crysta, and a crysta commit counts as tested only through an edi run that pins it.
+- **Forward constraint (binding on new features):** none in edi. A crysta check is added in the public crysta
+  repository (ADR-0148).
 
 ## Context
 
