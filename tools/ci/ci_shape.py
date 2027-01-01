@@ -27,11 +27,6 @@ from pathlib import Path
 
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import ci_shard
-import outcomes
-
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
 WORKFLOWS = ROOT / '.github/workflows'
@@ -692,6 +687,11 @@ LATE_MARGIN = 3
 
 def late_parts(workflow: dict, table: dict) -> list[str]:
     """Every test part whose planned end is too near the minute its tests stop."""
+    # Only here: ci.yml runs the base's copy of this file alone with --required, without these two.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import ci_shard  # noqa: PLC0415
+    import outcomes  # noqa: PLC0415
+
     found = []
     for platform in table['shards']:
         job = workflow['jobs'].get(f'test-{platform.lower()}', {})
