@@ -112,7 +112,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    modification time are compared. A plain scan's frames carried in the project are hashed when the save begins. The
    writer links a frame into the stage, so the stage holds the project's own file: the stage gets a copy of its own,
    which must have the hash the frame had when the save began, so a frame rewritten at any point of the save is
-   refused and one rewritten after that copy is not published. A scan folder outside the project, a project not saved
+   refused and one rewritten after that copy is not published. A Save in the project's own folder makes no copy of a
+   frame that only the folder and the stage hold: it is hashed there, and the old name goes with the old folder. A
+   frame with a third name, or on Windows, is copied. A scan folder outside the project, a project not saved
    yet included, costs a save that leaves it linked the same however many files it holds: none is opened or looked
    at, and the save notices only that the folder leads elsewhere. What is in the files is no part of such a save; a
    series of joint fits names the points whose files changed since their fit. A save that may copy the frames in, one

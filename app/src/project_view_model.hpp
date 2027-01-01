@@ -1158,8 +1158,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// `copiedOnly`, only a file inside the project, which every save copies.
     QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
     /// Gives each scan frame of `frames` (linkedInputsKey) in the stage `stage` a copy of its own, which must have the
-    /// SHA-256 the frame had as the save started; else why not (the frame changed, or could not be copied).
-    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage) const;
+    /// SHA-256 the frame had as the save started; else why not (the frame changed, or could not be copied). With
+    /// `replacesProject`, the stage takes the project's place: a frame that only the two of them hold is checked, not copied.
+    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage, bool replacesProject = false) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes` (-1 when many stay linked), the save's `files` and `bytes` (its generated texts, every file

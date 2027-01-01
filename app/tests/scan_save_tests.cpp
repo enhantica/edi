@@ -10592,6 +10592,54 @@ private slots:
         QVERIFY2(refusal.contains(QStringLiteral("c.xye changed")), qPrintable(refusal));
     }
 
+    // A Save in the project's own folder copies no frame it holds alone, and still refuses one rewritten since the save
+    // began; a frame that another file shares gets a copy of its own (edi ADR-0069).
+    void aSaveInPlaceCopiesOnlySharedFrames() {
+#ifdef _WIN32
+        QSKIP("every frame is copied on Windows");
+#else
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        const auto frame = [&saved](const QString& name) {
+            QDirIterator it(saved, {name}, QDir::Files, QDirIterator::Subdirectories);
+            return it.hasNext() ? it.next() : QString();
+        };
+        const auto node = [](const QString& path) {
+            struct stat file {};
+            return ::stat(QFile::encodeName(path).constData(), &file) == 0 ? file.st_ino : ino_t{0};
+        };
+        const QString alone = frame(QStringLiteral("a.xye")), shared = frame(QStringLiteral("b.xye"));
+        QVERIFY(!alone.isEmpty() && !shared.isEmpty());
+        const QString outside = root.filePath(QStringLiteral("outside.xye"));
+        std::filesystem::create_hard_link(shared.toStdString(), outside.toStdString());
+        const ino_t before = node(alone);
+        session.project()->setTitle(QStringLiteral("Saved in place"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(node(alone), before);
+        QCOMPARE(std::filesystem::hard_link_count(alone.toStdString()), std::uintmax_t{1});
+        QVERIFY(node(shared) != node(outside));
+        QVERIFY(rewriteKeepingTime(outside));
+        QFile held(shared);
+        QVERIFY(held.open(QIODevice::ReadOnly));
+        QCOMPARE(held.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+
+        // The stage as a save makes it, with a frame rewritten in between.
+        const auto* project = session.project();
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        edi::save_project_as(written, stage.toStdString());
+        QCOMPARE(project->freezeCarriedFrames(frames, stage, true), QString());
+        QVERIFY(rewriteKeepingTime(alone));
+        const QString refusal = project->freezeCarriedFrames(frames, stage, true);
+        QVERIFY2(refusal.contains(QStringLiteral("a.xye changed")), qPrintable(refusal));
+#endif
+    }
+
     static QStringList manyFrames(int count) {
         QStringList names;
         for (int i = 0; i < count; ++i) names << QStringLiteral("f%1.xye").arg(i, 4, 10, QLatin1Char('0'));

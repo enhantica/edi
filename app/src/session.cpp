@@ -1017,10 +1017,8 @@ bool Session::saveWith(const SaveOperation& operation) {
         emit projectDirectoryUsed(archive_location_);
         return logged("project saved");
     }
-    // The folder Save writes the open project itself: changed since the plan, it is planned again. It is staged whole
-    // beside the folder, checked in full, and put in the folder's place, so a
-    // refusal leaves the folder as it was (edi ADR-0069).
-    if (!planned(operation)) return queueReplan(operation), false;
+    // It is staged whole beside the folder, checked in full, and put in the folder's place, so a refusal leaves the
+    // folder as it was (edi ADR-0069).
     return saveOwnFolder(operation, QUrl::fromLocalFile(project_->path()));
 }
 
@@ -1597,7 +1595,6 @@ bool Session::settleDestination(const QString& path) {
 
 bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& directory) {
     if (!owns(operation)) return false;
-    if (!planned(operation)) return queueReplan(operation), false;
     if(directory.isLocalFile()) {
         // A destination is fresh only once any stopped save of it is settled: that puts its earlier project back.
         if (!settleDestination(directory.toLocalFile())) return false;
@@ -1635,6 +1632,7 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
     // Looked at again under the lock: a fit or another save may have ended since the save began.
     if (askAboutForeignFiles(&operation)) return false;
     Staged staged;
+    staged.replaces_project = true;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
     if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs)) return false;
@@ -2145,8 +2143,10 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     staged.scan.includedData = includedAny;
     staged.written = written;
     // A frame the writer linked into the stage is the same file as in the project: the stage gets a copy of its own,
-    // checked against the frame as the save started, so nothing written to the project's frame later is published.
-    if (const QString changed = project_->freezeCarriedFrames(operation.frames, staged.folder); !changed.isEmpty()) {
+    // checked against the frame as the save started, so nothing written to the project's frame later is published. A
+    // save in the project's own place only checks it.
+    if (const QString changed = project_->freezeCarriedFrames(operation.frames, staged.folder, staged.replaces_project);
+        !changed.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(changed);
         return false;

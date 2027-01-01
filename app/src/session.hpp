@@ -908,6 +908,7 @@ class Session : public QObject {
         QString folder;
         std::shared_ptr<edi::Project> project;  // the staged copy: what the open project takes once published
         ProjectViewModel::StagedScan scan;             // what a scan project reads there, read before publication
+        bool replaces_project = false;  // it takes the place of the open project's own folder
         bool leaves_set_aside = false;  // a copy elsewhere: results set aside stay with the project they belong to
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
     };
