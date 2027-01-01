@@ -19,9 +19,9 @@ def materialize(root, case):
     path = str(case['path'])
     source = path.replace('docs/user/cli/', 'tests/fixtures/projects/', 1)
     shutil.copytree(ROOT / source, root)
-    for path in root.rglob('*.edi'):
+    for file in root.rglob('*.edi'):
         # The pins were captured before two LBCO examples held the B of La and Ba equal.
-        path.write_bytes(previous_content(path.read_bytes()))
+        file.write_bytes(previous_content(file.read_bytes()))
     if case['id'] == CERIA:
         separate_standard(root, path.replace('tests/fixtures/projects/', 'docs/user/cli/', 1))
     return root
