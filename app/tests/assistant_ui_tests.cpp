@@ -7523,7 +7523,8 @@ private slots:
             const auto* readout = edi_app::test::status_chi_readout(window);
             auto* dialog = window.findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
             const auto* other = window.findChild<QObject*>(QStringLiteral("fit.results"));
-            QVERIFY(outcome && readout && dialog && other);
+            if (!outcome || !readout || !dialog || !other)
+                QFAIL("The status bar's outcome and readout and both result views exist");
             QVERIFY(outcome->isVisible() && readout->isVisible());
             QCOMPARE(outcome->property("valueText").toString(), QStringLiteral("Outdated"));
             QCOMPARE(readout->property("text").toString(), status);
@@ -7535,9 +7536,10 @@ private slots:
             const auto* table = edi_app::test::visible_result_item(*dialog, QStringLiteral("fit.results.list"));
             QVERIFY(table);
             QCOMPARE(table->property("count").toInt(), count);
-            const QQuickItem* chi_cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = edi_app::test::result_chi_cell(*dialog, count)),
+            QTRY_VERIFY2_WITH_TIMEOUT(edi_app::test::result_chi_cell(*dialog, count) != nullptr,
                                       "Outdated Fit Results shows the earlier chi-square", 10000);
+            const QQuickItem* chi_cell = edi_app::test::result_chi_cell(*dialog, count);
+            if (!chi_cell) QFAIL("The earlier chi-square stays shown in the outdated Fit Results");
             QCOMPARE(chi_cell->property("text").toString(), chi);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 10000);

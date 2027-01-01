@@ -455,7 +455,9 @@ class ScanRefreshTests : public QObject {
         for (const std::string& cut : {row.substr(0, row.size() - 3), key + ",", row.substr(0, 1)}) {
             for (const std::string& note : {std::string(), last.substr(0, 9)}) {
                 write("results.csv", fewer + cut);
-                write("scan-notes.csv", head + both + note);
+                std::string notes = head;
+                notes.append(both).append(note);
+                write("scan-notes.csv", notes);
                 QVERIFY2(index().error.empty(), index().error.c_str());
                 QCOMPARE(index().fitted, all - 2);
                 QCOMPARE(index().skipped, std::size_t{1});

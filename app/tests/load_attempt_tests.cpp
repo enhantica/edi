@@ -15732,7 +15732,8 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), "the project is ready after the load", 15000);
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         const auto& loaded = *project->project().experiments.front();
-        const std::size_t points = loaded.data ? loaded.data->intensity_meas.size() : 0;
+        if (!loaded.data) QFAIL("The loaded experiment has no measured data");
+        const std::size_t points = loaded.data->intensity_meas.size();
         QCOMPARE(points, usable ? std::size_t{4} : std::size_t{3});
         const std::vector<double> counts =
             usable ? std::vector<double>{100, 121, 144, 169} : std::vector<double>{100, 144, 169};
