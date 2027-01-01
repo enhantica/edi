@@ -311,7 +311,7 @@ TestCase {
             tryVerify(() => {
                 settleTour();
                 return panel.introShown && !panel.settling && panel.opacity === 1;
-            }, 5000, "The introduction's original modal controls finish appearing before input");
+            }, cardLimit, "The introduction's original modal controls finish appearing before input");
             if (inspectIntroduction !== null)
                 inspectIntroduction();
             press(one(panel, "tutorial.start"), "Start the tutorial from its introduction");
@@ -319,7 +319,7 @@ TestCase {
                 settleTour();
                 // Until it has settled, the card still lies where the introduction was, over the first step's control.
                 return panel.underway && panel.shownStep === panel.firstStep && !panel.settling && panel.opacity === 1;
-            }, 5000, "The introduction's Start reaches the first authored card");
+            }, cardLimit, "The introduction's Start reaches the first authored card");
         }
     }
     function progress(number, total, fast = false) {
@@ -485,7 +485,7 @@ TestCase {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
-        }, 2000, "The original callout finishes fading and settling before its actual outline is measured");
+        }, cardLimit, "The original callout finishes fading and settling before its actual outline is measured");
         // The app bar lies above the window's content: the whole window is the scene a pointer to it is painted in.
         const surface = outline().shape, scene = Ui.windowRoot(app), bounds = Geometry.rect(scene, app.contentItem);
         const placed = bodyBox(), body = Object.assign({}, placed, {x: placed.x - bounds.x, y: placed.y - bounds.y});
@@ -724,7 +724,7 @@ TestCase {
                 OnboardingProbe.advanceClock(100);
                 return !panel.settling && panel.opacity === 0 && !panel.outlineBox?.visible &&
                        !Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(item => Ui.rendered(item));
-            }, 2000, "A missing app-bar target leaves no visible card or stale outline");
+            }, cardLimit, "A missing app-bar target leaves no visible card or stale outline");
         } finally {
             item.objectName = name;
         }
@@ -1938,7 +1938,7 @@ TestCase {
                 const now = JSON.stringify([Geometry.rect(surface, app.contentItem), bodyBox()]), still = now === before;
                 before = now;
                 return still && panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
-            }, 5000, "The card and field of a walked step are at rest before the pointer is measured");
+            }, cardLimit, "The card and field of a walked step are at rest before the pointer is measured");
             if (measureInput) {
                 centredOn(surface, step.target);
             } else {
@@ -2364,7 +2364,7 @@ TestCase {
             return dialog.visible && dialog.opacity === 1 && panel.visible &&
                 panel.opacity > 0.99 && panel.contentItem.opacity > 0.99 &&
                 !panel.settling && panel.shownStep === panel.step;
-        }, 5000, "The dialog and its callout finish appearing before they are compared");
+        }, cardLimit, "The dialog and its callout finish appearing before they are compared");
         verify(dialog.contentItem && Ui.rendered(dialog.contentItem), "The actual open dialog exposes its rendered surface for inspection");
         const content = Geometry.rect(dialog.contentItem, app.contentItem);
         compare(Geometry.overlap(bodyBox(), content), 0, "The callout covers nothing the open dialog holds: " + JSON.stringify({card: bodyBox(), content: content}));
@@ -2492,8 +2492,8 @@ TestCase {
         }
     }
     // The other tests wait far longer than a user should, so this one holds the fade to its normal time, on the app's own
-    // clock. A frame counts for at most 30 ms of the 150 ms fade: the frames are counted on every machine, and the time
-    // is compared where no painted frame took longer than that, which is what a free machine means here.
+    // clock. The app counts each painted frame for its own time, at most 30 ms, until the fade's 150 ms are full, and so
+    // does this test: a slow frame of a busy machine changes nothing, a slower fade does.
     function test_a_card_fades_in_its_normal_time() {
         start("interface");
         settleCard();
@@ -2502,7 +2502,7 @@ TestCase {
         app.frameSwapped.connect(note);
         try {
             mouseClick(one(panel, "tutorial.next"));
-            tryVerify(() => panel.shownStep === from + 1 && panel.fade === 1 && !AppState.cardMoving, cardLimit, "Next brings the following card");
+            tryVerify(() => panel.shownStep === from + 1 && frames[frames.length - 1]?.fade === 1 && !AppState.cardMoving, cardLimit, "Next brings the following card, whole in a painted frame");
         } finally {
             app.frameSwapped.disconnect(note);
         }
@@ -2510,15 +2510,17 @@ TestCase {
         const gone = frames.findIndex(frame => frame.fade === 0), back = frames.findIndex((frame, i) => i > gone && frame.fade > 0);
         const leaves = frames.findIndex(frame => frame.fade < 1), whole = frames.findIndex((frame, i) => i >= back && frame.fade === 1);
         verify(leaves > 0 && gone > leaves && back > gone && whole > back, "The card fades out, is gone and fades in, frame by frame: " + told);
-        for (const [name, first, last] of [["out", leaves - 1, gone], ["in", back - 1, whole]]) {
+        const slowest = [];
+        for (const [name, first, last] of [["out", leaves, gone], ["in", back, whole]]) {
+            // The time before the first fading frame is not the fade's.
             const spans = frames.slice(first + 1, last + 1).map((frame, i) => frame.at - frames[first + i].at);
-            const longest = Math.max(...spans), total = frames[last].at - frames[first].at;
-            const typical = Math.min(30, total / spans.length), free = longest <= 30;
-            console.info("CARD_FADE " + JSON.stringify({name, spans, total, free}));
-            verify(spans.length <= Math.ceil(150 / typical) + 2, `The card fades ${name} in the frames 150 ms hold: ${told}`);
-            if (free)
-                verify(total <= 150 + 3 * longest, `On a free machine the card fades ${name} in 150 ms: ${told}`);
+            const counted = spans.reduce((sum, span) => sum + Math.min(span, 30), 0);
+            slowest.push(Math.max(...spans));
+            console.info("CARD_FADE " + JSON.stringify({name, spans, counted}));
+            verify(counted <= 150 + 2 * 30, `The card fades ${name} in the 150 ms of its frames, two frames more at most: ${told}`);
         }
+        if (Math.min(...slowest) > 30)
+            console.warn(`No fade was seen on a free machine: the longest painted frame took ${Math.max(...slowest)} ms`);
     }
     function observeColdTutorialCard(step, trigger, label) {
         const since = Date.now();
@@ -2554,9 +2556,9 @@ TestCase {
                 OnboardingProbe.incubate(app);
                 app.update();
                 return first !== undefined;
-            }, 5000, "The original window renders the named tutorial card on its own ready page");
+            }, cardLimit, "The original window renders the named tutorial card on its own ready page");
             if (!painted) {
-                for (const until = Date.now() + 3000; !painted && Date.now() < until;) {
+                for (const until = Date.now() + cardLimit; !painted && Date.now() < until;) {
                     OnboardingProbe.advanceClock(150);
                     OnboardingProbe.incubate(app);
                     app.update();
@@ -5125,7 +5127,7 @@ TestCase {
             tryVerify(() => {
                 OnboardingProbe.advanceClock(16);
                 return !panel.settling && panel.opacity > 0.99;
-            }, 5000, "The current card is fully drawn before clicking " + name);
+            }, cardLimit, "The current card is fully drawn before clicking " + name);
             press(one(panel, "tutorial." + name), why, false, false);
         }
         if (data.tag === "already-held") {
@@ -5201,7 +5203,7 @@ TestCase {
                 compare(status.text, "Step 1 of 2", "The visible status strip retains the tutorial's step while the card is covered");
                 verify(Ui.rendered(status), "The status strip stays on screen while the tutorial card is hidden");
                 return shown ? cardOpacity() > 0.99 : cardOpacity() < 0.001;
-            }, 5000, shown ? "The card is fully drawn when its control is uncovered" : "A window covering the control makes the tutorial card disappear");
+            }, cardLimit, shown ? "The card is fully drawn when its control is uncovered" : "A window covering the control makes the tutorial card disappear");
         }
         waitForCard(true);
         const overlay = app.contentItem.Overlay.overlay;
@@ -5226,7 +5228,7 @@ TestCase {
             OnboardingProbe.incubate(app);
             app.update();
             return panel.opened && panel.shownStep === step && !panel.settling && panel.opacity > 0.99;
-        }, 6000, "The requested card is fully drawn at step index " + step);
+        }, cardLimit, "The requested card is fully drawn at step index " + step);
         transitionFrame();
     }
     function transitionLesson(steps, lesson = null, temporary = false) {
@@ -5381,7 +5383,7 @@ TestCase {
             transitionFrame();
             return panel.shownStep === from + 1 && !panel.settling && !panel.fadingIn &&
                 panel.opacity < 0.001;
-        }, 5000, "An unrelated About dialog opened immediately after Next hides the card");
+        }, cardLimit, "An unrelated About dialog opened immediately after Next hides the card");
         about.close();
         transitionCard(from + 1);
     }
