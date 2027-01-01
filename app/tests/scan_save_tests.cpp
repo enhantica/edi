@@ -10702,7 +10702,7 @@ private slots:
     void includedFramesStayInTheProjectWhereScansIsALink() {
 #ifdef Q_OS_WIN
         QSKIP("making a link needs a right of its own on Windows");
-#endif
+#else
         QTemporaryDir root;
         QVERIFY(root.isValid());
         edi_app::Session session(nullptr);
@@ -10729,6 +10729,7 @@ private slots:
         QFile file(copied);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+#endif
     }
 
     // A Save in the project's own folder copies no frame it holds alone, and still refuses one rewritten since the save
