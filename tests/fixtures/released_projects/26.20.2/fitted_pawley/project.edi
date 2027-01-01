@@ -1,0 +1,14 @@
+_metadata.name             pd-xray-cwl_pbso4-lab_pawley
+_metadata.title            "PbSO₄ [Pnma] · Laboratory X-ray"
+_metadata.description
+;
+Rietveld round-robin data · Pawley fit · Cell and space group, no atoms
+;
+_metadata.authors          "."
+_metadata.created          "01 Jan 2027 14:55:18"
+_metadata.last_modified    "01 Jan 2027 14:55:19"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

@@ -1,0 +1,4 @@
+file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,bank.linked_structure.phase.scale,bank.linked_structure.phase.scale.uncertainty,bank.background.1.intensity,bank.background.1.intensity.uncertainty,fit_result.descent,fit_result.chi_square_tolerance,fit_result.max_iterations,fit_result.termination,fit_result.r_p,fit_result.r_wp,fit_result.r_exp,fit_result.r_bragg.phase
+experiments/scan/01.xy,4.1,True,2,3.23,0.16,21.5,2.0,fast_descent,0.0001,40,chi_converged,0.193414,0.279723,0.138411,0.171541
+experiments/scan/02.xy,4.5,True,2,3.55,0.18,21.5,2.1,fast_descent,0.0001,40,chi_converged,0.199615,0.286426,0.134426,0.170835
+experiments/scan/03.xy,5,True,2,3.87,0.19,21.6,2.2,fast_descent,0.0001,40,chi_converged,0.206021,0.292924,0.130719,0.16933

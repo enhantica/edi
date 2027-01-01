@@ -1,0 +1,14 @@
+_metadata.name             pd-neut-cwl_ho2banio5-d1b
+_metadata.title            "Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL"
+_metadata.description
+;
+Neutron powder diffraction · two arms of one propagation-vector star
+;
+_metadata.authors          .
+_metadata.created          "01 Jan 2027 14:40:06"
+_metadata.last_modified    "01 Jan 2027 14:40:07"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

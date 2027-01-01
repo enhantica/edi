@@ -1,0 +1,87 @@
+_minimizer.type crysta
+
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+structure.cell.length_a 8.48071 0.00011 .
+structure.cell.length_b 5.398951 0.000067 .
+structure.cell.length_c 6.960507 0.000082 .
+lab.broad_gauss_u 0.01703 0.00096 .
+lab.broad_gauss_v -0.0091 0.0011 .
+lab.broad_gauss_w 0.01239 0.00028 .
+lab.mixing_eta_0 0.7073 0.0055 .
+lab.asym_bb_a0 -0.1924 0.006 .
+lab.asym_bb_b0 -0.03259 0.00077 .
+lab.calib_twotheta_offset -0.03449 0.00091 .
+lab.background.1 150.6 1.1 .
+lab.background.2 80.3 1.8 .
+lab.background.3 11.7 1.5 .
+lab.background.4 6.1 1.4 .
+lab.background.5 -1.7 1.2 .
+lab.background.6 -14.76 0.92 .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 3
+_fit_result.fitting_time 0.0432873
+_fit_result.reduced_chi_square 4.57454
+_fit_result.objective_name chi_square
+_fit_result.objective_value 2538.87
+_fit_result.n_data_points 600
+_fit_result.n_parameters 428
+_fit_result.n_free_parameters 45
+_fit_result.degrees_of_freedom 555
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.0507047
+_fit_result.prof_wr_factor 0.0693431
+_fit_result.prof_wr_expected 0.0324213
+_fit_result.prof_cr_factor 0.0564814
+_fit_result.prof_cwr_factor 0.0756799
+_fit_result.profile_function cwl_pseudo_voigt_berar_baldinozzi
+_fit_result.background_function chebyshev
+_fit_result.descent fast_descent
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.0000429722
+_fit_result.last_shift_su 0.123591
+_fit_result.scope single
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+lab 600 0.0693431 2538.87 0.0507047 0.0324213 0.0564814 0.0756799
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+pbso4.cell.length_a 8.47778 0.00038
+pbso4.cell.length_b 5.39729 0.00027
+pbso4.cell.length_c 6.95748 0.00040
+lab.instrument.calib_twotheta_offset -0.0453 0.0015
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic pbso4.cell.length_a pbso4.cell.length_b 0.67
+2 deterministic pbso4.cell.length_a pbso4.cell.length_c 0.75
+3 deterministic pbso4.cell.length_a lab.instrument.calib_twotheta_offset 0.86
+4 deterministic pbso4.cell.length_b pbso4.cell.length_c 0.76
+5 deterministic pbso4.cell.length_b lab.instrument.calib_twotheta_offset 0.88
+6 deterministic pbso4.cell.length_c lab.instrument.calib_twotheta_offset 0.90

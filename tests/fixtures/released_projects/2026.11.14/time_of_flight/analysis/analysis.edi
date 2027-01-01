@@ -1,0 +1,6 @@
+_minimizer.type crysta
+_minimizer.max_iterations 1000
+
+_fitting_mode.type single
+
+_edi.schema_version 3

@@ -1,0 +1,14 @@
+_metadata.name             pd-xray-cwl_lam7o3-p021
+_metadata.title            "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III"
+_metadata.description
+;
+High-entropy perovskite · Seven cations on one site · Synchrotron X-ray
+;
+_metadata.authors          .
+_metadata.created          "01 Jan 2027 14:40:04"
+_metadata.last_modified    "01 Jan 2027 14:40:05"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3
