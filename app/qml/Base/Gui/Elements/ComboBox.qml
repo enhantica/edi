@@ -298,6 +298,16 @@ T.ComboBox {
             PopupRetirement.retire(popup);
     }
 
+    // As in Menu: what the user goes to while the list closes keeps the focus.
+    Connections {
+        target: control.Window.window
+        enabled: control.popup.visible && !control.popup.opened
+        function onActiveFocusItemChanged(): void {
+            if (control.Window.activeFocusItem?.parent)
+                PopupRetirement.leaveFocus(control.popup);
+        }
+    }
+
     // No item in particular has the focus: it stands at one this box is in.
     function _focusLeft(): bool {
         const at = control.Window.activeFocusItem;
