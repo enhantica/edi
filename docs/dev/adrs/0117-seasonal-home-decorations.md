@@ -62,8 +62,8 @@ hat with its antialiased curve renderer where available, so its edges stay smoot
 The second season runs from January 1 through January 31, every year.
 
 - **Intro: Snow Bank.** A short patch of snow lies around the logo's place. The mark rolls in as in December, without
-  the hat, pushes up a small bank on its right and stops. A few flakes fly up and fall back at once; there is no cloud
-  of dust. The patch has one straight lower edge, and the snow only rises from it.
+  the hat, pushes up a small bank on its right and stops. The bank stands between the mark and the name and leaves the
+  letters free. A few flakes fly up and fall back at once; there is no cloud of dust. The patch has one straight lower edge, and the snow only rises from it.
 - **Resting picture.** Home's wordmark keeps the patch for the season, behind and in front of the mark. Its level never
   changes once the snow has settled: nothing falls on it, and the idle spin turns the mark alone. About shows the same
   wordmark without the snow.

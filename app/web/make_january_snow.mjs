@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 
 const from = -40, width = 240;            // the columns simulated, one unit each
 const first = -30, columns = 107;         // the columns recorded, two units apart
-const ground = 100, radius = 50, sink = 1.2;
+const ground = 100, radius = 50, sink = 0.96;
 const travel = 430, rollFrom = 0.45, stop = 1.65;  // the mark's way, and when it starts and stops, in seconds
 const start = 0.8, moved = 2.05, rest = 5;  // the first recorded moment, the last moving one, and when all lies still
 const step = 1 / 240, frameTime = 0.025;
@@ -29,7 +29,7 @@ const wave = x => waves.reduce((sum, [pitch, phase, size]) => sum + size * Math.
 const ends = x => x <= -22 || x >= 178 ? 0 : smooth((x + 22) / 30) ** .62 * smooth((178 - x) / 46) ** .62;
 const column = x => x + from;
 // The wave was drawn on a wider picture, whose left edge lay 160 units further left.
-const back = Float32Array.from({ length: width }, (_, i) => Math.max(0, (7.5 + wave(column(i) + 160) * 1.4) * ends(column(i))));
+const back = Float32Array.from({ length: width }, (_, i) => Math.max(0, (6 + wave(column(i) + 160) * 1.2) * ends(column(i))));
 const front = Float32Array.from({ length: width }, (_, i) => Math.max(0, (4 + wave(column(i) + 460) * 1.1) * ends(column(i))));
 
 const flakes = [], flying = [];
@@ -73,7 +73,7 @@ function advance() {
     if (pushed > 0) {
         const x = foot(1), share = clamp(speed / 320);
         for (let d = 0; d < 14; ++d)
-            if (x + d < from + width) back[x + d - from] += pushed * (1 - share * .58) * (.14 - d * .0097) * 1.05;
+            if (x + d < from + width) back[x + d - from] += pushed * (1 - share * .9) * (.14 - d * .0097) * 1.05;
         let count = pushed * share * .9 * 2.1;
         count = Math.floor(count) + (random() < count % 1 ? 1 : 0);
         for (let i = 0; i < Math.min(count, 46); ++i) {
