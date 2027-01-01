@@ -245,6 +245,76 @@ def mixed_displacements(root):
     return project
 
 
+# What an earlier Save report left in the folder: the page, and the list that names it.
+SAVED_REPORT = {
+    'reports/small.html': b'<html>The report saved before</html>\n',
+    'reports/report.edi': b"""_edi.schema_version 3
+
+loop_
+_report_file.format
+_report_file.name
+_report_file.saved
+_report_file.project_last_modified
+_report_file.digest
+html small.html 2026-12-20T10:00:00Z 2026-12-20T09:00:00Z 6934ae4d8f553636
+""",
+}
+TIE = b"""
+loop_
+_alias.id
+_alias.parameter_unique_name
+a phase.atom_site.A.adp_iso
+b phase.atom_site.B.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+tie "b = a"
+"""
+
+
+def replaced(files, path, old, new):
+    if files[path].count(old) != 1:
+        raise ValueError(f'The release saved {old!r} once in {path}')
+    files[path] = files[path].replace(old, new)
+
+
+def project_files(name):
+    """The files of a project here that a test may ask to fit.
+
+    edi refuses the ones with a B tied to a U, which also hold a saved report, and fits
+    `fitted` and `untied_scan`, the same commands on a project that waits for nothing.
+    """
+    source = {
+        'fitted': 'fitted',
+        'mixed_displacements': 'mixed_displacements',
+        'another_number': 'mixed_displacements',
+        'untied_scan': 'scan',
+        'tied_scan': 'scan',
+    }.get(name)
+    if source is None:
+        return {}
+    root = Path(__file__).parent / '26.21' / source
+    files = {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob('*')
+        if path.is_file()
+    }
+    structure, analysis = 'structures/phase.edi', 'analysis/analysis.edi'
+    if name == 'another_number':
+        # B has a number of its own, so that a tie worked out again at the open would show.
+        replaced(files, structure, b' 1.54(16) Uiso', b' 0.77(5) Uiso')
+    if source == 'scan':
+        atom = b'A Fe 0 0 0 a 1 1 0.5 Biso\n'
+        replaced(files, structure, atom, atom + b'B Fe 0.5 0.5 0.5 b 1 1 0.5 Uiso\n')
+    if name == 'tied_scan':
+        mode = b'_fitting_mode.type sequential\n'
+        replaced(files, analysis, mode, mode + TIE)
+    if name not in {'fitted', 'untied_scan'}:
+        files.update(SAVED_REPORT)
+    return files
+
+
 CASES = {
     'parent_marks': parent_marks,
     'fitted': fitted,

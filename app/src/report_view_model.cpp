@@ -1091,6 +1091,12 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     if (const auto refusal = project_.questionRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     if (const auto refusal = project_.prepareSave(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
+    try {
+        edi::refuse_report_of_mixed_displacements(project_.project());
+    } catch (const std::invalid_argument& refusal) {
+        emit saveFailed(QString::fromUtf8(refusal.what()).remove(QLatin1String(edi::kMixedDisplacementCode) + QLatin1String(": ")));
+        return;
+    }
     project_.editing_ = true;
     const auto release = qScopeGuard([this] { project_.editing_ = false; });
     project_.notifyProjectEdited();

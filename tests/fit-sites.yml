@@ -780,6 +780,10 @@ sites:
     generated_projects: constraint_expressions/project.py
     why: The command line refuses to fit a saved project whose constraint ties two displacement kinds.
     assertion_feed: The exit code, the message and the unchanged files.
+  - file: tests/integration/py/test_released_projects.py
+    generated_projects: released_projects/generate.py
+    why: A project or scan that 26.21 saved with a constraint between two displacement kinds refuses to fit until it is repaired, and the same command fits one without it.
+    assertion_feed: The message and the unchanged values and files, and for the one without it that its files changed.
   - file: tests/system/py/test_auto_fit_physical_end.py
     catalogue: true
     executing_projects:
