@@ -1047,7 +1047,9 @@ jobs:
         run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --walkthroughs-only
       - name: Fast replay of the built-in App lessons
         if: ${{ steps.shard.outputs.replay_lessons == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
-        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only
+        env:
+          LESSONS_PART: ${{ steps.shard.outputs.unit_part }}
+        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only --part "$LESSONS_PART"
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Fetch the onboarding bundle made once for the run
@@ -1490,7 +1492,9 @@ jobs:
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons'
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night replay_lessons)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons' --test-shards "$parts"
       - name: Replay the CIF import lesson
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.pr_cadence == true }}
         env:
