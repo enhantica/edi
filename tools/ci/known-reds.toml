@@ -258,14 +258,6 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:440"
 issue = "493"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_app_parallel_fits_matches_the_main_batch_route"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_onboarding_extra_tables.py::test_extra_table_in_the_real_application[every_extra_table_sizes_columns_from_content:experiment]"
 platforms = ["Linux"]
 owner = "slot C"
