@@ -242,33 +242,6 @@ expires = 2027-01-15
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-chebyshev-chebyshev]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an automatic fit of the background the app replaces the fitted baseline the test expects to stay."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_fitted_baseline_action.py:39"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-line-segment-points]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an automatic fit of the background the app replaces the fitted baseline the test expects to stay."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_fitted_baseline_action.py:39"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-polynomial-polynomial]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an automatic fit of the background the app replaces the fitted baseline the test expects to stay."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_fitted_baseline_action.py:39"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -3435,33 +3408,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_user_message_level.py:72"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_chebyshev_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_points_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_polynomial_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
 issue = "508"
 
 [[test]]
