@@ -58,7 +58,8 @@ def dataset(name, case):
         (
             '_linked_structure.scale\niron 1\n',
             (
-                f'_linked_structure.scale\n_linked_structure.enabled\niron {scale} true\ncube 1 true\n'
+                f'_linked_structure.scale\n_linked_structure.enabled\n'
+                f'iron {scale} true\ncube 1 true\n'
                 'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
                 '_microstructure.strain_model\n_microstructure.size_gauss\n'
                 f'_microstructure.size_lorentz\niron isotropic none 0 {size}\n'
