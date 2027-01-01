@@ -943,7 +943,7 @@ def check_full_system_route(tmp_path, workflow, event, platform):
     )
     if expected:
         parts = job['strategy']['matrix']['part']
-        count, tier = 24, 'system'
+        count, tier = 44, 'system'
         assert parts == list(range(1, count + 1)), (
             'The complete numbered system matrix runs each Linux part once'
         )

@@ -303,8 +303,8 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     if public_profile(workflow_jobs):
         desktop_platforms = ('Linux', 'macOS', 'Windows')
         required |= {f'native · {platform}' for platform in desktop_platforms}
-        for platform in ('Linux', 'macOS'):
-            required |= {f'system · {platform} · {part}/24' for part in range(1, 25)}
+        for platform, count in (('Linux', 44), ('macOS', 24)):
+            required |= {f'system · {platform} · {part}/{count}' for part in range(1, count + 1)}
         required |= assert_cif_matrices(rows, workflow_jobs)
         # The night builds of the app's own test programs, in parts of their own.
         required |= {f'app builders · Linux · {part}/5' for part in range(1, 6)}
