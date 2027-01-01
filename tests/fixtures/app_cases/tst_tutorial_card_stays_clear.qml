@@ -103,10 +103,14 @@ TestCase {
         }
         return faults.join("; ");
     }
+    // The text between the card's title and its buttons, which scrolls where the card is too low for it.
+    function scroller() {
+        return findChild(panel.contentItem, "tutorial.scroll");
+    }
     // A card lower than its text shows a scroll bar beside it, painted in the card's padding; any other card shows none.
     function verifyShowsMore(state) {
-        const scroll = panel.contentItem, at = card();
-        const thumb = drawn(findChild(panel.contentItem.parent, "tutorial.scrollBar")?.contentItem ?? null);
+        const scroll = scroller(), at = card();
+        const thumb = drawn(findChild(panel.contentItem, "tutorial.scrollBar")?.contentItem ?? null);
         if (scroll.contentHeight <= scroll.height + 1) {
             verify(!thumb, `${state}: a scroll bar with nothing to scroll`);
             return;
@@ -122,27 +126,33 @@ TestCase {
         const label = named("tutorial.targetHelp")[0] ?? null, at = card();
         verify(label && label.text.includes("larger"), `${state}: the card does not ask for a larger window`);
         const line = drawn(label);
-        compare(panel.contentItem.contentY, 0);
+        compare(scroller().contentY, 0);
         verify(line.height >= label.contentHeight - 0.5, `${state}: ${line.height} of the line's ${label.contentHeight} are in sight`);
         verify(line.x >= at.x && line.y >= at.y && line.x + line.width <= at.x + at.width && line.y + line.height <= at.y + at.height, `${state}: ${line} in ${at}`);
     }
-    // Scrolls the card to its end, as with the wheel; its last line and its buttons are then drawn on it.
-    function verifyReaches(state, buttons = ["tutorial.stop", "tutorial.next"]) {
-        const scroll = panel.contentItem, at = card();
+    // The title and the buttons are on the card as it first stands, and still there, unmoved, with its text scrolled to the
+    // end as with the wheel. At least two lines of the text show at a time.
+    function verifyStands(state, buttons = ["tutorial.stop", "tutorial.next"]) {
+        const scroll = scroller(), at = card(), lines = named("tutorial.text")[0];
+        const places = () => ["tutorial.title", "tutorial.progress", ...buttons].map(name => {
+                const one = drawn(findChild(panel.contentItem, name));
+                verify(one && one.y >= at.y && one.y + one.height <= at.y + at.height, `${state}: ${name} is not on the card`);
+                verify(one.height >= findChild(panel.contentItem, name).height - 0.5, `${state}: ${name} is cut`);
+                return `${name} ${one}`;
+            }).join("; ");
+        const before = places();
+        verify(scroll.height >= Math.min(scroll.contentHeight, 2 * lines.font.pixelSize) - 0.5, `${state}: ${scroll.height} px of text in sight`);
         for (let i = 0; i < 60 && !scroll.atYEnd; ++i) {
-            mouseWheel(window.contentItem, at.x + at.width / 2, at.y + at.height - 20, 0, -120);
+            mouseWheel(window.contentItem, at.x + at.width / 2, scroll.mapToItem(null, 0, scroll.height / 2).y, 0, -120);
             wait(20);
         }
         tryVerify(() => scroll.atYEnd, 2000, state);
-        for (const name of buttons) {
-            const button = drawn(findChild(scroll, name));
-            verify(button && button.y >= at.y && button.y + button.height <= at.y + at.height, `${state}: ${name} is not on the card`);
-        }
+        compare(places(), before, state);
         scroll.contentY = 0;
     }
 
-    // `names`: the data each step's text names, written down here from the text. `fills`: its view fills a small window, which
-    // leaves the card no room beside it.
+    // `names`: the data each step's text names, written down here from the text. `fills`: its view fills a small window and
+    // has no selector or toolbar to stand over that the step does not read, which leaves the card no room.
     function test_a_step_data() {
         const steps = [["interface", "Pattern chart", ["chart.view.main", "chart.view.bragg", "chart.view.residual"], "mainArea.tab.pattern"], ["interface", "Structure view", ["structure.view.plot"], "mainArea.tab.structure"], ["lesson-1.3", "Read the structure block", ["text.view"], "sideBar.tab.text"], ["lesson-3.4", "Preview the HTML report", ["report.preview"], "sideBar.tab.basic"], ["lesson-3.7", "Read the difference trace", ["chart.view.main", "chart.view.residual"], "mainArea.tab.pattern"], ["lesson-3.10", "Compare the fitted pattern", ["chart.view.main", "chart.view.residual"], "mainArea.tab.pattern"]];
         const rows = [];
@@ -154,8 +164,9 @@ TestCase {
                     title,
                     names,
                     tab,
-                    // The difference has a frame of its own at 640 high, and the card stands over the view's selector there.
-                    fills: size.width < 400 && !(id === "lesson-3.7" && size.height === 640),
+                    fills: size.width < 400 && !names.includes("chart.view.main"),
+                    // The difference is the chart's lowest part: in this height it is too low to read.
+                    low: title === "Read the difference trace" && size.height === 600,
                     size
                 });
         }
@@ -217,17 +228,23 @@ TestCase {
             for (const name of row.names)
                 verify(named(name).some(item => name.endsWith("bragg") || drawn(item).height >= 40), `${state}: ${name} cannot be read`);
             const wrong = fault(["appBar", "statusBar", row.tab]);
-            // Nothing between the bars is free there: the card stands over a bar and asks for a larger window. It waits for
-            // the view to make room for it (ADR-0120).
+            // Nothing between the bars is free there: the card stands over a bar and asks for a larger window (ADR-0120).
             if (fills) {
                 verifyAsks(state);
-                expectFailContinue("", `${state}: waits for room below its view: ${wrong}`);
+                verify(wrong !== "", `${state}: a card clear of the bars asks for a larger window`);
             } else {
-                compare(panel.targetHelp, "", state);
+                if (row.low && window.height === row.size.height)
+                    verifyAsks(state);
+                else
+                    compare(panel.targetHelp, "", state);
+                compare(wrong, "", state);
             }
-            compare(wrong, "", state);
+            // The program's own check, which the walk of the lessons asks, allows the card inside its view. A part of a view
+            // keeps its own frame, to which an arrow belongs.
+            if (window.width < 400 && !fills && row.names[0] === shown.target)
+                compare(panel.coverageProblem(), "", state);
             verifyShowsMore(state);
-            verifyReaches(state);
+            verifyStands(state);
         };
         resize(row.size);
         begin(shown);
@@ -240,6 +257,26 @@ TestCase {
         check("resized once dragged", false);
         resize(row.size);
         check("sized back", row.fills);
+    }
+
+    // Why Next waits is below the text: a card too low for both scrolls to it.
+    function test_the_reason_of_a_wait_is_in_sight() {
+        resize(Qt.size(360, 640));
+        begin(Object.assign({}, step({
+            id: "lesson-3.10",
+            title: "Compare the fitted pattern"
+        }), {
+            check: "files-saved"
+        }));
+        const reason = findChild(panel.contentItem, "tutorial.waiting"), scroll = scroller();
+        verify(!reason.visible);
+        verify(scroll.contentHeight > scroll.height + 1);
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        tryVerify(() => reason.visible);
+        settle();
+        const line = drawn(reason), room = drawn(scroll);
+        verify(line && line.y >= room.y - 0.5 && line.y + line.height <= room.y + room.height + 0.5, `${line} in ${room}`);
     }
 
     // The checks here see a card put over the data, and a card left alone does not move or change its size.
@@ -409,7 +446,7 @@ TestCase {
             tryVerify(() => panel.opened && panel.opacity === 1, 5000);
             wait(200);
             verifyInside(one.id);
-            verifyReaches(one.id, ["tutorial.close", "tutorial.start"]);
+            verifyStands(one.id, ["tutorial.close", "tutorial.start"]);
             mouseClick(findChild(panel.contentItem, "tutorial.close"));
             tryVerify(() => panel.tutorial === null);
         }
@@ -439,13 +476,13 @@ TestCase {
             settle();
             verifyInside("the last card");
             compare(fault(["appBar", "statusBar"]), "");
-            compare(panel.contentItem.contentHeight > panel.contentItem.height + 1, long);
+            compare(scroller().contentHeight > scroller().height + 1, long);
             verifyShowsMore("the last card");
-            verifyReaches("the last card", ["tutorial.discard", "tutorial.keep"]);
-            const scroll = panel.contentItem;
+            verifyStands("the last card", ["tutorial.discard", "tutorial.keep"]);
+            const scroll = scroller();
             scroll.contentY = scroll.contentHeight - scroll.height;
             wait(50);
-            findChild(scroll, "tutorial.keep").clicked();
+            findChild(panel.contentItem, "tutorial.keep").clicked();
             tryVerify(() => panel.tutorial === null);
             verify(Session.hasProject);
         }

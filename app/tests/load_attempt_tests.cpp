@@ -7344,8 +7344,10 @@ private slots:
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
             QTRY_VERIFY2(readable(), where);
-            // Beside a view that fills the small window the card has no place clear of the bars, and asks for a larger one.
-            QTRY_COMPARE(asks(), whole && window->width() < 400);
+            // A card for a view without a toolbar it may cover has no place clear of the bars in the small window, and asks for
+            // a larger one.
+            const bool no_place = (text || report || tab == "structure") && window->width() < 400;
+            QTRY_COMPARE(asks(), no_place);
             if (whole) {
                 QCOMPARE(frame.left(), main.left());
                 QCOMPARE(frame.right(), main.right());
@@ -7364,10 +7366,14 @@ private slots:
             QVERIFY2(QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1, where);
             QVariant problem;
             QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
-            // Until the view makes room below it, the card of such a step stands over a bar, without an arrow.
-            const QByteArray waits = where + ": waits for room below its view: " + problem.toString().toUtf8();
-            if (whole && window->width() < 400) QEXPECT_FAIL("", waits.constData(), Continue);
-            QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+            // Such a card stands over a bar, without an arrow.
+            QVERIFY2(problem.toString().isEmpty() != no_place, qPrintable(where + ": " + problem.toString()));
+            // Any other whole view in the small window has the card inside its frame, clear of the plot.
+            if (whole && window->width() < 400 && !no_place) {
+                QVERIFY2(frame.contains(shown), where);
+                const QVariant area = plot->property("plotArea");
+                QVERIFY2(!shown.intersects(plot->mapRectToScene(area.isValid() ? area.toRectF() : QRectF(QPointF(), plot->size()))), where);
+            }
         }
         if (target == "chart.view.residual") {
             // In a window lower than the app allows the difference is about 40 px high, drawn but too low to read.

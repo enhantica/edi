@@ -3364,6 +3364,20 @@ Popup {
         const seen = ItemLocator.visibleRect(item);
         return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
     }
+    // What a step that frames its view shows there: the plots of its chart, one above the other, or else the item that stands
+    // for the view, as the matrix does for its cells.
+    function plotsOf(item) {
+        const whole = panel.ancestors(item).find(one => one.standsForView === true) ?? item;
+        const plots = whole.plotArea === undefined ? [] : Array.from(whole.parent.children).filter(one => one.plotArea !== undefined && ItemLocator.shown(one));
+        if (plots.length === 0)
+            return [ItemLocator.visibleRect(whole.tutorialFrame ?? whole)];
+        return plots.map(one => {
+            const seen = ItemLocator.visibleRect(one), from = one.mapToItem(Overlay.overlay, one.plotArea.x, one.plotArea.y);
+            const left = Math.max(seen.x, from.x), top = Math.max(seen.y, from.y);
+            const right = Math.min(seen.x + seen.width, from.x + one.plotArea.width), bottom = Math.min(seen.y + seen.height, from.y + one.plotArea.height);
+            return Qt.rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+        });
+    }
     // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
     // is in sight, or its plot is lower or narrower than a readable one. An empty plot is not a matter of room.
     function lacksRoom(item) {
@@ -3638,7 +3652,7 @@ Popup {
         controls.push(...found.controls);
     }
 
-    // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+    // Closer where the card is held low: with the line that asks for a larger window, or inside its view.
     function bodySpacing(close) {
         return EaStyle.Sizes.fontPixelSize * (close ? 0.5 : 0.75);
     }
@@ -3647,7 +3661,7 @@ Popup {
     function heightAtWidth(width, help = panel.targetHelp, close = panel.needsRoom) {
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
-        for (const child of cardBody.children) {
+        for (const child of [headingInk, headerRule, ...cardBody.children, controls]) {
             if (child === helpLabel ? help === "" : !child.visible)
                 continue;
             const label = child === headingInk ? title : child === waitRow ? waitLabel : child;
@@ -3666,6 +3680,17 @@ Popup {
             ++visibleCount;
         }
         return height + Math.max(0, visibleCount - 1) * panel.bodySpacing(close);
+    }
+
+    // The lowest card whose text can be read: its title, its buttons and two lines between them.
+    function leastHeight(width) {
+        wrapMeasure.font = title.font;
+        wrapMeasure.textFormat = title.textFormat;
+        wrapMeasure.wrapMode = title.wrapMode;
+        wrapMeasure.text = title.text;
+        wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - title.x - progress.implicitWidth - EaStyle.Sizes.fontPixelSize);
+        const heading = Math.max(Math.ceil(wrapMeasure.implicitHeight), progress.implicitHeight);
+        return panel.topPadding + panel.bottomPadding + heading + headerRule.height + controls.height + 3 * panel.bodySpacing(true) + 2 * instructionLine.height;
     }
 
     // Where the arrow meets the frame's edge: at its middle, or level with `aim`.
@@ -3906,6 +3931,8 @@ Popup {
     property string targetHelp: ""
     // The step's view has the frame, but the window is too small for what the step names (lacksRoom).
     property bool needsRoom: false
+    // The card stands inside the view its step frames, clear of the plots there, as no place is free beside it.
+    property bool insideView: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
     property bool targetAbsent: false
@@ -3977,7 +4004,13 @@ Popup {
         const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
         const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
-        const covered = protectedRects.filter(entry => !(panel.yielded && entry.yields) && !(panel.yieldedLast && entry.yieldsLast) && panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        // Inside its view the card may cover the selector, the toolbar and what the next step uses, but no plot, nothing its
+        // own step reads, no bar and no tab.
+        const inside = panel.insideView && panel.placedTarget !== null && panel.framesView(panel.placedTarget);
+        const allowed = entry => inside ? entry.name !== "appBar" && entry.name !== "statusBar" && entry.yieldsToArrow !== false : panel.yielded && entry.yields || panel.yieldedLast && entry.yieldsLast;
+        const covered = protectedRects.filter(entry => !allowed(entry) && panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        if (inside && panel.plotsOf(panel.placedTarget).some(plot => panel.intersects(plot, outer)))
+            covered.push(`the card covers a plot of ${panel.current.target}`);
         for (const name of panel.current.reads ?? []) {
             const control = panel.locate(name, false);
             const rect = control && panel.onCurrentTabs(control) && ItemLocator.shown(control) ? ItemLocator.visibleRect(panel.visualTarget(control)) : null;
@@ -4026,7 +4059,12 @@ Popup {
         }
         if (panel.placedTarget.objectName !== panel.current.target && panel.placedTarget.collapsible !== undefined)
             problems.push(`the card points at the group ${panel.placedTarget.objectName}, not at its control ${panel.current.target}`);
-        if (!arrow?.tip) {
+        if (inside) {
+            if (arrow)
+                problems.push("a card inside its view has an arrow");
+            if (outer.x < r.x || outer.y < r.y || outer.x + outer.width > r.x + r.width || outer.y + outer.height > r.y + r.height)
+                problems.push(`the card stands across the frame of ${panel.current.target}`);
+        } else if (!arrow?.tip) {
             problems.push(`no centred arrow is drawn to ${panel.current.target}`);
         } else {
             const inScene = point => cardShape.mapToItem(Overlay.overlay, point);
@@ -4049,7 +4087,7 @@ Popup {
             if (Math.abs(offset) > 0.5)
                 panel.inspectedArrowClamp = `${panel.current.target} ${panel.side} ${offset}`;
         }
-        if (panel.intersects(r, outer))
+        if (!inside && panel.intersects(r, outer))
             problems.push(`the card covers ${panel.current.target}`);
         return [...new Set(problems)].join("; ");
     }
@@ -4223,20 +4261,48 @@ Popup {
             window: Qt.size(width, height)
         } : null;
         // Beside the target and all the step reads, taken together.
-        const data = position ? [] : firm.filter(entry => !["appBar", "statusBar"].includes(entry.name)).map(entry => entry.rect).filter(rect => rect.width > 0 && rect.height > 0);
-        const left = Math.min(...data.map(rect => rect.x)), top = Math.min(...data.map(rect => rect.y));
-        const all = Qt.rect(left, top, Math.max(...data.map(rect => rect.x + rect.width)) - left, Math.max(...data.map(rect => rect.y + rect.height)) - top);
-        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.top, reach.bottom, preferredWidth, heightAt) : null;
-        if (item && !position && (!compact || !panel.keepsClear(compact, 0))) {
-            // No place is clear, as beside a view that fills the page: the card says so and stands over a bar, with the data
-            // in sight, or where even that leaves no place, with its target.
+        const besideAll = (entries, from, to, tall) => {
+            const data = entries.filter(entry => !["appBar", "statusBar"].includes(entry.name)).map(entry => entry.rect).filter(rect => rect.width > 0 && rect.height > 0);
+            const left = Math.min(...data.map(rect => rect.x)), top = Math.min(...data.map(rect => rect.y));
+            const all = Qt.rect(left, top, Math.max(...data.map(rect => rect.x + rect.width)) - left, Math.max(...data.map(rect => rect.y + rect.height)) - top);
+            return panel.fitBesideTarget(all, width, from, to, preferredWidth, tall);
+        };
+        const placeless = item !== null && !position;
+        let compact = placeless ? besideAll(firm, panel.room.top, reach.bottom, heightAt) : null;
+        if (compact && !panel.keepsClear(compact, 0))
+            compact = null;
+        let insideView = false;
+        if (placeless && !compact && panel.framesView(item)) {
+            // A view that fills the page: the card stands inside it, over its selector and toolbar but over none of its plots
+            // nor what the step reads, if two lines of its text fit there.
+            const inside = firm.filter(entry => entry.name !== target).concat(panel.plotsOf(item).map(rect => ({
+                        name: target,
+                        rect
+                    })));
+            const close = cardWidth => panel.heightAtWidth(cardWidth, needsRoom ? larger : pageHelp, true);
+            const fits = besideAll(inside, panel.room.top, reach.bottom, close);
+            if (fits && fits.height >= Math.min(close(fits.width), panel.leastHeight(fits.width))) {
+                compact = fits;
+                insideView = true;
+                panel.room = {
+                    top: panel.room.top,
+                    bottom: panel.room.bottom,
+                    firm: inside.concat(panel.room.firm.filter(entry => entry.name === "tabs"))
+                };
+            }
+        }
+        if (placeless && !compact) {
+            // No place is clear: the card says so and stands over a bar, with the data in sight, or where even that leaves no
+            // place, with its target.
             needsRoom = true;
-            compact = panel.fitBesideTarget(all, width, 0, height, preferredWidth, heightAt) ?? panel.fitBesideTarget(r, width, 0, height, preferredWidth, heightAt);
+            compact = besideAll(firm, 0, height, heightAt) ?? panel.fitBesideTarget(r, width, 0, height, preferredWidth, heightAt);
         }
         if (compact) {
             position = compact;
             cardWidth = compact.width;
         }
+        // Once in a placing, as the card's height follows them and asks for the next one.
+        panel.insideView = insideView;
         panel.needsRoom = needsRoom;
         panel.targetHelp = needsRoom ? larger : pageHelp;
         // A text longer than the window scrolls in its card.
@@ -4442,7 +4508,7 @@ Popup {
             panel.place();
     }
     // `fade` is read always: Qt gives a closed card its last opacity back, which the next one's first fade (0) undoes.
-    opacity: fade * uncovered * (anchored && !targetAbsent && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    opacity: fade * uncovered * (anchored && !targetAbsent && !starting && !inspectionCardHidden && (insideView || !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height))) ? 1 : 0)
     // Without its control the card takes no input either.
     enabled: !targetAbsent
     // In the window's coordinates, as the control's rectangle is.
@@ -5175,136 +5241,197 @@ Popup {
         }
     }
 
+    FontMetrics {
+        id: instructionLine
+        font: instruction.font
+    }
     Text {
         id: wrapMeasure
         visible: false
         wrapMode: Text.WordWrap
     }
 
-    contentItem: Flickable {
-        id: cardScroll
-        implicitHeight: Math.min(cardBody.implicitHeight, Math.max(0, panel.placedHeightLimit - panel.topPadding - panel.bottomPadding))
-        contentHeight: cardBody.height
-        interactive: contentHeight > height
-        boundsBehavior: Flickable.StopAtBounds
-        clip: interactive
-        // In the card's padding, and drawn for as long as the text is longer than the card.
-        ScrollBar.vertical: EaElements.ScrollBar {
-            objectName: "tutorial.scrollBar"
-            parent: cardScroll.parent
-            anchors.top: cardScroll.top
-            anchors.bottom: cardScroll.bottom
-            anchors.left: cardScroll.right
-            policy: cardScroll.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+    // The title and the buttons stand still; the text between them scrolls in a card too low for it.
+    contentItem: Item {
+        implicitHeight: Math.min(cardHeader.height + cardBody.height + controls.height + 2 * cardBody.spacing, Math.max(0, panel.placedHeightLimit - panel.topPadding - panel.bottomPadding))
+
+        Column {
+            id: cardHeader
+            width: parent.width
+            spacing: cardBody.spacing
+            // The step's title, and Step N of M at the right of the same line.
+            Item {
+                id: headingInk
+
+                // How far below the line's top the letters of either label begin.
+                readonly property real inkTop: Math.max(0, Math.min(titleLine.ascent + titleInk.tightBoundingRect.y, progressLine.ascent + progressInk.tightBoundingRect.y))
+
+                width: parent.width
+                height: Math.max(title.implicitHeight, progress.implicitHeight)
+
+                EaElements.Label {
+                    id: title
+
+                    objectName: "tutorial.title"
+                    x: grip.visible ? grip.width + EaStyle.Sizes.fontPixelSize * 0.5 : 0
+                    width: parent.width - x - progress.implicitWidth - EaStyle.Sizes.fontPixelSize
+                    // Keep the full title readable when the card needs to fit between protected controls.
+                    elide: Text.ElideNone
+                    wrapMode: Text.Wrap
+                    // A small muted header shared with Step N of M; the instruction below is the card's main text.
+                    font.pixelSize: panel.headerSize
+                    color: panel.progressColor
+                    // The step's own title (the owner, 2026-11-02); the tutorial's name is in its first step and the strip.
+                    // Plain, as an elided line must be: a title's emphasis markers are dropped, never shown.
+                    text: panel.plain(panel.shown && panel.shown.title !== "" ? panel.shown.title : panel.tutorial ? panel.tutorial.title : "")
+                }
+                EaElements.Label {
+                    id: grip
+                    objectName: "tutorial.grip"
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !panel.introShown
+                    font.family: EaStyle.Fonts.iconsFamily
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                    color: panel.progressColor
+                    text: "grip-vertical"
+                    Accessible.name: qsTr("Drag tutorial card")
+                    EaElements.ToolTip {
+                        text: qsTr("Drag to move")
+                        requested: gripArea.containsMouse && !gripArea.pressed
+                    }
+                    MouseArea {
+                        id: gripArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        property point origin
+                        property point offset
+                        onPressed: mouse => {
+                            origin = mapToItem(Overlay.overlay, mouse.x, mouse.y);
+                            offset = panel.dragOffset;
+                            panel.draggedStep = panel.shownStep;
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed)
+                                return;
+                            const at = mapToItem(Overlay.overlay, mouse.x, mouse.y);
+                            panel.dragOffset = Qt.point(offset.x + at.x - origin.x, offset.y + at.y - origin.y);
+                            panel.place();
+                        }
+                        onReleased: {
+                            if (panel.side === "" && panel.outlineBox?.visible && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0))
+                                panel.outlineBox.pulse();
+                        }
+                    }
+                }
+                FontMetrics {
+                    id: titleLine
+                    font: title.font
+                }
+                TextMetrics {
+                    id: titleInk
+                    font: title.font
+                    text: title.text
+                }
+                FontMetrics {
+                    id: progressLine
+                    font: progress.font
+                }
+                TextMetrics {
+                    id: progressInk
+                    font: progress.font
+                    text: progress.text
+                }
+                EaElements.Label {
+                    id: progress
+
+                    objectName: "tutorial.progress"
+                    anchors.right: parent.right
+                    font.pixelSize: panel.headerSize
+                    color: panel.progressColor
+                    text: panel.progressText
+                }
+            }
+            // A thin line between the header and the instruction.
+            Rectangle {
+                id: headerRule
+                objectName: "tutorial.rule"
+                width: parent.width
+                height: 1
+                color: AppColors.calloutBorder
+            }
+        }
+        Flickable {
+            id: cardScroll
+            objectName: "tutorial.scroll"
+            anchors.top: cardHeader.bottom
+            anchors.topMargin: cardBody.spacing
+            anchors.bottom: controls.top
+            anchors.bottomMargin: cardBody.spacing
+            width: parent.width
+            contentHeight: cardBody.height
+            interactive: contentHeight > height
+            // Why Next waits stands below the text: in a card too low for both it is scrolled to as it comes.
+            onContentHeightChanged: if (waitRow.visible)
+                contentY = Math.max(0, Math.min(waitRow.y, contentHeight - height))
+            boundsBehavior: Flickable.StopAtBounds
+            clip: interactive
+            // In the card's padding, and drawn for as long as the text is longer than its room.
+            ScrollBar.vertical: EaElements.ScrollBar {
+                objectName: "tutorial.scrollBar"
+                parent: cardScroll.parent
+                anchors.top: cardScroll.top
+                anchors.bottom: cardScroll.bottom
+                anchors.left: cardScroll.right
+                policy: cardScroll.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
+        }
+        // The actions at the bottom right: Stop, Back and Next as the status bar's strip has them (TutorialControls), Next
+        // off on the last step, where the end choices stand in for Stop. The arrow keys
+        // step back and on and Escape stops, while no text field, list or other control that takes those keys has the
+        // focus. On the introduction the same row closes (Stop) and starts (Next); Escape closes it whatever has the
+        // focus, as the page beneath takes no keys then.
+        Item {
+            id: controls
+
+            anchors.bottom: parent.bottom
+            readonly property Item focused: Window.activeFocusItem
+            readonly property bool keysFree: focused === null || (focused.cursorPosition === undefined && focused.currentIndex === undefined && focused.value === undefined)
+            width: parent.width
+            height: calloutControls.height
+
+            Shortcut {
+                sequence: "Left"
+                enabled: panel.opened && !panel.starting && controls.keysFree && panel.step > panel.firstStep
+                onActivated: panel.back()
+            }
+            Shortcut {
+                sequence: "Right"
+                enabled: panel.opened && !panel.starting && controls.keysFree && !panel.atEnd
+                onActivated: panel.forward()
+            }
+            Shortcut {
+                sequence: "Escape"
+                enabled: panel.opened && !panel.starting && (controls.keysFree || panel.introducing)
+                onActivated: panel.stop()
+                Component.onCompleted: InputPause.letThrough(this)
+            }
+            TutorialControls {
+                id: calloutControls
+                anchors.right: parent.right
+                // A hidden button still takes clicks during setup.
+                enabled: !panel.starting
+                tutorial: panel
+            }
         }
     }
 
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        spacing: panel.bodySpacing(panel.needsRoom)
+        spacing: panel.bodySpacing(panel.needsRoom || panel.insideView)
 
-        // The step's title, and Step N of M at the right of the same line.
-        Item {
-            id: headingInk
-
-            // How far below the line's top the letters of either label begin.
-            readonly property real inkTop: Math.max(0, Math.min(titleLine.ascent + titleInk.tightBoundingRect.y, progressLine.ascent + progressInk.tightBoundingRect.y))
-
-            width: parent.width
-            height: Math.max(title.implicitHeight, progress.implicitHeight)
-
-            EaElements.Label {
-                id: title
-
-                objectName: "tutorial.title"
-                x: grip.visible ? grip.width + EaStyle.Sizes.fontPixelSize * 0.5 : 0
-                width: parent.width - x - progress.implicitWidth - EaStyle.Sizes.fontPixelSize
-                // Keep the full title readable when the card needs to fit between protected controls.
-                elide: Text.ElideNone
-                wrapMode: Text.Wrap
-                // A small muted header shared with Step N of M; the instruction below is the card's main text.
-                font.pixelSize: panel.headerSize
-                color: panel.progressColor
-                // The step's own title (the owner, 2026-11-02); the tutorial's name is in its first step and the strip.
-                // Plain, as an elided line must be: a title's emphasis markers are dropped, never shown.
-                text: panel.plain(panel.shown && panel.shown.title !== "" ? panel.shown.title : panel.tutorial ? panel.tutorial.title : "")
-            }
-            EaElements.Label {
-                id: grip
-                objectName: "tutorial.grip"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !panel.introShown
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                color: panel.progressColor
-                text: "grip-vertical"
-                Accessible.name: qsTr("Drag tutorial card")
-                EaElements.ToolTip {
-                    text: qsTr("Drag to move")
-                    requested: gripArea.containsMouse && !gripArea.pressed
-                }
-                MouseArea {
-                    id: gripArea
-
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                    property point origin
-                    property point offset
-                    onPressed: mouse => {
-                        origin = mapToItem(Overlay.overlay, mouse.x, mouse.y);
-                        offset = panel.dragOffset;
-                        panel.draggedStep = panel.shownStep;
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(Overlay.overlay, mouse.x, mouse.y);
-                        panel.dragOffset = Qt.point(offset.x + at.x - origin.x, offset.y + at.y - origin.y);
-                        panel.place();
-                    }
-                    onReleased: {
-                        if (panel.side === "" && panel.outlineBox?.visible && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0))
-                            panel.outlineBox.pulse();
-                    }
-                }
-            }
-            FontMetrics {
-                id: titleLine
-                font: title.font
-            }
-            TextMetrics {
-                id: titleInk
-                font: title.font
-                text: title.text
-            }
-            FontMetrics {
-                id: progressLine
-                font: progress.font
-            }
-            TextMetrics {
-                id: progressInk
-                font: progress.font
-                text: progress.text
-            }
-            EaElements.Label {
-                id: progress
-
-                objectName: "tutorial.progress"
-                anchors.right: parent.right
-                font.pixelSize: panel.headerSize
-                color: panel.progressColor
-                text: panel.progressText
-            }
-        }
-        // A thin line between the header and the instruction.
-        Rectangle {
-            objectName: "tutorial.rule"
-            width: parent.width
-            height: 1
-            color: AppColors.calloutBorder
-        }
         // Before the instruction, so that it is in sight in a card too low for its text.
         EaElements.Label {
             id: helpLabel
@@ -5363,43 +5490,6 @@ Popup {
                 const keep = qsTr("Click the check mark to keep working in this project, unsaved.");
                 const unsaved = Session.projectSetAsideModified ? " " + qsTr("Keeping it closes %1 without saving its changes.").arg(Session.projectSetAsideName) : "";
                 return `${back} ${keep}${unsaved}`;
-            }
-        }
-        // The actions at the bottom right: Stop, Back and Next as the status bar's strip has them (TutorialControls), Next
-        // off on the last step, where the end choices stand in for Stop. The arrow keys
-        // step back and on and Escape stops, while no text field, list or other control that takes those keys has the
-        // focus. On the introduction the same row closes (Stop) and starts (Next); Escape closes it whatever has the
-        // focus, as the page beneath takes no keys then.
-        Item {
-            id: controls
-
-            readonly property Item focused: Window.activeFocusItem
-            readonly property bool keysFree: focused === null || (focused.cursorPosition === undefined && focused.currentIndex === undefined && focused.value === undefined)
-            width: parent.width
-            height: calloutControls.height
-
-            Shortcut {
-                sequence: "Left"
-                enabled: panel.opened && !panel.starting && controls.keysFree && panel.step > panel.firstStep
-                onActivated: panel.back()
-            }
-            Shortcut {
-                sequence: "Right"
-                enabled: panel.opened && !panel.starting && controls.keysFree && !panel.atEnd
-                onActivated: panel.forward()
-            }
-            Shortcut {
-                sequence: "Escape"
-                enabled: panel.opened && !panel.starting && (controls.keysFree || panel.introducing)
-                onActivated: panel.stop()
-                Component.onCompleted: InputPause.letThrough(this)
-            }
-            TutorialControls {
-                id: calloutControls
-                anchors.right: parent.right
-                // A hidden button still takes clicks during setup.
-                enabled: !panel.starting
-                tutorial: panel
             }
         }
     }
