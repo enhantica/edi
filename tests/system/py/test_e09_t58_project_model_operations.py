@@ -127,12 +127,11 @@ def test_declared_iteration_budget_is_authoritative(tmp_path: Path) -> None:  # 
         state,
         dict(zip(names, stored, strict=True)),
         rule=save_rule,
-        round_plain=True,
     )
     saved = tmp_path / 'fitted-reference'
     fitted.save_as(saved)
     reference = LIB.Project.load(saved)
-    assert_written_parameters(reference, state, rule=save_rule, round_plain=True)
+    assert_written_parameters(reference, state, rule=save_rule)
     fresh = _calculate(reference)
     unchanged = [
         name

@@ -1,5 +1,6 @@
 """Saved revisions, fit history and Text edit through the production Qt window."""
 
+import hashlib
 import json
 import os
 import random
@@ -15,6 +16,7 @@ from tests.fixtures.e04_t1.project_actor import project_actor_case, project_coll
 from tests.fixtures.edit_history.generate import (
     FIT_PROJECT,
     PROJECTS,
+    TIME_FIELDS,
     saved_bytes,
 )
 
@@ -22,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = json.loads(
     (ROOT / 'tests/fixtures/edit_history/released.json').read_text(encoding='utf-8')
 )
+WHOLE_WITH_POINT = re.compile(rb'(?<![\w.])(-?\d+)\.(?=[\s(])')
+PARAMETER_ROW = re.compile(rb'^(?:_cell\.|(?:La|Ba|Co|O) (?:La|Ba|Co|O) )[^\n]*$', re.MULTILINE)
 ANGLE = '_instrument.setup_monochromator_twotheta'
 
 
@@ -185,10 +189,21 @@ def test_text_edit_undo_and_redo_preserve_saved_bytes(tmp_path, name):
     before, after = (saved_bytes(outputs[state]) for state in ('before', 'after'))
     assert before != after, 'The fixture witnesses a real saved edit'
     for state, written in [('before', before), ('after', after)]:
-        for path in ('analysis/analysis.edi', 'structures/lbco.edi'):
-            assert written[path] == REFERENCE[name][state]['bytes'][path], (
-                'Sections outside the edited experiment retain the independently released bytes'
-            )
+        released = REFERENCE[name][state]['bytes']
+        assert written['analysis/analysis.edi'] == released['analysis/analysis.edi'], (
+            'The analysis outside the edited experiment retains the independently released bytes'
+        )
+        structure = (outputs[state] / 'structures/lbco.edi').read_bytes()
+        authored = (ROOT / PROJECTS[name] / 'structures/lbco.edi').read_bytes()
+        given = PARAMETER_ROW.findall(authored)
+        assert len(given) == 10 and PARAMETER_ROW.findall(structure) == given, (
+            'ADR-0152, point 7: the cell and the atoms nobody changed keep their written digits'
+        )
+        # The released writer dropped that point; everything else must still be its text.
+        plain = WHOLE_WITH_POINT.sub(rb'\1', TIME_FIELDS.sub(b'', structure))
+        assert hashlib.sha256(plain).hexdigest() == released['structures/lbco.edi'], (
+            'The structure outside the edited experiment retains the released text'
+        )
     for restored, expected in [('undone', before), ('redone', after), ('undoneAgain', before)]:
         assert saved_bytes(outputs[restored]) == expected, (
             'Undo and Redo restore the exact saved bytes apart from documented timestamps'
@@ -267,6 +282,16 @@ def instrument_angle(path, field=ANGLE):
     return float(match[1])
 
 
+def listed_angle(path):
+    """The angle of the project's own instrument table, which writes 26.57 as it was read."""
+    text = (path / 'experiments/sample.edi').read_text(encoding='utf-8')
+    (listed,) = re.findall(rf'^"{re.escape(ANGLE)}"\s+(\S+)$', text, re.MULTILINE)
+    assert float(listed) == pytest.approx(instrument_angle(path), rel=1e-15), (
+        'The instrument table and the experiment describe one angle'
+    )
+    return float(listed)
+
+
 @pytest.fixture
 def calibrated_xray_project(tmp_path):
     fixture = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
@@ -295,7 +320,8 @@ def test_reopen_keeps_a_deliberate_zero_for_a_listed_angle(tmp_path, calibrated_
 
 
 def test_reopen_repairs_an_omitted_legacy_calibrated_angle(tmp_path, calibrated_xray_project):
-    source, listed = calibrated_xray_project
+    source, _ = calibrated_xray_project
+    listed = listed_angle(source)
     experiment = source / 'experiments/sample.edi'
     text = experiment.read_text(encoding='utf-8')
     text = re.sub(
