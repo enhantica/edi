@@ -21,6 +21,8 @@ SideBarGroup {
     objectName: "group.save_data"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
+    // This page stays when another project opens, whose groups start folded: a click has ended the binding above.
+    onProjectChanged: collapsed = Qt.binding(() => !SideBarGroups.isOpen(openKey, group))
     title: qsTr("Data on save")
     icon: "ed:data-on-save"
 

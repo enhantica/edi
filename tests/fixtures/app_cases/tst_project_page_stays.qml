@@ -90,6 +90,29 @@ TestCase {
         tryVerify(() => find("project.suRule") !== null, 5000);
         compare(find("project.suRule").currentIndex, rules.indexOf(Session.project.suRule));
     }
+    function test_b_groups_beside_main_fold_again_data() {
+        return [
+            {
+                "tag": "sideBar.tab.extras",
+                "group": "group.su_format"
+            },
+            {
+                "tag": "sideBar.tab.settings",
+                "group": "group.save_data"
+            }
+        ];
+    }
+    function test_b_groups_beside_main_fold_again(row) {
+        tab(row.tag).checked = true;
+        tryVerify(() => find(row.group) !== null && find(row.group).visible, 5000);
+        const group = find(row.group);
+        verify(group.collapsed, "folded at first");
+        // As its title's press does.
+        group.collapsed = !group.collapsed;
+        replace();
+        tab(row.tag).checked = true;
+        tryVerify(() => find(row.group) !== null && find(row.group).collapsed, 5000, "folded in the next project");
+    }
     function test_c_an_edit_in_progress_is_not_committed_to_the_next_project() {
         const name = find("project.name");
         name.forceActiveFocus();

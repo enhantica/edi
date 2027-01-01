@@ -22,6 +22,8 @@ SideBarGroup {
     objectName: "group.su_format"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
+    // This page stays when another project opens, whose groups start folded: a click has ended the binding above.
+    onProjectChanged: collapsed = Qt.binding(() => !SideBarGroups.isOpen(openKey, group))
     title: Session.categoryTitle("su_format")
     icon: "ed:uncertainty"
 
