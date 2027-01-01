@@ -251605,6 +251605,7 @@ UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_
 0.830	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_lam7o3-p021]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_latp-bm01_scan]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_latp_scan-4f]
+0.310	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_lif]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_lif_single]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_pbso4-lab]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_pbso4-lab_pawley]

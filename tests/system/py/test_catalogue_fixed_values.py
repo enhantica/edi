@@ -2,14 +2,14 @@
 
 import warnings
 from collections import Counter
-from pathlib import Path
 
 import edi
 import numpy as np
 import pytest
 
-CATALOGUE = Path(__file__).resolve().parents[3] / 'docs/user/cli'
-PROJECTS = sorted(path.parent for path in CATALOGUE.glob('*/project/project.edi'))
+from tools.testing.project_fixtures import FIXTURES, ROOT
+
+PROJECTS = sorted(path.parent for path in (ROOT / FIXTURES).glob('*/project/project.edi'))
 
 
 def fixed_values(project):
