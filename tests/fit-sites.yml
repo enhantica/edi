@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_results_columns.py
+    generated_projects: results_columns.py
+    why: Committed examples are fitted with a few free values each, alone and as a scan of their own data.
+    assertion_feed: The names, values and uncertainties the fit lists in the project it saved.
   - file: tests/integration/py/test_removed_names.py
     generated_projects: removed_names/projects.py
     why: A joint project fits after one of its experiments went with its aliases and constraints.
