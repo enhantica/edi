@@ -44,6 +44,11 @@ from tests.integration.py.test_anisotropic_adps import loop_rows
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def float_bits(value):
+    """Write a number as the observer writes it: its bits in hex, without leading zeros."""
+    return struct.pack('>d', value).hex().lstrip('0') or '0'
+
+
 @pytest.fixture(scope='module')
 def observer(tmp_path_factory):
     # The system tier has this observer before its first test (tutorial-transactions-ready).
@@ -785,10 +790,7 @@ def test_failed_publication_restores_the_complete_high_precision_live_snapshot(
     assert any(
         p['value'] == 1.23456789 and not p['free'] and not p['uncertainty']
         for p in row['before']['parameters']
-    ), (
-        'The pre-publication snapshot includes a no-su fixed value '
-        'actually moved by six-digit rounding'
-    )
+    ), 'The pre-publication snapshot includes a no-su fixed value given with more than six digits'
     assert any(bank.get('calculated') for bank in row['before']['scientific']['banks']), (
         'Rollback starts with actual calculated arrays, not an uncalculated placeholder'
     )
@@ -798,8 +800,8 @@ def test_failed_publication_restores_the_complete_high_precision_live_snapshot(
     )
     assert row['retry'], 'Removing the independent publication fault permits a real retry'
     assert not row['afterRetry']['modified'], 'The successful retry commits its durable snapshot'
-    assert any(p['value'] == 1.23457 for p in row['afterRetry']['parameters']), (
-        'Successful retry adopts the independently rounded six-digit witness'
+    assert any(p['value'] == 1.23456789 for p in row['afterRetry']['parameters']), (
+        'Successful retry keeps every digit of the value the file gave (ADR-0152 point 7)'
     )
 
 
@@ -1081,25 +1083,21 @@ def test_app_save_to_preserves_every_due_background_cell_and_publishes_only_curr
     source = mixed_project(tmp_path / 'input', empty=empty, provenance=provenance, kind=kind)
     row = observe(observer, 'mixed-web' if web else 'mixed-desktop', tmp_path, source)[0]
     assert not row['error'], 'The independently valid mixed-bank project accepts Save to'
+    # No fit reached these values, so a save keeps the digits of the file (ADR-0152 point 7).
     expected = copy.deepcopy(row['before'])
-
-    def rounded_bits(value):
-        number = struct.unpack('>d', int(value, 16).to_bytes(8, 'big'))[0]
-        return format(struct.unpack('>Q', struct.pack('>d', six_digits(number)))[0], 'x')
-
-    for point in expected['points']:
-        point['value'] = rounded_bits(point['value'])
-    for term in expected['terms']:
-        term['value'] = rounded_bits(term['value'])
+    given = [2.34567891, 3.45678912]
+    assert [item['value'] for item in expected['points'] + expected['terms']] == (
+        [] if empty else [float_bits(value) for value in given]
+    ), 'The due background starts with the values of nine digits the project file gives'
     expected.pop('pointsDigest')
     for stage in ('immediate', 'after', 'file'):
         actual = {key: value for key, value in row[stage].items() if key != 'pointsDigest'}
         assert actual == expected, (
-            'Save rounds and adopts due ordinary values without estimating; row identities, '
+            'Save keeps the due values as the file gave them, without estimating; row identities, '
             'free flags, settings, mode, absent constants and raw input provenance are retained'
         )
-    assert row['livePointsCoherent'], 'The live due digest matches its rounded adopted rows'
-    assert row['filePointsCoherent'], 'The reopened due digest matches its written rounded rows'
+    assert row['livePointsCoherent'], 'The live due digest matches its kept rows'
+    assert row['filePointsCoherent'], 'The reopened due digest matches its written rows'
     assert row['after']['pointsDigest'] == row['file']['pointsDigest'], (
         'The file and adopted live due background share the same reconciled points digest'
     )
@@ -1108,25 +1106,25 @@ def test_app_save_to_preserves_every_due_background_cell_and_publishes_only_curr
     assert row['shownBefore']['current']['calculated'], (
         'The app-array observation reaches a populated actual current-bank PatternModel'
     )
-    assert row['inputs'] == ([1.23457, 1.23457] if kind == 'line-segment' else [1.23457]), (
-        'The current bank adopts independently rounded six-digit background inputs'
+    constant = 1.23456789
+    assert row['inputs'] == [constant] * (2 if kind == 'line-segment' else 1), (
+        'The current bank keeps the background the file gave, which no fit reached'
     )
-    assert row['liveCurrent'] == [1.23457] * 4, (
-        'Zero scale and rounded constant background independently fix the live pattern'
+    assert row['liveCurrent'] == pytest.approx([constant] * 4, rel=32 * math.ulp(1.0)), (
+        'Zero scale and the given constant background independently fix the live pattern'
     )
     file_current = [
         float(cell['_data.intensity_calc']) for cell in loop_rows(row['currentFile'], '_data')
     ]
-    assert file_current == row['liveCurrent'], (
-        'The actual saved file column and live current pattern agree'
+    assert file_current == [1.23457] * 4, (
+        'A computed column is written with six significant digits (ADR-0152 point 7)'
     )
     assert row['freshCurrent'] == row['liveCurrent'], (
         'A fresh reopen and calculation agrees with the saved current pattern'
     )
-    expected_bits = format(struct.unpack('>Q', struct.pack('>d', 1.23457))[0], 'x')
-    assert row['shownAfter']['current']['calculated'] == [expected_bits] * 4, (
-        'The actual app PatternModel publishes the rounded current-bank calculated columns'
-    )
+    assert row['shownAfter']['current']['calculated'] == [
+        float_bits(value) for value in row['liveCurrent']
+    ], 'The actual app PatternModel publishes the live current-bank calculated columns'
     records = loop_rows(row['analysis'], '_fit_result_bank')
     current = next((r for r in records if r['_fit_result_bank.experiment_id'] == 'current'), None)
     assert current is not None, 'The current bank retains its real persisted agreement record'
@@ -1142,10 +1140,10 @@ def test_app_save_to_preserves_every_due_background_cell_and_publishes_only_curr
         assert float(format(fresh_value, '.6g')) == stored_value, (
             'Fresh current-bank factors agree at the independent six-digit saved precision'
         )
-    for key, value in agreement(1.23457).items():
+    for key, value in agreement(constant).items():
         assert float(current['_fit_result_bank.' + key]) == pytest.approx(
             float(format(value, '.6g')), rel=1e-12
-        ), 'Saved current-bank factors match independent weighted residuals of the rounded pattern'
+        ), 'Saved current-bank factors match independent weighted residuals of the live pattern'
 
 
 def _check_deferred_due_arrays(row, kind):
@@ -1300,11 +1298,11 @@ def test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were(
     assert Path(row['afterRetry']['path']).resolve() == Path(row['destination']).resolve(), (
         'The same save asked for again ends at the place it was asked for'
     )
-    rounded = copy.deepcopy(before['parameters'])
-    for parameter in rounded:
-        parameter['value'] = six_digits(parameter['value'])
-    assert row['afterRetry']['parameters'] == rounded, (
-        'The successful retry adopts exactly the independently rounded saved inputs'
+    assert any(item['value'] == 1.23456789 for item in before['parameters']), (
+        'The project starts with a fixed value the file gave with nine digits'
+    )
+    assert row['afterRetry']['parameters'] == before['parameters'], (
+        'The successful retry keeps every value as the file gave it (ADR-0152 point 7)'
     )
     live = row['afterRetry']['scientific']['banks'][0]
     fresh = row['retryFresh']['banks'][0]
@@ -1359,10 +1357,9 @@ def test_dataset_read_uses_the_template_generation_adopted_by_save(
     )
     # A dataset chosen during a save is read once the save is done (ADR-0069), so every route keeps
     # the saved values. Before, a browser save that ended after the read left the project modified.
-    value = six_digits(10.31234567)
-    expected = struct.pack('>d', value).hex().lstrip('0') or '0'
-    assert row['template'] == expected, (
-        'Save adopts its rounded template whichever of the save and the read ends first'
+    # The file or an edit gave the value, so the save keeps its digits (ADR-0152 point 7).
+    assert row['template'] == float_bits(10.31234567), (
+        'Save keeps the given value of the template whichever of the save and the read ends first'
     )
     assert row['shown'] == row['template'], (
         'A late dataset read cannot put a pre-Save fixed value over the adopted scan template'
