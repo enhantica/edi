@@ -2327,9 +2327,20 @@ TestCase {
             index = steps.findIndex(step => step.target === target && !step.check);
             verify(index >= 0, "Each scientific lesson has its independently identified explanation with no action check");
             verify(Examples.fixture(Session, example), "The explanation timing witness uses the original saved scientific model");
-            selectAuthoredStep(index);
+            // The type of an experiment is explained in the dialog that the step before it opens.
+            const opener = steps[index - 1].check === "shown:" + target ? steps[index - 1] : null;
+            selectAuthoredStep(opener ? index - 1 : index);
             panel.show();
-            settleTour();
+            settleCard();
+            if (opener) {
+                press(one(app, opener.target), "Open the dialog that the card explains");
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.incubate(app);
+                    return authoredStep === index;
+                }, 2000, "Opening the dialog brings the card that explains it");
+                settleCard();
+            }
         }
         OnboardingProbe.startClock();
         clockTicks = 0;
@@ -2630,7 +2641,8 @@ TestCase {
         const told = JSON.stringify(frames.map(frame => [frame.at - frames[0].at, Number(frame.fade.toFixed(2))]));
         const gone = frames.findIndex(frame => frame.fade === 0), back = frames.findIndex((frame, i) => i > gone && frame.fade > 0);
         const leaves = frames.findIndex(frame => frame.fade < 1), whole = frames.findIndex((frame, i) => i >= back && frame.fade === 1);
-        verify(leaves > 0 && gone > leaves && back > gone && whole > back, "The card fades out, is gone and fades in, frame by frame: " + told);
+        // The window can have no reason to paint before the click, so the first frame seen may already be a fading one.
+        verify(leaves >= 0 && gone > leaves && back > gone && whole > back, "The card fades out, is gone and fades in, frame by frame: " + told);
         const slowest = [];
         for (const [name, first, last] of [["out", leaves, gone], ["in", back, whole]]) {
             // The time before the first fading frame is not the fade's.
@@ -2726,7 +2738,12 @@ TestCase {
         const nextStep = entry.steps[authoredStep + 2];
         dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
         verify(SettingsProof.type(findChild(dialog, "createProject.name"), "dew"), "The learner enters a different valid name in the real dialog");
-        observeColdTutorialCard(nextStep, () => press(dialog.standardButton(Dialog.Ok), "Create dew manually"), data.lesson);
+        const hold = holdLastPage();
+        try {
+            observeColdTutorialCard(nextStep, () => press(dialog.standardButton(Dialog.Ok), "Create dew manually"), data.lesson);
+        } finally {
+            releaseLastPage(hold);
+        }
         verify(!dialog.visible && Session.project?.name === "dew", "The first actual Create action accepts the name and closes its dialog");
     }
 
@@ -2747,9 +2764,7 @@ TestCase {
         verify(index >= 0, "The tour has the Project card that offers the Structure tab");
         // Keep only the last page pending so the earlier tab receives a cold click
         // independently of how quickly a runner can incubate the rest of the workflow.
-        const report = app.pageLoaders[app.pageLoaders.length - 1];
-        const hold = pendingReport.createObject(test, {target: report});
-        verify(hold !== null, "The cold action can hold the production Report loader");
+        const report = app.pageLoaders[app.pageLoaders.length - 1], hold = holdLastPage();
         try {
             OnboardingProbe.startClock();
             observeColdTutorialCard(entry.steps[index], () => {
@@ -2786,15 +2801,29 @@ TestCase {
             verify(report.wanted && !report.active,
                    "Report is still wanted and held while the earlier Structure tab opens");
         } finally {
-            hold.when = false;
-            hold.destroy();
+            releaseLastPage(hold);
         }
     }
 
+    // Keeps the last page from being built, so a card or a click comes while a page is still wanted on any machine.
+    function holdLastPage() {
+        const report = app.pageLoaders[app.pageLoaders.length - 1], hold = pendingReport.createObject(test, {target: report});
+        verify(hold !== null, "The cold witness can hold the production Report loader");
+        return hold;
+    }
+    function releaseLastPage(hold) {
+        hold.when = false;
+        hold.destroy();
+    }
     function test_cold_tour_workflow_pointer() {
         const step = tourSteps("interface")[0];
         compare(step.target, "appBar.workflow", "The first Interface card points at Workflow");
-        observeColdTutorialCard(step, () => start("interface"), "interface-start");
+        const hold = holdLastPage();
+        try {
+            observeColdTutorialCard(step, () => start("interface"), "interface-start");
+        } finally {
+            releaseLastPage(hold);
+        }
     }
     function test_named_parameter_rows_survive_view_changes_data() {
         const rows = [];
@@ -2898,6 +2927,8 @@ TestCase {
             Ui.click(test, Probe, app, "home.start");
             settleTour();
             createLessonProject("dew");
+            // The last card stands at a control that only a project with a structure and data has.
+            prepareLessonProject(data.lesson);
         }
         // An example has no folder until it is saved: its location is a sentence, not a path.
         const destination = Session.needsSaveAs ? "" : Session.projectLocation;
@@ -3035,7 +3066,9 @@ TestCase {
         verify(!OnboardingProbe.isRemembered(Session.project), "User creation makes a separate tutorial project");
         if (data.ending === "last") {
             // Completion ownership is orthogonal to scientific fitting; the
-            // recipe actor covers those actions. Enter the real final control.
+            // recipe actor covers those actions. Enter the real final control,
+            // which only a project with a structure and data has.
+            prepareLessonProject(data.lesson);
             selectAuthoredStep(steps.length - 1);
             panel.show();
             settleTour();
@@ -3985,6 +4018,8 @@ TestCase {
     }
     function test_last_step_keeps_next_visible_and_disabled(data) {
         start(data.lesson);
+        if (data.lesson !== "interface")
+            prepareLessonProject(data.lesson);
         const steps = scripts().find(entry => entry.id === data.lesson).steps;
         selectAuthoredStep(steps.length - 1);
         panel.show();
@@ -5337,7 +5372,8 @@ TestCase {
     }
     Component {
         id: coveringDialog
-        Dialog {
+        // Every dialog of the app is one of these, and it tells the tutorial that it is open.
+        AppDialog {
             objectName: "test.unexpectedDialog"
             title: "Another window"
             standardButtons: Dialog.Close
@@ -5376,12 +5412,18 @@ TestCase {
         dialog.x = at.x - dialog.width / 2;
         dialog.y = at.y - dialog.height / 2;
         dialog.open();
-        tryCompare(dialog, "opened", true, 5000, "The unrelated window is open over the step's control");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            return dialog.opened;
+        }, 5000, "The unrelated window is open over the step's control");
         const point = action.mapToItem(dialog.contentItem, action.width / 2, action.height / 2);
         verify(dialog.contentItem.contains(point), "The unrelated window actually covers the step's control");
         waitForCard(false);
         press(dialog.standardButton(Dialog.Close), "Close the unrelated window", false, false);
-        tryCompare(dialog, "visible", false, 5000, "The closing action removes the window that covered the control");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            return !dialog.visible;
+        }, 5000, "The closing action removes the window that covered the control");
         waitForCard(true);
     }
     function transitionCard(step) {
@@ -6177,6 +6219,8 @@ TestCase {
         if (!toolbar)
             return control;
 
+        // The outline fades in with its card, so a picture taken at once can show none of it.
+        settleCard();
         const surface = panel.outlineBox;
         verify(Ui.rendered(surface) && surface.opacity > 0, "The whole-chart step has a visible outline: " + name);
         const scene = Ui.windowRoot(app);
