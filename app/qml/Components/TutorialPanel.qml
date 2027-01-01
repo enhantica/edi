@@ -3179,7 +3179,21 @@ Popup {
         return control?.backgroundAtRest !== false && panel.hasBox(box) ? box : null;
     }
 
-    // The part of a control without a box that its texts and icons take across: a table cell is wider than its number.
+    function widened(a, b) {
+        return a === null ? b : {
+            left: Math.min(a.left, b.left),
+            right: Math.max(a.right, b.right)
+        };
+    }
+    // `span` with the part of `item` from `start` to `end`.
+    function spanOf(item, start, end, span) {
+        return panel.widened(span, {
+            left: item.mapToItem(Overlay.overlay, start, 0).x,
+            right: item.mapToItem(Overlay.overlay, end, 0).x
+        });
+    }
+    // The part of a control without a box that what it draws takes across: a table cell is wider than its number. A box
+    // round a text, as a chip's, counts with its edges; one that holds no text is a hover colour or a cursor.
     function drawnSpan(item, span) {
         if (!item.visible || item.opacity === 0)
             return span;
@@ -3187,19 +3201,15 @@ Popup {
             const free = item.width - item.leftPadding - item.rightPadding - item.contentWidth;
             const alignment = item.effectiveHorizontalAlignment;
             const start = item.leftPadding + (free <= 0 || alignment === Text.AlignLeft || alignment === Text.AlignJustify ? 0 : alignment === Text.AlignRight ? free : free / 2);
-            const left = item.mapToItem(Overlay.overlay, start, 0).x;
-            const right = item.mapToItem(Overlay.overlay, start + item.contentWidth, 0).x;
-            span = span ? {
-                left: Math.min(span.left, left),
-                right: Math.max(span.right, right)
-            } : {
-                left,
-                right
-            };
+            span = panel.spanOf(item, start, start + item.contentWidth, span);
         }
+        let inside = null;
         for (const child of item.children)
-            span = panel.drawnSpan(child, span);
-        return span;
+            inside = panel.drawnSpan(child, inside);
+        const box = inside === null ? null : panel.hasBox(item) ? item : panel.ownBox(item);
+        if (box !== null)
+            inside = panel.spanOf(box, 0, box.width, inside);
+        return inside === null ? span : panel.widened(span, inside);
     }
 
     // Where the text that names a control is drawn, which its frame holds too: the text beside a tick, the label above a
