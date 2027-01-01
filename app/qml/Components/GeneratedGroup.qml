@@ -162,7 +162,8 @@ Column {
                         })))
                 readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
                 // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
-                // kept in view (edi ADR-0103, as Atom sites); the magnetic form factors keep the row number and the ion.
+                // kept in view (edi ADR-0103, as Atom sites); the magnetic form factor
+                // coefficients keep the row number and the type.
                 readonly property bool formFactors: group.categoryId === "atom_type_scat"
                 scrollsInSidebar: atomsInCell || formFactors
                 narrowsFirst: atomsInCell
