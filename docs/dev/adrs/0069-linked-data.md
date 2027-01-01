@@ -115,9 +115,12 @@ load several files at once and to keep large data where it is. crysta now lets a
    one rewritten after it is not published. A Save in the project's own folder makes no copy of a frame that only the
    folder and the stage hold: it is hashed there, and the old name goes with the old folder. A frame with a third
    name, or on Windows, is copied. The last look, at the old folder already moved aside for the swap, knows each
-   carried frame by its state from one look-up, unread: another size or write time refuses the save by name, and so
-   does another file with another change time, as a program leaves that writes a new file and renames it. A copied
-   frame is noted again after its copy, and another change time alone refuses it from then on. What stays open: a
+   carried frame by its state from one look-up, another size or write time refuses the save by name, unread.
+   Another file with another change time, as a program leaves that writes a new file and renames it, is read and
+   refused where its bytes are not those the stage's copy was checked against: a virus scanner or a cloud client moves a
+   change time without touching the bytes. A copied frame is noted again after its copy, and from then on another change
+   time alone has it read. What the system does not answer is no difference; Windows is asked by the long form of the
+   path, and where it still opens nothing, the size and write time the folder lists are compared. What stays open: a
    change after this look, in the moment before the old folder is removed, is not seen; neither is a rewrite of a
    copied frame at the same size that also puts the write time back before the frame is noted again, nor, where a file
    system keeps no change time, one that puts it back later. A scan folder outside the project, a project not saved

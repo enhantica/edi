@@ -2601,8 +2601,10 @@ QString ProjectViewModel::freezeCarriedFrames(const QJsonObject& frames, const Q
         // The stage no longer holds the project's own file: nothing of this save moves its change time from here on.
         if (settled == nullptr) continue;
         QJsonObject now = frame_state(QFileInfo(entry.key()));
-        if (frame_replaced(start, now)) continue;  // the last look refuses it by its state at the start
+        // Gone, or not the file noted: the last look judges it by its state at the start.
+        if (now.value(QStringLiteral("size")).isNull() || frame_change(start, now) != FrameChange::None) continue;
         now.insert(QStringLiteral("settled"), true);
+        now.insert(QStringLiteral("sha256"), planned);
         settled->insert(entry.key(), now);
     }
     return {};
@@ -2726,16 +2728,13 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
             const QString clean = QDir::cleanPath(file);
             if ((scanFiles.contains(clean) || (!scanFolder.isEmpty() && clean.startsWith(scanFolder + QLatin1Char('/')))) &&
                 !info.isSymLink()) {
-                QJsonObject state;
-                if (frames != nullptr) state = frame_state(info);
                 tree.insert(relative, QJsonObject{{QStringLiteral("scan_file"), true},
-                                                  {QStringLiteral("size"), frames != nullptr
-                                                                               ? state.value(QStringLiteral("size"))
-                                                                               : QJsonValue(static_cast<double>(info.size()))}});
+                                                  {QStringLiteral("size"), static_cast<double>(info.size())}});
                 // Its state for the last look (changedSincePlanned) and its SHA-256 as the save starts, which the
                 // stage's own copy of it must have (freezeCarriedFrames). Kept out of the key, which is compared again
                 // while the save runs.
                 if (frames != nullptr) {
+                    QJsonObject state = frame_state(info);
                     state.insert(QStringLiteral("sha256"), file_sha256(clean));
                     frames->insert(clean, state);
                 }
@@ -2875,6 +2874,15 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     return {};
 }
 
+namespace {
+// Whether the file at a frame's name still holds what the save noted, which its staged copy was checked against.
+bool frame_kept(const QJsonObject& noted, const QFileInfo& frame) {
+    const FrameChange change = frame_change(noted, frame_state(frame));
+    return change == FrameChange::None ||
+           (change == FrameChange::Touched && file_sha256(frame.filePath()) == noted.value(QStringLiteral("sha256")).toString());
+}
+}  // namespace
+
 QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QString& folder,
                                               const QJsonObject& frames) const {
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
@@ -2894,7 +2902,8 @@ QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QStr
         }
         const QJsonObject planned = entry->toObject();
         const bool link = planned.contains(QStringLiteral("link")) || planned.contains(QStringLiteral("record_link"));
-        // A frame is not read again: a file another program put at its name has another state, its size the same or not.
+        // A frame is read again only where its change time alone moved: a file another program put at its name has another
+        // state, its size the same or not.
         const QJsonObject noted = planned.contains(QStringLiteral("scan_file"))
                                       ? frames.value(QDir::cleanPath(own.filePath(relative))).toObject()
                                       : QJsonObject();
@@ -2903,7 +2912,7 @@ QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QStr
                           : planned.contains(QStringLiteral("scan_file"))
                               ? (noted.isEmpty()
                                      ? info.size() == static_cast<qint64>(planned.value(QStringLiteral("size")).toDouble())
-                                     : !frame_replaced(noted, frame_state(info)))
+                                     : frame_kept(noted, info))
                               : savedFileHash(info.filePath(), own.filePath(relative)) == planned.value(QStringLiteral("sha256")).toString();
         if (!same && (link || !written_by_system(folder, relative)))
             found = tr("%1 changed while the project was being saved: save again").arg(relative);

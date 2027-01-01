@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "file_state.hpp"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +14,12 @@
 
 namespace edi_app {
 
+QString long_path(const QString& native) {
+    if (native.startsWith(QLatin1String(R"(\\?\)")) || native.startsWith(QLatin1String(R"(\\.\)"))) return native;
+    if (native.startsWith(QLatin1String(R"(\\)"))) return QLatin1String(R"(\\?\UNC\)") + native.mid(2);
+    return QLatin1String(R"(\\?\)") + native;
+}
+
 QJsonObject frame_state(const QFileInfo& frame) {
     QJsonObject state{{QStringLiteral("size"), QJsonValue()},
                       {QStringLiteral("modified"), QJsonValue()},
@@ -22,7 +29,12 @@ QJsonObject frame_state(const QFileInfo& frame) {
         return QString::number(device) + QLatin1Char(':') + QString::number(number);
     };
 #if defined(_WIN32)
-    const QString native = QDir::toNativeSeparators(frame.filePath());
+    // Kept also beside a handle's answer, for a look that gets none.
+    if (frame.exists()) {
+        state.insert(QStringLiteral("size"), static_cast<double>(frame.size()));
+        state.insert(QStringLiteral("written"), QString::number(frame.lastModified().toMSecsSinceEpoch()));
+    }
+    const QString native = long_path(QDir::toNativeSeparators(QDir::cleanPath(frame.absoluteFilePath())));
     const HANDLE file = ::CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), FILE_READ_ATTRIBUTES,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                       FILE_FLAG_BACKUP_SEMANTICS, nullptr);
@@ -63,17 +75,25 @@ QJsonObject frame_state(const QFileInfo& frame) {
     return state;
 }
 
-bool frame_replaced(const QJsonObject& noted, const QJsonObject& now) {
-    const auto differs = [&](const QString& field) { return noted.value(field) != now.value(field); };
-    return differs(QStringLiteral("size")) || differs(QStringLiteral("modified")) ||
-           (differs(QStringLiteral("changed")) &&
-            (noted.value(QStringLiteral("settled")).toBool() || differs(QStringLiteral("file"))));
+FrameChange frame_change(const QJsonObject& noted, const QJsonObject& now) {
+    const auto known = [&](const QString& field) { return !noted.value(field).isNull() && !now.value(field).isNull() &&
+                                                          noted.contains(field) && now.contains(field); };
+    const auto differs = [&](const QString& field) { return known(field) && noted.value(field) != now.value(field); };
+    const QString modified = QStringLiteral("modified");
+    if (differs(QStringLiteral("size")) || differs(known(modified) ? modified : QStringLiteral("written")))
+        return FrameChange::Replaced;
+    return differs(QStringLiteral("changed")) &&
+                   (noted.value(QStringLiteral("settled")).toBool() || differs(QStringLiteral("file")))
+               ? FrameChange::Touched
+               : FrameChange::None;
 }
 
 QJsonObject file_state(const QString& path) {
     const QFileInfo info(path);
     QJsonObject state = frame_state(info);
     state.remove(QStringLiteral("file"));
+    const QJsonValue written = state.take(QStringLiteral("written"));
+    if (!written.isUndefined() && state.value(QStringLiteral("modified")).isNull()) state.insert(QStringLiteral("modified"), written);
     state.insert(QStringLiteral("physical"), info.canonicalFilePath());
     return state;
 }

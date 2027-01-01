@@ -75,6 +75,7 @@
 #include <QtTest/QtTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
+#include "file_state.hpp"
 #include "neutral_formats.hpp"
 #include "online_fetch.hpp"
 #include "session.hpp"
@@ -10650,6 +10651,66 @@ private slots:
         QTest::newRow("copied, replaced") << true << true;
         QTest::newRow("copied, written again") << true << false;
     }
+
+    // A virus scanner or a cloud client moves a frame's change time and leaves its bytes: the save goes on.
+    void theLastLookKeepsATouchedFrame_data() {
+        QTest::addColumn<bool>("copied");
+        QTest::addColumn<bool>("replaced");
+        QTest::newRow("one file, its mode set again") << false << false;
+        QTest::newRow("copied, its mode set again") << true << false;
+        QTest::newRow("one file, replaced by the same bytes") << false << true;
+        QTest::newRow("copied, replaced by the same bytes") << true << true;
+    }
+    void theLastLookKeepsATouchedFrame() {
+        QFETCH(const bool, copied);
+        QFETCH(const bool, replaced);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        QDirIterator it(saved, {QStringLiteral("a.xye")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        const std::string frame = it.next().toStdString(), next = root.filePath(QStringLiteral("next.xye")).toStdString();
+        if (copied) std::filesystem::create_hard_link(frame, root.filePath(QStringLiteral("third")).toStdString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        const QString receipt = project->linkedInputsKey(true, &frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        edi::save_project_as(written, stage.toStdString());
+        QJsonObject settled = frames;
+        QCOMPARE(project->freezeCarriedFrames(frames, stage, true, &settled), QString());
+        QTest::qWait(20);  // a file system's clock can stand still for a few milliseconds
+        if (replaced) {
+            std::filesystem::copy_file(frame, next);
+            std::filesystem::last_write_time(next, std::filesystem::last_write_time(frame));
+            std::filesystem::rename(next, frame);
+        } else {
+            std::filesystem::permissions(frame, std::filesystem::status(frame).permissions());
+        }
+        QCOMPARE(project->changedSincePlanned(receipt, saved, settled), QString());
+    }
+
+    void aFrameThatGivesNoAnswerIsNotChanged() {
+        using edi_app::FrameChange;
+        const auto state = [](const char* text) { return QJsonDocument::fromJson(text).object(); };
+        const QJsonObject full = state(R"({"size":9,"written":"5","modified":"50","changed":"60","file":"1:2","settled":true})");
+        const QJsonObject listed = state(R"({"size":9,"written":"5","modified":null,"changed":null,"file":null})");
+        const auto none = QJsonObject{};
+        const auto change = [](const QJsonObject& noted, const QJsonObject& now) { return edi_app::frame_change(noted, now); };
+        QVERIFY(change(full, listed) == FrameChange::None);
+        QVERIFY(change(listed, full) == FrameChange::None);
+        QVERIFY(change(full, none) == FrameChange::None);
+        QVERIFY(change(full, state(R"({"size":8,"written":"5"})")) == FrameChange::Replaced);
+        QVERIFY(change(full, state(R"({"size":9,"written":"6"})")) == FrameChange::Replaced);
+        QVERIFY(change(full, state(R"({"size":9,"written":"5","modified":"51"})")) == FrameChange::Replaced);
+        QVERIFY(change(full, state(R"({"size":9,"written":"5","modified":"50","changed":"61","file":"1:2"})")) == FrameChange::Touched);
+        QCOMPARE(edi_app::long_path(QStringLiteral(R"(C:\data\a.xye)")), QStringLiteral(R"(\\?\C:\data\a.xye)"));
+        QCOMPARE(edi_app::long_path(QStringLiteral(R"(\\server\share\a.xye)")), QStringLiteral(R"(\\?\UNC\server\share\a.xye)"));
+        QCOMPARE(edi_app::long_path(QStringLiteral(R"(\\?\C:\a.xye)")), QStringLiteral(R"(\\?\C:\a.xye)"));
+    }
+
     void theLastLookTellsAChangedFrame() {
         QFETCH(const bool, copied);
         QFETCH(const bool, replaced);
