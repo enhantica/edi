@@ -70,6 +70,12 @@
     "project": "tests/fixtures/projects/pd-neut-tof_si-sepd",
     "difference": "The value belongs to the model with alpha1 fixed at 0.5971; the project now fixes it at 0.5.",
     "quantities": {
+      "n_free": {
+        "value": 23.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
       "param.cell_length_a.value": {
         "value": 5.4308834,
         "kind": "reference",
