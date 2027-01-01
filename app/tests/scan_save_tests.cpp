@@ -10593,6 +10593,7 @@ private slots:
         const auto* project = session.project();
         QJsonObject frames;
         (void)project->linkedInputsKey(true, &frames);
+        project->noteLinkedFrames(frames);
         edi::Project written = project->savedModel();
         const QString stage = root.filePath(QStringLiteral("stage")), other = root.filePath(QStringLiteral("other"));
         edi::save_project_as(written, stage.toStdString());
