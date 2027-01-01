@@ -3272,8 +3272,18 @@ TestCase {
         // Keep the selector while the known-red records still use its name.
         start("interface");
         const steps = tourSteps(), previous = data.index ? data.index - 1 : steps.length - 1;
-        selectAuthoredStep(previous);
-        panel.show();
+        if (steps[previous].target.startsWith("fit.results.")) {
+            // Its card goes on only after a fit of this project, which the step before starts.
+            jumpToStep(previous - 1);
+            press(one(panel, "tutorial.next"), "Start the fit whose results the card shows", true, false);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return panel.shownStep === panel.firstStep + previous && panel.opacity === 1 && !panel.settling;
+            }, requiredFitWaitMs(1), "The fit opens its results and their card");
+        } else {
+            jumpToStep(previous);
+        }
         settleTour();
         finishPages();
         // All transition durations are private test inputs, never wall-clock sleeps.
