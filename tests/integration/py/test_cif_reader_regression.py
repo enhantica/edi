@@ -34,6 +34,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     native_edi_bytes,
 )
 from tests.fixtures.project_save.authored_values import project_reader_values
+from tools.testing.project_fixtures import fixed_source_path
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
@@ -152,7 +153,7 @@ def pinned_reader_model(row, original, data):
 
 @pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
 def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
-    original = reference.source_path(row['path'])
+    original = reference.source_path(fixed_source_path(row['path']).as_posix())
     data = wish_banks.read_source(original)
     actual = saved_reader_model(tmp_path, row, original, data)
     expected = pinned_reader_model(row, original, data)

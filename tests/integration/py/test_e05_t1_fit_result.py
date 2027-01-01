@@ -38,6 +38,7 @@ from tests.fixtures.project_save.reference import (
     six_digits,
 )
 from tests.fixtures.project_save.rounded_input import materialize as rounded_input
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
@@ -66,7 +67,7 @@ def scalars(text, prefix='_fit_result.'):
 
 def declared_background(case):
     # The authored project declaration owns identity, independently of its producer.
-    project = ROOT / case['path']
+    project = ROOT / fixed_source_path(case['path'])
     models = set()
     for experiment in experiment_blocks.source_files(project):
         if experiment.parent != project / 'experiments' or experiment.suffix != '.edi':
@@ -210,7 +211,7 @@ def test_cli_fixture_inventory():
 
 
 def codec_copy(case, target):
-    source = ROOT / case['path']
+    source = ROOT / fixed_source_path(case['path'])
     packed = experiment_blocks.packed_experiment(source)
     shutil.copytree(source, target)
 
@@ -379,7 +380,7 @@ def check_legacy_save(case, tmp_path):
 def test_result_descent_provenance_survives_current_setting_change(status, tmp_path):
     case = next(row for row in CASES if row['id'] == 'pd-neut-cwl_lbco-hrpt_start-2')
     source = tmp_path / 'source'
-    shutil.copytree(ROOT / case['path'], source)
+    shutil.copytree(ROOT / fixed_source_path(case['path']), source)
     reference = projection(case)
     reference['descent'] = case['record']['descent']
     reference['exit_reason'] = reference['message'] = status

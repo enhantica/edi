@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import edi
 import pytest
 
-PROJECT = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
+from tools.testing.project_fixtures import fixture_project
+
+PROJECT = fixture_project('pd-neut-cwl_lamn-3t2')
 
 
 @pytest.mark.parametrize('kind', ['size', 'strain'])

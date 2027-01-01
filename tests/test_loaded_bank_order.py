@@ -2,10 +2,11 @@
 """The order in which the banks of one time-of-flight measurement are loaded."""
 
 import shutil
-from pathlib import Path
 
 import edi
 import pytest
+
+from tools.testing.project_fixtures import fixture_project
 
 PLACE = '# Total flight path 42.2222m, tth {angle}deg, DIFC {difc}\n'
 # The banks of a file as (number, angle, DIFC), and the numbers in the order they are kept.
@@ -44,7 +45,7 @@ def banks(project):
 
 
 def test_the_banks_of_a_project_file(tmp_path):
-    saved = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project'
+    saved = fixture_project('pd-neut-tof_ncaf-wish-2bank_start-3')
     root = tmp_path / 'project'
     shutil.copytree(saved, root)
     # The project is saved with the lower angle first, and opening it moves nothing.
