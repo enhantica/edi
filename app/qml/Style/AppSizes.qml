@@ -74,10 +74,15 @@ QtObject {
     // chart gets narrower than its tabs (the owner, 2026-11-21). 800 until the pages report their tab bars.
     property var mainTabsWidths: ({})
     readonly property real mainTabsWidth: Math.max(0, ...Object.values(mainTabsWidths))
-    // Each page's widest bar so far: the bold name of the selected tab moves it by a fraction of a pixel, which must
-    // not move the switch back and forth.
-    function noteMainTabs(page: string, width: real) {
-        if ((mainTabsWidths[page] ?? 0) >= width)
+    // Each page's widest bar so far with the tabs it has now, `tabs`: the bold name of the selected tab moves it by a
+    // fraction of a pixel, which must not move the switch back and forth. Other tabs start anew, so a pattern opened
+    // after a scan has the room its own bar needs. Between two projects, without `tabs`, the widest bar stays.
+    property var mainTabsListed: ({})
+    function noteMainTabs(page: string, width: real, tabs: string) {
+        const other = tabs !== "" && (mainTabsListed[page] ?? "") !== tabs;
+        if (other)
+            mainTabsListed[page] = tabs;
+        if (other ? mainTabsWidths[page] === width : (mainTabsWidths[page] ?? 0) >= width)
             return;
         const next = Object.assign({}, mainTabsWidths);
         next[page] = width;
