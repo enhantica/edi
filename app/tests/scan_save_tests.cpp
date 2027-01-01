@@ -10673,6 +10673,13 @@ private slots:
                 QCOMPARE(held.rows[i].extracted, read.rows[i].extracted);
             }
         };
+        project->setIncludeDataOnSave(QStringLiteral("linked"));
+        // The first save writes the project in today's form, and so reads its results again.
+        project->setTitle(QStringLiteral("In the present form"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        sameAsRead(place);
+        if (QTest::currentTestFailed()) return;
         const auto before = project->scanSession()->indexSnapshot();
         project->setTitle(QStringLiteral("Saved"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
