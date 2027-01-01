@@ -952,6 +952,38 @@ TestCase {
     }
 
     // A card dragged aside stays there until it is gone.
+    // Stop gives the user's project back at once, while the card still fades: nothing Next has put off reaches it.
+    function test_a_download_ends_with_stop() {
+        verify(Session.startUntitledProject());
+        const mine = Session.project;
+        panel.start({
+            id: "fixture-stopped",
+            title: "Test a stopped download",
+            completion: ["discard", "keep"],
+            project: "temporary",
+            start: "aside",
+            steps: ["", "web-search:structure:lbco", ""].map(check => ({
+                        page: "home",
+                        target: "",
+                        files: false,
+                        text: "Here.",
+                        check: check
+                    }))
+        });
+        panel.forward();
+        rests(1);
+        panel.forward();
+        // The download's first step is due 250 ms after Next, and the card is gone 150 ms after Stop.
+        wait(170);
+        panel.stop();
+        verify(!panel.opened);
+        compare(Session.project, mine);
+        const page = AppState.pageNow;
+        wait(600);
+        compare(AppState.pageNow, page);
+        compare(panel.locate("structures.load.web"), null);
+    }
+
     function test_a_dragged_card_goes_where_it_was_dragged() {
         begin([{}, {}]);
         const grip = findChild(window, "tutorial.grip");

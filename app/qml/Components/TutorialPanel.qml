@@ -2070,8 +2070,11 @@ Popup {
         }
         cell.entryRow.leave();
     }
-    // Open the step's page and reveal its control when the layout is ready.
+    // Open the step's page and reveal its control when the layout is ready. Asked for later, it can come after Stop, which
+    // opens nothing, or after Back, whose own change comes once its card has gone.
     function change() {
+        if (!panel.opened || panel.leaving)
+            return;
         AppState.stepOpensPage = true;
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
@@ -4314,6 +4317,8 @@ Popup {
         }
     }
     onAboutToHide: {
+        // The user's project is back already, while the card still fades.
+        panel.endWaits();
         fadeOut.stop();
         fadeIn.stop();
     }
@@ -4375,8 +4380,14 @@ Popup {
             panel.leavingWait = panel.waitText;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
+        panel.endWaits();
+    }
+    // What Next has put off, its action, its fit or its download, goes with the step it was for.
+    function endWaits() {
         readyAgain.stop();
         readyAgain.tries = 0;
+        panel.endFitAsk();
+        panel.download = null;
     }
 
     // A window closed during a tutorial does not leave one running for the next window.
@@ -4400,8 +4411,6 @@ Popup {
         panel.fade = 1;
         panel.anchored = false;
         panel.closeRevealedToolbar();
-        readyAgain.stop();
-        readyAgain.tries = 0;
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
