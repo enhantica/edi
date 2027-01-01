@@ -1163,6 +1163,47 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
     assert max(ran.count(batch) for batch in ran) == 1, 'No batch may run twice after a crash'
 
 
+def test_the_stack_of_a_crashed_program_is_kept_with_its_test(pytester, monkeypatch):
+    pytester.makepyfile("""
+        import os, pathlib
+        def crash(number):
+            folder = pathlib.Path(os.environ['EDI_CRASH_STACKS'])
+            frames = ''.join(f'#{i} lib{number}.so+0x1 inner{i}\\n' for i in range(300))
+            (folder / f'crash-{number}.txt').write_text(f'Received signal 11\\n{frames}')
+        def test_crash():
+            crash(1)
+            assert False, 'the program died'
+        def test_expected_crash(): crash(2)
+        def test_later(): assert False, 'its own failure'
+    """)
+    monkeypatch.setenv('EDI_OUTCOMES', str(pytester.path / 'out'))
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'core')
+    monkeypatch.setenv('EDI_CRASH_STACKS', '')
+    result = pytester.runpytest_inprocess('-p', 'tools.ci.outcomes')
+    rows = outcomes.read(pytester.path / 'out/core.jsonl')['outcomes']
+    said = {row['id'].rpartition('::')[2]: row.get('message', '') for row in rows}
+    assert 'the program died' in said['test_crash'], 'The failure itself stays in the outcome'
+    assert 'Received signal 11\n#0 lib1.so+0x1 inner0' in said['test_crash'], 'So does the stack'
+    assert 'inner299' not in said['test_crash'], 'A deep stack is cut at its outermost frames'
+    assert 'lib2' not in said['test_later'], 'A crash stays with the test it came in'
+    assert '#0 lib1.so+0x1 inner0' in result.stdout.str(), 'The log has the stack too'
+
+
+def test_the_qt_tier_keeps_the_stack_of_a_crash(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_tabs.qml'
+    monkeypatch.setattr(qt_tier, 'limits', dict)
+
+    def crash(command, **options):
+        stack = Path(options['env']['EDI_CRASH_STACKS']) / 'crash-7.txt'
+        stack.write_text('Received signal 11\n#0 libQt6Gui.so.6+0x1 draw()\n', encoding='utf-8')
+        return subprocess.CompletedProcess(command, -11)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', crash)
+    done, _, crashed = qt_tier.execute('runner', case, ['Tabs::test_a'], None)
+    assert crashed, 'A run that a signal ended is a crash'
+    assert '#0 libQt6Gui.so.6+0x1 draw()' in done['tst_tabs::totals'][1], 'Its outcome has the stack'
+
+
 def test_passing_qt_functions_leave_the_part_red_without_closing_totals(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_window.qml'
     names = ['Window::test_first', 'Window::test_last']

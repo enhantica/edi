@@ -1160,3 +1160,14 @@ foreach(name edi_load_attempt_tests edi_assistant_ui_tests edi_scan_save_tests e
         set_property(TARGET ${name} PROPERTY JOB_POOL_COMPILE edi_large_tests)
     endif()
 endforeach()
+
+# A test program that a signal ends says where it was (tests/crash_stack.cpp).
+foreach(name edi_app_tests edi_assistant_lifetime_host edi_assistant_ui_tests edi_audio_capture_tests edi_chart_area_tests
+        edi_chart_hover_tests edi_desktop_update_tests edi_linked_structure_calculation_tests edi_load_attempt_tests
+        edi_online_search_tests edi_scan_refresh_tests edi_scan_save_tests edi_time_left_tests edi_trial_lock_tests
+        edi_voice_input_tests)
+    if(TARGET ${name} AND NOT EMSCRIPTEN)
+        target_sources(${name} PRIVATE tests/crash_stack.cpp)
+        target_link_libraries(${name} PRIVATE ${CMAKE_DL_LIBS})
+    endif()
+endforeach()

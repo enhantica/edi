@@ -474,7 +474,7 @@ def execute_with_row_progress(
 
 
 def native_environment(case: Path, folder: Path) -> dict[str, str]:
-    environment = os.environ | screens(case)
+    environment = os.environ | screens(case) | {outcomes.STACKS: str(folder)}
     if case.name == 'tst_post_release_stability.qml':
         if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
             from tests.fixtures.post_release_stability.inputs import (  # noqa: PLC0415 - only the stability case needs these fixtures
@@ -528,6 +528,7 @@ def execute(
                 status = None
                 out_of_time = stop == left
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
+        stacks = outcomes.crash_stacks(folder)
     selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
     done, ended = parse(text, selected)
     if not ended:
@@ -544,6 +545,7 @@ def execute(
     )
     if not ended:  # what the program does after its last function may not have run
         why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
+        why += f'{stacks}\n' if stacks else ''
         done |= {f'{case.stem}::totals': ('failed', why)}
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 

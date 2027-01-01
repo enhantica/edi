@@ -29,6 +29,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -36,6 +37,8 @@ from pathlib import Path
 
 # A failed test's text is cut to its end, where the error is.
 MESSAGE = 4000
+# Where a test program that a signal ends leaves its stack (app/tests/crash_stack.cpp).
+STACKS = 'EDI_CRASH_STACKS'
 # Minutes left for the uploads after the tests stop, and for the running test to end by itself.
 RESERVE = 5
 GRACE = 3
@@ -374,6 +377,20 @@ def limit(minutes: float, what: str) -> None:
     signal.setitimer(signal.ITIMER_REAL, max(min(minutes * 60, left + GRACE * 60), 1))
 
 
+def crash_stacks(folder: str | Path) -> str:
+    """The stacks that crashed test programs left in this folder, which this empties.
+
+    The innermost frames come first and say the most, so each stack is cut at its end.
+    """
+    stacks = []
+    for file in sorted(Path(folder).glob('crash-*.txt')):
+        text = file.read_text(encoding='utf-8', errors='replace')
+        file.unlink()
+        shown = ''.join(f'{line[:200]}\n' for line in text.splitlines() if line)
+        stacks.append(shown[: MESSAGE // 2].rpartition('\n')[0])
+    return '\n'.join(stacks)
+
+
 class Recorder:
     """Write each test's start and outcome, print a failure at once, and stop in time."""
 
@@ -383,6 +400,8 @@ class Recorder:
         self.errors: dict[tuple[str, str], str] = {}
         self.timers: list[threading.Timer] = []
         self.late = False
+        self.stacks = tempfile.TemporaryDirectory(prefix='edi-crash-stacks-')
+        os.environ[STACKS] = self.stacks.name
 
     def pytest_runtest_makereport(self, item, call) -> None:
         if call.excinfo is not None:
@@ -468,6 +487,11 @@ class Recorder:
             signal.setitimer(signal.ITIMER_REAL, 0)
         reports = self.reports.pop(nodeid, [])
         outcome, message = verdict(reports)
+        stacks = crash_stacks(self.stacks.name)
+        if stacks and outcome == 'failed':
+            message = f'{message}\n{stacks}'
+            if terminal := self.config.pluginmanager.get_plugin('terminalreporter'):
+                terminal.write_line(f'\nthe stack of a program that crashed in {nodeid}\n{stacks}')
         first = next((r for r in reports if r.failed), None)
         phase = first.when if first else ''
         error = self.errors.get((nodeid, phase), '') if first else ''
