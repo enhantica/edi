@@ -292,7 +292,7 @@ steps:
     page: experiment
     target: chart.kVector.0
   explain: Γ, k = (0,0,0), indexes 5 of the 6 marks in a single parent cell. The first 3 buildable vectors that
-    index all 6 require 26 to 30 parent cells. Try Γ first for its smaller cell. Keep the unmatched mark near 51.40° for the magnetic pattern check.
+    index all 6 require 26 to 30 parent cells. Try Γ first for its smaller cell. The unmatched mark near 51.40° is no sign of another vector. It is the side of the peak of 1 1 2 and 2 0 2 that the calculation leaves over, because the 2θ offset is not fitted yet.
   python: |
     gamma = next(row for row in ranked if row['k'] == '0,0,0')
     full_matches = [

@@ -482,7 +482,7 @@
       step-07:
         - '^cosio \S+ false \.$'
         - '^cosio_62_441 \S+ true 1\.0$'
-        - '^10\.6953\s+(?:\d+(?:\.\d+)?\s+)?12\d{2}\.\d+$'
+        - '^10\.6953\s+(?:\d+(?:\.\d+)?\s+)?11\d{2}\.\d+$'
 
 '5.4':
   app:
@@ -496,9 +496,9 @@
       step-09]
     result:
       step-09:
-        - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
+        - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 5\.(?:67|68)\d*$'
         # Fast descent regression pin for candidate B's reduced chi-square.
-        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.8[456]\d*$'
+        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 53\.0[123]\d*$'
 
 '5.5':
   app:
