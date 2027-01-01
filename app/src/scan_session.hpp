@@ -162,8 +162,8 @@ class ScanSession : public QObject {
     // The run has a dataset: what it replaces is let go.
     static void dropCleared(const Cleared& taken);
     // What was taken away stays in its folder, and each opening tells. Beside results that can be read the folder gets
-    // a name that is never put back. Returns the folder.
-    static QString keepCleared(const edi::Project& project, const Cleared& taken);
+    // a name that is never put back, as `replaced` does for the older of two. Returns the folder.
+    static QString keepCleared(const edi::Project& project, const Cleared& taken, bool replaced = false);
     // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
     bool holdsResults(const edi::Project& project) const;
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.

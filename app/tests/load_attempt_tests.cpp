@@ -10135,6 +10135,47 @@ private slots:
         }
     }
 
+    // A project kept as a .zip stores no set-aside results, so the message says that they go when it is closed, and names
+    // the folder they are in; again after a save, which moves the folder. Saved to a folder they are kept there.
+    void keptResultsOfAnArchiveAreSaidToGoWhenItIsClosed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString archive = root.filePath(QStringLiteral("scan.zip")), folder = root.filePath(QStringLiteral("folder"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->readyForEdit(), 60000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), true, false), qPrintable(session.lastError()));
+        QVERIFY(session.createProject(QStringLiteral("other"), {}));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto ready = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        const QString kept = QStringLiteral("/analysis/.edi-set-aside/kept-1");
+        const auto place = [&] { return QString::fromStdString(edi::link_folder(project->project())) + kept; };
+        QVERIFY(QDir().mkpath(place()));
+        QVERIFY(write(place() + QStringLiteral("/results.csv"), "earlier\n"));
+        QSignalSpy said(project, &ProjectViewModel::message);
+        const auto last = [&] { return said.isEmpty() ? QString() : said.last().first().toString(); };
+        const auto words = [&](const QString& reason) {
+            return reason + QStringLiteral("Earlier results of this scan are in ") + QDir::toNativeSeparators(place()) +
+                   QStringLiteral(" only until the project is closed. To keep them, copy them from there or save the "
+                                  "project to a folder.");
+        };
+        project->takeSetAside();
+        QTRY_COMPARE(last(), words(QString()));
+        const QString first = place(), moved = QStringLiteral("The project works in another folder now. ");
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY(place() != first);
+        QTRY_COMPARE(last(), words(moved));
+        QCOMPARE(bytes(place() + QStringLiteral("/results.csv")), QByteArray("earlier\n"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        QTRY_COMPARE(last(), moved + QStringLiteral("Earlier results of this scan are kept in ") + QDir::toNativeSeparators(folder + kept));
+        QCOMPARE(bytes(folder + kept + QStringLiteral("/results.csv")), QByteArray("earlier\n"));
+    }
+
     // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
     // results set aside stay where they are (was: they replaced it).
     void aFittedPointWithoutAFileKeepsSetAsideResultsOut() {

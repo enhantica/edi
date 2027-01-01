@@ -2,6 +2,7 @@
 #ifndef EDI_APP_PROJECT_VIEW_MODEL_HPP
 #define EDI_APP_PROJECT_VIEW_MODEL_HPP
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QVariantMap>
@@ -3350,8 +3351,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleUnreadRun(const ScanSession::Run& provenance);
     // Results an earlier app or another one set aside: taken back, or the project held until they can be.
     void takeSetAside();
-    // Names each folder of results that stays set aside once per opened project.
-    void tellKeptResults(const QStringList& places);
+    // Names each folder of results that stays set aside once per opened project, and where it is after a save that
+    // moved the project from `before`.
+    void tellKeptResults(const QString& reason, const QStringList& places);
+    void tellMovedResults(const QDir& before);
     QStringList kept_told_;
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
