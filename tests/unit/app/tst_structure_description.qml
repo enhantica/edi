@@ -166,7 +166,26 @@ Item {
                 "The compact project witness reads every reference and saved member");
             const referenceNames = Object.keys(reference).sort();
             compare(Object.keys(saved).sort(), referenceNames, "Ordinary Save preserves the compact project's member list");
-            const changed = referenceNames.filter(name => saved[name] !== reference[name]);
+            // The project is of an older format, so its experiment is written in today's (edi ADR-0129): the names and
+            // the quotes below are what changed, every value and every other line stays.
+            const renamed = [
+                ['_experiment_type.sample_form "powder"', "_experiment_type.sample_form powder"],
+                ['_experiment_type.radiation_probe "neutron"', "_experiment_type.radiation_probe neutron"],
+                ['_experiment_type.scattering_type "bragg"', "_experiment_type.scattering_type bragg"],
+                ["_peak.broad_gauss_u 0", "_instrument_profile.broad_gauss_u 0"],
+                ["_peak.broad_gauss_v 0", "_instrument_profile.broad_gauss_v 0"],
+                ["_peak.broad_gauss_w 0.15", "_instrument_profile.broad_gauss_w 0.15"],
+                ["_peak.broad_lorentz_x 0", "_instrument_profile.broad_lorentz_x 0"],
+                ["_peak.broad_lorentz_y 0", "_instrument_profile.broad_lorentz_y 0"],
+                ["_peak.cutoff_fwhm 5", "_peak_profile.cutoff_widths 5"],
+                ["_peak.type cwl-tch-pseudo-voigt", "_peak_profile.function cwl_tch_pseudo_voigt"],
+                ["_edi.schema_version 4", "_edi.schema_version 6"]
+            ];
+            const experiment = "experiments/d20.edi";
+            const lines = folder => SettingsProof.text(folder, experiment).split("\n").filter(line => line.trim() !== "").sort();
+            const expected = lines(surface.uiReference).map(line => renamed.find(pair => pair[0] === line)?.[1] ?? line).sort();
+            compare(lines(scratch).join("\n"), expected.join("\n"), "Save writes the older experiment in today's names with every value kept");
+            const changed = referenceNames.filter(name => name !== experiment && saved[name] !== reference[name]);
             compare(changed, [], "Ordinary Save preserves every compact project member outside the two clock fields: " +
                                  changed.join(", "));
         }
