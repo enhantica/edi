@@ -160,49 +160,61 @@ def assistant_environment(folder):
     }
 
 
-@pytest.fixture(scope='module')
-def input_output(request, tmp_path_factory):
+def run_batch(cases, folder):
+    """Each case of one table and theme with its exit code, output and suite, from one program."""
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    table, theme = input_batch(cases[0])
+    suite, qml = input_suite(cases[0])
+    prefix = [environment_bash(), str(ROOT / 'tests/fixtures/scan_views/run.sh')]
+    env = None
+    if qml == ASSISTANT_ACTOR:
+        prefix = []
+        env = assistant_environment(folder.mktemp('assistant-rows'))
+    process = subprocess.Popen(
+        [
+            *prefix,
+            str(runner),
+            '-input',
+            str(qml),
+            '-o',
+            '-,txt',
+            *[suite + '::test_input:' + case for case in cases],
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=env,
+        text=True,
+        start_new_session=True,
+    )
+    print(f'Real-input actor {process.pid}: {table} {theme}'.rstrip(), flush=True)
+    try:
+        output, _ = process.communicate(timeout=60)
+        code = process.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        output, _ = process.communicate()
+        code = -999
+    print(output, flush=True)
+    return dict.fromkeys(cases, (code, output, suite))
+
+
+@pytest.fixture(scope='module')
+def input_batches(request):
+    """The selected cases of each table and theme, and the receipts of the batches run so far."""
     groups = {}
     for item in request.session.items:
         if item.module is request.module and hasattr(item, 'callspec'):
             case = item.callspec.params['case']
             groups.setdefault(input_batch(case), []).append(case)
-    receipts = {}
-    for (table, theme), cases in groups.items():
-        suite, qml = input_suite(cases[0])
-        prefix = [environment_bash(), str(ROOT / 'tests/fixtures/scan_views/run.sh')]
-        env = None
-        if qml == ASSISTANT_ACTOR:
-            prefix = []
-            env = assistant_environment(tmp_path_factory.mktemp('assistant-rows'))
-        process = subprocess.Popen(
-            [
-                *prefix,
-                str(runner),
-                '-input',
-                str(qml),
-                '-o',
-                '-,txt',
-                *[suite + '::test_input:' + case for case in cases],
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=env,
-            text=True,
-            start_new_session=True,
-        )
-        print(f'Real-input actor {process.pid}: {table} {theme}'.rstrip(), flush=True)
-        try:
-            output, _ = process.communicate(timeout=60)
-            code = process.returncode
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            output, _ = process.communicate()
-            code = -999
-        print(output, flush=True)
-        for case in cases:
-            receipts[case] = (code, output, suite)
+    return groups, {}
+
+
+@pytest.fixture
+def input_output(input_batches, case, tmp_path_factory):
+    # The first case of a batch runs it: all batches together outlast the time limit of one setup.
+    groups, receipts = input_batches
+    if case not in receipts:
+        receipts.update(run_batch(groups[input_batch(case)], tmp_path_factory))
     return receipts
 
 
