@@ -23,6 +23,7 @@
 #endif
 
 #include "app_info.hpp"
+#include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/symmetry.hpp"
 #ifndef __EMSCRIPTEN__
@@ -204,6 +205,10 @@ int main(int argc, char* argv[]) {
     // The scattering tables' type lists, asked for once per element and ion, filled before the Structure page first
     // needs them.
     QThreadPool::globalInstance()->start([] { edi::warm_atom_types(); });
+#endif
+#ifdef __EMSCRIPTEN__
+    // With the threads the page started with: later there may be none left, and this one is waited for.
+    edi::nexus::Worker::start();
 #endif
     // Off unless EDI_UI_TRACE=1 (ADR-0102): the observation trace the GUI watchdog reads.
     edi_app::install_ui_probe(app);
