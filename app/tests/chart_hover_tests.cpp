@@ -121,14 +121,15 @@ private slots:
         view->setParentItem(window.contentItem());
         view->ensurePolished();
         QCoreApplication::processEvents();
-        // The axes are drawn again.
-        QTRY_VERIFY([&window] {
+        const auto shows_more_than_one_shade = [&window] {
             const QImage image = window.grabWindow();
             for (int y = 0; y < image.height(); ++y)
                 for (int x = 0; x < image.width(); ++x)
                     if (qGray(image.pixel(x, y)) != qGray(image.pixel(0, 0))) return true;
             return false;
-        }());
+        };
+        // The axes are drawn again.
+        QTRY_VERIFY(shows_more_than_one_shade());
     }
 };
 int main(int argc, char** argv) {

@@ -5018,7 +5018,7 @@
       "uid": "refln.strain",
       "category": "refln",
       "display_name": "strain",
-      "display_units": "10⁻⁶",
+      "display_units": "",
       "dtype": "float",
       "options": []
     },
@@ -5088,16 +5088,12 @@
           "display_name": "Fast descent"
         },
         {
-          "token": "auto",
-          "display_name": "Auto"
-        },
-        {
           "token": "ladder",
           "display_name": "Ladder"
         },
         {
-          "token": "fast_descent_and_ladder",
-          "display_name": "Fast descent and ladder"
+          "token": "combined",
+          "display_name": "Combined"
         }
       ]
     },
@@ -5492,6 +5488,22 @@
       "display_name": "exit reason",
       "display_units": "",
       "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "fit_result_bank.points_digest",
+      "category": "fit_result_bank",
+      "display_name": "points digest",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "fit_result_bank.dataset_weight",
+      "category": "fit_result_bank",
+      "display_name": "fitted weight",
+      "display_units": "",
+      "dtype": "float",
       "options": []
     },
     {
@@ -6541,8 +6553,8 @@
     }
   ],
   "source": {
-    "revision": "f99515146974407d415d3ff0b8c0e00bdbdc6b67",
+    "revision": "51a2bad668907ce20b7b3e29c2a7cbcc1409f5ff",
     "path": "data/dictionary/parameters.yaml",
-    "sha256": "a5eb21450044fca8261c97ff0c9b69e2b67dac016bec3a93be306dad2673e711"
+    "sha256": "e415e5518c2b65ba4531835c7e692a5db66c4917b9ea2b69062c155b4f698b7e"
   }
 }

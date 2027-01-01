@@ -489,6 +489,8 @@ inline constexpr MetadataCase kMetadataCases[] = {
     {"fit_result_bank.prof_cwr_factor", "cRwp", "%", "_fit_result_bank.prof_cwr_factor"},
     {"fit_result_bank.chi_square", "χ²", "", "_fit_result_bank.chi_square"},
     {"fit_result_bank.exit_reason", "exit reason", "", "_fit_result_bank.exit_reason"},
+    {"fit_result_bank.points_digest", "points digest", "", "_fit_result_bank.points_digest"},
+    {"fit_result_bank.dataset_weight", "fitted weight", "", "_fit_result_bank.dataset_weight"},
     {"fit_result_bank.r_int", "Rint", "%", "_fit_result_bank.r_int"},
     {"fit_result_bank.r_sigma", "R-sigma", "%", "_fit_result_bank.r_sigma"},
     {"fit_result_bank.absent_mean_i_over_su", "absent mean I/su", "", "_fit_result_bank.absent_mean_i_over_su"},
