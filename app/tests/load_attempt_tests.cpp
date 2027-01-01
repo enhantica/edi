@@ -9953,9 +9953,10 @@ private slots:
         }
         const auto after = held();
         const QDir place_aside(analysis.filePath(QStringLiteral(".edi-set-aside")));
-        const QStringList kept_in = place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs);
+        const QStringList kept_in = place_aside.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QCOMPARE(kept_in.size(), found == "row" ? 1 : 0);
         if (found == "row") {
+            QVERIFY2(kept_in.first().startsWith(QStringLiteral("kept-")), qPrintable(kept_in.first()));
             QCOMPARE(after.value(QStringLiteral("results.csv")).count('\n'), 2);
             QFile kept(place_aside.filePath(kept_in.first() + QStringLiteral("/results.csv")));
             QVERIFY(kept.open(QIODevice::ReadOnly));
@@ -10059,7 +10060,44 @@ private slots:
         QVERIFY(write(aside + QStringLiteral("/results.csv"), "older\n"));
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(held().value(QStringLiteral("results.csv")), results.value(QStringLiteral("results.csv")));
-        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFileInfo::exists(analysis.filePath(QStringLiteral(".edi-set-aside/kept-1/results.csv"))));
+    }
+
+    // Earlier results kept beside the project's own stay kept: Reset fits takes only its own away, and the next opening
+    // puts nothing in their place.
+    void keptResultsStayKeptAfterAReset() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        {
+            edi::Project project = edi::load_project(place.toStdString());
+            project.minimizer_max_iterations = 2;
+            (void)project.fit_sequential();
+        }
+        const QString own = place + QStringLiteral("/analysis/results.csv"), aside = place + QStringLiteral("/analysis/.edi-set-aside/");
+        QVERIFY(QFileInfo::exists(own));
+        QVERIFY(QDir().mkpath(aside + QStringLiteral("results-1")));
+        QVERIFY(write(aside + QStringLiteral("results-1/results.csv"), "earlier\n"));
+        QVERIFY(write(aside + QStringLiteral("results-1/scan-notes.csv"), "notes\n"));
+        const QString kept = QDir::toNativeSeparators(aside + QStringLiteral("kept-1"));
+        Session session(nullptr);
+        for (const bool reset : {false, true}) {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QSignalSpy said(project, &ProjectViewModel::message);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+            QTRY_COMPARE(said.size(), 1);
+            QVERIFY2(said.first().first().toString().endsWith(kept), qPrintable(said.first().first().toString()));
+            QCOMPARE(QFileInfo::exists(own), !reset);
+            QCOMPARE(bytes(aside + QStringLiteral("kept-1/results.csv")), QByteArray("earlier\n"));
+            QCOMPARE(bytes(aside + QStringLiteral("kept-1/scan-notes.csv")), QByteArray("notes\n"));
+            if (!reset) {
+                project->fit()->reset();
+                QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+                QVERIFY2(session.save(), qPrintable(session.lastError()));
+            }
+            QVERIFY(session.createProject(QStringLiteral("other"), {}));
+        }
     }
 
     // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
@@ -10107,7 +10145,7 @@ private slots:
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(bytes(table), newer);
-        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFileInfo::exists(place + QStringLiteral("/analysis/.edi-set-aside/kept-1/results.csv")));
     }
     void partialScanResultsAskFirst() {
         QFETCH(bool, some);

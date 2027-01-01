@@ -153,13 +153,17 @@ class ScanSession : public QObject {
     }
     // Whether the results table holds a row, also of a point that misses a file now, or cannot be read. A note alone is
     // no result.
-    static bool holdsNewResults(const edi::Project& project);
+    static bool holdsNewResults(const edi::Project& project) { return readNewResults(project).value_or(true); }
+    // The same, and none for a table that cannot be read.
+    static std::optional<bool> readNewResults(const edi::Project& project);
     // The refusal, if any: `taken` is then still whole, to be put back again.
-    QString putBack(const edi::Project& project, const Cleared& taken);
+    // `kept` names the folder where they stay instead, as the scan holds others by now.
+    QString putBack(const edi::Project& project, const Cleared& taken, QString* kept = nullptr);
     // The run has a dataset: what it replaces is let go.
     static void dropCleared(const Cleared& taken);
-    // What was taken away stays in its folder, and the next opening tells.
-    static void keepCleared(const Cleared& taken);
+    // What was taken away stays in its folder, and each opening tells. Beside results that can be read the folder gets
+    // a name that is never put back. Returns the folder.
+    static QString keepCleared(const edi::Project& project, const Cleared& taken);
     // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
     bool holdsResults(const edi::Project& project) const;
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.
