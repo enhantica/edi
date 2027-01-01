@@ -55,131 +55,6 @@ error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:39"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[foreign-path]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:649"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-213f-0]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The end of this fit depends on the rounding of the machine: 4 iterations on the hosted runners, 9 where the pin was made, and a reduced chi-square 8e-5 higher, relative."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_saved_byte_inventory_covers_every_current_cli_and_corpus_project"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:596"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[cubic-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[cubic-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-Uani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[hexagonal-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[hexagonal-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[tetragonal-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[tetragonal-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_latp-bm01_scan-1]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Without asymmetry the fit takes 17 iterations where the pin of November has 18, and its reduced chi-square is 1.5e-4 higher, relative."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -1041,6 +916,6 @@ platforms = ["Linux"]
 owner = "edi"
 reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
 expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(4744) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
+error = "app/tests/scan_save_tests.cpp(4745) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
 message_contains = "(0.0029297)"
 issue = "pending-held-nuclear-scale"
