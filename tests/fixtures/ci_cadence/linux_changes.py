@@ -162,8 +162,6 @@ CHANGES = {
         # ROUTES: git ends a fetch slower than this, and the checkout tries again.
         'GIT_HTTP_LOW_SPEED_LIMIT': {'500000'},
         'GIT_HTTP_LOW_SPEED_TIME': {'60'},
-        # b96203f35: lists the tests that still read a shipped example, for a while.
-        'EDI_LIVE_EXAMPLE_READS': {'report'},
         'SYSTEM_TIER': {'system'},  # ROUTES: the same job runs the CIF matrices
     },
     'steps': {
