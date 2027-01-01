@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <semaphore>
@@ -92,6 +93,7 @@
 #include "project_view_model.hpp"
 #include "report_view_model.hpp"
 #include "load_wait.hpp"
+#include "drawn_test_control.hpp"
 #include "measured_data.hpp"
 #include "neutral_formats.hpp"
 #include "scan_downloader.hpp"
@@ -19037,6 +19039,129 @@ private slots:
         QCOMPARE(saved.count(), 0);
         QVERIFY2(refused.at(0).at(0).toString().contains(QRegularExpression(QStringLiteral("\\btie\\b"))), qPrintable(refused.at(0).at(0).toString()));
         QCOMPARE(files(), before);
+    }
+
+    // A joint fit of a release, opened again: Undo gives both datasets their start, the shared scales included, and
+    // Redo the fit. The start values are the ones the release wrote beside its fit.
+    void undoOfAnOpenedJointFitReachesBothDatasets() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("fitted"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/released_projects/26.21/fitted_two_phases_shared", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        struct Row {
+            const char* name;
+            double start, fitted;
+            bool listed;  // the other dataset's copy of a shared scale has no row of its own in the table
+        };
+        const std::array rows{Row{"expt_n2.linked_structure.ferrite.scale", 400, 348.7, false},
+                              Row{"expt_n2.linked_structure.austenite.scale", 100, 88.0, false},
+                              Row{"expt_s2.linked_structure.ferrite.scale", 400, 348.7, true},
+                              Row{"expt_s2.linked_structure.austenite.scale", 100, 88.0, true},
+                              Row{"expt_n2.instrument_profile.broad_gauss_sigma_1", 1000, 1317, true},
+                              Row{"expt_s2.instrument_profile.broad_gauss_sigma_1", 1000, 1408, true}};
+        using Patterns = std::vector<std::vector<double>>;
+        const auto patterns = [](const edi::Project& project) {
+            Patterns found;
+            for (const auto& bank : project.experiments) found.push_back(bank->data ? bank->data->intensity_calc.values() : std::vector<double>{});
+            return found;
+        };
+        // The patterns to expect, calculated apart from the app: from the values in the files, then from the start.
+        edi::Project apart = edi::load_project(place.toStdString());
+        apart.calculate(edi::DueEstimates::Defer);
+        const Patterns of_fit = patterns(apart);
+        const auto give = [&apart](const std::string& name, double value) {
+            for (const edi::NamedSlot& slot : edi::named_slots(apart)) {
+                if (slot.unique_name != name) continue;
+                slot.parameter->value = value;
+                return true;
+            }
+            return false;
+        };
+        for (const Row& row : rows) QVERIFY2(give(row.name, row.start), row.name);
+        for (const char* const name : {"ferrite.atom_site.Fe.adp_iso", "austenite.atom_site.Fe.adp_iso"}) QVERIFY2(give(name, 0.5), name);
+        apart.calculate(edi::DueEstimates::Defer);
+        const Patterns of_start = patterns(apart);
+        // The largest difference of each dataset's patterns, as a part of its highest point.
+        const auto apart_by = [](const Patterns& one, const Patterns& other) {
+            std::vector<double> worst;
+            for (std::size_t bank = 0; bank < one.size() && bank < other.size(); ++bank) {
+                double top = 0, most = 0;
+                std::size_t compared = 0;
+                for (std::size_t at = 0; at < one[bank].size() && at < other[bank].size(); ++at) {
+                    if (!std::isfinite(one[bank][at]) || !std::isfinite(other[bank][at])) continue;
+                    ++compared;
+                    top = std::max(top, std::abs(other[bank][at]));
+                    most = std::max(most, std::abs(one[bank][at] - other[bank][at]));
+                }
+                worst.push_back(compared > 400 && top > 0 ? most / top : std::numeric_limits<double>::infinity());
+            }
+            return worst;
+        };
+        const auto moved = apart_by(of_start, of_fit);
+        QCOMPARE(moved.size(), std::size_t{2});
+        QVERIFY2(std::ranges::all_of(moved, [](double part) { return std::isfinite(part) && part > 0.02; }),
+                 "The fit changes the pattern of both datasets");
+
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1480, 900);  // wide enough for Redo
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(place)), qPrintable(session->lastError()));
+        ProjectViewModel* project = session->project();
+        QVERIFY(project);
+        const auto rests = [project] { return project->readyForEdit() && !project->calculating(); };
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        const auto press = [window](const char* name, const auto& ready) {
+            QQuickItem* const control = item_named(window, QLatin1String(name));
+            return control != nullptr && edi_app::test::click_drawn_control(*window, control, QDeadlineTimer{30000, Qt::PreciseTimer}, ready);
+        };
+        QVERIFY(press("appBar.tab.analysis", rests));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((table = item_named(window, QStringLiteral("parameters.list"))) != nullptr && table->isVisible(), 30000);
+        const auto shown = [&](double Row::* expected) -> QString {
+            const auto* list = qobject_cast<QAbstractItemModel*>(table->property("sourceModel").value<QObject*>());
+            if (list == nullptr) return QStringLiteral("The table has no rows");
+            const int role = list->roleNames().key("parameter", -1);
+            for (const Row& row : rows) {
+                const ParameterItem* const item = project->parameterNamed(QLatin1String(row.name));
+                if (item == nullptr) return QStringLiteral("%1 is not there").arg(QLatin1String(row.name));
+                // The release writes a value to its uncertainty, and the app reads that value.
+                if (std::abs(item->value() - row.*expected) > 1e-9 * row.*expected)
+                    return QStringLiteral("%1 is %2, not %3").arg(QLatin1String(row.name)).arg(item->value()).arg(row.*expected);
+                bool listed = false;
+                for (int at = 0; at < list->rowCount(); ++at)
+                    listed = listed || list->data(list->index(at, 0), role).value<ParameterItem*>() == item;
+                if (listed != row.listed)
+                    return QStringLiteral("%1 %2 a row in the table").arg(QLatin1String(row.name), listed ? QStringLiteral("has") : QStringLiteral("has not"));
+            }
+            return {};
+        };
+        const auto drawn = [&](const Patterns& expected, double bound) {
+            const auto off = apart_by(patterns(project->project()), expected);
+            return off.size() == 2 && std::ranges::all_of(off, [bound](double part) { return part < bound; });
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(shown(&Row::fitted), QString(), 30000);
+        // A saved pattern has six digits and comes from the values before they were rounded.
+        constexpr double saved_digits = 2e-3, same = 1e-6;
+        QVERIFY2(drawn(of_fit, saved_digits), "The opened project has the fitted pattern of both datasets");
+
+        QVERIFY(press("appBar.button.undo", [&] { return rests() && project->canUndo(); }));
+        QTRY_VERIFY_WITH_TIMEOUT(project->canRedo() && rests(), 60000);
+        QCOMPARE(shown(&Row::start), QString());
+        QTRY_VERIFY2_WITH_TIMEOUT(drawn(of_start, same), "Undo leaves the pattern of both datasets calculated from the start", 30000);
+
+        QVERIFY(press("appBar.button.redo", [&] { return rests() && project->canRedo(); }));
+        QTRY_VERIFY_WITH_TIMEOUT(project->canUndo() && rests(), 60000);
+        QCOMPARE(shown(&Row::fitted), QString());
+        QTRY_VERIFY2_WITH_TIMEOUT(drawn(of_fit, saved_digits), "Redo brings the fitted pattern of both datasets back", 30000);
     }
 
     // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,
