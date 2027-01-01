@@ -467,6 +467,10 @@
     "title": "Tools tab",
     "text": "The Analysis page has no tools. **Fit** in the status bar runs the fit."
   },
+  "report|sideBar.tab.extras#empty": {
+    "title": "Extra tab",
+    "text": "Extra: not used on this page yet."
+  },
   "report|sideBar.tab.tools#empty": {
     "title": "Tools tab",
     "text": "The Report page has no tools. **Export** on the Main tab saves the report."
