@@ -4,10 +4,11 @@ import hashlib
 import json
 import math
 import re
+import zipfile
 
-from tests.fixtures.metadata_transition.pin_sources import previous_bytes
-from tools.testing.project_fixtures import fixed_source_path
+from tests.fixtures.metadata_transition import pin_sources
 
+REFERENCE_ARCHIVE = 'tests/fixtures/metadata_transition/pin-sources.zip'
 OFFICIAL = 'https://easydiffraction.org/'
 FREE_COUNTS = [3, 8, 12, 16, 15]
 INPUT_HASHES = {
@@ -117,12 +118,14 @@ def observed_quantities(evidence, row):
 def assert_comparisons(root, evidence, row):
     reference = evidence['scientific_reference']
     name = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/expected.json'
-    path = root / fixed_source_path(name)
-    assert (
-        reference['path'] == name
-        and sha256(previous_bytes(reference['path'], path.read_bytes())) == reference['sha256']
-    ), 'Gate 3/5: authoring comparisons preserve the independent scientific reference bytes'
-    pins = json.loads(previous_bytes(reference['path'], path.read_bytes()))['quantities']
+    # A trial was compared with the reference file of its day; the archive keeps that file, and the
+    # shipped one has other starts and other references since.
+    with zipfile.ZipFile(root / REFERENCE_ARCHIVE) as archive:
+        recorded = archive.read(pin_sources.rows()[name]['before_sha256'])
+    assert reference['path'] == name and sha256(recorded) == reference['sha256'], (
+        'Gate 3/5: authoring comparisons preserve the independent scientific reference bytes'
+    )
+    pins = json.loads(recorded)['quantities']
     rows = {item['quantity']: item for item in row['comparisons']}
     assert len(rows) == len(row['comparisons']) and rows.keys() == pins.keys(), (
         'Gate 3/5: authoring comparisons retain every reference and separate regression quantity'
