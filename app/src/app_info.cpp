@@ -12953,8 +12953,8 @@ void ApplicationInfo::applyColorScheme(int theme) const {
 }
 
 namespace {
-// Tells the window of each press before Qt gives it to an open menu, which a press outside closes, and of its end, also
-// where no release comes (Main.qml, pressedAt).
+// Tells the window of each press, also of a key, before Qt gives it to an open menu, which a press outside closes, and
+// of its end, also where no release comes (Main.qml, pressedAt).
 class PressFirst : public QObject {
 public:
     explicit PressFirst(QQuickWindow* window) : QObject(window) { window->installEventFilter(this); }
@@ -12977,6 +12977,18 @@ protected:
             break;
         case QEvent::TouchEnd:
         case QEvent::TouchCancel: end(window); break;
+        case QEvent::KeyPress:
+            if (by_ != QEvent::None) break;
+            by_ = QEvent::KeyPress;
+            QMetaObject::invokeMethod(window, "pressedAt", Q_ARG(double, -1.0), Q_ARG(double, -1.0));
+            break;
+        case QEvent::KeyRelease:
+            if (by_ == QEvent::KeyPress && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) end(window);
+            break;
+        // The release of a key goes to the window in front.
+        case QEvent::FocusOut:
+            if (by_ == QEvent::KeyPress) end(window);
+            break;
         default: break;
         }
         return false;
@@ -12984,7 +12996,8 @@ protected:
 
 private:
     void end(QObject* window) {
-        if (std::exchange(by_, QEvent::None) != QEvent::None) QMetaObject::invokeMethod(window, "pressEnded");
+        const auto by = std::exchange(by_, QEvent::None);
+        if (by != QEvent::None) QMetaObject::invokeMethod(window, "pressEnded", Q_ARG(bool, by == QEvent::KeyPress));
     }
     QEvent::Type by_ = QEvent::None;  // what the press under way began with
 };

@@ -1929,14 +1929,19 @@ TestCase {
         verify(!editor.activeFocus);
         return editor;
     }
-    function test_a_slow_press_on_save_data() {
-        return typedRows();
-    }
-    function test_a_slow_press_on_save(data) {
+    // The project saved to a folder of its own, for a case that saves or fits.
+    function ownCopy() {
         const copy = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures"))) + "-saved";
         // The save waits while the pattern is calculated.
         Session.saveAs(TestFiles.url(copy));
         tryVerify(() => Session.project.path === copy && !Session.project.saving && !Session.project.modified, 20000);
+        return copy;
+    }
+    function test_a_slow_press_on_save_data() {
+        return typedRows();
+    }
+    function test_a_slow_press_on_save(data) {
+        const copy = ownCopy();
         const stored = () => TestFiles.readText(copy + "/structures/lbco.edi");
         const editor = typesOccupancy(data, "0.4");
         const length = Session.project.currentStructure.cell.lengthA;
@@ -1979,6 +1984,114 @@ TestCase {
         keyClick(Qt.Key_Escape);
         first.value = values[0];
         next.item.value = values[1];
+    }
+    // Two presses one after the other, as a double click or keys struck by hand.
+    function twoClicks(item, x, y) {
+        for (let i = 0; i < 2; ++i) {
+            mousePress(item, x, y);
+            wait(50);
+            mouseRelease(item, x, y);
+            wait(100);
+        }
+    }
+    function twoKeys(key, modifiers) {
+        for (let i = 0; i < 2; ++i) {
+            keyPress(key, modifiers);
+            wait(50);
+            keyRelease(key, modifiers);
+            wait(100);
+        }
+    }
+    function test_two_presses_enter_nothing_data() {
+        const rows = [];
+        for (const row of typedRows())
+            for (const way of ["click", "Enter", "Tab", "Ctrl+S", "Ctrl+Z", "Enter held"])
+                rows.push({
+                    tag: `${way}, ${row.tag}`,
+                    width: row.width,
+                    typed: row.typed,
+                    way: way
+                });
+        return rows;
+    }
+    function test_two_presses_enter_nothing(data) {
+        const copy = data.way === "Ctrl+S" ? ownCopy() : "";
+        const editor = typesOccupancy(data, "0.4");
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const other = findChild(side, "atomSite.occupancy.3").item;
+        if (data.way === "click")
+            twoClicks(window.contentItem, 200, window.height - 5);
+        else if (data.way === "Enter")
+            twoKeys(Qt.Key_Return);
+        else if (data.way === "Tab")
+            twoKeys(Qt.Key_Tab);
+        else if (data.way === "Enter held") {
+            keyClick(Qt.Key_Return);
+            wait(50);
+            keyPress(Qt.Key_Return);
+            wait(700);
+            verify(!editor.activeFocus);
+            keyRelease(Qt.Key_Return);
+        } else {
+            twoKeys(Qt.Key_Return);
+            // What the shortcuts do: in Qt's test the keys do not reach those of a window.
+            const key = data.way === "Ctrl+S" ? Qt.Key_S : Qt.Key_Z;
+            keyPress(key, Qt.ControlModifier);
+            if (data.way === "Ctrl+S")
+                window.saveProject();
+            else if (!window.textFocused)
+                Session.project.undo();
+            wait(50);
+            keyRelease(key, Qt.ControlModifier);
+            wait(100);
+        }
+        compare(length.value, before);
+        if (copy !== "") {
+            tryVerify(() => !Session.project.saving && !Session.project.modified, 20000);
+            verify(/^_cell\.length_a 3\.88\b/m.test(TestFiles.readText(copy + "/structures/lbco.edi")));
+        }
+        if (data.way === "Ctrl+Z")
+            compare(other.value, 1);
+        isBack(editor, data.typed);
+        compare(length.value, before);
+        keyClick(Qt.Key_Escape);
+        compare(length.value, before);
+        other.value = 1;
+    }
+    // Fit as the press that ends the typing: the text waits for the end of the fit.
+    function test_a_fit_ends_before_the_text_is_back_data() {
+        return typedRows();
+    }
+    function test_a_fit_ends_before_the_text_is_back(data) {
+        ownCopy();
+        const editor = typesOccupancy(data, "0.9");
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const fit = Session.project.fit;
+        let early = 0;
+        const look = () => {
+            if (fit.running && editor.activeFocus)
+                ++early;
+        };
+        editor.activeFocusChanged.connect(look);
+        slowClick(findChild(window, "statusBar.fit.button"));
+        tryVerify(() => fit.running);
+        wait(800);
+        if (fit.running)
+            fit.cancel();
+        tryVerify(() => !fit.running, 20000);
+        // The fit's result comes first.
+        wait(500);
+        if (AppState.dialogOpen)
+            keyClick(Qt.Key_Escape);
+        editor.activeFocusChanged.disconnect(look);
+        compare(early, 0);
+        fuzzyCompare(length.value, before, 0.05);
+        isBack(editor, data.typed);
+        fuzzyCompare(length.value, before, 0.05);
+        keyClick(Qt.Key_Escape);
+        length.value = before;
     }
     // Released beside the button, or with a release that never comes, a press does nothing and the text is back.
     function test_a_press_that_comes_to_nothing_data() {

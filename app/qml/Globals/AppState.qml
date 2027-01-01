@@ -354,8 +354,12 @@ QtObject {
     property Item heldInSide: null
     property Item heldInMain: null
     property var heldValues: ({})
-    // A mouse button or a finger is down: no text comes back before the release has done what it was for.
+    // A mouse button, a finger or a key is down, or a second press may still follow: no text comes back before they have
+    // done what they were for.
     property bool pressed: false
+    // Nor while a fit runs: nothing can be typed then.
+    readonly property bool fitRunning: Session.project?.fit?.running ?? false
+    onFitRunningChanged: Qt.callLater(giveBackTyping)
     // The assistant closed by itself while the user wrote to it: what the user types next is meant for it, so a held text
     // waits for a click.
     property bool messageCut: false
@@ -431,7 +435,7 @@ QtObject {
             heldInMain = null;
     }
     function giveBackTyping(): void {
-        if (sideMoving || pressed || messageCut || dialogOpen || typedIn !== null && !keeps(typedIn))
+        if (sideMoving || pressed || messageCut || dialogOpen || fitRunning || typedIn !== null && !keeps(typedIn))
             return;
         for (const place of ["heldInSide", "heldInMain"]) {
             const editor = appState[place];

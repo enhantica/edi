@@ -1052,14 +1052,28 @@ EaComponents.ApplicationWindow {
     // is kept, and given back if the press hides nothing.
     function pressedAt(x: real, y: real): void {
         const over = button => button.visible && button.contains(button.mapFromItem(null, x, y));
+        secondPress.stop();
         AppState.pressed = true;
-        if (over(sideBarToggle) || over(assistantToggle))
+        secondPress.holds = over(sideBarToggle) || over(assistantToggle);
+        if (secondPress.holds)
             AppState.holdTyping(window.activeFocusItem);
     }
-    function pressEnded(): void {
-        Qt.callLater(AppState.giveBackTyping);
-        AppState.pressed = false;
-        AppState.messageCut = false;
+    function pressEnded(key: bool): void {
+        if (!key)
+            AppState.messageCut = false;
+        // These two hold the text again at a second press.
+        secondPress.interval = secondPress.holds ? 0 : key ? Qt.styleHints.keyboardInputInterval : Qt.styleHints.mouseDoubleClickInterval;
+        secondPress.restart();
+    }
+    // The second press of a double click, or the next key, would enter a text that came back in between. The platform's
+    // own times; only the text waits for them.
+    Timer {
+        id: secondPress
+        property bool holds: false
+        onTriggered: {
+            AppState.pressed = false;
+            AppState.giveBackTyping();
+        }
     }
     // The width steps as last measured, so a chosen width mode holds before any project's table is laid out, and kept
     // whenever a table notes them again (the owner, 2026-11-22).
