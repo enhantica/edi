@@ -11006,7 +11006,7 @@ void with_all_digits(std::optional<double>& field, std::initializer_list<std::op
     if (!field) return;
     for (const std::optional<double>& full : sums_or_before) {
         if (full && std::isfinite(*full) && crysta::round_plain(*full) == *field) {
-            field = *full;
+            field = full;
             return;
         }
     }
@@ -16000,10 +16000,14 @@ void require_unconstrained(Project& project, const ExperimentBase& experiment, c
         if (!std::ranges::any_of(names, is_term)) continue;
         const auto variants = parameter_variants(experiment);
         const auto variant = variants.find(&term);
-        throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
-                                    constraint->expression.value() + ") holds its " +
-                                    label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
-                                    ", which " + why + "; change or remove the constraint first");
+        std::string refusal = "Structure '" + structure + "': the constraint '";
+        refusal += constraint->id.value();
+        refusal += "' (";
+        refusal += constraint->expression.value();
+        refusal += ") holds its ";
+        refusal += label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second);
+        refusal += ", which " + why + "; change or remove the constraint first";
+        throw std::invalid_argument(refusal);
     }
 }
 
