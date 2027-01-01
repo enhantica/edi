@@ -206,16 +206,28 @@ TestCase {
         project.undo();
         takenBack();
 
-        // Without a point no fit starts: refused, and still outdated.
         if (data.experiment === 0) {
+            // With no point left there is no pattern: the app takes that change back itself, and the result is current.
             exclude(-1000, 1000);
+            tryVerify(() => Session.lastError.includes("no point remains to calculate"), 30000, "the app says why it took the change back");
+            says("Success", shown);
+            takenBack();
+
+            // With fewer points than values to vary the fit is refused, and still outdated. The example leaves out what
+            // is below 11 degrees itself.
+            const first = regions.rowCount();
+            exclude(11.2, 1000);
             says("Outdated", "");
             const refusals = refused.count;
             project.fit.start();
             tryVerify(() => !project.fit.running, 60000);
-            compare(refused.count, refusals + 1);
+            compare(refused.count, refusals + 1, "the fit is refused");
             says("Outdated", "");
-            takenBack();
+            compare(regions.rowCount(), first + 1, "the excluded region stays");
+            // The points are back, but the last fit gave no result (ADR-0152).
+            while (regions.rowCount() > before)
+                project.undo();
+            says("Failed", "");
         }
 
         // Saved and opened again: known by the number of points the record holds.
