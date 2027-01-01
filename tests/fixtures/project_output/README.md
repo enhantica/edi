@@ -10,6 +10,10 @@ The native helper is `crysta::output` in `include/crysta/project_output.hpp` and
 `src/core/project_output.cpp`. Edi C++ calls it directly. Edi Python delegates its
 project writes to `lib/edi/_project_output.py`.
 
+`file_writers.json` lists the writers outside that boundary, each with its file, its function, a
+class from ADR-0039 and its calls with their number. Its second list holds calls that only look like
+a file operation, such as removing a row. One more call in a listed function needs its entry changed.
+
 The CLI's two user-selected JSON result writers, standard output and diagnostics are
 outside this project boundary. Logs, browser files and temporary scratch directories
 outside the named output sources keep their existing owners.
