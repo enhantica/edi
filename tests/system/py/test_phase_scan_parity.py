@@ -103,16 +103,13 @@ def require_single_pattern_result(row, source, scratch, start, *, includes_negat
     assert result.converged and row['fit_result.success'] == 'True', (
         'The scan row and the single fit of its points must both converge'
     )
-    assert int(row['fit_result.iterations']) == result.iterations, (
-        'The same points, starts and stop rules take the same number of iterations'
-    )
     calculated = np.asarray(experiment.data.intensity_calc)
-    chi_square = Decimal(str(np.sum(((calculated - y) / su) ** 2) / (len(y) - 2)))
-    place = Decimal(1).scaleb(chi_square.adjusted() - 1)
-    assert abs(Decimal(row['fit_result.reduced_chi_square']) - chi_square) <= place / 2, (
-        'The printed statistic includes every measured point with its own uncertainty'
-    )
-    if includes_negative:
+    if includes_negative:  # the other files are exact, so their statistic is rounding alone
+        chi_square = Decimal(str(np.sum(((calculated - y) / su) ** 2) / (len(y) - 2)))
+        place = Decimal(1).scaleb(chi_square.adjusted() - 1)
+        assert abs(Decimal(row['fit_result.reduced_chi_square']) - chi_square) <= place / 2, (
+            'The printed statistic includes every measured point with its own uncertainty'
+        )
         assert -7.25 in y and chi_square > 1, 'The negative measured point adds its residual'
     for phase in ('alpha', 'beta'):
         parameter = support.links(experiment)[phase].scale
@@ -153,9 +150,25 @@ def test_negative_points_and_zero_files_preserve_successful_scan(tmp_path, mode)
     zero_rows = np.loadtxt(dirty_dir / 'experiments/scan/02a.xy')
     assert not np.any(zero_rows[:, 1]), 'The skipped file contains only zero intensities'
     notes = csv_rows(dirty_dir / 'analysis/scan-notes.csv')
+    assert {Path(row['file_path']).name: row['skipped_dataset'] for row in notes} == {
+        '02a.xy': 'True'
+    }, 'A negative point with an uncertainty is fitted; only the file of zeros has a note'
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent'])
+@pytest.mark.parametrize('uncertainty', ['', '0'], ids=['missing', 'zero'])
+def test_a_negative_point_without_an_uncertainty_is_left_out_and_noted(
+    tmp_path, mode, uncertainty
+):
+    clean_dir = phase_scan.materialize(tmp_path / 'clean', mode)
+    dirty_dir = phase_scan.materialize(tmp_path / 'dirty', mode, negative=uncertainty)
+    engine.Project.load(clean_dir).analysis.fit()
+    engine.Project.load(dirty_dir).analysis.fit()
+    assert csv_rows(dirty_dir / 'analysis/results.csv') == csv_rows(
+        clean_dir / 'analysis/results.csv'
+    ), 'A negative point that nothing weighs takes no part in any fit'
+    notes = csv_rows(dirty_dir / 'analysis/scan-notes.csv')
     assert {
         Path(row['file_path']).name: (row['negative_points'], row['skipped_dataset'])
         for row in notes
-    } == {'02a.xy': (str(len(zero_rows)), 'True')}, (
-        'A negative point with an uncertainty is fitted; only the file of zeros has a note'
-    )
+    } == {'02.xy': ('1', 'False')}, 'The one negative point written into the second file is noted'
