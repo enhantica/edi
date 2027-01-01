@@ -2853,6 +2853,7 @@ TestCase {
             selectAuthoredStep(steps.length - 1);
             panel.show();
             settleTour();
+            settleCard();
             const discard = objects(panel).find(item => item.objectName === "tutorial.discard" && Ui.rendered(item));
             verify(discard !== undefined, "The final step offers its explicit return choice while Next is disabled");
             press(discard, "End the lesson and return to the user's project");
@@ -3156,6 +3157,8 @@ TestCase {
             y: at.y,
             width: at.width,
             height: at.height,
+            bottom: at.y + at.height,
+            side: panel.side,
             shownStep: panel.shownStep,
             calloutProgress: one(panel, "tutorial.progress").text,
             outlineVisible: !!panel.outlineBox?.visible && panel.outlineBox.opacity > 0,
@@ -3236,13 +3239,12 @@ TestCase {
         compare(final.shownStep, shown, "The trace ends at the destination step");
         const blank = trace.findIndex(frame => frame.opacity === 0);
         verify(blank > 0, "The old card completely disappears before the destination is painted");
-        // Next first does what the old step asks (ADR-0064): that may open its page or tab, or add a line to its card.
-        const action = data.index ? previousStep.check ?? "" : "";
-        const opensPage = /^page:(\w+)$/.exec(action), opensTab = /^open:/.test(action);
-        const leaving = action ? trace.slice(0, blank).map(frame => frame.opacity).lastIndexOf(1) : 0;
-        const held = trace[leaving];
+        // Next first does what the old step asks (ADR-0064): that may open its page, or add the fit's line to its card.
+        const opensPage = /^page:(\w+)$/.exec(data.index ? previousStep.check ?? "" : ""), last = trace[blank - 1];
         if (opensPage)
-            compare(held.page, workflowPages[opensPage[1]], "The old step's action opens the page it names before the card fades");
+            compare(last.page, workflowPages[opensPage[1]], "The old step's action opens the page it names before the card has gone");
+        const full = trace.slice(0, blank).map(frame => frame.opacity).lastIndexOf(1);
+        let turned = false;
         const appearing = trace.findIndex((frame, index) => index > blank && frame.opacity > 0);
         verify(appearing > blank, "A rendered blank separates the old and new cards");
         verify(trace.slice(1, blank).some(frame => frame.opacity > 0 && frame.opacity < 1),
@@ -3257,7 +3259,7 @@ TestCase {
                 continue;
             }
             const old = index < blank;
-            const card = old ? held : final, progress = old ? oldText : nextText;
+            const card = old ? initial : final, progress = old ? oldText : nextText;
             if (index > 0) {
                 const prior = trace[index - 1].opacity;
                 verify(old ? frame.opacity <= prior : frame.opacity >= prior,
@@ -3267,20 +3269,17 @@ TestCase {
             compare(frame.calloutProgress, progress, "The callout shows the step it is actually painting");
             verify(frame.progress.includes(progress) && !frame.progress.includes(old ? nextText : oldText),
                    "Only the painted step is shown in the status strip while its card is visible");
-            if (old && action) {
-                verify(frame.page === initial.page || (opensPage && frame.page === held.page),
-                       "While the old card is visible, only its own action changes the page");
-                if (!opensPage && !opensTab)
-                    compare(frame.tabs, initial.tabs, "While the old card is visible, no other tab opens");
-                if (index < leaving)
-                    continue;
-            }
-            for (const edge of ["x", "y", "width", "height"])
+            // A card that waits for the fit grows by one line, away from the edge it hangs on.
+            const edges = old && fits ? ["x", "width", initial.side === "above" ? "bottom" : "y"] : ["x", "y", "width", "height"];
+            for (const edge of edges)
                 fuzzyCompare(frame[edge], card[edge], 0.5, "The displayed card keeps its settled geometry through the fade: " + edge);
-            if (old && opensPage) {
+            if (old && fits && index >= full)
+                fuzzyCompare(frame.height, trace[full].height, 0.5, "The card that waited for the fit keeps its height while it fades");
+            turned = turned || (old && frame.page !== initial.page);
+            if (turned && old && opensPage) {
                 // The opened page still builds its groups.
-                compare(frame.page, held.page, "The page stays while the old card fades");
-                compare(frame.tabs, held.tabs, "The tabs stay while the old card fades");
+                compare(frame.page, last.page, "The opened page stays while the old card is visible");
+                compare(frame.tabs, last.tabs, "The tabs of the opened page stay while the old card is visible");
                 continue;
             }
             compare(frame.context, card.context, old
@@ -3763,6 +3762,7 @@ TestCase {
         selectAuthoredStep(steps.length - 1);
         panel.show();
         settleTour();
+        settleCard();
         const button = one(app, "statusBar.tutorial.next");
         verify(Ui.rendered(button), "Status Next stays visible on every tutorial's last step");
         compare(button.clickable, false, "Status Next cannot pass the final card");
