@@ -143,6 +143,9 @@ Popup {
         function onContextChanged() {
             if (AppState.stepOpensPage)
                 return;
+            // The tutorial has ended and the user's own project is open again: no step begins over it.
+            if (panel.temporary && !Session.hasProjectSetAside)
+                return;
             if (panel.leaving) {
                 panel.arriveNow();
                 Qt.callLater(panel.change);
@@ -4574,7 +4577,7 @@ Popup {
         function onTutorialFilesOutdated() {
             const waiting = panel.afterStaging;
             panel.afterStaging = null;
-            if (panel.savingRequest !== 0) {
+            if (panel.opened && panel.savingRequest !== 0) {
                 const asked = panel.savingFor;
                 panel.saveFiles(panel.savingFolder);
                 panel.savingFor = asked;
@@ -4687,8 +4690,9 @@ Popup {
                 tries = 0;
                 return;
             }
-            // A step that asks for part of the load stops where its part ends.
-            if (job.stage >= (job.until ?? 4)) {
+            // A step that asks for part of the load stops where its part ends, or where the user has done it meanwhile.
+            const done = job.until !== undefined && (panel.replaceQuestion() !== null || panel.holds(panel.current.check));
+            if (done || job.stage >= (job.until ?? 4)) {
                 stop();
                 tries = 0;
                 return;

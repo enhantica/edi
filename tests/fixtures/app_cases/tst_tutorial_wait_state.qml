@@ -1077,6 +1077,39 @@ TestCase {
         compare(panel.locate("structures.load.web"), null);
     }
 
+    // Stopped while its last card still fades, a tutorial begins no step over the user's project, here one with the
+    // experiment of its next fit in it too.
+    function test_a_stopped_change_of_cards_leaves_the_project_alone() {
+        tryVerify(() => panel.tutorial === null);
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project")), Session.lastError);
+        tryVerify(() => Session.project?.experiments.count === 2);
+        const mine = Session.project;
+        mine.currentExperimentIndex = 0;
+        panel.start({
+            id: "fixture-stopped-change",
+            title: "Test a stopped change of cards",
+            completion: ["discard", "keep"],
+            project: "temporary",
+            start: "aside",
+            steps: ["", "", "fit-done"].map(check => ({
+                        page: "home",
+                        target: "",
+                        files: false,
+                        text: "Here.",
+                        check: check,
+                        expectFree: check === "" ? undefined : ["experiments[lab].linked_structures[pbso4].scale"]
+                    }))
+        });
+        tryVerify(() => panel.shownStep === 0 && !panel.settling, 10000);
+        panel.forward();
+        verify(panel.leaving);
+        panel.stop();
+        compare(Session.project, mine);
+        wait(300);
+        compare(mine.currentExperimentIndex, 0);
+        compare(Session.project, mine);
+    }
+
     // Back takes what Next has put off with it.
     function test_a_load_menu_ends_with_its_step() {
         beginLesson("web-dialog:structure");
@@ -1151,6 +1184,41 @@ TestCase {
         compare(panel.onlineDialog()?.kind, "structure");
         panel.onlineDialog().close();
         tryVerify(() => panel.onlineDialog() === null);
+    }
+
+    // The user was quicker than Next: the line's question is up, and Next chooses no line a second time.
+    function test_next_does_not_choose_a_line_twice() {
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")), Session.lastError);
+        AppState.open(AppState.Page.Experiment);
+        begin(["", "web-dialog:data", ""].map(check => ({
+                    page: "experiment",
+                    target: "",
+                    check: check
+                })));
+        panel.forward();
+        rests(1);
+        tryVerify(() => panel.menuButton("experiments.load.dataWeb")?.enabled ?? false);
+        panel.forward();
+        panel.press(panel.menuButton("experiments.load.dataWeb"));
+        tryVerify(() => panel.locate("experiments.load.dataWeb")?.visible ?? false);
+        panel.locate("experiments.load.dataWeb").click();
+        tryVerify(() => panel.replaceQuestion() !== null);
+        compare(panel.download?.stage, 0);
+        const button = panel.menuButton("experiments.load.dataWeb");
+        let pressed = 0;
+        const note = () => ++pressed;
+        button.clicked.connect(note);
+        wait(900);
+        button.clicked.disconnect(note);
+        compare(pressed, 0);
+        verify(panel.replaceQuestion() !== null);
+        compare(panel.step, 1);
+        // Cancel is the user's answer: it is not asked again.
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => panel.replaceQuestion() === null);
+        wait(900);
+        compare(panel.replaceQuestion(), null);
+        compare(panel.locate("experiments.load.dataWeb"), null);
     }
 
     // A card dragged aside stays there until it is gone.
