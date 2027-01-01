@@ -35,6 +35,9 @@ DataTable {
     defaultInfoText: qsTr("No phase")
     sourceModel: rows
     clickMarksRow: true
+    // Columns that do not fit scroll, the phase's name kept in view (ADR-0103).
+    scrollsInSidebar: true
+    pinnedColumns: 3
     columnKinds: ["index", "mark", "name"].concat(choiceNames.map(() => "text")).concat(fieldNames.map(() => "value"))
 
     header: EaComponents.ListViewHeader {
