@@ -11263,7 +11263,8 @@ private slots:
             QCOMPARE(QFileInfo(file).size() == size, change != u"cut");
         }
         const auto look = [&] {
-            return staged ? project->carriedBytesDiffer(receipt, stage, {}, true) : project->changedSincePlanned(receipt, aside);
+            return staged ? project->carriedBytesDiffer(receipt, stage, {}, true)
+                          : project->changedSincePlanned(receipt, aside, frames);
         };
         const QString refusal = QStringLiteral("analysis/results.csv changed while the project was being saved: save again");
 #ifdef __linux__
