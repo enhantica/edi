@@ -46,15 +46,25 @@ Item {
             const parent = createTemporaryObject(holder, surface);
             const item = createTemporaryObject(status, parent, {framed, clickable});
             verify(item !== null && waitForPolish(item), "The shared production status item reaches its real Qt window");
-            compare(item.focusPolicy, Qt.NoFocus, "Accessibility does not add a keyboard or input focus proxy");
-            compare(item.activeFocusOnTab, false, "The original status Control remains outside ordinary Tab focus");
+            compare(item.focusPolicy, clickable ? Qt.StrongFocus : Qt.NoFocus, "A clickable status item is a button for the keyboard too, a passive one is not");
+            compare(item.activeFocusOnTab, clickable, "The Tab key reaches a status item exactly while it can be clicked");
             clicked.target = item;
             verify(clicked.valid, "The observer watches the actual original clicked signal");
             clicked.clear();
             return item;
         }
+        function tabReaches(item) {
+            let next = surface.nextItemInFocusChain();
+            for (let step = 0; step < 100 && next && next !== surface; ++step) {
+                if (next === item)
+                    return true;
+                next = next.nextItemInFocusChain();
+            }
+            return false;
+        }
         function live(item, name) {
-            compare(item.focusPolicy, Qt.NoFocus, "A live accessibility action preserves original Control focus policy");
+            verify(tabReaches(item), "The Tab key reaches a live action");
+            compare(item.focusPolicy, Qt.StrongFocus, "A live action stays reachable by the keyboard");
             compare(item.Accessible.role, Accessible.Button, "A clickable status item declares a Button role");
             const facts = StatusAccessibilityProof.observe(item);
             verify(facts.valid && facts.button && facts.press && facts.focusable && !facts.disabled && !facts.invisible,
@@ -68,7 +78,7 @@ Item {
             verify(result.valid && result.attempted, "The control reaches the actual native Qt action interface");
         }
         function passive(item, name) {
-            compare(item.focusPolicy, Qt.NoFocus, "Passive retirement preserves original Control focus policy");
+            compare(item.focusPolicy, Qt.NoFocus, "A retired action is no longer reachable by the keyboard");
             compare(item.Accessible.role, Accessible.NoRole, "An unavailable/passive root keeps original Control semantics");
             compare(item.Accessible.focusable, false, "Passive retirement clears Button's sticky focusable metadata");
             const facts = StatusAccessibilityProof.observe(item);
@@ -115,8 +125,9 @@ Item {
             verify(hiddenFacts.valid, "Inherited hiding preserves the actual native interface");
             compare(item.Accessible.role, Accessible.NoRole, "Inherited hiding retires the root Button role");
             compare(item.Accessible.focusable, false, "Inherited hiding clears attached focusable metadata");
-            verify(!hiddenFacts.button && !hiddenFacts.press && !hiddenFacts.focusable,
-                "Inherited hiding retires native Button, advertised Press and focusability");
+            verify(!hiddenFacts.button && !hiddenFacts.press, "Inherited hiding retires native Button and advertised Press");
+            // Qt calls every item in the Tab order focusable, a hidden one too; what counts is that Tab passes it.
+            compare(tabReaches(item), false, "The Tab key does not reach a hidden status item");
             attempt(id);
             compare(clicked.count, 2, "A hidden current item refuses cached native Press");
             item.parent.visible = true;

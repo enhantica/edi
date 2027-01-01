@@ -49,6 +49,7 @@ TestCase {
         mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
     }
     function open(kind) {
+        needInputs();
         verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(kind))), "The regression opens its independently authored " + kind + " input");
         tryCompare(Session.project, "calculating", false, 15000, "Initial diffraction calculation settles before loading the new row");
         Ui.click(test, Probe, app, "appBar.tab.experiment");

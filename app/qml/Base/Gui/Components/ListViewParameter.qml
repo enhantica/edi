@@ -45,6 +45,8 @@ EaElements.TextInput {
     property int idx: parameter.idx ?? 0
     property bool fittable: parameter.fittable ?? false
     property bool fit: parameter.fit ?? false
+    // Whether the menu offers the fit toggle: where a fit can vary the value and the cell lets it be changed.
+    property bool fitOffered: fittable && !readOnly
     property string category: parameter.category ?? ''
     // The datablock-qualified name, when the cell's parameter has one.
     property string fullName: parameter.fullName ?? ''
@@ -237,7 +239,7 @@ EaElements.TextInput {
                         text: control.errorTitle
                     }
                     EaElements.Label {
-                        visible: control.fittable && !control.readOnly
+                        visible: control.fitOffered
                         color: EaStyle.Colors.themeForegroundMinor
                         text: control.fitTitle
                     }
@@ -268,7 +270,7 @@ EaElements.TextInput {
                     }
                     EaElements.CheckBox {
                         id: plainFitBox
-                        visible: control.fittable && !control.readOnly
+                        visible: control.fitOffered
                         padding: 0
                         checked: control.fit
                         onToggled: {
@@ -460,7 +462,7 @@ EaElements.TextInput {
                                     color: AppColors.shared
                                     anchors.centerIn: parent
                                     padding: 0
-                                    enabled: !control.editsLocked && (control.shareReason === "" || control.sharedChecked)
+                                    enabled: !control.editsLocked && !control.readOnly && (control.shareReason === "" || control.sharedChecked)
                                     checked: control.sharedChecked
                                     onToggled: {
                                         control.sharedToggled(checked);
@@ -471,7 +473,7 @@ EaElements.TextInput {
                             }
                         }
                         Column {
-                            visible: control.fittable
+                            visible: control.fitOffered
                             EaElements.Label {
                                 leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.textTitle

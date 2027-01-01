@@ -149,6 +149,13 @@ TestCase {
             appWindow.width = width;
             tryCompare(appWindow, "width", width, 2000, "The Fit Results actor reaches each supported window width");
             frame();
+            // The cells take the new width one frame after the window: wait until the outcome cell rests.
+            let edge = NaN;
+            tryVerify(() => {
+                const before = edge, cell = valueCell();
+                edge = cell === null ? NaN : cell.mapToItem(appWindow.contentItem, cell.width, 0).x;
+                return edge === before;
+            }, 2000, "The outcome cell comes to rest at each window width");
             const value = valueCell();
             verify(dialog.opened && value !== null, "The live dialog supplies the outcome row at each width");
             const metrics = createTemporaryObject(measure, test, {font: value.font});

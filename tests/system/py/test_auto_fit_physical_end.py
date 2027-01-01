@@ -189,18 +189,21 @@ def test_the_report_names_a_mixing_that_touches_its_limit(tmp_path, name):
     # Fit the ordinary model with the closed-form endpoint relation declared
     # explicitly. There is no terminal hold on the slope in this reference fit.
     angle, limit = CASES[name].touches
-    plain.analysis.aliases.create(id='mix_level', param=own)
-    plain.analysis.aliases.create(id='mix_slope', param=parameter_of(plain, 'eta_1'))
-    own.free = False
-    plain.analysis.constraints.create(expression=f'mix_level = {limit} - {angle} * mix_slope')
-    limited = plain.analysis.fit(verbosity='off')
+    tied = load(tmp_path / 'tied', name)
+    for term, value in values_of(plain, name).items():
+        parameter_of(tied, term).value = value
+    tied.analysis.aliases.create(id='mix_level', param=parameter_of(tied, 'eta_0'))
+    tied.analysis.aliases.create(id='mix_slope', param=parameter_of(tied, 'eta_1'))
+    parameter_of(tied, 'eta_0').free = False
+    tied.analysis.constraints.create(expression=f'mix_level = {limit} - {angle} * mix_slope')
+    limited = tied.analysis.fit(verbosity='off')
     assert level['chi_square_held'] == pytest.approx(limited.reduced_chi_square, rel=1e-3), (
         'The level gives the chi-square of the independent fit at the limit'
     )
     slopes = [row for row in report['held'] if row['path'] == PATHS['eta_1']]
     assert len(slopes) == 1, 'The final held slope is reported exactly once'
     (slope,) = slopes
-    assert slope['value'] == pytest.approx(parameter_of(plain, 'eta_1').value, abs=1e-7), (
+    assert slope['value'] == pytest.approx(parameter_of(tied, 'eta_1').value, abs=1e-7), (
         'The stated held slope is where the independent fit along the limit put it'
     )
     assert slope['rule'] == 'mixing_outside' and 'chi_square_held' not in slope, (

@@ -776,7 +776,7 @@ TestCase {
         const row = rowAt(table, 0);
         const type = exposed(row, "experiments.type.0");
         const datasets = exposed(row, "experiments.datasets.0");
-        const resolution = exposed(row, "experiments.resolution.0");
+        const instrument = exposed(row, "experiments.loadInstrument.0");
         const labels = ["pd", "neut", "tof", "Bragg"];
         const originalMode = Preferences.sideBarWidthMode;
         const originalWidth = Preferences.sideBarManualWidth;
@@ -795,11 +795,13 @@ TestCase {
             compare(datasetChips.map(chip => chip.label), ["5 banks"], "Datasets keeps the full five-bank chip");
             verify(datasetChips[0].mapToItem(datasets, datasetChips[0].width, 0).x <= datasets.width,
                 "The full Datasets chip fits inside its column");
-            compare(resolution.text, "Load…", "Resolution retains its complete Load label");
-            verify(resolution.buttonWidth <= resolution.width && caret(resolution),
-                "Resolution keeps room for its complete button and caret");
-            verify(resolution.mapToItem(table, resolution.width, 0).x <= table.width + 0.5,
-                "The entire Resolution column fits inside the narrowed table viewport");
+            // In the narrowest table the column keeps its arrow alone, otherwise the whole word Load with it.
+            compare(instrument.text, instrument.arrowOnly ? "" : "Load", "Instrument file has its complete Load label, or the arrow alone");
+            verify(instrument.arrowOnly || instrument.buttonWidth <= instrument.width, "Instrument file keeps room for its complete Load button");
+            const arrow = caret(instrument), arrowLeft = arrow ? arrow.mapToItem(instrument, 0, 0).x : -1;
+            verify(arrowLeft >= 0 && arrowLeft + arrow.width <= instrument.width + 0.5, "The Load arrow stands inside its column");
+            verify(instrument.mapToItem(table, instrument.width, 0).x <= table.width + 0.5,
+                "The entire Instrument file column fits inside the narrowed table viewport");
             clickItem(type);
             compare(fieldLabels(dialog("Experiment type")), experimentTypes,
                 "The narrowed Type cell still opens every selector");
