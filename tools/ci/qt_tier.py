@@ -6,7 +6,9 @@
 
 The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
 runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
-group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
+group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS,
+and a pull request's app-user-data). Without a group the run takes tests/unit/app and the folders
+of MORE.
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
@@ -38,6 +40,7 @@ import known_reds  # noqa: E402 - beside this script
 import outcomes  # noqa: E402 - beside this script
 
 CASES = ROOT / 'tests/unit/app'
+MORE = ('app_cases', 'window_geometry')  # under tests/fixtures
 FUNCTION = re.compile(r'^(\w+::\w+)\(\)\s*$', re.MULTILINE)
 RESULT = re.compile(r'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: \w+::(\w+::\w+)\((.*?)\)(.*)$')
 NOTE = re.compile(
@@ -127,6 +130,7 @@ def functions(runner: str, case: Path) -> list[str]:
             errors='replace',
             timeout=120,
             check=False,
+            env=os.environ | screens(case),
         )
     except subprocess.TimeoutExpired as error:
         raise NotLoadedError(f'{case.name} lists no function in 120 s') from error
@@ -202,9 +206,20 @@ def group_paths() -> set[str] | None:
 
 def cases() -> list[Path]:
     """The Qt Quick files of this run."""
+    found = [CASES, *(ROOT / 'tests/fixtures' / folder for folder in MORE)]
     group = group_paths()
-    found = sorted(CASES.glob('tst_*.qml'))
-    return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
+    return sorted(
+        case
+        for folder in found
+        for case in folder.glob('tst_*.qml')
+        if group is None or case.relative_to(ROOT).as_posix() in group
+    )
+
+
+def screens(case: Path) -> dict[str, str]:
+    """The platform of a file that needs screens of its own, described beside it."""
+    described = case.with_name('screens.json')
+    return {'QT_QPA_PLATFORM': f'offscreen:configfile={described}'} if described.is_file() else {}
 
 
 # A file, and which of its pieces: piece j of m runs every m-th function from the j-th, or, where
@@ -457,7 +472,7 @@ def execute_with_row_progress(
 
 
 def native_environment(case: Path, folder: Path) -> dict[str, str]:
-    environment = os.environ.copy()
+    environment = os.environ | screens(case)
     if case.name == 'tst_post_release_stability.qml':
         if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
             from tests.fixtures.post_release_stability.inputs import (  # noqa: PLC0415 - only the stability case needs these fixtures
@@ -639,6 +654,15 @@ def part_units(files: list[Path], platform: str, part: str) -> list[Unit]:
     return split(files, measured(platform), n, before(platform, n), functions)[k - 1]
 
 
+def timed_run(runner: str, unit: Unit, target, known: dict, plan) -> tuple[int, bool]:
+    """run(), with a line that says how the file ended."""
+    began = time.monotonic()
+    count, good = run(runner, unit, target, known, plan)
+    took = f'{count} functions, {time.monotonic() - began:.0f} s'
+    print(f'qt-tier: {"passed" if good else "FAILED"} {shown(unit)}, {took}', flush=True)
+    return count, good
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('runner', nargs='?')
@@ -683,7 +707,7 @@ def main() -> int:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
             failed.append(shown(unit))
             break
-        count, good = run(args.runner, unit, target, known, plan)
+        count, good = timed_run(args.runner, unit, target, known, plan)
         ran += count
         if not good:
             failed.append(shown(unit))

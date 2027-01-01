@@ -38,6 +38,11 @@ else:
 """
 
 
+@pytest.fixture
+def tmp_path(memory_path):
+    return memory_path
+
+
 def scan_project(directory):
     source = materialize(directory)
     analysis = source / 'analysis/analysis.edi'

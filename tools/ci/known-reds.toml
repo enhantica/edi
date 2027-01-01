@@ -86,7 +86,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The end of this fit depends on the rounding of the machine: 4 iterations on the hosted runners, 9 where the pin was made, and a reduced chi-square 8e-5 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
 issue = "529"
 
 [[test]]
@@ -185,7 +185,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Without asymmetry the fit takes 17 iterations where the pin of November has 18, and its reduced chi-square is 1.5e-4 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
 issue = "529"
 
 [[test]]
@@ -247,7 +247,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
 [[test]]
@@ -256,7 +256,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
 [[test]]
@@ -265,7 +265,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
 [[test]]
@@ -2793,33 +2793,6 @@ error = "AssertionError tests/system/py/test_onboarding_extra_tables.py:60"
 issue = "495"
 
 [[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[1]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[2]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[case-only]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -2875,15 +2848,6 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
 expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_census_escapes.py::test_census_names_each_new_defect_even_while_unrelated_tables_are_pending[container]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_census_escapes.py:171"
 issue = "504"
 
 [[test]]
@@ -6083,15 +6047,6 @@ reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_frozen_api.py:50"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_performance_work.py::test_scan_performance_proves_complete_work_controls_and_the_owner_bound"

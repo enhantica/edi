@@ -37,6 +37,7 @@ def assert_official_links(text, interface=None, root=None):
             local_page(address, root / 'index.html', root)
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('version', ['main', 'preview', 'local'])
 @pytest.mark.parametrize('interface', ['python', 'cli'])
 def test_built_assistant_prompt_links_use_official_base_and_resolve_in_build(
@@ -98,6 +99,7 @@ def test_official_prompt_observer_refuses_other_bases_and_preselected_examples(c
         assert_official_links(text, 'python')
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('version', ['main', 'preview', 'local'])
 def test_built_llms_index_is_utf8_and_every_official_link_resolves(
     version,
