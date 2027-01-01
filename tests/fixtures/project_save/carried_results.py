@@ -11,6 +11,8 @@ import json
 import xml.etree.ElementTree as ET  # noqa: S405 - locally produced scoped JUnit
 from pathlib import Path
 
+import gemmi
+
 DOCUMENTS = {
     'cosio-d20-s1': 'pd-neut-cwl_cosio-d20_start-1',
     'cosio-d20-s4': 'pd-neut-cwl_cosio-d20_start-4',
@@ -47,6 +49,25 @@ def carried_file_hash(previous, name, case):
     return row['after'][name]
 
 
+def check_renewed(saved, case):
+    """Check a renewed NCAF pin: the cell keeps its digits, and d(200) = a/2."""
+    if case not in json.loads(PATH.read_text())['renewed']['cases']:
+        return
+    structure = gemmi.cif.read_file(str(saved / 'structures/ncaf.edi')).sole_block()
+    cell = structure.find_value('_cell.length_a')
+    assert cell == '10.250256', f'The cell nobody fitted keeps its given digits, got {cell}'
+    table = gemmi.cif.read_file(str(saved / 'experiments/wish_4_7.edi')).sole_block()
+    columns = ['index_h', 'index_k', 'index_l', 'd_spacing']
+    spacings = [
+        row[3]
+        for row in table.find('_refln.', columns)
+        if sorted(abs(int(index)) for index in list(row)[:3]) == [0, 0, 2]
+    ]
+    assert spacings, 'The bank lists the 200 reflection'
+    expected = f'{float(cell) / 2:.6g}'
+    assert set(spacings) == {expected}, f'd(200) is a/2 = {expected}, got {spacings}'
+
+
 def computed_files(name):
     if 'ncaf-wish-2bank' in name:
         expected_changes = {
@@ -66,7 +87,8 @@ def main():
     parser.add_argument('receipt', type=Path)
     parser.add_argument('--extend', action='store_true')
     args = parser.parse_args()
-    retained = json.loads(PATH.read_text())['cases'] if args.extend else {}
+    previous = json.loads(PATH.read_text())
+    retained = previous['cases'] if args.extend else {}
     rows = {}
     for case in ET.parse(args.receipt).iter('testcase'):  # noqa: S314 - scoped local JUnit
         properties = {
@@ -115,6 +137,7 @@ def main():
                 'kind': 'carried-result representation regression pins, not numeric truth',
                 'receipt_sha256': hashlib.sha256(args.receipt.read_bytes()).hexdigest(),
                 'cases': rows,
+                'renewed': previous['renewed'],
             },
             indent=2,
             sort_keys=True,
