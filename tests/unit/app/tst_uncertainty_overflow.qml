@@ -414,6 +414,12 @@ TestCase {
         }
         compare(faults, [], "The controlled width draws a whole one-digit form for Value and s.u.");
     }
+    // A table keeps its own number of digits (ADR-0017 §21): the Report gives a value without an uncertainty the five
+    // significant digits the dictionary has for these items, as 26.21 does. The saved file keeps every digit.
+    function reported(ref) {
+        const plain = Math.abs(ref.value) >= 0.001 && Math.abs(ref.value) < 1000;
+        return ref.su === null && plain ? String(Number(ref.value.toPrecision(5))) : chosen(ref, "value");
+    }
     function reportTexts() {
         Ui.click(test, Probe, appWindow, "appBar.tab.report");
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
@@ -434,15 +440,14 @@ TestCase {
             // The unsplit text uses the item's precision inside the decimal range.
             if (ref.su === null) {
                 compare(row.su, null, "A parameter without a saved uncertainty has no uncertainty in the Report model");
-                const shown = chosen(ref, "value");
-                compare(row.text, shown, "The unsplit Report text uses display precision and the fixed notation boundary");
+                compare(row.text, reported(ref), "The unsplit Report text uses the Report's own precision and the fixed notation boundary");
             } else {
                 const bracket = ref.saved.slice(ref.value_text.length);
                 const exponentForm = ref.value_scientific.replace("e", bracket + "e");
                 compare(row.text, Ui.roundedDisplay(ref.saved, exponentForm),
                         "The unsplit Report text keeps the independently rounded bracketed uncertainty");
             }
-            compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in the required notation");
+            compare(row.value_cell, reported(ref), "The Report shows the independently rounded value in the required notation");
             compare(row.su_cell ?? "", chosen(ref, "su"), "The Report shows the independently rounded uncertainty or leaves it blank");
             texts.push([row.text, row.value_cell, row.su_cell ?? ""]);
         }
