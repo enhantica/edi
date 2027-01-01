@@ -44,6 +44,10 @@ def test_quoted_mark_is_refused_as_a_value(item):
     marks.check_refused(item)
 
 
+def test_quoted_mark_an_older_version_saved_is_not_given():
+    marks.check_not_given('_parent_space_group.name_H-M_alt')
+
+
 def test_quoted_mark_stays_text():
     marks.check_stays_text('_fit_result.message')
 

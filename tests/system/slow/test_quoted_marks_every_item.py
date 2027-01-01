@@ -33,17 +33,21 @@ def quiet():
         yield
 
 
-def items(*kinds, but):
+def items(*kinds, but=None):
+    later = marks.LATER[but] if but else ()
     return [
-        each['item']
-        for each in marks.ITEMS
-        if each['kind'] in kinds and each['item'] not in marks.LATER[but]
+        each['item'] for each in marks.ITEMS if each['kind'] in kinds and each['item'] not in later
     ]
 
 
 @pytest.mark.parametrize('item', items('value', but='taken_as_given'))
 def test_quoted_mark_is_refused_as_a_value(item):
     marks.check_refused(item)
+
+
+@pytest.mark.parametrize('item', items('not given'))
+def test_quoted_mark_an_older_version_saved_is_not_given(item):
+    marks.check_not_given(item)
 
 
 @pytest.mark.parametrize('item', items('text', but='text_changes_its_quotes'))
@@ -56,7 +60,9 @@ def test_quoted_mark_stays_a_name_or_is_refused(item):
     marks.check_name(item)
 
 
-@pytest.mark.parametrize('item', items('value', 'text', 'name', but='bare_mark_saved_as_text'))
+@pytest.mark.parametrize(
+    'item', items('value', 'text', 'name', 'not given', but='bare_mark_saved_as_text')
+)
 def test_bare_mark_never_becomes_text(item):
     marks.check_bare(item)
 

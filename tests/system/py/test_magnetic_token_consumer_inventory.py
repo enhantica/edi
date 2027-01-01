@@ -113,9 +113,10 @@ def test_every_magnetic_field_and_consumer_has_qualified_route_witnesses(magneti
     )
 
 
-def test_quoted_question_mark_is_no_parent_number():
-    # ADR-0108 section 12. Change just the parent item in the published
-    # magnetic CoSiO structure. Bare absence and a supplied character differ.
+def test_quoted_mark_is_no_parent_number_and_other_text_is_refused():
+    # Change just the parent item in the published magnetic CoSiO structure. Versions up to 26.21
+    # saved a quoted mark there, so it is read as the bare one is (ADR-0016); any other text is a
+    # supplied value and refused.
     source = (
         fixture_project('pd-neut-cwl_cosio-d20_scan-213f') / 'structures/cosio.edi'
     ).read_text()
@@ -125,8 +126,13 @@ def test_quoted_question_mark_is_no_parent_number():
     assert edi.StructureFactory.from_cif_str(bare).atom_site_moment, (
         'A genuine bare absent parent number must leave the published moments readable'
     )
-    supplied = re.sub(parent, r"\g<1>'?'", source)
-    with pytest.raises(ValueError, match=r'(?s)(?=.*_parent_space_group[.]IT_number)(?=.*[?])'):
+    for mark in ("'?'", '"."'):
+        quoted = edi.StructureFactory.from_cif_str(re.sub(parent, rf'\g<1>{mark}', source))
+        assert quoted.atom_site_moment and not quoted.parent_space_group['it_number'], (
+            f'A parent number given as {mark} is not given, and the moments stay readable'
+        )
+    supplied = re.sub(parent, r"\g<1>'??'", source)
+    with pytest.raises(ValueError, match=r'(?s)(?=.*parent)(?=.*[?][?])'):
         edi.StructureFactory.from_cif_str(supplied)
 
 

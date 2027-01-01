@@ -666,9 +666,9 @@ def test_report_reopens_legacy_native_parent_declarations(tmp_path, route, tag, 
     source, count = re.subn(rf'(?mi)^{re.escape(key)}[^\n]*', f"{key} '{marker}'", source)
     assert count == 1, 'The native fixture belongs to the selected declaration'
     native = _generated_magnetic_block(tmp_path / 'native', source, 'native')
-    held = gemmi.cif.read_string(native).sole_block().find_value(key)
-    assert held not in {None, '?', '.'}, 'Native save keeps the legacy marker quoted'
-    assert gemmi.cif.as_string(held) == marker, 'Native save keeps the same marker value'
+    assert gemmi.cif.read_string(native).sole_block().find_value(key) is None, (
+        'A quoted mark says nothing of the parent, so the native save leaves the item out'
+    )
     assert [
         row.kxkykz
         for row in read_recorded_child(

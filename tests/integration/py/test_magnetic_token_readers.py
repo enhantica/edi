@@ -11,6 +11,9 @@ from tests.fixtures.magnetic_pnma import reference, token_inputs
 # These registered synthetic parser probes need fit preparation, not a full measured pattern.
 PROBE_EXPERIMENT = (reference.ROOT / 'compound-experiment.edi').read_text()
 RETIRED_PARENT_FLAG = '_parent_space_group.derived'
+PARENT_NAME = '_parent_space_group.name_H-M_alt'
+# Versions up to 26.21 saved a quoted mark in these, so a project's reads as not given (ADR-0016).
+PARENT = {PARENT_NAME, '_parent_space_group.IT_number'}
 # COMCIFS magCIF P 1 example (BNS 1.1); OG 1.1.1 uses the same P1 symbol.
 P1_DESCRIPTORS = {
     '_space_group_magn.number_BNS': '1.1',
@@ -110,7 +113,10 @@ def saved_errors(project, root, case, kind, token):  # noqa: PLR0912 — lexical
             and any(abs(float(gemmi.cif.as_string(value))) > 0 for value in cells)
         ):
             failures.append('absent coefficient did not take declared zero')
-    if kind == 'literal' and not derived:
+    if kind == 'literal' and case.tag in PARENT:
+        if cells:
+            failures.append('a parent item that is not given was saved as ' + repr(cells))
+    elif kind == 'literal' and not derived:
         if not any(
             value not in {'?', '.'} and gemmi.cif.as_string(value) == token[1:-1]
             for value in cells
@@ -149,7 +155,7 @@ def observed_errors(source, route, root, case, kind, token):
     missing_selector = case.variant == 'derived-family' and kind == 'missing'
     # magCIF's parent name describes an H-M symbol. Quoting a missing marker
     # makes it text, but does not make it an H-M symbol.
-    cif_parent_name = route.startswith('cif') and case.tag == '_parent_space_group.name_H-M_alt'
+    cif_parent_name = route.startswith('cif') and case.tag == PARENT_NAME
     admits_literal = case.kind == 'text' and not cif_parent_name
     must_admit = ignored or kind == 'valid' or derived_text
     try:
