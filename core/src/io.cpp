@@ -6970,43 +6970,60 @@ static bool strict_bool(const std::string& token, const char* tag, const std::st
     throw IoError(std::string("malformed ") + tag + " '" + token + "' (need true or false): " + where);
 }
 
-// One value of the project record as written: the bare `?` is empty, a double-quoted value is what stands between its
-// quotes, any other value is one word.
-static std::string record_lexical_value(const std::string& line, std::size_t value_start, const std::string& tag,
-                                        const std::string& record_where) {
-    const std::size_t start = line.find_first_not_of(" \t", value_start);
-    if (start == std::string::npos) {
-        throw IoError("project.edi " + tag + " has no value: " + record_where);
+// One value of the project record as written: a word, or what stands between quotes of either kind. A comment can follow
+// it, as in the other files.
+struct RecordValue {
+    std::string text;
+    bool quoted = false;
+    bool comment = false;
+};
+
+static RecordValue record_value(const ProjectRecordItem& item, const std::string& record_where) {
+    const auto refuse = [&item, &record_where](const char* why) {
+        return IoError(detail::joined({"project.edi ", item.tag, why, " in line ", std::to_string(item.line), ": ", record_where}));
+    };
+    const std::string& raw = item.value;
+    const std::size_t start = raw.find_first_not_of(" \t\r");
+    if (start == std::string::npos || raw[start] == '#') throw refuse(" has no value");
+    RecordValue value;
+    const char quote = raw[start];
+    value.quoted = quote == '"' || quote == '\'';
+    std::size_t end = raw.find_first_of(" \t\r", start);
+    if (value.quoted) {
+        // The quote that white space or the line's end follows closes the value. The save writes no quote of the same
+        // kind inside a double-quoted one, so there any other is refused.
+        end = raw.find(quote, start + 1);
+        while (quote == '\'' && end != std::string::npos && end + 1 < raw.size() &&
+               std::string_view(" \t\r").find(raw[end + 1]) == std::string_view::npos)
+            end = raw.find(quote, end + 1);
+        if (end == std::string::npos) throw refuse(" has a malformed quoted value");
+        value.text = raw.substr(start + 1, end - start - 1);
+        ++end;
+        if (end < raw.size() && std::string_view(" \t\r").find(raw[end]) == std::string_view::npos)
+            throw refuse(" has a malformed quoted value");
+    } else {
+        value.text = raw.substr(start, end == std::string::npos ? end : end - start);
     }
-    std::string value = line.substr(start);
-    while (!value.empty() &&
-           (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) {
-        value.pop_back();
-    }
-    if (value == "?") {
-        return std::string();  // the BARE missing-value sentinel — empty
-    }
-    if (value.front() == '"') {
-        if (value.size() < 2 || value.back() != '"' ||
-            value.find('"', 1) != value.size() - 1) {
-            throw IoError("project.edi " + tag +
-                          " has a malformed quoted value: " + record_where);
-        }
-        return value.substr(1, value.size() - 2);  // a quoted LITERAL — "?" stays ?
-    }
-    if (value.find_first_of(" \t") != std::string::npos) {
-        throw IoError("project.edi " + tag +
-                      " has an unquoted value carrying whitespace: " + record_where);
-    }
+    const std::size_t rest = raw.find_first_not_of(" \t\r", end);
+    value.comment = rest != std::string::npos && raw[rest] == '#';
+    if (rest != std::string::npos && !value.comment)
+        throw refuse(value.quoted ? " has a malformed quoted value" : " has an unquoted value carrying whitespace");
     return value;
+}
+
+// The same where only the text counts: a bare `?` (unknown) is empty, a quoted one is a question mark.
+static std::string record_text_value(const ProjectRecordItem& item, const std::string& record_where) {
+    RecordValue value = record_value(item, record_where);
+    if (!value.quoted && value.text == "?") value.text.clear();
+    return std::move(value.text);
 }
 
 // The text of a metadata item: a bare `.` (not applicable) is no text, as a bare `?` (unknown) is, for every one of
 // them, the name and the times included. The save keeps the mark the file has.
-static std::string metadata_text(const std::string& raw, const std::string& tag, const std::string& record_where) {
-    std::string value = record_lexical_value(raw, 0, tag, record_where);
-    if (value == "." && raw.find('"') == std::string::npos) value.clear();
-    return value;
+static std::string metadata_text(const ProjectRecordItem& item, const std::string& record_where) {
+    RecordValue value = record_value(item, record_where);
+    if (!value.quoted && (value.text == "." || value.text == "?")) value.text.clear();
+    return std::move(value.text);
 }
 
 // The accepted domain is the one the public boundary can MATERIALIZE, not merely
@@ -7133,14 +7150,25 @@ static bool read_project_record(Project& project, const fs::path& root, const st
             const std::string version_tag = "_edi.schema_version";
             const std::string renderer_tag = "_rendering_plot.type";
             const std::string su_rule_tag = "_su_format.rule";
-            for (const ProjectRecordItem& item : project_record_items(record_text)) {
+            const std::vector<ProjectRecordItem> items = project_record_items(record_text);
+            // A byte-order mark before the first item belongs to its tag for every reader of the record, a save's too.
+            if (const std::size_t mark = cif_lexer::utf8_bom_size(record_text); mark > 0) {
+                const std::vector<ProjectRecordItem> bare = project_record_items(record_text.substr(mark));
+                const std::size_t first = record_text.find_first_of("\r\n", mark);
+                const std::string line = record_text.substr(mark, first == std::string::npos ? first : first - mark);
+                if (line.find_first_not_of(" \t") != std::string::npos && line[line.find_first_not_of(" \t")] != '#')
+                    throw IoError(detail::joined({"project.edi has an invisible byte-order mark before ",
+                                                  bare.empty() || bare.front().tag.empty() ? "its first item" : bare.front().tag,
+                                                  " in line 1; save the file as UTF-8 without it: ", record_where}));
+            }
+            for (const ProjectRecordItem& item : items) {
                 if (item.tag.empty()) continue;
                 if (tag_is(item, version_tag) && !declared_version.has_value()) {
-                    declared_version = record_lexical_value(item.value, 0, version_tag, record_where);
+                    declared_version = record_text_value(item, record_where);
                     continue;
                 }
                 if (tag_is(item, renderer_tag) && !declared_plot_renderer.has_value()) {
-                    declared_plot_renderer = record_lexical_value(item.value, 0, renderer_tag, record_where);
+                    declared_plot_renderer = record_text_value(item, record_where);
                     continue;
                 }
                 // The project's Structure view settings, each checked as a structure's; another program's item
@@ -7148,7 +7176,7 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                 if (item.tag.starts_with("_structure_view.") &&
                     detail::is_structure_view_item(item.tag.substr(std::string_view("_structure_view.").size()))) {
                     const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
-                    const std::string value = record_lexical_value(item.value, 0, item.tag, record_where);
+                    const std::string value = record_text_value(item, record_where);
                     if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
                         std::string message = "project.edi: ";
                         message.append(why).append(": ").append(record_where);
@@ -7163,13 +7191,13 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                     if (declared_su_rule.has_value()) {
                         throw IoError(std::string("project.edi declares ").append(su_rule_tag).append(" more than once: ").append(record_where));
                     }
-                    declared_su_rule = record_lexical_value(item.value, 0, su_rule_tag, record_where);
+                    declared_su_rule = record_text_value(item, record_where);
                     continue;
                 }
                 // A retired description tag (ADR-0054) converts below, once, and is never
                 // written back.
                 if (detail::is_retired_metadata_tag(item.tag)) {
-                    retired.emplace_back(item.tag, metadata_text(item.value, item.tag, record_where));
+                    retired.emplace_back(item.tag, metadata_text(item, record_where));
                     continue;
                 }
                 for (const char* field : kMetadataFields) {
@@ -7191,10 +7219,22 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                                                        std::string_view(field) == "description"));
                         break;
                     }
-                    restored.emplace(tag, metadata_text(item.value, tag, record_where));
+                    restored.emplace(tag, metadata_text(item, record_where));
                     break;
                 }
             }
+        }
+        // A save writes these items new, without what stands behind the value. It keeps every other line of the record.
+        for (const ProjectRecordItem& item : project_record_items(record_text)) {
+            const bool rewritten = tag_is(item, "_edi.schema_version") || tag_is(item, "_su_format.rule") ||
+                                   detail::is_retired_metadata_tag(item.tag) || item.tag.starts_with("_structure_view.") ||
+                                   std::ranges::any_of(kMetadataFields, [&](const char* field) {
+                                       return tag_is(item, std::string("_metadata.") + field);
+                                   });
+            if (rewritten && !item.text_field && item.value.find('#') != std::string::npos &&
+                record_value(item, record_where).comment)
+                warn(detail::joined({"project.edi holds a comment behind ", item.tag, " in line ", std::to_string(item.line),
+                                     ", which a save does not keep"}));
         }
         // The format declaration is required, integer, and no newer than the version the
         // delegated writer emits (3): a record from a NEWER writer refuses rather than being
@@ -7828,6 +7868,53 @@ static bool is_start_of(const std::string& id, const std::string& name) {
                                [&all](const std::string& part) { return std::ranges::find(all, part) != all.end(); });
 }
 
+constexpr std::string_view kStructureStart = "structure.";
+
+// The one structure a fit's start values belong to where their ids name none: a project with one structure writes
+// `structure.cell.length_a`, one with several `structure.lbco.cell.length_a`, and a structure file can be added or removed
+// between the two. It is the one the fit's list or its correlations name, else the only one that has every such row.
+// Empty when that is not one.
+static std::string fitted_structure(const Project& project, const std::map<std::string, Parameter*>& slots, const Loop& rows) {
+    if (project.structures.size() < 2) return {};
+    std::set<std::string> named;
+    std::vector<std::string> keys;
+    for (const auto& structure : project.structures) keys.push_back(datablock_key(structure->name.value(), "structure"));
+    const auto note = [&](const std::string& name) {
+        for (const std::string& key : keys)
+            if (name.starts_with(key + ".")) named.insert(key);
+    };
+    for (const auto& member : project.fit_result.members) note(member->unique_name.value());
+    for (const auto& pair : project.fit_result.correlations) {
+        note(pair->parameter_unique_name_i.value());
+        note(pair->parameter_unique_name_j.value());
+    }
+    if (!named.empty()) return named.size() == 1 ? *named.begin() : std::string();
+    const int column = rows.column("_fit_parameter.id");
+    std::erase_if(keys, [&](const std::string& key) {
+        return std::ranges::any_of(rows.rows, [&](const auto& row) {
+            const std::string& id = row[static_cast<std::size_t>(column)];
+            return id.starts_with(kStructureStart) && !slots.contains(id) &&
+                   !slots.contains("structure." + key + id.substr(kStructureStart.size() - 1));
+        });
+    });
+    return keys.size() == 1 ? keys.front() : std::string();
+}
+
+// The id that start value's row `id` has in the project as it is now; `fitted` as above. Else `id` itself.
+static std::string present_start_id(const std::string& id, const Project& project,
+                                    const std::map<std::string, Parameter*>& slots, const std::string& fitted) {
+    if (!id.starts_with(kStructureStart) || slots.contains(id) || project.structures.empty()) return id;
+    const std::string rest = id.substr(kStructureStart.size());
+    std::string present;
+    if (project.structures.size() == 1) {
+        const std::string key = datablock_key(project.structures.front()->name.value(), "structure") + ".";
+        if (rest.starts_with(key)) present = "structure." + rest.substr(key.size());
+    } else if (!fitted.empty()) {
+        present = "structure." + fitted + "." + rest;
+    }
+    return slots.contains(present) ? present : id;
+}
+
 // The last fit's correlations and the values its parameters started from, in the analysis file `where`.
 static void read_fit_parameter_state(const Block& block, const std::string& where, Project& project,
                                      const std::map<std::string, std::string>& legacy_names,
@@ -7906,13 +7993,14 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         std::vector<TiedStartRow> tied_rows;
         const auto changes = older_unit_changes(block, project);
         std::map<std::string, Parameter> gone_starts;  // each read and checked as any other, and left out
+        const std::string fitted = fitted_structure(project, slot_map, *fit_rows);
         for (const auto& row : fit_rows->rows) {
             // An older file's position name is refused, never guessed.
             const std::string id = detail::current_parameter_reference(
                 legacy_ids, experiment_versions,
                 loop_cell(*fit_rows, row, "_fit_parameter.id", where));
             refuse_older_parameter_name(project, id);
-            const auto found = slot_map.find(id);
+            const auto found = slot_map.find(present_start_id(id, project, slot_map, fitted));
             const bool is_gone = found == slot_map.end();
             // One of a parameter the fit's list names, or that the text applied to another file took away; any other is a
             // typing error.

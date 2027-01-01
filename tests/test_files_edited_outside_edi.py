@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""A project edited in another program opens as edi wrote it, or is refused by name."""
+
+import shutil
+from pathlib import Path
+
+import edi
+import pytest
+
+from tools.testing.project_fixtures import fixture_project
+
+FITTED = (
+    Path(__file__).resolve().parents[1]
+    / 'website/surfaces/docs/assets/gui/y2o3/checkpoints/refined'
+)
+OTHER = fixture_project('pd-neut-cwl_lbco-hrpt') / 'structures/lbco.edi'
+RECORD = 'project.edi'
+
+
+@pytest.fixture
+def fitted(tmp_path):
+    folder = tmp_path / 'project'
+    shutil.copytree(FITTED, folder)
+    return folder
+
+
+def _undone(folder):
+    """The cell and the atom positions of Y2O3 after Undo of the saved fit."""
+    project = edi.Project.load(str(folder))
+    project._undo_fit()
+    structure = next(one for one in project.structures if one.name == 'y2o3')
+    return [float(structure.cell.length_a.value)] + [
+        float(getattr(site, name).value)
+        for site in structure.atom_sites
+        for name in ('fract_x', 'fract_y', 'fract_z', 'adp_iso')
+    ]
+
+
+def test_a_structure_added_after_a_fit_keeps_its_undo(fitted):
+    expected = _undone(fitted)
+    shutil.copy(OTHER, fitted / 'structures')
+    assert _undone(fitted) == expected
+    # Saved and opened again, and after the added file is gone again.
+    edi.Project.load(str(fitted)).save()
+    assert 'structure.y2o3.cell.length_a' in (fitted / 'analysis/analysis.edi').read_text()
+    assert _undone(fitted) == expected
+    (fitted / 'structures/lbco.edi').unlink()
+    assert _undone(fitted) == expected
+
+
+def test_a_start_value_of_no_parameter_is_still_refused(fitted):
+    shutil.copy(OTHER, fitted / 'structures')
+    path = fitted / 'analysis/analysis.edi'
+    text = path.read_text()
+    assert 'structure.cell.length_b ' in text
+    path.write_text(text.replace('structure.cell.length_b ', 'structure.cell.lenght_b ', 1))
+    with pytest.raises(edi.IoError, match=r"_fit_parameter row 'structure.cell.lenght_b' names"):
+        edi.Project.load(str(fitted))
+
+
+def _record(folder, old, new):
+    path = folder / RECORD
+    text = path.read_text(encoding='utf-8')
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, new), encoding='utf-8')
+
+
+def _title(folder, value):
+    path = folder / RECORD
+    lines = path.read_text(encoding='utf-8').splitlines()
+    at = next(index for index, line in enumerate(lines) if line.startswith('_metadata.title'))
+    lines[at] = f'_metadata.title {value}'
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return at + 1
+
+
+@pytest.mark.parametrize(
+    ('value', 'title', 'comment'),
+    [
+        ("'Yttria at 300 K'", 'Yttria at 300 K', False),
+        ("'it's warm'", "it's warm", False),
+        ('\'the "good" run\'', 'the "good" run', False),
+        ("'run #2'", 'run #2', False),
+        ("'?'", '?', False),
+        ("''", '', False),
+        ('"Yttria at 300 K"  # mine', 'Yttria at 300 K', True),
+        ("'Yttria at 300 K' # it's mine", 'Yttria at 300 K', True),
+        ('Yttria # mine', 'Yttria', True),
+        ('Yttria#2', 'Yttria#2', False),
+        ('? # not known', '', True),
+        ('. # none', '', True),
+    ],
+)
+def test_a_value_of_the_project_file_reads_as_in_the_others(fitted, capfd, value, title, comment):
+    line = _title(fitted, value)
+    project = edi.Project.load(str(fitted))
+    assert project.metadata.title == title
+    said = f'project.edi holds a comment behind _metadata.title in line {line}, which a save'
+    assert (said in capfd.readouterr().err) == comment
+    project.save()
+    again = edi.Project.load(str(fitted))
+    assert again.metadata.title == title
+    assert '# mine' not in (fitted / RECORD).read_text(encoding='utf-8')
+
+
+def test_a_comment_behind_the_version_and_the_rule(fitted):
+    path = fitted / RECORD
+    lines = path.read_text(encoding='utf-8').splitlines()
+    path.write_text(
+        '\n'.join(f'{line} # seen' if line.startswith('_') else line for line in lines) + '\n'
+    )
+    assert (
+        edi.Project.load(str(fitted)).metadata.name == edi.Project.load(str(FITTED)).metadata.name
+    )
+
+
+@pytest.mark.parametrize(
+    ('value', 'why'),
+    [
+        ('# mine', 'has no value'),
+        ("'Yttria at 300 K", 'quote'),
+        ('"Yttria" at 300 K', 'quote'),
+        ('Yttria at 300 K', 'whitespace'),
+    ],
+)
+def test_a_value_it_cannot_read_is_refused_with_its_line(fitted, value, why):
+    line = _title(fitted, value)
+    with pytest.raises(edi.IoError) as refused:
+        edi.Project.load(str(fitted))
+    said = str(refused.value)
+    assert why in said
+    assert RECORD in said
+    assert str(line) in said.replace(str(fitted), '')
+
+
+def test_a_byte_order_mark_that_hides_the_first_item_is_refused(fitted):
+    path = fitted / RECORD
+    path.write_bytes(b'\xef\xbb\xbf' + path.read_bytes())
+    with pytest.raises(edi.IoError, match=r'byte-order mark before _\S+ in line 1'):
+        edi.Project.load(str(fitted))
+
+
+def test_a_byte_order_mark_before_a_comment_hides_nothing(fitted):
+    expected = edi.Project.load(str(fitted)).metadata.name
+    path = fitted / RECORD
+    path.write_bytes(b'\xef\xbb\xbf# mine\n' + path.read_bytes())
+    project = edi.Project.load(str(fitted))
+    assert project.metadata.name == expected
+    project.save()
+    text = path.read_text(encoding='utf-8')
+    assert text.count('_metadata.name') == 1
+    assert edi.Project.load(str(fitted)).metadata.name == expected
+
+
+@pytest.mark.parametrize('file', ['experiments', 'structures', 'analysis'])
+def test_a_byte_order_mark_in_another_file_changes_nothing(fitted, file):
+    expected = _undone(fitted)
+    path = next((fitted / file).glob('*.edi'))
+    path.write_bytes(b'\xef\xbb\xbf' + path.read_bytes())
+    assert _undone(fitted) == expected
