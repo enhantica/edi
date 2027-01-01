@@ -1658,6 +1658,10 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             const auto reports_su = [&](std::size_t k) {
                 return loop->column(reported_su[k]) >= 0 && !marker(reported_su[k]);
             };
+            for (const ParameterSpec* const spec : spherical_specs) {
+                if (const int column = loop->column(spec->edi_names[0]); column >= 0)
+                    refuse_quoted_mark(row[static_cast<std::size_t>(column)], loop->mark(row, column), spec->edi_names[0], where);
+            }
             const bool spherical =
                 std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
                 std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
@@ -4745,11 +4749,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         carried.columns = std::move(columns);
         std::vector<std::vector<std::string>> rows = refln->rows;
         const int strain = refln->column("_refln.strain");
-        if (strain >= 0 && detail::holds_older_units(block.require("_edi.schema_version", where))) {
+        if (strain >= 0) {
+            const bool older = detail::holds_older_units(block.require("_edi.schema_version", where));
             const auto change = detail::reflection_strain_unit_change();
             for (std::size_t row = 0; row < rows.size(); ++row) {
                 std::string& cell = rows[row][static_cast<std::size_t>(strain)];
-                if (gives_value(cell, refln->mark(refln->rows[row], strain), "_refln.strain", where))
+                if (gives_value(cell, refln->mark(refln->rows[row], strain), "_refln.strain", where) && older)
                     cell = shortest_text(change(to_double(cell, where)));
             }
         }

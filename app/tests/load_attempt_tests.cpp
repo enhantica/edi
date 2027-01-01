@@ -1024,6 +1024,11 @@ private slots:
         constexpr const char* limit = "_linked_structure.magnetic_d_min";
         row("d limit", pattern, link, "_linked_structure.scale\n_linked_structure.magnetic_d_min\nlbco 5.0() '.'\n", limit);
         row("d limit, no quotes", pattern, link, "_linked_structure.scale\n_linked_structure.magnetic_d_min\nlbco 5.0() .\n", "");
+        // Numbers that are kept but not used: a moment given by its components, and a calculated reflection.
+        row("moment", QStringLiteral("projects/pd-neut-cwl_ceb6-d20/project/structures/ceb6_55_360.edi"),
+            "-My,My,0 0.282843 90 135\n", "-My,My,0 '?' 90 135\n", "_atom_site_moment.spherical_modulus");
+        row("reflection strain", QStringLiteral("projects/pd-neut-cwl_lamn-3t2/project/experiments/pattern.edi"),
+            "1 0 1 0.213739 0.0456845 15.688 0\n", "1 0 1 0.213739 0.0456845 15.688 '?'\n", "_refln.strain");
         row("instrument name", pattern, "_instrument.name HRPT\n", "_instrument.name '?'\n", "");
     }
     void aQuotedMarkIsNoUnknownValue() {
