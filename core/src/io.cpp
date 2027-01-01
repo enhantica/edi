@@ -35,7 +35,6 @@
 #include "edi/scan.hpp"
 #include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
-#include "crysta/background_estimate.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
@@ -7746,7 +7745,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     const std::string& points_of = row[static_cast<std::size_t>(digest)];
                     if (points_of != "." && points_of != "?") {
                         try {
-                            bank->fit_points = crysta::parse_background_digest(points_of);
+                            bank->fit_points = parse_background_digest(points_of);
                         } catch (const std::invalid_argument&) {
                             std::string refusal = "malformed _fit_result_bank.points_digest '";
                             refusal.append(points_of).append("' (need 16 lowercase hex digits): ").append(where);
