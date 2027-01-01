@@ -1071,12 +1071,14 @@ TestCase {
         const toolbar = Review.find(Ui.page(appWindow), "structure.toolbar");
         function pressToolbar(control) {
             const name = "structure.toolbar." + control;
+            // The toolbar lays its controls out again after a change of the view.
+            tryVerify(() => Ui.control(Probe, appWindow, name) ||
+                            toolbar?.overflow.some(item => item.objectName === name), 2000,
+                      "The applicable structure control is either on the toolbar or in More: " + control);
             if (Ui.control(Probe, appWindow, name)) {
                 click(name);
                 return;
             }
-            verify(toolbar && toolbar.overflow.some(item => item.objectName === name),
-                   "The applicable structure control is either on the toolbar or in More: " + control);
             click("structure.toolbar.more");
             const menu = findChild(toolbar, "structure.toolbar.more.popup");
             tryCompare(menu, "opened", true, 2000, "The toolbar's More menu opens");
