@@ -1099,6 +1099,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Notes whether the aliases and constraints hold for the project as opened, so a later edit announces a problem
     // only when it changes.
     void noteOpenedRelations();
+    // Says once which fitted backgrounds opening the project estimated again. Called when Messages listens.
+    void noteOpenedBackgrounds();
     /// Lists a local folder's data files off the GUI thread; datasetFolderListed answers, or `refused` when it has none.
     /// `joining`, whether they are added to the experiment as its datasets, comes back with the answer.
     Q_INVOKABLE void listDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder, bool joining = false);
@@ -2112,6 +2114,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void holdPublicationFailure(const QString& warning) noexcept;
     void setModified(bool modified, bool recorded = false);
 
+    std::vector<std::string> replaced_on_opening_;  // before project_, whose opening fills it
     std::unique_ptr<edi::Project> project_;
     ParameterRegistry* registry_;
     QList<StructureViewModel*> structure_models_;
@@ -3233,7 +3236,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
     // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
-    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
+    static QString fittedBackgroundReplaced(const QString& name, const QString& note = {});
+    // `fitted`: the fitted backgrounds before the edit (edi::fitted_backgrounds).
+    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result,
+                                    const std::map<std::string, std::vector<double>>& fitted);
     // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
     void settleAppliedEdit(int load);
     // Brings a scan's template after an edit made while one of its datasets is shown.
