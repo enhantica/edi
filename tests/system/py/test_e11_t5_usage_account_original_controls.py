@@ -559,19 +559,56 @@ def _check_account_projection(value, case, expected, *, phase):
     )
 
 
-def _account_display(actor, expected):
-    actor.command('manual_key', key='escape')
-    actor.until(
-        lambda _row: (
-            not base.qml(actor, base.control_expression('assistant.usageDialog') + '.visible')
-        )
+# Regression pin: what the program calls an account without an e-mail; ADR-0108 gives no words.
+NO_EMAIL = 'Earlier ChatGPT sign-in'
+# The account's row in the dialog of ADR-0108: each text in sight, the chips of its tags included.
+ACCOUNT_ROWS = """(function(){const all=testAppObjects.snapshot();
+    const named=name=>all.filter(x=>Qt.isQtObject(x)&&x.objectName===name);
+    const dialogs=named('assistant.accountDialog');
+    const inDialog=item=>{for(let p=item;p;p=p.parent)
+        if(dialogs.length===1&&p===dialogs[0].contentItem)return item.Window.window===window;
+        return false;};
+    const inside=(item,row)=>{for(let p=item;p;p=p.parent)if(p===row)return true;return false;};
+    return named('assistant.accountRow').filter(inDialog).map(row=>({
+        active:row.account.active,
+        texts:all.filter(x=>Qt.isQtObject(x)&&typeof x.text==='string'&&x.text!==''&&
+                x.textFormat!==undefined&&x.visible&&inside(x,row))
+            .map(x=>({text:x.text,plain:x.textFormat===Text.PlainText}))}));})()"""
+
+
+def _check_account_row(actor, expected):
+    """The dialog shows one account, by its e-mail, its provider and its plan, as plain text."""
+    envelope = actor.command('evaluate', expression='JSON.stringify(' + ACCOUNT_ROWS + ')')
+    _retain(actor, 'account-visible-raw', envelope)
+    rows = json.loads(envelope['reply']['value'])
+    _retain(actor, 'account-visible', rows)
+    assert [row['active'] for row in rows] == [True], 'The dialog lists the one signed-in account'
+    texts = rows[0]['texts']
+    email = expected['identity'] if '@' in expected['identity'] else NO_EMAIL
+    assert texts[0] == {'text': email, 'plain': True}, (
+        'The row names the account by its e-mail, letter for letter'
     )
-    actor.command('click', name='assistant.connection')
-    actor.until(
-        lambda _row: base.qml(
-            actor, base.control_expression('assistant.accountDialog') + '.opened'
-        )
+    # A plan of separators alone has no name, and usage is shown only when the account reports it.
+    tags = ['ChatGPT', expected['plan_label'].strip()]
+    tags.append(expected['button'] if expected['global'] else '')
+    in_use = [at for at, entry in enumerate(texts) if entry['text'].endswith(' · in use')]
+    assert len(in_use) == 1, f'One grey line of the row says that the account is in use: {texts}'
+    detail = in_use[0]
+    assert [entry['text'] for entry in texts[1:detail]] == [tag for tag in tags if tag], (
+        'The tags name the provider, the plan and the usage the account reports, and nothing else'
     )
+    formatted = [entry['text'] for entry in texts[1:detail] if not entry['plain']]
+    assert not formatted, f'The tags are shown letter for letter, as plain text: {formatted}'
+    assert texts[detail] == {'text': 'your existing login · in use', 'plain': True}, (
+        'The grey line says where the account comes from and that it is in use'
+    )
+    assert 'Remove from edi' in [entry['text'] for entry in texts[detail + 1 :]], (
+        'A login shared with another tool is removed from edi, not signed out'
+    )
+    return envelope
+
+
+def _check_original_account(actor, expected):
     source = """(function(){const all=testAppObjects.snapshot();
         function one(name){const a=all.filter(x=>Qt.isQtObject(x)&&x.objectName===name);
             return a.length===1?a[0]:null;}
@@ -605,6 +642,26 @@ def _account_display(actor, expected):
         "'plan': expected['plan_label'], 'plan_plain': True, 'plan_visible': "
         "expected['plan_visible'], 'plan_current': True}"
     )
+    return envelope
+
+
+def _account_display(actor, expected, *, phase):
+    actor.command('manual_key', key='escape')
+    actor.until(
+        lambda _row: (
+            not base.qml(actor, base.control_expression('assistant.usageDialog') + '.visible')
+        )
+    )
+    actor.command('click', name='assistant.connection')
+    actor.until(
+        lambda _row: base.qml(
+            actor, base.control_expression('assistant.accountDialog') + '.opened'
+        )
+    )
+    if phase.get('scope') == 'current_native_mount':
+        envelope = _check_account_row(actor, expected)
+    else:
+        envelope = _check_original_account(actor, expected)
     assert not any(
         'NEVER_ACCOUNT_DISPLAY_269' in row['display']
         for row in envelope['ui']['texts']
@@ -718,6 +775,6 @@ def test_original_canonical_usage_selection_account_and_visible_labels(
         expected = case['expected_update']
         _check_selection(value, expected)
         _check_account_projection(value, case, expected, phase=phase)
-    _account_display(actor, expected)
+    _account_display(actor, expected, phase=phase)
     _wire_proof(actor, case)
     assert _phase() == phase, 'Exact source/phase/binary input custody remains unchanged'
