@@ -250,13 +250,10 @@ def test_damaged_join_refuses_before_changing_either_results_file(tmp_path, dama
 
 @pytest.mark.parametrize('cut', [1, 5, 20], ids=['line-break', 'number', 'cells'])
 def test_a_cut_last_point_is_fitted_again_and_no_other(tmp_path, cut):
-    """A run that ends while it writes leaves such a row: its point counts as not fitted (ADR-0026)."""
+    """A run that ends while it writes leaves such a row: its point is not fitted (ADR-0026)."""
     root = cases.generated_series(tmp_path / 'series', engine)
     engine.Project.load(root).analysis.fit()
-    point_path, bank_path = (
-        root / 'analysis/results.csv',
-        root / 'analysis/results_experiments.csv',
-    )
+    point_path = root / 'analysis/results.csv'
     whole = point_path.read_bytes()
     (header, points), (_, banks) = result_tables(root)
     # A number no fit gives marks the earlier points, so that fitting one of them again would show.

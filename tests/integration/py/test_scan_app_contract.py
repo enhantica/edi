@@ -610,13 +610,13 @@ def test_view_model_names_each_outcome_from_owner_table(key, word, icon, color):
 
 
 def scan_value_measurement(table):
-    """What the measuring pass reads to size a scan's values, with the program's own counting of them."""
+    """What the measuring pass reads to size a scan's values, counted by the program's own code."""
     if 'function noteValues(' not in lexical_mask(table, strings=True):
         return []
     return [
         'EaStyle.Fonts={fontFamily:"text"};const caretMetrics={font:{pixelSize:10}};',
-        'let valueProject=null,valueRules="",valueForms=new Set(),valueWidest=0,valueNeed=0,'
-        'valuesShown=false;',
+        'let valueProject=null,valueRules="",valueForms=new Set();',
+        'let valueWidest=0,valueNeed=0,valuesShown=false;',
         'const waitForRest=callback=>callback(),NumberText={resting:text=>text};',
         'function advanceCut(text)'
         + function_body(source('qml/Components/DataTable.qml'), 'advanceCut'),
@@ -1322,7 +1322,8 @@ function exercise(remembered, visible=false, cancellable=true, scan=false) {
     function holdRow() DIALOG_HOLD
     const Qt={binding:bound=>({bound}),
         callLater:(callback,target)=>pending.push([callback,target])};
-    const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment.id,experimentRow?.row ?? null]);
+    const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment.id,
+        experimentRow?.row ?? null]);
     function settle() DIALOG_SETTLE
     const typeDialog={openType:function(experiment,index) DIALOG_OPEN};
     const group={openType:function(row,experiment) EXPLORER_OPEN};

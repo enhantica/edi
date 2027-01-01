@@ -132,11 +132,11 @@ def test_include_data_on_save_follows_copy_defaults(dataset_save_host, tmp_path,
 def uncounted(written, linked):
     """The bytes of a save that its size question leaves out, or counts otherwise.
 
-    Nothing is calculated to count a save, so the calculated columns of the data are not in it; and the
-    scan folder is counted under its linked name, not under the name of the copy.
+    Nothing is calculated to count a save, so the calculated columns of the data are not in it;
+    and the scan folder is counted under its linked name, not under the name of the copy.
     """
     (experiment,) = (written / 'experiments').glob('*.edi')
-    head, table = experiment.read_text().split('loop_\n_data.')
+    _, table = experiment.read_text().split('loop_\n_data.')
     lines = ('_data.' + table).splitlines()
     tags = [line for line in lines if line.startswith('_data.')]
     rows = [line.split() for line in lines[len(tags) :] if line.strip()]
