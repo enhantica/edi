@@ -99,7 +99,8 @@ Rectangle {
             }
             preferencesDialog = null;
             preferencesSelector = null;
-            if (chart && !applicationWindow)
+            // A case may open the application window beside a chart of its own: that chart goes too.
+            if (chart && (!applicationWindow || chart.parent === surface))
                 chart.destroy();
             if (applicationWindow) {
                 applicationWindow.close();
