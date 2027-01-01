@@ -18,6 +18,7 @@ import argparse
 import base64
 import contextlib
 import ctypes
+import itertools
 import json
 import os
 import plistlib
@@ -167,8 +168,8 @@ def start_wizard(command: list, env: dict, log: Path, *, alone: bool = True) -> 
         wait_gone(Path(command[0]).name)
     stream = log.open('w', encoding='utf-8')
     process = subprocess.Popen(
-        [*command, '--verbose'] if SYSTEM == 'windows' else command,
-        env=env, stdout=stream, stderr=subprocess.STDOUT,
+        # Verbose also elsewhere: only then does the log hold the page's layout (check_rows).
+        [*command, '--verbose'], env=env, stdout=stream, stderr=subprocess.STDOUT,
     )  # fmt: skip
     process.log_stream = stream
     return process
@@ -490,7 +491,40 @@ def walk_installed(
             wait_picture(pages, f'installer-installed-InstallPressed-{theme}.png', process, log)
         finally:
             stop_wizard(process)
+    check_rows(log)
     check_installation(target, '', 'installing')
+
+
+def check_rows(log: Path) -> None:
+    """Every layout of the install page once it shows, the first included: its rows 32 apart."""
+    layouts, last = [], None
+    for page, when, name, top, high, shown in re.findall(
+        r'edi-layout (\w+) (\w+) \w+\(\w+, "(\w+)"\)'
+        r' x=-?\d+ y=(-?\d+) w=\d+ h=(\d+) visible=(\w+)',
+        log.read_text(encoding='utf-8', errors='replace'),
+    ):
+        if page != 'TargetDirectoryPage' or when not in {'shown', 'settled'}:
+            continue
+        if name == 'MessageLabel' or last is None:  # the page's first widget
+            last = {}
+            layouts.append((when, last))
+        if shown == 'true':
+            last[name] = (int(top), int(high))
+    rows = ('App', 'Maintenance', 'Assistant', 'Claude', 'Copilot', 'Voice')
+    seen = set()
+    for when, places in layouts:
+        middles = [
+            places[f'{row}Box'][0] + places[f'{row}CheckBox'][0] + places[f'{row}CheckBox'][1] / 2
+            for row in rows
+            if f'{row}Box' in places and f'{row}CheckBox' in places
+        ]
+        steps = [b - a for a, b in itertools.pairwise(middles)]
+        if steps:
+            seen.add(when)
+        if any(abs(step - 32) > 0.5 for step in steps):
+            raise RuntimeError(f'The rows of the install page ({when}) stand {steps} apart; {log}')
+    if seen != {'shown', 'settled'}:
+        raise RuntimeError(f'No layout of the install page in {log}')
 
 
 def second_installer(installer: Path) -> Path:
