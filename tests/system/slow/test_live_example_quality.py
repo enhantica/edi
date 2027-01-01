@@ -51,7 +51,7 @@ PAGE_LIMITS = {
     'pd-neut-cwl_ceb6-d20': r'The amplitude fit reaches .*?reduced χ² ([0-9.]+)\.',
     'pd-neut-cwl_nio-d20_synthetic': r'The fit ends with reduced χ² ([0-9.]+),',
     'pd-neut-cwl_ho2banio5-d1b': r'EasyDiffraction gives .*?reduced χ² ([0-9.]+)\.',
-    'pd-xray-cwl_ceo2-round-robin': r'The reduced χ² of the whole run, ([0-9.]+),',
+    'pd-xray-cwl_ceo2-round-robin': r'The reduced χ² of the whole run is ([0-9.]+)\.',
 }
 SCAN_REPEAT_GAP = 'Immediate repeat of each scan point awaits its fitted model from the program'
 PENDING_QUALITY = {'pd-neut-tof_ho2bacuo5-wish', 'pd-xray-cwl_latp-bm01_scan'}
@@ -308,7 +308,9 @@ def _authored_column(name):
         (atom,) = parts
         return f'broadened.atom_site.{atom}.{item}'
     if not parts:
-        category = 'extinction' if item.startswith('coefficient_') else 'experiment'
+        category = 'extinction'
+        if item == 'scale':
+            category = f'linked_structure.cosio_{root.removeprefix("heidi_")}'
         return f'{root}.{category}.{item}'
     (atom,) = parts
     category = 'atom_site'
@@ -317,6 +319,19 @@ def _authored_column(name):
     elif item.startswith('crystalaxis_'):
         category = 'atom_site_moment'
     return f'cosio_{root.removeprefix("heidi_")}.{category}.{atom}.{item}'
+
+
+def _fit_record(path, row):
+    """The fit's row, with each experiment's own row under the experiment's name (ADR-0026)."""
+    record = dict(row)
+    second = path.with_name('results_experiments.csv')
+    if second.is_file():
+        with second.open(encoding='utf-8', newline='') as stream:
+            for experiment in csv.DictReader(stream):
+                if experiment['point'] == 'fit':
+                    name = experiment['experiment']
+                    record |= {f'{name}.{key}': value for key, value in experiment.items()}
+    return record
 
 
 def _authored_fit_row(case, path, quality, machine_record, reference_count):
@@ -339,12 +354,13 @@ def _authored_fit_row(case, path, quality, machine_record, reference_count):
         rows = list(csv.DictReader(stream))
     if len(rows) != 1 or rows[0].get('point') != 'fit':
         return [*findings, 'Fit must publish exactly one results.csv row named fit']
+    record = _fit_record(path, rows[0])
     return (
         findings
-        + _authored_parameters(expected, rows[0], 'fit')
+        + _authored_parameters(expected, record, 'fit')
         + _authored_parameters(
             {_authored_column(name): measurement for name, measurement in parameters.items()},
-            rows[0],
+            record,
             'fit',
         )
     )
