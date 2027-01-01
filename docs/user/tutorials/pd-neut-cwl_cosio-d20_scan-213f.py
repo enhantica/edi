@@ -5,8 +5,8 @@
 # Fit the olivine Co₂SiO₄ with its magnetic structure to the whole D20 cooling scan, 213 patterns
 # from 497.4 K down to 2.3 K, one after another and from the lowest temperature up. First the fit
 # is staged on the 2.3 K pattern, the scan's template; then each later pattern starts from the
-# previous result. The cobalt moments stay free at every temperature, except the Co1 moment along c,
-# which is held at 0, and fall towards zero near the Néel temperature, about 50 K.
+# previous result. The cobalt moments stay free at every temperature, except the Co1 moment along
+# c, which is held at 0, and fall towards zero near the Néel temperature, about 50 K.
 #
 # It builds the catalogue case `pd-neut-cwl_cosio-d20_scan-213f` step by step: the same project the
 # command line fits and the app's Examples open. Its two Co sites share one displacement.
