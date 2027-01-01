@@ -1350,9 +1350,9 @@ TestCase {
                 const magnitude = Math.abs(number);
                 const shown = row[j + 3];
                 if (magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000))
-                    compare(shown, Ui.threeDigitDisplay(number, true), "Reflection values keep three significant digits in the required notation at row " + i + ", column " + (j + 3));
+                    compare(shown, Ui.threeDigitDisplay(number), "Reflection values are rounded to three significant digits and lose only the zeros at their end at row " + i + ", column " + (j + 3));
                 else
-                    verify(/^[−-]?\d+\.\d{3}$/.test(shown) && matchesDisplayed(shown, number), "Reflection values retain three decimal places at row " + i + ", column " + (j + 3));
+                    verify(/^[−-]?\d+(?:\.\d{0,2}[1-9])?$/.test(shown) && Math.abs(Number(shown.replace("−", "-")) - number) <= 0.00050001, "Reflection values are rounded to three decimal places and lose only the zeros at their end at row " + i + ", column " + (j + 3));
             }
             compare(row[6], ((reflection.intensityMeas - reflection.intensityCalc) / reflection.intensityMeasSu).toFixed(2), "The report's normalised residual must use an independent measured-minus-calculated-over-uncertainty formula");
         }
