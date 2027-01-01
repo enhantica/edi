@@ -15,6 +15,8 @@ Item {
     property ExperimentViewModel experiment: null
     property bool holds: false
     property bool arrowOnly: false
+    // The row stands a moment longer than its experiment when the project closes, and `holds` with it.
+    readonly property string file: experiment ? experiment.instrumentFile : ""
     signal menuRequested(Item anchor)
 
     height: parent ? parent.height : 0
@@ -22,21 +24,21 @@ Item {
     TableFileSelector {
         id: selector
         objectName: `${cell.prefix}.instrument.${cell.rowIndex}`
-        visible: cell.holds && !cell.arrowOnly && cell.experiment.instrumentFile !== ""
+        visible: cell.holds && !cell.arrowOnly && cell.file !== ""
         x: AppSizes.tableCellMargin
         height: parent.height
         maxWidth: cell.width - 2 * AppSizes.tableCellMargin
-        file: cell.experiment ? cell.experiment.instrumentFile : ""
+        file: cell.file
         onClicked: cell.menuRequested(selector)
     }
     LoadCellButton {
         objectName: `${cell.prefix}.loadInstrument.${cell.rowIndex}`
         anchors.fill: parent
-        visible: cell.holds && (cell.arrowOnly || cell.experiment.instrumentFile === "")
+        visible: cell.holds && (cell.arrowOnly || cell.file === "")
         text: cell.arrowOnly ? "" : qsTr("Load")
         arrowOnly: cell.arrowOnly
         accessibleName: cell.arrowOnly ? qsTr("Load an instrument file") : text
-        toolTip: cell.arrowOnly && cell.experiment.instrumentFile !== "" ? cell.experiment.instrumentFile : cell.arrowOnly ? qsTr("Load an instrument file") : qsTr("Without a file, you enter the instrument values yourself")
+        toolTip: cell.arrowOnly && cell.file !== "" ? cell.file : cell.arrowOnly ? qsTr("Load an instrument file") : qsTr("Without a file, you enter the instrument values yourself")
         onClicked: anchor => cell.menuRequested(anchor)
     }
 }
