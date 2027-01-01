@@ -22,12 +22,15 @@
   ],
   "nightly_additions": [
     "tests/system/slow/test_auto_fit_after_a_fit.py",
+    "tests/system/slow/test_live_example_quality.py",
     "tests/system/slow/test_auto_fit_against_release.py",
     "tests/system/slow/test_auto_fit_cell_examples.py",
     "tests/system/slow/test_auto_fit_negative_b_examples.py",
     "tests/system/slow/test_fit_sequence_one_fit.py",
     "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
-    "tests/system/slow/test_fullprof_magnetic_phase.py"
+    "tests/system/slow/test_fullprof_magnetic_phase.py",
+    "tests/system/slow/test_catalogue_every_fixed_value.py",
+    "tests/system/slow/test_quoted_marks_every_item.py"
   ],
   "slow_paths": [
     "tests/system/slow/seeded_series.py",

@@ -1,5 +1,7 @@
 """Both public fit commands preserve independently fitted datasets and uncertainties."""
 
+import csv
+import math
 import os
 import subprocess
 import sys
@@ -8,7 +10,12 @@ from pathlib import Path
 import edi
 import pytest
 
-from tests.fixtures.independent_experiments.reference import BANKS, optimum, project_files
+from tests.fixtures.independent_experiments.reference import (
+    BANKS,
+    observations,
+    optimum,
+    project_files,
+)
 from tests.fixtures.report_units.iucr_reference import rounded_pair
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -80,4 +87,20 @@ def test_each_command_preserves_its_independent_dataset_result(entry, name, comm
     )
     assert actual.uncertainty == pytest.approx(su, rel=0, abs=1e-9), (
         'The written independent uncertainty follows its own variance and declared save precision'
+    )
+    with (folder / 'analysis/results.csv').open(newline='') as stream:
+        (point,) = csv.DictReader(stream)
+    assert (point['point'], point['fit_result.success']) == ('fit', 'True'), (
+        'The chosen output folder records the whole converged independent run'
+    )
+    with (folder / 'analysis/results_experiments.csv').open(newline='') as stream:
+        banks = list(csv.DictReader(stream))
+    assert [(row['point'], row['experiment']) for row in banks] == [
+        ('fit', bank) for bank in BANKS
+    ], 'The experiment file joins every bank to that fit, in experiment order'
+    recorded = next(row for row in banks if row['experiment'] == name)
+    norm = math.fsum((y / sigma) ** 2 for _, _, y, sigma in observations(name))
+    rexp = math.sqrt((expected['n'] - 1) / norm)
+    assert float(recorded['fit_result.r_exp']) == float(f'{rexp:.6g}'), (
+        'The selected output records the local degrees of freedom of the independent fit'
     )

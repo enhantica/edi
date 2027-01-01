@@ -1034,6 +1034,22 @@ if not _DATA_DIR.is_dir():
     _DATA_DIR = _here.parent.parent / 'data'
 
 
+def _lies_in(path: _Path, folder: str) -> bool:
+    """Whether ``path`` is in ``folder`` as it is written, or where its links lead.
+
+    The file system compares the folders, so another letter case is the same folder where it is.
+    """
+    as_written = _Path(_os.path.abspath(path))  # noqa: PTH100 - takes out '..', follows no link
+    for place in (as_written, path.resolve()):
+        for parent in place.parents:
+            try:
+                if parent.samefile(folder):
+                    return True
+            except OSError:  # a folder that is not there yet
+                continue
+    return False
+
+
 class Report:
     """The report facade (ADR-0036 §7), mirroring diffraction-lib's ``project.report``.
 
@@ -1204,6 +1220,7 @@ class Report:
         correlation_experiment: str | None = None,
     ) -> _Path:
         """``save_html``'s write, returning the path written (python -m edi report names it)."""
+        target = self._target(path, '.html')
         text = self.as_html(
             offline=offline,
             x_axis=x_axis,
@@ -1212,7 +1229,7 @@ class Report:
             colour_scheme=colour_scheme,
             correlation_experiment=correlation_experiment,
         )
-        return self._write(path, '.html', text)
+        return self._write(target, text)
 
     def save_cif(self, path: str | _Path | None = None) -> None:
         """Write the report as a CIF to ``path``, by default ``<project>/reports/<name>.cif``.
@@ -1221,16 +1238,25 @@ class Report:
         its s.u. It says where and returns nothing a notebook would echo. A failed write leaves the
         file already at ``path`` as it was.
         """
-        written = self._write(path, '.cif', self._project._report_cif_text())
+        target = self._target(path, '.cif')
+        written = self._write(target, self._project._report_cif_text())
         print(f"Saving report to '{written}'")
 
-    def _write(self, path: str | _Path | None, suffix: str, text: str) -> _Path:
+    def _target(self, path: str | _Path | None, suffix: str) -> _Path:
+        """The report's file, asked for before anything is calculated for it."""
         if path is None:
             folder = self._project.metadata.path
             if folder is None:
                 raise ValueError('the project has no folder: save it first, or give a path')
             path = _Path(folder) / 'reports' / f'{self._project.name or "report"}{suffix}'
         path = _Path(path)
+        folder = self._project.metadata.path
+        # A project waiting for a constraint has no calculated pattern to write over its reports.
+        if folder is not None and _lies_in(path, folder):
+            self._project._refuse_report_of_mixed_displacements()
+        return path
+
+    def _write(self, path: _Path, text: str) -> _Path:
         # Written whole and renamed over the old file as project output (edi ADR-0039), so a
         # failed write leaves the old file and nothing behind a link is written. A path outside
         # the project is the caller's own: only its folder is the root there.
@@ -1982,11 +2008,12 @@ class ExperimentFactory:
         ``x y [sy]``, separated by whitespace or commas, or with decimal commas and whitespace or
         semicolons between the columns, read by crysta's plain-data reader: a
         line that is not two or three numbers is skipped, a missing or negative ``sy`` is
-        ``sqrt(y)``, rows with ``y <= 0`` are dropped, and the rows are sorted by ``x`` keeping
-        the first of a repeated ``x``. A powder row whose ``sy`` is zero, or practically zero
-        beside those of the other rows, was not measured: it is kept, with an ``sy`` of zero, and
-        left out of every fit (``experiment.unmeasured_points`` counts these rows with the empty
-        bins, those without counts and ``sy``, and ``experiment.unmeasured_regions`` places them).
+        ``sqrt(y)``, rows with ``y <= 0`` and no ``sy`` of their own are dropped,
+        and the rows are sorted by ``x`` keeping the first of a repeated ``x``. A powder row whose
+        ``sy`` is zero, or practically zero beside those of the other rows, was not measured: it is
+        kept, with an ``sy`` of zero, and left out of every fit (``experiment.unmeasured_points``
+        counts these rows with the empty bins, those without counts and ``sy``, and
+        ``experiment.unmeasured_regions`` places them).
         When no row has a usable ``sy``, or every row the same, the column counts as missing and
         ``sqrt(y)`` is used. A warning says what was done. A single crystal's reflections keep the
         uncertainties their file gives, and a warning says when these are all the same or
@@ -2052,7 +2079,7 @@ class ExperimentFactory:
         ``<name>_bank<k>`` or ``<name>_<group>``, each with its own pattern and d-to-TOF
         calibration; a file of one pattern gives one experiment. A GSAS file's bank ``<k>`` is
         named ``<name>_bank<k>``, and a diffractometer file's range or scan ``<k>``
-        ``<name>_scan<k>``.
+        ``<name>_scan<k>``. Time-of-flight banks come with the highest detector angle first.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,

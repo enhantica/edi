@@ -1,0 +1,42 @@
+{
+  "source": "index.md, Run it",
+  "chi_square_max": 3.64,
+  "bank_chi_square": {
+    "standard": 4.74,
+    "sample": 2.53
+  },
+  "publications": {
+    "volume_weighted_size": {
+      "source": "Balzar et al. (2004), Table 4, Le Mans with standard strain",
+      "value": 224,
+      "uncertainty": 1
+    }
+  },
+  "parameters_source": "one fit of the example from its start",
+  "parameters": {
+    "param.sample.Ce.adp_iso.value": [
+      "0.1883539319",
+      "0.01478441175"
+    ],
+    "param.sample.O.adp_iso.value": [
+      "0.2532162096",
+      "0.02509161046"
+    ],
+    "param.sample.microstructure.size_gauss.value": [
+      "0.03881720039",
+      "0.0003458907174"
+    ],
+    "param.sample.microstructure.size_lorentz.value": [
+      "0.158471956",
+      "0.0005211093592"
+    ],
+    "param.sample.pitschke_a.value": [
+      "0.1677233881",
+      "0.007920694443"
+    ],
+    "param.sample.pitschke_b.value": [
+      "0.1148067765",
+      "0.002535472672"
+    ]
+  }
+}

@@ -86,7 +86,7 @@ def test_saved_numeric_comparison_retains_document_row_and_token_inventory(actua
     ],
 )
 def test_saved_iucr_parameters_follow_independent_decimal_rule(actual, expected):
-    # ADR-0092's worked examples and decimal carry/tie cases, not writer output.
+    # The IUCr rule's worked examples and decimal carry/tie cases, not writer output.
     assert compare_scientific(
         {'experiment.edi': [['_scale.value', actual]]},
         {'experiment.edi': [['_scale.value', expected]]},

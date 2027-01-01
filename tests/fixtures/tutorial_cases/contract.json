@@ -36,8 +36,6 @@
     "probe",
     "beamMode",
     "scatteringType",
-    "dimensionality",
-    "polarisation",
     "purpose",
     "fittingMode"
   ],

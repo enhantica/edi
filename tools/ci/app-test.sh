@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Run the app's Qt Quick Test tier (tests/unit/app, the tests lane's cases) with the runner `app-build`
-# built. No Python and no build at test runtime: the expectations are committed files
-# (tests/fixtures/e04_t1/reference and tests/fixtures/e04_t2), read by the runner itself, so the tier
-# carries over to a build with no Python (the WASM app, E07); a changed expectation is a reviewed diff.
+# built. The native runner uses a local collection made from fixed project fixtures.
 # Arguments go to the runner (-input, -o, a test function name). Refuses a missing runner, and a
 # vacuous run: no case files, or a run that executed no case.
 set -euo pipefail
@@ -17,6 +15,12 @@ fi
 if ! compgen -G "tests/unit/app/tst_*.qml" > /dev/null; then
     echo "app-test: no tests/unit/app/tst_*.qml - a green run would assert nothing" >&2
     exit 1
+fi
+if [ -z "${EDI_ONLINE_SOURCES:-}" ]; then
+    collection="$ROOT/build/app/fixed-collection"
+    bash tools/dev/tree-collection.sh "$collection" --fixed
+    url="$(python -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$collection")"
+    export EDI_ONLINE_SOURCES="cod=$url;easydiffraction=$url"
 fi
 mkdir -p "$ROOT/build/app"
 log="$ROOT/build/app/app-test.log"

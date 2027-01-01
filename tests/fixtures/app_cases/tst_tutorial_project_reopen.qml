@@ -116,11 +116,13 @@ TestCase {
                 }
             ]
         }, true);
-        tryVerify(() => panel.opened);
+        // What comes true before the first card stands is not the user's.
+        tryVerify(() => panel.opened && !panel.settling);
         if (!data.outside) {
             tryVerify(() => Session.project.readyForEdit());
             verify(Session.saveProjectAs(savePath, data.zip, false), Session.lastError);
             tryCompare(panel, "step", 1);
+            tryVerify(() => !panel.settling);
         }
         verify(!panel.holds(open));
         const generation = Session.projectGeneration();

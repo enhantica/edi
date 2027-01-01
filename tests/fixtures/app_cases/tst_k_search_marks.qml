@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -12,9 +14,9 @@ TestCase {
     when: windowShown
 
     property var window: null
-    readonly property url crystalProject: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")
-    readonly property url magneticProject: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_2k/project")
-    readonly property url crystalStructure: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi")
+    readonly property url crystalProject: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20")
+    readonly property url magneticProject: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k")
+    readonly property url crystalStructure: ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi")
 
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");

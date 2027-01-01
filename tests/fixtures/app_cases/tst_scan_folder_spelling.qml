@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -29,7 +30,7 @@ Item {
         name: "ScanFolderSpelling"
         when: windowShown
 
-        readonly property string examples: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"
+        readonly property string examples: "../../../" + ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-3f/project")
         readonly property string inside: "experiments/d20_scan"
         readonly property var rowFiles: ["results.csv", "results_experiments.csv", "results-provenance.csv",
             "scan-notes.csv", "results_intensities.csv", "results_intensity_counts.csv"]
@@ -242,14 +243,20 @@ Item {
             areFitted(patterns(), again, template);
         }
 
-        // One point of a series of joint fits: its files are named in results_experiments.csv.
-        function test_a_save_that_copies_a_joint_series() {
+        // One point of a series of joint fits, its data linked from outside the project.
+        function jointSeries() {
             const folder = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
-            const data = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data"));
+            const data = TestFiles.copyFolder(ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data"));
             const analysis = folder + "/analysis/analysis.edi";
-            replaced(analysis, "../../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data",
+            replaced(analysis, "../../../../" + ExampleRoots.fixed("pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data"),
                      "../../" + data.split("/").slice(-2).join("/"));
             replaced(analysis, '"*_wish', '"*0_wish');
+            return folder;
+        }
+
+        // Its files are named in results_experiments.csv.
+        function test_a_save_that_copies_a_joint_series() {
+            const folder = jointSeries();
             open(folder);
             tryVerify(() => Session.project.fit.available, 30000);
             Session.project.fit.start();
@@ -267,6 +274,41 @@ Item {
             Session.closeProject();
             open(folder);
             compare(Session.project.fit.scanFitted, 1);
+        }
+
+        // The dataset shown after the save is read from the copied files, so the project goes on taking edits.
+        function test_edits_after_a_save_that_copied_data() {
+            const rows = [];
+            for (const series of ["joint", "single"])
+                for (const place of ["in place", "folder", "zip"])
+                    rows.push({tag: series + ", " + place, joint: series === "joint", place: place});
+            return rows;
+        }
+        function test_edits_after_a_save_that_copied(row) {
+            const folder = row.joint ? jointSeries() : copyOf("");
+            if (!row.joint)
+                linkedOutside(folder);
+            open(folder);
+            tryVerify(() => Session.project.fit.available, 30000);
+            Session.project.fit.start();
+            tryVerify(() => Session.project.fit.running, 5000);
+            settled();
+            compare(Session.project.fit.scanFitted, row.joint ? 1 : 3);
+            Session.project.includeDataOnSave = "all";
+            if (row.place === "in place")
+                save();
+            else
+                verify(Session.saveProjectAs(TestFiles.url(copyOf("/structures") + (row.place === "zip" ? "/saved.zip" : "/saved")),
+                                             row.place === "zip", false), Session.lastError);
+            settled();
+            if (!row.joint)
+                showEvery();
+            compare(Session.project.lastError, "");
+            Session.project.title = "After the save";
+            settled();
+            compare(Session.project.title, "After the save");
+            compare(Session.project.lastError, "");
+            save();
         }
 
         // A run stopped before its first dataset leaves no results, only how it ended.

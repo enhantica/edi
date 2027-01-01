@@ -18,11 +18,12 @@ The app lists it as **Taurine [P2₁/c] · SENJU @ J-PARC**.
 - **Python:** the tutorial [sc-neut-tof_taurine-senju](../../tutorials/sc-neut-tof_taurine-senju.ipynb) loads this project and works
   through it.
 
-All three read the same files, in `docs/user/cli/sc-neut-tof_taurine-senju/project`.
+The command line reads the files in `docs/user/cli/sc-neut-tof_taurine-senju/project`.
+The app and the Python tutorial load the example from the published data collection, which still has its earlier start.
 
 ## The start
 
-The project starts away from FullProf's fit: every beta tensor 0, four coordinates moved by 0.005, FullProf's scales and the anisotropic Larson extinction 0, every one free.
+The project starts away from FullProf's fit: every beta tensor at one small isotropic value, the coordinates to two decimals and the scales rounded, all free. The three diagonal terms of the anisotropic Larson extinction start at rounded values and are fitted; the mixed terms stay at 0.
 
 ## Sources
 

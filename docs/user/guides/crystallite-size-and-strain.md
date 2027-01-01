@@ -57,6 +57,26 @@ read-only in the Form column. It is never a choice: picking a size model gives i
 | Isotropic | a Gaussian and a Lorentzian strain term |
 | Stephens | Stephens' quartic form, one coefficient per term the Laue class keeps |
 
+## Units of the coefficients
+
+A coefficient is a plain number in the unit written beside it:
+
+| Coefficient | Unit | What it is |
+| --- | --- | --- |
+| Stephens S₄₀₀, S₀₄₀ and so on | Å⁻⁴ | the sum of the terms times h, k and l to their powers is the square of the full width of 1/d², as in Stephens' paper |
+| Platelet, needle and spherical harmonics | Å⁻¹ | the sum is the size part's integral breadth in 1/d |
+| Ellipsoid in FullProf's quadratic form | Å⁻³ | the sum times d² is that breadth |
+| Spheroid D⊥ and D‖ | µm | one over the full width in 1/d across the axis and along it |
+| Ellipsoid S₁₁, S₂₂ and so on | µm⁻² | the inverse square of such a size |
+
+A strain coefficient is a small number, 6.5·10⁻⁹ Å⁻⁴ for the LaMnO₃ below, so files, tables and Python write it with a
+power of ten: `6.52e-9(84)`. The apparent strain in the Reflections table is a fraction.
+
+Projects saved before version 27.2 hold FullProf's scaled numbers (S₀₄₀ 1630 for the same strain). They open with the
+present ones, their uncertainties, constraints and scan results too, and the fit is the same. After a save, a project
+that holds one of these numbers opens only in 27.2 and later. The spheroid's D and the ellipsoid's S₁₁ and so on are
+as before.
+
 Each anisotropic model has a mixing parameter that sets how much of its width is Lorentzian; the shape model
 sets it from the shape itself.
 

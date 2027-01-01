@@ -7,6 +7,8 @@ Text only, no build: run from the repository root (or put the file under ``tests
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = next(
     p
     for p in (Path.cwd(), *Path(__file__).resolve().parents)
@@ -89,9 +91,10 @@ def test_the_reference_pages_list_the_three_descents():
     ][1:] == [label for _, label in THREE]
 
 
+@pytest.mark.live_examples('Every shipped example must name a current descent choice.')
 def test_the_examples_that_need_both_methods_name_combined():
     for example in ('pd-xray-cwl_pbso4-lab', 'sc-neut-tof_taurine-senju'):
-        analysis = text(f'docs/user/cli/{example}/project/analysis/analysis.edi')
+        analysis = text(f'tests/fixtures/projects/{example}/project/analysis/analysis.edi')
         assert '_minimizer.descent combined\n' in analysis
     named = {
         line.split()[1]

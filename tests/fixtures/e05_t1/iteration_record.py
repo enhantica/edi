@@ -10,13 +10,25 @@ def check_persisted_iterations(actual, producing):
     )
 
 
-def selected_parameter_count(row):
+def selected_parameter_count(row, combined_tof_banks=()):
     names = row['parameter_names']
     assert len(names) == row['n_parameters'], (
         'The retained external count must agree with its named slots'
     )
-    # ADR-0123 retires only ABSCOR2; every other independent projected slot remains.
-    return sum(not name.endswith('.abscor2') for name in names)
+    # crysta retired ABSCOR2. ADR-0143 folds the four independent size and
+    # strain slots into existing instrument widths in a Combined TOF bank.
+    folded = {
+        f'{bank}.peak.{field}'
+        for bank in combined_tof_banks
+        for field in (
+            'broad_gauss_size_g',
+            'broad_gauss_strain_g',
+            'broad_lorentz_size_l',
+            'broad_lorentz_strain_l',
+        )
+    }
+    assert folded <= set(names), 'Each Combined TOF bank has all four historical width slots'
+    return sum(not name.endswith('.abscor2') and name not in folded for name in names)
 
 
 def pin_declared_descent(path, expected):
@@ -28,7 +40,7 @@ def pin_declared_descent(path, expected):
             'An explicitly declared CLI descent must match its historical fixture'
         )
     else:
-        # ADR-0125 changed the default; this fixture compares an explicitly captured algorithm.
+        # crysta changed the default; this fixture compares an explicitly captured algorithm.
         path.write_text(text + '\n_minimizer.descent ' + expected + '\n')
 
 

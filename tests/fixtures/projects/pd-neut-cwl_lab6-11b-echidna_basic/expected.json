@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "source": {
+    "engine": "edi (regression pins; no FullProf fit of this start)",
+    "artifact": "machine record (python -m edi fit --report machine)",
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
+  },
+  "quantities": {
+    "n_free": {
+      "value": 17.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.08166134987,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-06
+    },
+    "iterations": {
+      "value": 6.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 8.821316024,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  }
+}

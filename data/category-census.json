@@ -3832,6 +3832,20 @@
           "items": [
             "exit_reason"
           ]
+        },
+        {
+          "member": "ExperimentBase::fit_points",
+          "type": "std::optional<std::uint64_t>",
+          "items": [
+            "points_digest"
+          ]
+        },
+        {
+          "member": "ExperimentBase::fit_weight",
+          "type": "std::optional<double>",
+          "items": [
+            "dataset_weight"
+          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -4991,6 +5005,11 @@
       "not_storage": "a parameter: the cells of one parameter column bundle"
     },
     {
+      "member": "Parameter::given",
+      "type": "std::string",
+      "not_storage": "a parameter: the cells of one parameter column bundle"
+    },
+    {
       "member": "Parameter::placeholder",
       "type": "bool",
       "not_storage": "a parameter: the cells of one parameter column bundle"
@@ -5028,6 +5047,11 @@
     {
       "member": "ProjectLink::files",
       "type": "std::shared_ptr<const ProjectFiles>",
+      "not_storage": "the revocable record through which nested collections reach their project"
+    },
+    {
+      "member": "ProjectLink::digits",
+      "type": "std::shared_ptr<const WrittenDigits>",
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
@@ -7823,6 +7847,16 @@
       "not_storage": "a NeXus axis held until the load's answers convert it"
     },
     {
+      "member": "ExperimentBase::declared_angle",
+      "type": "std::optional<double>",
+      "not_storage": "a bank's angle as its data file gives it, to order the banks of a load (ADR-0134)"
+    },
+    {
+      "member": "ExperimentBase::declared_difc",
+      "type": "std::optional<double>",
+      "not_storage": "a bank's DIFC as its data file gives it, to order the banks of a load (ADR-0134)"
+    },
+    {
       "member": "ExperimentBase::background_estimate_mode",
       "type": "std::optional<std::string>",
       "category": "_background_estimate"
@@ -8001,6 +8035,26 @@
       "member": "ExperimentBase::fit_chi_square",
       "type": "std::optional<double>",
       "category": "_fit_result_bank"
+    },
+    {
+      "member": "ExperimentBase::fit_points",
+      "type": "std::optional<std::uint64_t>",
+      "category": "_fit_result_bank"
+    },
+    {
+      "member": "ExperimentBase::fit_weight",
+      "type": "std::optional<double>",
+      "category": "_fit_result_bank"
+    },
+    {
+      "member": "ExperimentBase::opened_points",
+      "type": "std::optional<std::uint64_t>",
+      "not_storage": "an older file's points as opened, never saved (ADR-0152)"
+    },
+    {
+      "member": "ExperimentBase::opened_weight",
+      "type": "std::optional<double>",
+      "not_storage": "an older file's weight as opened, never saved (ADR-0152)"
     },
     {
       "member": "ExperimentBase::fit_exit_reason",
@@ -8642,6 +8696,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::fixed_at_end",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::intensity_columns",
       "type": "std::size_t",
       "not_storage": "a fit report"
@@ -9065,6 +9124,31 @@
       "part": "the row token of the object's non-loop categories"
     },
     {
+      "member": "FittedInputs::model",
+      "type": "std::string",
+      "not_storage": "that model's text, not saved"
+    },
+    {
+      "member": "FittedInputs::values",
+      "type": "std::vector<Value>",
+      "not_storage": "those values, not saved"
+    },
+    {
+      "member": "Value::value",
+      "type": "double",
+      "not_storage": "one of them, not saved"
+    },
+    {
+      "member": "Value::uncertainty",
+      "type": "crysta::Uncertainty",
+      "not_storage": "its uncertainty, not saved"
+    },
+    {
+      "member": "Value::given",
+      "type": "bool",
+      "not_storage": "whether a save keeps the digits of one of them, not saved"
+    },
+    {
       "member": "FitResultRecord::result_kind",
       "type": "std::string",
       "category": "_fit_result"
@@ -9175,6 +9259,11 @@
       "member": "FitResultRecord::lost_part",
       "type": "bool",
       "not_storage": "whether the model lost something the fit used, not saved"
+    },
+    {
+      "member": "FitResultRecord::inputs",
+      "type": "std::shared_ptr<const FittedInputs>",
+      "not_storage": "the values and the model the fit used, not saved (ADR-0152)"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",

@@ -39,9 +39,27 @@ void legacy_editor_pin(const std::string& kind) {
                         "The frozen pin contains one instance of these parent fields");
         expected.erase(start, synthesized.size());
     }
+    // Only the native input supplies these given tokens. FullProf reimport creates its own digits.
+    const auto exported = expected.find("\nexported-data\n");
+    REQUIRE_MESSAGE(exported != std::string::npos, "The baseline includes the FullProf export");
+    auto loaded = expected.substr(0, exported);
+    for (const auto& [rounded, given] : {
+             std::pair<std::string_view, std::string_view>{
+                 "Co1 Co 0.13 0.27 0.31 . 2 0.8 0.17 Biso",
+                 "Co1 Co .13 .27 .31 . 2 .8 .17 Biso"},
+             {"Co1 0.7 0.9 -1.1 Mx,My,Mz", "Co1 .7 .9 -1.1 Mx,My,Mz"},
+         }) {
+        const auto start = loaded.find(rounded);
+        REQUIRE_MESSAGE(start != std::string::npos,
+                        "The loaded native block contains the row for each authored spelling");
+        REQUIRE_MESSAGE(loaded.find(rounded, start + rounded.size()) == std::string::npos,
+                        "The loaded native block has no duplicate row for each authored spelling");
+        loaded.replace(start, rounded.size(), given);
+    }
+    expected.replace(0, exported, loaded);
     CHECK_MESSAGE(actual == expected,
-                  "Legacy load, new atom, FullProf export and reimport keep their bytes apart "
-                  "from the two omitted parent declarations");
+                  "The editor preserves the given native digits and the pinned FullProf bytes "
+                  "while omitting the synthesized parent declarations");
 }
 }  // namespace
 TEST_CASE("Regression pin preserves type I native and FullProf editor paths") {

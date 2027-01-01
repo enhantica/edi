@@ -14,15 +14,14 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     plain_fit,
     stage_rule_project,
 )
+from tools.testing.project_fixtures import fixture_project
 
-ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = ROOT / 'docs/user/cli'
 CASE = 'pd-neut-tof_ncaf-wish'
 
 
 def _load(tmp_path: Path, name: str) -> edi.Project:
     target = tmp_path / name
-    shutil.copytree(EXAMPLES / CASE / 'project', target)
+    shutil.copytree(fixture_project(CASE), target)
     return edi.Project.load(str(target))
 
 
@@ -110,6 +109,22 @@ def test_a_refused_fit_of_the_widths_costs_no_group(tmp_path):
     )
 
 
+def held_gaussian_w(report):
+    """The W of the one hold of the Gaussian width, which names each of its three terms."""
+    rows = {
+        row['path'].rpartition('.')[2]: row
+        for row in report['held']
+        if row['rule'] == 'physical_check:width_gauss'
+    }
+    named = [row['path'] for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
+    assert len(named) == 3 and rows.keys() == {
+        'broad_gauss_u',
+        'broad_gauss_v',
+        'broad_gauss_w',
+    }, 'The hold of the Gaussian width names U, V and W, each once'
+    return rows['broad_gauss_w']
+
+
 def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path):
     # Where the sequence ended when a fit did not yet follow the limits of the model. It then ended
     # at 4.6357 instead, because a held limit correlates U and V of the standard's Gaussian width
@@ -117,7 +132,7 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     without_limits = 3.6166
     case = 'pd-xray-cwl_ceo2-round-robin'
     target = tmp_path / case
-    shutil.copytree(EXAMPLES / case / 'project', target)
+    shutil.copytree(fixture_project(case), target)
     project = edi.Project.load(str(target))
     report = project.fit_sequence()
 
@@ -127,8 +142,8 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     assert not widths, 'No Lorentzian term is given up for a correlation that a limit causes'
     # With all three width terms fitted the pattern would end with a squared Gaussian width below
     # zero. That fit is the one to compare. The run ends with W tied to the others.
-    (row,) = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
-    assert row['path'].endswith('.broad_gauss_w') and row['value'] > row['fitted'], (
+    row = held_gaussian_w(report)
+    assert row['value'] > row['fitted'], (
         'W is higher than fitted, because a width would be lost with less'
     )
     assert row['chi_square_fitted'] <= without_limits, (
@@ -150,7 +165,7 @@ def test_the_sucrose_example_keeps_the_lorentzian_widths(tmp_path):
     case = 'pd-xray-cwl_sucrose-11bm'
     projects = []
     for name in ('auto', 'plain'):
-        shutil.copytree(EXAMPLES / case / 'project', tmp_path / name)
+        shutil.copytree(fixture_project(case), tmp_path / name)
         project = edi.Project.load(str(tmp_path / name))
         for parameter in project.free_parameters:
             parameter.free = False
@@ -214,8 +229,8 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     plain_sum = plain.reduced_chi_square * (report['n_points'] - n_free)
     # With all three width terms fitted the pattern would end with a squared Gaussian width below
     # zero. That fit is the one to compare. The run ends with W tied to the others.
-    (row,) = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
-    assert row['path'].endswith('.broad_gauss_w') and row['value'] > row['fitted'], (
+    row = held_gaussian_w(report)
+    assert row['value'] > row['fitted'], (
         'W is higher than fitted, because a width would be lost with less'
     )
     with_it = row['chi_square_fitted'] * (report['n_points'] - report['n_free'] - 1)
@@ -230,7 +245,7 @@ def test_the_joint_steel_example_is_fitted_through_after_a_plain_fit(tmp_path):
     # chi-square by a tenth, and the sequence stopped.
     case = 'pd-neut-tof_ferrite-austenite-beer_joint'
     target = tmp_path / case
-    shutil.copytree(EXAMPLES / case / 'project', target)
+    shutil.copytree(fixture_project(case), target)
     project = edi.Project.load(str(target))
     n_free = len(project.free_parameters)
     plain = plain_fit(project, target)
@@ -253,7 +268,7 @@ def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
     # La and Ba share a site. Without the example's own relation, each fit must tie them.
     case = 'pd-neut-cwl_lbco-hrpt'
     target = tmp_path / case
-    shutil.copytree(EXAMPLES / case / 'project', target)
+    shutil.copytree(fixture_project(case), target)
     project = edi.Project.load(str(target))
     project.analysis.constraints.remove('biso_Ba')
     for parameter in project.free_parameters:
@@ -283,7 +298,7 @@ def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
 
 def test_the_diamond_example_ends_as_low_as_fullprof(tmp_path):
     copied = tmp_path / 'project'
-    shutil.copytree(EXAMPLES / 'pd-neut-tof_diamond-dream_basic' / 'project', copied)
+    shutil.copytree(fixture_project('pd-neut-tof_diamond-dream_basic'), copied)
     project = edi.Project.load(str(copied))
     for parameter in project.free_parameters:
         parameter.free = False
@@ -314,7 +329,7 @@ def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path, fixed_wavelength
             assert wavelength.free, 'The shipped comparison starts with the wavelength free'
 
     copied = tmp_path / 'project'
-    shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', copied)
+    shutil.copytree(fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab'), copied)
     project = edi.Project.load(str(copied))
     neutron, laboratory = project.experiments
     neutron.dataset_weight, laboratory.dataset_weight = 0.6, 0.4
@@ -324,7 +339,7 @@ def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path, fixed_wavelength
     prepare_neutron_wavelength(project)
     report = project.fit_sequence()
 
-    shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', tmp_path / 'even')
+    shutil.copytree(fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab'), tmp_path / 'even')
     even = edi.Project.load(str(tmp_path / 'even'))
     prepare_neutron_wavelength(even)
     evenly = {bank.name: bank.chi_square for bank in plain_fit(even, tmp_path / 'even').banks}
@@ -349,7 +364,7 @@ def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path, fixed_wavelength
 def test_the_difference_pattern_of_ceb6_ends_no_higher_than_before(tmp_path):
     case = 'pd-neut-cwl_ceb6-d20'
     copied = tmp_path / case
-    shutil.copytree(EXAMPLES / case / 'project', copied)
+    shutil.copytree(fixture_project(case), copied)
     project = edi.Project.load(str(copied))
     for parameter in project.free_parameters:
         parameter.free = False

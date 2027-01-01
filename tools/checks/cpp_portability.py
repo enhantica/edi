@@ -14,6 +14,9 @@ Refused, by kind:
 - platform-header: a header of one operating system, processor or compiler outside a platform file
   and outside a branch for that platform;
 - platform-function: a POSIX function under the same condition;
+- windows-name: after a Windows header the file itself includes, a name that header defines as a
+  macro: small, near, far or interface, and outside a branch for Windows also IN, OUT, ERROR,
+  DELETE and the like. Min and max are not among them: edi's Windows build defines NOMINMAX;
 - process-locale: in library code, a call that reads or writes a number or a date the way the host
   program's locale says: std::stod, strtod and scanf, printf of a real number, strftime of a name,
   and a string stream written to, or a date read from, without the classic locale. A
@@ -62,6 +65,7 @@ ADVICE = {
     'string-escape': 'write \\033 for escape, and end a \\x escape by closing the string',
     'platform-header': 'move it to a platform file or a branch for that platform',
     'platform-function': 'move it to a platform file or a branch for that platform',
+    'windows-name': 'use another name, Windows headers define this one as a macro',
     'process-locale': 'read and write numbers with the locale-free helpers, std::to_chars or'
     ' std::format, and imbue a stream with std::locale::classic()',
 }
@@ -198,6 +202,20 @@ PLATFORM_HEADER = re.compile(
     r'|ShlObj|shlobj|psapi|tlhelp32|dbghelp|intrin|bcrypt|wincrypt|winternl|crtdbg|quadmath|arm_neon|cpuid'
     r'|[a-z]{1,3}mmintrin)\.h'
 )
+# The Windows headers a source includes, windows_sdk.hpp among them.
+WINDOWS_HEADER = re.compile(
+    r'(?:.*/)?windows_sdk\.hpp'
+    r'|(?:windows|qt_windows|winsock2?|ws2tcpip|shellapi|shlobj|shobjidl(?:_core)?|psapi|tlhelp32'
+    r'|dbghelp|aclapi|objbase|ole2|dwmapi)\.h',
+    re.IGNORECASE,
+)
+# Names <windows.h> defines as macros. Those in capitals are also what Windows code itself writes.
+WINDOWS_NAME = re.compile(
+    r'\b(?:(?P<plain>small|near|far|interface|hyper|pascal|cdecl)|NEAR|FAR|IN|OUT|OPTIONAL|CONST|VOID'
+    r'|PASCAL|CDECL|ERROR|DELETE|IGNORE|INFINITE|ABSOLUTE|RELATIVE|OPAQUE|TRANSPARENT|ALTERNATE'
+    r'|WINDING|DIFFERENCE|PURE|THIS|STRICT)\b'
+)
+UNDEFINED = re.compile(r'[ \t]*#[ \t]*undef[ \t]+(\w+)')
 MATH_MACRO = re.compile(
     r'\bM_(?:E|LOG2E|LOG10E|LN2|LN10|PI|PI_2|PI_4|1_PI|2_PI|2_SQRTPI|SQRT2|SQRT1_2)(?:[flq]|f\d+x?)?\b'
     r'|\b_USE_MATH_DEFINES\b'
@@ -662,6 +680,43 @@ def header_findings(source: str, code: str) -> Iterator[Finding]:
             yield match.start(), 'platform-header', header, header_platforms(header)
 
 
+def windows_name_findings(
+    source: str, code: str, compiled: list[frozenset[Platform]]
+) -> Iterator[Finding]:
+    """Yield the names a Windows header replaces where they stand.
+
+    The includes, the #undefs and the uses are followed in the order of the file, for each Windows
+    compiler by itself, so one in a branch a compiler skips does not count for it.
+    """
+    headers = {
+        match.start(): match[1]
+        for match in INCLUDE.finditer(source)
+        if code[match.start()] == '#' and WINDOWS_HEADER.fullmatch(match[1])
+    }
+    if not headers:
+        return
+    # What each compiler has taken from the names since the header; none before it.
+    taken: dict[Platform, set[str]] = {}
+    offset = 0
+    for line, platforms in zip(code.split('\n'), compiled, strict=True):
+        here = platforms & on('windows')
+        start = offset + len(line) - len(line.lstrip())
+        if header := headers.get(start):
+            for platform in here:
+                names = taken.setdefault(platform, set())
+                if header.endswith('windows_sdk.hpp'):
+                    names.add('ERROR')  # that header takes it away again
+        elif undefined := UNDEFINED.match(line):
+            for platform in here & taken.keys():
+                taken[platform].add(undefined[1])
+        elif not line.lstrip().startswith('#'):
+            for match in WINDOWS_NAME.finditer(line):
+                if any(match.group() not in taken[platform] for platform in here & taken.keys()):
+                    allowed = None if match['plain'] else on('windows')
+                    yield offset + match.start(), 'windows-name', match.group(), allowed
+        offset += len(line) + 1
+
+
 def escape_findings(source: str, literals: list[tuple[int, str]]) -> Iterator[Finding]:
     """Yield the escapes the standard does not define, and those a narrow character cannot hold."""
     for offset, token in literals:
@@ -686,6 +741,7 @@ def scan(path: str, source: str) -> list[tuple[int, str, str]]:
         constant_findings(code),
         header_findings(source, code),
         locale_findings(path, source, code),
+        windows_name_findings(source, code, compiled),
         escape_findings(source, literals),
     ):
         for offset, kind, construct, platforms in findings:

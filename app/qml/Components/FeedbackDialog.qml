@@ -464,6 +464,7 @@ AppDialog {
                                 EaElements.Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: fileRow.modelData.name + " · " + ApplicationInfo.fileSizeKilobytes(fileRow.modelData.size) + (fileRow.modelData.cut ? " " + qsTr("(cut to the 5 MB limit)") : "")
+                                    textFormat: Text.PlainText
                                 }
                                 IconLink {
                                     objectName: "feedback.files.remove." + fileRow.index
@@ -482,6 +483,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: EaStyle.Colors.red
                             text: qsTr("Not attached, could not be read: %1").arg(dialog.unreadableFiles)
+                            textFormat: Text.PlainText
                         }
                         EaElements.Label {
                             objectName: "feedback.files.error"

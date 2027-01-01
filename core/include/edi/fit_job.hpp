@@ -193,6 +193,8 @@ class FitJob {
         // model with an earlier fit's files.
         std::function<void()> record_writing;
         std::function<void()> record_written;
+        // Before `record_written`, why the results table was not replaced: the fit stands.
+        std::function<void(const std::string&)> record_problem;
         // A standard fitting sequence: how many parameters its next fit frees and holds, before that fit.
         std::function<void(const FitSequenceCounts&)> sequence_counted;
         // Whether the result of a begun sequence's fit, or of the sequence, has to wait before it is handed over: the
@@ -251,10 +253,15 @@ class FitJob {
     // nothing.
     bool sequence_finished() const noexcept;
     bool sequence_cancelled() const noexcept;
+    // Whether the begun sequence gives the project back after it kept a fit, or was stopped or failed. Nothing of its
+    // last trial is calculated, shown or applied then.
+    bool sequence_given_back() const noexcept;
+    // That, or it ended with no fit kept: its last trial is still shown and put back, and nothing is adopted.
+    bool sequence_adopts_nothing() const noexcept;
     // The begun sequence's report so far; null as sequence_accepted is.
     const FitSequenceReport* sequence_report() const;
-    // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun or while a
-    // stage runs.
+    // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun, while a
+    // stage runs, or once the project is given back.
     const Project* sequence_accepted() const;
     // The paths the open sequence's accepted stages keep free; null as sequence_accepted is.
     const std::set<std::string>* sequence_free() const;

@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -20,11 +21,13 @@ TestCase {
     property var table
     property var originalTheme
     property string originalTooltipLevel
+    property string originalSidebarMode
     Component {
         id: application
         Main {}
     }
-    Component { id: widthOverride; Binding { restoreMode: Binding.RestoreBindingOrValue } }
+    Component { id: standaloneValue; ParameterCell { z: 100 } }
+    Component { id: standaloneUncertainty; NumberLabel { z: 100 } }
     TextMetrics {
         id: metrics
     }
@@ -32,6 +35,7 @@ TestCase {
     function init() {
         originalTheme = Style.Colors.theme;
         originalTooltipLevel = Preferences.toolTipLevel;
+        originalSidebarMode = Preferences.sideBarWidthMode;
         Session.closeProject();
         expected = JSON.parse(Probe.readFile("tests/fixtures/uncertainty_display/expected.json"));
         appWindow = application.createObject(null);
@@ -45,6 +49,7 @@ TestCase {
         Session.closeProject();
         Style.Colors.theme = originalTheme;
         Preferences.toolTipLevel = originalTooltipLevel;
+        Preferences.sideBarWidthMode = originalSidebarMode;
         appWindow.destroy();
         appWindow = null;
         Probe.releaseScratchProjects();
@@ -71,9 +76,8 @@ TestCase {
             // The uncertainty's discarded digits distinguish a full-value tooltip from
             // an exact scientific rendering, which the app has no reason to annotate.
             const narrow = narrowColumn === "value" ? expected.narrow_value : {
-                token: "0.0053200000(512345)", su: 0.0000512345,
-                su_text: rule === "iucr_19" ? "0.00006" : "0.000052",
-                su_scientific: rule === "iucr_19" ? "6e-5" : "5.2e-5"
+                token: "0.0053200000(123450)", su: 0.000012345,
+                su_text: "0.000013", su_scientific: "1.3e-5"
             };
             verify(SettingsProof.write(location, file, text.replace(pattern, "_peak." + ref.name + " " + narrow.token)),
                    "The disposable project receives a precise authored number for the narrow-column comparison");
@@ -116,10 +120,12 @@ TestCase {
             fuzzyCompare(parameter.uncertainty, found.su, Math.abs(found.su) * 1e-12, "The observed uncertainty agrees with the independently decoded saved bracket");
         return found;
     }
-    function cellAt(index, column) {
+    function cellAt(index, column, beforeReading = null) {
         table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
         tryVerify(() => table.itemAtIndex(index) !== null, 2000, "Scrolling materializes the actual requested numeric row");
+        if (beforeReading)
+            beforeReading();
         const row = table.itemAtIndex(index);
         const cells = Render.cells(row);
         verify(cells.length >= 8, "The actual parameter delegate retains its eight scientific columns");
@@ -130,69 +136,95 @@ TestCase {
     function room(cell) {
         return cell.width - (cell.leftPadding || 0) - (cell.rightPadding || 0);
     }
-    function ordinaryWidth(cell, text) {
-        metrics.font = cell.font;
-        metrics.font.pixelSize = Style.Sizes.fontPixelSize;
-        metrics.text = text;
-        return metrics.advanceWidth;
-    }
-    function ownWidth(cell, text, pixels = cell.font.pixelSize) {
+    function ownWidth(cell, text, pixels = cell.font.pixelSize, ink = false) {
         metrics.font = cell.font;
         metrics.font.pixelSize = pixels;
         metrics.text = text;
-        return metrics.advanceWidth;
+        return ink ? Math.max(metrics.advanceWidth, metrics.tightBoundingRect.width) : metrics.advanceWidth;
     }
     function chosen(ref, column) {
         if (column === "value" && ref.su === null && ref.value !== 0 &&
             (Math.abs(ref.value) < 0.001 || Math.abs(ref.value) >= 1000))
-            return Ui.shorterThreeDigitNumber(ref.value);
-        return Ui.shorterRoundedNumber(ref[column + "_text"], ref[column + "_scientific"]);
+            return Ui.threeDigitDisplay(ref.value);
+        return Ui.roundedDisplay(ref[column + "_text"], ref[column + "_scientific"]);
     }
     function columnPixelSize(column) {
         return column === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize;
     }
-    function ncafVisibleText(cell, ref, column) {
-        const text = chosen(ref, column);
-        const number = column === "value" ? ref.value : Ui.numericText(text);
-        metrics.font = cell.font;
-        metrics.font.pixelSize = columnPixelSize(column);
-        const fits = candidate => {
-            metrics.text = candidate;
-            return metrics.advanceWidth <= room(cell) + 0.01;
-        };
-        if (text === "" || number === 0 || fits(text))
-            return text;
-        if (text.includes("×")) {
-            const forms = narrowForms(number, text);
-            return forms.find(fits) ?? forms[forms.length - 1];
-        }
-
-        const digits = text.replace(/[^0-9]/g, "").replace(/^0+/, "").length;
-        if (digits === 0)
-            return text;
-        const integerDigits = text.split(".")[0].replace(/^[-+]?0*/, "").length;
-        const minimum = Math.min(digits, Math.max(2, integerDigits));
-        let decimal = text;
-        for (let kept = digits - 1; kept >= minimum; --kept) {
-            const [mantissa, power] = number.toExponential(kept - 1).split("e");
-            decimal = Number(mantissa + "e" + power).toFixed(Math.max(0, kept - 1 - Number(power)));
-            if (fits(decimal))
-                return decimal;
-        }
-        const scientific = Ui.scientificText(number.toExponential(1));
-        if (fits(scientific))
-            return scientific;
-        // A cell too narrow for every form clips the shorter of the minimum-precision forms.
-        const inkWidth = candidate => {
-            metrics.text = candidate;
-            return Math.max(metrics.advanceWidth, metrics.tightBoundingRect.width);
-        };
-        return inkWidth(scientific) < inkWidth(decimal) ? scientific : decimal;
+    function plainRounded(number, digits) {
+        const [mantissa, power] = number.toExponential(digits - 1).split("e");
+        return Number(mantissa + "e" + power).toFixed(Math.max(0, digits - 1 - Number(power)));
     }
-    function widths(kind) {
+    function numberForms(number, text) {
+        if (text === "" || number === 0)
+            return {longer: [], single: [text]};
+        const scientific = text.includes("×");
+        const mantissa = text.split("×")[0];
+        const digits = mantissa.replace(/[^0-9]/g, "").replace(/^0+/, "").length;
+        if (scientific && digits === 1)
+            return {longer: [], single: [text]};
+        const integerDigits = mantissa.split(".")[0].replace(/^[-+]?0*/, "").length;
+        const minimum = scientific ? 2 : Math.max(2, integerDigits);
+        const longer = digits > 1 ? [text] : [];
+        const powered = kept => Ui.scientificText(number.toExponential(kept - 1));
+        // From 0.0001 to 1, as the shortened number reads, a power of ten is never drawn (ADR-0017).
+        const mayPower = kept => {
+            const rounded = Math.abs(Number(number.toExponential(kept - 1)));
+            return rounded < 0.0001 || rounded > 1;
+        };
+        for (let kept = digits - 1; kept >= minimum; --kept)
+            longer.push(scientific ? powered(kept) : plainRounded(number, kept));
+        if (!scientific && digits > 1 && mayPower(2))
+            longer.push(powered(2));
+        const single = scientific || Math.abs(number) >= 10 ? [powered(1)] :
+            [plainRounded(number, 1)].concat(mayPower(1) ? [powered(1)] : []);
+        if (digits === 1 && !scientific)
+            single.unshift(text);
+        return {longer, single};
+    }
+    function referenceForms(ref, column) {
+        const text = chosen(ref, column);
+        return numberForms(column === "value" ? ref.value : Ui.numericText(text), text);
+    }
+    function firstFitting(cell, forms, pixels) {
+        return forms.longer.concat(forms.single).find(text => ownWidth(cell, text, pixels) <= room(cell) + 0.01);
+    }
+    function shortestWholeWidth(cell, forms, pixels) {
+        return Math.min(...forms.longer.concat(forms.single).map(text => ownWidth(cell, text, pixels, true)));
+    }
+    function oneDigitWidth(cell, forms, pixels) {
+        const one = Math.min(...forms.single.map(text => ownWidth(cell, text, pixels, true)));
+        const longer = Math.min(...forms.longer.map(text => ownWidth(cell, text, pixels)));
+        verify(one + 0.02 < longer, "The font leaves room for a whole one-digit form below every longer form");
+        const target = Number.isFinite(longer) ? one + Math.min(1, (longer - one) / 2) : one + 1;
+        return target + cell.leftPadding + cell.rightPadding;
+    }
+    function numericFault(cell, forms, pixels, oneDigit = false) {
+        const wanted = firstFitting(cell, forms, pixels);
+        if (wanted === undefined)
+            return "no whole form fits in " + room(cell) + " px (shortest needs " + shortestWholeWidth(cell, forms, pixels) + " px)";
+        if (oneDigit && forms.longer.includes(wanted))
+            return "the derived width still fits the longer form " + wanted;
+        if (cell.text !== wanted)
+            return cell.text + " expected " + wanted;
+        if (cell.font.pixelSize !== pixels)
+            return "the number left its column's font size";
+        if (cell.truncated === true || /…|\.\./.test(cell.text) ||
+            ownWidth(cell, cell.text, pixels, true) > room(cell) + 0.01 || cell.contentWidth > room(cell) + 0.5)
+            return "numeric glyphs are clipped in " + room(cell) + " px";
+        return "";
+    }
+    function wholeColumnFloor(rows, column, referenceAt) {
+        return Math.ceil(Math.max(...rows.map((row, index) => {
+            const ref = referenceAt(row.parameter);
+            const cell = cellAt(index, column);
+            return shortestWholeWidth(cell, referenceForms(ref, column), columnPixelSize(column)) + cell.leftPadding + cell.rightPadding;
+        })));
+    }
+    function widths(kind, testedColumn = "", floor = 0) {
         const values = table.columns.slice();
-        values[3] = kind === "wide" ? 130 : 44;
-        values[5] = kind === "wide" ? 100 : 35;
+        values[3] = kind === "wide" ? 130 : Math.max(44, testedColumn === "value" ? floor : 0);
+        values[5] = kind === "wide" ? 100 : Math.max(35, testedColumn === "su" ? floor : 0);
         table.columns = values;
         table.forceLayout();
         verify(waitForPolish(table), "A real live column-width edit finishes the table layout");
@@ -206,20 +238,14 @@ TestCase {
             const cell = cellAt(index, column);
             const full = chosen(ref, column);
             const expectedSize = columnPixelSize(column);
-            const exceeds = ownWidth(cell, full, expectedSize) > room(cell) + 0.01;
-            if (exceeds)
+            const forms = referenceForms(ref, column);
+            if (ownWidth(cell, full, expectedSize) > room(cell) + 0.01)
                 overflow++;
             else if (full !== "")
                 fitting++;
-            const wanted = ncafVisibleText(cell, ref, column);
-            if (cell.text !== wanted)
-                failures.push(ref.block + "/" + ref.name + ": " + cell.text + " expected " + wanted);
-            if (cell.font.pixelSize !== expectedSize)
-                failures.push(ref.block + "/" + ref.name + ": the number left its column's font size");
-            if (cell.truncated === true || /…|\.\./.test(cell.text))
-                failures.push(ref.block + "/" + ref.name + ": the number lost characters to an ellipsis");
-            if (ownWidth(cell, wanted, expectedSize) <= room(cell) + 0.01 && cell.contentWidth > room(cell) + 0.5)
-                failures.push(ref.block + "/" + ref.name + ": numeric glyphs exceed their column although the expected form fits");
+            const fault = numericFault(cell, forms, expectedSize);
+            if (fault)
+                failures.push(ref.block + "/" + ref.name + ": " + fault);
         });
         if (requireOverflow)
             verify(overflow > 0, "The narrow-column control reaches actual ordinary-text overflow rather than an identity layout");
@@ -243,18 +269,21 @@ TestCase {
         return cases;
     }
     function test_cells(data) {
-        open(data.rule, data.column === "value" && (data.layout === "narrow" || data.layout === "resize") ? "value" : "");
+        const narrow = data.layout === "narrow" || data.layout === "resize";
+        open(data.rule, data.column === "value" && narrow ? "value" : "");
         if (data.layout === "wide" || data.layout === "resize")
             widths("wide");
+        // Request a narrow, readable column. The table still owns every delegate width that we measure.
+        const floor = narrow ? wholeColumnFloor(Probe.rows(table.sourceModel), data.column, parameter => reference(parameter, data.rule)) : 0;
         if (data.layout === "resize") {
             const before = cellAt(0, data.column).width;
             const initial = checkCells(data.rule, data.column, false);
             compare(initial.overflow, 0, "The wider initial column displays every ordinary rule text unchanged");
-            widths("narrow");
+            widths("narrow", data.column, floor);
             verify(cellAt(0, data.column).width < before, "The same live numeric column genuinely becomes narrower without rebuilding the project");
-        } else if (data.layout === "narrow")
-            widths("narrow");
-        const result = checkCells(data.rule, data.column, data.layout === "narrow" || data.layout === "resize");
+        } else if (narrow)
+            widths("narrow", data.column, floor);
+        const result = checkCells(data.rule, data.column, narrow);
         if (data.layout === "wide") {
             compare(result.overflow, 0, "Ordinary value and uncertainty text is retained whenever the complete text fits");
             verify(result.fitting > 0, "The fit-preserving control includes real nonempty numeric cells");
@@ -269,13 +298,14 @@ TestCase {
             SettingsProof.tooltipOwnedBy(tip, cell) && tip.visible && tip.opened && tip.opacity >= 0.99 &&
             tip.contentItem?.visible && Render.texts(tip.contentItem).some(label => label.text.split("\n").includes(text)));
     }
+    function pointAtNumber(cell) {
+        Ui.scrollIntoView(cell);
+        const point = Ui.clickPoint(cell);
+        return point !== null && TooltipClock.movePointer(cell, point.x, point.y) && cell.hovered;
+    }
     function hoverFullNumber(cell, expected, message) {
         verify(TooltipClock.movePointer(appWindow.contentItem, 1, 1), "Each hover starts outside the numeric table");
-        tryVerify(() => {
-            Ui.scrollIntoView(cell);
-            const point = Ui.clickPoint(cell);
-            return point !== null && TooltipClock.movePointer(cell, point.x, point.y) && cell.hovered;
-        }, 2000, "The real pointer reaches the narrowed cell after its viewport is aligned");
+        tryVerify(() => pointAtNumber(cell), 2000, "The real pointer reaches the narrowed cell after its viewport is aligned");
         let tooltip;
         tryVerify(() => {
             tooltip = SettingsProof.tooltipObjects(cell).find(tip =>
@@ -299,50 +329,96 @@ TestCase {
                 });
         return cases;
     }
+    function popupValueFault(editor, value) {
+        if (Ui.numericText(editor.displayText) !== value)
+            return "the popup does not display the full saved value on opening";
+        const first = editor.positionToRectangle(0);
+        const last = editor.positionToRectangle(editor.text.length);
+        const left = editor.leftPadding, right = editor.width - editor.rightPadding;
+        if (!editor.visible || editor.opacity < 0.99 || first.x < left - 0.5 || last.x > right + 0.5 ||
+            editor.contentWidth > room(editor) + 0.5 || ownWidth(editor, editor.displayText, editor.font.pixelSize, true) > room(editor) + 0.5)
+            return "the full value has glyphs outside the editor viewport";
+        for (let ancestor = editor.parent; ancestor; ancestor = ancestor.parent) {
+            if (!ancestor.clip && ancestor !== appWindow.contentItem)
+                continue;
+            const glyphs = editor.mapToItem(ancestor, first.x, first.y, last.x - first.x, first.height);
+            if (glyphs.x < -0.5 || glyphs.x + glyphs.width > ancestor.width + 0.5 ||
+                glyphs.y < -0.5 || glyphs.y + glyphs.height > ancestor.height + 0.5)
+                return "the popup clips the full value outside its editor";
+        }
+        return "";
+    }
     function test_full_hover(data) {
         open(data.rule, data.column);
         widths("narrow");
+        const value = data.column === "value";
+        const authored = value ? expected.rules[data.rule][0] : expected.rules[data.rule].find(row =>
+            row.block === "wish_2_9" && row.name === "decay_beta_0");
         const rows = Probe.rows(table.sourceModel);
-        let cell = null, ref = null;
-        for (let index = 0; index < rows.length; ++index) {
-            const candidate = reference(rows[index].parameter, data.rule);
-            const rendered = cellAt(index, data.column);
-            const token = chosen(candidate, data.column);
-            const roundedUncertainty = data.column === "su" && candidate.su !== Ui.numericText(token);
-            if ((data.column === "value" || roundedUncertainty) && token !== "" &&
-                ownWidth(rendered, token, columnPixelSize(data.column)) > room(rendered) + 0.01) {
-                cell = rendered;
-                ref = candidate;
-                break;
-            }
-        }
-        verify(cell !== null && ref !== null, "The full-hover witness reaches an actual overflowing saved NCAF number under the current font metrics");
-        const width = cell.width;
+        const index = rows.findIndex(row => row.parameter.blockName === authored.block &&
+                                     row.parameter.uid === "instrument_profile." + authored.name);
+        verify(index >= 0, "The full-number witness reaches the authored NCAF delegate");
+        const ref = reference(rows[index].parameter, data.rule);
+        const cell = cellAt(index, data.column);
+        const forms = referenceForms(ref, data.column);
+        const pixels = columnPixelSize(data.column);
         Ui.scrollIntoView(cell);
         verify(waitForPolish(appWindow.contentItem), "The scrolled numeric hover target completes its actual layout");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The numeric hover target reaches a settled rendered frame");
-        const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: width});
-        verify(binding !== null, "The selected delegate accepts its measured narrow width after scrolling");
-        tryCompare(cell, "width", width, 2000, "The actual hover target is still at the selected narrow width");
-        const token = chosen(ref, data.column);
-        const expectedSize = columnPixelSize(data.column);
-        compare(cell.font.pixelSize, expectedSize, "The narrow NCAF cell keeps the font assigned to its column");
-        verify(ownWidth(cell, token, expectedSize) > room(cell) + 0.01 && !cell.text.includes("…"),
-               "The ordinary token is too wide and the narrow cell avoids an ellipsis");
-        compare(cell.text, ncafVisibleText(cell, ref, data.column),
-                "The narrow NCAF cell displays the independently rounded digits for its available width");
-        if (data.column === "value") {
+        if (value) {
+            verify(TooltipClock.movePointer(appWindow.contentItem, 1, 1), "The editable value hover starts outside the table");
+            tryVerify(() => pointAtNumber(cell), 2000, "The real pointer reaches the editable value in its table cell");
+        }
+        const fault = numericFault(cell, forms, pixels);
+        if (value) {
+            // Editable cells show the full value on opening; a second press into the editor could change what is shown.
             const popup = Ui.parameterPopup(test, cell);
             const editor = Ui.parameterValue(test, cell, popup);
-            Ui.focusParameter(test, editor);
-            tryVerify(() => Ui.numericText(editor.text) === ref.value, 2000,
-                      "Clicking the narrowed editable cell gives its complete saved value");
+            compare(popupValueFault(editor, ref.value), "", "The first press reveals the whole saved value in the editor");
             popup.close();
-            return;
+        } else {
+            Preferences.toolTipLevel = "All";
+            hoverFullNumber(cell, String(ref.su), "Hovering the read-only uncertainty shows its complete plain value");
         }
-        Preferences.toolTipLevel = "All";
-        hoverFullNumber(cell, String(ref.su), "Hovering the read-only uncertainty shows its complete plain value");
+        compare(fault, "", "The authored NCAF number draws a whole permitted form at the table's width");
+    }
+    function test_one_digit_width() {
+        const rule = "iucr_99";
+        open(rule, "value");
+        const authored = expected.rules[rule][0];
+        const rows = Probe.rows(table.sourceModel);
+        const row = rows.find(candidate => candidate.parameter.blockName === authored.block &&
+                              candidate.parameter.uid === "instrument_profile." + authored.name);
+        verify(row !== undefined, "The standalone value uses the authored NCAF parameter");
+        const value = reference(row.parameter, rule);
+        const su = expected.latp[rule][0];
+        const parent = appWindow.contentItem;
+        const valueCell = createTemporaryObject(standaloneValue, parent,
+                                                {item: row.parameter, x: 16, y: 80, height: Style.Sizes.tableRowHeight});
+        const uncertaintyCell = createTemporaryObject(standaloneUncertainty, parent,
+                                                      {number: chosen(su, "su"), basePixelSize: columnPixelSize("su"),
+                                                       x: 16, y: 120, height: Style.Sizes.tableRowHeight});
+        verify(valueCell && uncertaintyCell, "The controlled width uses real value and uncertainty cells outside the table");
+        const faults = [];
+        for (const [cell, ref, column] of [[valueCell, value, "value"], [uncertaintyCell, su, "su"]]) {
+            const forms = referenceForms(ref, column);
+            const pixels = columnPixelSize(column);
+            verify(forms.longer.length > 0, "The standalone " + column + " starts with a longer form");
+            cell.width = oneDigitWidth(cell, forms, pixels);
+            appWindow.update();
+            verify(waitForRendering(cell), "The standalone " + column + " draws at the controlled width");
+            const fault = numericFault(cell, forms, pixels, true);
+            if (fault)
+                faults.push(column + ": " + fault);
+        }
+        compare(faults, [], "The controlled width draws a whole one-digit form for Value and s.u.");
+    }
+    // A table keeps its own number of digits (ADR-0017 §21): the Report gives a value without an uncertainty the five
+    // significant digits the dictionary has for these items, as 26.21 does. The saved file keeps every digit.
+    function reported(ref) {
+        const plain = Math.abs(ref.value) >= 0.001 && Math.abs(ref.value) < 1000;
+        return ref.su === null && plain ? String(Number(ref.value.toPrecision(5))) : chosen(ref, "value");
     }
     function reportTexts() {
         Ui.click(test, Probe, appWindow, "appBar.tab.report");
@@ -361,18 +437,17 @@ TestCase {
             compare(found.length, 1, "Each independent bank and asymmetry identity addresses exactly one Report parameter");
             const row = found[0];
             compare(row.value, ref.value, "The Report model retains the independently authored number");
-            // Value cells use file precision. The unsplit text uses the item's five-significant-digit
-            // display format for a value without an uncertainty.
+            // The unsplit text uses the item's precision inside the decimal range.
             if (ref.su === null) {
                 compare(row.su, null, "A parameter without a saved uncertainty has no uncertainty in the Report model");
-                compare(row.text, String(Number(ref.value.toPrecision(5))), "The unsplit Report text uses display precision without an uncertainty");
+                compare(row.text, reported(ref), "The unsplit Report text uses the Report's own precision and the fixed notation boundary");
             } else {
                 const bracket = ref.saved.slice(ref.value_text.length);
                 const exponentForm = ref.value_scientific.replace("e", bracket + "e");
-                compare(row.text, Ui.shorterRoundedNumber(ref.saved, exponentForm),
+                compare(row.text, Ui.roundedDisplay(ref.saved, exponentForm),
                         "The unsplit Report text keeps the independently rounded bracketed uncertainty");
             }
-            compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in its shorter form");
+            compare(row.value_cell, reported(ref), "The Report shows the independently rounded value in the required notation");
             compare(row.su_cell ?? "", chosen(ref, "su"), "The Report shows the independently rounded uncertainty or leaves it blank");
             texts.push([row.text, row.value_cell, row.su_cell ?? ""]);
         }
@@ -410,7 +485,7 @@ TestCase {
         savedTexts(data.rule);
     }
     function openLatp(rule) {
-        location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-xray-cwl_latp_scan-4f/project"));
+        location = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project"));
         const experimentFile = "experiments/bm01.edi";
         let text = SettingsProof.text(location, experimentFile);
         for (const ref of expected.latp[rule]) {
@@ -434,23 +509,6 @@ TestCase {
         fuzzyCompare(parameter.uncertainty, found.su, found.su * 1e-12, "The LATP uncertainty is the authored rounding seam rather than a fitted-output pin");
         return found;
     }
-    function narrowLatpCell(cell, text) {
-        const narrowRoom = Math.floor(ordinaryWidth(cell, text) * 0.6);
-        const width = narrowRoom + cell.leftPadding + cell.rightPadding;
-        const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: width});
-        verify(binding !== null, "The real LATP uncertainty delegate accepts a narrower width");
-        tryCompare(cell, "width", width, 2000, "The LATP uncertainty reaches its narrower live layout");
-        return binding;
-    }
-    // The forms a narrow cell may show for a number written with a power of ten: its own digits, then fewer, never
-    // fewer than two, in the same font (ADR-0017).
-    function narrowForms(number, text) {
-        const digits = text.split("×")[0].replace(/[^0-9]/g, "").length;
-        const forms = [text];
-        for (let kept = digits - 1; kept >= 2; --kept)
-            forms.push(Ui.scientificText(number.toExponential(kept - 1)));
-        return forms;
-    }
     function test_latp_own_exponent_data() {
         const cases = [];
         for (const rule of ["iucr_19", "iucr_99"])
@@ -462,39 +520,58 @@ TestCase {
                 });
         return cases;
     }
+    function compactSidebarFault(wideWidth) {
+        if (Style.Sizes.sideBarBelow)
+            return "the Analysis sidebar is below the chart";
+        const page = Ui.page(appWindow);
+        const sidebar = Ui.find(page, "workflow.analysis.sidebarHost", true);
+        const pane = Ui.find(page, "workflow.analysis.mainContent", true);
+        if (!sidebar || !pane)
+            return "the Analysis sidebar or chart pane is missing";
+        const root = appWindow.contentItem;
+        const side = sidebar.mapToItem(root, 0, 0, sidebar.width, sidebar.height);
+        const view = pane.mapToItem(root, 0, 0, pane.width, pane.height);
+        const beside = side.x >= view.x + view.width - 1 || view.x >= side.x + side.width - 1;
+        const overlap = Math.min(side.y + side.height, view.y + view.height) - Math.max(side.y, view.y);
+        if (!beside || overlap <= 1)
+            return "the Analysis sidebar is not beside the chart";
+        const compact = AppSizes.sideBarSteps.compact;
+        if (Preferences.sideBarWidthMode !== "compact" || !(compact > 0) || side.width >= wideWidth || Math.abs(side.width - compact) >= 1)
+            return "the actual sidebar is " + side.width + " px, expected the " + compact + " px Compact preset";
+        return "";
+    }
     function test_latp_own_exponent(data) {
+        const narrow = data.layout === "narrow";
+        if (narrow)
+            appWindow.width = 1600;
+        Preferences.sideBarWidthMode = "auto";
         openLatp(data.rule);
         const rows = Probe.rows(table.sourceModel), failures = [];
-        let overflow = 0;
+        let wideWidth = 0;
+        if (narrow) {
+            const timeLeft = Ui.readinessDeadline(test, 2000, "the Compact Analysis sidebar");
+            wideWidth = sidebarWidth("analysis", timeLeft);
+            Preferences.sideBarWidthMode = "compact";
+            tryVerify(() => compactSidebarFault(wideWidth) === "", timeLeft(),
+                      "The real Analysis sidebar narrows to its Compact preset beside the chart");
+            verify(waitForPolish(table, timeLeft()), "The LATP table finishes layout in the Compact sidebar");
+            appWindow.update();
+            verify(waitForRendering(table, timeLeft()), "The Compact sidebar draws the production LATP table");
+        }
+        const checkLayout = narrow ? () => compare(compactSidebarFault(wideWidth), "",
+                                                    "Each measured LATP cell is in the drawn Compact landscape sidebar") : null;
         rows.forEach((row, index) => {
             const ref = latpReference(row.parameter, data.rule);
-            const value = cellAt(index, "value");
-            const cell = cellAt(index, "su");
-            const wanted = chosen(ref, "su");
-            const binding = data.layout === "narrow" ? narrowLatpCell(cell, wanted) : null;
-            const exceeds = ordinaryWidth(cell, wanted) > room(cell) + 0.5;
-            if (exceeds)
-                overflow++;
-            for (const [name, number, forms] of [["uncertainty", cell, narrowForms(ref.su, wanted)],
-                                                 ["value", value, narrowForms(ref.value, chosen(ref, "value"))]]) {
-                // The longest form with room for it, or the shortest one, which the column clips.
-                const right = forms.find(text => ownWidth(number, text) <= room(number) + 0.01) ?? forms[forms.length - 1];
-                if (number.text !== right)
-                    failures.push(ref.phase + ": " + name + " " + number.text + " expected " + right);
-                // The s.u. column has the smaller hint size (ADR-0140); neither column shrinks it further.
-                if (number.font.pixelSize !== (name === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize))
-                    failures.push(ref.phase + ": the " + name + " left the table's font size");
-                if (number.truncated === true || /…|\.\./.test(number.text))
-                    failures.push(ref.phase + ": the " + name + " lost characters to an ellipsis");
-                if (ownWidth(number, right) <= room(number) && number.contentWidth > room(number) + 0.5)
-                    failures.push(ref.phase + ": the " + name + " exceeds its column although a form fits");
+            for (const column of ["value", "su"]) {
+                const cell = cellAt(index, column, checkLayout);
+                const forms = referenceForms(ref, column);
+                const pixels = columnPixelSize(column);
+                const fault = numericFault(cell, forms, pixels);
+                if (fault)
+                    failures.push(ref.phase + "/" + column + ": " + fault);
             }
-            if (binding !== null)
-                binding.when = false;
         });
-        if (data.layout === "narrow")
-            verify(overflow > 0, "The forced-narrow LATP column has less room than a full-size selected token needs");
-        compare(failures.length, 0, "Each LATP uncertainty keeps its font and the longest form its column has room for: " + failures.join("; "));
+        compare(failures.length, 0, "Each LATP number keeps its font and draws the longest whole form its column has room for: " + failures.join("; "));
     }
     function test_latp_full_hover_data() {
         return ["iucr_19", "iucr_99"].map(rule => ({
@@ -509,22 +586,19 @@ TestCase {
         for (let index = 0; index < rows.length; ++index) {
             const ref = latpReference(rows[index].parameter, data.rule);
             const cell = cellAt(index, "su");
-            const wanted = chosen(ref, "su");
-            const binding = narrowLatpCell(cell, wanted);
-            const forms = narrowForms(ref.su, wanted);
-            const best = forms.find(text => ownWidth(cell, text) <= room(cell) + 0.01) ?? forms[forms.length - 1];
-            compare(cell.text, best, "The narrow LATP cell uses the longest uncertainty form its column can show");
-            compare(cell.font.pixelSize, Style.Sizes.textMinorPixelSize, "The narrow LATP uncertainty keeps its column's font size");
+            const forms = referenceForms(ref, "su");
+            const pixels = columnPixelSize("su");
             Ui.scrollIntoView(cell);
             verify(waitForPolish(appWindow.contentItem), "The scrolled LATP uncertainty target completes its actual layout");
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The LATP uncertainty target reaches a settled rendered frame");
+            const fault = numericFault(cell, forms, pixels);
             hoverFullNumber(cell, ref.full_su, "Hovering the compact LATP uncertainty shows its full authored value");
-            binding.when = false;
+            compare(fault, "", "The LATP uncertainty draws a whole permitted form at the table's width");
         }
     }
-    function sidebarWidth(page) {
-        Ui.waitForWorkflowPage(test, appWindow);
+    function sidebarWidth(page, timeLeft = ms => ms) {
+        Ui.waitForWorkflowPage(test, appWindow, null, timeLeft);
         const sidebar = Ui.find(Ui.page(appWindow), "workflow." + page + ".sidebarHost", true);
         verify(sidebar !== null, "The active workflow page exposes its real sidebar host");
         const left = sidebar.mapToItem(appWindow.contentItem, 0, 0).x;
@@ -595,8 +669,14 @@ TestCase {
         const order = ["", "Name", "Start", "Value", "Unit", "s.u.", "Change", "Min", "Max", "Shared", "Free"];
         const base = ["", "Name", "Value", "s.u.", "Shared", "Free"]; // The row number heading is blank.
         const priority = ["Unit", "Start", "Min", "Max", "Change"];
-        const smallestLandscape = Math.ceil(AppSizes.sideBarBelowWidth);
-        verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable landscape transition");
+        const smallestLandscape = Math.ceil(AppSizes.switchWidth);
+        verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable split-view transition");
+        settleWindowWidth(smallestLandscape);
+        const analysis = Ui.page(appWindow);
+        const main = findChild(analysis, "workflow.analysis.mainContent");
+        const side = findChild(analysis, "workflow.analysis.sidebarHost");
+        tryVerify(() => Ui.exposed(main) && Ui.exposed(side) && side.width < appWindow.width, 2000,
+                  "The column sequence starts at the first side-by-side width rather than in the full-width narrow sidebar");
         let step = 0;
         for (let width = smallestLandscape; width <= 1800; width += 10) {
             settleWindowWidth(width);
@@ -629,6 +709,8 @@ TestCase {
         assertAlignedColumns(adp);
         compare(wide.length, 10, "Atomic displacement shows row number, ID, type, Iso/eq and six tensor components");
         settleWindowWidth(960);
+        Ui.showSidebar(test, Probe, appWindow);
+        tryCompare(AppState, "sideMoving", false, 2000, "The sidebar has finished moving");
         adp.forceLayout();
         const narrow = shownColumns(adp.headerItem);
         compare(narrow.map(item => item.text), wide, "Atomic displacement keeps all headings and rows when space shrinks");

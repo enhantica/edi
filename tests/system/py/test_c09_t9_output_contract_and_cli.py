@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from conftest import calculator_load_warning, crysta_reference_prefix
+from tests.fixtures import bounded_wish
 from tests.fixtures.correlations.machine_record import without_pair_count
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -39,13 +40,6 @@ def _single_project() -> Path:
 def _joint_cheap_project() -> Path:
     """The cheapest joint corpus vehicle — the fixed two-bank case (P1.2b F-cheap)."""
     return _corpus_project('ncaf-wish-3bank-s5')
-
-
-def _conformance_case() -> Path:
-    """The ruled conformance vehicle (ruling 3): the 3-bank corpus case."""
-    from conftest import corpus_case_dir
-
-    return corpus_case_dir('ncaf-wish-3bank-s5')
 
 
 REL_EPSILON = 5e-9
@@ -344,13 +338,24 @@ def _field_class(key: str) -> str | None:
     return None
 
 
-def _within_tolerance(actual: str, expected: str) -> bool:
+def _within_tolerance(actual: str, expected: str, relative: float) -> bool:
     actual_value = float(actual)
     expected_value = float(expected)
     return abs(actual_value - expected_value) <= max(
-        REL_EPSILON * abs(expected_value),
+        relative * abs(expected_value),
         ABS_EPSILON,
     )
+
+
+def _chi_square_relative_bound(loaded_points: int) -> float:
+    # Each nonnegative sum of the same terms has relative error at most gamma(n-1).
+    # Two ten-significant-digit renderings add at most 5e-10 each. Include binary
+    # decoding roundoff and divide by the lower possible rendered reference.
+    unit_roundoff = 2.0**-53
+    nu = (loaded_points - 1) * unit_roundoff
+    gamma = nu / (1.0 - nu)
+    one_record = (1.0 + gamma) * (5e-10 + unit_roundoff) + gamma
+    return 2.0 * one_record / (1.0 - one_record)
 
 
 def _conformance_differences(left: str, right: str) -> list[str]:
@@ -372,7 +377,10 @@ def _conformance_differences(left: str, right: str) -> list[str]:
                 differences.append(f'{key}: exact mismatch')
             continue
         if classification in {'tolerance-seeded', 'tolerance-provisional'}:
-            if not _within_tolerance(right_values[key], left_values[key]):
+            relative = REL_EPSILON
+            if key.startswith('bank.') and key.endswith('.chi_square'):
+                relative = _chi_square_relative_bound(int(left_values['n_points_loaded']))
+            if not _within_tolerance(right_values[key], left_values[key], relative):
                 differences.append(f'{key}: tolerance mismatch ({classification})')
             continue
         differences.append(f'{key}: unclassified field')
@@ -419,23 +427,13 @@ def _outside_ranges(values: Iterable[float], ranges: list[tuple[float, float]]) 
 
 
 def _stage_bounded_conformance(destination: Path) -> tuple[Path, int]:
-    """Stage the 3-bank case's committed bounded-analysis variant, in place (no data copied).
+    """Stage the 3-bank case with its committed bounded analysis and one bank's rise rate held.
 
-    Experiments/structures are symlinks into the corpus case; the analysis is the case's own
-    committed `bounded-analysis/analysis.edi`, whose declared `_minimizer.max_iterations` is
-    the ONE source of the bound for both CLIs.
+    The analysis's declared `_minimizer.max_iterations` is the ONE source of the bound for both
+    CLIs.
     """
-    case = _conformance_case()
-    staged = destination / 'bounded-project'
-    staged.mkdir()
-    for child in ('experiments', 'structures'):
-        (staged / child).symlink_to(case / 'project' / child, target_is_directory=True)
-    project_edi = case / 'project' / 'project.edi'
-    if project_edi.is_file():
-        (staged / 'project.edi').symlink_to(project_edi)
-    (staged / 'analysis').mkdir()
-    bounded = (case / 'bounded-analysis' / 'analysis.edi').read_text(encoding='utf-8')
-    (staged / 'analysis' / 'analysis.edi').write_text(bounded, encoding='utf-8')
+    staged = bounded_wish.stage(destination)
+    bounded = (staged / 'analysis/analysis.edi').read_text(encoding='utf-8')
     declared = re.search(r'^_minimizer\.max_iterations (\d+)$', bounded, re.MULTILINE)
     assert declared is not None, 'the bounded-analysis variant must declare its bound'
     return staged, int(declared.group(1))
@@ -520,6 +518,16 @@ elapsed_ms=29.375
     ], 'the conformance differ must report only the seeded tolerance mismatch'
 
     provisional = base + 'bank.wish_1_10.n_points=3758\nbank.wish_1_10.rwp=0.154\n'
+    chi_key = 'bank.wish_1_10.chi_square'
+    chi_record = provisional + f'{chi_key}=10000\n'
+    near = _replace_line(chi_record, chi_key, '10000.00001')
+    far = _replace_line(chi_record, chi_key, '10000.00002')
+    assert _conformance_differences(chi_record, near) == [], (
+        'Bank chi-square allows a ten-digit reporting step at the derived rounding bound'
+    )
+    assert _conformance_differences(chi_record, far) == [
+        f'{chi_key}: tolerance mismatch (tolerance-provisional)'
+    ], 'Bank chi-square rejects a difference over the summation and reporting bound'
     provisional_change = _replace_line(provisional, 'bank.wish_1_10.rwp', '0.155')
     assert _conformance_differences(provisional, provisional_change) == [
         'bank.wish_1_10.rwp: tolerance mismatch (tolerance-provisional)'

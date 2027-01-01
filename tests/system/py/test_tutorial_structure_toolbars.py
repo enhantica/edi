@@ -31,7 +31,7 @@ def structure_views(tmp_path_factory, delivered_views):  # noqa: F811 - shared m
         ('pd-neut-cwl_lbco-hrpt', 'crystal'),
         ('pd-neut-cwl_cosio-d20_2k', 'magnetic'),
     ]:
-        project = api().Project.load(ROOT / 'docs/user/cli' / case / 'project')
+        project = api().Project.load(ROOT / 'tests/fixtures/projects' / case / 'project')
         project.report.html_offline = True
         view = project.display.structure()
         parsed = Scripts(view._repr_html_())
@@ -75,6 +75,7 @@ def structure_buttons(magnetic):
     return result
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize(
     'surface', ['report-crystal', 'notebook-crystal', 'report-magnetic', 'notebook-magnetic']
 )
@@ -122,6 +123,7 @@ def test_structure_controls_order_icons_and_magnetic_controls_match_qml(surface,
             ), 'Gate 9: the structure toolbar uses each glyph from the shared app font'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['notebook-crystal', 'report-magnetic', 'notebook-magnetic'])
 def test_each_structure_view_has_the_separate_rightmost_save_image_group(surface, structure_views):
     check_save_group('report', {'report': structure_views[surface]})

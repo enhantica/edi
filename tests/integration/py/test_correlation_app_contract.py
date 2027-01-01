@@ -192,10 +192,18 @@ def test_wyckoff_open_list_and_closed_display_have_separate_formats():
 
 def assert_instrument_file_column(experiments):
     experiment_header = block(experiments, 'header:')
-    captions = re.findall(r'text:\s*qsTr\("([^"]+)"\)', experiment_header)
+    # Two headings can give way to an icon in a narrow table; their words stay in both forms.
+    captions = re.findall(
+        r'\btext:\s*(?:drawn \? glyph\.text : )?qsTr\("([^"]+)"\)', experiment_header
+    )
     assert captions == ['Fitted', 'Name', 'Type', 'Datasets', 'Instrument file'], (
         'Grouped experiments put Instrument file after Datasets and retain their existing columns'
     )
+    for caption in ('Fitted', 'Instrument file'):
+        for name in ('fullText', 'Accessible.name'):
+            assert f'{name}: qsTr("{caption}")' in experiment_header, (
+                f'The {caption} heading keeps its words when it is drawn as an icon'
+            )
     instrument = object_id(experiments, 'instrumentCell')
     holds = property_value(instrument, 'holds')
     scopes = """
@@ -363,8 +371,8 @@ return observed;
     filler = block(common, 'readonly property int fillerIndex: {').split('{', 1)[1]
     filler = filler.rsplit('}', 1)[0]
     widths_check = (
-        'const observations=[[930,[]],[360,[]],[930,["T","P","H"]],'
-        '[520,["T","P","H"]]].map(([width,scanColumns])=>{'
+        'const observations=[[930,[]],[360,[]],[930,["T","Press","H"]],'
+        '[520,["T","Press","H"]]].map(([width,scanColumns])=>{'
         'const group={scan:scanColumns.length>0,scanColumns,'
         'fitColumnWidth:35,startColumnWidth:31};'
         'const numberColumnWidth=20,controlColumnWidth=25,rowPadding=3,contentGap=14;'
@@ -439,12 +447,13 @@ return observed;
     assert observations[2] == [
         [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
         [[20, 25, 35, 139, -1, 0.001, 0.001, 25], 4, 0, 0],
-        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 80, 278],
+        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 40, 158],
         [[20, 25, 35, 131, 90, 31, -1, 0.001], 6, 40, 158],
     ], (
         'Name keeps its natural width when roomy and yields with scan values under pressure. '
         'The scan file stays within the fixture cut and natural widths of 90 and 140, '
-        'Start follows it at its own width, and extracted values receive the spare space. '
+        'Start follows it at its own width, and the extracted values are all as wide as the '
+        'widest whole text among them, also where there is more room. '
         'On ordinary lists the file remains the filler and Start has no visible column.'
     )
 
@@ -505,16 +514,27 @@ def test_create_location_joins_folder_and_edited_name_once(folder, name, expecte
 def test_save_asks_once_then_uses_the_existing_location():
     source = text('Main.qml')
     accepted = body(item(source, 'saveAs.choice'), 'onAccepted:')
+    picker = body(object_id(source, 'saveZip'), 'onAccepted:')
+    replace = body(item(source, 'saveAs.replace'), 'onAccepted:')
     script = (
         """let asks=0,saves=0,assistantSaveIntent="";const typed=[];
-    const calls=[];
+    const calls=[],replacement=[];
+    let currentRequest=53;
+    const saveReplace={request:0,visible:true,
+      open(){this.visible=true;
+        replacement.push(['question',this.request,this.folder.split(String.fromCharCode(92)).join('/'),
+          this.projectName])}};
     const saveAsChoice={
       zip:false,h5:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy",
       open(){asks++}};
     const WebFiles={available:false};
     const window={saveProjectAs,assistantSaveIntent:'',
       finishTyping(){typed.push(asks+saves)}};
-    const AppState={textEdit:null};
+    const AppState={textEdit:null,
+      retirePopup(popup){replacement.push(['retire',popup===saveReplace,popup.visible]);
+        popup.visible=false},
+      saveAsFinished(saved){replacement.push(['settled',saved])}};
+    const DialogFolders={remember(key,path){replacement.push(['remember',key,path])}};
     const saveError={open(){throw Error('save failed')}};
     let tutorial=false;
     const guard=()=>true;
@@ -526,12 +546,20 @@ def test_save_asks_once_then_uses_the_existing_location():
       setNextSaveData(value){if(value!=="")throw Error('Unexpected linked data')},
       downloadWebProject(owner,name){calls.push(['download',owner===guard,name])},
       saveWebProjectAs(format,copy,owner){calls.push(['web',format,copy,owner===guard])},
+      saveAsCurrent(request){return request===currentRequest},
+      answerSaveAs(request,path,zip,ending){
+        replacement.push(['answer',request,path,zip,ending]);return path+'.'+ending},
+      finishSaveAs(request){
+        replacement.push(['write',request]);currentRequest=0;return true},
       suggestedSaveTarget(zip){return zip?'/chosen/name.zip':'/chosen/name'}};
-    const saveZip={openAt(path){calls.push(['zip',path])}};
+    const saveZip={request:53,selectedFile:'/chosen/name',ending:'zip',
+      openAt(path){calls.push(['zip',path])}};
     const saveFolder={openAt(path){calls.push(['folder',path])}};
     function saveProject(){SAVE_ACTION}
     function saveProjectAs(intent=""){SAVE_AS_ACTION}
     function accept(){with(saveAsChoice){ACCEPT_CHOICE}}
+    function acceptArchiveName(){with(saveZip){ACCEPT_ARCHIVE}}
+    function acceptReplace(){with(saveReplace){CONFIRM_REPLACE}}
     saveProject();Session.needsSaveAs=false;saveProject();
     for(const browser of [false,true])
     for(const zip of [false,true])for(const copy of [false,true]){
@@ -540,10 +568,13 @@ def test_save_asks_once_then_uses_the_existing_location():
     tutorial=true;accept();saveAsChoice.diskWritable=true;accept();
     tutorial=false;saveAsChoice.h5=true;
     for(const copy of [false,true]){saveAsChoice.copy=copy;accept();}
-    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],typed,calls}));"""
+    WebFiles.available=false;acceptArchiveName();acceptReplace();acceptReplace();
+    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],typed,calls,replacement}));"""
         .replace('SAVE_ACTION', body(source, 'function saveProject('))
         .replace('SAVE_AS_ACTION', body(source, 'function saveProjectAs('))
         .replace('ACCEPT_CHOICE', accepted)
+        .replace('ACCEPT_ARCHIVE', picker)
+        .replace('CONFIRM_REPLACE', replace)
     )
     outcome = run_javascript(script, timeout=3)
     assert outcome.returncode == 0, (
@@ -575,6 +606,18 @@ def test_save_asks_once_then_uses_the_existing_location():
     ], (
         'The native Save chooser preserves destinations and flags, routes NeXus, and carries '
         'tutorial ownership across both browser routes'
+    )
+
+    assert observed['replacement'] == [
+        ['retire', True, True],
+        ['remember', 'saveProject', '/chosen/name'],
+        ['answer', 53, '/chosen/name', True, 'zip'],
+        ['question', 53, '/chosen', 'name.zip'],
+        ['write', 53],
+        ['settled', True],
+    ], (
+        'Save As retires an earlier question and writes the confirmed archive once '
+        'using the same request the picker supplied'
     )
 
 

@@ -14,20 +14,25 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
     }
   },
   "quantities": {
     "n_free": {
       "value": 25.0,
-      "kind": "reference",
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.0504,
-      "kind": "reference",
+      "value": 0.04575958981,
+      "kind": "regression-pin",
       "tol_abs": null,
-      "tol_rel": 0.05
+      "tol_rel": 1e-06
     },
     "param.lbco.Co.adp_iso.value": {
       "value": 0.38673797,
@@ -36,9 +41,9 @@
       "tol_rel": null
     },
     "param.lbco.O.adp_iso.value": {
-      "value": 2.3471186,
-      "kind": "reference",
-      "tol_abs": 0.06335945996,
+      "value": 2.16779999,
+      "kind": "regression-pin",
+      "tol_abs": 0.05793276752,
       "tol_rel": null
     },
     "param.lbco.cell_length_a.value": {
@@ -54,16 +59,42 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 16.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 4.156375384,
+      "value": 3.425088823,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
+    }
+  },
+  "references": {
+    "engine": "FullProf 8.40",
+    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-tof_lbco-si-mcstas/reference.json",
+    "project": "tests/fixtures/projects/pd-neut-tof_lbco-si-mcstas",
+    "difference": "The values belong to the model with B iso of La, Ba and Si fixed at 0.5; the project now fixes them at 0.2, 0.2 and 0.89.",
+    "quantities": {
+      "n_free": {
+        "value": 25.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
+      "rwp": {
+        "value": 0.0504,
+        "kind": "reference",
+        "tol_abs": null,
+        "tol_rel": 0.05
+      },
+      "param.lbco.O.adp_iso.value": {
+        "value": 2.3471186,
+        "kind": "reference",
+        "tol_abs": 0.06335945996,
+        "tol_rel": null
+      }
     }
   }
 }

@@ -45,7 +45,18 @@ EaComponents.ListView {
     // Up and Down move the current row as a click does (the owner, 2026-10-22): the row is selected in a selectable
     // table and reported as activated, so a page holding its current row moves too. A passive table (nothing
     // selectable and no current row) keeps the keys, and a text editor keeps its own.
-    Keys.onPressed: event => ApplicationInfo.tableKeyPressed(event)
+    Keys.onPressed: event => {
+        // Left and right move the view of a table wider than its room to its next column. A field in use keeps them, and at
+        // the end they are not taken.
+        if (scrollsSideways && table.Window.activeFocusItem?.cursorPosition === undefined && event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+            const next = placeBeside(event.key === Qt.Key_Right);
+            event.accepted = Math.abs(next - contentX) > 0.5;
+            if (event.accepted)
+                contentX = next;
+            return;
+        }
+        ApplicationInfo.tableKeyPressed(event);
+    }
     // Rows are made when they come into view, never ahead of it: rows made ahead are built a few per frame in
     // the background, and a page's tables kept laying out for about a second after a project opened. The columns fit
     // every row of the model, measured when the content changes (fitWholeModel), so scrolling never moves one (the
@@ -196,7 +207,16 @@ EaComponents.ListView {
     }
     function numbersHeld(): bool {
         const project = Session.project;
-        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput && !table.Window.activeFocusItem.readOnly;
+        if (project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running))
+            return true;
+        // A field of this table in use; one elsewhere in the window holds nothing here.
+        const field = table.Window.activeFocusItem;
+        if (!(field instanceof TextInput) || field.readOnly)
+            return false;
+        let item = field;
+        while (item !== null && item !== table)
+            item = item.parent;
+        return item === table;
     }
     // -1 until the rows in view are laid out.
     function firstRowInView(): int {
@@ -245,7 +265,10 @@ EaComponents.ListView {
     Timer {
         id: numbersLater
         interval: 1000
-        onTriggered: table.readNumbers()
+        onTriggered: {
+            table.changeAtRest();
+            table.readNumbers();
+        }
     }
     Connections {
         target: table.narrowsFirst ? Session.project : null
@@ -265,6 +288,58 @@ EaComponents.ListView {
         function onRunningChanged() {
             table.numbersChanged();
         }
+    }
+    // What a table that sets its own widths changes at the same rest, once: a scan's wider value.
+    property var waitingChange: null
+    function waitForRest(change): void {
+        waitingChange = change;
+        numbersLater.restart();
+    }
+    function changeAtRest(): void {
+        if (!columnFitLife.alive || waitingChange === null)
+            return;
+        if (!visible || moving || ScrollBar.vertical?.pressed || ScrollBar.horizontal?.pressed || numbersHeld()) {
+            numbersLater.restart();
+            return;
+        }
+        const change = waitingChange;
+        waitingChange = null;
+        keepPlace(change);
+    }
+    // Where each column beside the kept ones begins and ends in the row, a cell of several numbers by its parts
+    // (`columnParts`, from the cell's left).
+    property var columnParts: ({})
+    readonly property real keptWidth: columnWidths.slice(0, pinnedColumns).reduce((sum, width) => sum + width, (pinnedColumns - 1) * EaStyle.Sizes.tableColumnSpacing)
+    function columnPlaces(): var {
+        const places = [];
+        let at = 0;
+        columnWidths.forEach((width, column) => {
+            if (width <= 0.5)
+                return;
+            if (column >= pinnedColumns)
+                for (const [from, to] of columnParts[column] ?? [[0, width]])
+                    places.push([at + from, at + to]);
+            at += width + EaStyle.Sizes.tableColumnSpacing;
+        });
+        return places;
+    }
+    // The scroll that shows the next column to the right, or to the left, whole.
+    function placeBeside(right: bool): real {
+        const at = contentX - originX;
+        const places = columnPlaces().map(([from, to]) => right ? Math.min(from - keptWidth, to + rowPadding - width) : from - keptWidth);
+        const next = right ? Math.min(contentWidth - width, ...places.filter(place => place > at + 0.5)) : Math.max(0, ...places.filter(place => place < at - 0.5));
+        return originX + next;
+    }
+    // Other widths in a table scrolled sideways: its end stays its end, else the first column shown stays where it is.
+    function keepPlace(change): void {
+        const at = contentX - originX;
+        const ends = at >= contentWidth - width - 1;
+        const places = columnPlaces();
+        const first = places.findIndex(place => place[0] + 0.01 >= at + keptWidth);
+        change();
+        combineWidths();
+        if (at > 0)
+            contentX = originX + Math.max(0, Math.min(contentWidth - width, ends || first < 0 ? contentWidth - width : at + columnPlaces()[first][0] - places[first][0]));
     }
     // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
     property int pinnedColumns: 1
@@ -292,7 +367,8 @@ EaComponents.ListView {
                     continue;
                 followed.add(cell);
                 const clear = () => cell.x + 0.01 >= last.x + last.width + table.contentX - table.originX;
-                cell.opacity = Qt.binding(() => clear() && !cutAtRight(cell, last) ? 1 : 0);
+                if (cell.showsParts !== true)
+                    cell.opacity = Qt.binding(() => clear() && !cutAtRight(cell, last) ? 1 : 0);
             }
         };
         follow();
@@ -327,6 +403,12 @@ EaComponents.ListView {
     function cutAtRight(cell: Item, last: Item): bool {
         return cell.x + cell.width > width + contentX - originX + 0.01 && cell.width <= width - last.x - last.width && (cell !== focusedCell || table.Window.activeFocusItem?.readOnly === true);
     }
+    // A cell of several numbers side by side (`showsParts`, a scan's values) shows each of them that is whole in view, from
+    // `left` to `right` in the cell, as if each had its own column.
+    function partInView(cell: Item, left: real, right: real): bool {
+        const last = scrollsSideways && cell.parent !== null ? cell.parent.children[pinnedColumns - 1] : null;
+        return last === null || cell.x + left + 0.01 >= last.x + last.width + contentX - originX && cell.x + right <= width + contentX - originX + 0.01;
+    }
     // The cell that has the focus, itself or in its field or list. The keyboard may give it to one that is not shown, which
     // then comes into view; scrolled under the kept columns it loses it, as nobody types into a field that is not seen.
     readonly property Item focusedCell: {
@@ -355,6 +437,8 @@ EaComponents.ListView {
             contentX = Math.max(originX, originX + end + rowPadding - width);
     }
     onContentXChanged: {
+        if (waitingChange !== null)
+            numbersLater.restart();
         const kept = keptOver(focusedCell);
         if (kept >= 0 && focusedCell.x + 0.01 < kept + contentX - originX)
             table.Window.activeFocusItem.focus = false;
@@ -370,15 +454,14 @@ EaComponents.ListView {
             visible: width > 0
             hoverEnabled: true
             cursorShape: undefined
-            onClicked: mouse => table.pressRow(row, mouse.modifiers)
+            onClicked: mouse => table.pressRow(row, mouse)
         }
     }
-    function pressRow(row: Item, modifiers: int): void {
-        if (row === null || row.index < 0)
-            return;
-        currentIndex = row.index;
-        endEditing();
-        selectWithModifiers(row.index, modifiers);
+    // By the row's own click area, which lies in its tint.
+    function pressRow(row: Item, mouse: var): void {
+        for (const area of (row as TableRow)?.tint?.children ?? [])
+            if (area instanceof MouseArea)
+                area.clicked(mouse);
     }
     Component {
         id: pinShift
@@ -407,7 +490,7 @@ EaComponents.ListView {
                 visible: table.contentX > table.originX
                 hoverEnabled: true
                 cursorShape: undefined
-                onClicked: mouse => table.pressRow(parent.row, mouse.modifiers)
+                onClicked: mouse => table.pressRow(parent.row, mouse)
             }
         }
     }
@@ -469,12 +552,13 @@ EaComponents.ListView {
     property var columnSamples: ({})
     onColumnSamplesChanged: fitKinds()
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
-    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
-    // column names one, the
-    // widths come from the kinds, the headers and the model alone: no row is made to measure them, so they are known
-    // while the table's group is folded and a first unfold changes nothing (edi ADR-0105). A table
-    // whose text is not a plain role (icons, a selector, a derived text) is measured from its rows.
+    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels, or {role, bare: true} for
+    // cells that draw it without the cell margins. A text put together from roles is a function of the row, in place of
+    // the role. When every text column names one, the widths come from the kinds, the headers and the model alone: no row
+    // is made to measure them, so they are known while the table's group is folded and a first unfold changes nothing (edi
+    // ADR-0105). A table whose text comes with more than its letters (icons, a selector) is measured from its rows.
     property var columnTexts: []
+    onColumnTextsChanged: Qt.callLater(refit)
     readonly property bool kindModel: columnKinds.length > 0
     function kindIsControl(kind: var): bool {
         return kind === "control" || kind === "mark";
@@ -501,7 +585,7 @@ EaComponents.ListView {
     // The titles of a table whose text columns drop. Each column keeps at least its whole title and five characters, which
     // the titles alone give, so the columns shown are known before any row is measured (T6).
     property var columnTitles: []
-    readonly property var columnMinimums: columnTitles.map(title => title === "" ? 0 : Math.max(5 * EaStyle.Sizes.fontPixelSize, Math.ceil(metrics.advanceWidth(title))))
+    property var columnMinimums: columnTitles.map(title => title === "" ? 0 : Math.max(5 * EaStyle.Sizes.fontPixelSize, Math.ceil(metrics.advanceWidth(title))))
     property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
     // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
     property bool pitchedButtons: false
@@ -621,7 +705,7 @@ EaComponents.ListView {
             EaElements.MenuItem {
                 objectName: "table.copyValue"
                 text: copyMenu.hidden ? qsTr("Copy value %1").arg(copyMenu.value) : qsTr("Copy value")
-                enabled: copyMenu.value !== ""
+                allowed: copyMenu.value !== ""
                 onTriggered: ApplicationInfo.copyText(copyMenu.value)
             }
             EaElements.MenuItem {
@@ -766,6 +850,30 @@ EaComponents.ListView {
         if (kindModel && contentWidths.length > 0)
             Qt.callLater(combineWidths);
     }
+    // Another title in a header cell: the rows' widths are used again as measured, but only while that measure holds. It
+    // is these columns', and neither runs nor has been asked for again; else the rows are measured again.
+    function measureHolds(): bool {
+        return contentWidths.length > 0 && measuredKinds === kindsInOrder && !measureRunning && !refitting && !unfitted;
+    }
+    function refitTitles() {
+        if (measureHolds())
+            Qt.callLater(fitHeader);
+        else
+            refit();
+    }
+    // Late, when all that changed with the title is known. A measure asked for since then takes the title in.
+    function fitHeader() {
+        if (!columnFitLife.alive)
+            return;
+        if (measureHolds())
+            combineWidths();
+        else if (!measureRunning && !refitting)
+            refit();
+    }
+    // The columns' kinds, a fixed column's without its width, and those the measured widths are of.
+    readonly property string kindsInOrder: columnKinds.map(kind => typeof kind === "number" ? "fixed" : kind).join()
+    property string measuredKinds: ""
+    onContentWidthsChanged: measuredKinds = kindsInOrder
     // A change of the content fits the columns afresh to every row of the model (fitWholeModel), once the table shows.
     function refit() {
         ApplicationInfo.tableRefit();
@@ -894,8 +1002,12 @@ EaComponents.ListView {
     property string flexLayout: ""
     onColumnsChanged: {
         ApplicationInfo.tableColumnLayoutChanged();
-        if (fittedWidths.length !== columns.length)
+        if (fittedWidths.length !== columns.length) {
+            // At once, for the frame painted before the later fit, which takes the new titles too.
+            if (kindModel && contentWidths.length > 0)
+                combineWidths();
             fitKinds();
+        }
     }
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
     onColumnWidthsChanged: ApplicationInfo.tableColumnsChanged(true)
@@ -907,7 +1019,7 @@ EaComponents.ListView {
         snapIntoBounds();
         numbersStale = true;
         Qt.callLater(readNumbers);
-        if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
+        if (count !== measuredCount || modelRevision !== measuredRevision || !(measureRunning || measureHolds()))
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
         Qt.callLater(readRowHeights);
@@ -948,6 +1060,8 @@ EaComponents.ListView {
     // out could leave it where the previous scroll put it, with a slice of an earlier row above it.
     onContentYChanged: {
         Qt.callLater(keepHeaderOnTop);
+        if (waitingChange !== null)
+            numbersLater.restart();
         rowsInViewChanged();
     }
     // A scroll, another height or other rows' heights show other rows of a long model, whose numbers are read at rest.
@@ -1000,6 +1114,10 @@ EaComponents.ListView {
     // The width of `text` in the table's font.
     function advance(text: string): real {
         return ApplicationInfo.tableAdvance(text);
+    }
+    // The same with a long text cut to its first and last six characters, the narrowest a name gets.
+    function advanceCut(text: string): real {
+        return text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
     }
     function textColumnWidth(role: string, title: string): real {
         return ApplicationInfo.tableTextColumnWidth(role, title, false);

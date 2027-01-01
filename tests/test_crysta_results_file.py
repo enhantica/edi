@@ -11,7 +11,10 @@ from pathlib import Path
 from tests.conftest import crysta_reference_prefix
 
 # One pattern fitted once: a fit of several patterns, each on its own, has no single results file.
-CERIA = Path(__file__).parents[1] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+CERIA = (
+    Path(__file__).parents[1]
+    / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
+)
 
 
 def test_a_results_file_named_through_a_link_leaves_the_linked_report(tmp_path: Path) -> None:

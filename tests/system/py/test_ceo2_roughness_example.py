@@ -1,4 +1,4 @@
-"""ADR-0157 measured CeO2 acceptance on the shipped round-robin example."""
+"""Surface roughness of the measured CeO2 on the shipped round-robin example."""
 
 import json
 import math
@@ -16,7 +16,10 @@ import pytest
 from tests.fixtures.surface_roughness.project import coefficient, standalone_command
 from tests.fixtures.tutorial_cases.pins import machine_values
 
-EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample'
+EXAMPLE = (
+    Path(__file__).resolve().parents[3]
+    / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample'
+)
 OTHER_START = {'suortti': (0.25, 0.18), 'pitschke': (0.14, 0.027)}
 LOWEST_PEAKS = (20.0, 38.0)
 FAST_ANALYSIS = (

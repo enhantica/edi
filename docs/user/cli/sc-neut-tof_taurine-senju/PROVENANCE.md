@@ -52,3 +52,16 @@ terms equal, `OMP_NUM_THREADS=4`, from this start (135 free parameters, 947 refl
 | `ladder` | 7 | 30.27112018 |
 
 All three reach the same minimum, the one described above.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 135 | 135 |
+| reduced χ² | 30.27 | 30.27 |
+| R<sub>wp</sub> | 12.19 % | 12.19 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

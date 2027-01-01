@@ -14,13 +14,7 @@ void PopupRetirement::retire(QObject* object) const {
         return;
     }
     QQuickPopupPrivate* d = QQuickPopupPrivate::get(popup);
-    if (d->transitionState == QQuickPopupPrivate::ExitTransition) {
-        // Stopped before its end, the animation finishes nothing itself; the check guards against a second finish.
-        d->transitionManager.cancel();
-        if (d->transitionState == QQuickPopupPrivate::ExitTransition) {
-            d->finalizeExitTransition();
-        }
-    }
+    if (d->transitionState == QQuickPopupPrivate::ExitTransition) finish(popup);
     // Qt's close above already lets the overlay pass the target on or forget it; this makes sure no later popup returns
     // the focus to what this one saved.
     if (QQuickOverlay* overlay = QQuickOverlay::overlay(d->window, d->parentItem)) {
@@ -31,6 +25,28 @@ void PopupRetirement::retire(QObject* object) const {
         }
     }
     d->lastActiveFocusItem = nullptr;
+}
+
+void PopupRetirement::leaveFocus(QObject* object) const {
+    auto* popup = qobject_cast<QQuickPopup*>(object);
+    if (popup == nullptr) return;
+    QQuickPopupPrivate* d = QQuickPopupPrivate::get(popup);
+    if (d->transitionState == QQuickPopupPrivate::ExitTransition) d->hadActiveFocusBeforeExitTransition = false;
+}
+
+void PopupRetirement::finish(QObject* object) const {
+    auto* popup = qobject_cast<QQuickPopup*>(object);
+    if (popup == nullptr) return;
+    QQuickPopupPrivate* d = QQuickPopupPrivate::get(popup);
+    const auto state = d->transitionState;
+    if (state == QQuickPopupPrivate::NoTransition) return;
+    // Stopped before its end, the animation finishes nothing itself; the check guards against a second finish.
+    d->transitionManager.cancel();
+    if (d->transitionState != state) return;
+    if (state == QQuickPopupPrivate::ExitTransition)
+        d->finalizeExitTransition();
+    else
+        d->finalizeEnterTransition();
 }
 
 }  // namespace edi_app

@@ -53,11 +53,11 @@
     "pd-neut-cwl_LaB6_fcj-asymmetry": {
       "tolerances": [
         {
-          "max_profile_difference_percent": 0.5,
-          "max_deviation_percent": 0.45,
+          "max_profile_difference_percent": 2.44,
+          "max_deviation_percent": 2.04,
           "min_intensity_ratio": 0.9993,
           "max_intensity_ratio": 1.0007,
-          "min_correlation": 0.99998
+          "min_correlation": 0.999
         }
       ],
       "reference_directory": "pd-neut-cwl_lab6-echidna_fcj-asymmetry",

@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.fixtures.project_save.reference import expected_pair, six_digits
+from tests.fixtures.project_save.reference import expected_pair
 
 HERE = Path(__file__).resolve().parent
 MEASURED = ((20, 1.23, 1), (30, 1.24, 2), (40, 1.25, 1), (50, 1.26, 2))
@@ -288,14 +288,17 @@ def bank_state(bank):
     }
 
 
-def rounded_bank_state(before):
-    """Apply only the independent ordinary-value save rule to a background snapshot."""
+def saved_bank_state(before):
+    """The background after a save: a fitted value has the digits of its uncertainty (ADR-0152).
+
+    A value without one keeps the digits it was given, a free one no fit has reached too.
+    """
     after = copy.deepcopy(before)
 
     def pair(value, su, free):
         if free and su is not None and math.isfinite(su) and su > 0:
             return expected_pair(value, su, 'iucr_99')
-        return six_digits(value), su
+        return value, su
 
     # The dictionary declares positions and origin/domain as basis settings,
     # distinct from intensity/coefficient Parameters. Keep those settings exact.

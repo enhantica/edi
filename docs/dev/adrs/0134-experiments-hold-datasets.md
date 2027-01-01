@@ -1,7 +1,8 @@
 # 0134. Experiments hold datasets
 
 - **Status:** Accepted
-- **Date:** 2026-12-07
+- **Date:** 2026-12-07, amended 2026-12-31 (the Experiments table in a narrow window) and
+  2027-01-01 (a fitted calibration stays when data are loaded again)
 - **Implementation:** The model, reader, writer, Python and app use the file's block grouping.
 - **Priority:** High
 - **Forward constraint (binding on new features):** an experiment is its file `experiments/<experiment>.edi`.
@@ -45,6 +46,15 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 5. **Renames and removals follow the members**: renaming a block keeps it in its experiment. A remaining unlabelled
    block becomes its own file. A remaining bank keeps its dataset ID and file. Load data's replacement stays in the
    experiment. Replacing measured data in a banked dataset replaces all its banks and retains its dataset ID.
+   A bank that the file holds again keeps its own block in every file format; a new bank starts from the selected one.
+   Its d-to-TOF conversion (offset, DIFC, DIFA and DIFB) is taken from the file term by term, except a term a fit gave,
+   which stays (the owner, 2027-01-01). The same holds for an experiment of one pattern and for the template of a scan
+   or a series.
+   A fit gave the value when it has an uncertainty, or when it is still the value in the fit's list, as one fixed since.
+   Another number from the file ends the uncertainty of the one it replaces, as a typed one does (ADR-0152).
+   Once the data of that fit are replaced and the project is saved, nothing tells this of a fixed value, and the file's is
+   taken. Messages names what was kept, and every value the file replaced, in one line each. A GSAS file's own rule is
+   in ADR-0136.
    A standalone block cannot take the name of another experiment's file.
 6. **Every route takes whole experiments.** Load experiment reads every block of a file as one experiment named by the
    file, Duplicate experiment copies every dataset of the selected one under new names, and Python's
@@ -54,6 +64,13 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
    `ExperimentGroup` has `name`, `datasets` in file order and the attributes of its first dataset.
    A banked dataset exposes its ordered `banks`; a block name still finds the original block.
    Assigning an attribute to a group or a banked dataset is refused, naming the banks or datasets to set it on.
+8. **Banks loaded together are put in order once.** `loaded_bank_order` puts the time-of-flight banks that one load
+   makes by detector angle, the highest first; if one has no angle, by DIFC, the larger first; else by name with
+   numbers counted. The app, experiment files loaded together, a file of several banks and
+   `ExperimentFactory.banks_from_data_path` call it. The reader hands both on as the source
+   declared them (data file, block, instrument file or typed answer); they are not saved. Banks alike and data that are
+   not time of flight keep the order given. A saved project, a bank added later, replaced data and a changed angle move
+   nothing.
 
 ## Consequences
 
@@ -72,6 +89,11 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
   takes its icon from the group's fitting mode. Selecting Single to fit one scan dataset leaves the group's
   last scan mode on the chip. An experiment without measured data has no count chip anywhere: its Datasets cell offers
   Load ▾.
+- In a window too narrow for its columns the Experiments table keeps them all and its remove button whole: Fitted gives
+  way down to its mark and Instrument file down to its arrow, each under an icon whose tooltip has the title, then the
+  name is cut in its middle (the owner, 2026-12-31). With a larger font or longer titles the name gives way further, then
+  the space around the chips and the remove icon; the remove button never does. The arrow keeps a press area of 24 px by
+  the row's height.
 
 ## Alternatives considered
 

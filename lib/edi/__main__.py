@@ -51,6 +51,7 @@ import signal
 import sys
 import tempfile
 import time
+import warnings
 from pathlib import Path
 from typing import Self
 
@@ -1010,8 +1011,12 @@ def _skipped_line(project: edi.Project) -> str:
     if files or points:
         out.append(
             f'Skipped: {files} file(s) with no intensity above zero or whose fit could not start, '
-            f'{points} point(s) with a negative intensity'
+            f'{points} point(s) with a zero or negative intensity'
         )
+    empty = report.get('empty', [])
+    out.extend(f'  {name}: no intensity above zero' for name in empty[:10])
+    if len(empty) > 10:
+        out.append(f'  ... and {len(empty) - 10} more')
     if refused:
         out.append(f'Refused: {len(refused)} file(s), skipped or recorded as failed')
         out.extend(f'  {name}: {why}' for name, why in refused[:10])
@@ -1099,7 +1104,7 @@ def _single_fit(
     if not _exit_code(outcome):
         put(edi._edi._fit_notes_text(project))
     if outcome._results_problem:
-        put(f'The results table was not replaced: {outcome._results_problem}\n')
+        put(f'{outcome._results_problem}\n')
     sys.stdout.flush()
     return outcome
 
@@ -1131,6 +1136,22 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool, keep=None) ->
     return _exit_code(outcome)
 
 
+def _load(command: str, path: str) -> edi.Project:
+    """The project at `path`. A constraint it waits for is said at once, on a line of its own."""
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter('always')
+        project = edi.Project.load(path)
+    for warning in told:
+        text = str(warning.message)
+        if text.startswith('crysta.domain.constraint_displacement'):
+            print(f'edi {command}: {text}', file=sys.stderr)
+        else:
+            warnings.warn_explicit(
+                warning.message, warning.category, warning.filename, warning.lineno
+            )
+    return project
+
+
 def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     """Load the command's project; with --output, work in a private copy beside it.
 
@@ -1147,7 +1168,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
         # Before anything is read, and alike whether or not calc has a pattern to keep: a single
         # crystal writes nothing, but an --output it could not use is still refused.
         _check_output(str(args.output), args.project)
-    project = edi.Project.load(args.project)
+    project = _load(getattr(args, 'command', 'fit'), args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
             args.staged = _private_folder(str(args.output), args.made)
@@ -1174,7 +1195,7 @@ def run_export(args: argparse.Namespace) -> int:
         if len(args.arguments) != 3:
             raise ValueError('export needs PROGRAM PROJECT DIRECTORY, or PROJECT -o FILE')
         program, project, directory = args.arguments
-        print(edi.Project.load(project).export(program, directory, fixed=args.fixed))
+        print(_load('export', project).export(program, directory, fixed=args.fixed))
         return 0
     if len(args.arguments) != 1 or args.fixed:
         raise ValueError('export -o FILE takes one PROJECT and no --fixed')
@@ -1184,7 +1205,7 @@ def run_export(args: argparse.Namespace) -> int:
         item = given.resolve()
         if found == item or item in found.parents:
             raise ValueError(f'--output {args.output} is the input project or lies inside it')
-    edi.Project.load(project).export_zip(args.output)
+    _load('export', project).export_zip(args.output)
     return 0
 
 
@@ -1192,7 +1213,7 @@ def run_instrument(args: argparse.Namespace) -> int:
     """The instrument file of one experiment, as the native `edi instrument` command."""
     if args.action != 'save' and Path(args.project).suffix.lower() == '.zip':
         raise ValueError(f'instrument {args.action} needs a project folder, not an archive')
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.experiment not in project.experiments:
         raise ValueError(f"the project has no experiment '{args.experiment}'")
     experiment = project.experiments[args.experiment]
@@ -1210,7 +1231,7 @@ def run_bonds(args: argparse.Namespace) -> int:
     """A structure's bond rules per element pair and its margin, as the native `edi bonds`."""
     if args.action != 'list' and Path(args.project).suffix.lower() == '.zip':
         raise ValueError(f'bonds {args.action} needs a project folder, not an archive')
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.structure not in project.structures:
         raise ValueError(f"the project has no structure '{args.structure}'")
     structure = project.structures[args.structure]
@@ -1237,7 +1258,7 @@ def run_bonds(args: argparse.Namespace) -> int:
 
 def run_magnetic(args: argparse.Namespace) -> int:
     """Run the same peak detection, ranking and magnetic group analysis as the app."""
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.action in {'peaks', 'find-k'}:
         _native._prepare_magnetic_bank(
             project, args.experiment, args.parent, args.action == 'peaks' and args.unexplained
@@ -1319,6 +1340,14 @@ def _print_magnetic_groups(graph: edi.MagneticCandidateGraph, args: argparse.Nam
             line += f'\t{moments}'
         print(line)
     return 0
+
+
+def _has_pattern(experiment) -> bool:
+    """Whether calc writes a series for the experiment: all but a single crystal.
+
+    Asked of its type, not its data: linked measured data arrive with the calculation (ADR-0130).
+    """
+    return experiment.experiment_type.sample_form != edi.SampleFormEnum.SINGLE_CRYSTAL
 
 
 def _calc_target(directory: str, project, experiment) -> Path:
@@ -1444,8 +1473,10 @@ def _save_as_new(project: edi.Project, output: Path, source: str) -> None:
         target = _output_path(output)
         try:
             project._save_as_new_archive(target)
-        except edi.IoError:
-            if target.exists() or target.is_symlink():
+        except edi.IoError as error:
+            # A copy that stopped part way is there too, and its own error says so.
+            unfinished = 'could not be saved completely' in str(error)
+            if not unfinished and (target.exists() or target.is_symlink()):
                 raise ValueError(_EXISTS.format(output=output)) from None
             raise
         return
@@ -1700,7 +1731,7 @@ def _run_calc_held(args: argparse.Namespace, started: float, held) -> int:
                 if output
                 else _calc_target(_project_folder(args.project), project, experiment)
             )
-            if experiment.data is not None
+            if _has_pattern(experiment)
             else None
             for experiment in blocks
         ]
@@ -1711,7 +1742,7 @@ def _run_calc_held(args: argparse.Namespace, started: float, held) -> int:
     staged = None
     made: list[Path] = []
     published = False
-    copying = bool(output) and any(experiment.data is not None for experiment in blocks)
+    copying = bool(output) and any(_has_pattern(experiment) for experiment in blocks)
     try:
         if copying:
             # The copy holds the project as loaded, saved from a second read of the source: a save
@@ -1766,7 +1797,7 @@ def _write_series(
     if staged is not None:
         root = staged
         targets = [
-            _calc_target(str(staged), project, experiment) if experiment.data is not None else None
+            _calc_target(str(staged), project, experiment) if _has_pattern(experiment) else None
             for experiment in blocks
         ]
         read = {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
@@ -1854,14 +1885,14 @@ def _calc(
     earlier = {
         index: _background_rows(experiment)
         for index, experiment in enumerate(blocks)
-        if experiment.data is not None
+        if _has_pattern(experiment)
     }
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
     pending: list[tuple[int, str, tuple]] = []
     for index, experiment in enumerate(blocks):
-        if experiment.data is None:
+        if not _has_pattern(experiment):
             calculated = experiment.refln.intensity_calc
             total_points += len(calculated)
             for value in calculated:
@@ -1914,7 +1945,7 @@ def run_undo(args: argparse.Namespace) -> int:
     # Undo the last fit — restore the persisted start state, clear the snapshot, and save the
     # restored project back unless --dry or the outcome was a no-op (a no-op mutates nothing,
     # byte-identically). The machine record mirrors `crysta undo` byte-for-byte.
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     restored, was_no_op = project._undo_fit()
     verbosity = _VERBOSITY[args.verbosity]
     if not args.dry and not was_no_op:
@@ -1998,7 +2029,7 @@ def run_report(args: argparse.Namespace) -> int:
     # The project's own report settings, a flag replacing one for this run only; nothing is
     # written to the project. Save report writes the ticked formats but the PDF, which is the
     # app's.
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.check:
         states = project.report.check()
         for name, state in states:

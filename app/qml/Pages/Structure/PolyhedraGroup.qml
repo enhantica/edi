@@ -100,8 +100,10 @@ SideBarGroup {
             // From 0 (clear) to 1 (solid); a value outside is brought to the nearest end. No number, as an empty field,
             // leaves the opacity as it was and says why.
             function commit() {
+                if (AppState.holds(opacity))
+                    return;
                 if (group.options !== null && text !== opacity.value) {
-                    const typed = text.trim() === "" ? NaN : Number(text);
+                    const typed = text.trim() === "" ? NaN : Number(NumberText.typed(text));
                     if (!isNaN(typed))
                         group.options.polyhedraOpacity = typed;
                     text = Qt.binding(() => opacity.value);

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtCore
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick
 import QtTest
 
@@ -14,9 +16,9 @@ Item {
     width: 600
     height: 500
 
-    readonly property url cosio: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
-    readonly property url latp: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_latp_scan-4f/project")
-    readonly property url magnetic: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project")
+    readonly property url cosio: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url latp: ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project")
+    readonly property url magnetic: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f")
 
     SequentialExtractGroup {
         id: group
@@ -204,9 +206,12 @@ Item {
                     if (index > 0)
                         verify(ink(heading(index - 1))[1] <= ink(title)[0], `${width}: ${heading(index - 1).text} runs into ${title.text}`);
                 }
-                if (width === 300)
-                    verify(cut >= 2, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
-                else if (width === 600 && names[2] === "Field")
+                // The columns do not narrow further: the table scrolls (ADR-0103), and only a long heading is cut.
+                if (width === 300) {
+                    verify(table.shares.scrolls, `${width}: the table scrolls`);
+                    compare(cut, names[2] === "Field" ? 0 : 1, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+                }
+                if (width === 600 && names[2] === "Field")
                     compare(cut, 0, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
             }
         }

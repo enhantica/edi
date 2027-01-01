@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // A structure's agreement factors name it by its coloured icon just before the factor, in a one-line header, with its
@@ -36,7 +37,7 @@ Item {
             return found;
         }
         function openResults(example) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${example}/project`)), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(ExampleRoots.fixedUrl(`${example}/project`)))), Session.lastError);
             const fit = Session.project.fit;
             tryVerify(() => fit.available, 30000);
             if (!fit.results || !fit.results.agreement || fit.results.agreement.count === 0) {

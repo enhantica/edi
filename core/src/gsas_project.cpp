@@ -25,6 +25,7 @@
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
 #include "gpx_records.hpp"
+#include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 #include "joined_text.hpp"
 
@@ -87,7 +88,9 @@ double finite(const Value& item, const char* name) {
 Parameter parameter(const Value& item, const char* name) {
     const auto& pair = item.array(name);
     require(pair.size() == 2, std::string("expected value and refine flag for ") + name);
-    return {finite(pair[0], name), {}, pair[1].boolean(name)};
+    Parameter out(0., {}, pair[1].boolean(name));
+    take_value(out, finite(pair[0], name));
+    return out;
 }
 
 Parameter with_spec(Parameter value, const ParameterSpec& spec) {
@@ -97,6 +100,7 @@ Parameter with_spec(Parameter value, const ParameterSpec& spec) {
 
 void assign_parameter(Parameter& target, const Parameter& value) {
     target.value = value.value.get();
+    target.given = value.given;
     target.free = value.free.get();
     target.uncertainty = value.uncertainty.get();
 }
@@ -239,7 +243,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
     for (std::size_t i = 0; i < cell.size(); ++i) {
         const double value = finite(cell[i], "cell parameter");
         require(value > 0 && (i < 3 || value < 180), "invalid unit cell");
-        parameters[i]->value = value;
+        take_value(*parameters[i], value);
         parameters[i]->free = !cell_flag.is_null() && cell_flag.boolean("cell refine") &&
                               freedom.follows[i] == static_cast<int>(i);
     }
@@ -273,7 +277,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
         site.adp_type = row.size() == 7 ? "Uiso" : "Uani";
         const auto atomic = site.parameters();
         for (std::size_t i = 0; i < atomic.size(); ++i) {
-            atomic[i]->value = finite(row[i + 2], "atom parameter");
+            take_value(*atomic[i], finite(row[i + 2], "atom parameter"));
         }
         require(site.occupancy.value.get() >= 0 && site.occupancy.value.get() <= 1 &&
                     site.adp_iso.value.get() >= 0,
@@ -297,7 +301,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
             tensor.id = site.id.value();
             const auto components = tensor.parameters();
             for (std::size_t i = 0; i < components.size(); ++i) {
-                components[i]->value = finite(row[i + 7], "anisotropic displacement");
+                take_value(*components[i], finite(row[i + 7], "anisotropic displacement"));
                 components[i]->free = site.adp_iso.free.get();
             }
             site.adp_iso.free = false;
@@ -638,7 +642,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
         const auto refine = flags(model, "refine");
         require(values.size() == 3 && refine.size() == 3, "invalid GSAS-II broadening values");
         require(values[2] >= 0 && values[2] <= 1, where + ": mx outside [0, 1]");
-        target.value = values[2];
+        take_value(target, values[2]);
         target.free = refine[2];
     };
     const auto refusal = [&](const char* what, const detail::NativeForm& form) {
@@ -814,7 +818,9 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                            "together, or fix it, in GSAS-II");
                 }).free;
             for (std::size_t i = 0; i < form.labels.size(); ++i) {
-                auto coefficient = std::make_shared<StrainCoefficient>(id, form.labels[i], form.coefficients[i]);
+                // GSAS-II's terms are in the scaled units of a microstrain in 10^-6.
+                const auto plain = detail::coefficient_unit_change(detail::strain_coefficient_category(), form.labels[i]);
+                auto coefficient = std::make_shared<StrainCoefficient>(id, form.labels[i], plain(form.coefficients[i]));
                 coefficient->value.free = free[i];
                 experiment.strain_coefficients.push_back(coefficient);
             }
@@ -904,6 +910,7 @@ void background_model(BraggPdExperiment& experiment, const Value& background, do
         term.id = std::to_string(i + 1);
         term.order = static_cast<int>(i);
         assign_parameter(term.coef, {terms[i], {}, free});
+        if (terms[i] == finite(coefficients[i], "background coefficient")) take_value(term.coef, terms[i]);
         experiment.background_terms.push_back(term);
     }
 }

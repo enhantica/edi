@@ -1,0 +1,64 @@
+  Instrumental Resolution Parameters for TOF (Peak-Shape parameters) from:  Ho2BaCuO5 T=1.5K (P112_1'/a)
+! To be used with functions NPROF=9 in FullProf (Res=5)
+! If shape parameters are null they have to be given manually
+! It is supposed that the instrumental profile parameters are those of Phase # 1
+! ----------------------------------------------------  Bank 1
+!  Type of profile function: back-to-back expon * pseudo-Voigt
+NPROF   9
+!       Tof-min(us)       step      Tof-max(us)
+TOFRG    7267.56836      23.35353  103417.67188
+!             Dtt1              Dtt2       Dtt_1overD         Zero
+D2TOF     20774.08594        -0.77806         0.00000       -26.24964
+!      TOF-2Theta of the bank
+TWOTH     152.830
+!         Sigma-2_i     Sigma-1_i     Sigma-0_i     Sigma-Q_i
+SIGMA       23.2844       28.2819        0.0000        0.0000
+!         Gamma-2_i     Gamma-1_i     Gamma-0_i
+GAMMA        0.0000        0.0000        0.0000
+!           alph0_i       beta0_i       alph1_i       beta1_i       alphQ_i       betaQ_i
+ALFBE     -0.009349      0.004990      0.088545      0.008116      0.000000      0.000000
+! ----------------------------------------------------  Bank 2
+!  Type of profile function: back-to-back expon * pseudo-Voigt
+NPROF   9
+!       Tof-min(us)       step      Tof-max(us)
+TOFRG    7463.46338      25.15876  109083.48438
+!             Dtt1              Dtt2       Dtt_1overD         Zero
+D2TOF     18664.66992        -2.03646         0.00000       -26.24964
+!      TOF-2Theta of the bank
+TWOTH     121.660
+!         Sigma-2_i     Sigma-1_i     Sigma-0_i     Sigma-Q_i
+SIGMA       43.0611        0.0000        0.0000        0.0000
+!         Gamma-2_i     Gamma-1_i     Gamma-0_i
+GAMMA        0.0000        0.0000        0.0000
+!           alph0_i       beta0_i       alph1_i       beta1_i       alphQ_i       betaQ_i
+ALFBE      0.000054      0.004876      0.076781      0.010426      0.000000      0.000000
+! ----------------------------------------------------  Bank 3
+!  Type of profile function: back-to-back expon * pseudo-Voigt
+NPROF   9
+!       Tof-min(us)       step      Tof-max(us)
+TOFRG    7549.53662      27.61140  117086.19531
+!             Dtt1              Dtt2       Dtt_1overD         Zero
+D2TOF     15114.88477        -0.15317         0.00000       -26.24964
+!      TOF-2Theta of the bank
+TWOTH      90.000
+!         Sigma-2_i     Sigma-1_i     Sigma-0_i     Sigma-Q_i
+SIGMA       44.3423        0.0000        0.0000        0.0000
+!         Gamma-2_i     Gamma-1_i     Gamma-0_i
+GAMMA        0.0000        0.0000        0.0000
+!           alph0_i       beta0_i       alph1_i       beta1_i       alphQ_i       betaQ_i
+ALFBE     -0.005966      0.004580      0.083398      0.017203      0.000000      0.000000
+! ----------------------------------------------------  Bank 4
+!  Type of profile function: back-to-back expon * pseudo-Voigt
+NPROF   9
+!       Tof-min(us)       step      Tof-max(us)
+TOFRG    5202.20020      29.78084  136018.01562
+!             Dtt1              Dtt2       Dtt_1overD         Zero
+D2TOF     10413.41016         0.73335         0.00000       -26.24964
+!      TOF-2Theta of the bank
+TWOTH      58.330
+!         Sigma-2_i     Sigma-1_i     Sigma-0_i     Sigma-Q_i
+SIGMA       37.3248        0.0000        0.0000        0.0000
+!         Gamma-2_i     Gamma-1_i     Gamma-0_i
+GAMMA        0.0000        0.0000        0.0000
+!           alph0_i       beta0_i       alph1_i       beta1_i       alphQ_i       betaQ_i
+ALFBE     -0.006635      0.004180      0.095416      0.043460      0.000000      0.000000

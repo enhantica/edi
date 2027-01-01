@@ -439,6 +439,52 @@ ExperimentWorkflowSession {
         compare(observed.sort(), [1010, 1210], "Each replacement detector is inspected once");
     }
 
+    function check_background_replacement_data() {
+        return ["bank-2", "no-match"].map(tag => ({tag}));
+    }
+    function check_background_replacement(data) {
+        const project = prepare();
+        const original = project.currentExperiment;
+        original.name = "detector";
+        original.backgroundEstimateMode = "manual";
+        original.backgroundEstimateUseModel = "ignore";
+        MeasuredLoad.run(this, app, project, () => project.loadDataInto(original, gsasInput.plain));
+        const old = project.currentExperiment;
+        compare(old.backgroundEstimateUseModel, "ignore", "An estimate from the observed counts alone needs no explanatory suffix");
+        compare(old.instrument.parameterNamed("calib_d_to_tof_linear").value, 5112.75,
+                "The old plain dataset has a known DIFC and no GSAS bank number");
+        const oldBackground = Probe.rows(old.background).map(row => row.intensity.value);
+        verify(oldBackground.length > 0, "The old dataset holds a background that the load can replace");
+        const backgroundMessages = () => Probe.rows(Session.loadWarnings).map(row => row.message).filter(text =>
+            text.startsWith("Loading new data replaced the background") || /^Background of .* estimated automatically/.test(text));
+        const start = backgroundMessages().length;
+        MeasuredLoad.run(this, app, project, () => {
+            project.loadDataInto(old, gsasInput.backgroundBanks[data.tag]);
+            const asked = () => Probe.objectsNamed(app, "datasets.replaceData").find(question => question.opened);
+            tryVerify(() => { settle(); return asked() !== undefined; }, 5000,
+                      "Replacing the old measurements asks for consent");
+            MeasuredLoad.answerOneWay(this, asked(), true);
+        });
+        const matched = data.tag === "bank-2";
+        compare(project.bankLabels.length, 2, "Both new banks arrive in the same detector group");
+        for (let bank = 0; bank < 2; ++bank) {
+            project.currentBank = bank;
+            const experiment = project.currentExperiment;
+            compare(experiment.name, "detector_bank" + (bank + 1), "Each named detector is published");
+            compare(experiment.instrument.parameterNamed("calib_d_to_tof_linear").value,
+                    bank === 0 ? 4321.125 : matched ? 5112.75 : 8000,
+                    "Only the matching second bank keeps the old detector calibration");
+            const estimated = Probe.rows(experiment.background).map(row => row.intensity.value);
+            verify(estimated.length > 0 && JSON.stringify(estimated) !== JSON.stringify(oldBackground),
+                   "Each loaded detector gets a distinct estimated background");
+        }
+        compare(backgroundMessages().slice(start), [
+            "Background of detector_bank1 estimated automatically",
+            matched ? "Loading new data replaced the background for detector_bank2."
+                    : "Background of detector_bank2 estimated automatically"
+        ], "The replacement notice applies only to the detector continuing the old dataset");
+    }
+
     function check_calibration_refuses_data() {
         return [{tag: "ambiguous"}, {tag: "missing"}];
     }

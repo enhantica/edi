@@ -10,8 +10,8 @@ started the way a user's own measurement would be.
   the 5600 points of `data/measured/si-sepd.xye` in `easyscience/diffraction` at commit `3ec801667904578ea39f1a4f4aa941866543a669` (sha256
   `b798ebf3ad0b845e27d3f3ff95a5497899e60b7bee7d21771d06925a98127eab`), licence BSD-3-Clause.
 - **Model:** diffraction-lib's Si SEPD tutorial (`docs/docs/tutorials/` at develop `cb2cda7b`) and the same edi
-  project: Fd-3m (origin choice 2), Si on 8a, bank 2θ 144.845°, DIFC 7476.91 and DIFA −1.54 µs/Å² fixed, α₁ 0.5971
-  fixed, cut-off 8.2 FWHM.
+  project: Fd-3m (origin choice 2), Si on 8a, bank 2θ 144.845°, DIFC 7476.91 and DIFA −1.54 µs/Å² fixed, α₁ fixed
+  (0.5971 there), cut-off 8.2 FWHM.
 
 ## The start
 
@@ -19,11 +19,11 @@ started the way a user's own measurement would be.
 | --- | --- | --- |
 | d-to-TOF zero | 0, free | the catalogue's zero-shift rule |
 | σ₀, σ₁, γ₁, β₀, β₁ | 3, 30, 3, 0.04, 0.01, free | one significant figure of the tutorial's values |
-| α₁ | 0.5971, fixed | the instrument's value, fixed in the source |
-| cell a | 5.431, free | the tutorial's start |
-| Si Biso | 0.5, free | the catalogue's displacement rule |
-| scale | 600, free | one significant figure of the tutorial's start |
-| background | 14 points, flat at the 10th percentile of the counts, free | the source's points |
+| α₁ | 0.5971, fixed | the instrument's value, as in the source |
+| cell a | 5.43, free | two decimals |
+| Si Biso | 0, free | visibly below the result |
+| scale | 350, free | visibly away from the result |
+| background | 14 points, flat at 120, free | the source's points |
 
 23 parameters are free: the source project's free set.
 
@@ -34,7 +34,7 @@ project fits everything at once with edi's own minimizer.
 
 ## Check run
 
-`python -m edi fit <copy> --dry --report machine`: converged in 10 iterations, `n_free=23`, `n_points_fitted=5600`,
+From the earlier start, `python -m edi fit <copy> --dry --report machine` converged in 10 iterations, `n_free=23`, `n_points_fitted=5600`,
 reduced χ² 3.6111, Rwp 6.941 %, under a second. That is the minimum `pd-neut-tof_si-sepd_start-2` and `start-5`
 reach (reduced χ² 3.6111, Rwp 6.941 %).
 
@@ -45,3 +45,19 @@ machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`: iterations 10 �
 **Re-pinned 2026-11-11.** The default descent now runs fast descent and the ladder for three iterations each from the
 start and continues with the one at the lower χ². Measured with `python -m edi fit --report machine --verbosity full`
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 9 → 7. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 23 | 23 |
+| reduced χ² | 3.611 | 3.611 |
+| R<sub>wp</sub> | 6.94 % | 6.94 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+α₁ is fixed, so it keeps the reference's 0.5971: a fixed value is no start, and a rounded 0.5 moved the cell to
+5.4311 Å. The fit from the new start gives a = 5.430882 Å, where the reference has 5.430883 Å.

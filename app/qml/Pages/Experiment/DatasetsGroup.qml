@@ -68,6 +68,8 @@ SideBarGroup {
             defaultInfoText: qsTr("No datasets yet")
             sourceModel: group.project ? group.project.datasets : null
             marksCurrentRow: true
+            // A scan's numbers are never narrowed: past the panel's width the table scrolls (ADR-0103).
+            scrollsInSidebar: true
             currentRow: group.currentRow
             onRowActivated: row => ApplicationInfo.activateFormBlock(group.blockOf(row), false)
 
@@ -75,9 +77,11 @@ SideBarGroup {
             property var rowTexts: []
             // How many rows the widths are read from: every row up to 1000, as DataTable reads a text column, and of a
             // longer scan its first and last, since numbered files grow longer towards the end.
-            readonly property int rowsRead: count > 1000 ? measuredAtOnce : count
+            readonly property int rowsRead: datasetCount > 1000 ? measuredAtOnce : datasetCount
+            // The list's own count: reading the view's lays the view out, which asks for the widths again.
+            readonly property int datasetCount: group.project?.datasets?.count ?? 0
             function readPlace(place: int): int {
-                return place < rowsRead / 2 ? place : count - rowsRead + place;
+                return place < rowsRead / 2 ? place : datasetCount - rowsRead + place;
             }
             function readRow(row: int): string {
                 const rows = group.project?.datasets;
@@ -85,9 +89,14 @@ SideBarGroup {
                     return "";
                 return rows.text(row, "name") + "\n" + rows.text(row, "file") + (table.empty(row) ? "\n" : "");
             }
-            onCountChanged: rowTexts = group.project ? Array.from({
-                length: rowsRead
-            }, (_, place) => readRow(readPlace(place))) : []
+            onDatasetCountChanged: {
+                rowTexts = Array.from({
+                    length: rowsRead
+                }, (_, place) => readRow(readPlace(place)));
+                Qt.callLater(measureTexts);
+            }
+            onModelRevisionChanged: Qt.callLater(measureTexts)
+            Component.onCompleted: measureTexts()
             Connections {
                 target: group.project ? group.project.datasets : null
                 function onDataChanged(topLeft, bottomRight) {
@@ -99,9 +108,10 @@ SideBarGroup {
                         const text = table.readRow(row);
                         changed = changed || table.rowTexts[place] !== text;
                         table.rowTexts[place] = text;
+                        table.noteValues(group.project.datasets.texts(row, "extracted"));
                     }
                     if (changed)
-                        table.remeasure();
+                        Qt.callLater(table.measureTexts);
                 }
             }
             // The row's room beside the columns of one width: what the name, the data file and the scan values share.
@@ -125,7 +135,7 @@ SideBarGroup {
                     // A project that closes loses its datasets before its table.
                     const text = group.project && group.project.datasets ? group.project.datasets.text(row, role === "file" ? "fileLabel" : role) : "";
                     const whole = advance(text);
-                    const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
+                    const shown = cut && !(role === "file" && text.startsWith(".")) ? advanceCut(text) : whole;
                     // A file's ▾ after it as LoadCellButton places it (the caret and its 1.25 em), or the button that
                     // loads one.
                     const tail = role === "name" ? 0 : caretMetrics.advanceWidth(caretShape.text) + EaStyle.Sizes.fontPixelSize * 1.25;
@@ -147,43 +157,106 @@ SideBarGroup {
                 id: caretMetrics
                 font: caretShape.font
             }
-            readonly property real nameLeast: widestText("name", qsTr("Name"), true)
+            // The widest scan value of the read rows and of those shown since, whole with its unit. For one project and its
+            // rules it only grows, so values read one by one never measure the others. Digits are equally wide, so numbers
+            // of one form are measured once.
+            property real valueWidest: 0
+            property var valueForms: new Set()
+            property string valueRules: ""
+            property ProjectViewModel valueProject: null
+            // The width the columns have for it: at once until the table is first shown, then only at rest, a second after
+            // the last change with no scroll, no field of the table in use, no calculation and no fit (waitForRest).
+            property real valueNeed: 0
+            property bool valuesShown: false
+            Connections {
+                target: table.valuesShown || !table.visible || table.count === 0 ? null : table.Window.window
+                function onFrameSwapped() {
+                    table.valuesShown = true;
+                }
+            }
+            function noteValues(texts: var): void {
+                const widest = valueWidest;
+                for (const text of texts ?? []) {
+                    const form = NumberText.resting(text, undefined, true).replace(/[0-9]/g, "0");
+                    if (valueForms.has(form))
+                        continue;
+                    valueForms.add(form);
+                    valueWidest = Math.max(valueWidest, Math.ceil(advance(form)));
+                }
+                if (valueWidest === widest)
+                    return;
+                if (!valuesShown)
+                    valueNeed = valueWidest;
+                else
+                    waitForRest(() => valueNeed = valueWidest);
+            }
+            Connections {
+                target: group
+                function onScanColumnsChanged() {
+                    Qt.callLater(table.measureTexts);
+                }
+            }
+            // Measured once after the rows or the font changed, never by a binding: a list is filled in several steps, and its
+            // rows have no text before the last.
+            function measureTexts(): void {
+                forgetWidths();
+                nameLeast = widestText("name", qsTr("Name"), true);
+                nameNatural = naturalTextColumnWidth("name", qsTr("Name"));
+                fileLeast = widestText("file", qsTr("Data file"), true);
+                fileNatural = widestText("file", qsTr("Data file"), false);
+                const rules = [...group.scanColumns, caretMetrics.font.pixelSize, EaStyle.Fonts.fontFamily].join("\n");
+                if (valueProject !== group.project || valueRules !== rules) {
+                    valueProject = group.project;
+                    valueRules = rules;
+                    valueForms = new Set();
+                    valueWidest = 0;
+                    valueNeed = 0;
+                    valuesShown = false;
+                }
+                for (let place = 0; group.scanColumns.length > 0 && place < rowsRead; ++place)
+                    noteValues(group.project?.datasets?.texts(readPlace(place), "extracted"));
+                // The rows shown may be others than those read of a long scan.
+                for (const row of contentItem.children)
+                    noteValues(row.extracted);
+            }
+            property real nameLeast: 0
+            property real nameNatural: 0
             // The data file column at its narrowest, and with every file's name whole (T5), each as its cell shows it (only
             // ".dat" for a scan file named after its dataset) with its ▾: no room beyond (the owner, 2026-12-08). A scan's
             // Start column follows the data file: Fit, Name and the file lead, as in every Datasets table.
-            readonly property real fileLeast: widestText("file", qsTr("Data file"), true)
-            readonly property real fileNatural: widestText("file", qsTr("Data file"), false)
+            property real fileLeast: 0
+            property real fileNatural: 0
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
-            // does not hold them all, the values narrow first, their numbers with fewer digits, then the files and then the
-            // names give way down to ten characters (T10). A row narrower than that closes the gaps between the values,
-            // then shortens the files and the names further, since a number is never cut (T8); nothing passes the edge.
+            // does not hold them all, the values' titles give way first, then the files and then the names, down to ten
+            // characters (T10) as the titles, then the gaps between the values. Every value keeps its whole text, and a row
+            // still too narrow scrolls sideways; only one wider than the table's own room is fitted to that.
             readonly property var shares: {
                 const values = group.scanColumns.length;
                 let gap = contentGap;
                 const room = () => sharedRoom - (values > 0 ? 2 * AppSizes.tableCellMargin + (values - 1) * gap : 0);
-                const most = Math.ceil(Math.max(...group.scanColumns.concat("0000.000 K").map(text => advance(text))));
-                const names = naturalTextColumnWidth("name", qsTr("Name"));
-                let value = values > 0 ? Math.min(most, Math.max(Math.ceil(advance("000 K")), Math.floor((room() - names - fileNatural) / values))) : 0;
-                let file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
-                let name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
+                const seen = width - 2 * rowPadding - numberColumnWidth - EaStyle.Sizes.tableColumnSpacing - 2 * AppSizes.tableCellMargin;
+                const number = Math.min(seen, Math.max(valueNeed, ...group.scanColumns.map(text => Math.ceil(advanceCut(text)))));
+                const most = Math.min(seen, Math.max(number, ...group.scanColumns.map(text => Math.ceil(advance(text)))));
+                const names = nameNatural;
+                const value = values > 0 ? Math.min(most, Math.max(number, Math.floor((room() - names - fileNatural) / values))) : 0;
+                const file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
+                const name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
                 const over = () => Math.max(0, name + file + values * value - room());
                 if (values > 1)
                     gap = Math.max(EaStyle.Sizes.tableColumnSpacing, gap - Math.ceil(over() / (values - 1)));
-                const shortest = EaStyle.Sizes.fontPixelSize * 3;
-                file = Math.max(group.scan ? fileLeast : Math.min(file, shortest), file - over());
-                name = Math.max(Math.min(name, shortest), name - over());
-                if (values > 0)
-                    value = Math.max(0, value - Math.ceil(over() / values));
-                file = Math.max(group.scan ? fileLeast : 0, file - over());
                 return {
                     "name": name,
                     "file": file,
                     "value": value,
                     "gap": gap,
+                    "scrolls": over() > 0,
                     "values": values > 0 ? values * value + (values - 1) * gap + 2 * AppSizes.tableCellMargin : 0
                 };
             }
             onSharesChanged: Qt.callLater(combineWidths)
+            columnParts: ({
+                    6: group.scanColumns.map((_, index) => AppSizes.tableCellMargin + index * (valueWidth + shares.gap)).map(left => [left, left + valueWidth])
+                })
             readonly property real nameColumnWidth: shares.name
             readonly property real fileColumnWidth: shares.file
             readonly property real valueWidth: shares.value
@@ -193,7 +266,7 @@ SideBarGroup {
             autoColumnPadding: 0
             // Datablock as wide as its widest name (ADR-0103 T5): a narrow row cuts the data file, never the datablock, and
             // the room goes to the data file and the scan values.
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan || shares.scrolls ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? (shares.scrolls ? valuesWidth : -1) : 0.001, group.scan ? 0.001 : controlColumnWidth]
             // No column is measured from its rows, so a scan's rows changing one by one never measure rows again (ADR-0103
             // rule 4); the data file's long paths elide.
             columnTypes: ["", "", "", "", "", "", "", ""]
@@ -235,6 +308,8 @@ SideBarGroup {
                 }
                 // Keep the scan's repeated cells in one width-controlled column (ADR-0029).
                 Item {
+                    id: titles
+                    readonly property bool showsParts: true
                     readonly property real reservedWidth: table.valuesWidth
                     property int horizontalAlignment: Text.AlignHCenter
                     visible: group.scanColumns.length > 0
@@ -257,6 +332,8 @@ SideBarGroup {
                                 // on hover (ADR-0103 T10).
                                 EaComponents.ListViewLabel {
                                     objectName: `datasets.header.value.${column.index}`
+                                    // Not shown, it has no tooltip and takes no press either.
+                                    visible: table.partInView(titles, AppSizes.tableCellMargin + column.x, AppSizes.tableCellMargin + column.x + column.width)
                                     width: parent.width
                                     horizontalAlignment: column.horizontalAlignment
                                     text: column.modelData
@@ -297,7 +374,10 @@ SideBarGroup {
                         row.rewatch();
                     }
                 }
-                Component.onCompleted: rewatch()
+                Component.onCompleted: {
+                    rewatch();
+                    table.noteValues(extracted);
+                }
                 Component.onDestruction: if (watchedProject && watching >= 0)
                     watchedProject.watchExperimentRow(group, watching, false)
 
@@ -309,6 +389,7 @@ SideBarGroup {
                 required property string file
                 required property string fileLabel
                 required property var extracted
+                onExtractedChanged: table.noteValues(extracted)
                 required property bool isTemplate
                 required property int block
 
@@ -406,6 +487,8 @@ SideBarGroup {
                 }
                 // What the scan's extract rules take from the dataset, with their units.
                 Item {
+                    id: values
+                    readonly property bool showsParts: true
                     property int horizontalAlignment: Text.AlignHCenter
                     visible: group.scanColumns.length > 0
                     height: parent.height
@@ -425,8 +508,11 @@ SideBarGroup {
                                 // A scan value fitted to its column, in full on hover (NumberLabel).
                                 NumberLabel {
                                     anchors.fill: parent
+                                    named: true
+                                    visible: table.partInView(values, AppSizes.tableCellMargin + value.x, AppSizes.tableCellMargin + value.x + value.width)
                                     horizontalAlignment: value.horizontalAlignment
-                                    number: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""
+                                    full: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""
+                                    number: NumberText.resting(full, undefined, true)
                                 }
                             }
                         }

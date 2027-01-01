@@ -5,8 +5,8 @@
 # Fit the olivine Co₂SiO₄ with its magnetic structure to the whole D20 cooling scan, 213 patterns
 # from 497.4 K down to 2.3 K, one after another and from the lowest temperature up. First the fit
 # is staged on the 2.3 K pattern, the scan's template; then each later pattern starts from the
-# previous result. The cobalt moments stay free at every temperature and fall towards zero near
-# the Néel temperature, about 50 K.
+# previous result. The cobalt moments stay free at every temperature, except the Co1 moment along
+# c, which is held at 0, and fall towards zero near the Néel temperature, about 50 K.
 #
 # It builds the catalogue case `pd-neut-cwl_cosio-d20_scan-213f` step by step: the same project the
 # command line fits and the app's Examples open. Its two Co sites share one displacement.
@@ -63,36 +63,41 @@ experiment.peak_profile.function = 'cwl_tch_pseudo_voigt_fcj'
 experiment.absorption.type = 'cylinder-hewat'
 experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
-experiment.instrument_profile.broad_gauss_u = 0.273527
-experiment.instrument_profile.broad_gauss_v = -0.589718
-experiment.instrument_profile.broad_gauss_w = 0.413007
-experiment.instrument_profile.asym_fcj_sl = 0.0619
-experiment.instrument_profile.asym_fcj_dl = 0.0619
+experiment.instrument_profile.broad_gauss_u = 0.20643
+experiment.instrument_profile.broad_gauss_v = -0.4441
+experiment.instrument_profile.broad_gauss_w = 0.32317
+experiment.instrument_profile.broad_lorentz_y = 0.03431
+experiment.instrument_profile.asym_fcj_sl = 0.05551
+experiment.instrument_profile.asym_fcj_dl = 0.05551
 experiment.peak_profile.cutoff_widths = 8
 experiment.absorption.mu_r = 0.230
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0.29433
 experiment.excluded_regions.create(start=0, end=6)
-experiment.excluded_regions.create(start=64.65, end=64.74)
+experiment.excluded_regions.create(start=64.5, end=64.8)
 experiment.excluded_regions.create(start=150, end=180)
 experiment.linked_structures.create(structure_id='cosio', scale=1.817226)
-experiment.microstructure.create(structure_id='cosio', size_model='isotropic', size_lorentz=0.0114)
-experiment.background.create(position=6, intensity=603.5)
-experiment.background.create(position=6.5, intensity=585.0)
-experiment.background.create(position=7, intensity=568.5)
-experiment.background.create(position=7.6, intensity=528.8)
-experiment.background.create(position=12.6, intensity=418.9)
-experiment.background.create(position=13, intensity=420.2)
-experiment.background.create(position=13.5, intensity=416.5)
-experiment.background.create(position=15, intensity=416.0542)
-experiment.background.create(position=25, intensity=394.7747)
-experiment.background.create(position=30, intensity=373.1628)
-experiment.background.create(position=50, intensity=406.3737)
-experiment.background.create(position=70, intensity=408.5056)
-experiment.background.create(position=90, intensity=395.9971)
-experiment.background.create(position=110, intensity=345.9223)
-experiment.background.create(position=130, intensity=279.0409)
-experiment.background.create(position=150, intensity=230.6987)
+experiment.background.create(position=6.0953, intensity=593.921)
+experiment.background.create(position=11.8953, intensity=433.537)
+experiment.background.create(position=13.9953, intensity=415.642)
+experiment.background.create(position=21.7953, intensity=418.885)
+experiment.background.create(position=27.1953, intensity=378.88)
+experiment.background.create(position=40.9953, intensity=387.923)
+experiment.background.create(position=41.7953, intensity=387.923)
+experiment.background.create(position=46.7953, intensity=392.663)
+experiment.background.create(position=46.8953, intensity=392.663)
+experiment.background.create(position=49.5953, intensity=407.026)
+experiment.background.create(position=53.3953, intensity=389.715)
+experiment.background.create(position=55.4953, intensity=419.022)
+experiment.background.create(position=63.9953, intensity=389.217)
+experiment.background.create(position=69.9953, intensity=403.696)
+experiment.background.create(position=93.7953, intensity=373.906)
+experiment.background.create(position=97.9953, intensity=406.721)
+experiment.background.create(position=121.5953, intensity=293.462)
+experiment.background.create(position=132.3953, intensity=288.618)
+experiment.background.create(position=135.8953, intensity=276.131)
+experiment.background.create(position=139.0953, intensity=270.365)
+experiment.background.create(position=149.9953, intensity=257.02)
 
 # %% [markdown]
 # The constraints the fit keeps, each between two named parameters (aliases).
@@ -126,7 +131,8 @@ project.save()
 # ## Stage the template fit
 #
 # The template is the 2.3 K pattern. Fit it alone first, in stages, so the scan starts from a
-# good model: switch the fitting mode to a single fit, and start with nothing free.
+# good model: switch the fitting mode to a single fit, and start with nothing free. The peak widths
+# and the asymmetry stay at their values throughout, since they describe the instrument.
 
 # %%
 project.analysis.fitting_mode = 'single'
@@ -161,29 +167,11 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Background
 #
-# The sixteen background points follow the level between the peaks.
+# The 21 background points follow the level between the peaks.
 
 # %%
 for point in experiment.background:
     point.intensity.free = True
-
-# %%
-project.analysis.fit()
-project.display.fit.results()
-
-# %%
-project.display.pattern('d20')
-
-# %% [markdown]
-# ### Peak widths
-#
-# U, V and W only: across a temperature scan the Lorentzian term and the asymmetry stay at their
-# 2.3 K values, as do the form factor's j2 term.
-
-# %%
-experiment.instrument_profile.broad_gauss_u.free = True
-experiment.instrument_profile.broad_gauss_v.free = True
-experiment.instrument_profile.broad_gauss_w.free = True
 
 # %%
 project.analysis.fit()
@@ -226,13 +214,12 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Magnetic moments
 #
-# Last, the moments: Co1 in any direction, Co2 along b.
+# Last, the moments: Co1 along a and b, its component along c held at 0, and Co2 along b.
 
 # %%
 for parameter in (
     structure.atom_site_moment['Co1'].crystalaxis_x,
     structure.atom_site_moment['Co1'].crystalaxis_y,
-    structure.atom_site_moment['Co1'].crystalaxis_z,
     structure.atom_site_moment['Co2'].crystalaxis_y,
 ):
     parameter.free = True

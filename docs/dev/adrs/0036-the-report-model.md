@@ -22,7 +22,8 @@ Python plotting are built from.
 
 diffraction-lib's HTML report (`report/data_context.py`, `templates/html/report.html.j2`) has four numbered sections:
 Project summary, Analysis, Structures and Experiments. Its fitted parameters, correlation heatmap and parameter evolution
-are notebook calls, not report sections; the owner asked for all three in edi's report (2026-10-12).
+are notebook calls, not report sections. The owner asked for all three in edi's report (2026-10-12), and later decided
+against a table of all fitted parameters there, as each already stands with its s.u. in its own group (2027-01-01).
 
 ## Decision
 
@@ -36,16 +37,19 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    another series' bars that are neither none nor one per point. Renderers index with these, so they are checked once,
    where the model is read.
 2. **One builder.** `edi::build_report(const Project&, const ReportOptions&)` is the only function that reads a
-   project. The options say which sections, all or free parameters, the correlation level (absent: the five most
-   correlated, as the Correlations tab and diffraction-lib), which experiments, the x axis (native or d-spacing),
-   whether to show the residual and the Bragg ticks, and the time the report states (default: now, in local time with
-   its offset, e.g. "2026-12-08 21:45 UTC+01:00"; the owner, 2026-12-08).
-3. **Sections, in order:** Project summary, Analysis (software, minimizer, fitting mode, fit result, then Parameters,
-   Correlations and, for a scan, Evolution), Structures, Experiments. The options remove sections and never reorder
-   them. A scan's report holds its template dataset's sections, the evolution charts and the template's correlations,
-   and nothing of the other datasets. The template dataset is the declared one, else the first of the scan's files;
-   its correlations are the pairs the fit record keeps for it (ADR-0034), so a report from the saved files shows the
-   same pairs as one made in the app.
+   project. The options say which sections, the correlation level (absent: the five most correlated, as the
+   Correlations tab and diffraction-lib), which experiments, the x axis (native or d-spacing), whether to show the
+   residual and the Bragg ticks, and the time the report states (default: now, in local time with its offset, e.g.
+   "2026-12-08 21:45 UTC+01:00"; the owner, 2026-12-08).
+3. **Sections, in order:** Project summary, Analysis (software, minimizer, fitting mode, fit result, then Correlations
+   and, for a scan, Evolution), Structures, Experiments. The options remove sections and never reorder them. Each
+   fitted value stands with its s.u. in its own group, and no table repeats them all (the owner, 2027-01-01). That
+   holds for every group a fit can vary: a magnetic structure's moments, mode amplitudes and form factors, a phase's
+   extinction, the special reflections and the corrections to an instrument file's terms too. A value fixed after its
+   fit keeps that fit's s.u. there, by the rule of the app's table (ADR-0152). A scan's report holds its template
+   dataset's sections, the evolution charts and the template's correlations, and nothing of the other datasets. The
+   template dataset is the declared one, else the first of the scan's files; its correlations are the pairs the fit
+   record keeps for it (ADR-0034), so a report from the saved files shows the same pairs as one made in the app.
 4. **Charts are the core's outputs.** For each experiment the builder captures the pattern (the d axis is a capture
    choice: x from `_pd_data.d_spacing`, ascending, and each tick at its `_refln.position` mapped to d as the points are,
    so it meets its peak as on the native axis, its readout keeping `_refln.d_spacing`), applies the options to that
@@ -75,8 +79,10 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    header, and each figure an image by its name. The app lays it out with `QTextDocument` on A4 pages with 2.5 cm
    margins and the page number below, keeps a heading with what follows it and a short table whole, lets a long table
    run on over pages with its header repeated on each, and draws the figures as images of copies of the preview's
-   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. When a
-   figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no file and names
+   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. A chart's
+   title, the fit's agreement or the parameter of an evolution chart, is text above its image, so it can be searched and
+   copied. When a figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no
+   file and names
    the figure: a report without one is easily taken for the whole one. An edit while the figures are taken refuses the
    save; the texts made in the background after a dataset is shown only make the report again once it is over. Its text
    is printed in the light theme's ink too, and its tables' borders are finer and lighter than the HTML report's, as
@@ -162,6 +168,7 @@ the page asked of an earlier report does not count for the next.
 | --- | --- |
 | Render the report from the project in each surface | Rejected: three implementations of the same sections would drift; the owner ratified one model. |
 | Give `report.js` the raw pattern columns | Rejected: it would decide gaps, error bars and pane layout again, which ADR-0021 assigns to `present_pattern`. |
+| A table of all fitted parameters | Rejected by the owner (2027-01-01): each stands with its s.u. in its own group, which reads better. |
 | A web view in the app | Rejected by ADR-0006 and ADR-0015 §8 (no WebEngine in the browser build). |
 
 

@@ -21,7 +21,9 @@
       3
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"2": "atomSite.fractX", "3": "atomSite.fractY"},
+    "editHeaders": {"2": "atom_site.fract_x", "3": "atom_site.fract_y"}
   },
   {
     "type": "AtomSiteAdpGroup",
@@ -35,6 +37,7 @@
     "passive": false,
     "textColumn": 3,
     "editControls": {"2": "atomSiteAdp.type", "3": "atomSiteAdp.iso"},
+    "editHeaders": {"2": "atom_site.adp_type", "3": "atom_site.adp_iso"},
     "cursorRow": 0,
     "readOnlyPopupColumn": 3
   },
@@ -49,7 +52,8 @@
     ],
     "passive": false,
     "textColumn": 1,
-    "editControls": {"1": "scatteringLength.typeSymbol", "2": "scatteringLength.lengthFm"}
+    "editControls": {"1": "scatteringLength.typeSymbol", "2": "scatteringLength.lengthFm"},
+    "editHeaders": {"1": "scattering_length.type_symbol", "2": "scattering_length.length_fm"}
   },
   {
     "type": "ExperimentsGroup",
@@ -73,7 +77,8 @@
     ],
     "passive": false,
     "textColumn": 3,
-    "editControls": {"2": "linkedStructure.structureId", "3": "linkedStructure.scale"}
+    "editControls": {"2": "linkedStructure.structureId", "3": "linkedStructure.scale"},
+    "editHeaders": {"2": "linked_structure.structure_id", "3": "linked_structure.scale"}
   },
   {
     "type": "PreferredOrientationGroup",
@@ -99,7 +104,9 @@
       3
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"3": "background.intensity"},
+    "editHeaders": {"3": "background.intensity"}
   },
   {
     "type": "BackgroundGroup",
@@ -112,7 +119,9 @@
       3
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"3": "background.coef"},
+    "editHeaders": {"3": "background.coef"}
   },
   {
     "type": "ExcludedRegionsGroup",
@@ -157,7 +166,8 @@
     ],
     "passive": false,
     "textColumn": 2,
-    "editControls": {"2": "parameters.value"}
+    "editControls": {"2": "parameters.value"},
+    "editHeaders": {"2": "Value"}
   },
   {
     "type": "JointFitGroup",

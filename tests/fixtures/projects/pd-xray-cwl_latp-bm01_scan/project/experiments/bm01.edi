@@ -1,0 +1,94 @@
+data_bm01
+
+_edi.schema_version 6
+
+_experiment_type.sample_form "powder"
+_experiment_type.beam_mode "constant wavelength"
+_experiment_type.radiation_probe "xray"
+_experiment_type.scattering_type "bragg"
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation .
+_instrument.name BM01
+_instrument.facility ESRF
+_scattering_source.xray_form_factor wk1995
+_scattering_source.xray_dispersion sasaki1989
+
+_data_source.file_name latp_312.dat
+_data_source.collection_id pd-xray-cwl_latp-bm01_scan-scan-files
+_data_source.digest 4d432bd065e2ce3bb3fff562137f341d5cdabd8a1d29976a44560d689413d648
+_data_source.bytes 11312226
+_data_source.file_count 73
+
+_calculator.type crysta
+
+_instrument_profile.broad_gauss_u 0.019(9)
+_instrument_profile.broad_gauss_v 0.019(6)
+_instrument_profile.broad_gauss_w 0.0156(9)
+_peak_profile.mixing_eta_0 0.374(16)
+_peak_profile.mixing_eta_1 0
+_instrument_profile.asym_bb_a0 0.088(5)
+_instrument_profile.asym_bb_b0 0.0043(11)
+_instrument_profile.asym_bb_a1 0
+_instrument_profile.asym_bb_b1 0
+_instrument_profile.asym_bb_limit 180
+_peak_profile.cutoff_widths 8
+_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
+
+_instrument.setup_wavelength 0.69687
+_instrument.calib_twotheta_offset -0.0388(14)
+
+_absorption.type cylinder-hewat
+
+_absorption.mu_r 0.3
+
+loop_
+_excluded_region.id
+_excluded_region.start
+_excluded_region.end
+1 0 3.8
+2 62.3 180
+
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+_linked_structure.weight_fraction
+latp 4.15(4) 0.9865506958993016(0.00234560888938105004)
+alpo4_c2221 0.54(12) 0.007195394715242915(0.00157542329649969616)
+alpo4_p63mc 1.6(5) 0.006253909385455486(0.00175811397935702186)
+
+_background.type line-segment
+
+loop_
+_background.id
+_background.position
+_background.intensity
+4 4.0117 37000000(3000000)
+5 5.3148 41700000(1100000)
+7 7.1929 52700000(1100000)
+8 8.2721 67200000(1400000)
+9 8.9749 82700000(1500000)
+10 10.0793 79800000(1100000)
+12 12.3508 48200000(700000)
+14 13.9092 37100000(700000)
+16 15.6032 30700000(600000)
+18 18.1069 26100000(400000)
+20 20.4202 24300000(400000)
+23 22.675 22900000(400000)
+25 25.3704 22700000(400000)
+27 27.1127 25100000(400000)
+30 29.6603 24400000(300000)
+33 32.5461 25900000(300000)
+36 35.7233 19290000(180000)
+38 37.9048 15950000(160000)
+40 40.4041 16580000(160000)
+43 42.6881 18850000(150000)
+45 44.899 18080000(150000)
+47 47.0073 17900000(130000)
+49 49.2474 19470000(150000)
+51 51.0337 20370000(130000)
+53 53.2738 21920000(130000)
+55 55.2504 22390000(120000)
+57 56.9107 21830000(100000)
+59 58.6676 23840000(90000)
+61 61.4348 18960000(110000)
+62 62.25 15500000(300000)

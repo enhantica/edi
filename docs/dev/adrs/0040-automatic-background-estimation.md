@@ -29,9 +29,13 @@ takes.
    Chebyshev background gets terms instead (the owner, 2026-10-20): the engine fits the coefficients, orders 0, 1,
    … each named by its order, and fixed, to the same estimated curve outside the peaks, adding terms until the series stays within the
    tolerance there or `max_terms` (blank 12) are used, and sets the origin or domain to the middle and range of
-   the included data when the experiment declares none. So a file in auto mode may leave out a polynomial's
+   the included data when the experiment declares none, or one so far from the points that a term would be
+   more than ten times the background's size. Messages then names the old and the new values. An origin or domain is
+   kept, with a message, when a relation, an alias or a parametric fit names one of the terms. So a file in auto mode may leave out a polynomial's
    origin or either end of a Chebyshev domain, and both loaders read it; a manual file must declare them, and a
-   save always writes them. An experiment with nothing measured keeps its background.
+   save always writes them. An experiment with nothing measured keeps its background. Choosing the type sets the same
+   middle or range, of the data in use (the owner, 2026-12-29). A later change of an excluded region leaves it: the
+   coefficients refer to it.
    Every term row carries an `id`, as every point and every other loop row does (the owner, 2026-10-20): a file's
    `_background` term loop declares `_background.id`, and the loader refuses one without it. Every committed project,
    fixture and example was rewritten to carry it, with the row ordinals a term read without an id took before, so
@@ -109,7 +113,9 @@ takes.
    terms (2026-10-21): the fitted values, and those an undo of the fit restores, become the ones the estimate is
    compared with, so the next calculation neither refuses nor estimates again. Only a change of the measured data
    or the settings estimates again; when that replaces values a fit refined, the messages say so as an information
-   entry. A fit of a project mixing measured and calculation-only experiments keeps the fitted values of those it
+   entry, once, whether an edit, a load or opening the project estimated again, also when the points or terms were
+   fixed again after the fit; a background never fitted, or an estimate with the same values, is not named. A fit of
+   a project mixing measured and calculation-only experiments keeps the fitted values of those it
    fitted. A native fit given measurements other than an auto-mode experiment's own, or whose estimate is due, is
    refused: its background belongs to the experiment's data. A series' estimate also follows its type and its
    origin or domain, and a type change in auto mode estimates the new type at the next calculation. A save that

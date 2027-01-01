@@ -299,17 +299,45 @@ Item {
                 return entries.length === (data.magnetic ? 2 : 1);
             }, 1000, "The actual legend finishes drawing each named contribution row before input");
             compare(entries.length, data.magnetic ? 2 : 1, "Each calculated contribution has a real legend row named only by its structure");
-            const keys = entries.map(entry => entry.key);
+            const parts = entries.map(entry => ({key: entry.key, magnetic: entry.magnetic, ink: Qt.alpha(entry.color, 1)}));
+            compare(parts.filter(part => part.magnetic).length, data.magnetic ? 1 : 0,
+                    "The chart legend identifies the magnetic part separately from the nuclear part");
+            if (data.magnetic)
+                verify(!Qt.colorEqual(parts[0].ink, parts[1].ink), "The two legend keys identify distinct contribution inks");
             const rowFor = key => Render.descendants(legend).find(item => item.objectName === "chart.legend.entry" && item.visible && item.key === key);
-            for (const key of keys) {
+            // The renderer can replace or reuse an outline slot. Match the legend's ink
+            // on the current series, regardless of the positions or number of its points.
+            const hasInk = (series, part) => Qt.colorEqual(Qt.alpha(series.color, 1), part.ink);
+            const drawnParts = () => Render.series(pattern).filter(series =>
+                (/^chart\.series\.structure\.outline\./.test(series.objectName) || series.objectName === "chart.series.calc.bars.fill")
+                && series.visible && series.color.a > 0 && vertices(series).length > 0);
+            for (const part of parts) {
+                const key = part.key;
                 const entry = rowFor(key);
-                verify(entry.segments.some(part => part.icon === (entry.magnetic ? "ed:magnetic-form-factors" : "ed:structure")), "Each actual contribution legend row uses the powder structure or magnetic icon");
-                const area = contribution(reference.rows, entry.magnetic, true, "q");
-                verify(area !== undefined, "A contribution legend row has actual drawn contribution strokes before it is hidden");
+                verify(entry.segments.some(segment => segment.icon === (part.magnetic ? "ed:magnetic-form-factors" : "ed:structure")), "Each actual contribution legend row uses the powder structure or magnetic icon");
+                const drawn = () => drawnParts().find(series => hasInk(series, part));
+                const area = contribution(reference.rows, part.magnetic, true, "q");
+                verify(area !== undefined && drawn() === area, "The named contribution draws the independently calculated strokes before hiding");
+                const signature = series => JSON.stringify(vertices(series));
+                const points = signature(area), colour = area.color;
+                const other = parts.find(candidate => candidate.key !== key);
                 click(entry);
-                tryVerify(() => rowFor(key) && rowFor(key).hidden && (!area.visible || area.color.a === 0 || vertices(area).length === 0), 1000, "Clicking the actual legend row hides its contribution in the real graph");
-                click(rowFor(key));
-                tryVerify(() => rowFor(key) && !rowFor(key).hidden && area.visible && area.color.a > 0 && vertices(area).length > 0, 1000, "Clicking the refreshed actual legend row restores its plotted contribution");
+                tryVerify(() => {
+                    const visible = drawnParts();
+                    return rowFor(key)?.hidden
+                        && !visible.some(series => hasInk(series, part))
+                        && (other ? visible.length === 1 && hasInk(visible[0], other) : visible.length === 0);
+                }, 1000, "Hide leaves no drawable strokes of the named contribution and preserves the other contribution when present");
+                const hidden = rowFor(key);
+                const label = Render.texts(hidden).find(item => item.visible && item.text === hidden.label);
+                verify(label !== undefined, "The disabled entry keeps the original painted label available for input");
+                const at = label.mapToItem(hidden, label.width / 2, label.height / 2);
+                mouseClick(hidden, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 500);
+                tryCompare(rowFor(key), "hidden", false, 2000, "Clicking the disabled legend label enables its contribution again");
+                tryVerify(() => {
+                    const restored = drawn();
+                    return restored !== undefined && Qt.colorEqual(restored.color, colour) && signature(restored) === points;
+                }, 2000, "Showing the contribution restores the original drawn reflection strokes and colour");
             }
         }
         function test_simulation_has_calculated_bars_and_ticks_without_measurements_data() {

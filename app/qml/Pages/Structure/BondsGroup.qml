@@ -25,6 +25,9 @@ Column {
         readOnly: true
         defaultInfoText: qsTr("No bonds by the bond settings, or the structure is not calculated yet.")
         sourceModel: group.structure ? group.structure.bonds : []
+        // Columns that do not fit scroll, the first site kept in view (ADR-0103).
+        scrollsInSidebar: true
+        pinnedColumns: 2
 
         columns: [numberColumnWidth, -1, -1, -1, -1, -1]
         // Widths from column types, not rows (ADR-0103 rule 4): each end's site label and symmetry code, then the

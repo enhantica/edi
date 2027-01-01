@@ -1,6 +1,39 @@
 """Small declared models and closed-form observations for constraint checks."""
 
+import shutil
+import tempfile
 from pathlib import Path
+
+
+def mixed_saved_fit(root):
+    """Write an old fitted project whose B was copied into a U without conversion."""
+    source = Path(__file__).parent
+    root = Path(root)
+    shutil.copytree(source / 'project', root)
+    structure = root / 'structures/phase.edi'
+    original = structure.read_text(encoding='utf-8')
+    old_site = 'B La a Biso 0.17 0.23 0.31 0.3 0.8'
+    if original.count(old_site) != 1:
+        raise ValueError('The saved-fit fixture needs the original B site')
+    structure.write_text(
+        original.replace(old_site, 'B La a Uiso 0.17 0.23 0.31 0.3 0.3'),
+        encoding='utf-8',
+    )
+    shutil.copyfile(source / 'mixed_saved_fit.edi', root / 'analysis/analysis.edi')
+    return root
+
+
+def project_files(name):
+    """The files of the old fitted project, the only one here that a fit may be asked for."""
+    if name != 'old':
+        return {}
+    with tempfile.TemporaryDirectory() as folder:
+        root = mixed_saved_fit(Path(folder) / name)
+        return {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob('*')
+            if path.is_file()
+        }
 
 
 def materialize(  # noqa: PLR0913 - independent file-boundary witnesses

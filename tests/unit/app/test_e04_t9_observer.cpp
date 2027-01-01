@@ -153,7 +153,8 @@ class ChartOracle final : public QObject {
             for (const auto& p : series->points()) if (std::isfinite(p.y())) high = std::max(high, p.y());
             const double lo = axis->property("min").toDouble(), hi = axis->property("max").toDouble();
             std::lock_guard lock(mutex_);
-            const bool requested = view_request_ ? std::abs(lo-x_min_) < 1e-8 && std::abs(hi-x_max_) < 1e-8 : high == expected_;
+            // The slider's value and the one the reference is calculated at may differ in the last bit.
+            const bool requested = view_request_ ? std::abs(lo-x_min_) < 1e-8 && std::abs(hi-x_max_) < 1e-8 : std::abs(high-expected_) <= 1e-12*std::abs(expected_);
             pending_.push_back({high,lo,hi,requested,now()}); ++sync_count_;
         },Qt::DirectConnection));
         connections_.append(connect(window, &QQuickWindow::frameSwapped, this, [this] {

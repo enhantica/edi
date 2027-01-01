@@ -72,5 +72,6 @@ holds a value that cannot be true at its limit. The table and the pages mark wha
 - **In Python,** `uncertainty` is `None` both when there is none and when the fit could not determine it;
   `uncertainty_state` tells the two apart.
 - **Outdated:** after such a change the results of the fit stay, and the outcome in the status bar reads
-  **Outdated**. Its tip and the results window name the values changed since the fit. Fit again to bring the
-  results up to date.
+  **Outdated**. The same happens when an excluded region changes which data points are used, when the weight of an
+  experiment in a joint fit changes, or when a fitted experiment is removed. Its tip and the results window name what
+  changed since the fit. Fit again to bring the results up to date.

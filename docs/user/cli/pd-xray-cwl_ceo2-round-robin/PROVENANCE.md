@@ -9,7 +9,7 @@ instrument file it fits on the first.
 | --- | --- | --- |
 | `lebailsh.xy` | the annealed standard measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b` |
 | `lebailbr.xy` | the broadened sample measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
-| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the sample loads | `f3bac7b33960c67828f257a6c67a3aa0943db7b8c78341c072f6a4fc4d3a62cb` |
+| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the sample loads | `f22732b3d220c9051fc5808d5bc47c1ca358c40f54a28fd1d54e4ea6a0c8f11f` |
 
 Both patterns are "representative" patterns of the round robin, published with D. Balzar et al., J. Appl. Cryst. 37,
 911 (2004). Each uncertainty is the square root of its count.
@@ -30,7 +30,8 @@ The instrument is the paper's Table 1: Cu Kα1 and Kα2 at the ratio 0.5 and a g
 diffracted beam (2θ_M 26.57°). The profile is the TCH pseudo-Voigt with the Finger-Cox-Jephcoat asymmetry; the
 background a 6-term Chebyshev polynomial.
 
-The zero shift, the sample displacement, U, V, W, X, Y, the asymmetry S/L and the background are free: 14 parameters.
+The zero shift, the sample displacement, W, X, Y, the asymmetry S/L and the background are free: 12 parameters. U and V
+are fixed at 0.
 D/L is tied to S/L: the Finger-Cox-Jephcoat profile is the same with the two exchanged, so a fit that starts them equal
 cannot tell them apart and gives neither an uncertainty. The scale is fixed, since it and the extracted intensities are
 one and the same. With the wavelengths known and the cell fixed, the zero and the displacement carry the angle
@@ -54,8 +55,8 @@ backgrounds flat:
 | --- | --- | --- |
 | zero shift | −0.03° | 0.05° |
 | sample displacement | 0.03° | – |
-| U, V, W | 0.001, −0.001, 0.001°² | the file's, fixed |
-| X, Y | 0.01, 0.01° | the file's, fixed |
+| U, V, W | 0 and 0, fixed, 0.002°² | the file's, fixed |
+| X, Y | 0.05, 0.02° | the file's, fixed |
 | cell | 5.41153 Å, fixed | 5.41 Å |
 | scale | fixed | 0.007 |
 | Size L, Size G | – | 0.1°, 0.03°² |
@@ -79,26 +80,30 @@ because Auto fit frees B iso before a and b: from 0 the B iso of Ce goes negativ
 
 ## Expected values
 
-The fitting mode is independent: each experiment is fitted alone, and the first three pins are over both.
+Each experiment is fitted independently. The whole-run reduced χ² divides the sum of squared residuals in
+units of the measurement uncertainty by 26,002 − 29. Rwp takes the square root of that same residual sum
+divided by the sum of squared observations in those units. Both sums give each experiment its own measured
+uncertainties, with no joint bank weights.
 
 | quantity | kind | value | source |
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 26002 | the points of `lebailsh.xy` and `lebailbr.xy` |
 | `n_free` | reference | 29 | this project's declaration, 14 and 15 |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 19, 3.615888599, 0.08086291634 | `python -m edi fit --dry --report machine --verbosity full`, crysta d97908ca4, 2026-12-24 |
-| `bank.standard.chi_square`, `bank.standard.rwp` | regression pin | 60950.75037, 0.09270844154 | the same run |
-| `bank.sample.chi_square`, `bank.sample.rwp` | regression pin | 32964.72421, 0.06733185865 | the same run |
-| `param.sample.microstructure.size_lorentz.value`, `param.sample.microstructure.size_gauss.value` | regression pin | 0.1578431467°, 0.03890683172°² | the same run |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 10, 3.596209081, 0.08064256741 | Pooled residual sum 93404.33846769 and observation norm 14362775 |
+| `bank.standard.chi_square`, `bank.standard.rwp` | regression pin | 60439.61426, 0.09231889426 | standard profile, observation norm 7091539 |
+| `bank.sample.chi_square`, `bank.sample.rwp` | regression pin | 32964.72421, 0.06733185865 | sample profile, observation norm 7271236 |
+| `param.sample.microstructure.size_lorentz.value`, `param.sample.microstructure.size_gauss.value` | regression pin | 0.1578431467°, 0.03890683172°² | unchanged sample pins from the original run |
 | `param.sample.Ce.adp_iso.value`, `param.sample.O.adp_iso.value` | regression pin | 0.1911388685, 0.256795159 Å² | the same run |
 | `param.sample.pitschke_a.value`, `param.sample.pitschke_b.value` | regression pin | 0.1677879476, 0.1147844967 | the same run |
 
-The pins gate drift only.
+The original comparison run (`python -m edi fit --dry --report machine --verbosity full`, crysta d97908ca4,
+2026-12-24) took 19 iterations, with pooled reduced χ² 3.615888599 and Rwp 0.08086291634. The pins gate drift only.
 
 **The two examples before.** The same program fits the two projects this one replaces to:
 
 | Experiment | Free | Reduced χ² before | here | Rwp before | here |
 | --- | --- | --- | --- | --- | --- |
-| standard | 14 | 4.690886 | 4.653850 | 9.269 % | 9.232 % |
+| standard | 14 | 4.690886 | 4.653855 | 9.269 % | 9.232 % |
 | sample | 15 | 2.538482 | 2.538482 | 6.733 % | 6.733 % |
 
 Every parameter of the sample is the same within 0.001 s.u. The Gaussian peak width of the standard now ends at its limit
@@ -158,3 +163,18 @@ radians at cos θ = 1 and λ = 1.54056 Å. This fit gives 227 Å. The paper's Ta
 with the strain set to the standard's (this project's model) and 235 (2) Å with a strain term free. The 1 % difference
 is within the spread of the instruments in that table (216 Å to 227 Å for the same model). Derived from the pinned
 values above by the paper's equations; nothing here is a reference value the check compares.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 29 | 27 |
+| reduced χ² | 3.596 | 3.636 |
+| R<sub>wp</sub> | 8.06 % | 8.11 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+U and V of the standard are fixed at 0, in the instrument file and in the sample too, because free they brought the Gaussian width to zero inside the range. `data/lemans.irf` is made anew from this fit. The standard ends at reduced χ² 4.744 and the sample at 2.528, with a size of 226 Å. The sections on the width check, on the file held against the standard and on the roughness trials describe the fits with U and V free. Two of the trials were repeated: without roughness χ² is 3.006 and the B iso are −0.239(3) and −0.313(20) Å²; fitted from 38° it is 1.965, with B iso 0.03(4) and 0.14(5) Å² and b undetermined.

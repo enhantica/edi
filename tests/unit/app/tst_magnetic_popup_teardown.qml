@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtTest
 import edi.app
 
@@ -27,7 +28,7 @@ Item {
         }
 
         function test_extra_arm_survives_project_loss_without_type_error() {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
+            const example = FixedExamples.fixtureSource("pd-neut-cwl_nio-d20_synthetic");
             verify(Session.openProject(example), "The popup starts with a real magnetic project");
             const project = Session.project;
             popup = popupFactory.createObject(surface, {

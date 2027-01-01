@@ -18,6 +18,11 @@ import numpy as np
 import pytest
 
 from tests.fixtures import instrument_cif_source as native
+from tests.fixtures.instrument_resolution.ceria_size import (
+    LE_MANS_RELATIVE_TOLERANCE,
+    LE_MANS_SIZE_ANGSTROM,
+    volume_weighted_size,
+)
 from tools.testing.fit_policy import FitPolicyViolation
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'instrument_resolution'
@@ -205,6 +210,12 @@ def _calculate_gsas_profile(oracle, axis):
     project.structures.clear()
     project.experiments.clear()
     project.structures.add_from_cif_path(FIXTURES / 'ceria.cif')
+    cell = project.structures[0].cell
+    assert (cell.length_a.value, cell.length_b.value, cell.length_c.value) == (
+        5.411858,
+        5.411858,
+        5.411858,
+    ), 'Both programs must calculate the reference cell at its full authored precision.'
     project.experiments.add(_experiment('bank', tof=tof))
     experiment = project.experiments['bank']
     phase = project.structures[0].name
@@ -275,11 +286,13 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
 
 @pytest.mark.parametrize(
     ('oracle', 'recorded'),
-    zip(REFERENCE['profiles'], (0.0359, 0.0494, 0.0347), strict=True),
+    list(zip(REFERENCE['profiles'], (0.0360, 0.0497, 0.0347), strict=True)),
     ids=['hb2a-fcj-quadrature', 'hrpd1-tof-rise-sign', 'hrpd2-tof-rise-sign-and-edge'],
 )
 def test_raw_gsas_profile_defect_regression_pin(oracle, recorded):
-    # Regression values from the raw-ycalc replay, measured against this Edi implementation.
+    # Regression values from the raw GSAS-II profile at the cell the generator was given.
+    # Rounding Edi's cell alone to 5.41186 recovers the old 3.59% and 4.94% residuals.
+    # Keep the instrument values from the same raw reference in both comparisons.
     axis = _gsas_array(oracle, 'x.npy', 'x_sha256')
     raw = _gsas_array(oracle, 'ycalc.npy', 'ycalc_sha256')
     _, mismatch = _scaled_profile_error(_calculate_gsas_profile(oracle, axis), raw)
@@ -491,18 +504,9 @@ def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
     assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan_theta', (
         'The Lorentzian basis must remain independently tan when Gaussian uses two theta.'
     )
-    # Crysta ADR-0092 §7 specifies six significant digits for values without an s.u.
-    saved = {
-        '_instrument_profile.broad_gauss_u': 0.00000213470,
-        '_instrument_profile.broad_gauss_v': -0.000137239,
-        '_instrument_profile.broad_gauss_w': 0.0247835,
-        '_instrument_profile.broad_lorentz_x': 0.0123416,
-        '_instrument_profile.broad_lorentz_y': 0.0325413,
-        '_instrument_profile.broad_lorentz_z': 0.00519414,
-    }
-    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
-        'Native CW must preserve all six coefficients at documented save precision.'
-    )
+    assert {tag: block.find_value(tag) for tag in expected} == {
+        tag: repr(value) for tag, value in expected.items()
+    }, 'All six fixed coefficients retain the full tokens written in the native input.'
 
 
 def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
@@ -550,15 +554,9 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
     assert (
         gemmi.cif.as_string(block.find_value('_instrument.calib_d_to_tof_law')) == 'crossover'
     ), 'The saved experiment must keep the thermal and epithermal crossover selector.'
-    saved = {
-        **expected,
-        '_instrument.calib_d_to_tof_linear': 7478.33,
-        '_instrument.calib_d_to_tof_thermal_offset': -0.371948,
-        '_instrument.calib_d_to_tof_thermal_linear': 7459.78,
-    }
-    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
-        'Native TOF must retain both crossover branches at documented save precision.'
-    )
+    assert {tag: block.find_value(tag) for tag in expected} == {
+        tag: repr(value) for tag, value in expected.items()
+    }, 'Native TOF retains all the given digits in both fixed crossover branches.'
 
 
 def _analytic_gaussian_project(name, fwhm):
@@ -697,7 +695,8 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
 def _check_cli_ceria_fit(tmp_path, command):
     case = tmp_path / 'lemans'
     shutil.copytree(
-        FIXTURES.parents[2] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project',
+        FIXTURES.parents[2]
+        / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project',
         case,
     )
     before = edi.Project.load(case)
@@ -752,16 +751,12 @@ def _check_cli_ceria_fit(tmp_path, command):
         assert np.array_equal(getattr(finished.data, column), getattr(template.data, column)), (
             f'The sample fit must preserve the measured {column}.'
         )
-    # Balzar et al. (2004), Eq. 18 and Table 4 give 224 Å for Le Mans with standard strain.
-    lorentz = math.pi / 2 * finished.microstructure['broadened'].size_lorentz.value
-    gauss = (
-        math.sqrt(finished.microstructure['broadened'].size_gauss.value)
-        / 2
-        * math.sqrt(math.pi / math.log(2))
+    broadening = finished.microstructure['broadened']
+    size = volume_weighted_size(
+        finished.instrument.setup_wavelength.value,
+        broadening.size_lorentz.value,
+        broadening.size_gauss.value,
     )
-    ratio = lorentz / (math.sqrt(math.pi) * gauss)
-    breadth = gauss * math.exp(-(ratio**2)) / math.erfc(ratio)
-    size = finished.instrument.setup_wavelength.value / math.radians(breadth)
-    assert size == pytest.approx(224, rel=0.05), (
+    assert size == pytest.approx(LE_MANS_SIZE_ANGSTROM, rel=LE_MANS_RELATIVE_TOLERANCE), (
         'The fixed-calibration Le Mans fit must recover the published volume-weighted size.'
     )

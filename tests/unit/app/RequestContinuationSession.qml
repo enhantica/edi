@@ -4,8 +4,12 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import OnboardingAcceptance 1.0
+import "TutorialWalk.js" as Walk
+import "UiInteraction.js" as Ui
 
 ExperimentWorkflowSession {
+    id: test
     function cleanup() {
         const panel = findChild(app, "tutorialPanel");
         if (panel && panel.opened) panel.stop();
@@ -175,16 +179,190 @@ ExperimentWorkflowSession {
             Session.tutorialFilesFailed.disconnect(failed);
         }
     }
+    function chooseTutorialFilesFolder(panel, folder) {
+        const action = findChild(panel.contentItem, "tutorial.saveFiles");
+        verify(action !== null, "The written lesson has its actual Save tutorial files link");
+        // Avoid the session's nested event pump while the native folder chooser is open.
+        const point = Ui.pointerAfterFrame(test, app, action);
+        mouseClick(action, point.x, point.y);
+        tryVerify(() => panel.filesPicker !== null && panel.filesPicker.picker.visible, 3000,
+                  "Pressing Save tutorial files opens the actual folder chooser");
+        const picker = panel.filesPicker.picker;
+        picker.selectedFolder = folder;
+        compare(String(picker.selectedFolder), String(folder), "The chooser returns the folder selected for this attempt");
+        picker.accept();
+        verify(panel.savingRequest > 0, "The accepted chooser starts a fresh file request");
+        return panel.savingRequest;
+    }
+    function saveTutorialFilesResult(folder) {
+        const replies = [];
+        const saved = id => replies.push({id, saved: true, reason: ""});
+        const failed = (id, reason) => replies.push({id, saved: false, reason});
+        Session.tutorialFilesSaved.connect(saved);
+        Session.tutorialFilesFailed.connect(failed);
+        try {
+            const id = Session.saveTutorialFiles(folder);
+            tryVerify(() => replies.some(reply => reply.id === id), 5000,
+                      "The actual Session returns a terminal answer for this folder");
+            const own = replies.filter(reply => reply.id === id);
+            compare(own.length, 1, "The folder receives exactly one terminal answer");
+            return own[0];
+        } finally {
+            Session.tutorialFilesSaved.disconnect(saved);
+            Session.tutorialFilesFailed.disconnect(failed);
+        }
+    }
+    function waitForTutorialCard(panel, step) {
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return panel.underway && panel.step === step && panel.shownStep === step &&
+                   !panel.revealing && !panel.settling && panel.opacity === 1;
+        }, 5000, "The current authored card is shown and settled before the next press: " + step);
+    }
+    function pressTutorialCardButton(panel, name) {
+        const button = findChild(panel.contentItem, name);
+        verify(button && button.clickable, "The authored card has an enabled button: " + name);
+        Ui.scrollIntoView(button);
+        let exposed;
+        tryVerify(() => {
+            settle();
+            // The callout scroll bar can cover its right edge in a short window.
+            exposed = [0.5, 0.25, 0.75].map(x => Qt.point(button.width * x, button.height / 2))
+                .find(point => Ui.visiblePointerPoint(app, button, point) && !Ui.pointerCover(app, button, point));
+            return exposed !== undefined;
+        }, 2000, "The tutorial button has an uncovered point inside the card: " + name);
+        const point = Ui.pointerAfterFrame(test, app, button, exposed);
+        let clicks = 0;
+        const tally = () => ++clicks;
+        button.clicked.connect(tally);
+        try {
+            mouseClick(button, point.x, point.y);
+        } finally {
+            button.clicked.disconnect(tally);
+        }
+        compare(clicks, 1, "One press reaches the actual tutorial button: " + name);
+        settle();
+    }
+    function openTutorialFilesStep() {
+        Session.closeProject();
+        launchTutorial("lesson-2.2");
+        const panel = tutorialPanel();
+        tryVerify(() => {
+            settle();
+            return panel.opened && panel.opacity === 1 &&
+                   (!panel.introducing || (panel.introShown && !panel.settling));
+        }, 5000, "The selected tutorial opens and settles its introduction before input");
+        if (panel.introducing)
+            pressTutorialCardButton(panel, "tutorial.start");
+
+        const step = panel.steps.findIndex(entry => entry.check === "files-saved" && entry.files);
+        verify(step > panel.firstStep, "The authored lesson contains its Save tutorial files step");
+        for (let index = panel.firstStep; index < step; ++index) {
+            waitForTutorialCard(panel, index);
+            if (panel.steps[index].target === "createProject.name") {
+                const dialog = SettingsProof.creationDialog(app);
+                verify(dialog !== null && dialog.visible, "The lesson creates its project in the isolated test folder");
+                dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
+            }
+            pressTutorialCardButton(panel, "tutorial.next");
+            Walk.waitForAdvance(test, OnboardingProbe, app, panel, index, 16, 5000);
+        }
+        waitForTutorialCard(panel, step);
+        const action = findChild(panel.contentItem, "tutorial.saveFiles");
+        verify(action && action.visible && action.enabled, "The settled Save tutorial files card offers its actual link");
+        return panel;
+    }
     function check_tutorial_saves_where_chosen_after_a_source_change() {
-        const panel = beginContinuationTutorial("lesson-2.2");
-        const folder = SettingsProof.emptyDirectory();
-        panel.filesSaved = false;
-        panel.saveFiles(folder);
+        const answers = [];
+        const refused = [];
+        const saved = id => answers.push({id, kind: "saved"});
+        const failed = id => answers.push({id, kind: "failed"});
+        Session.tutorialFilesSaved.connect(saved);
+        Session.tutorialFilesFailed.connect(failed);
+        try {
+            exerciseTutorialFileChoices(refused);
+            for (const choice of refused)
+                compare(answers.filter(reply => reply.id === choice.id).map(reply => reply.kind),
+                        ["failed"], "The " + choice.kind + " chooser request gets exactly one final answer, a refusal");
+        } finally {
+            Session.tutorialFilesSaved.disconnect(saved);
+            Session.tutorialFilesFailed.disconnect(failed);
+        }
+    }
+    function exerciseTutorialFileChoices(refused) {
+        const panel = openTutorialFilesStep();
+        const step = panel.step;
+        const folder = name => SettingsProof.childUrl(mailbox, "tutorial-" + name);
+        const refusal = /hrpt\.xye.*Choose another folder/;
+        for (const kind of ["conflict", "link", "directory"]) {
+            const id = chooseTutorialFilesFolder(panel, folder(kind));
+            refused.push({id, kind});
+            tryVerify(() => !panel.savingRequest && panel.waiting && refusal.test(panel.saveFailure), 5000,
+                      "The chosen " + kind + " receives its own named refusal with folder advice");
+            const note = findChild(panel.contentItem, "tutorial.waiting");
+            verify(note !== null && note.visible && note.children.some(item => item.visible && refusal.test(item.text)),
+                   "The refusal for the chosen " + kind + " is visible in the actual callout");
+            compare(panel.step, step, "A refused folder leaves the user at the files step");
+            verify(!panel.filesSaved, "A refused folder does not count as saving the files");
+        }
+
+        chooseTutorialFilesFolder(panel, folder("retry"));
         verify(!panel.filesSaved, "The files are still on their way when the sources change");
         changeSources();
         tryVerify(() => panel.filesSaved, 5000, "Saving the tutorial's files comes to its end without a second click");
-        for (const name of ["lbco.cif", "hrpt.xye"])
-            verify(SettingsProof.fileObservation(folder, name).exists, "The files are in the folder the user chose");
+        for (const name of ["lbco.cif", "hrpt.xye"]) {
+            const expected = SettingsProof.fileObservation(folder("reference"), name);
+            const first = SettingsProof.fileObservation(folder("retry"), name);
+            verify(expected.exists && first.exists && first.base64 === expected.base64,
+                   "The first successful save already contains the exact input: " + name);
+        }
+        compare(panel.saveFailure, "", "The new request clears the first folder's refusal");
+        if (panel.step === step) {
+            const next = findChild(panel.contentItem, "tutorial.next");
+            verify(next !== null, "The lesson offers Next after the retry succeeds");
+            click(next);
+        }
+        tryCompare(panel, "step", step + 1, 3000, "The user can proceed to the next authored step");
+
+        verify(saveTutorialFilesResult(folder("retry")).saved,
+               "A second save into the same folder succeeds with both files already there");
+        verify(saveTutorialFilesResult(folder("identical")).saved,
+               "An untouched file counts as already saved while the other input is written");
+    }
+    function check_tutorial_files_retry_after_write_failure_data() {
+        return [{tag: "partial"}, {tag: "rival"}];
+    }
+    function check_tutorial_files_retry_after_write_failure(data) {
+        const panel = openTutorialFilesStep();
+        const step = panel.step;
+        const folder = SettingsProof.childUrl(mailbox, "tutorial-partial");
+        chooseTutorialFilesFolder(panel, folder);
+        const refusal = "lbco.cif could not be saved completely. Choose another folder and try again.";
+        tryCompare(panel, "waitText", refusal, 5000,
+                   "The refusal names the file and offers another folder without asking the user to remove it");
+        const note = findChild(panel.contentItem, "tutorial.waiting");
+        verify(note !== null && note.visible && note.children.some(item => item.visible && item.text === refusal),
+               "The complete write refusal is visible in the lesson");
+        compare(panel.step, step, "A failed write keeps the lesson at its files step");
+        verify(!panel.filesSaved, "A partial write is never reported as a save");
+        const receipt = SettingsProof.fileObservation(mailbox, "write-receipt");
+        verify(receipt.exists && /^write-after-open .*\/lbco\.cif$/m.test(receipt.text),
+               "The observer wrote real bytes before returning ENOSPC for the tutorial input");
+        const output = SettingsProof.fileObservation(folder, "lbco.cif");
+        if (data.tag === "rival") {
+            verify(/rival-file-created .*\/lbco\.cif$/m.test(receipt.text),
+                   "A different writer takes the public name before the failed write returns");
+            compare(output.text, "another program's bytes\n",
+                    "Failure cleanup cannot remove or change another writer's file");
+        }
+        verify(!SettingsProof.fileObservation(folder, "hrpt.xye").exists,
+               "The failed attempt does not save the second input after refusing the first");
+
+        verify(SettingsProof.remove(mailbox, "write-receipt"), "The next attempt can write without the imposed failure");
+        chooseTutorialFilesFolder(panel, SettingsProof.childUrl(mailbox, "tutorial-retry-after-fault"));
+        tryVerify(() => panel.filesSaved, 5000, "Choosing another folder succeeds after the failed write");
+        compare(panel.saveFailure, "", "The successful retry clears the previous write refusal");
     }
     function check_tutorial_producer_tags_each_terminal_reply() {
         beginContinuationTutorial("lesson-2.2");

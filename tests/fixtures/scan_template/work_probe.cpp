@@ -14,6 +14,10 @@ bool escape_enabled = false;
 std::string work_log;
 
 namespace crysta {
+FitResultBase preflight_scan_file(Project& project) {
+    return fit_scan_file(project, {}, [] { return true; });
+}
+
 FitResultBase observed_fit_scan_file(Project& project, const IterationCallback& iterations = {},
                                      const CancelCallback& cancel = {}) {
     if (observing) {

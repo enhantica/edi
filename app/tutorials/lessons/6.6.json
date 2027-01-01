@@ -46,7 +46,7 @@
         },
         {
           "title": "Read the Bank selector",
-          "text": "The **Bank** selector beside it picks one of that point's four banks, **wish_2_9** first. Choosing another bank there keeps **45350**: the cell length **a** stays the same for all four banks, while each bank has its own scale.",
+          "text": "The **Bank** selector beside it picks one of that point's four banks, **wish_5_6** first. Choosing another bank there keeps **45350**: the cell length **a** stays the same for all four banks, while each bank has its own scale.",
           "page": "experiment",
           "target": "mainArea.series.bank"
         },

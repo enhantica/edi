@@ -613,13 +613,21 @@ ExperimentWorkflowSession {
         tryCompare(settled, "count", 1, 5000, "The load settles after accepting the dialog");
         compare(settled.signalArguments[0][1], true, "The observations and exclusions are accepted");
         const experiment = project.currentExperiment;
+        const messages = loadInformation.signalArguments.map(args => String(args[0]));
         if (fixture.observations) {
             compare(measured(experiment), fixture.observations,
-                    "The plain Bragg reader keeps the admitted rows and their explicit uncertainties");
+                    "The plain Bragg reader keeps every authored row and its explicit uncertainty");
             const skipped = loadSummary.signalArguments.map(args => String(args[0]))
                 .filter(message => /1 row.*intensity.*0 skipped/i.test(message));
-            compare(skipped.length, fixture.skippedNonpositive,
-                    "The load reports the one nonpositive row with positive uncertainty when present");
+            compare(skipped.length, 0, "The load never reports the measured zero as skipped");
+            if (fixture.measuredZero?.length) {
+                const signed = messages.filter(message => /\b(?:at or below|nonpositive|zero or negative)\b|≤\s*0/i.test(message));
+                compare(signed.length, 1, "Messages reports the retained signed measurements once");
+                const kept = /\b(\d+) of (\d+) points is at or below zero with an uncertainty of its own: they count in the fit\b/.exec(signed[0]);
+                verify(kept !== null, "Messages explains that the signed measurement counts in the fit");
+                compare([Number(kept[1]), Number(kept[2])], [fixture.measuredZero.length, fixture.observations.length],
+                        "Messages names the exact authored measured-zero and total counts");
+            }
         }
         const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
         if (!fixture.legacyReason)
@@ -628,6 +636,13 @@ ExperimentWorkflowSession {
         tryVerify(() => !experiment.pattern.stale && !project.calculating, 5000,
                   "The loaded pattern publishes its calculated inclusion status");
         const pattern = Probe.rows(experiment.pattern);
+        if (fixture.measuredZero) {
+            const zero = pattern.filter(row => fixture.measuredZero.includes(row.x));
+            compare(zero.map(row => row.x), fixture.measuredZero,
+                    "Each authored measured zero appears in the calculated pattern");
+            verify(zero.every(row => !row.unmeasured && row.calcStatus === "incl"),
+                   "The calculated pattern includes the measured zero in the fit");
+        }
         const inInterval = (x, bounds) => x >= bounds[0] && x <= bounds[1];
         const expectedUnmeasured = pattern.filter(row =>
             fixture.intervals.some(bounds => inInterval(row.x, bounds))).map(row => row.x);
@@ -644,7 +659,6 @@ ExperimentWorkflowSession {
                 "The calculation excludes exactly the authored unmeasured rows and the separately stored regions");
         const listed = fixture.count
             ? [[fixture.intervals[0][0], fixture.intervals[fixture.intervals.length - 1][1]]] : fixture.intervals;
-        const messages = loadInformation.signalArguments.map(args => String(args[0]));
         const notMeasured = messages.filter(message => /\bnot measured\b/i.test(message));
         // Reading the file tells how many points have counts and no uncertainty (ADR-0126), apart from the places.
         const fileMessages = notMeasured.filter(message => /\buncertainty of zero\b/i.test(message));

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = Path('docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project')
@@ -42,9 +43,10 @@ def read_banks(project, *, saved=False):
 
 
 def read_source(path, *, root=ROOT):
-    project = root / PROJECT
-    if path in bank_paths(project):
-        return read_banks(project)[path.stem]
+    for relative in (PROJECT, fixed_source_path(PROJECT)):
+        project = root / relative
+        if path in bank_paths(project):
+            return read_banks(project)[path.stem]
     return experiment_blocks.read_source(path, root=root)
 
 

@@ -7,7 +7,7 @@
 #
 # **Continuous FCJ.** Crysta integrates in the axial offset with positive weights on both
 # sides of 90°. The FullProf reference uses its own quadrature, including the cutoff near
-# the centre. Crysta ADR-0110 measures the resulting difference at these fixed parameters.
+# the centre. The difference shown is at these fixed parameters.
 #
 # **Scattering table.** Sears (1992), declared as on the basic page (`sears1992`).
 #

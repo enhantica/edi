@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-12
 - **Implementation:** ✅ `core/src/instrument_data.cpp` (which maker, by content) with one reader per maker:
-  `bruker_data.cpp`, `panalytical_data.cpp`, `rigaku_data.cpp`, `stoe_data.cpp` and `fullprof_data.cpp` (ILL, shared with
-  the FullProf importer). Read by `read_data_file`; the shared file-type list, the folder rule and the scan copy in
+  `bruker_data.cpp`, `panalytical_data.cpp`, `rigaku_data.cpp`, `stoe_data.cpp`, `cif_data.cpp` and `fullprof_data.cpp` (ILL, shared
+  with the FullProf importer). Read by `read_data_file`; the shared file-type list, the folder rule and the scan copy in
   `core/src/adapter.cpp`, used by the app, the web app and Python
 - **Priority:** High
 - **Forward constraint (binding on new features):** a reader of `.raw` and `.dat` files goes by what the file holds, never
@@ -133,10 +133,48 @@ already read these layouts and now shares its reader (`core/src/fullprof_data.cp
     read as one only when every header line matches its layout; otherwise it stays a column file. A file whose points end
     before its header's count is refused. The files give no wavelength, which the user enters.
 19. **Uncertainties.** `Ins=3`: `σ = √(y/w)`, with `w` the detectors summed at the point. `Ins=6`: `σ = √(y·c/w)` and
-    `Ins=5`: `σ = √(y·c)` or the listed values, with `c = Monitor1/Monitor2`. A zero listed with its own σ is kept as
-    0.0001, so the load does not drop it as an empty point. WinPLOTR's guide writes `c` squared, but
+    `Ins=5`: `σ = √(y·c)` or the listed values, with `c = Monitor1/Monitor2`. An intensity at or below zero
+    listed with its own σ is kept as it is; the import of a FullProf project makes it 0.0001, as FullProf does.
+    WinPLOTR's guide writes `c` squared, but
     FullProf's own fit of its `maghem.dat` example (monitors 12000 and 3000) gives an expected R of 5.84, which the linear
     ratio reproduces (5.82) and the square does not (11.6). An `Ins=6` file's sample temperature is read when above 0.
+
+### CIF lists with weights
+
+Source: the powder dictionary (`cif_pow.dic`), `_pd_proc.ls_weight`: "Weight applied to each profile point", which is 1/u² for
+a standard uncertainty u, and "A weight value of zero is used to indicate a data point not used for refinement".
+
+20. **Layout.** A file that starts with a data block and names powder items (`_pd_`), in either spelling (`_pd_proc.ls_weight`,
+    `_pd_proc_ls_weight`), read by edi's CIF lexer. A list is a measured pattern when it names a position (2θ or time of
+    flight) and a measured or processed intensity, `_pd_meas_*` or `_pd_proc_*`; a calculated intensity or a background never
+    is one. A file without such a list is refused. The lexer reads every such file on a load. A project can still link one,
+    and a scan copies it as it is, when each of its lines of two or three numbers is one row of that list, x, intensity and
+    s.u., so the reader of plain columns finds the same. A list whose rows go over several lines is written as columns for a scan. The name of the position says 2θ or time of flight; an experiment
+    of the other one refuses the file, and a saved project that links such a file opens without its data and says why. A
+    reflection load does not ask for this layout.
+21. **Uncertainties.** For each point the first that is given: the `_su`, `_esd` or `_sigma` column, the brackets of
+    `19.00(31)`, a weight, `σ = 1/√w`. A column of `?` in every row counts as absent. A point with none of them, where others have one, is skipped. A weight of 0 leaves its
+    point out in every case, whatever becomes of the other uncertainties, and the load gives the number of such points. A
+    CIF imported as an experiment takes the same points with the same uncertainties (`crysta::stated_uncertainty` and
+    `crysta::judge_points`). Both refuse a bracket that contradicts the column, naming the row. A list of position, intensity and other
+    columns only is refused by their names, and so are two columns of one item, such as both spellings of the weight.
+    `σ` from a weight is exact, also beside points that take theirs from the column: equal values are kept, where a supplied column of them counts as
+    missing. A `σ` so small that a reopened project would take it for not measured is so already at the load, which
+    says it. The copy of a scan's file says in a line that its values are exact; older versions do not know that line.
+    A file with no other weight than 0 is refused. A weight that is negative or no number is refused,
+    naming its line and column. A row with an unknown value (`?`, `.`) is skipped, and the load says how many.
+22. **Several lists.** The first measured pattern is read, and the load says so: NIST's files hold the measured pattern first
+    and the calculated one after it.
+
+### FullProf start, step and end
+
+Source: FullProf's manual, `Ins=0`.
+
+23. **Tried last.** Such a file is no diffractometer's layout here: crysta's reader of plain columns takes it, and only
+    where twenty lines or more give one or two points. It is read so when at least as many
+    intensities follow as the start, step and end give points; the load says how many values after them were not read.
+    Otherwise the points found stay, and the load gives both numbers. A scan refuses such a file, naming the line.
+    A file whose intensities stand two or three to a line reads as columns, as it always did: its `.pcr` project imports it.
 
 ## Consequences
 

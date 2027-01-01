@@ -28,6 +28,7 @@ from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display import source_uncertainties
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
+from tools.testing.project_fixtures import recorded_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
@@ -103,7 +104,7 @@ def read_previous(path, *, root=ROOT):
     data = wish_banks.read_source(path, root=root)
     if not path.is_relative_to(root):
         return data
-    return previous_bytes(path.relative_to(root).as_posix(), data)
+    return previous_bytes(recorded_source_path(path.relative_to(root)), data)
 
 
 @functools.cache

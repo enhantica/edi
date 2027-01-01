@@ -132,10 +132,18 @@ QJsonObject linkedInventoryContract(const QString& source, const QStringList& sp
     const auto plan = project->saveDataPlan();
     qint64 actualBytes = 0;
     for (const auto& file : files) actualBytes += QFileInfo(file.toLocalFile()).size();
+    // The same project, saved each way.
+    const QString mode = project->includeDataOnSave();
+    QJsonObject choices;
+    for (const char* choice : {"all", "linked", "ask"}) {
+        project->setIncludeDataOnSave(QString::fromLatin1(choice));
+        choices[QLatin1String(choice)] = QJsonObject::fromVariantMap(project->saveDataPlan());
+    }
     return {{"admitted", true},
+            {"choices", choices},
             {"files", count},
             {"bytes", double(actualBytes)},
-            {"mode", project->includeDataOnSave()},
+            {"mode", mode},
             {"plan", QJsonObject::fromVariantMap(plan)}};
 }
 }  // namespace

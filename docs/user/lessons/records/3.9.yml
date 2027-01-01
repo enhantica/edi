@@ -108,8 +108,8 @@ steps:
     page: structure
     target: cell.length_a
     tab: basic
-  explain: Cell length a is 5.4105 Å, the known value of the standard, and it is fixed. The fit then moves the calibration
-    instead. The case file stores 5.410495, which edi shows and saves as 5.4105.
+  explain: The fixed cell length is 5.410495 Å in the project file and appears as 5.4105 Å in the App. The fit moves the
+    calibration instead.
 - id: step-03
   action: Check the instrument calibration parameters.
   interfaces:
@@ -156,8 +156,8 @@ steps:
     target: parameters.list
     tab: basic
   explain: 'The case already frees the offset, linear and quadratic coefficients. The reciprocal coefficient stays fixed.
-    The prepared fit has 19 free parameters: these 3, the scale, 6 background points, 6 peak-shape terms, 2 displacement parameters
-    and 1 absorption term.'
+    The prepared fit has 18 free parameters: these 3, the scale, 6 background points, 6 peak-shape terms
+    and 2 displacement parameters.'
 - id: step-04
   action: Run the prepared calibration fit.
   interfaces:
@@ -183,7 +183,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 19 free parameters and ends with **Success** at a reduced χ² of about 3.88.
+  explain: The fit varies 18 free parameters and ends with **Success** at a reduced χ² of about 3.88.
 - id: step-05
   action: Inspect the fitted coefficients.
   interfaces:
@@ -208,21 +208,21 @@ steps:
     reads:
     - parameters.su@experiment.instrument.calib_d_to_tof_offset
   - title: Read the fitted TOF d
-    text: '**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.'
+    text: '**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4685.'
     page: analysis
     tab: basic
     target: parameters.value@experiment.instrument.calib_d_to_tof_linear
     reads:
     - parameters.su@experiment.instrument.calib_d_to_tof_linear
   - title: Read the fitted TOF d²
-    text: '**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.'
+    text: '**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.8.'
     page: analysis
     tab: basic
     target: parameters.value@experiment.instrument.calib_d_to_tof_quadratic
     reads:
     - parameters.su@experiment.instrument.calib_d_to_tof_quadratic
-  explain: The offset moved from 0 to 3.05 µs, s.u. 0.22 µs. The linear coefficient moved from 4680 to 4677.88 µs/Å, s.u.
-    0.56 µs/Å. The quadratic coefficient moved from 1.7621 to 1.76 µs/Å², s.u. 0.16 µs/Å².
+  explain: The offset moved from 0 to 3.05 µs, s.u. 0.22 µs. The linear coefficient moved from 4685 to 4677.88 µs/Å, s.u.
+    0.56 µs/Å. The quadratic coefficient moved from 1.8 to 1.76 µs/Å², s.u. 0.16 µs/Å².
 - id: step-06
   action: Save the calibrated project as `ceo2_calibrated`.
   interfaces:
@@ -276,11 +276,11 @@ steps:
       ends. Next: lesson **3.10. X-ray data**, in **Home › Tutorials**.'
     page: project
     target: project.location
-  explain: The saved folder keeps the fixed cell, written as 5.4105 Å, and the three fitted coefficients. Read them back from
+  explain: The saved folder keeps the fixed cell, written as 5.410495 Å, and the three fitted coefficients. Read them back from
     the saved files to check.
 results:
 - The saved project is the folder `ceo2_calibrated`.
-- 'The held standard cell: `_cell.length_a 5.4105` (Å) in `ceo2_calibrated/structures/ceo2.edi`.'
+- 'The held standard cell: `_cell.length_a 5.410495` (Å) in `ceo2_calibrated/structures/ceo2.edi`.'
 - 'The saved calibration in `ceo2_calibrated/experiments/pearl.edi`: `_instrument.calib_d_to_tof_offset 3.05(22)` (µs), `_instrument.calib_d_to_tof_linear
   4677.88(56)` (µs/Å) and `_instrument.calib_d_to_tof_quadratic 1.76(16)` (µs/Å²).'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.

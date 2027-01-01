@@ -31,14 +31,14 @@ Grid {
     // At most `maxColumns` (fewer to fill the rows evenly), and fewer still where a field would be too narrow for its
     // value at four significant digits (AppSizes.fieldMinimumFor).
     readonly property int widestColumns: fillRows && fieldCount > 0 ? Math.ceil(fieldCount / Math.ceil(fieldCount / maxColumns)) : maxColumns
-    // The room the field with the widest unit needs: each row of fields asks its own (the strain coefficients' 10⁻¹² Å⁻⁴
-    // is twice as wide as the peak widths' deg²).
+    // The room the field that needs most asks for: each row of fields asks its own. A strain coefficient is of the order
+    // of 1e-9, so its four digits stand before a power of ten.
     readonly property real fieldLeast: {
         let least = AppSizes.fieldMinimumFor("");
         for (let at = 0; at < made.count; ++at) {
             const field = made.itemAt(at) as ParameterField;
             if (field !== null && field.used)
-                least = Math.max(least, AppSizes.fieldMinimumFor(field.units));
+                least = Math.max(least, field.item !== null && field.item.category === "microstructure_strain_coefficient" ? AppSizes.fieldWidthFor("-0.000e-10", field.units) : AppSizes.fieldMinimumFor(field.units));
         }
         return least;
     }

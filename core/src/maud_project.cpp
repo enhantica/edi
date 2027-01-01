@@ -131,7 +131,7 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
                                "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma"};
     for (std::size_t i = 0; i < 6; ++i) {
         const MaudItem& value = maud.at(phase, cell_tags[i]);
-        cell[i]->value = maud.number(value);
+        take_value(*cell[i], maud.number(value));
         cell[i]->free = Maud::free(value);
         tracked.push_back({&value, structure.name.value(), {}, cell_tags[i], {}});
     }
@@ -163,6 +163,7 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
         const auto set = [&](Parameter& parameter, const char* tag, const char* field, double factor) {
             const MaudItem& value = maud.at(atom, tag);
             parameter.value = maud.number(value) * factor;
+            if (factor == 1.) take_value(parameter, maud.number(value));
             parameter.free = Maud::free(value);
             tracked.push_back({&value, structure.name.value(), site.id.value(), field, {}, factor, true});
         };
@@ -346,6 +347,7 @@ void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experi
         term.id = std::to_string(i);
         term.order = static_cast<int>(i);
         term.coef.value = c[i];
+        if (c[i] == maud.number((*terms)[i])) take_value(term.coef, c[i]);  // no shift of the zero changed it
         term.coef.free = free != 0;
         experiment.background_terms.push_back(term);
     }

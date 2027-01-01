@@ -18,6 +18,65 @@ Item {
 
         function cleanup() { Session.closeProject(); }
 
+        function test_legacy_stephens_table_and_evolution() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
+            const bank = "experiments/bank.edi";
+            const strain = [
+                "", "loop_", "_microstructure.structure_id", "_microstructure.size_model",
+                "_microstructure.strain_model", "phase none stephens", "",
+                "loop_", "_microstructure_strain_coefficient.structure_id",
+                "_microstructure_strain_coefficient.basis_label",
+                "_microstructure_strain_coefficient.value", "phase S400 1630()", ""
+            ].join("\n");
+            verify(SettingsProof.write(root, bank, SettingsProof.text(root, bank) + strain),
+                   "The old experiment carries a nonzero Stephens coefficient");
+            const file = "analysis/results.csv";
+            const rows = SettingsProof.text(root, file).trim().split(/\r?\n/);
+            const column = "bank.microstructure_strain_coefficient.phase.S400.value";
+            rows[0] += "," + column + "," + column + ".uncertainty";
+            for (let row = 1; row < rows.length; ++row)
+                rows[row] += "," + (1630 + 300 * (row - 2)) + ",0";
+            verify(SettingsProof.write(root, file, rows.join("\n") + "\n"),
+                   "The old scan includes three points in its historical scale");
+            verify(Session.openProject(root), "The old experiment and unmarked results load together");
+
+            const stephens = (2 / 1e6) ** 2;
+            const expected = 1630 * stephens;
+            const project = Session.project;
+            const table = project.parameters;
+            function checkTable(value, requirement) {
+                tryVerify(() => {
+                    const row = project.parameterNumber(column) - 1;
+                    return row >= 0 && table.text(row, "units") === "Å⁻⁴"
+                        && Math.abs(Number(table.text(row, "value")) - value) < value * 1e-8;
+                }, 5000, requirement);
+            }
+            tryCompare(project, "currentDatasetIndex", 0, 5000, "Opening selects the first saved point");
+            checkTable(1330 * stephens, "Analysis shows the first saved point in inverse fourth-power angstroms");
+            project.currentExperimentIndex = 1;
+            tryCompare(project, "currentDatasetIndex", 1, 5000, "Analysis selects the second saved point");
+            checkTable(expected, "Analysis shows the second saved point in inverse fourth-power angstroms");
+
+            const chart = createTemporaryObject(chartFactory, host,
+                                                {project, width: host.width, height: host.height});
+            verify(chart !== null, "The production Evolution chart must be loaded");
+            const evolution = project.evolution;
+            let index = -1;
+            tryVerify(() => {
+                const names = Array.from({length: evolution.parameters.count},
+                                         (_, row) => evolution.parameters.text(row, "name"));
+                index = names.indexOf(column);
+                return index >= 0;
+            }, 5000, "Evolution offers the stored Stephens result column");
+            evolution.currentParameter = index;
+            tryVerify(() => evolution.count === 3 && evolution.yTitle === column, 5000,
+                      "Evolution draws all three saved Stephens points");
+            tryVerify(() => evolution.yLabel.includes("(Å⁻⁴)"), 5000,
+                      "Evolution identifies the same plain unit as the Analysis table");
+            verify(Math.abs((evolution.yMin + evolution.yMax) / 2 - expected) < expected * 1e-8,
+                   "The three symmetric chart points centre on the converted result");
+        }
+
         function test_group_headings_and_selection() {
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
             const file = "analysis/results.csv";

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -116,7 +117,8 @@ Item {
         function toggleResidual() {
             const row = Render.descendants(chart).find(item => item.objectName === "chart.legend.entry" && item.key === "resid" && item.visible);
             verify(row !== undefined, "The chart legend offers the actual visible residual row");
-            mouseClick(row, row.width / 2, row.height / 2);
+            // Two quick clicks on one spot of the plot are a double click, which resets the view; this is a later click.
+            mouseClick(row, row.width / 2, row.height / 2, Qt.LeftButton, Qt.NoModifier, Application.styleHints.mouseDoubleClickInterval + 50);
         }
         function measured() {
             open("tests/fixtures/excluded_display/cw", true);
@@ -202,7 +204,7 @@ Item {
         }
 
         function test_calculated_bars() {
-            open("docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project", false);
+            open(ExampleRoots.fixed("sc-neut-cwl_tb2ti2o7-heidi_basic/project"), false);
             Preferences.singleCrystalMeasuredStyle = "bars";
             show(singleCrystal);
             const fill = findChild(chart, "chart.series.calc.bars.fill");

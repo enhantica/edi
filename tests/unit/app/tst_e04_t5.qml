@@ -80,21 +80,41 @@ TestCase {
         return structures;
     }
     function modelStructures(data) {
+        const savedUncertainty = ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag);
+        const input = savedUncertainty ? Probe.readFile(data.path + "/structures/cosio.edi") : "";
+        const coordinates = ["fract_x", "fract_y", "fract_z"];
+        const atomRows = input.split("\n").map(line => line.trim().split(/\s+/));
+        const precision = (row, field) => {
+            const uncertainty = /\((0\.\d+)\)$/.exec(field);
+            // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
+            return uncertainty ? Object.assign({}, row, {
+                decimals: 1 - Math.floor(Math.log10(Number(uncertainty[1]))),
+                requireRoundedDisplay: row.category === "atom_site"
+            }) : row;
+        };
         return sourceStructures(data.path).map(block => ({
             name: block.name,
             rows: block.rows.map(row => {
-                if (block.name === "cosio" && row.category === "cell" && row.name === "length_a" &&
-                    ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag)) {
-                    const input = Probe.readFile(data.path + "/structures/cosio.edi");
-                    const token = /^_cell\.length_a\s+\S+?\((0\.\d+)\)/m.exec(input);
-                    verify(token !== null, "The fixture declares the full cell length and its decimal uncertainty");
-                    // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
-                    return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
+                if (savedUncertainty && block.name === "cosio") {
+                    if (row.category === "cell" && row.name === "length_a") {
+                        const token = /^_cell\.length_a\s+(\S+?\(0\.\d+\))/m.exec(input);
+                        verify(token !== null, "The fixture declares the full cell length and its decimal uncertainty");
+                        return precision(row, token[1]);
+                    }
+                    if (row.category === "atom_site") {
+                        const atom = atomRows.find(parts => parts[0] === row.row);
+                        const coordinate = coordinates.indexOf(row.name);
+                        verify(atom && coordinate >= 0 && atom.length > 2 + coordinate,
+                               "The fixture declares each reference atom coordinate");
+                        return precision(row, atom[2 + coordinate]);
+                    }
                 }
-                if (block.name === "cosio" && key(row) === "atom_site/Co2/fract_z" &&
-                    ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag)) {
-                    // Both structure files give an s.u. of 0.001875… (0.0019 to two digits).
-                    return Object.assign({}, row, {decimals: 4});
+                if (data.tag === "pd-neut-cwl_yap-spodi_3k" && block.name === "Al2O3" &&
+                    row.category === "cell" && row.name === "length_c") {
+                    const input = Probe.readFile(data.path + "/structures/Al2O3.edi");
+                    const token = /^_cell\.length_c\s+\d+\.(\d+)\(\)/m.exec(input);
+                    verify(token !== null, "The authored cell length has no uncertainty and keeps its given digits");
+                    return Object.assign({}, row, {decimals: token[1].length});
                 }
                 // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
                 if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
@@ -202,7 +222,7 @@ TestCase {
                    "The displayed field owns the full independently implied value: " + key(row));
             const shown = field.text.trim().replace(/ ?[%°]$/, "");
             const fraction = /^(-?\d+)\/(\d+)$/.exec(shown);
-            if (fraction) {
+            if (fraction && !row.requireRoundedDisplay) {
                 verify(Math.abs(Number(fraction[1]) / Number(fraction[2]) - row.value) < 1e-10,
                     " gate 3 the displayed fraction is the exact crysta-implied value: " + key(row));
             } else {
@@ -230,9 +250,9 @@ TestCase {
                         break;
                     }
                 }
-                verify(exact || Math.abs(value - expected) < 1e-10,
+                verify((!row.requireRoundedDisplay && exact) || Math.abs(value - expected) < 1e-10,
                        "The field shows the implied number at a permitted precision: " + key(row) +
-                       " shows " + shown + ", expected " + expected + " or " + row.value);
+                       " shows " + shown + ", expected " + expected + (row.requireRoundedDisplay ? "" : " or " + row.value));
             }
             reached.push(key(row));
         }

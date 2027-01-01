@@ -51,3 +51,46 @@ Bail's. `n_free` is not a reference: the number of intensities depends on how re
 - `fullprof/le-bail.inp` `0390b30910af4a40baccac3f5f3d5176970d9d825a057aed1415a1cbddc23a55`
 - `fullprof/le-bail.out` `7dfedcabab12c7ea2eca39e18419b32c185e4299ea4fa453773e7c4b0ddd00a2`
 - `data/11bmb_8716.prm` `ef606d5620cc8c8d9e7b712e1ba6113c9628e83f085835a2d477d4cd4d0d312c`
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 28 | 30 |
+| reduced χ² | 1.871 | 1.74 |
+| R<sub>wp</sub> | 4.76 % | 4.59 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+### A value of FullProf for the former model
+
+`expected.json` keeps this value of FullProf under `references`, with its limit. It is compared with a fit of the
+former example, kept unchanged in `tests/fixtures/projects/pd-xray-cwl_sucrose-11bm`. It belongs to the former model,
+with U and V fixed; the project now frees them.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| cell a | 10.81048 | 0.0002 | 10.81031 | 10.81028 |
+
+From the former start the present model ends at the same reduced χ² (1.74), so the model makes the difference, not the
+start.
+
+### Values of FullProf for the present model
+
+FullProf fitted the model the project has now, with U and V free, once at authoring time on 1 January 2027, again as a
+Le Bail fit. The record is `knowledge/fitting/fullprof/pd-xray-cwl_sucrose-11bm/present-model`.
+
+| | FullProf | edi | Difference | Limit |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub>, all non-excluded points | 4.84 % | 4.59 % | 5.2 % of it | 6 % of it |
+| cell a | 10.810325 Å | 10.810278 Å | 0.000047 Å | 0.00007 Å |
+| cell b | 8.6645174 Å | 8.6644536 Å | 0.000064 Å | 0.00007 Å |
+| cell c | 7.7158175 Å | 7.7157697 Å | 0.000048 Å | 0.00007 Å |
+| cell beta | 102.98308° | 102.98322° | 0.00014° | 0.0002° |
+
+The two programs end at slightly different cells for the reason given under References, a Le Bail against a Pawley fit.
+The limits are no wider than these differences need. FullProf's second R<sub>wp</sub>, 4.78 %, counts only the points with
+Bragg contributions; edi counts all of them. The values of the former model stay under `references`.

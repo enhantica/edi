@@ -285,6 +285,8 @@ EaComponents.ListViewParameter {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        if (AppState.holds(cell))
+            return;
         // Text typed into a cell that had the focus when the fit started is dropped, not applied.
         if (cell.fitRunning) {
             resetEditorText();
@@ -295,7 +297,7 @@ EaComponents.ListViewParameter {
     onFitToggled: checked => ApplicationInfo.parameterEditorFitToggled(checked)
 
     // The parameter's menu (ADR-0103 decision 6): the base cell's own menu (ListViewParameter), opened by a single
-    // click or Enter at the cell as well as by a right click, with the value in a full-width editor (the form field's,
+    // click or Enter at the cell, with the value in a full-width editor (the form field's,
     // with its units, s.u. and checks) and the range beside it; Escape closes it, the hover tooltip stays.
     clickOpensMenu: item !== null
     // The menu's link names the parameter in full (its path), every table alike.
@@ -317,6 +319,7 @@ EaComponents.ListViewParameter {
         ParameterField {
             id: popupEditor
             objectName: cell.objectName + ".popup.value"
+            readonly property Item popupOwner: cell
             item: cell.item
             // Typed into here: the popup's own editor opens no popup.
             opensPopup: false

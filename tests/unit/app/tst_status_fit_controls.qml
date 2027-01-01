@@ -717,6 +717,110 @@ TestCase {
         if (data.tag === "fitted-value" || data.tag === "other-bank-held")
             compare(reopened.value, typed, "The saved scale is the user's distinct typed value");
     }
+    function test_scan_results_action_reveals_evolution_and_keeps_its_tab() {
+        open("scan");
+        Preferences.showFitResults = true;
+        Preferences.sideBarInstead = true;
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        Session.project.fit.start();
+        finish();
+        tryVerify(() => dialogs().length === 1 && dialogs()[0].opened, 3000,
+                  "The real scan opens its results from a different workflow page");
+        resizeWindow(800, 720);
+        const dialog = dialogs()[0];
+        // The button box makes its buttons itself, so they are looked up by what it draws.
+        const evolution = View.descendants(dialog.footer).find(item => item.objectName === "fit.results.evolution");
+        verify(evolution && evolution.visible, "The real scan Results offers Show evolution");
+        click(evolution);
+        tryVerify(() => dialogs().length === 0 && appWindow.appBarCentralTabs.currentIndex === AppState.Page.Analysis,
+                  4000, "Show evolution closes Results and opens the destination workflow page");
+        const view = AppState.mainView;
+        tryVerify(() => view && view.drawn && view.currentKey === "evolution" && view.displayedKey === "evolution",
+                  4000, "Show evolution reveals the main pane and draws its Evolution tab");
+        // In a small window a link changes to the side it leads to as the user's own switch would (ADR-0103, W7).
+        compare(Preferences.sideBarInstead, false, "The Results link switches the small window to its main view");
+        Ui.click(test, Probe, appWindow, "appBar.button.sideBar");
+        tryVerify(() => !view.drawn, 3000, "Hiding the pane suspends the actual Evolution chart");
+        compare(view.currentKey, "evolution", "The suspended pane retains the nondefault tab");
+        Ui.click(test, Probe, appWindow, "appBar.button.sideBar");
+        tryVerify(() => view.drawn && view.displayedKey === "evolution", 3000,
+                  "Revealing the pane draws Evolution again without choosing the default tab");
+    }
+
+    function displayedPoints() {
+        const dialog = dialogs()[0];
+        const table = dialog && findChild(dialog, "fit.results.list");
+        if (!table)
+            return null;
+        for (let index = 0; index < table.count; ++index) {
+            const row = table.itemAtIndex(index);
+            const metric = row && findChild(row, "fit.results.metric." + index);
+            if (metric && metric.text === "Data points")
+                return String(findChild(row, "fit.results.value." + index).number).replace(/[\s,]/g, "");
+        }
+        return "";
+    }
+
+    function test_refused_series_does_not_show_the_previous_observation_count() {
+        Preferences.showFitResults = true;
+        const copy = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/parametric_series/cubic"));
+        const path = "analysis/analysis.edi";
+        const source = SettingsProof.text(copy, path).replace("_fitting_mode.type joint", "_fitting_mode.type parametric")
+            + "\n_sequential_fit.template_file p0.xy\nloop_\n_joint_fit.experiment_id\n_joint_fit.weight\nzeta 1\n";
+        verify(SettingsProof.write(copy, path, source), "The joint fit explicitly names its included bank and template file");
+        verify(Session.openProject(copy), "The independently authored joint-series input opens");
+        pagesReady();
+        tryVerify(() => Session.project.scan && Session.project.fit.parametric && Session.project.fit.available && !Session.project.calculating, 10000,
+                  "The actual folder series is ready for its joint fit");
+        Session.project.fit.start();
+        finish();
+        dialogs().forEach(dialog => dialog.close());
+        verify(Session.save(), "The successful series has a persistent result");
+        const original = SettingsProof.text(copy, path);
+        const pointCount = Array.from({length: 5}, (_, point) =>
+            SettingsProof.text(copy, "scan/p" + point + ".xy").trim().split("\n").length)
+            .reduce((sum, count) => sum + count, 0);
+        verify(pointCount > 5, "The independent scan files supply the expected observation count");
+        const prior = original.replace(/^_fit_result\.(result_kind|scope|n_data_points) .*\n/gm, "")
+            + "\n_fit_result.result_kind deterministic\n_fit_result.scope series\n_fit_result.n_data_points " + pointCount + "\n";
+        Session.closeProject();
+        verify(SettingsProof.write(copy, path, prior), "The saved Results witness declares its independent series count");
+        verify(Session.openProject(copy), "The successful series reopens with its saved fit");
+        pagesReady();
+        resizeWindow(1500, 900);
+        tryVerify(() => !findChild(appWindow, "app.tooSmall").visible, 2000, "The supported window accepts restored-result input");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        const status = findChild(appWindow, "statusBar.fit.outcome");
+        tryVerify(() => status.visible && status.clickable, 4000,
+                  "The reopened result is accessible through its actual status action");
+        click(status);
+        tryVerify(() => dialogs().length === 1 && dialogs()[0].opened && displayedPoints() !== null,
+                  4000, "The reopened project displays its saved Results table");
+        tryVerify(resultsPresentationReady, 4000, "All reopened Results rows are actually rendered");
+        compare(displayedPoints(), String(pointCount),
+                "The reopened Results row reports the independent count for the earlier series");
+        dialogs()[0].close();
+        tryVerify(() => dialogs().length === 0, 3000, "The completed Results dialog closes");
+        for (let point = 0; point < 5; ++point)
+            verify(SettingsProof.write(copy, "scan/p" + point + ".xy", "invalid data\n"),
+                   "The replacement pattern is made unreadable without changing the saved results");
+        const fit = Session.project.fit;
+        fit.start();
+        agree("statusBar.fit.againDialog");
+        tryVerify(() => !fit.running && ["failed", "refused", "stopped"].includes(fit.outcome), 12000,
+                  "The new scan ends without publishing a usable result");
+        // A fit that cannot run says why in a window of its own; the results stay one click away in the status bar.
+        const refusal = () => Probe.visibleDialogs(appWindow).find(item => item.objectName === "fit.error");
+        tryVerify(() => refusal() !== undefined && refusal().opened, 4000, "The refused scan says why it did not run");
+        compare(dialogs().length, 0, "The refused scan does not open the earlier results by itself");
+        refusal().close();
+        tryVerify(() => refusal() === undefined, 3000, "The refusal window closes");
+        click(findChild(appWindow, "statusBar.fit.outcome"));
+        tryVerify(() => dialogs().length === 1 && dialogs()[0].opened && displayedPoints() !== null,
+                  4000, "The new outcome produces its own rendered Results table");
+        compare(displayedPoints(), "", "The new refused outcome cannot claim the earlier series count");
+    }
+
     function test_scan_controls_data() {
         return ["single", "joint", "scan", "independent", "scan-single"].map(kind => ({
                     tag: kind

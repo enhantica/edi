@@ -25,7 +25,7 @@ alias reference rejects unsupported non-cell targets rather than silently
 omitting them; it does not claim a complete independent name catalogue. Current
 native model field types and the opaque editor-record API remain shared inputs.
 
-ADR-0123 removes the ABSCOR2 model member and its stamp slot. The visible freezer
+crysta removed the ABSCOR2 model member and its stamp slot. The visible freezer
 projects only that one statement out of the original reference; it does not read
 the current codec. `stamp_codec_retirement.json` records both generated digests
 and the exact retired statement. The original source/slot-table hashes, all other

@@ -22,6 +22,10 @@ from tests.fixtures.tutorial_cases.example_contract import (
     expected_rows,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The case shown to readers must use the current published example vocabulary.'
+)
+
 
 def observe_examples(
     folder, records, mode, *, case='test_observe_case_catalogue_and_painted_tags'
@@ -144,7 +148,6 @@ def test_examples_tags_follow_workflow_page_order(tmp_path):
     )
     rows = {row['id']: row['labels'] for row in observed['painted']}
     assert rows.get('pd-neut-cwl_lbco_simulation') == [
-        'atom',
         'crystal',
         'Rietveld',
         'pd',
@@ -155,7 +158,6 @@ def test_examples_tags_follow_workflow_page_order(tmp_path):
         'single',
     ], 'The calculated perovskite shows structure, experiment and analysis tags in page order'
     assert rows.get('pd-neut-tof_ncaf-wish') == [
-        'atom',
         'crystal',
         'Rietveld',
         'pd',

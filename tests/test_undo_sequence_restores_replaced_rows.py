@@ -17,7 +17,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project'
+CASE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_pbso4-lab_pawley/project'
 LIMIT = 60.0
 
 

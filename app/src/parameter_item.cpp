@@ -23,6 +23,7 @@
 #include "edi/report.hpp"
 #include "edi/report_model.hpp"
 #include "crysta/dictionary_items.hpp"
+#include "crysta/su_format.hpp"
 #include "project_editor.hpp"
 #include "project_view_model.hpp"
 
@@ -88,7 +89,7 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
                            : category_ + QLatin1Char('.') + name_;
     // Every name the parameter shows comes from crysta's dictionary through the core's bridge.
     display_name_ = spec != nullptr ? QString::fromStdString(edi::shown_label(uid_.toStdString())) : name_;
-    display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
+    display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString(), entry.coefficient_label)) : QString();
     // The field's title follows the label rule; the display name stays as the dictionary writes it.
     applyNames(!coefficient_label_.isEmpty() ? coefficient_label_
                : spec != nullptr             ? label_case(QString::fromStdString(edi::shown_label(uid_.toStdString())))
@@ -230,6 +231,7 @@ void ParameterItem::setSpelling(const std::string& rule, bool exact) {
 
 void ParameterItem::refreshFileText() {
     // Empty for a parameter the dictionary does not know; a page then shows the value itself.
+    if (own_ == nullptr) given_ = parameter_->given;
     QString value;
     QString su;
     QString edit;
@@ -245,21 +247,26 @@ void ParameterItem::refreshFileText() {
         const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
         const double number = parameter_->value.get();
         const crysta::Uncertainty& uncertainty = parameter_->uncertainty.get();
+        const double table_su = tableUncertainty();
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
-        edit = QString::fromStdString(edi::edit_text(number));
+        // One the save writes as it was given starts as that text.
+        const bool as_given = uncertainty.value_or(0.0) == 0.0 && edi::holds_given(*parameter_);
+        edit = QString::fromStdString(as_given ? parameter_->given : edi::edit_text(number));
         saved = edit;
-        if (uncertainty.is_known() && *uncertainty != 0.0) {
+        if (table_su != 0.0) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
             // its s.u., as every other fitted value does; the save keeps the exact text.
-            const edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
+            const edi::FileText rounded = edi::table_spelling(*parameter_, table_su, su_rule_);
             const auto [shown, shown_su] = edi::table_value_su(number, rounded.value, rounded.su, true, su_rule_);
             // The field shows the file's text only when the file spells the value as the field shows it; the exact
             // save keeps more digits than the rounded display, so an assistant told "the file's text" would read a
             // spelling the file does not hold.
-            if (exact_) shows_file_text = text.value == shown && text.su == shown_su;
-            saved = QString::fromStdString(text.value);
+            if (exact_ || text.su != rounded.su) shows_file_text = text.value == shown && text.su == shown_su;
+            // A size or strain coefficient's field has the power of ten its file has.
+            const crysta::FileNumbers numbers(isCoefficient());
+            saved = QString::fromStdString(edi::file_text(*parameter_, su_rule_, exact_).value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {
@@ -267,7 +274,11 @@ void ParameterItem::refreshFileText() {
             // file's six significant digits of a small amplitude would not fit the Value column at the table's size.
             value = QString::fromStdString(edi::table_number(number, edi::display_text(uid_.toStdString(), number), true));
         } else {
-            value = QString::fromStdString(edi::table_number(number, text.value, true));
+            // A table has its own number of digits, whatever text the file holds.
+            value = QString::fromStdString(
+                edi::table_number(number, !as_given ? text.value
+                                          : exact_  ? edi::shortest_text(number)
+                                                    : edi::file_text(uid_.toStdString(), number), true));
         }
         // The word stands for an s.u. the fit could not compute where nothing can be hovered, as in the report (owner records
         // 2026-11-08, 2026-12-20); a cell shows the warning icon instead.
@@ -362,6 +373,15 @@ const FitSays& fit_says(const edi::Project& project) {
 }
 }  // namespace
 
+// The s.u. the table shows, by the report's rule; 0 for none and for an unknown one.
+double ParameterItem::tableUncertainty() const {
+    const edi::Project* project = own_ == nullptr ? editor_.currentProject() : nullptr;
+    if (project == nullptr) return parameter_->uncertainty.get().value_or(0.0);
+    return edi::table_uncertainty(*project, *parameter_, full_name_.toStdString(),
+                                  [project]() -> const auto& { return fit_says(*project).varied; })
+        .value_or(0.0);
+}
+
 void ParameterItem::refreshStart() {
     // The report's fit table cells (report_model.cpp): the start in the item's display format, the change in % of it
     // with its direction apart, so the percentages align on their last digit and the arrow is drawn as an icon.
@@ -379,13 +399,12 @@ void ParameterItem::refreshStart() {
     }
     // The s.u.'s red and its reasons, for a parameter the fit varied, whatever is free for the next one.
     QStringList reasons;
-    if (const crysta::Uncertainty& su = parameter_->uncertainty.get();
-        own_ == nullptr && parameter_->spec != nullptr && su.is_known() && *su != 0.0) {
+    if (const double su = tableUncertainty(); own_ == nullptr && parameter_->spec != nullptr && su != 0.0) {
         if (const edi::Project* project = editor_.currentProject(); project != nullptr) {
             const FitSays& says = fit_says(*project);
             const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
             if (parameter_->dependence == edi::Dependence::Independent && item != nullptr && !item->near_zero &&
-                std::fabs(*su) > std::fabs(parameter_->value.get()) &&
+                std::fabs(su) > std::fabs(parameter_->value.get()) &&
                 says.varied.contains(full_name_.toStdString())) {
                 reasons << QString::fromStdString(edi::su_poor_text());
             }
@@ -426,6 +445,8 @@ double ParameterItem::sliderStep() const {
     if (parameter_->spec == nullptr) {
         return 0.0;
     }
+    // A size or strain coefficient steps by its kind's scale near zero, where its own digits give no step.
+    if (isCoefficient()) return edi::display_step(uid_.toStdString(), std::max(std::abs(value_), sliderFloor()));
     return edi::display_step(*parameter_, variant_.toStdString());
 }
 
@@ -485,7 +506,16 @@ namespace {
 QString symmetry_refusal() { return QObject::tr("the space group fixes this parameter or ties it to another"); }
 }  // namespace
 
-void ParameterItem::setValue(double value) {
+void ParameterItem::setTypedValue(const QString& text, double value) { assign(value, text.trimmed().toStdString()); }
+
+void ParameterItem::setSliderValue(double value, double lower, double upper) {
+    if (!std::isfinite(value)) return;
+    // Worked out by the program: the six digits of a computed value (ADR-0152), and a limit is taken as it is.
+    const double set = std::min(std::max(crysta::round_plain(value), lower), upper);
+    if (set != value_) assign(set, set == crysta::round_plain(set) ? std::string(edi::kComputedText) : std::string());
+}
+
+void ParameterItem::assign(double value, const std::string& text) {
     if (own_ != nullptr) {
         setLastError(tr("a descriptor: its value is edited on its page"));
         return;
@@ -501,7 +531,7 @@ void ParameterItem::setValue(double value) {
     }
     edi::Parameter* parameter = parameter_;
     const edi::ParameterSpec* spec = parameter->spec;
-    setLastError(field_refusal(editor_.assign_parameter_value(*parameter, value), spec, short_name_, display_units_));
+    setLastError(field_refusal(editor_.assign_parameter_value(*parameter, value, text), spec, short_name_, display_units_));
 }
 
 void ParameterItem::setFree(bool free) {
@@ -566,7 +596,10 @@ void ParameterItem::publishValue() {
     const bool was_outside = outsideRange();
     const bool had_uncertainty = uncertainty_.has_value();
     const int changed = readNumbers();
-    if (changed == 0) return;
+    if (changed == 0) {
+        if (parameter_->given != given_) refreshFileText();
+        return;
+    }
     announceNumbers(changed, was_outside, had_uncertainty);
     refreshFileText();
 }
@@ -650,6 +683,11 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | peak width U, V, W                 | instrument_profile.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
 // | peak width X, Y                    | instrument_profile.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
 // | size and strain                    | microstructure size and strain widths  | —         | 0.01           | small broadening terms                     |
+// | Stephens strain S_HKL              | microstructure_strain_coefficient.value | Å⁻⁴       | 1e-9           | LaMnO3 of 3T2 has 6.5e-9                   |
+// | platelet, needle, harmonics        | microstructure_size_coefficient.value   | Å⁻¹       | 1e-4           | a breadth of 1e-3 is a size of 100 nm      |
+// | size in the quadratic form b_HKL   | microstructure_size_coefficient.value   | Å⁻³       | 1e-5           | the breadth over d², d of a few Å          |
+// | spheroid D⊥, D‖                    | microstructure_size_coefficient.value   | µm        | 0.01           | sizes are 0.01-1 µm                        |
+// | size tensor S11, S22, …            | microstructure_size_coefficient.value   | µm⁻²      | 1              | a size of 1 µm                             |
 // | asymmetry (FCJ S/L, D/L)           | instrument_profile.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
 // | asymmetry (Bérar-Baldinozzi)       | instrument_profile.asym_bb_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
 // | pseudo-Voigt mixing                | peak_profile.mixing_eta_*                       | —, 1/deg  | 0.1            | η runs from 0 to 1                         |
@@ -718,6 +756,15 @@ double ParameterItem::sliderFloor() const {
         return short_name_.startsWith(QLatin1Char('U'), Qt::CaseInsensitive) ? 0.005
                : short_name_.startsWith(QChar(0x03B2)) || short_name_.startsWith(QLatin1String("beta")) ? 0.001
                                                                                                        : 0.5;
+    }
+    if (isCoefficient()) {
+        if (category_ == QLatin1String("microstructure_strain_coefficient")) return 1e-9;
+        switch (coefficient_label_.at(0).unicode()) {
+            case 'b': return 1e-5;
+            case 'D': return 0.01;
+            case 'S': return 1.0;
+            default: return 1e-4;
+        }
     }
     for (const SliderFloor& floor : kSliderFloors) {
         if (category_ == QLatin1String(floor.category) && name_.startsWith(QLatin1String(floor.name))) {

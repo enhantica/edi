@@ -24,6 +24,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     write_files,
 )
 from tests.fixtures.auto_fit_cell import projects as cell_fit
+from tests.fixtures.example_text import replaced
 from tests.fixtures.fit_quality import negative_scale
 from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.fit_report_view import (
@@ -230,7 +231,7 @@ WATCH_SCRIPT = """
         return point !== null && point.x >= 0 && point.x < control.width
             && point.y >= 0 && point.y < control.height;
     }
-    if (mixed) {
+    if (mixed || retry) {
         watch.log.freeClicks = [];
         watchFreeClicks(Session.assistant, inside, event =>
             watch.log.freeClicks.push(Object.assign({afterFits: watch.log.clicks.length}, event)));
@@ -242,27 +243,31 @@ WATCH_SCRIPT = """
     if (hiddenBank) {
         const list = named('parameters.list');
         const filter = list.sourceModel;
-        const erasers = ['parameters.clearFilters', 'parameters.clearFiltersBelow'].map(named);
+        const eraser = named('parameters.clearFilters');
         watch.snapshot = () => {
             const listed = new Set(Array.from({length: list.count}, (_, i) =>
                 filter.text(i, 'path')));
             return {datablock: filter.datablockFilter, name: filter.nameFilter,
                     category: filter.categoryFilter, variability: filter.variability,
-                    erasers: erasers.filter(item => item.visible).map(item => item.objectName),
+                    erasers: eraser.visible ? [eraser.objectName] : [],
                     paths: paths.filter(path => listed.has(path))};
         };
         watch.log.filterResets = [];
-        for (const clear of erasers) {
-            clear.clicked.connect(() => {
-                const reset = {control: clear.objectName,
-                               pointer: clear.visible && inside(clear, pressed),
-                               beforeFits: watch.log.clicks.length};
-                watch.log.filterResets.push(reset);
-                Qt.callLater(() => { reset.after = watch.snapshot(); });
-            });
-        }
+        eraser.clicked.connect(() => {
+            const reset = {control: eraser.objectName,
+                           pointer: eraser.visible && inside(eraser, pressed),
+                           beforeFits: watch.log.clicks.length};
+            watch.log.filterResets.push(reset);
+            Qt.callLater(() => { reset.after = watch.snapshot(); });
+        });
     }
     if (retry) {
+        watch.snapshot = () => {
+            const values = {};
+            const free = selection(false, values);
+            return {values, free, chi: project.fit.goodnessOfFit};
+        };
+        watch.log.openingValues = watch.snapshot().values;
         const undo = named('appBar.button.undo');
         let armedUndo = false;
         watch.log.undoClicks = [];
@@ -270,7 +275,9 @@ WATCH_SCRIPT = """
             armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
         });
         undo.clicked.connect(() => {
-            watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
+            // The toolbar's own click handler restores the values before playback advances.
+            watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo,
+                                       values: watch.snapshot().values});
             armedUndo = false;
             pressed = null;
         });
@@ -365,8 +372,10 @@ WATCH_SCRIPT = """
             const {boxes, list} = displayedBoxes();
             click.boxes = boxes;
             click.selectedBoxes = selectedBoxes(list);
+        } else if (retry) {
+            Object.assign(click, watch.snapshot());
         } else if (observePresses) {
-            if (retry || (starts && !watch.log.clicks.length))
+            if (starts && !watch.log.clicks.length)
                 click.values = {};
             click.free = selection(false, click.values || null, paths);
         } else if (mixed) {
@@ -386,7 +395,7 @@ WATCH_SCRIPT = """
         watch.log.clicks.push(click);
     });
 
-    if (twoStages || mixed) {
+    if (twoStages || mixed || retry) {
         let scheduled = false;
         function recordSettledStage() {
             const stage = watch.log.clicks.length;
@@ -397,8 +406,12 @@ WATCH_SCRIPT = """
             Qt.callLater(() => {
                 scheduled = false;
                 if (watch.log.clicks.length !== stage || project.fit.running
-                        || project.calculating)
+                        || (!retry && project.calculating))
                     return;
+                if (retry) {
+                    watch.log.results[stage] = watch.snapshot();
+                    return;
+                }
                 const samples = sampledPattern(mixed);
                 if (!samples.curve.some(Number.isFinite))
                     return;
@@ -415,7 +428,8 @@ WATCH_SCRIPT = """
             });
         }
         project.fit.runningChanged.connect(recordSettledStage);
-        project.recalculated.connect(recordSettledStage);
+        if (!retry)
+            project.recalculated.connect(recordSettledStage);
     }
     WATCH_INTERRUPTION
     return true;
@@ -625,7 +639,8 @@ def fitted_project(tmp_path):
     rows = [
         line for line in data.splitlines() if line.strip() and 45 <= float(line.split()[0]) <= 67
     ]
-    header = header.replace('lbco 9()', 'lbco 4').replace('3 50 160.0()', '3 50 80.0')
+    header = replaced(header, 'lbco 9()', 'lbco 4')
+    header = replaced(header, '3 50 160.0()', '3 50 80.0')
     experiment.write_text(
         f'{header}_data.intensity_meas_su\n' + '\n'.join(rows) + '\n', encoding='utf-8'
     )
@@ -889,7 +904,7 @@ def fit_status_playback(tmp_path_factory):
     control = short / 'analysis/analysis.edi'
     settings = control.read_text(encoding='utf-8')
     control.write_text(
-        settings.replace('_minimizer.max_iterations 100', '_minimizer.max_iterations 1'),
+        replaced(settings, '_minimizer.max_iterations 100', '_minimizer.max_iterations 1'),
         encoding='utf-8',
     )
     with shown_fit(folder, long, None, show_actions=False) as actor:
@@ -1009,16 +1024,18 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
             ), 'Enter the starting name filter through the visible search field'
             actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT)['name'] == search)
         if layout == 'narrow':
-            # The search box is only offered beside the chart. Retain its live filter on resize.
             actor.command('resize', width=560)
+            switch = native.control_expression('appBar.button.sideBar', exposed=True)
+            assert native.qml(
+                actor,
+                f'(() => {{ if (!AppState.sideShown) {switch}.clicked(); return true; }})()',
+            ), 'The compact window reaches its Parameters pane through the real sidebar control'
         initial = {
             'datablock': 'experiment:good',
             'name': search,
             'category': '',
             'variability': 0,
-            'erasers': [
-                'parameters.clearFiltersBelow' if layout == 'narrow' else 'parameters.clearFilters'
-            ],
+            'erasers': ['parameters.clearFilters'],
             'paths': [good_offset],
         }
         actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT) == initial)
@@ -1043,14 +1060,12 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
                 'paths': [good_offset],
                 'resets': 0,
             }, 'The wide eraser cue must resize the window with the original filter still set'
-        eraser = 'parameters.clearFilters' if layout == 'wide' else 'parameters.clearFiltersBelow'
         assert trace['filterResets'] == [
             {
-                'control': eraser,
+                'control': 'parameters.clearFilters',
                 'pointer': True,
                 'beforeFits': 0,
-                'after': initial
-                | {'datablock': '', 'name': '', 'erasers': [eraser], 'paths': selected},
+                'after': initial | {'datablock': '', 'name': '', 'paths': selected},
             }
         ], 'One shown Clear all filters click must reveal the requested rows before fitting'
         assert report['fitting_mode'] == 'joint' and [fit['stage'] for fit in report['fits']] == [
@@ -1558,24 +1573,6 @@ def visible_pair(events, *, enabled_at_start=True):
     )
 
 
-def visible_selection_after_undo(gap, undo):
-    edits = [
-        (i, event) for i, event in enumerate(gap) if SELECTION_CONTROL.match(control_name(event))
-    ]
-    # Undo stays disabled during pointer travel. Playback arms it at the press,
-    # after the work report captured the attempt. The caller observes that press.
-    if (
-        not visible_pair(undo, enabled_at_start=False)
-        or not edits
-        or edits[0][0] <= gap.index(undo[1])
-    ):
-        return False
-    return any(
-        control_name(first) == control_name(second) and visible_pair([first, second])
-        for (_, first), (_, second) in zip(edits, edits[1:], strict=False)
-    )
-
-
 def visible_held_selection(gap, clicks, after_fits, held):
     edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
     delivered = [event for event in clicks if event['afterFits'] == after_fits]
@@ -1642,17 +1639,10 @@ def mixed_site_project(tmp_path):
     analysis.write_text(header + '\n', encoding='utf-8')
     experiment = project / 'experiments/hrpt.edi'
     text = experiment.read_text(encoding='utf-8')
-    # Keep measured HRPT points. A broader Gaussian start in this window makes
-    # the unconstrained profile trial reach the Lorentz-Y width check.
-    experiment.write_text(
-        text
-        .replace('1 0 5\n', f'1 0 {MIXED_SITE_WINDOW[0]}\n')
-        .replace('2 165 180\n', f'2 {MIXED_SITE_WINDOW[1]} 180\n')
-        .replace(
-            '_instrument_profile.broad_gauss_w 0.1()', '_instrument_profile.broad_gauss_w 0.25'
-        ),
-        encoding='utf-8',
-    )
+    # Keep the measured HRPT points of this window.
+    text = replaced(text, '\n1 0 5\n', f'\n1 0 {MIXED_SITE_WINDOW[0]}\n')
+    text = replaced(text, '\n2 165 180\n', f'\n2 {MIXED_SITE_WINDOW[1]} 180\n')
+    experiment.write_text(text, encoding='utf-8')
     return project
 
 
@@ -1740,7 +1730,7 @@ def test_rejected_one_fit_with_a_changed_selection_visibly_refits(correlated_bac
 
 
 def observe_cosio_fit(tmp_path):
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20/project'
     project = tmp_path / 'project'
     shutil.copytree(source, project)
     with shown_fit(tmp_path, project, None, show_actions=False) as actor:

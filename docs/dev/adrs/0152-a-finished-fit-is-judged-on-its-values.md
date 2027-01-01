@@ -102,7 +102,8 @@ a value outside its documented range.
    count. What follows takes what its source has now, always: the fit's list never outranks it. So the fit's own
    number typed back has no uncertainty, and nothing that follows from it has one, in the open project as in its
    reopened files; only Undo brings it back. A fitted value that was fixed when the project was saved is written
-   without its uncertainty, so after opening neither it nor what follows from it alone has one. What a constraint
+   without its uncertainty, so after opening neither it nor what follows from it alone has one. The Report and the
+   table still show the one the fit's list has for it, as long as it is fixed with its fitted value. What a constraint
    computes from it and other sources still takes its uncertainty and correlations from the fit's list, as long as it is
    fixed with its fitted value and another source has an uncertainty; the others alone would give a number no fit found
    (2026-12-25). Freed again without a new fit it counts as typed, and the fitted value typed back into a fixed one
@@ -111,16 +112,66 @@ a value outside its documented range.
    its list included, and says "changed since the fit" with the names of the listed values that have another number
    now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
    after a change of the template, with the names in its tooltip, the window of fit results has the note above its
-   table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
-   the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
-   number typed back.
+   table, and the report has a line in its fit result. The line above the chart gives Rwp and χ² only while the status
+   bar shows that fit's result: not when it says Outdated, nor after a fit that was refused or stopped. The mark is
+   worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
+   opening too; Undo ends it, and so does the fit's number typed back.
+   The same holds for the points the fit used (`fit_points_changed`): the result is outdated after a region or a
+   reflection was excluded or taken back, in one experiment of a joint fit too. The fit's record holds, for every
+   experiment that took part, held ones included, which points it had (`_fit_result_bank.points_digest`) and its weight
+   (`_fit_result_bank.dataset_weight`) (the owner, 2026-12-31). So a region moved over as many points is noticed after
+   opening too. The digest is of the measured numbers, which a file keeps exactly, so no save changes it; a single
+   crystal's is of all its reflections and what chooses among them, as its fit keeps the reflections it began with and a
+   cell it moved can take one over a limit. A joint fit is outdated by another weight in the same way
+   (`fit_weights_changed`), and by a fitted experiment that is gone: the points in its whole count are then more than
+   its experiments' together. What is no part of the result: the fitting mode, as the record keeps the scope it had,
+   Free boxes, limits and the rule that stops a fit.
+   A file from before the two columns does not say what its fit was of. It is not called outdated for that. An opened
+   project compares the number of points in the record with that of its powder data, and notices what is changed after
+   opening. As nothing proves the result current (`fit_known_current`), a save leaves its figures and adds no columns;
+   the next fit writes both. While a fit is outdated, by a value,
+   its points, a weight, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside
+   the fit's files (`analysis/results.csv`, `analysis/results_experiments.csv`). A save is no new fit: it calculates nothing for these
+   two files and keeps them byte for byte, but for two changes of form. A file of an older version gets the present
+   names and units, where a number changes only by the exact factor between the units; the project's own files change
+   units only when you save ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). And when a scan
+   whose data lie outside the project is saved in another place, its rows name those files from there. The
+   tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
+   data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
+   So does everything else the fitted pattern depends on (2026-12-31), while the project is open: a fixed value, such as
+   a wavelength, a cell held fixed or an occupancy, and the model, such as an atom more or less, the space group or the
+   peak function (`fit_inputs_changed`). When a fit ends the session remembers the calculation's inputs, without names
+   and without the points, which are judged above, and compares them; no pattern is calculated for it. The tooltip names
+   the values, or says "the model". A value a constraint or symmetry sets is named only where nothing it follows from is,
+   and the digits a save leaves of a value with an uncertainty are no change. Names, titles, colours, notes, Free boxes
+   and limits change no pattern, so they leave the result. Undo makes it current again, and an applied text keeps what is
+   remembered. No file holds it, so after opening nothing is said of fixed values until the next fit.
+   In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
+   points. Refit and the note over Evolution stay about the whole scan. With another dataset on screen that fit's
+   values are not held, so nothing is said of them.
 6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
    parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that
    names nothing. The result then carries one mark, that the model lost something the fit used (`fit_lost_part`), which
    an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
-   Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
-   correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
+   Results, the reports and the assistant call the result outdated. A saved file holds the mark in two
+   ways: the fit's correlations keep their names, and the fit's whole count of points is larger than the sum of its
+   experiments where one of them is gone. A project opened again shows no mark where neither tells.
+7. **A value nobody fitted keeps the digits it was given** (the owner, 2026-12-25). A saved project opened again gives
+   the same fit, so a value without an uncertainty is saved as the file or the person gave it, character for character:
+   `54902.1875`, `0.50`, `1.50e-3`. `Parameter::given` holds that text beside the number, and crysta writes it only
+   while it reads back as exactly the number held, so nothing has to clear it and Undo makes it count again. A number
+   set in Python or by the assistant has its shortest exact digits. A free value no fit has reached keeps its text too,
+   before its `()`. A fitted value that is fixed keeps the digits its last uncertainty gives it. A computed value has
+   six significant digits, one converted to another type or unit included. So has a number a slider sets: it is
+   rounded where it is set, so the open project holds what a save writes. The components of a moment typed in another form
+   keep every digit, and typing one leaves the others as they are.
+   A slider's limit is taken as it is. The change of units of an older file keeps every digit
+   ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). A conversion and a constraint drop the text
+   a value was given with, whatever number they give; a copy of another parameter takes that one's text. An
+   uncertainty comes first: beside one, a value has the digits it gives, typed again or not. In the Text tab a number
+   whose digits are changed is
+   taken as typed; one whose digits stay keeps its exact value, also when its uncertainty is changed.
 
 ## Consequences
 

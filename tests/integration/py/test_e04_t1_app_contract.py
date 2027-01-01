@@ -26,6 +26,7 @@ from tests.fixtures.example_catalogue.current_selection import CERIA_ROUND_ROBIN
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.online_links.hdf5 import archive_members
 from tests.integration.py.ci_runner_contract import self_hosted_runners
+from tools.testing.project_fixtures import fixed_source_path
 
 # The published replacement also reports every spin-box indicator edit to Preferences.
 # Digests are frozen from its archive's root src inventory; ADR-0015.
@@ -948,7 +949,8 @@ def test_local_and_ci_gates_reach_app_tests():
             'if [ "$FAST" = true ]; then',
             (
                 'EDI_QML_CACHEGEN=OFF '
-                "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' "
+                "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests "
+                "edi_scan_save_tests' "
                 'pixi run -e app app-build'
             ),
             'exit 0',
@@ -1100,10 +1102,9 @@ def test_one_shared_labelled_regression_baseline_and_pairs():
         )
         and not is_verification(row)
     }
-    assert retained_single_crystal <= {
-        row['id']
-        for row in yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
-    }, 'Image subjects from the existing single-crystal fixtures must remain registered'
+    assert retained_single_crystal <= {row['id'] for row in REGISTRY['projects']}, (
+        'Image subjects from the existing single-crystal fixtures must remain registered'
+    )
     example_names.update(f'ex-{identity}.png' for identity in retained_single_crystal)
     example_names.add('ex-pd-xray-cwl_lif.png')
     captures = json.loads((ROOT / 'docs/dev/design/app-review-captures.json').read_text())[
@@ -1166,6 +1167,7 @@ def test_adr_records_the_decision_and_comparison_plan():
         )
 
 
+@pytest.mark.live_examples('The list of the app reads each example as it is now.')
 @pytest.mark.parametrize('name', example_table.FILES)
 def test_example_table_is_a_fresh_reading_of_the_project_files(name):
     # Before: digests of the old input files, replayed through each later change of them.
@@ -1213,10 +1215,17 @@ def assert_nio_catalogue_input(nio, case):
     assert {ROOT / path for path in nio['sources']} == inputs and all(
         path.is_file() for path in inputs
     ), 'The App uses all four committed NiO starting files'
-    experiment = directory / 'experiments/d20.edi'
-    preimage = schema_six_inputs.previous_profile_bytes(
-        experiment.relative_to(ROOT), experiment.read_bytes()
+    # Before: the shipped file's own bytes. After: the recorded input of the simulation, and the
+    # shipped file with the same pattern; its starting values move with the example.
+    name = (directory / 'experiments/d20.edi').relative_to(ROOT)
+    recorded = (ROOT / fixed_source_path(name)).read_bytes()
+    pattern = [
+        data[data.index(b'loop_\n_data.') :] for data in (recorded, (ROOT / name).read_bytes())
+    ]
+    assert pattern[0] == pattern[1], (
+        'The shipped example keeps the simulated pattern byte for byte'
     )
+    preimage = schema_six_inputs.previous_profile_bytes(name, recorded)
     assert hashlib.sha256(preimage).hexdigest() == (
         '3af147f8abc444a3ba6cd79b6c86553adb48c7df784dd3bddd1c27b2712f23b2'
     ), 'The simulated observations match the independent case provenance'
@@ -1231,6 +1240,9 @@ def assert_cli_project_inventory(ids):
     )
     hrpt = cli / 'pd-neut-cwl_lbco-hrpt'
     hrpt_archive = cli / 'pd-neut-cwl_lbco-hrpt_h5'
+    # The published folder starts away from its result since 6e9d5b1fe and the archive does not,
+    # so the archive's fit is compared with the fixed copy of the folder it was packed from.
+    hrpt_fixed = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt'
     assert archive_members(hrpt_archive / 'project.h5') == sorted(
         path.relative_to(hrpt / 'project').as_posix()
         for path in (hrpt / 'project').rglob('*')
@@ -1238,7 +1250,7 @@ def assert_cli_project_inventory(ids):
     ), 'The NeXus case contains the full HRPT project inventory'
     assert (
         json.loads((hrpt_archive / 'expected.json').read_text())['quantities']
-        == json.loads((hrpt / 'expected.json').read_text())['quantities']
+        == json.loads((hrpt_fixed / 'expected.json').read_text())['quantities']
     ), 'The HRPT archive parity regression retains the folder references and regression pins'
 
 
@@ -1274,6 +1286,9 @@ def assert_displayed_pages(project, corpus, cases):
         )
 
 
+@pytest.mark.live_examples(
+    'The published CLI and app inventories must match their declared project table.'
+)
 def test_example_table_covers_the_registry():
     # Before: the table of an earlier list, thirteen projects named beside it, the old app list.
     # After: every registered project with text files is in the table, with the present app list.

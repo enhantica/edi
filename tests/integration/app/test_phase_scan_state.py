@@ -72,6 +72,7 @@ def test_app_counts_processed_files_and_reopens_all_phase_results(tmp_path, mode
             'resume': resume,
             'converted': converted,
             'places': places,
+            'skipped': list(skipped),
             'values': [phase_scan.COEFFICIENTS[index] for index in places],
         },
     )
@@ -209,7 +210,7 @@ def test_app_post_index_results_reread_checks_the_new_path_kind(
 
 @pytest.mark.parametrize('authors', ['.', '?', 'A. Author; B. Author'])
 def test_description_tab_keeps_literal_authors_including_cif_nulls(tmp_path, authors):
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     shutil.copytree(source, tmp_path / 'project')
     project = edi.Project.load(tmp_path / 'project')
     project.metadata.authors = authors

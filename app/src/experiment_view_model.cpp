@@ -162,39 +162,21 @@ QString axis_text(const edi::SampleBroadening& row) {
                   : QStringLiteral("[%1 %2 %3]").arg(axis[0]).arg(axis[1]).arg(axis[2]);
 }
 
-// A size or strain coefficient's title and units, by its model, the law an import set and its basis label: GSAS-II's
-// uniaxial sizes in µm and an ellipsoid's inverse-squared tensor in µm⁻²; the harmonic and platelet or needle sums an
-// integral breadth in 10⁻³ Å⁻¹ (FullProf's), FullProf's quadratic form times d²; Stephens's sum in 10⁻¹² Å⁻⁴
-// (GSAS-II's microstrain).
-std::pair<QString, QString> coefficient_label(const std::string& model, const std::string& basis,
-                                              const std::string& label) {
-    // Symbols, as the instrument's and the other coefficients' (owner records, 2026-12-06).
+// A size or strain coefficient's title: symbols, as the instrument's and the other coefficients' (owner records,
+// 2026-12-06), an index below the line in the ellipsoid's S₁₁ and in Stephens's S₄₀₀.
+QString coefficient_title(const std::string& model, const std::string& label) {
     static const QHash<QString, QString> sizes{{QStringLiteral("D"), QStringLiteral("D")},
                                               {QStringLiteral("D_perp"), QStringLiteral("D⊥")},
                                               {QStringLiteral("D_par"), QStringLiteral("D‖")}};
-    const QString name = QString::fromStdString(label);
-    if (model == "ellipsoid" && basis == "quadratic_hkl") return {name, QStringLiteral("10⁻³ Å⁻³")};
-    if (model == "uniaxial" && basis != "spheroid") return {name, QStringLiteral("10⁻³ Å⁻¹")};
-    if (model == "ellipsoid" || model == "uniaxial") {
-        if (sizes.contains(name)) return {sizes.value(name), QStringLiteral("µm")};
-        if (name.size() == 3 && name.startsWith(QLatin1Char('S'))) {
-            const QString subscripts = QStringLiteral("₀₁₂₃");
-            return {QStringLiteral("S") + subscripts.at(name.at(1).digitValue()) + subscripts.at(name.at(2).digitValue()),
-                    QStringLiteral("µm⁻²")};
-        }
+    static const QString subscripts = QStringLiteral("₀₁₂₃₄₅₆₇₈₉");
+    QString name = QString::fromStdString(label);
+    if ((model == "ellipsoid" || model == "uniaxial") && sizes.contains(name)) return sizes.value(name);
+    const bool indexed = name.size() > 1 && name.startsWith(QLatin1Char('S')) &&
+                         std::all_of(name.cbegin() + 1, name.cend(), [](QChar c) { return c.isDigit(); });
+    if ((model == "stephens" || model == "ellipsoid") && indexed) {
+        for (qsizetype i = 1; i < name.size(); ++i) name[i] = subscripts.at(name.at(i).digitValue());
     }
-    if (model == "harmonic") return {name, QStringLiteral("10⁻³ Å⁻¹")};
-    if (model == "stephens") {
-        // Stephens's S_hkl with its indices as subscripts (S₄₀₀), as the ellipsoid's S₁₁.
-        QString shown = name;
-        static const QString digits = QStringLiteral("₀₁₂₃₄₅₆₇₈₉");
-        if (shown.size() > 1 && shown.startsWith(QLatin1Char('S')) &&
-            std::all_of(shown.cbegin() + 1, shown.cend(), [](QChar c) { return c.isDigit(); })) {
-            for (qsizetype i = 1; i < shown.size(); ++i) shown[i] = digits.at(shown.at(i).digitValue());
-        }
-        return {shown, QStringLiteral("10⁻¹² Å⁻⁴")};
-    }
-    return {name, QString()};
+    return name;
 }
 
 // A phase's row in a per-phase loop, by the structure name as written.
@@ -690,16 +672,12 @@ void ExperimentViewModel::syncMicrostructureLines() {
                                        : shown_model(row->strain_model.value(), row->broad_gauss_strain,
                                                      row->broad_lorentz_strain);
             if (model == QLatin1String("none")) continue;
-            // A coefficient's title and units, which the dictionary gives no coefficient of its own.
-            const std::string basis = !size                             ? std::string()
-                                      : row->size_model.value() == "ellipsoid" ? row->ellipsoid_basis.value()
-                                                                               : row->axial_form.value();
-            const auto label = [this, &phase, &model, &basis](const auto& coefficients) {
+            // A coefficient's title, which the dictionary gives no coefficient of its own.
+            const auto label = [this, &phase, &model](const auto& coefficients) {
                 for (const auto& coefficient : coefficients) {
                     if (coefficient->structure_id.value() != phase) continue;
                     if (ParameterItem* item = registry_.find(&coefficient->value)) {
-                        const auto [title, units] = coefficient_label(model.toStdString(), basis, coefficient->label.value());
-                        item->setLabel(title, units);
+                        item->setLabel(coefficient_title(model.toStdString(), coefficient->label.value()), item->displayUnits());
                     }
                 }
             };

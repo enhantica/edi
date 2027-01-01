@@ -30,6 +30,7 @@ FullProf.2k 8.40 (Feb2026-ILL): `printf 'arg_si_ic\n\n' | fp2k` in a copy of thi
 - `arg_si_ic.sum` `bb3827527010a1185d26e8d89ecbbc3f08602c7ef7db300aa0b8337d01b41883`
 - `full-fit.inp` `bbe2d23289cbcb07c26f2edf621d6e53fa31980ff4761f5e70da43958d67dfa4`
 - `full-fit.out` `151bce63cbba4becdeb60396c747c8d307a78f276dc12acfefc378cf1e961580`
+- `reference.json` `532faa11e4832360552116a73ef463cb026370fc17f7ceb5b1075e21d383d5b4`
 
 ## Evidence
 

@@ -1,5 +1,6 @@
 """Saved revisions, fit history and Text edit through the production Qt window."""
 
+import hashlib
 import json
 import os
 import random
@@ -22,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = json.loads(
     (ROOT / 'tests/fixtures/edit_history/released.json').read_text(encoding='utf-8')
 )
+# The cell and the atoms, in the structure file of each project here.
+PARAMETER_ROW = re.compile(r'^(?:_cell\.|(?:La|Ba|Co|O) (?:La|Ba|Co|O) )[^\n]*$', re.MULTILINE)
 ANGLE = '_instrument.setup_monochromator_twotheta'
 
 
@@ -33,7 +36,7 @@ def run_qt(file, case, directory, *, tutorial_example=None):
     collection = directory / 'collection'
     collection.mkdir()
     if tutorial_example:
-        project_collection(collection, [project_actor_case(tutorial_example)])
+        project_collection(collection, [project_actor_case(tutorial_example)], published=True)
     else:
         (collection / 'index.json').write_text(
             '{"schema":"edi-data-index/1","entries":[]}', encoding='utf-8'
@@ -184,11 +187,23 @@ def test_text_edit_undo_and_redo_preserve_saved_bytes(tmp_path, name):
         )
     before, after = (saved_bytes(outputs[state]) for state in ('before', 'after'))
     assert before != after, 'The fixture witnesses a real saved edit'
-    for state, written in [('before', before), ('after', after)]:
+    for state in ('before', 'after'):
         for path in ('analysis/analysis.edi', 'structures/lbco.edi'):
-            assert written[path] == REFERENCE[name][state]['bytes'][path], (
-                'Sections outside the edited experiment retain the independently released bytes'
-            )
+            # A save keeps a given 90. as typed (ADR-0152 point 7); the released writer wrote 90.
+            assert (
+                without_end_points(outputs[state] / path)
+                == (REFERENCE[name][state]['bytes'][path])
+            ), 'Sections outside the edited experiment retain the independently released text'
+        structure = (outputs[state] / 'structures/lbco.edi').read_text(encoding='utf-8')
+        given = PARAMETER_ROW.findall(
+            (ROOT / PROJECTS[name] / 'structures/lbco.edi').read_text(encoding='utf-8')
+        )
+        assert len(given) == 10 and '_cell.angle_alpha 90.' in given, (
+            'The project gives six cell items and four atoms, some with a closing point'
+        )
+        assert PARAMETER_ROW.findall(structure) == given, (
+            'The cell and the atoms nobody changed keep every digit and point (ADR-0152 point 7)'
+        )
     for restored, expected in [('undone', before), ('redone', after), ('undoneAgain', before)]:
         assert saved_bytes(outputs[restored]) == expected, (
             'Undo and Redo restore the exact saved bytes apart from documented timestamps'
@@ -260,6 +275,15 @@ def test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit(tmp_path)
     )
 
 
+def without_end_points(path):
+    """Fingerprint a file with each whole number's closing point, as in `90.`, taken off."""
+    return hashlib.sha256(
+        re.sub(
+            rb'(?m)(?<=[ \t][0-9])\.(?=[ \t\n])|(?<=[0-9]{2})\.(?=[ \t\n])', b'', path.read_bytes()
+        )
+    ).hexdigest()
+
+
 def instrument_angle(path, field=ANGLE):
     text = (path / 'experiments/sample.edi').read_text(encoding='utf-8')
     match = re.search(rf'^{re.escape(field)}\s+([^\s(]+)', text, re.MULTILINE)
@@ -269,7 +293,7 @@ def instrument_angle(path, field=ANGLE):
 
 @pytest.fixture
 def calibrated_xray_project(tmp_path):
-    fixture = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+    fixture = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
     source = shutil.copytree(fixture, tmp_path / 'project')
     return source, instrument_angle(fixture)
 
@@ -308,8 +332,12 @@ def test_reopen_repairs_an_omitted_legacy_calibrated_angle(tmp_path, calibrated_
     )
     repaired = tmp_path / 'repaired'
     run_history('calibrated_angle_legacy', tmp_path, source, repaired=repaired.as_uri())
-    assert instrument_angle(repaired) == listed, (
-        'Reading an absent term in a calibrated legacy project restores the listed angle'
+    recorded = re.search(rf'^"{re.escape(ANGLE)}"\s+(\S+)$', text, re.MULTILINE)
+    assert float(recorded[1]) == pytest.approx(listed, abs=1e-9), (
+        'The instrument record of the fixture holds the same angle with every digit'
+    )
+    assert instrument_angle(repaired) == float(recorded[1]), (
+        "Reading an absent term in a calibrated legacy project restores the record's own angle"
     )
 
 
@@ -332,6 +360,7 @@ def test_undoing_report_text_keeps_the_later_published_report(tmp_path):
     )
 
 
+@pytest.mark.live_examples('The keyboard tutorial opens a published LBCO example.')
 def test_tutorial_keyboard_navigation_is_warning_free_offscreen(tmp_path):
     receipt = run_qt(
         ROOT / 'tests/unit/app/tst_tutorial_navigation.qml',

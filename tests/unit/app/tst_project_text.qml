@@ -1,3 +1,4 @@
+// live_examples: The read-only case opens an example that the app itself ships.
 import "TooltipSettings.js" as TooltipSettings
 import QtQuick
 import QtQuick.Controls
@@ -209,6 +210,116 @@ Item {
             verify(witness.problem.test(warning.text) || /\bline[ \t]+[1-9]\d*[ \t]*:[ \t]*\S+/i.test(warning.text), "The refusal identifies the invalid input by its tag/class or a source line with the reader's reason: " + warning.text);
             tryVerify(() => Render.texts(tab).includes(warning) && warning.text.trim() !== "", 1000, "The refusal is displayed in the actual Text-tab warning, not only retained in an error property; visible=" + warning.visible + ", size=" + warning.width + "x" + warning.height + ", text=" + warning.text);
         }
+        function test_program_records_stay_read_only_across_Text_apply_data() {
+            return [
+                {tag: "le-bail", example: "pd-xray-cwl_ceo2-round-robin", block: "experiments/standard.edi", records: ["extracted_intensity"]},
+                {tag: "pawley", example: "pd-xray-cwl_pbso4-lab_pawley", fixture: true, block: "experiments/lab.edi", records: ["extracted_intensity"]},
+                {tag: "project-members", example: "pd-xray-cwl_ceo2-round-robin", block: "project.edi", records: ["project_experiment"]},
+                {tag: "setting-transforms", example: "pd-neut-cwl_nio-d20_synthetic", block: "structures/nio.edi", records: ["space_group_magn_transforms"]},
+                {tag: "instrument-records", example: "pd-xray-cwl_ceo2-round-robin_sample", fixture: true, block: "experiments/sample.edi", records: ["calculator", "instrument_file", "instrument_file_item"]},
+                {tag: "calculated-widths", example: "pd-neut-cwl_lbco-hrpt", block: "experiments/hrpt.edi", records: ["instrument_profile_table"], extra: "\n_instrument_profile.kind table\n\nloop_\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n5 0.3 0.1\n90 0.25 0.1\n170 0.6 0.2\n"},
+                {tag: "crystal-identity", example: "pd-neut-cwl_lbco-hrpt", block: "structures/lbco.edi", records: ["edi_crystal_identity"], extra: "\n_edi_crystal_identity.preserve yes\n"},
+                {tag: "parent-identity", example: "pd-neut-tof_y2cugamn4o12-wish_scan-32p", block: "structures/y2cugamn4o12_137_513.edi", records: ["edi_parent_identity"]},
+                // A calculated pattern of two structures lists them, so its save keeps the CIF 2.0 heading.
+                {tag: "cif2-quoted-item-name", example: "pd-neut-cwl_yalo3-al2o3-spodi", block: "experiments/spodi.edi", records: ["calculator"], extra: "\n_calculator.type crysta\n", cif2: true},
+                {tag: "cif2-quote-without-record", example: "pd-neut-cwl_yalo3-al2o3-spodi", block: "experiments/spodi.edi", records: ["calculator"], extra: "\n_calculator.type crysta\n", cif2: true, quoteOnly: true}
+            ];
+        }
+        function recordedRows(text, category) {
+            const item = new RegExp("^_" + category + "\\.", "im");
+            const multiline = new RegExp("^_" + category + "\\.[^\\n]+\\n;[^]*?\\n;(?=\\n|$)", "im").exec(text);
+            if (multiline)
+                return multiline[0];
+            return text.split(/\n[ \t]*\n/).filter(part => item.test(part)).map(part =>
+                /^loop_\s*$/m.test(part) ? part.trim() : part.split("\n").filter(line => item.test(line)).join("\n")
+            ).join("\n");
+        }
+        function test_program_records_stay_read_only_across_Text_apply(data) {
+            Session.closeProject();
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + data.example + "/project"));
+            if (data.extra || data.cif2) {
+                const held = SettingsProof.text(root, data.block).replace(/^#\\#CIF_2.0[^\n]*\n/, "");
+                const heading = data.cif2 ? "#\\#CIF_2.0\n" : "";
+                verify(SettingsProof.write(root, data.block, heading + held + (data.extra ?? "")), "The private input contains the authored stored record under the requested CIF grammar");
+            }
+            verify(Session.openProject(root), "The project file is readable with its existing stored records");
+            tryVerify(() => Session.project.readyForEdit(), 25000, "The project is published and ready to accept the real Text action");
+            const source = data.block === "project.edi" ? Session.project.metadataText :
+                data.block.startsWith("structures/") ? Session.project.structureAt(Session.project.structureIndex(data.block.split("/")[1].replace(/\.edi$/, ""))).text : Session.project.currentExperiment.text;
+            compare(source.file, data.block, "The editor is attached to the authored record's actual block");
+            tab = textFactory.createObject(parent, { source });
+            verify(tab, "The recorded block opens with the production Text tab");
+            const editor = findChild(tab, "text.view"), apply = applyButton(), show = showChoice();
+            const initial = editor.text;
+            choose(show, 1);
+            tryCompare(editor, "readOnly", true, 1000, "Everything shows stored records in a read-only editor");
+            const original = {};
+            for (const category of data.records) {
+                original[category] = recordedRows(editor.text, category);
+                verify(original[category].length > 0, "The original record reaches Everything: " + category);
+                compare(recordedRows(initial, category), "", "Editable omits the program record: " + category);
+            }
+            choose(show, 0);
+            if (data.cif2)
+                tryVerify(() => !Session.project.calculating, 25000, "The calculation that lists the structures has ended");
+            const edited = data.cif2 ? initial.replace(/^(_instrument\.name\s+)[^\n]+/m, "$1'''O' _calculator.type is literal text'''") :
+                data.block === "project.edi" ? initial.replace(/^_metadata\.title[^\n]+/m, '_metadata.title "Text record witness"') :
+                data.block.startsWith("structures/") ? initial.replace(/^(_cell\.length_a\s+)\S+/m, "$1" + "8.3941") :
+                initial.replace(/^(_peak_profile\.cutoff_widths\s+)\S+/m, "$1" + "27");
+            verify(edited !== initial, "The genuine edit changes one independent ordinary input");
+            const refusal = findChild(tab, "text.refusal");
+            for (const category of data.quoteOnly ? [] : data.records) {
+                const tag = original[category].match(/^_[^ \t\n]+/m)[0];
+                editor.text = edited + "\n\n" + original[category] + "\n";
+                const firstTag = editor.text.lastIndexOf("\n" + tag);
+                const line = editor.text.slice(0, firstTag + 1).split("\n").length;
+                click(apply);
+                tryVerify(() => refusal.text.includes("Line " + line + ": " + tag) && refusal.text.includes("cannot set it"), 3000,
+                          "Typing the record is refused by name at its editor line: " + refusal.text);
+                compare(source.inputText, initial, "A refused edit cannot publish another input or change the stored project");
+            }
+            editor.text = edited;
+            click(apply);
+            tryCompare(apply, "enabled", false, 5000, "The ordinary edit (including the CIF 2.0 quote control) is accepted");
+            verify(source.inputText !== initial && refusal.text === "", "A real change was published without a refusal");
+            choose(show, 1);
+            tryCompare(editor, "readOnly", true, 1000, "The accepted edit returns to a readable Everything view");
+            for (const category of data.records)
+                compare(recordedRows(editor.text, category), original[category], "The accepted edit preserves all held rows and values: " + category);
+        }
+        function test_edit_keeps_both_propagation_vectors() {
+            Session.closeProject();
+            const file = "structures/parent.edi";
+            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/note-unlinked"));
+            // Use the fixture's geometry and moment rows without entering mode editing.
+            const fixture = SettingsProof.repoText("tests/fixtures/magnetic_k_set/coupled_p4_mode.edi").split("\n_iso_magneticmode_number ")[0] + "\n";
+            const category = "parent_propagation_vector";
+            const vectors = recordedRows(fixture, category);
+            compare(vectors.trim().split("\n").slice(-2), ["1 1/2,0,0", "2 0,1/2,0"],
+                    "The independent fourfold fixture declares both coupled arms");
+            verify(SettingsProof.write(root, file, fixture), "The temporary project receives the fourfold structure");
+            verify(Session.openProject(root), "The project opens with both propagation vectors");
+            tryVerify(() => Session.project.readyForEdit(), 25000, "The fourfold structure is ready for a real Text edit");
+            const editor = openText(Session.project.currentStructure), apply = applyButton(), show = showChoice();
+            choose(show, 1);
+            tryCompare(editor, "readOnly", true, 1000, "Everything displays the complete structure");
+            compare(recordedRows(editor.text, category), vectors, "Everything displays both original propagation vectors");
+            choose(show, 0);
+            const before = editor.text;
+            editor.text = before.replace(/^(_cell\.length_c[ \t]+)\S+/m, "$1" + "1.5");
+            verify(editor.text !== before, "The Text edit changes the independent c-axis length");
+            tryCompare(apply, "enabled", true, 1000, "The c-axis edit is ready for Apply");
+            click(apply);
+            const refusal = findChild(tab, "text.refusal");
+            tryVerify(() => !apply.enabled || refusal.text !== "", 5000, "Apply responds to the c-axis edit");
+            compare(refusal.text, "", "The c-axis edit is accepted without a Text refusal");
+            compare(Session.project.currentStructure.text.inputText.match(/^_cell\.length_c[ \t]+([^ \t\n]+)/m)?.[1],
+                    "1.5", "The accepted edit changes the actual structure");
+            choose(show, 1);
+            tryCompare(editor, "readOnly", true, 1000, "Everything shows the edited structure");
+            compare(recordedRows(editor.text, category), vectors, "Editing c preserves both propagation vectors");
+        }
+
         function test_everything_is_read_only() {
             tryCompare(Session.project, "calculating", false, 5000, "The calculated-data witness finishes its real model calculation");
             const experiment = Session.project.currentExperiment;
@@ -249,13 +360,15 @@ Item {
                 verify(Math.abs(point.residual - (point.intensityMeas - point.intensityCalc)) <= 1e-12 * Math.max(1, Math.abs(point.intensityCalc)), "The measured-data residual is the observed intensity less the calculated intensity");
             const everythingCategories = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
             verify(everythingCategories.has("experiment_type"), "Everything retains the experiment type even when measured data makes it read-only");
+            // Inputs of the dictionary that only a fit, the program or an import records (edi ADR-0118).
+            const recorded = ["extracted_intensity", "calculator", "crystal_identity", "edi_crystal_identity", "edi_parent_identity", "project_experiment", "parent_space_group", "space_group_magn_transforms", "instrument_file", "instrument_file_item", "instrument_profile_table"];
             for (const row of reference.categories) {
                 if (!everythingCategories.has(row.id))
                     continue;
                 const marks = Object.keys(row).filter(key => ["input", "output"].includes(row[key]));
                 compare(marks.length, 1, "Every carried category has exactly one SDK input-or-output mark");
-                const expectedEditable = row[marks[0]] === "input" && !(measured && row.id === "experiment_type");
-                compare(editableCategories.has(row.id), expectedEditable, "Editable contains exactly the input categories of Everything except experiment type after measured data is loaded: " + row.id);
+                const expectedEditable = row[marks[0]] === "input" && !recorded.includes(row.id) && !(measured && row.id === "experiment_type");
+                compare(editableCategories.has(row.id), expectedEditable, "Editable contains exactly the input categories of Everything except what only the program records, and experiment type after measured data is loaded: " + row.id);
             }
             compare(apply.enabled, false, "Everything disables the apply action");
             let root = tab.Window.window.contentItem;
@@ -534,8 +647,9 @@ Item {
                 verify(Session.openProject(archive), "A read-only ZIP still opens for viewing");
             } else {
                 const example = "pd-neut-cwl_lbco-hrpt";
-                verify(Examples.bundled(this, Session, example), "The report witness opens a real bundled example");
+                verify(Examples.openPublished(this, Session, example), "The report witness opens a real bundled example");
                 Examples.waitForOpen(this, Session, example);
+
             }
             verify(Session.needsSaveAs, "The opened project has no writable destination under ADR-0052");
             const report = Session.project.report;

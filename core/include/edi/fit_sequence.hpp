@@ -195,6 +195,7 @@ struct FitSequenceReport {
     /// The weighted sum of squares the sequence started from over the final N − P (ADR-0124): the start and the end
     /// compared on one parameter count.
     double reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
+    bool start_as_opened = false;  ///< the start is the project's before a magnetic scale was tied
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
     double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> experiments;
@@ -206,6 +207,7 @@ struct FitSequenceReport {
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
+    std::string background_note;        ///< that of the hints on a background the run estimated, or empty
     std::vector<std::string> scale_warnings;  ///< those of the hints a refusal says too
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
@@ -266,6 +268,7 @@ struct FitSequenceInputs {
     std::vector<std::string> held{};             ///< what the stage's earlier fits left held
     int number = 0;                    ///< its stage's place among those that ran
     int part = 0;                      ///< its stage's, as its outcome has it
+    std::vector<std::string> notes{};  ///< what this fit decides before it starts, a sentence each
 };
 
 /// The sequence one stage, or one fit, at a time, so a caller can show each before the next starts. Every fit runs on
@@ -316,6 +319,9 @@ public:
     std::shared_ptr<const Project> trial() const;
     /// Whether the last fit was not kept, so the accepted state is still the one before it.
     bool rejected() const;
+    /// The project is given back after a fit of it was kept, or on a stop. False when no fit was kept: its last trial is
+    /// shown and put back like any other.
+    bool gave_back_kept() const;
     /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
     /// Where an Undo of the last fit goes when that is not the accepted state: to the fit before it, when the next one goes
@@ -324,7 +330,9 @@ public:
 
 private:
     struct State;
+    bool begin_checked(Project& project);
     std::unique_ptr<State> state_;
+    std::unique_ptr<State> listed_;  // what the list was made from, when the run began again: its plan stays valid
 };
 
 /// Runs the sequence on `project`. A completed sequence or a hand-back leaves the last accepted state on it; a
@@ -383,6 +391,12 @@ std::set<std::string> marked_by_fit(Project& fitted);
 /// The terms whose uncertainties may carry marks now: those the fit behind the shown values varied, and the free ones
 /// where the project's result has no list.
 std::set<std::string> marked_now(Project& shown);
+/// The uncertainty the report and the app's table show for a parameter: its own; for a fixed value without one, as a file
+/// saves it, that of the fit's list, or of its shared group's row there, while the value is still the fitted one. A free
+/// value without one has none, also with the fitted number typed back. `marked` gives `marked_now`, asked only where the
+/// list decides.
+crysta::Uncertainty table_uncertainty(const Project& shown, const Parameter& parameter, const std::string& unique_name,
+                                      const std::function<const std::set<std::string>&()>& marked);
 /// Whether the shown result names what its fit varied; false without a fit, for an older file's result and for a scan's
 /// dataset, whose results do not say it.
 bool names_fitted(const Project& fitted);
@@ -404,6 +418,8 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted, const std::
 std::string fit_sequence_report_json(const FitSequenceReport& report);
 /// Whether `path` is the 2θ or the time offset of an instrument. Auto fit never holds one for being small.
 bool zero_offset_path(std::string_view path);
+/// The reason of a sequence that was refused and what it says of the magnetic scales, in one line.
+std::string fit_sequence_refusal(const FitSequenceReport& report);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 
 namespace fit_sequence_rules {

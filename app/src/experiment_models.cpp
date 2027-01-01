@@ -45,7 +45,7 @@ void ParameterListModel::sync() {
                      {parameter_role(registry_, field.parameter), QString::fromStdString(field.name),
                       spec != nullptr ? label_case(QString::fromStdString(edi::shown_label(edi::uid_of(*spec)))) : QString::fromStdString(field.name),
                       item != nullptr ? item->shortName() : QString::fromStdString(field.name),
-                      item != nullptr && !item->variant().isEmpty() ? item->displayUnits()
+                      item != nullptr && (item->isCoefficient() || !item->variant().isEmpty()) ? item->displayUnits()
                       : spec != nullptr ? QString::fromStdString(edi::units_label(edi::uid_of(*spec))) : QString(),
                       field.used_by_profile}});
     }

@@ -82,6 +82,8 @@ env:
   # jobs never started. Git ends a transfer below 0.5 MB/s for a minute, and the checkout step then tries again.
   GIT_HTTP_LOW_SPEED_LIMIT: 500000
   GIT_HTTP_LOW_SPEED_TIME: 60
+  # For finding the tests that still read the shipped examples; removed once the list is empty.
+  EDI_LIVE_EXAMPLE_READS: report
 
 permissions:
   contents: read
@@ -234,7 +236,8 @@ jobs:
       platforms: ${{ needs.changes.outputs.mode == 'fast' && 'linux-64' || needs.changes.outputs.macos_only == 'true' && 'osx-arm64' || needs.changes.outputs.mode == 'core' && 'linux-64 osx-arm64 win-64' || 'linux-64 osx-arm64 win-64 wasm32 linux-64-tsan' }}
 
   lint:
-    timeout-minutes: 5
+    # Its own work takes 3.3 minutes; the step that fetches Qt may take 3 more (job-durations.json).
+    timeout-minutes: 8
     name: lint
     if: ${{ needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'fast' }}
     needs: changes
@@ -287,6 +290,21 @@ jobs:
       - name: Installer boundary checks offline
         if: ${{ !cancelled() }}
         run: pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/installer --noconftest -o addopts= -o python_files="check_*.py" -q
+      # With the Qt the installer is built with, which needs only these system libraries and its usual font.
+      - name: The installer's buttons and lists stand in line, also with a larger font
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          packages=(libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 fonts-dejavu-core)
+          # Another source of the runner's image may not answer; only a missing package fails the step.
+          if ! dpkg -s "${packages[@]}" > /dev/null 2>&1; then
+            sudo timeout 60 apt-get update -qq || true
+            sudo apt-get install -y -qq --no-install-recommends "${packages[@]}"
+          fi
+          python3 -m venv "$RUNNER_TEMP/installer-qt"
+          "$RUNNER_TEMP/installer-qt/bin/pip" install -q --only-binary :all: PySide6-Essentials==6.9.3
+          "$RUNNER_TEMP/installer-qt/bin/python" tools/installer/button_frames.py
+          "$RUNNER_TEMP/installer-qt/bin/python" tools/installer/button_frames.py --font 18
       - name: Check WebAssembly browser startup on the fast route
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' }}
         run: pixi run python tools/ci/wasm_static.py
@@ -473,7 +491,7 @@ jobs:
           fi
           if [ "$FAST" = true ]; then
             # A pull request's app is never kept for reuse, so it skips the ahead-of-time QML compile (ADR-0147).
-            EDI_QML_CACHEGEN=OFF EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
+            EDI_QML_CACHEGEN=OFF EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests edi_scan_save_tests' pixi run -e app app-build
             exit 0
           fi
           app_targets="$(python3 tools/ci/app_test_artifact.py targets)"
@@ -531,7 +549,14 @@ jobs:
           pixi run -e app --skip-deps app-format-check || status=1
           pixi run --skip-deps display-glyphs-check || status=1
           pixi run --skip-deps native-wiring || status=1
+          pixi run -e app --skip-deps bash tools/ci/app-pr-tutorial.sh || status=1
+          pixi run -e app --skip-deps bash tools/ci/app-pr-number-display.sh || status=1
+          pixi run -e app --skip-deps bash tools/ci/app-pr-project-results.sh || status=1
           exit "$status"
+      - name: Save, load, fit, undo and export in the app
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 30
+        run: pixi run -e app --skip-deps bash tools/ci/app-pr-tests.sh
       - name: Rank marks, moment tooltip and selected scan reports
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
         env:
@@ -697,8 +722,7 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    # In a full run each part of the assistant's interface tests needs about an hour; the others still stop as before 30.
-    timeout-minutes: ${{ needs.changes.outputs.test_cadence == 'night' && 80 || 30 }}
+    timeout-minutes: 30
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && (needs.build-linux.result == 'success' || needs.build-linux.outputs.app_archive == 'success') && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -758,8 +782,11 @@ jobs:
       # a pull request's part that runs one long unit alone.
       - name: The steps this shard runs
         id: shard
+        env:
+          # A pull request that changes only lessons or the command line runs no core tests.
+          CORE: ${{ needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' }}
         run: |
-          python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+          python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" "$CORE" >> "$GITHUB_OUTPUT"
           echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"
       - name: Fetch this run's app executable set
         id: app-artifact
@@ -797,7 +824,7 @@ jobs:
         run: *assistant-artifact-witnesses
       # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.assistant_ui_slow == 'true' || steps.shard.outputs.app_tiers == 'true') }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.assistant_ui_long == 'true' || steps.shard.outputs.assistant_ui_slow == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -865,36 +892,102 @@ jobs:
         if: ${{ steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
+          EDI_OUTCOME_PART: assistant controls ${{ matrix.shard }}
         run: |
           status=0
-          pixi run -e app --skip-deps app-test-trial-lock || status=1
-          pixi run -e app --skip-deps app-test-assistant-groups || status=1
-          pixi run -e app --skip-deps app-test-skill-targets || status=1
-          pixi run -e app --skip-deps app-test-assistant-lifetime || status=1
-          pixi run -e app --skip-deps app-test-load-attempts || status=1
-          pixi run -e app --skip-deps app-test-online-search || status=1
-          exit $status
-      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own. They end well
-      # before the job does. In a Linux full run they are three units, each in its own part.
+          programs=(edi_trial_lock_tests)
+          commands=(
+            'pixi run -e app --skip-deps app-test-trial-lock'
+            'pixi run -e app --skip-deps app-test-assistant-groups'
+            'pixi run -e app --skip-deps app-test-skill-targets'
+            'pixi run -e app --skip-deps app-test-assistant-lifetime'
+            'pixi run -e app --skip-deps app-test-combined-suites'
+          )
+          # The macOS full run and the Linux night give the load attempts parts of their own.
+          if [ "$APP_PLATFORM $CI_CADENCE" != 'macOS push' ] && [ "$APP_PLATFORM $CI_CADENCE" != 'Linux night' ]; then
+            programs+=(edi_load_attempt_tests)
+            commands+=('pixi run -e app --skip-deps app-test-load-attempts')
+          fi
+          programs+=(edi_online_search_tests)
+          commands+=('pixi run -e app --skip-deps app-test-online-search')
+          for program in "${programs[@]}"; do
+            QT_QPA_PLATFORM=offscreen pixi run -e app --skip-deps python tools/ci/outcomes.py \
+              qt-list "build/app/app/$program" || status=1
+          done
+          bash tools/ci/run-each.sh "${commands[@]}" || status=1
+          exit "$status"
+      # On macOS, the three slices use the existing 30-minute cap independently in their own part.
+      - name: Check the first project-load cases
+        timeout-minutes: 30
+        if: &assistant-load-part ${{ runner.os == 'macOS' && steps.shard.outputs.assistant_load == 'true' && !cancelled() && steps.apphost.outcome == 'success' }}
+        env:
+          EDI_ASSISTANT_UI_CASES: load-first
+          EDI_OUTCOME_PART: assistant load ${{ matrix.shard }}
+          EDI_OUTCOME_START: '1'
+        run: &load-cases pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_load_attempt_tests
+      - name: Check the middle project-load cases
+        timeout-minutes: 30
+        if: *assistant-load-part
+        env:
+          EDI_ASSISTANT_UI_CASES: load-middle
+          EDI_OUTCOME_PART: assistant load ${{ matrix.shard }}
+          EDI_OUTCOME_START: '2'
+        run: *load-cases
+      - name: Check the remaining project-load cases
+        timeout-minutes: 30
+        if: *assistant-load-part
+        env:
+          EDI_ASSISTANT_UI_CASES: load-last
+          EDI_OUTCOME_PART: assistant load ${{ matrix.shard }}
+          EDI_OUTCOME_START: '3'
+        run: *load-cases
+      - name: Check the project-load cases of this Linux night part
+        timeout-minutes: 30
+        if: ${{ env.APP_PLATFORM == 'Linux' && steps.shard.outputs.assistant_load_night == 'true' && !cancelled() && steps.apphost.outcome == 'success' }}
+        env:
+          EDI_ASSISTANT_UI_CASES: load
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
+          EDI_OUTCOME_PART: assistant load ${{ matrix.shard }}
+        run: *load-cases
+      # At night each of the three Linux groups below has several parts (tools/ci/assistant_split.py). The macOS full
+      # run gives the shown and sequence cases a separate part.
       - name: Check the assistant's interface
-        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 70 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 30 }}
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
-          EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary' || 'all' }}
-        run: pixi run -e app --skip-deps app-test-assistant-ui
+          EDI_ASSISTANT_UI_CASES: ${{ (env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' || env.APP_PLATFORM == 'macOS' && env.CI_CADENCE == 'push') && 'ordinary' || 'all' }}
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
+          EDI_OUTCOME_PART: assistant interface ${{ matrix.shard }}
+        run: |
+          # The first part also runs the Python tests of that task.
+          case "$EDI_ASSISTANT_UI_PART" in
+            1/*) pixi run -e app --skip-deps app-test-assistant-ui ;;
+            *) pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests ;;
+          esac
+      - name: Check the shown and sequence assistant interface cases on macOS
+        timeout-minutes: 205
+        if: ${{ runner.os == 'macOS' && steps.shard.outputs.assistant_ui_long == 'true' && !cancelled() && steps.apphost.outcome == 'success' }}
+        env:
+          EDI_ASSISTANT_UI_CASES: shown-sequence
+          EDI_OUTCOME_PART: assistant interface shown and sequence ${{ matrix.shard }}
+        run: &assistant-ui-cases pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       - name: Check the slow shown Auto fit cases
-        timeout-minutes: 70
+        timeout-minutes: 30
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: shown
-        run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
+          EDI_OUTCOME_PART: assistant shown fit ${{ matrix.shard }}
+        run: *assistant-ui-cases
       - name: Check the shown Auto fit sequence cases
-        timeout-minutes: 70
+        timeout-minutes: 30
         if: ${{ steps.shard.outputs.assistant_ui_sequence == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: sequence
-        run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
+          EDI_OUTCOME_PART: assistant fit sequence ${{ matrix.shard }}
+        run: *assistant-ui-cases
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
       - name: Native wiring vectors on this run's test runner
@@ -954,7 +1047,9 @@ jobs:
         run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --walkthroughs-only
       - name: Fast replay of the built-in App lessons
         if: ${{ steps.shard.outputs.replay_lessons == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
-        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only
+        env:
+          LESSONS_PART: ${{ steps.shard.outputs.unit_part }}
+        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only --part "$LESSONS_PART"
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Fetch the onboarding bundle made once for the run
@@ -1026,6 +1121,12 @@ jobs:
           EDI_CI_APP_TRANSFER: '1'
           QTEST_FUNCTION_TIMEOUT: '960000'
         run: pixi run -e app --skip-deps app-test-scan-save
+      - name: The app's small test programs
+        if: ${{ steps.shard.outputs.app_programs == 'true' && runner.os == 'Linux' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          EDI_CI_APP_TRANSFER: '1'
+        run: pixi run -e app --skip-deps app-test-programs
       # The app's own tests run in the full runs, each shard a share of their files. The candidate's macOS shards run
       # those of the macos-platform group.
       - name: The app's Qt Quick Test tier
@@ -1310,7 +1411,7 @@ jobs:
           if-no-files-found: error
 
   report-linux:
-    timeout-minutes: 3  # only runs with a red report have finished; the longest took 2.5 minutes
+    timeout-minutes: 6  # only runs with a red report have finished; the longest took 2.5 minutes
     name: report · Linux
     if: ${{ !cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux]
@@ -1318,6 +1419,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: Linux
+      EDI_REPORT_JOBS: build/run-jobs.json  # the run's job list, read once for the steps below
       STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
       STATIC_APART: ${{ contains(fromJSON(needs.changes.outputs.static_shards_linux || '[]'), 'apart') }}
       STATIC_RESULT: ${{ needs.static-linux.result }}
@@ -1391,7 +1493,9 @@ jobs:
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons'
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night replay_lessons)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons' --test-shards "$parts"
       - name: Replay the CIF import lesson
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.pr_cadence == true }}
         env:
@@ -1448,6 +1552,13 @@ jobs:
         run: |
           parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_sequence)
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the shown Auto fit sequence cases' --test-shards "$parts"
+      - name: Check the project-load cases of this Linux night part
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_load_night)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the project-load cases of this Linux night part' --test-shards "$parts"
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}
@@ -1477,6 +1588,12 @@ jobs:
             if [ "$MACOS_CADENCE" = push ]; then
               parts=$(python3 tools/ci/ci_shard.py unit-matrix macOS push assistant_ui)
               set -- "$@" --require-step-on "Check the assistant's interface" "$parts"
+              parts=$(python3 tools/ci/ci_shard.py unit-matrix macOS push assistant_ui_long)
+              set -- "$@" --require-step-on 'Check the shown and sequence assistant interface cases on macOS' "$parts"
+              parts=$(python3 tools/ci/ci_shard.py unit-matrix macOS push assistant_load)
+              set -- "$@" --require-step-on 'Check the first project-load cases' "$parts" \
+                --require-step-on 'Check the middle project-load cases' "$parts" \
+                --require-step-on 'Check the remaining project-load cases' "$parts"
             fi
           fi
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE" "$@"
@@ -1696,7 +1813,7 @@ jobs:
     steps: *static-steps
 
   report-macos:
-    timeout-minutes: 3  # only runs with a red report have finished; the longest took 2.4 minutes
+    timeout-minutes: 6  # only runs with a red report have finished; the longest took 2.4 minutes
     name: report · macOS
     if: ${{ !cancelled() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, native-macos, build-macos, test-macos, static-macos]
@@ -1704,6 +1821,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: macOS
+      EDI_REPORT_JOBS: build/run-jobs.json  # the run's job list, read once for the steps below
       STATIC_PARTS: ${{ needs.changes.outputs.static_macos }}
       STATIC_RESULT: ${{ needs.static-macos.result }}
     steps: *report-steps
@@ -1758,10 +1876,10 @@ jobs:
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
   system:
-    # For now: 30 is the rule, once a full run whose parts all end has given their times. Part 1 needs 8 for the set-up,
+    # For now: 30 is the rule, once a full run has shown that all 44 parts end within it. Part 1 needs 8 for the set-up,
     # 85 for the tests, 15 for the seeded series and 5 at the end (ADR-0147).
     timeout-minutes: 115
-    name: system · Linux · ${{ matrix.part }}/24
+    name: system · Linux · ${{ matrix.part }}/44
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.build-linux.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1772,14 +1890,15 @@ jobs:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      SYSTEM_PARTS: 24
+      SYSTEM_PARTS: 44
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 115
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+               25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -2129,8 +2248,10 @@ jobs:
       - name: Fetch the desktop receipt
         env:
           GH_TOKEN: ${{ github.token }}
-        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        # A producer that passed keeps its earlier attempt when failed jobs run again. The restored app brings a copy of
+        # the receipt's app, and the download overwrites no file.
         run: |
+          rm -rf build/tutorial-transactions/selector-desktop
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'build · Linux')" --dir build/tutorial-transactions/selector-desktop
           # A stored file loses its executable mode.
           chmod +x build/tutorial-transactions/selector-desktop/edi_app
@@ -2265,6 +2386,77 @@ jobs:
   # At night, each system shard may take at most 1.2 times as long as the same shard in the newest earlier nightly
   # run with the same shards, all passed. The first night with no such run records "no baseline" and judges nothing.
   # Advisory: a slow night is reported, never blocking.
+  # The same scan in the last published release and in this run's app, by turns on one machine.
+  performance:
+    timeout-minutes: 30  # new; no green run yet
+    name: performance · Linux
+    if: ${{ !cancelled() && needs.build-linux.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, build-linux]
+    env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_PLATFORM: Linux
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      EDI_OUTCOME_PART: performance
+      EDI_SCAN_PAIR_EVIDENCE: ${{ github.workspace }}/build/performance/scan.json
+      JOB_MINUTES: 30
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - *job-clock
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Restore this run's native build
+        run: pixi run core-build
+      - name: Fetch this run's app executable set
+        uses: actions/download-artifact@v4
+        with: *same-run-app-archive
+      - name: Verify the restored app executable set
+        run: *verify-same-run-app
+      - name: Fetch the last published release's app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pixi run --skip-deps python tests/fixtures/scan_pair/release.py build/performance/release
+      - name: Time the scan in both apps
+        timeout-minutes: 20
+        run: >-
+          pixi run --skip-deps python -m tests.fixtures.scan_pair.measure
+          build/performance/release/app build/app/app/edi_app "$EDI_SCAN_PAIR_EVIDENCE"
+      - name: The performance checks
+        if: ${{ !cancelled() }}
+        run: |
+          mapfile -t files < <(python3 tools/ci/selector_files.py performance)
+          pixi run --skip-deps python -m pytest -p tools.ci.outcomes "${files[@]}" -q
+      - name: Keep the times
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: performance-Linux-${{ github.run_attempt }}
+          path: build/performance/scan.json
+          if-no-files-found: ignore
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-Linux-performance-1-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
+
   system-time:
     timeout-minutes: 10  # runs at night, after green system parts only
     name: system time
@@ -2395,8 +2587,17 @@ jobs:
         if: ${{ env.NIGHTLY == 'true' && (github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))) }}
         run: pixi run notebook-tests
         env:
+          EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+          EDI_OUTCOME_PART: notebooks
           # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+          PYTEST_ADDOPTS: -p tools.ci.outcomes --durations=0 --durations-min=1
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-Linux-notebooks-1-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
 
 
   cli-native:
@@ -3082,6 +3283,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: Windows
+      EDI_REPORT_JOBS: build/run-jobs.json  # the run's job list, read once for the steps below
       STATIC_PARTS: ${{ needs.changes.outputs.static_windows }}
       STATIC_RESULT: ${{ needs.static-windows.result }}
     steps: *report-steps
@@ -3714,13 +3916,16 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, performance, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: tools/ci
+          sparse-checkout: |
+            /tools/ci/
+            /tests/test-groups.json
+          sparse-checkout-cone-mode: false
       - name: Every job's and step's result
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -3740,6 +3945,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           ROUTE: ${{ (needs.changes.outputs.mode != 'full' || needs.changes.outputs.macos_only == 'true') && '--one-platform' || '' }}
+          EDI_NATIVE_LINUX: ${{ needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence || '' }}
+          EDI_NATIVE_MACOS: ${{ needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_cadence || '' }}
           REPO: ${{ github.repository }}
           TITLE: ${{ inputs.release == true && 'Tests release' || inputs.scheduled == true && 'Tests scheduled dev' || '' }}
         # A test that passed on this platform in the last green run of the same route cannot skip here now.

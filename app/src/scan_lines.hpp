@@ -34,6 +34,7 @@ class ScanLines : public QQuickItem {
     struct Style {
         double row = 0.0, lift = 1.0;
         QColor colour;
+        bool operator==(const Style&) const = default;
     };
 
     explicit ScanLines(QQuickItem* parent = nullptr);

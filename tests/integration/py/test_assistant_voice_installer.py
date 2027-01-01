@@ -158,10 +158,16 @@ def test_voice_choice_follows_all_assistant_choices():
         ),
         None,
     )
-    assert row is not None and any(
-        'size' in label.get('name', '').casefold()
-        for label in row.findall("item/widget[@class='QLabel']")
-    ), 'The voice checkbox shares its row with a component-size label'
+    assert row is not None, 'The voice checkbox stands in a row of the list'
+    labels = [label.get('name', '') for label in row.findall("item/widget[@class='QLabel']")]
+    assert labels == ['VoiceDownloadLabel', 'VoiceDiskLabel'], (
+        'The voice row ends with its size under Download and its size under On disk'
+    )
+    heads = [
+        label.findtext("property[@name='text']/string")
+        for label in tree.findall(".//layout[@name='HeadsRow']/item/widget[@class='QLabel']")
+    ]
+    assert heads == ['Download', 'On disk'], 'The two size columns have their headings'
 
 
 def test_desktop_composer_registers_voice_controls_for_native_input():

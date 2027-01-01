@@ -1,13 +1,13 @@
 {
-  "about": "The last fit of each tutorial notebook that ends well but not at the same numbers as its example in expected.json: a notebook builds its project in steps and fits after each. It ends at least as well as the example, or every fitted value agrees with the example's within a tenth of its uncertainty. Two notebooks fit something else than their example: the scan of 213 files is fitted on its template file, and its example pins the last file; pd-neut-cwl_cosio-d20_2k frees 47 parameters, its example 31. The pin of pd-xray-cwl_latp-bm01_scan's example was renewed on 25 December 2026, because its starting files and the engine had changed; the notebook builds the project in steps and ends lower than that: a weighted sum of squares of 434516878345.146 against 434523503356.869 (1.5e-5), and the largest shift of a fitted value is the scale of latp, 0.18 of its uncertainty. Regression pins measured on 25 and 26 December 2026 on Linux with one thread.",
+  "about": "The last fit of each tutorial notebook that ends well but not at the same numbers as its example in expected.json: a notebook builds its project in steps and fits after each. It ends at least as well as the example, or every fitted value agrees with the example's within a tenth of its uncertainty. Two notebooks fit something else than their example: the scan of 213 files is fitted on its template file, and its example pins the last file; pd-neut-cwl_cosio-d20_2k frees 47 parameters, its example 31. The pin of pd-xray-cwl_latp-bm01_scan's example was renewed on 25 December 2026, because its starting files and the engine had changed; the notebook builds the project in steps and ends lower than that: a weighted sum of squares of 434516878345.146 against 434523503356.869 (1.5e-5), and the largest shift of a fitted value is the scale of latp, 0.18 of its uncertainty. Regression pins measured on 25 and 26 December 2026 on Linux with one thread. The pin of pd-neut-tof_ferrite-austenite-beer was measured again on 1 January 2027 in the same way: 13.78490044 came from a fit that stopped earlier, and the example itself ends at 13.782425. So was the pin of pd-neut-cwl_cosio-d20_scan-213f: 6.238517025 belongs to the notebook before it took the example's new start, and that notebook still ends there. Putting one old part back at a time shows why the new one ends lower: with the 16 old background points in place of 21 it ends at 6.3346, with the old peak widths at 6.4240, without leaving out two more points near 64.7 degrees at 5.7993. Holding the Co1 moment along c changes nothing: freed, it ends at 5.6974. The end is not flat: with and without vector instructions, and from three starts moved by at most a millionth, it moves by less than 6e-6 and always takes 4 iterations.",
   "fits": {
     "pd-neut-cwl_cosio-d20": {
       "iterations": 3.0,
       "reduced_chi_square": 4.450870916
     },
     "pd-neut-cwl_cosio-d20_scan-213f": {
-      "reduced_chi_square": 6.238517025,
-      "iterations": 9.0
+      "reduced_chi_square": 5.691278587,
+      "iterations": 4.0
     },
     "pd-neut-cwl_hs-hrpt": {
       "iterations": 5.0,
@@ -73,7 +73,7 @@
     },
     "pd-neut-tof_ferrite-austenite-beer": {
       "iterations": 5.0,
-      "reduced_chi_square": 13.78490044
+      "reduced_chi_square": 13.78242516
     },
     "sc-neut-cwl_tb2ti2o7-heidi": {
       "n_free": 12.0,
@@ -91,7 +91,15 @@
     },
     "pd-xray-cwl_latp-bm01_scan": {
       "iterations": 2.0,
-      "reduced_chi_square": 142231384.1
+      "reduced_chi_square": 142231387.2
+    }
+  },
+  "tolerances": {
+    "pd-xray-cwl_latp-bm01_scan": {
+      "reduced_chi_square": {
+        "tol_rel": 1e-06,
+        "reason": "The example's 1e-6 is absolute and asks for 15 equal digits of a number of this size, more than are printed. Another build ends 2.2e-8 away, which is rounding. The bound is a hundred times tighter than the fit's stop rule of 1e-4, so an end that moved, as the 3.4e-5 of 25 December 2026, still shows."
+      }
     }
   }
 }

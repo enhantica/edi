@@ -90,7 +90,7 @@ def test_declared_type_fits_warns_and_round_trips(tmp_path, capfd, token):
 
 @pytest.mark.parametrize('project_id', IMPORTS)
 def test_upstream_imports_declare_crysta(project_id):
-    path = ROOT / 'docs/user/cli' / project_id / 'project/analysis/analysis.edi'
+    path = ROOT / 'tests/fixtures/projects' / project_id / 'project/analysis/analysis.edi'
     rows = [
         shlex.split(line)
         for line in path.read_text().splitlines()

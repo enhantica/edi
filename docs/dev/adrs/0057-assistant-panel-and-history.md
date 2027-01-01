@@ -499,7 +499,7 @@ Caption excerpts cut only between Unicode scalar values. “Run combined actions
 
 ### Stable sidebar sheet and return action
 
-The sole app-bar opener uses the actual bundled Font Awesome 5 columns ligature (U+F0DB) while Assistant is shown, naming its action Show project sidebar; while hidden it uses robot/Open assistant. Home/unavailable enablement, same toggle, preferences and focus semantics remain. Font metadata was checked in the pinned bundled OTF, including the lowercase columns GSUB ligature.
+The app-bar opener is the robot whether the assistant is shown or not, blue while it is; it reads Open assistant or Close assistant. The sidebar has a button of its own beside it (ADR-0103 W7; the owner, 2026-12-30). Home/unavailable enablement, same toggle, preferences and focus semantics remain.
 
 The existing fixed assistantFallbackHost is the popup's visual parent on every workflow page, not only Home. It already matches the window's app-bar-to-status-bar strip, current sidebar width/side and clipping. Previously rehostAssistant reparented Popup.Item into the target page's sideBar.parent; ContentArea is a real SwipeView, so the target page's moving transform also moved the popup during navigation. Keep activeAssistantHost and the initiating/current page/project references as logical focus/currentness identities, but use the existing stable window-content strip for rendering. Both main-page animations and the assistant's own enter/exit remain enabled. Actual reciprocal-transition geometry qualification is required; this source rationale is not a captured runtime claim.
 
@@ -5181,6 +5181,10 @@ their existing id, version and SHA-256, and the tool schema becomes the tool nam
 retained in the project and its history are unchanged. Applied to the owner's 2026.11.22 report, the same rules take it
 from 7.4 MB to 1.9 MB.
 
+What stopped a connection before any work began, such as settings the runtime sent that edi could not read, stays in the
+report of the work that follows the new connection: its method, stage and class. A sign-out, a Clear and another project
+start a report without it.
+
 ## Limits of a shown step
 
 With Show actions on, a step whose own control has not answered for 10 s (its page, group, popup, place and value stay as
@@ -5195,6 +5199,11 @@ whole time and all its tries again, since nothing could be tried during it, and 
 back and made anew, also when the dialog closed before its release. Only a close of the window that happens ends the fit;
 one the user answers with Cancel does not touch it. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
+
+A text field of a form is typed into character by character, for a few milliseconds at a time, so the window goes on
+answering and these limits hold while a long text is typed: one that takes longer than the 45 s, such as a very long
+project description, is entered without showing it. A user who closes the shown Create project window, by a press
+outside, Esc or any other way, cancels the request: no project is created and the reply says so.
 
 A shown press waits until a popup that takes the focus, such as the assistant's panel or a list with a search field, has
 finished opening or closing. The focus moves only then, and a button that loses the focus while it is pressed does not click.

@@ -90,7 +90,7 @@ def _parameters(project: Any) -> list[tuple[str, Any]]:
         assert isinstance(absorption, edi.CylinderHewatAbsorption), (
             'every parameter-bearing absorption must retain the registered cylinder family'
         )
-        assert not hasattr(absorption, 'abscor2'), 'ADR-0123 exposes no retired cylinder member'
+        assert not hasattr(absorption, 'abscor2'), 'crysta exposes no retired cylinder member'
         found.extend(
             (f'experiment.absorption.{name}', getattr(absorption, name))
             for name in ('abscor1',)

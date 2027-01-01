@@ -13,7 +13,7 @@ of FullProf's `.pcr`, with two changes edi needs, made in FullProf's reference r
 of FullProf's maximum likelihood, and FullProf's time-of-flight extinction fixed at zero. **29 parameters** are free.
 
 The fit reaches Rwp 3.40 % against FullProf's 3.46 %, and every free value is within 1.2 standard uncertainties of
-FullProf's refinement of the same model, the Stephens coefficients in edi's units (FullProf's values times 2 ln 2 · 10⁴).
+FullProf's refinement of the same model, the Stephens coefficients in Å⁻⁴ (FullProf's values times 8 ln 2 · 10⁻⁸).
 The guide [Crystallite size and strain](../../guides/crystallite-size-and-strain.md) describes the models.
 
 ## Run it

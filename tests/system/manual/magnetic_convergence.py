@@ -143,7 +143,7 @@ def check_file_convergence(directory, rows, selected_rules):
         if eligible.get(row['fit_result.termination']) not in selected
         or row['fit_result.success'].lower() != 'true'
     ]
-    assert not stalled, f'Every file reaches a converged stop under ADR-0124, observed {stalled}'
+    assert not stalled, f'Every file reaches a converged stop, observed {stalled}'
 
 
 def fit_scan(cold_first):

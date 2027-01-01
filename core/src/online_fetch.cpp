@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <iterator>
 #include <random>
@@ -150,16 +151,81 @@ void finish_permissions(const fs::path& staging, const fs::path& destination) {
     }
 }
 
-// Unpack into a folder this call creates and owns beside `target`, then publish the complete tree by one rename and
-// write its marker. Every filesystem step is checked; on any failure the staging folder goes and nothing is left at
-// `target` or its marker for a later download to take.
-std::string unpack_staged(std::string_view bytes, const fs::path& target, const std::string& digest) {
+// Whether the folder `path` is in may be written into but not listed, as a drop box on a shared drive.
+bool in_unlisted_folder(const fs::path& path) {
+    const fs::path parent = path.parent_path();
     std::error_code ec;
-    fs::remove(marker_of(target), ec);
-    if (fs::symlink_status(target, ec).type() != fs::file_type::not_found) {
-        fs::remove_all(target, ec);  // an old tree, a link or a file: replaced, never written into or followed
-        if (ec) throw IoError("Cannot replace " + target.string() + ": " + ec.message());
+    const fs::directory_iterator entries(parent.empty() ? fs::path(".") : parent, ec);
+    return ec == std::errc::permission_denied;
+}
+
+// The lock of a project folder about to be looked at or replaced, once an exchange of it that was stopped part way is
+// settled. Only a list of the folder it is in shows such an exchange, so without one nothing is settled, and
+// replacing a folder is refused before anything moves. A file or a link with its name is refused: neither is ever
+// replaced or followed.
+std::shared_ptr<void> settled(const Placement& where, bool overwrite) {
+    if (where.folder.empty()) return {};
+    std::error_code ec;
+    if (const auto there = fs::symlink_status(where.folder, ec); fs::exists(there) && !fs::is_directory(there))
+        throw IoError(where.folder + " is a file or a link, not a folder; move it away or choose another destination");
+    auto lock = edi::lock_project(where.folder);
+    if ((overwrite && fs::is_directory(where.folder)) || !in_unlisted_folder(where.folder)) edi::recover_project_writes(where.folder);
+    return lock;
+}
+
+// Why a download that was not asked to overwrite leaves `folder` alone.
+IoError occupied(const std::string& folder) {
+    return IoError(folder + " exists and is not a complete download of this project; overwrite it or choose another "
+                            "destination");
+}
+
+// Give the complete tree `staging` the name `target`. Without `overwrite` a folder made there meanwhile is refused; a
+// drive that cannot promise that, or a folder that cannot be listed, gets a plain rename, which replaces no folder that
+// holds anything.
+void take_name(const fs::path& staging, const fs::path& target, bool overwrite) {
+    std::error_code ec;
+    const bool listed = !in_unlisted_folder(target);
+    if (overwrite && listed && fs::is_directory(target)) return edi::publish_folder(staging.string(), target.string());
+    if (!overwrite && listed) {
+        try {
+            return edi::detail::rename_directory_no_replace(staging.string(), target.string());
+        } catch (const edi::detail::NoReplaceUnsupportedError&) {  // NOLINT(bugprone-empty-catch) renamed below
+        }
     }
+    fs::rename(staging, target, ec);
+    if (ec == std::errc::directory_not_empty || ec == std::errc::file_exists || ec == std::errc::not_a_directory)
+        throw edi::detail::NameTakenError(ec.message());
+    if (ec) throw IoError(ec.message());
+}
+
+// Put the complete tree `staging` at `target`, whose lock the caller holds, and write its marker. An old folder goes
+// only once the new one has the name; when it stays, so does its marker.
+void put_in_place(const fs::path& staging, const fs::path& target, const std::string& digest, bool overwrite) {
+    std::error_code ec;
+    const fs::path marker = marker_of(target);
+    const std::optional<std::string> earlier = plain_file(marker) ? std::optional(read_file(marker)) : std::nullopt;
+    const auto mark = [&marker](const std::string& text) {
+        try {
+            write_through_staging(marker, text);
+        } catch (const IoError&) {  // NOLINT(bugprone-empty-catch) without it the next download asks before it replaces
+        }
+    };
+    fs::remove(marker, ec);
+    try {
+        take_name(staging, target, overwrite);
+    } catch (const std::exception& refusal) {
+        if (earlier && fs::exists(fs::symlink_status(target, ec))) mark(*earlier);
+        if (!overwrite && dynamic_cast<const edi::detail::NameTakenError*>(&refusal) != nullptr)
+            throw occupied(target.string());
+        throw IoError("Cannot put " + target.string() + " in place: " + refusal.what());
+    }
+    mark(digest);
+}
+
+// Unpack into a folder this call creates and owns beside `target`, then put the complete tree in place. Every filesystem
+// step is checked; on any failure the staging folder goes, and what was at `target` stays with its marker.
+std::string unpack_staged(std::string_view bytes, const fs::path& target, const std::string& digest, bool overwrite) {
+    std::error_code ec;
     fs::path staging;
     for (int attempt = 0; attempt < 100 && staging.empty(); ++attempt) {
         const fs::path name = private_name(target, ".unpacking");
@@ -173,13 +239,11 @@ std::string unpack_staged(std::string_view bytes, const fs::path& target, const 
                      .lexically_relative(staging)
                      .string();
         finish_permissions(staging, target.parent_path());
-        fs::rename(staging, target, ec);
-        if (ec) throw IoError("Cannot put " + target.string() + " in place: " + ec.message());
+        put_in_place(staging, target, digest, overwrite);
     } catch (...) {
         fs::remove_all(staging, ec);
         throw;
     }
-    write_through_staging(marker_of(target), digest);
     return inside.empty() || inside == "." ? target.string() : (target / inside).string();
 }
 
@@ -356,12 +420,10 @@ std::string stored(const Placement& where, const File& file) {
         const fs::path marker = marker_of(where.folder);
         const bool marked = plain_file(marker) && read_file(marker) == lowercase(file.sha256);
         const std::string project = marked ? project_folder(where.folder) : std::string();
-        // Without a digest the folder has only the entry's id for a name, so it can be the user's own.
+        // A download is unpacked beside its folder, so one without its marker can hold the user's own work.
         std::error_code ec;
-        if (project.empty() && file.sha256.empty() &&
-            fs::symlink_status(where.folder, ec).type() != fs::file_type::not_found)
-            throw IoError(where.folder + " exists and is not a complete download of this project; overwrite it or "
-                                         "choose another destination");
+        if (project.empty() && fs::symlink_status(where.folder, ec).type() != fs::file_type::not_found)
+            throw occupied(where.folder);
         return project;
     }
     if (plain_file(where.file) && (where.keep_edited || content_mismatch(read_file(where.file), file) == Mismatch::none))
@@ -371,6 +433,7 @@ std::string stored(const Placement& where, const File& file) {
 
 std::string store(const Placement& where, const File& file, std::string_view bytes, bool overwrite) {
     if (const auto problem = content_problem(bytes, file, where.file); !problem.empty()) throw std::runtime_error(problem);
+    const std::shared_ptr<void> lock = settled(where, overwrite);
     if (!overwrite) {
         if (const auto kept = stored(where, file); !kept.empty()) return kept;
     }
@@ -380,7 +443,7 @@ std::string store(const Placement& where, const File& file, std::string_view byt
         fs::create_directories(parent, ec);
         if (ec) throw IoError("Cannot create " + parent.string() + ": " + ec.message());
     }
-    if (!where.folder.empty()) return unpack_staged(bytes, where.folder, lowercase(file.sha256));
+    if (!where.folder.empty()) return unpack_staged(bytes, where.folder, lowercase(file.sha256), overwrite);
     write_through_staging(where.file, bytes);
     return where.file;
 }
@@ -522,7 +585,8 @@ std::string download(const std::vector<std::string>& sources, const std::string&
         }
     if (chosen == nullptr) throw std::invalid_argument("Entry '" + entry.id + "' has no " + format + " file");
     const Placement where = placement(destination, entry, *chosen);
-    if (!overwrite) {
+    // Before the network, so an old folder is back offline too; the lock goes before it.
+    if (const std::shared_ptr<void> lock = settled(where, overwrite); !overwrite) {
         refuse_other_entry(index, destination, entry, *chosen, where);
         if (std::string kept = stored(where, *chosen); !kept.empty()) return kept;
     }

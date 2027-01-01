@@ -23,6 +23,9 @@ from tests.system.py.test_tutorial_case_ownership import (
 )
 from tests.system.py.test_visible_tutorial_actions import scripts
 
+pytestmark = pytest.mark.live_examples(
+    'The lessons are walked on the example files they are written for.'
+)
 AUXILIARY = TOURS
 APP_CASES = learning_path()
 REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
@@ -87,7 +90,7 @@ def replay_host(tmp_path_factory):
     binaries = [Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))]
     binaries.append(ROOT / 'build/app/edi_app_tests')
     folder = tmp_path_factory.mktemp('tutorial-replay-inputs')
-    collection = local_collection(folder / 'collection')
+    collection = local_collection(folder / 'collection', fixed=False)
     env = {
         **os.environ,
         'QT_QPA_PLATFORM': 'offscreen',
@@ -351,7 +354,7 @@ def test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element(fault
         if 'TUTORIAL_MUTATION_ARMED ' in line
     ]
     assert result.returncode != 0 and len(armed) == 1 and armed[0]['fault'] == fault, (
-        'Gate 4: the malformed real tutorial executes and is refused, never skipped'
+        'Gate 4: the malformed real tutorial executes and is refused, never skipped: ' + output
     )
     expected = 'The actual step names exactly one rendered current GUI element: interface / '
     assert any(
@@ -374,10 +377,20 @@ def test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element(fault
 
 
 def mutated_run(runner, folder, fault, env):
-    scratch = folder / fault
-    scratch.mkdir()
-    for script in INPUT.parent.glob('*.js'):
-        shutil.copy2(script, scratch / script.name)
+    scratch = folder / fault / INPUT.parent.relative_to(ROOT)
+    scratch.mkdir(parents=True)
+    # Relative QML imports and JSON reads resolve against the same tests tree.
+    fixtures = scratch.parents[1] / 'fixtures'
+    for name in ('tutorial_cases', 'current_row_style'):
+        shutil.copytree(ROOT / 'tests/fixtures' / name, fixtures / name)
+    # The test file names its projects through this script; the damaged tour opens none of them.
+    (fixtures / 'projects').mkdir()
+    shutil.copy2(ROOT / 'tests/fixtures/projects/ExampleRoots.js', fixtures / 'projects')
+    for support in INPUT.parent.iterdir():
+        if support.suffix == '.js' or (
+            support.suffix == '.qml' and not support.name.startswith('tst_')
+        ):
+            shutil.copy2(support, scratch / support.name)
     altered = scratch / INPUT.name
     altered.write_text(damaged_replay(INPUT.read_text(), fault))
     result = subprocess.run(
@@ -639,7 +652,7 @@ def test_hand_built_simulation_has_its_independent_case_structure(tutorial, walk
     assert not simulation_construction_errors(steps), (
         'The actual walk constructs the model through the required manual controls'
     )
-    reference = ROOT / 'docs/user/cli' / SIMULATION / 'project/structures/lbco.edi'
+    reference = ROOT / 'tests/fixtures/projects' / SIMULATION / 'project/structures/lbco.edi'
     assert not model_errors(records[0], reference), (
         'The hand-built simulation keeps the saved case cell, group, sites, links and data-free '
         'calculated pattern: ' + repr(model_errors(records[0], reference))

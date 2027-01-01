@@ -4,10 +4,15 @@ import hashlib
 import json
 import math
 import re
-import shutil
 
 import pytest
 
+from tests.fixtures.assistant_sequence.archived_inputs import (
+    CAPTURES,
+    input_digest,
+    project_files,
+    project_inventory,
+)
 from tests.fixtures.assistant_sequence.oracles import (
     BEER_CASE,
     CASES,
@@ -17,20 +22,29 @@ from tests.fixtures.assistant_sequence.oracles import (
 )
 from tools.assistant_matrix import runtime_pin
 
-CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
 CAPTURE_MANIFEST = CAPTURES / 'capture-manifest.json'
 PROVIDERS = ('chatgpt', 'claude', 'copilot')
 ADR = ROOT / 'docs/dev/adrs/0124-assistant-fitting-sequence-research-and-instructions.md'
 ADR_TITLE = "# 0124. The assistant's fitting sequence, research and instructions"
 INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequence_version'}
-FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 # Measured from the verified Linux 0.172.0 package's bin/codex-app-server.
 # Its input.json archive SHA-256 matches tools/deps/assistant-runtime/recipe.yaml.
 CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
-
-
-class ArchivedInputOutsideCorpusError(RuntimeError):
-    """The fit policy refused the verified historical input for this case."""
+# ADR-0171 replaced the former descent and its terminal searches. The kept
+# result still has the same scientific quantities and authored parameters.
+ARCHIVE_ONLY_REPORT_FIELDS = {'one_fit', 'terminal_trials'}
+CURRENT_ONLY_REPORT_FIELDS = {
+    'fits',
+    'fits_indexed',
+    'fitting_mode',
+    'notes',
+    'reduced_chi_square_start',
+    'steps',
+    'trial',
+    'undetermined',
+    'warnings',
+}
+CURRENT_OPTIONAL_REPORT_FIELDS = {'blurred_cell', 'hints'}
 
 
 def peak_members(peak, path):
@@ -86,13 +100,7 @@ def compare(expected, received, path='report'):
 
 
 def fixture_digest(project):
-    inventory = {}
-    for file in project.rglob('*'):
-        relative = file.relative_to(project).as_posix()
-        if file.is_file() and relative not in FIT_OUTPUTS:
-            inventory[relative] = hashlib.sha256(file.read_bytes()).hexdigest()
-    encoded = json.dumps(inventory, separators=(',', ':'), sort_keys=True).encode()
-    return hashlib.sha256(encoded).hexdigest()
+    return input_digest(project_inventory(project))
 
 
 def test_capture_binding_ignores_fit_output_but_binds_analysis_inputs(tmp_path):
@@ -170,12 +178,13 @@ def assert_capture_exchange(record):
 
 
 def prepare_chatgpt_project(case, destination):
-    project = shutil.copytree(CASES / case / 'project', destination)
-    # Keep only the files that differ from the capture revision in the fixture.
-    original = CAPTURES / case / 'capture-inputs'
-    if original.is_dir():
-        shutil.copytree(original, project, dirs_exist_ok=True)
-    return project
+    files = project_files(case)
+    assert files, f'{case}: the archived project must match the capture input digest'
+    for name, payload in files.items():
+        path = destination / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+    return destination
 
 
 def load_chatgpt_recording(case, source):
@@ -275,32 +284,144 @@ def test_adr_records_provider_as_not_yet_captured(provider):
     )
 
 
-@pytest.fixture(scope='module', params=tuple(FAMILIES))
-def captured_engine_fit(request, tmp_path_factory):
+def fit_capture_directly(source, arguments):
     import edi  # noqa: PLC0415 - The provenance checks run without the native engine.
 
-    from tools.testing import fit_policy  # noqa: PLC0415 - Only the live fit uses the policy.
+    report = edi.Project.load(source).fit_sequence(**arguments)
+    table = report.pop('table')
+    assert report['stages'] and report['parameters'], (
+        'The fresh engine witness must execute and return a scientific fit'
+    )
+    assert isinstance(table, str) and table.strip(), 'The current engine produces its report table'
+    return report, table
 
+
+def compare_archived_report(archived, current):
+    assert archived.keys() - current.keys() == ARCHIVE_ONLY_REPORT_FIELDS, (
+        'The only archived-only report fields are the former fit and terminal trials'
+    )
+    assert (current.keys() - archived.keys()) - CURRENT_OPTIONAL_REPORT_FIELDS == (
+        CURRENT_ONLY_REPORT_FIELDS
+    ), 'Every field added to the current report must be identified explicitly'
+
+    def kept_result(report):
+        result = {
+            key: report[key]
+            for key in archived.keys() & current.keys()
+            if key not in {'reason', 'stages', 'parameters'}
+        }
+        result['parameters'] = [
+            {key: value for key, value in row.items() if key != 'stage'}
+            for row in report['parameters']
+        ]
+        return result
+
+    # Step attribution and the completion reason describe the current recipe.
+    compare(kept_result(archived), kept_result(current), 'archived kept result')
+
+
+def recorded_end(case, archived, table):
+    """The kept result to compare with: the recording's, or the later end recorded beside it."""
+    path = CAPTURES / case / 'recorded-end.json'
+    if not path.is_file():
+        return archived, table
+    end = json.loads(path.read_text(encoding='utf-8'))
+    assert end['about'].strip() and end['source'].strip(), (
+        'A later end says why the fit ends elsewhere and which program gave it'
+    )
+    assert end['report'].keys() <= archived.keys(), (
+        'A later end replaces only values that the recording has'
+    )
+    return {**archived, **end['report']}, end['report_table']
+
+
+def kept_summary_row(line):
+    if line.startswith('Fit: '):
+        return ('summary', 'Fit'), line.partition(' (')[0]
+    if line.startswith('Datasets '):
+        return ('summary', 'Datasets'), line.removesuffix(' (fitted jointly)')
+    if line.startswith(('Reduced chi-square:', 'Weighted sum of squares ')):
+        label = 'Reduced chi-square' if line.startswith('Reduced') else 'Weighted sum of squares'
+        return ('summary', label), line
+    if line.startswith(('Rp ', 'R(F²) ')):
+        return ('summary', 'agreement factors'), line
+    if line.startswith('  ') and '  WSS ' in line and '  N ' in line:
+        return ('bank', line.strip().split()[0]), line.strip()
+    assert line.startswith((
+        'Reduced chi-square at the start ',
+        'Last trial, not kept ',
+        'The last trial was not kept: ',
+        'Warning: ',
+        'The cell is uncertain: ',
+        'Held at 0, as the data hardly tell ',
+    )), f'The table must account for each row in the kept result or current recipe: {line}'
+    return None
+
+
+def kept_table_rows(table):
+    rows = {}
+    section = 'summary'
+    for line in table.splitlines():
+        if line.startswith(('Stage | Status |', 'Step | Status |')):
+            break  # ADR-0171 runs different steps, so these rows describe different fits.
+        if line == 'Relations':
+            section = 'relations'
+            continue
+        if line.startswith('Parameter | Start | Value | Unit | '):
+            section = 'parameters'
+            continue
+        if line.startswith('Held by a rule | Rule'):
+            section = 'held'
+            continue
+        if not line.strip():
+            continue
+        if section == 'parameters':
+            name, start, value, unit, _step = (cell.strip() for cell in line.split('|'))
+            key = section, name
+            data = (start, value.removesuffix(' (—)'), unit)
+        elif section in {'relations', 'held'}:
+            name, *data = (cell.strip() for cell in line.split('|'))
+            key = section, name
+            data = tuple(data)
+        else:
+            row = kept_summary_row(line)
+            if row is None:
+                continue
+            key, data = row
+        assert key not in rows, f'The fit table must identify its kept row uniquely: {key}'
+        rows[key] = data
+    assert any(section == 'parameters' for section, _ in rows), (
+        'The archived and current tables must both expose the fitted parameter rows'
+    )
+    return rows
+
+
+def compare_archived_table(archived, current):
+    expected, observed = kept_table_rows(archived), kept_table_rows(current)
+    assert expected.keys() == observed.keys(), (
+        'The current table must preserve all archived kept-result rows, including banks '
+        f'and parameters. Missing: {expected.keys() - observed.keys()}. '
+        f'Added: {observed.keys() - expected.keys()}.'
+    )
+    differences = [
+        f'{section}/{name}: {expected[section, name]!r} → {observed[section, name]!r}'
+        for section, name in expected
+        if expected[section, name] != observed[section, name]
+    ]
+    assert not differences, (
+        'Every common displayed scientific value must match the independent archived table:\n'
+        + '\n'.join(differences)
+    )
+
+
+@pytest.fixture(scope='module', params=tuple(FAMILIES))
+def captured_engine_fit(request, tmp_path_factory):
     case = request.param
-    target = prepare_chatgpt_project(case, tmp_path_factory.mktemp(case) / 'project')
-    record, _, table = load_chatgpt_recording(case, target)
-    try:
-        observed = edi.Project.load(target).fit_sequence()
-    except fit_policy.FitPolicyViolation as refusal:
-        operation, _, reason = str(refusal).partition(' — ')
-        expected_reason = (
-            f'its project does not resolve to a corpus case ({target.resolve()}). '
-            'A unit test never fits; an integration/system test fits only a pinned corpus case '
-            'or a registered reference.'
-        )
-        if (
-            not operation.endswith(' may not reach edi.Project.fit_sequence')
-            or reason != expected_reason
-            or fit_policy._corpus_root() is None
-        ):
-            raise
-        raise ArchivedInputOutsideCorpusError(f'{case}: {reason}') from refusal
-    return case, record['report'], table, observed.pop('table'), observed
+    folder = tmp_path_factory.mktemp(case)
+    source = prepare_chatgpt_project(case, folder / case)
+    record, arguments, archived_table = load_chatgpt_recording(case, source)
+    direct, table = fit_capture_directly(source, arguments)
+    return case, *recorded_end(case, record['report'], archived_table), table, direct
 
 
 def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit):
@@ -327,12 +448,12 @@ def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit)
         assert round(absolute, 2) == 6.93, (
             'The same residuals with archived absolute weights reproduce the earlier result'
         )
-    compare(expected, observed)
+    compare_archived_report(expected, observed)
 
 
 def test_chatgpt_recording_matches_engine_table(captured_engine_fit):
     _, _, captured, observed, _ = captured_engine_fit
-    assert observed == captured, 'The captured table must match the fresh engine table'
+    compare_archived_table(captured, observed)
 
 
 @pytest.mark.parametrize(

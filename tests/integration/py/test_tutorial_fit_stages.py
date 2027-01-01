@@ -66,7 +66,7 @@ def tutorial_models(request):
     }
     return {
         case: app_population(
-            project=edi.Project.load(str(ROOT / 'docs/user/cli' / case / 'project'))
+            project=edi.Project.load(str(ROOT / 'tests/fixtures/projects' / case / 'project'))
         )
         for case in sorted(cases)
     }

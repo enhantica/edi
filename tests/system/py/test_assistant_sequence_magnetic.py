@@ -13,6 +13,7 @@ from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.oracles import CASES, FULLPROF, experiment_exclusions
 from tests.system.py.test_assistant_fit_sequence import load_case
 from tools.checks.cli_projects import form_factor_j0
+from tools.testing.project_fixtures import fixture_project
 
 COSIO = 'pd-neut-cwl_cosio-d20_2k'
 LBCO = 'pd-neut-cwl_lbco-hrpt'
@@ -290,19 +291,50 @@ def test_single_magnetic_group_keeps_normal_scale_fit(tmp_path):
     )
 
 
-def test_difference_pattern_holds_scale_and_explains_why(tmp_path):
+CEB6_SCALE = 'experiment.linked_structures[ceb6_55_360].scale'
+CEB6_MODES = [f'structures[ceb6_55_360].iso_magneticmode[{index}].value' for index in (1, 2)]
+
+
+def ceb6_sequence(tmp_path, subset):
     project = load_case(tmp_path, CEB6)
-    parameter = project.experiments[0].linked_structures['ceb6_55_360'].scale
-    original = parameter.value
-    parameter.free = True
-    scale = 'experiment.linked_structures[ceb6_55_360].scale'
-    report = project.fit_sequence(givens={'subset': [scale]})
-    trials = report['stages']
-    assert parameter.value == original and all(scale not in row['tried'] for row in trials), (
-        'With no nuclear contributor, CeB6 difference-pattern scale stays at the supplied value'
+    scale = project.experiments[0].linked_structures['ceb6_55_360'].scale
+    original, scale.free = scale.value, True
+    return original, project.fit_sequence(givens={'subset': subset}), scale
+
+
+def test_difference_pattern_holds_scale_and_explains_why(tmp_path):
+    original, report, scale = ceb6_sequence(tmp_path, [CEB6_SCALE, *CEB6_MODES])
+    assert scale.value == original and all(
+        CEB6_SCALE not in row['tried'] for row in report['stages']
+    ), 'With no nuclear contributor, a scale beside fitted moments stays at the supplied value'
+    assert {row['path'] for row in report['parameters']} == set(CEB6_MODES), (
+        'The moments are fitted in place of the scale'
     )
-    (held,) = [row for row in report['held'] if row['path'] == scale]
+    (held,) = [row for row in report['held'] if row['path'] == CEB6_SCALE]
     reason = f'{held["rule"]} {report["table"]}'.lower().replace('_', ' ')
     assert 'difference' in reason or 'nuclear' in reason, (
         'The named hold identifies the difference data or its missing nuclear contributor'
+    )
+
+
+def test_difference_pattern_fits_a_ticked_scale_beside_held_moments(tmp_path):
+    # ADR-0124: the held moments tell the scale.
+    original, report, scale = ceb6_sequence(tmp_path, [CEB6_SCALE])
+    assert report['status'] == 'completed' and not report['held'], 'Nothing holds the scale'
+    assert [row['path'] for row in report['parameters']] == [CEB6_SCALE], (
+        'The ticked scale is the one fitted parameter of the difference pattern'
+    )
+    # A magnetic intensity is the scale times the square of the moment. FullProf fitted the two
+    # mode amplitudes at the original scale, and the example holds both at 0.56569. One scale
+    # cannot follow two unequal amplitudes, so it meets their mean square only within 15 %.
+    quantities = json.loads((fixture_project(CEB6).parent / 'expected.json').read_text())[
+        'quantities'
+    ]
+    amplitudes = [
+        quantities[f'param.ceb6_55_360.iso_magneticmode.{index}.value.value'] for index in (1, 2)
+    ]
+    assert all(row['kind'] == 'reference' for row in amplitudes), 'Both are the FullProf values'
+    square = sum(row['value'] ** 2 for row in amplitudes) / 2
+    assert scale.value == pytest.approx(original * square / 0.56569**2, rel=0.15), (
+        'The scale beside held moments agrees with the moments FullProf found at a held scale'
     )

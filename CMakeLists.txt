@@ -59,6 +59,12 @@ option(EDI_BUILD_APP "Build the Qt/QML app host; needs Qt6" OFF)
 # and release builds keep it (ADR-0147).
 option(EDI_QML_CACHEGEN "Compile the app's QML ahead of time" ON)
 set(EDI_QML_NO_CACHEGEN "")
+# The browser runs the compiled form of the app's own QML, so the web app leaves out those files' text. The base's
+# modules (cmake/EdiGuiBase.cmake) keep theirs: their compiled form is not linked, and Qt compiles them at start.
+set(EDI_QML_DISCARD_TEXT "")
+if(EMSCRIPTEN AND EDI_QML_CACHEGEN)
+    set(EDI_QML_DISCARD_TEXT DISCARD_QML_CONTENTS)
+endif()
 if(NOT EDI_QML_CACHEGEN)
     set(EDI_QML_NO_CACHEGEN NO_CACHEGEN)
 endif()
@@ -73,16 +79,13 @@ if(EDI_BUILD_ASSISTANT_NATIVE AND NOT EMSCRIPTEN)
     add_subdirectory(assistant/native)
 endif()
 if(EDI_BUILD_APP)
-    # CorePrivate: the project archive (app/src/web_files.cpp); the browser build also reads the browser's files
-    # through GuiPrivate's header. QuickPrivate and QmlModelsPrivate: a table rebuilds a list view that stopped filling
+    # CorePrivate: the project archive (app/src/web_files.cpp). GuiPrivate: browser file access and the offscreen
+    # test screen. QuickPrivate and QmlModelsPrivate: a table rebuilds a list view that stopped filling
     # (app/src/view_rows.cpp). Qt warns that a private module ties the build to its Qt version: edi pins that
     # version exactly (ADR-0023 §5), so the warning is off.
     set(QT_NO_PRIVATE_MODULE_WARNING ON)
     find_package(Qt6 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 QuickTest Graphs Quick3D ShaderTools CorePrivate
-                 QuickPrivate QmlModelsPrivate Concurrent Network Svg)
-    if(EMSCRIPTEN)
-        find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
-    endif()
+                 GuiPrivate QuickPrivate QmlModelsPrivate Concurrent Network Svg)
     # Voice input records with Qt Multimedia (ADR-0107), in the desktop app with the assistant (app/CMakeLists.txt).
     # Found here rather than in app/, so every directory linking the app's module sees the imported target.
     if(NOT EMSCRIPTEN AND (NOT DEFINED EDI_APP_ASSISTANT OR EDI_APP_ASSISTANT))

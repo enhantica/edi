@@ -38,9 +38,11 @@ def _assert_shared_entrypoints(source, save_signature):
     as_signature = 'void save_project_as(Project& project, const std::string& directory'
     as_wrapper = _function_body(source, as_signature + ')')
     as_body = _function_body(source, as_signature + ',\n')
-    assert body.strip() == 'save_project_impl(project, directory, nullptr);', (
-        'The ordinary public save performs exactly one call into the shared writer'
-    )
+    assert re.fullmatch(
+        r'\s*require_same_place\(project\);\s*'
+        r'save_project_impl\(project, directory, nullptr\);\s*',
+        body,
+    ), 'The ordinary save checks the open location before calling the shared writer once'
     assert re.fullmatch(
         r'\s*std::vector<std::string> migrated_results;\s*'
         r'save_project_as\(project, directory, migrated_results\);\s*',

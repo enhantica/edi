@@ -251,7 +251,6 @@ crash.dismiss	OK		check
 crash.popup	The last session ended unexpectedly		
 crash.report	Send to developers		paper-plane
 create.error	The project was not saved		
-createProject.replace	Replace project?		
 crystal_identity	Crystal identity		cube
 crystal_identity.preserve	Preserve		
 data	Measured data		arrows-alt-h
@@ -386,8 +385,6 @@ experiments.createDialog.loadData	Load data		ed:upload
 experiments.createDialog.loadResolution	Load instrument file		ed:upload
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.header.datasets	Datasets		
-experiments.header.fitted	Fitted		
-experiments.header.instrument	Instrument file		
 experiments.header.name	Name		
 experiments.header.type	Type		
 experiments.instrument.export	Save instrument file as…		ed:save
@@ -491,8 +488,10 @@ fit_result.success	Success
 fit_result_bank	Experiment fit result		check
 fit_result_bank.absent_mean_i_over_su	Absent mean I/su		
 fit_result_bank.chi_square	χ²		
+fit_result_bank.dataset_weight	Fitted weight		
 fit_result_bank.exit_reason	Exit reason		
 fit_result_bank.n_data_points	Points		
+fit_result_bank.points_digest	Points digest		
 fit_result_bank.prof_cr_factor	cRp		
 fit_result_bank.prof_cwr_factor	cRwp		
 fit_result_bank.prof_r_factor	Rp		

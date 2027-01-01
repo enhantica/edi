@@ -16,15 +16,20 @@
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+#include <thread>
 
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/safe_names.hpp"
+#include "edi/scan_demand.hpp"
+#include "environment.hpp"
+#include "file_lock.hpp"
 #include "whole_file.hpp"
 
 #if defined(_WIN32)
 #include "windows_sdk.hpp"
 #else
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
@@ -33,6 +38,11 @@
 namespace edi::online {
 namespace {
 namespace fs = std::filesystem;
+using detail::drop_lock;
+using detail::kNoLock;
+using detail::LockHandle;
+using detail::take_lock;
+using detail::try_hold;
 
 std::string lower(std::string text) {
     for (char& c : text)
@@ -49,33 +59,20 @@ std::string& chosen_root() {
     return root;
 }
 
-std::string environment(const char* name) {
-#if defined(_WIN32)
-    char* value = nullptr;
-    std::size_t length = 0;
-    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return {};
-    const std::unique_ptr<char, decltype(&std::free)> held(value, &std::free);
-    return std::string(value);
-#else
-    const char* value = std::getenv(name);
-    return value == nullptr ? std::string() : std::string(value);
-#endif
-}
-
 // The folder QStandardPaths::CacheLocation names for organisation and application "EasyDiffraction".
 std::string platform_cache_root() {
 #if defined(_WIN32)
-    const std::string base = environment("LOCALAPPDATA");
+    const std::string base = detail::environment("LOCALAPPDATA");
     if (base.empty()) return {};
     return (fs::path(base) / "EasyDiffraction" / "EasyDiffraction" / "cache").string();
 #elif defined(__APPLE__)
-    const std::string home = environment("HOME");
+    const std::string home = detail::environment("HOME");
     if (home.empty()) return {};
     return (fs::path(home) / "Library" / "Caches" / "EasyDiffraction" / "EasyDiffraction").string();
 #else
-    std::string base = environment("XDG_CACHE_HOME");
+    std::string base = detail::environment("XDG_CACHE_HOME");
     if (base.empty() || !fs::path(base).is_absolute()) {
-        const std::string home = environment("HOME");
+        const std::string home = detail::environment("HOME");
         if (home.empty()) return {};
         base = (fs::path(home) / ".cache").string();
     }
@@ -151,6 +148,20 @@ void touch(const fs::path& folder) {
     fs::last_write_time(folder, fs::file_time_type::clock::now(), ec);
 }
 
+constexpr std::size_t kCopyBlock = std::size_t{1} << 20;
+
+// Hands `bytes` to `take` a block at a time, so that a scan file's copy ends with the program (scan_copy_point).
+template <typename Take>
+void in_blocks(std::string_view bytes, Take take) {
+    for (; !bytes.empty(); bytes.remove_prefix(std::min(bytes.size(), kCopyBlock))) {
+        scan_copy_point();
+        take(bytes.substr(0, kCopyBlock));
+    }
+}
+void write_blocks(std::ostream& out, std::string_view bytes) {
+    in_blocks(bytes, [&](std::string_view block) { out.write(block.data(), static_cast<std::streamsize>(block.size())); });
+}
+
 std::string private_suffix() {
     thread_local std::mt19937_64 random{std::random_device{}()};
     return std::to_string(random() % 1000000000000ULL);
@@ -206,46 +217,16 @@ bool kept(const std::string& name, const std::vector<std::string>& keep) {
 // leave two processes holding locks on two different files of the same name. A process makes its views in its own
 // `views/.part-<name>` folder, locked the same way, and renames each into place.
 
-// take_lock: exclusive and at once, or kNoLock when another process holds it. hold_lock: shared, waiting while a
-// process holds it exclusively (removing the view), or kNoLock when the file cannot be opened.
-#if defined(_WIN32)
-using LockHandle = HANDLE;
-const LockHandle kNoLock = INVALID_HANDLE_VALUE;
-LockHandle open_lock_file(const fs::path& path) {
-    return CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                       nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-}
-LockHandle lock_file(const fs::path& path, DWORD flags) {
-    const HANDLE file = open_lock_file(path);
-    if (file == INVALID_HANDLE_VALUE) return kNoLock;
-    OVERLAPPED at{};
-    if (!LockFileEx(file, flags, 0, 1, 0, &at)) {
-        CloseHandle(file);
-        return kNoLock;
+// Shared, waiting while a process holds it exclusively (removing the view). kNoLock when the file cannot be locked, and
+// once this program ends, since that process may be stuck.
+LockHandle hold_lock(const fs::path& path) {
+    for (;;) {
+        bool busy = false;
+        const LockHandle lock = try_hold(path, busy);
+        if (lock != kNoLock || !busy || scan_waits_ended()) return lock;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    return file;
 }
-LockHandle take_lock(const fs::path& path) {
-    return lock_file(path, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY);
-}
-LockHandle hold_lock(const fs::path& path) { return lock_file(path, 0); }
-void drop_lock(LockHandle lock) { CloseHandle(lock); }
-#else
-using LockHandle = int;
-const LockHandle kNoLock = -1;
-LockHandle lock_file(const fs::path& path, int operation) {
-    const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (fd < 0) return kNoLock;
-    if (::flock(fd, operation) != 0) {
-        ::close(fd);
-        return kNoLock;
-    }
-    return fd;
-}
-LockHandle take_lock(const fs::path& path) { return lock_file(path, LOCK_EX | LOCK_NB); }
-LockHandle hold_lock(const fs::path& path) { return lock_file(path, LOCK_SH); }
-void drop_lock(LockHandle lock) { ::close(lock); }
-#endif
 
 // Removes a view folder, its read-only files included.
 void remove_view(const fs::path& folder) {
@@ -382,8 +363,18 @@ fs::path own_views(ViewOwner& owner) {
 // does not match; nothing stays then.
 bool checked_copy(const fs::path& from, const fs::path& to, const std::string& sha256) {
     std::error_code ec;
-    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
-    bool good = !ec;
+    bool good = false;
+    {
+        std::ifstream in(from, std::ios::binary);
+        std::ofstream out(to, std::ios::binary | std::ios::trunc);
+        std::string block(kCopyBlock, '\0');
+        while (in && out) {
+            in.read(block.data(), static_cast<std::streamsize>(block.size()));
+            write_blocks(out, std::string_view(block).substr(0, static_cast<std::size_t>(in.gcount())));
+        }
+        out.close();
+        good = in.eof() && !in.bad() && out;
+    }
     if (good) {
         try {
             good = file_sha256(to.string()) == sha256;
@@ -563,6 +554,7 @@ std::string file_sha256(const std::string& path) {
     Sha256Stream hash;
     std::string buffer(1 << 20, '\0');
     while (in) {
+        scan_copy_point();
         in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const auto got = in.gcount();
         if (got > 0) hash.update(std::string_view(buffer.data(), static_cast<std::size_t>(got)));
@@ -708,7 +700,7 @@ std::string cache_root() {
         std::lock_guard lock(root_mutex());
         if (!chosen_root().empty()) return chosen_root();
     }
-    std::string variable = environment("EDI_CACHE_DIR");
+    std::string variable = detail::environment("EDI_CACHE_DIR");
     if (!variable.empty()) return variable;
     return platform_cache_root();
 }
@@ -784,20 +776,22 @@ std::string publish_staged(const std::string& digest, const std::string& name, c
 
 std::string publish_file(const std::string& digest, const std::string& name, const std::string& sha256,
                          std::string_view bytes) {
-    if (sha256_hex(bytes) != lower(sha256))
+    Sha256Stream hash;
+    in_blocks(bytes, [&](std::string_view block) { hash.update(block); });
+    if (hash.hex() != lower(sha256))
         throw std::invalid_argument(shown_name(name) + " does not match the digest the link records");
     const std::string staged = staging_file(digest, name);
-    {
+    try {
         std::ofstream out(fs::path(staged), std::ios::binary | std::ios::trunc);
-        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        if (!out) {
-            out.close();
-            std::error_code ec;
-            remove_cached(staged, ec);
-            throw std::invalid_argument("cannot write " + staged);
-        }
+        write_blocks(out, bytes);
+        out.close();
+        if (!out) throw std::invalid_argument("cannot write " + staged);
+        return publish_staged(digest, name, sha256, staged);
+    } catch (...) {
+        std::error_code ec;
+        remove_cached(staged, ec);
+        throw;
     }
-    return publish_staged(digest, name, sha256, staged);
 }
 
 std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& given) {

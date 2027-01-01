@@ -15,8 +15,9 @@ from edi import __main__ as cli
 
 from tests.fixtures.metadata_transition import yap_padding
 from tests.fixtures.rank_deficiency.catalogue import CERIA, materialize
-from tools.checks.cli_projects import CLI_DIR, ROOT, archived, registry
+from tools.checks.cli_projects import ROOT, archived
 from tools.ci.crysta_sdk import pinned
+from tools.testing.project_fixtures import FIXTURES, fixture_manifest
 
 PINS = Path(__file__).with_name('patterns.json')
 HEIDI = 'sc-neut-cwl_cosio-heidi'
@@ -24,9 +25,13 @@ HEIDI = 'sc-neut-cwl_cosio-heidi'
 # its unmeasured points and the CoSiO crystal named the order of its experiments.
 CHANGED = {CERIA, HEIDI, 'pd-neut-cwl_yap-spodi_3k', 'pd-xray-cwl_sucrose-11bm'}
 
+# Points the detector did not measure, written with intensity -1 and uncertainty 0. They were left
+# out when the pattern was recorded and are now kept without weight.
+UNMEASURED = {'pd-xray-cwl_latp-bm01_scan': 195}
+
 
 def entries():
-    return [row['id'] for row in registry(ROOT) if row['executing']]
+    return [row['id'] for row in fixture_manifest()['cli'] if row['executing']]
 
 
 def _digest(values):
@@ -37,7 +42,7 @@ def _digest(values):
 
 def calculate(name):
     """Run the actual CLI and record each bank's ordered calculated intensities."""
-    case = ROOT / CLI_DIR / name
+    case = ROOT / FIXTURES / name
     if name not in CHANGED:
         return calculated(name, case / ('project.h5' if archived(case) else 'project'))
     with TemporaryDirectory() as scratch:
@@ -46,7 +51,7 @@ def calculate(name):
 
 def earlier_example(root, name):
     """The example as it was when its pattern was recorded."""
-    materialize(root, {'id': name, 'path': Path(CLI_DIR) / name / 'project'})
+    materialize(root, {'id': name, 'path': FIXTURES / name / 'project'})
     for path in root.glob('experiments/*.edi'):
         path.write_bytes(yap_padding.previous_bytes(path.read_bytes()))
     if name == HEIDI:
@@ -55,6 +60,17 @@ def earlier_example(root, name):
         assert order, 'The CoSiO crystal names the order of its three experiments'
         project.write_bytes(before)
     return root
+
+
+def measured_values(name, data):
+    """The calculated intensities at the points the detector measured."""
+    points = list(
+        zip(data.intensity_calc, data.intensity_meas, data.intensity_meas_su, strict=True)
+    )
+    values = [calc for calc, meas, su in points if (meas, su) != (-1, 0)]
+    if len(points) - len(values) != UNMEASURED[name]:
+        raise ValueError(f'{name}: {len(points) - len(values)} points are marked as not measured')
+    return values
 
 
 def calculated(name, project_path):
@@ -68,6 +84,8 @@ def calculated(name, project_path):
             values = (
                 block.refln.intensity_calc if block.data is None else block.data.intensity_calc
             )
+            if name in UNMEASURED:
+                values = measured_values(name, block.data)
             banks.append({
                 'name': block.name,
                 'points': len(values),
@@ -82,7 +100,7 @@ def calculated(name, project_path):
         raise ValueError(f'{name}: CLI calc exited {status}')
     record = dict(line.split('=', 1) for line in report.getvalue().splitlines() if '=' in line)
     points = int(record['n_points'])
-    if points <= 0 or points != sum(bank['points'] for bank in banks):
+    if points <= 0 or points != sum(bank['points'] for bank in banks) + UNMEASURED.get(name, 0):
         raise ValueError(f'{name}: CLI point count does not account for every calculated bank')
     return {'checksum': record['checksum'], 'banks': banks}
 

@@ -166,7 +166,7 @@ def weighted(root, weights):
     factor = 0.001 * bare(hkl) * 1.6**3 / sine
     mean = (weights[0] * 0.5 + weights[1] * 0.8) / sum(weights)
     coefficient = (mean**-2 - 1) / factor
-    # ADR-0150 weights by point count. Each of these banks has three observations.
+    # crysta weights datasets by point count. Each of these banks has three observations.
     average_weight = sum(weights) / len(weights)
     chi2 = (
         3

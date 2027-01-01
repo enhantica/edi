@@ -24,7 +24,7 @@ from pathlib import Path
 
 from tests.fixtures.surface_roughness.specimens import FIXTURE, write_fit
 
-root, case, route, alternate = sys.argv[1:]
+root, case, route, alternate, edge_noise = sys.argv[1:]
 if case == 'signed':
     from tests.fixtures.surface_roughness.specimens import write_negative_project
 
@@ -36,6 +36,7 @@ elif case in {'rounding-sign', 'rounding-second-line', 'rounding-hides-line'}:
     witness = write_rounding_crossing(
         Path(root), second_line=case == 'rounding-second-line',
         hides_line=case == 'rounding-hides-line', mode=route,
+        edge_noise=float(edge_noise),
     )
     print(json.dumps(witness))
 elif case in {'legacy-factors', 'parametric-factors'}:
@@ -66,9 +67,14 @@ def specimen(root, case, *, route='single', alternate=False):
     assert (source / 'tests/fixtures/surface_roughness/fit_reference.json').is_file(), (
         'The linked crysta source must carry the independently frozen powder specimens'
     )
-    authored = 'joint' if route == 'independent' else route
+    # `one-bank` is a joint project whose first bank a test fits alone.
+    authored = 'joint' if route in {'independent', 'one-bank'} else route
+    # A fit that frees the coefficient gives it an uncertainty, and a save rounds to that; a fixed
+    # value keeps the digits it was given. Only a joint fit shares the noise with a second bank:
+    # with as much of it, a bank fitted alone would be rounded one digit earlier.
+    edge_noise = 0 if case == 'rounding-second-line' else 1.0 if route == 'joint' else 0.1
     run = subprocess.run(
-        [sys.executable, '-c', STAGE, str(root), case, authored, str(alternate)],
+        [sys.executable, '-c', STAGE, str(root), case, authored, str(alternate), str(edge_noise)],
         cwd=source,
         env={**os.environ, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'},
         text=True,
@@ -79,7 +85,18 @@ def specimen(root, case, *, route='single', alternate=False):
     assert run.returncode == 0, 'The independent powder authoring script succeeds: ' + run.stderr
     if route == 'independent':
         _separate_reference_structure(root)
+    if case == 'rounding-second-line':
+        _keep_fitted_uncertainty(root / 'experiments/bank.edi')
     return json.loads(run.stdout)
+
+
+def _keep_fitted_uncertainty(bank):
+    # This project is saved without a fit: its coefficient is free and brings the uncertainty of
+    # an earlier fit, 0.000042, and a save rounds to that.
+    text = bank.read_text()
+    given = '_surface_roughness.pitschke_a 0.69296455\n'
+    assert text.count(given) == 1, 'The second-line specimen gives its coefficient once'
+    bank.write_text(text.replace(given, given.replace('\n', '(4200)\n')))
 
 
 def _separate_reference_structure(root):
@@ -142,7 +159,7 @@ FIT_SPECIMENS.update({
     'refused-single': ('rounding-sign', 'single', False),
     'refused-joint': ('rounding-sign', 'joint', False),
     'project-fit': ('signed', 'single', False),
-    'named-single': ('rounding-hides-line', 'joint', False),
+    'named-single': ('rounding-hides-line', 'one-bank', False),
     'scan-fit': ('signed', 'sequential', False),
     'mixed': ('mixed-outcome', 'sequential', 1),
     'live': ('mixed-outcome', 'sequential', 1),

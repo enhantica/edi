@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import edi
+import pytest
 
-if TYPE_CHECKING:
-    import pytest
+pytestmark = pytest.mark.live_examples(
+    'Opening diagnostics are checked on every project in the published CLI catalogue.'
+)
 
 ROOT = Path(__file__).parents[1]
 
@@ -19,10 +20,10 @@ def test_no_shipped_example_warns_about_what_a_save_does_not_keep(
 ) -> None:
     said = {}
     projects = sorted((ROOT / 'docs/user/cli').glob('*/project'))
-    assert projects
+    assert projects, 'The release opening check reaches the published project catalogue'
     for project in projects:
         edi.Project.load(str(project))
         lines = [x for x in capfd.readouterr().err.splitlines() if 'does not keep' in x]
         if lines:
             said[project.parent.name] = lines
-    assert said == {}
+    assert not said, f'No published project warns about data a save would drop: {said}'

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -71,13 +72,17 @@ Item {
                 return rest >= 6;
             }, 10000, "The report is whole and at rest");
         }
+        // The copies hang on the window's content, not in the preview, which a small window can hide.
+        function printFigures() {
+            return Render.descendants(page.Window.window.contentItem).find(item => item.grabAll !== undefined);
+        }
         function written(format) {
             return SettingsProof.fileFacts(location, "reports/" + Session.project.name + "." + format).exists;
         }
         // Presses Save report. The figure `name` answers as `grab` does, which may `ask` for it as usual; every other one
         // answers as usual. `answered` lists the usual answers.
         function save(name, grab, answered) {
-            const print = Render.descendants(page).find(item => item.grabAll !== undefined);
+            const print = printFigures();
             verify(print !== undefined, "The preview has the figures for the PDF");
             let replaced = false;
             const replace = () => {
@@ -249,7 +254,7 @@ Item {
             refused(name);
         }
         function test_a_single_crystal_figure_is_saved() {
-            open(true, "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+            open(true, ExampleRoots.fixed("sc-neut-cwl_tb2ti2o7-heidi/project"));
             const experiment = Session.project.currentExperiment.name;
             save("pattern-0", () => false, []);
             refused(experiment);
@@ -285,7 +290,7 @@ Item {
         }
         function test_a_save_without_a_pdf_takes_no_figures() {
             open(false);
-            const print = Render.descendants(page).find(item => item.grabAll !== undefined);
+            const print = printFigures();
             let made = 0;
             const count = () => ++made;
             print.jobsChanged.connect(count);

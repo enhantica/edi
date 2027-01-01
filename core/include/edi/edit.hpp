@@ -159,6 +159,7 @@ struct RelationsUndo {
         Uncertainty uncertainty;
         bool free = false;
         bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
+        std::string given;         // Parameter::given
     };
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
@@ -196,7 +197,7 @@ inline RelationsUndo capture_relations(Project& project) {
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
                                      slot.parameter->uncertainty.get(), slot.parameter->free.get(),
-                                     slot.parameter->placeholder});
+                                     slot.parameter->placeholder, slot.parameter->given});
     }
     return before;
 }
@@ -232,7 +233,8 @@ inline void keep_changed(RelationsUndo& before, Project& project) {
         const auto found = now.find(state.unique_name);
         return found != now.end() && found->second->value.get() == state.value &&
                found->second->uncertainty.get() == state.uncertainty &&
-               found->second->free.get() == state.free && found->second->placeholder == state.placeholder;
+               found->second->free.get() == state.free && found->second->placeholder == state.placeholder &&
+               found->second->given == state.given;
     });
 }
 
@@ -695,11 +697,20 @@ class Edit {
         std::shared_ptr<const detail::EditRecord> editor_before{}, editor_after{};
         std::uint64_t editor_before_epoch=0, editor_after_epoch=0;
     };
+    // The aliases and constraints this edit took along when it ran; null when there are none.
+    const RemovedNames* removed_names() const { return removed_names_->empty() ? nullptr : removed_names_.get(); }
     // Executes this same closed operation once. The result is an identity fact,
     // not a getter or a grant to use a row after its owner has retired.
-    AppliedResult apply_result() const {
-        if (result_operation_) return result_operation_();
-        operation_(); return {};
+    // What leaves the model takes the aliases of its parameters with it, and the constraints that use them (edi
+    // ADR-0024 point 11): here, for every edit that may remove a parameter, in the same step. `project` is the one the
+    // edit is made on, for an edit that cannot tell by itself.
+    AppliedResult apply_result(Project* project = nullptr) const {
+        *removed_names_ = {};
+        if (project == nullptr) project = project_of_edit();
+        if (in_place_ || as_held_ || project == nullptr || !footprint_.everywhere().has(Section::Relations)) return run();
+        AppliedResult result;
+        *removed_names_ = remove_with_names(*project, [this, &result] { result = run(); });
+        return result;
     }
     void operator()() const { (void)apply_result(); }
     // The parts of the project this edit may change: Undo keeps them from before it (edi ADR-0149).
@@ -717,6 +728,12 @@ class Edit {
         return std::move(*this);
     }
     bool is_in_place() const noexcept { return in_place_; }
+    // The same edit, putting back a project as it was held or read: its aliases and constraints are its own, and none
+    // is taken along.
+    Edit as_held() && {
+        as_held_ = true;
+        return std::move(*this);
+    }
 
     // --- One assignment ---------------------------------------------------------------------------
     // `field = value`, for the model's plain fields: a flag, recorded or plain, a number, a text, an
@@ -813,8 +830,12 @@ class Edit {
         return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
     }
     // A parameter's value, under its admissible range (assign_value).
-    static Edit value(Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); }).in_place();
+    // `text`: the value as typed, which a save then writes (give_text).
+    static Edit value(Parameter& parameter, double value, std::string text = {}) {
+        return Edit(Footprint::parameters(), [&parameter, value, text = std::move(text)] {
+            assign_value(parameter, value);
+            give_text(parameter, text);
+        }).in_place();
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
@@ -864,6 +885,7 @@ class Edit {
                     throw std::invalid_argument("The trial's parameter identities changed");
                 Parameter checked = *sources[i].parameter;
                 assign_value(checked, checked.value.get());
+                targets[i].parameter->given.reserve(sources[i].parameter->given.size());
             }
             detail::check_mode_amplitude_edit(project, *source);
             for (std::size_t i = 0; i < targets.size(); ++i) {
@@ -872,6 +894,7 @@ class Edit {
                 to.value = from.value.get(); to.uncertainty = from.uncertainty.get();
                 to.free = from.free.get(); to.start_value = from.start_value.get();
                 to.start_uncertainty = from.start_uncertainty.get();
+                to.given = from.given;
             }
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.fit_result = std::move(source->fit_result);
@@ -988,13 +1011,15 @@ class Edit {
     static Edit then(Edit first, Edit second) {
         Footprint footprint = first.footprint_ | second.footprint_;  // before the captures below take the edits
         const bool in_place = first.in_place_ && second.in_place_;
+        const auto owner = first.owner_ ? first.owner_ : second.owner_;
         // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
         Edit both(std::move(footprint), [first = std::move(first), second = std::move(second)] {
-            first();
-            second();
+            first.run();
+            second.run();
         });
         both.in_place_ = in_place;
+        both.owner_ = owner;
         return both;
     }
     // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
@@ -1020,13 +1045,15 @@ class Edit {
     // its value. A shared parameter's start is the whole series' one start: the group takes the value, and a start for
     // the name at any other point goes.
     static Edit point_start(Project& project, Parameter& parameter, std::string point, std::string unique_name,
-                            double value, bool shared) {
+                            double value, bool shared, std::string text = {}) {
         return Edit(Footprint::relations(), [&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
-                     shared] {
+                     shared, text = std::move(text)] {
             if (shared) {
                 set_group_value(project, parameter, value);
+                for (Parameter* member : shared_group(project, parameter)) give_text(*member, text);
             } else {
                 write_values(project, {{&parameter, value}});
+                give_text(parameter, text);
             }
             auto& starts = project.sequential_fit.starts;
             for (std::size_t i = starts.size(); i-- > 0;) {
@@ -1098,8 +1125,11 @@ class Edit {
             if (was != free) follow_free_flags(project, {&parameter});
         }).in_place();
     }
-    static Edit group_value(Project& project, Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); }).in_place();
+    static Edit group_value(Project& project, Parameter& parameter, double value, std::string text = {}) {
+        return Edit(Footprint::parameters(), [&project, &parameter, value, text = std::move(text)] {
+            set_group_value(project, parameter, value);
+            for (Parameter* member : shared_group(project, parameter)) give_text(*member, text);
+        }).in_place();
     }
     static Edit descent(Project& project, std::string id) {
         return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); }).in_place();
@@ -1144,15 +1174,16 @@ class Edit {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { set_width_model(experiment, token); });
     }
     // ADR-0129: a linked structure's size model, strain model and crystallite shape
-    // (select_sample_broadening, which refuses what the structure's Laue class does not offer).
+    // (select_sample_broadening, which refuses what the structure's Laue class does not offer). Isotropic terms the new
+    // model does not take over go to 0 and fixed: the Undo of the choice brings them back.
     static Edit size_model(ExperimentBase& experiment, Structure& structure, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
-            select_sample_broadening(experiment, structure, "size_model", token);
+            select_sample_broadening(experiment, structure, "size_model", token, LeftTerms::SetToZero);
         });
     }
     static Edit strain_model(ExperimentBase& experiment, Structure& structure, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
-            select_sample_broadening(experiment, structure, "strain_model", token);
+            select_sample_broadening(experiment, structure, "strain_model", token, LeftTerms::SetToZero);
         });
     }
     static Edit crystallite_shape(ExperimentBase& experiment, Structure& structure, std::string token) {
@@ -1294,6 +1325,7 @@ class Edit {
             check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
             const Uncertainty before_uncertainty = row.value.uncertainty.get();
+            const std::string before_text = row.value.given;
             put_value(row.value, value);
             try {
                 (void)follow_mode_amplitudes(structure);
@@ -1301,6 +1333,7 @@ class Edit {
                 // A refused amplitude leaves the structure as it was, and the refusal is the edit's.
                 row.value.value = before;
                 row.value.uncertainty = before_uncertainty;
+                row.value.given = before_text;
                 try {
                     (void)follow_mode_amplitudes(structure);
                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
@@ -1336,7 +1369,9 @@ class Edit {
         });
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
-        return Edit(structure_footprint(structure), [&structure, &site, magnetic] {
+        return removing(structure_footprint(structure), [&structure] { return structure.atom_sites.host(); },
+                        [&structure, &site, magnetic] {
+            const std::string form = magnetic ? new_moment_form(structure, site) : std::string();
             const auto update = [&](Structure& target) {
                 auto& moments = target.atom_site_moment;
                 const auto found = std::ranges::find_if(moments, [&](const auto& row) {
@@ -1345,6 +1380,7 @@ class Edit {
                 if (magnetic && found == moments.end()) {
                     AtomSiteMoment moment;
                     moment.id = site.id.value();
+                    moment.symmform = form;
                     moments.push_back(moment);
                 } else if (!magnetic && found != moments.end()) {
                     moments.erase_at(static_cast<std::size_t>(found - moments.begin()));
@@ -1465,7 +1501,8 @@ class Edit {
         });
     }
     static Edit remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
-        return Edit(Footprint::document(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
+        return removing(Footprint::document(), [&project] { return &project; },
+                        [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
     }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {
@@ -1479,8 +1516,18 @@ class Edit {
         });
     }
     static Edit alias_parameter(Project& project, ParameterAlias& alias, std::string name) {
-        return change_relation_row(project, &Project::aliases, alias,
-                                   [name = std::move(name)](ParameterAlias& row) { row.parameter_unique_name = name; });
+        return Edit(Footprint::relations(), [&project, &alias, name = std::move(name)] {
+            std::size_t at = 0;
+            while (at < project.aliases.size() && project.aliases[at].get() != &alias) ++at;
+            if (at == project.aliases.size()) throw std::invalid_argument("The alias is no longer in this project");
+            if (!project.constraints.empty() && !project.structures.empty()) {
+                Project candidate = project;
+                candidate.aliases[at]->parameter_unique_name = name;
+                complete_changed(project, candidate);
+                readmit_shared(project, candidate);
+            }
+            alias.parameter_unique_name = name;
+        });
     }
     static Edit rename_constraint(ParameterConstraint& constraint, std::string id) {
         if (const auto* owner = constraint.id.owner(); owner != nullptr && owner->host() != nullptr) {
@@ -1651,7 +1698,7 @@ class Edit {
     }
     // An atom site and, when it is anisotropic, its tensor row: the row would otherwise name no site.
     static Edit erase_atom_site(Structure& structure, std::size_t index) {
-        return Edit(Footprint::document(), [&structure, index] {
+        return removing(Footprint::document(), [&structure] { return structure.atom_sites.host(); }, [&structure, index] {
             if (index >= structure.atom_sites.size()) {
                 throw std::out_of_range("no atom site at row " + std::to_string(index));
             }
@@ -1815,8 +1862,8 @@ class Edit {
                          const std::shared_ptr<CommonScaleOutcome>& scaled = nullptr) {
         Footprint footprint = change.footprint_ | Footprint::every({Section::Links, Section::Background});  // before the capture takes it
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        return Edit(std::move(footprint), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
-            AppliedResult applied = change.apply_result();
+        Edit edit(std::move(footprint), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
+            AppliedResult applied = change.run();
             const ExperimentBase* target = applied.experiment != nullptr ? applied.experiment : &experiment;
             CommonScaleOutcome done;
             for (std::size_t index = 0; index < project.experiments.size(); ++index) {
@@ -1828,6 +1875,8 @@ class Edit {
             if (scaled) *scaled = done;
             return applied;
         });
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     // No change of its own: the common scale alone (the Estimate beside Add linked structure), wrapped by rescaled.
     static Edit unchanged() { return Edit(Footprint::none(), [] {}); }
@@ -2265,12 +2314,12 @@ class Edit {
     }
     // A structure removed with every experiment's link to it and texture row for it, all or none.
     static Edit remove_structure(Project& project, std::size_t index) {
-        return Edit(Footprint::document(), [&project, index] {
+        return removing(Footprint::document(), [&project] { return &project; }, [&project, index] {
             if (index >= project.structures.size()) {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }
             const std::string name = spelled_structure(project.structures[index]->name.value());
-            // Its phases' shared groups and the aliases reading them move to the next phase first (or it refuses).
+            // Its phases' shared groups and the aliases reading them move to the next phase first.
             remove_structure_phases(project, project.structures[index]->name.value());
             std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());
             structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
@@ -2339,14 +2388,16 @@ class Edit {
     // keeps showing it; a new one is added and one no longer there removed, as Create and Remove do.
     static Edit replace_project(Project& project, Project replacement) {
         auto next = std::make_shared<const Project>(std::move(replacement));
-        return Edit(Footprint::loaded(), [&project, next] { replace_into(project, Project(*next)); });  // a copy each time: it runs again
+        Edit edit(Footprint::loaded(), [&project, next] { replace_into(project, Project(*next)); });  // a copy each time: it runs again
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     // The same replacement, admitting a file of several datasets: its result names the experiments at `produced`
     // (indices into `replacement`'s experiments), the first the load's target, as members of the project after it.
     static Edit replace_project(Project& project, Project replacement, const std::vector<std::size_t>& produced) {
         auto next = std::make_shared<const Project>(std::move(replacement));
         // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, next, produced] {
+        Edit edit(Footprint::loaded(), ResultOperation{}, [&project, next, produced] {
             for (const std::size_t index : produced)
                 if (index >= next->experiments.size()) throw std::out_of_range("a produced experiment is not there");
             replace_into(project, Project(*next));
@@ -2355,6 +2406,8 @@ class Edit {
             if (!result.experiments.empty()) result.experiment = result.experiments.front();
             return result;
         });
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     static void replace_into(Project& project, Project read) {
         if (detail::has_magnetic_mode_families(project) || detail::has_magnetic_mode_families(read)) {
@@ -2574,6 +2627,7 @@ class Edit {
                     slot.parameter->uncertainty = found->uncertainty;
                     slot.parameter->free = found->free;
                     slot.parameter->placeholder = found->placeholder;
+                    slot.parameter->given = found->given;
                 }
             }
             (void)apply_relations(candidate);
@@ -2811,7 +2865,7 @@ class Edit {
     // A type change builds a new grid and instrument before either measurements or calibration are installed.
     static Edit replace_experiment(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next] {
+        return replacing(project, [&project, &experiment, next] {
             if (const std::string refusal = experiment_type_refusal(experiment); !refusal.empty()) {
                 throw std::invalid_argument(refusal);
             }
@@ -2835,7 +2889,7 @@ class Edit {
     static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement,
                           std::optional<std::string> mode = std::nullopt) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next, mode = std::move(mode)] {
+        return replacing(project, [&project, &experiment, next, mode = std::move(mode)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
                 return held.get() == &experiment;
@@ -2853,6 +2907,9 @@ class Edit {
             require_free_group_name(project, next->name, &experiment);
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
             inserted->entity.take(experiment.entity.value());
+            // What names a parameter of the old experiment names the same one of the new, as after a rename.
+            if (experiment.name.owner() != nullptr && experiment.name.value() != inserted->name.value())
+                experiment.name.owner()->rename_references(experiment.name, inserted->name.value());
             // The replacement stays in its experiment under its own name (ADR-0134).
             const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
@@ -2918,7 +2975,7 @@ class Edit {
     }
     // One experiment removed; a scan project keeps its template experiment.
     static Edit erase_experiment(Project& project, std::size_t index) {
-        return Edit(Footprint::loaded(), [&project, index] {
+        return removing(Footprint::loaded(), [&project] { return &project; }, [&project, index] {
             if (index >= project.experiments.size()) {
                 throw std::out_of_range("the project has no experiment " + std::to_string(index));
             }
@@ -2930,7 +2987,7 @@ class Edit {
     // Experiments removed, all or none (an undo of their addition): each is found by identity first, so one
     // removed since refuses with nothing written.
     static Edit erase_experiments(Project& project, std::vector<const ExperimentBase*> experiments) {
-        return Edit(Footprint::loaded(), [&project, experiments = std::move(experiments)] {
+        return removing(Footprint::loaded(), [&project] { return &project; }, [&project, experiments = std::move(experiments)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> kept(project.experiments.begin(), project.experiments.end());
             for (const ExperimentBase* gone : experiments) {
                 const auto found = std::find_if(kept.begin(), kept.end(),
@@ -3049,6 +3106,7 @@ class Edit {
                     throw std::invalid_argument("undo: the parameter '" + state.unique_name +
                                                 "' is no longer in the project");
                 }
+                found->second->given.reserve(state.given.size());  // so that writing it back cannot fail
                 targets.emplace_back(found->second, &state);
             }
             std::vector<std::shared_ptr<ParameterAlias>> aliases;
@@ -3071,6 +3129,7 @@ class Edit {
                 parameter.uncertainty = state.uncertainty;
                 parameter.free = state.free;
                 parameter.placeholder = state.placeholder;
+                parameter.given = state.given;
             };
             check_relation_change(project, [&](Project& candidate) {
                 candidate.aliases = prepared_aliases;
@@ -3101,7 +3160,8 @@ class Edit {
     // constraint now sets a copy of is dropped from the live project too (Undo restores the rows with the relations).
     static void readmit_shared(Project& live, Project& candidate) {
         (void)settle_parametric_shared(candidate);
-        if (detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) {
+        if ((detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) &&
+            (relation_problems(live).empty() || relation_problems(candidate).empty())) {
             detail::complete_edit_relations(candidate);
             detail::check_mode_amplitude_edit(live, candidate);
         }
@@ -3114,6 +3174,16 @@ class Edit {
         }
     }
 
+    // Completes `candidate`, a changed copy of `live`. A project whose constraints do not hold already refuses only what
+    // the change adds, so several can be put right one after another.
+    static void complete_changed(const Project& live, Project& candidate) {
+        const std::vector<std::string> before = relation_problems(live);
+        const std::vector<std::string> after = before.empty() ? before : relation_problems(candidate);
+        if (const std::vector<std::string> added = added_problems(before, after); !added.empty())
+            throw std::invalid_argument("The aliases and constraints would no longer hold: " + added.front());
+        if (after.empty()) complete_relations(candidate);
+    }
+
     // FIRST ordinary relation edits: complete the prospective declaration inside
     // serialized execution, after Input observers and BEFORE the live assignment.
     static Edit constraint_append(Project& project, const ParameterConstraint& complete) {
@@ -3124,7 +3194,7 @@ class Edit {
                 candidate.constraints.push_back(std::make_shared<ParameterConstraint>(*complete));
                 if (complete->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             auto inserted = std::make_shared<ParameterConstraint>(*complete);
@@ -3142,7 +3212,7 @@ class Edit {
                 candidate.constraints[at]->expression = text;
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             member.expression = text;
@@ -3160,7 +3230,7 @@ class Edit {
                 candidate.constraints[at]->expression = text;
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             if (member.id.value() != id) member.id = id;
@@ -3178,7 +3248,7 @@ class Edit {
                 candidate.constraints[at]->enabled = enabled;
                 if (enabled && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             member.enabled = enabled;
@@ -3251,6 +3321,7 @@ class Edit {
                 into.uncertainty = kept.uncertainty.get();
                 into.start_value = kept.start_value.get();
                 into.start_uncertainty = kept.start_uncertainty.get();
+                into.given = kept.given;
                 flags.push_back(kept.free.get());
             }
             std::vector<std::shared_ptr<ParameterAlias>> alias_rows;
@@ -3311,6 +3382,23 @@ class Edit {
                 rekey_sample_broadening(*structure);
             }
         });
+    }
+
+    // The form a site's symmetry gives a new moment, as opening the saved project would. Empty without a magnetic
+    // group, or for a structure crysta refuses, which its calculation reports.
+    static std::string new_moment_form(const Structure& structure, const AtomSite& site) {
+        if (structure.magnetic->operations.empty()) return {};
+        Structure alone = structure;
+        while (!alone.atom_site_moment.empty()) alone.atom_site_moment.erase_at(0);
+        AtomSiteMoment moment;
+        moment.id = site.id.value();
+        alone.atom_site_moment.push_back(moment);
+        try {
+            complete_atom_site_moments(alone, true);
+        } catch (const std::exception&) {
+            return {};
+        }
+        return alone.atom_site_moment[0]->symmform.value();
     }
 
     template <typename Change>
@@ -3389,7 +3477,20 @@ class Edit {
     }
     template <typename Row>
     static Edit erasing(ItemVec<Row>& rows, std::size_t index) {
-        return Edit(row_footprint<Row>(), [&rows, index] { rows.erase_at(index); });
+        return removing(row_footprint<Row>(), [&rows] { return rows.host(); }, [&rows, index] { rows.erase_at(index); });
+    }
+    // What goes out of the model takes the aliases of its parameters with it, and the constraints that use them
+    // (edi ADR-0024 point 11), in the same step.
+    static Edit removing(Footprint footprint, std::function<Project*()> owner, std::function<void()> removal) {
+        Edit edit(std::move(footprint), std::move(removal));
+        edit.owner_ = std::move(owner);
+        return edit;
+    }
+    // An experiment put in another's place: the names of what the new one does not have go in the same way.
+    static Edit replacing(Project& project, std::function<AppliedResult()> change) {
+        Edit edit(Footprint::loaded(), ResultOperation{}, std::move(change));
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     // A project that declares a scan fits its one template experiment against each file (edi ADR-0017 §19): an
     // edit that would leave it another number of experiments is refused.
@@ -3424,10 +3525,25 @@ class Edit {
         }
     }
 
+    AppliedResult run() const {
+        if (result_operation_) return result_operation_();
+        operation_();
+        return {};
+    }
+    Project* project_of_edit() const {
+        if (owner_) return owner_();
+        if (const Structure* structure = footprint_.named_structure()) return structure->atom_sites.host();
+        if (const ExperimentBase* experiment = footprint_.named_experiment()) return experiment->background.host();
+        return nullptr;
+    }
+
     Footprint footprint_;
     bool in_place_ = false;
+    bool as_held_ = false;
     std::function<void()> operation_;
     std::function<AppliedResult()> result_operation_;
+    std::function<Project*()> owner_;
+    std::shared_ptr<RemovedNames> removed_names_ = std::make_shared<RemovedNames>();
 };
 
 }  // namespace edi

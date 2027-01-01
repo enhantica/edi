@@ -24,6 +24,19 @@ AppDialog {
     property instrumentLoadPlan plan
     // Each row's choice: an index into the file's banks, or -1.
     property var choices: []
+    // Each row's experiment (RowTableModel.keptRow); the dialog closes when one of them is gone. A new experiment's
+    // and a scan's blocks do not move.
+    property var rows: []
+    function rowGone(): bool {
+        return rows.some(row => row.valid === false);
+    }
+    Connections {
+        target: dialog.project?.experiments ?? null
+        function onRowsRemoved() {
+            if (dialog.rowGone())
+                dialog.close();
+        }
+    }
     readonly property list<instrumentLoadBank> banks: plan.banks
     readonly property list<instrumentLoadSource> sources: plan.sources
     readonly property var kept: banks.filter((bank, row) => (choices[row] ?? -1) < 0)
@@ -44,6 +57,7 @@ AppDialog {
         dialog.path = path;
         dialog.plan = plan;
         choices = plan.banks.map(bank => bank.source);
+        rows = plan.banks.map(bank => bank.block < 0 || project.scan ? bank.block : project.experiments.keptRow(bank.block));
         asked = project;
         open();
     }
@@ -67,13 +81,13 @@ AppDialog {
     onAcceptableChanged: setOk()
     onOpened: setOk()
     onAccepted: {
-        if (!acceptable)
+        if (!acceptable || rowGone())
             return;
         const blocks = [];
         const names = [];
         banks.forEach((bank, row) => {
             if (choices[row] >= 0) {
-                blocks.push(bank.block);
+                blocks.push(rows[row].row ?? rows[row]);
                 names.push(sources[choices[row]].bank);
             }
         });
@@ -90,6 +104,7 @@ AppDialog {
             width: parent.width
             elide: Text.ElideMiddle
             text: qsTr("From %1").arg(dialog.plan.file)
+            textFormat: Text.PlainText
         }
         DataTable {
             id: table
@@ -167,6 +182,7 @@ AppDialog {
                 width: column.width
                 wrapMode: Text.Wrap
                 text: modelData
+                textFormat: Text.PlainText
             }
         }
     }

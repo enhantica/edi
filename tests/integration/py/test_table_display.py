@@ -64,7 +64,10 @@ def test_shorter_notation_preserves_signed_display_digits():
         (0.000999, '0.000999'),
         (0, '0'),
         (-1000, '-1000'),
-        (-0.00001, '-0.0000100'),
+        (0.0001, '0.0001'),
+        (0.0000999, '9.99\u00d710⁻⁵'),
+        (-0.0001, '-0.0001'),
+        (-0.00001, '-1\u00d710⁻⁵'),
         (22900000, '22900000'),
         (229000000, '2.29\u00d710⁸'),
     ]
@@ -74,7 +77,7 @@ def test_shorter_notation_preserves_signed_display_digits():
         [{'name': 'parameter', 'args': [value, 0, 64]} for value, _ in cases],
     )
     assert actual == [text for _, text in cases], (
-        'Display preserves its digits and uses a power of ten only when shorter than decimals'
+        'Nonzero magnitudes below 0.0001 use a power of ten and the boundary stays decimal'
     )
 
 
@@ -94,6 +97,7 @@ def test_sequential_count_colours_follow_zero_and_nonzero_state():
         'pd-neut-cwl_y2o3_beta-adp',
     ],
 )
+@pytest.mark.live_examples('The app release catalogue must exclude verification projects.')
 def test_fullprof_comparison_projects_retain_verification_purpose(project):
     # The declared FullProf comparison corpus is an input independent of the app filter.
     rows = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']

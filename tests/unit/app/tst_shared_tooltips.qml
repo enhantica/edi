@@ -555,10 +555,11 @@ TestCase {
         const left = Array.from(app.appBarLeftButtons).map(item => item.objectName);
         compare(JSON.stringify(left), JSON.stringify(["appBar.button.save", "appBar.button.undo", "appBar.button.redo", "appBar.button.reset"]), "Save, Undo, Redo and Clear retain their left app-bar positions");
         const right = Array.from(app.appBarRightButtons);
-        compare(right.length, 3, "The right app bar contains exactly assistant, tooltips and Preferences");
-        compare(right[0].objectName, "assistant.toggle", "The assistant stays first on the right");
-        compare(right[1], tooltipButton(), "Tooltips sits between assistant and Preferences");
-        compare(right[2].objectName, "appBar.button.preferences", "Preferences stays last on the right");
+        compare(right.length, 4, "The right app bar contains exactly sidebar, assistant, tooltips and Preferences");
+        compare(right[0].objectName, "appBar.button.sideBar", "The sidebar button is immediately left of the assistant");
+        compare(right[1].objectName, "assistant.toggle", "The robot follows the sidebar button");
+        compare(right[2], tooltipButton(), "Tooltips sits between assistant and Preferences");
+        compare(right[3].objectName, "appBar.button.preferences", "Preferences stays last on the right");
         verify(findChild(app, "appBar.button.help") === null && findChild(app, "appBar.button.bug") === null, "Help and bug actions leave the app bar");
         const bar = findChild(app, "appBar"), status = findChild(app, "statusBar");
         verify(bar !== null && status !== null, "Both actual bars are present for separator comparison");

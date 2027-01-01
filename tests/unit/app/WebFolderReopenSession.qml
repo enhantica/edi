@@ -239,7 +239,7 @@ OnlineLoadRefusalSession {
     }
 
     function rememberScanDestination(url) {
-        compare(Session.projectLocation, SettingsProof.localPath(url),
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(url)),
                 "The moving save adopts the chosen persistent location");
         scanSaveLocation = Session.projectLocation;
         scanWorkingFolder = Session.project.path;

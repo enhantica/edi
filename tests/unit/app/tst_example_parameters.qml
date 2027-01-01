@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -22,7 +23,7 @@ TestCase {
     readonly property var xrayInstrument: ["setup_wavelength_2", "setup_wavelength_2_to_1_ratio", "setup_polarization_coefficient", "setup_monochromator_twotheta"]
     readonly property var tofInstrument: ["setup_twotheta_bank", "calib_d_to_tof_offset", "calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_reciprocal"]
 
-    // ADR-0017 §5 and ADR-0080 give the profile-specific fields.
+    // ADR-0017 §5 and crysta's constant-wavelength profile family give the profile-specific fields.
     readonly property var cwlWidth: ["broad_gauss_u", "broad_gauss_v", "broad_gauss_w"]
     readonly property var tch: ["broad_lorentz_x", "broad_lorentz_y"]
     readonly property var mixing: ["mixing_eta_0", "mixing_eta_1"]
@@ -175,7 +176,7 @@ TestCase {
     }
 
     function test_loaded_example(data) {
-        const folder = Probe.repoUrl("docs/user/cli/" + data.tag + "/project");
+        const folder = ExampleRoots.fixedUrl(data.tag + "/project");
         verify(Session.openProject(folder), "The production loader opens the shipped project: " + data.tag + " " + Session.lastError);
         tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 5000,
             "The Experiment page is built for the shipped example: " + data.tag);

@@ -95,10 +95,24 @@ def persisted_settings(directory, name='d20'):
     return result
 
 
-def calculated(directory):
+def calculation_inputs(directory, experiment):
+    """The whole project except the appended calculated series."""
+    calculated_file = Path('experiments') / (experiment + '.edi')
+    inputs = {}
+    for path in directory.rglob('*'):
+        if path.is_file():
+            relative = path.relative_to(directory)
+            content = path.read_bytes()
+            if relative == calculated_file:
+                content = content.partition(b'# --- calculated series')[0]
+            inputs[relative] = content
+    return inputs
+
+
+def calculated(directory, experiment='d20'):
     result = {'_data': [], '_data_calc': []}
     tags = []
-    for line in (Path(directory) / 'experiments/d20.edi').read_text().splitlines():
+    for line in (Path(directory) / 'experiments' / (experiment + '.edi')).read_text().splitlines():
         words = shlex.split(line, comments=True)
         if words == ['loop_']:
             tags = []

@@ -1,5 +1,5 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. The macOS assistant_ui seconds are 31 minutes measured in run 52295760423, which stopped there, and the time of the other 38 functions on Linux scaled by the three functions timed on both, 0.64. That unit has a macOS part of its own in the full run (full_apart). App Python step seconds are from run 47481655802, Linux's from the 50517602281 app timing bank with longer pytest phase totals from the available test shards of run 52139206374. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. Linux cli_projects is its two steps in the PR timing run 50719854815 (146 and 247 s); on a pull request it runs in a Linux part of its own (pr_apart), so the core tests split over the other parts. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts scheduled invocations times limit. qt_data_rows lists tags that run individually. qt_file_pieces gives shorter Qt Quick files a minimum number of pieces and spreads them across eligible parts. Run 52139206374 exhausted the Linux parts that also ran the documentation replay or the assistant UI. Night cadence gives the two documentation workloads, the ordinary assistant UI cases, the slow shown cases and the shown Auto fit sequence cases their own parts. The assistant's Linux night seconds are the times of the 197 rows that passed in run 52315699286 before its 30-minute limit, of 12 rows from macOS run 52295760423 and of a local run of the rows neither reached, scaled to CI by 0.62: about 160 minutes in all, 155 of them tests of the assistant's own suite. Linux night_shards counts 53 base parts. The planner adds the two app-long cases from tests/test-groups.json, for 55 parts total. ThreadSanitizer runs once in a separate job. The walkthroughs took 278.11 s in a separate local replay, with 650 s reserved in the plan. The built-in App lessons took 996.12 s with their existing failures and timeouts, rounded to 1000 s for planning. The browser's app and timing seconds are from run 52015132053; its two fit checks have not finished in any run, so theirs are estimates from that run's LBCO routes, 380 s each.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. The Assistant parts use the December 30 timing receipt: macOS 163188859281 and 163188859260; the Linux night parts use run 52799493175. The macOS load-attempt, shown and sequence estimates include projections for unfinished programs. App Python step seconds are from run 47481655802, Linux's from the 50517602281 app timing bank with longer pytest phase totals from the available test shards of run 52139206374. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. Linux cli_projects is its two steps in the PR timing run 50719854815 (146 and 247 s); on a pull request it runs in a Linux part of its own (pr_apart), so the core tests split over the other parts. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts scheduled invocations times limit. qt_data_rows lists tags that run individually. qt_opengl_files names the Qt Quick files that need the 3D scene or its pictures: on Linux each runs on a display with OpenGL, as the offscreen platform has none. qt_file_pieces gives shorter Qt Quick files a minimum number of pieces and spreads them across eligible parts. Run 52139206374 exhausted the Linux parts that also ran the documentation replay or the assistant UI. Linux night gives the two documentation workloads, the ordinary Assistant UI cases, the slow shown cases the shown Auto fit sequence cases and the load attempts their own parts. A unit named more than once in night_apart has that many parts, which tools/ci/assistant_split.py fills by the measured seconds of assistant-seconds.json; its seconds here are for one part. Linux night_shards counts the parts of night_apart too. The planner adds the two app-long cases from tests/test-groups.json. macOS push gives the ordinary interface cases, the shown and sequence cases together, and the three load-attempt steps one dedicated part each. ThreadSanitizer runs once in a separate job. The walkthroughs took 278.11 s in a separate local replay, with 650 s reserved in the plan. The built-in App lessons took 996.12 s with their existing failures and timeouts, rounded to 1000 s for planning. The browser's app and timing seconds are from run 52015132053; its two fit checks have not finished in any run, so theirs are estimates from that run's LBCO routes, 380 s each.",
   "shards": {
     "Linux": 6,
     "Windows": 2,
@@ -12,11 +12,35 @@
   "platform_units": {
     "macOS": ["cpp_unit", "consumer", "surface_checks"]
   },
-  "full_shards": {"Linux": 32, "macOS": 5, "WebAssembly": 3},
-  "night_shards": {"Linux": 53},
+  "full_shards": {"Linux": 32, "macOS": 7, "WebAssembly": 3},
+  "night_shards": {"Linux": 100},
   "pr_apart": {"Linux": "cli_projects"},
-  "full_apart": {"macOS": ["assistant_ui"]},
-  "night_apart": {"Linux": ["replay", "replay_lessons", "assistant_ui", "assistant_ui_slow", "assistant_ui_sequence"]},
+  "full_apart": {"macOS": ["assistant_ui", "assistant_ui_long", "assistant_load"]},
+  "night_apart": {"Linux": ["replay", "replay_lessons", "replay_lessons",
+    "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui",
+    "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui",
+    "assistant_ui_slow", "assistant_ui_slow", "assistant_ui_slow", "assistant_ui_slow",
+    "assistant_ui_sequence", "assistant_ui_sequence", "assistant_ui_sequence", "assistant_ui_sequence",
+    "assistant_ui_sequence",
+    "assistant_load_night", "assistant_load_night"]},
+  "qt_programs": {
+    "assistant": {
+      "part": "assistant controls",
+      "starts": {"edi_trial_lock_tests": 1, "edi_load_attempt_tests": 1, "edi_online_search_tests": 1},
+      "macOS": {"edi_trial_lock_tests": 1, "edi_online_search_tests": 1}
+    },
+    "assistant_load": {"part": "assistant load", "starts": {"edi_load_attempt_tests": 3}},
+    "assistant_load_night": {"part": "assistant load", "starts": {"edi_load_attempt_tests": 1}},
+    "assistant_ui": {
+      "part": "assistant interface",
+      "starts": {"edi_assistant_ui_tests": 8},
+      "macOS": {"edi_assistant_ui_tests": 3},
+      "night": {"edi_assistant_ui_tests": 1}
+    },
+    "assistant_ui_long": {"part": "assistant interface shown and sequence", "starts": {"edi_assistant_ui_tests": 5}},
+    "assistant_ui_slow": {"part": "assistant shown fit", "starts": {"edi_assistant_ui_tests": 1}},
+    "assistant_ui_sequence": {"part": "assistant fit sequence", "starts": {"edi_assistant_ui_tests": 1}}
+  },
   "system_together": [
     [
       "tests/system/py/test_scan_correlation_save_stability.py",
@@ -35,6 +59,9 @@
     "tests/system/py/test_scan_screen.py",
     "tests/system/py/test_chart_fonts_browser.py"
   ],
+  "performance": [
+    "tests/system/py/test_sequential_scan_performance.py"
+  ],
   "selector": [
     "tests/integration/py/test_app_build_cache.py",
     "tests/integration/py/test_app_cache_closure.py",
@@ -49,35 +76,65 @@
   },
   "static": ["Linux", "WebAssembly"],
   "static_shards": {"Linux": 7, "macOS": 2, "WebAssembly": 1},
-  "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
+  "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 80},
   "app_python": {"Linux": 8588, "macOS": 4488},
-  "night_app_python": {"Linux": 11240},
+  "night_app_python": {"Linux": 12700},
   "units": {
-    "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
+    "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 532}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
-    "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 23}},
+    "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 47}},
     "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},
     "cli_projects": {"seconds": {"Linux": 393, "macOS": 284, "Windows": 390}},
-    "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 222}},
-    "assistant_ui": {"app": true, "seconds": {"Linux": 1300, "macOS": 9500}, "night_seconds": {"Linux": 3150}},
-    "assistant_ui_slow": {"app": true, "when": "night", "seconds": {"Linux": 3150}},
-    "assistant_ui_sequence": {"app": true, "when": "night", "seconds": {"Linux": 3400}},
+    "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 380}, "night_seconds": {"Linux": 440}},
+    "assistant_load": {"app": true, "when": "push", "seconds": {"macOS": 3480}},
+    "assistant_load_night": {"app": true, "when": "night", "seconds": {"Linux": 470}},
+    "assistant_ui": {"app": true, "seconds": {"Linux": 1300, "macOS": 6120}, "night_seconds": {"Linux": 720}},
+    "assistant_ui_long": {"app": true, "when": "push", "seconds": {"macOS": 6800}},
+    "assistant_ui_slow": {"app": true, "when": "night", "seconds": {"Linux": 750}},
+    "assistant_ui_sequence": {"app": true, "when": "night", "seconds": {"Linux": 700}},
     "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
     "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
     "replay": {"app": true, "seconds": {"Linux": 160}, "night_seconds": {"Linux": 650}},
-    "replay_lessons": {"app": true, "when": "night", "seconds": {"Linux": 1000}},
+    "replay_lessons": {"app": true, "when": "night", "seconds": {"Linux": 500}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
-    "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
-    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}},
+    "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 240, "macOS": 0}},
+    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}, "night_seconds": {"Linux": 620}},
+    "app_programs": {"app": true, "when": "night", "seconds": {"Linux": 120}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}},
-    "browser_app": {"seconds": {"WebAssembly": 270}, "night_seconds": {"WebAssembly": 1090}},
+    "browser_app": {"seconds": {"WebAssembly": 270}, "night_seconds": {"WebAssembly": 1290}},
     "browser_timing": {"when": "night", "seconds": {"WebAssembly": 105}},
-    "browser_fits": {"when": "night", "seconds": {"WebAssembly": 1600}},
+    "browser_fits": {"when": "night", "seconds": {"WebAssembly": 1720}},
     "browser_one_worker": {"when": "night", "seconds": {"WebAssembly": 800}}
   },
   "qt_function_limits": {
-    "tst_tutorial_navigation.qml": {"limit": 30, "functions": 74}
+    "tst_tutorial_navigation.qml": {
+      "limit": 30,
+      "functions": 77,
+      "estimates": {
+        "test_back_never_replays_an_already_satisfied_action": 400,
+        "test_field_has_an_explicit_group_and_tab_predecessor": 400,
+        "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 145
+      },
+      "long_functions": {
+        "test_all_lesson_pointers_keep_one_size_and_touch_the_target": 240,
+        "test_back_never_replays_an_already_satisfied_action": 600,
+        "test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific": 240,
+        "test_each_step_shows_its_short_heading_and_tutorial_identity": 240,
+        "test_elapsed_time_never_advances_the_tour": 90,
+        "test_every_page_tab_and_group_has_an_anchored_tour_step": 180,
+        "test_every_tour_step_restores_context": 120,
+        "test_lesson_5_2_analyse_from_reading_step": 180,
+        "test_named_parameter_rows_survive_view_changes": 180,
+        "test_next_advances_after_each_stated_state": 240,
+        "test_pointer_directions_have_one_size_and_never_enter_the_target": 360,
+        "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 120,
+        "test_tour_groups_and_tabs_follow_live_layout_order": 180,
+        "test_tour_preserves_the_set_aside_project": 120,
+        "test_tour_table_lifecycle_emits_no_qml_runtime_errors": 240,
+        "test_tour_visits_every_workflow_page": 120
+      }
+    }
   },
   "qt_data_rows": {
     "tst_tutorial_navigation.qml": "tests/fixtures/tutorial_cases/short_walks.json",
@@ -87,5 +144,27 @@
   "qt_file_pieces": {
     "tst_report_deferred_save.qml": 4,
     "tst_scan_axis_sync.qml": 13
+  },
+  "qt_opengl_files": [
+    "tst_calculation_only_fitting.qml",
+    "tst_e04_t10_drawn.qml",
+    "tst_fast_chart_redraws.qml",
+    "tst_fit_table_polish.qml",
+    "tst_pattern_polish_drawn.qml",
+    "tst_saved_image_alpha.qml",
+    "tst_structure_appearance_completion.qml",
+    "tst_structure_bonds_and_types.qml",
+    "tst_uncertainty_overflow.qml"
+  ],
+  "night_about": "The Linux night parts from the times of run 52799493175 and of the full run of 1 January 2027, whose 77 parts were planned to 21 minutes each and 13 of them cut at 25 (ADR-0147). A part needs about 475 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in the later run. The estimates of qt_function_limits are the seconds planned for functions, or for each data row of one, that no run has finished. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
+  "night_start": {"Linux": {"part": 475, "core": 100}},
+  "set_up_about": "The seconds before the first test of a part, the longest of the full run of 1 January 2027, for the check of each part's end (ci_shape.py). The browser parts wait for the native build in them, the macOS parts take the onboarding capture. Linux counts night_start.",
+  "set_up": {"macOS": 1040, "Windows": 465, "WebAssembly": 820},
+  "night_more": {"Linux": 8},
+  "night_together": {
+    "Linux": {
+      "tests/integration/app/test_e04_t1_runtime_escapes.py": 790,
+      "tests/integration/app/test_e04_t1_projects.py": 645
+    }
   }
 }

@@ -113,12 +113,31 @@ def mixing_parameters(peak):
     return intercept, slope
 
 
+RETIRED_PATTERN = re.compile('|'.join(re.escape(token) + r'(?![a-z-])' for token in RETIRED))
+# The lines that keep a retired spelling in files that change otherwise. Each stands there once.
+HISTORICAL_LINES = {
+    # diffraction-lib's own names, where its projects are read.
+    'tools/comparison/run_diffraction_lib.py': (
+        f"    'cwl_tch_pseudo_voigt_fcj': '{RETIRED[0]}',\n",
+        f"CALCULATOR = {{'{RETIRED[0]}': 'crysfml'}}\n",
+    ),
+    # The refusal of an old project. The digests beside it are pinned again with the saved values.
+    'tests/fixtures/fittability/saved-main.json': (
+        (
+            '    "tests/fixtures/cwl_family/rename_inputs/fcj": "SchemaValidationError: <path>: '
+            f"unsupported _peak.type '{RETIRED[0]}' "
+            '(not a shipped or registered profile token)",\n'
+        ),
+    ),
+}
+
+
 def retired_hits(paths):
-    pattern = re.compile('|'.join(re.escape(token) + r'(?![a-z-])' for token in RETIRED))
     return [
         str(path)
         for path in paths
-        if path.is_file() and pattern.search(path.read_bytes().decode('utf-8', errors='ignore'))
+        if path.is_file()
+        and RETIRED_PATTERN.search(path.read_bytes().decode('utf-8', errors='ignore'))
     ]
 
 
@@ -126,14 +145,11 @@ def migration_hits(paths, root):
     fixture = root / 'tests/fixtures/cwl_family'
     hashes = json.loads((fixture / 'rename-input-sha256.json').read_text())
     historical = fixture / 'rename_inputs/fcj/experiments/bank.edi'
-    # These immutable saved-byte captures include the old reader's refusal text.
-    # Only their complete recorded content is historical; an edit is scanned normally.
+    # This capture is never taken again and includes the old reader's refusal text.
+    # Only its complete recorded content is historical; an edit is scanned normally.
     captures = {
         'tests/fixtures/fittability/saved-before-rounded.json': (
-            '8fb45669c3061015a089fd17a85137a49b3a7cdda7fafa11d2ce4ea4824c8685'
-        ),
-        'tests/fixtures/fittability/saved-main.json': (
-            '5497635b565cd0c881e9f3361344bd1b5c079e52447799cf902f90d6a23b961c'
+            '525fbf23cc06e638b1ded8f331384328b5747bd6860b6a225f26c2e67d566a55'
         ),
     }
     allowed = {historical: hashes['fcj/experiments/bank.edi']}
@@ -149,18 +165,13 @@ def migration_hits(paths, root):
         )
     ]
     hits = retired_hits(candidates)
-    external = root / 'tools/comparison/run_diffraction_lib.py'
-    if str(external) in hits and not external.is_symlink():
-        # These two literals speak diffraction-lib's enum at its reader boundary.
-        text = external.read_text()
-        declarations = (
-            f"    'cwl-tch-pseudo-voigt-fcj': '{RETIRED[0]}',\n",
-            f"CALCULATOR = {{'{RETIRED[0]}': 'crysfml'}}\n",
-        )
-        if all(text.count(line) == 1 for line in declarations):
-            for line in declarations:
-                text = text.replace(line, '', 1)
-            pattern = '|'.join(re.escape(token) + r'(?![a-z-])' for token in RETIRED)
-            if not re.search(pattern, text):
-                hits.remove(str(external))
+    for name, lines in HISTORICAL_LINES.items():
+        path = root / name
+        if str(path) in hits and not path.is_symlink():
+            text = path.read_text(encoding='utf-8')
+            if all(text.count(line) == 1 for line in lines):
+                for line in lines:
+                    text = text.replace(line, '', 1)
+                if not RETIRED_PATTERN.search(text):
+                    hits.remove(str(path))
     return hits

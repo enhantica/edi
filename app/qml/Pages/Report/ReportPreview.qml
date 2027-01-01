@@ -611,6 +611,7 @@ Flickable {
     Component {
         id: printEvolution
         EvolutionChart {
+            titleInText: true
             colors: FigureColors {
                 light: true
             }
@@ -619,6 +620,7 @@ Flickable {
     Component {
         id: printSingleCrystal
         SingleCrystalChart {
+            titleInText: true
             colors: FigureColors {
                 light: true
             }
@@ -633,10 +635,12 @@ Flickable {
         }
     }
 
-    // The PDF's figure copies, left of the preview's content and so out of view, kept until they are grabbed.
+    // The PDF's figure copies, left of the window's content and so out of view, kept until they are grabbed. Not in the
+    // preview: a small window hides it while the sidebar with Export is shown, and a hidden chart draws nothing.
     Item {
         id: printFigures
 
+        parent: preview.Window.window?.contentItem ?? preview.contentItem
         property var jobs: []
         // The jobs until their capture ends; `jobs` is emptied once they are grabbed.
         property var copies: []
@@ -701,12 +705,14 @@ Flickable {
             font.pixelSize: Math.round(17.22 * preview.pt)
             color: EaStyle.Colors.themeForeground
             text: preview.unbroken(preview.head.title || preview.head.name || "")
+            textFormat: Text.PlainText
         }
         EaElements.Label {
             visible: text !== ""
             topPadding: 7 * preview.pt
             color: EaStyle.Colors.themeForegroundMinor
             text: preview.head.authors ?? ""
+            textFormat: Text.PlainText
         }
         // The title block's margin, less the first heading's own.
         Item {
@@ -733,6 +739,7 @@ Flickable {
                 lineHeight: Math.round(font.pixelSize * 1.45)
                 color: EaStyle.Colors.themeForeground
                 text: preview.unbroken(preview.head.description ?? "")
+                textFormat: Text.PlainText
             }
             ReportTable {
                 rows: [[qsTr("Short name"), preview.head.name ?? ""], [qsTr("Structures"), (preview.head.structure_ids ?? []).join(", ")], [qsTr("Experiments"), (preview.head.experiment_ids ?? []).join(", ")], [qsTr("Generated"), preview.head.generated ?? ""]]

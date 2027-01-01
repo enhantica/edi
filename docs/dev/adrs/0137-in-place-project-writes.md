@@ -60,10 +60,22 @@ file is written, and follows crysta's results publication, which already writes 
    At publication, under the lock and before anything moves, calc checks again that every other file of the project
    is still as it first saw it, so no series is published for a different or older authored input; a change refuses
    and the user runs calc again.
+   Measured data linked from a collection or a web address (ADR-0130) arrive with the calculation, after calc chose
+   its documents. So calc asks an experiment's type, not its data, whether it has a series to write: every experiment
+   but a single crystal has one. The series goes into the project's own experiment document, never into the linked
+   file or its copy in the cache, and with `--output` only into the copy. A linked scan that names no template file is
+   calculated on its first file's points, and the project goes on naming none. Linked data that cannot be reached, or
+   do not match their link, refuse the run before anything is written.
 5. **A set may take files away.** `change_files` replaces some files and removes others in one journalled set.
    The app's scan Reset fits removes the result files and writes their copies into a set-aside folder in one set,
    and its Undo writes the wanted files and removes the others and those copies in one set, so a stop leaves the
-   results before or after, never a mix; the run record's swap and its restore are sets too. A results
+   results before or after, never a mix; the run record's swap and its restore are sets too. What versions up to 26.20
+   set aside for an Undo and left behind (`taken-`, `replaced-`) goes when the project opens with results of its own in
+   as many rows; otherwise, or when a folder is a link or holds any other file, it stays and the app says where it is.
+   A copy of the project elsewhere (Save as, Save a copy) leaves the set-aside folder out, also when a link or a file
+   stands in its place; a Save in place keeps it. So does a Save as of a project that works in a temporary folder (opened
+   from a `.zip`, or not saved yet), as that folder goes with the save. A `.zip` stores no set-aside results: the app says that they are gone when the
+   project is closed, and where they are until then. A results
    publication journal that is there but cannot be read refuses the load or archive, as a missing one does not.
 6. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files takes
    the lock and uses private names.
@@ -89,11 +101,18 @@ file is written, and follows crysta's results publication, which already writes 
    the name's lock and published with the rename that refuses an existing name; any existing entry, an empty folder or
    the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
    project to its own place. There is no flag to replace.
+   A project whose folder is opened through a link has the real folder as its place from then on. A link above it stays
+   as given. When it leads elsewhere since, every save is refused, one to a new place too, until the link is put back.
+   A project without a folder of its own is never checked. A save never follows a link at its destination, and refuses
+   one that leads to a folder with anything in it.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one. The draft is flushed to the
    disk before the rename, since a disk may keep the new name before the bytes and a power cut then leaves an empty
    file. A disk that refuses the flush refuses the save, and the earlier archive stays. The folder is flushed after the
    rename; a drive that cannot do that has a whole archive all the same.
+   The draft folder has a marked lock file beside it, as the folders opened archives are worked on in. A later save in
+   the same folder removes what a stopped one left under their rule: edi's mark, the lock free, nothing written for 30
+   days. Until then it stays, since it can hold the only copy of that save's edits.
 10. **Permissions.** A project folder a save makes at a new name takes the permissions and the group of the project it
     was copied from, no more open than the user's umask allows, and its owner may write, so a private project stays
     private. In a folder that hands its own group on, that group stands. A project that had no folder of its own, or
@@ -128,7 +147,8 @@ file is written, and follows crysta's results publication, which already writes 
       them is no step of the history, so Undo does not bring the other program's files back.
     - *Python and the commands refuse*: `edi.IoError` names the files; `project.save(overwrite=True)`, and `--overwrite` of
       `fit` and `undo`, save all the same. The in-place `calc` keeps point 4. A `fit` refused at its save keeps the
-      fitted project in a new folder beside the project, `<name>-fitted`, and names it: a finished fit is never lost.
+      fitted project in a new folder beside the project, `<name>-fitted`, and names it, so a finished fit is kept as far as
+      the disk can be written. Where that save fails too, the folder goes only if it is empty; else the refusal names it.
     - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
 
 11. **What a save does not keep is said when the project opens.** The structure, experiment, analysis and report files are

@@ -40,7 +40,7 @@ def parameter_state(project, *, include_symmetry=False):
     ]
 
 
-def written_pair(state, *, rule='iucr_19', round_plain=False):
+def written_pair(state, *, rule='iucr_19', round_plain=False, given=None):
     _name, value, su, free, dependent = state
     if (free or dependent) and su is not None and su > 0:
         result = saved_pair(value, su, rule)
@@ -49,20 +49,24 @@ def written_pair(state, *, rule='iucr_19', round_plain=False):
             'The independently predicted written value must remain within half its last digit'
         )
         return result
-    return (six_digits(value) if round_plain else value), su
+    # A value no fit moved keeps the digits it was given (ADR-0152, point 7).
+    return (six_digits(value) if round_plain and value != given else value), su
 
 
-def assert_written_parameters(project, before, *, rule='iucr_19', round_plain=False):
+def assert_written_parameters(project, before, *, rule='iucr_19', round_plain=False, given=None):
+    given = given or [None] * len(before)
     parameters = list(project.parameters)
     assert len(parameters) == len(before), (
         'A written-state calculation must retain the entire original parameter population'
     )
-    for parameter, state in zip(parameters, before, strict=True):
+    for parameter, state, start in zip(parameters, before, given, strict=True):
         name, _value, su, free, dependent = state
         assert parameter.name == name and parameter.free is free, (
             'Saving and reopening must retain every parameter identity, order and free flag'
         )
-        expected_value, expected_su = written_pair(state, rule=rule, round_plain=round_plain)
+        expected_value, expected_su = written_pair(
+            state, rule=rule, round_plain=round_plain, given=start
+        )
         assert parameter.value == expected_value, (
             'Every reopened value must match the independent IUCr or fixed-value prediction'
         )
@@ -72,7 +76,10 @@ def assert_written_parameters(project, before, *, rule='iucr_19', round_plain=Fa
             )
 
 
-def predicted_patterns(reference, before, unrounded, *, rule='iucr_19', round_plain=False):
+def predicted_patterns(
+    reference, before, unrounded, *, rule='iucr_19', round_plain=False, given=None
+):
+    given = given or [None] * len(before)
     parameters = list(reference.parameters)
     assert [p.name for p in parameters] == [state[0] for state in before], (
         'The independent written-state vehicle must have the original complete parameter order'
@@ -89,9 +96,9 @@ def predicted_patterns(reference, before, unrounded, *, rule='iucr_19', round_pl
             unrounded[experiment.name],
             err_msg='A fresh raw-state calculation must reproduce every live fit column',
         )
-    for parameter, state in zip(parameters, before, strict=True):
+    for parameter, state, start in zip(parameters, before, given, strict=True):
         parameter.value, parameter.uncertainty = written_pair(
-            state, rule=rule, round_plain=round_plain
+            state, rule=rule, round_plain=round_plain, given=start
         )
     reference.analysis.calculate()
     return {

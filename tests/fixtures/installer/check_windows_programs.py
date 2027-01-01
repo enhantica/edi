@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """The installer names every program of Windows it starts by its full path."""
 
+import importlib.util
 import json
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+SPEC = importlib.util.spec_from_file_location(
+    'installer_package', ROOT / 'tools/installer/package.py'
+)
+PACKAGE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PACKAGE)
 SYSTEM = 'C:\\Windows\\System32\\'
 REG, CMD = SYSTEM + 'reg.exe', SYSTEM + 'cmd.exe'
 SHELL = SYSTEM + 'WindowsPowerShell\\v1.0\\powershell.exe'
@@ -15,8 +22,15 @@ SHELL = SYSTEM + 'WindowsPowerShell\\v1.0\\powershell.exe'
 def ran(*present: str, folder: str = 'C:\\Windows', capture: str = '') -> dict:
     """What the scripts answer and start when these files are there."""
     script = Path(__file__).with_name('windows_programs.mjs')
-    words = [shutil.which('node'), script, ROOT / 'tools/installer', folder, capture, *present]
-    return json.loads(subprocess.check_output(words, text=True, encoding='utf-8'))
+    with tempfile.TemporaryDirectory() as written:
+        # As packaging writes them, with the component list in the two that show it.
+        for name in ('Installer.qs', 'installscript.qs', 'assistantscript.qs'):
+            source = (ROOT / 'tools/installer' / name).read_text(encoding='utf-8')
+            (Path(written) / name).write_text(
+                PACKAGE.with_component_list(source, 0), encoding='utf-8'
+            )
+        words = [shutil.which('node'), script, written, folder, capture, *present]
+        return json.loads(subprocess.check_output(words, text=True, encoding='utf-8'))
 
 
 def test_the_theme_and_the_free_space_come_from_the_programs_of_windows():

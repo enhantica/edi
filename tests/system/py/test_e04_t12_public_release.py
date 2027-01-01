@@ -279,6 +279,7 @@ def private_findings(entries):
     ]
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_tree_has_no_personal_paths_or_private_citations():
     findings = private_findings(publication_texts())
     assert not findings, (
@@ -317,6 +318,7 @@ def process_findings(entries):
     return findings
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_process_references_are_confined_to_test_names():
     findings = process_findings(publication_texts())
     assert not findings, (
@@ -325,6 +327,7 @@ def test_process_references_are_confined_to_test_names():
     )
 
 
+@pytest.mark.live_examples('The search for build files covers the whole app folder.')
 def test_source_and_application_licences_are_complete():
     source = ROOT / 'LICENSE'
     application = ROOT / 'COPYING'
@@ -476,11 +479,27 @@ def test_python_distribution_includes_binding_licences():
         )
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_production_sources_carry_bsd_spdx():
+    # The unmodified pugixml 1.15 files from fec97749a keep their original MIT terms.
+    # Keep the exception to these exact bytes, including the bundled licence.
+    vendor = ROOT / 'core/third_party/pugixml'
+    expected = {
+        'LICENSE': '0d0b3772af2fa45628a548a3b34583707ebcc68bb6f83ec48ca273aab4a510f1',
+        'pugiconfig.hpp': '981cd9ad3313878817d7b548c9929cc09d3bc42be2c0c1dcb0d77290fc98b92d',
+        'pugixml.cpp': '67c3892efba51d4e4eb6ce5609286fd2703aede6ba49a6d2130068cad09e0744',
+        'pugixml.hpp': '2555f950fd080e02ff16f36698ddf8d4a46d3a484b9337b4cbfc6300043be734',
+    }
+    vendored = {f'core/third_party/pugixml/{name}' for name in expected}
+    for name, digest in expected.items():
+        assert hashlib.sha256((vendor / name).read_bytes()).hexdigest() == digest, (
+            f'The original MIT notice and vendored pugixml bytes must stay paired: {name}'
+        )
     findings = []
     for name, text in publication_texts():
         if (
-            name.startswith(('core/', 'lib/', 'app/src/', 'app/qml/'))
+            name not in vendored
+            and name.startswith(('core/', 'lib/', 'app/src/', 'app/qml/'))
             and Path(name).suffix
             in {
                 '.py',
@@ -2237,6 +2256,7 @@ def secret_findings(entries):
     ]
 
 
+@pytest.mark.live_examples('The search covers the whole public tree with its examples.')
 def test_independent_secret_predicate_checks_every_decoded_member():
     findings = secret_findings(publication_texts())
     assert not findings, (
@@ -2256,7 +2276,16 @@ def publication_scan_parts():
     require_success(tracked, 'publication partitions must enumerate every committed file')
     require_success(untracked, 'publication partitions must enumerate every additional input')
     # Partition every source byte. Archives remain intact and literal symlink targets survive.
-    excluded = ('.git/', '.pixi/', 'build/', 'site/', 'node_modules/', '__pycache__/')
+    # CI unpacks the engine it tests with into the checkout; that is never published from here.
+    excluded = (
+        '.git/',
+        '.pixi/',
+        'build/',
+        'site/',
+        'node_modules/',
+        '__pycache__/',
+        'crysta-sdk-archives/',
+    )
     names = set(tracked.stdout.split('\0')) | {
         name for name in untracked.stdout.split('\0') if not name.startswith(excluded)
     }

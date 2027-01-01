@@ -39,6 +39,8 @@ def timed_out(error: str) -> bool:
 QML_LOCATION = re.compile(r'Loc: \[(?:.*?/)?((?:tests|docs)/[^()\]]+\(\d+\))\]')
 # A Qt Quick function can emit several failed records before it returns.
 ADDITIONAL_QML_FAILURE = 'Additional Qt failure:'
+# The last line of a failure whose function was cut: its later data rows have no outcome.
+CUT_QML_FAILURE = 'The function was cut before it ended.'
 # The value lines of a failed Qt Quick comparison.
 COMPARED = re.compile(r'\s*(?:Actual|Expected)\s*\(')
 # A frame of a pytest traceback as the report prints it.
@@ -140,6 +142,8 @@ class KnownRed:
     def matches(self, phase: str, error: str | None, message: str = '') -> bool:
         """Whether a failure of this phase with this identity is the listed one."""
         if not error or timed_out(error):
+            return False
+        if message.rstrip().endswith(CUT_QML_FAILURE):
             return False
         if self.message_contains and self.message_contains not in message:
             return False

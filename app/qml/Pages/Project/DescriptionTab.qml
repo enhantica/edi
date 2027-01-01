@@ -187,6 +187,8 @@ Rectangle {
                 // Return and leaving the field both commit; the second of the two finds nothing new. A
                 // refused name returns the field to the project's name and shows why, as ParameterField does.
                 function commit() {
+                    if (AppState.holds(nameInput))
+                        return;
                     ApplicationInfo.descriptionCommit(0, () => {
                         text = Qt.binding(() => tab.project ? tab.project.name : "");
                     });
@@ -208,6 +210,8 @@ Rectangle {
             DescriptionRow {
                 label: qsTr("Title")
                 EaElements.TextInput {
+                    id: titleInput
+
                     objectName: "project.title"
                     width: column.width - AppSizes.descriptionNameColumnWidth
                     placeholderText: qsTr("Enter project title here")
@@ -217,6 +221,8 @@ Rectangle {
 
                     // Return and leaving the field both commit; the second of the two finds nothing new.
                     function commit() {
+                        if (AppState.holds(titleInput))
+                            return;
                         ApplicationInfo.descriptionCommit(1, () => {
                             text = Qt.binding(() => tab.project ? tab.project.title : "");
                         });
@@ -227,6 +233,8 @@ Rectangle {
             DescriptionRow {
                 label: qsTr("Authors")
                 EaElements.TextInput {
+                    id: authorsInput
+
                     objectName: "project.authors"
                     width: column.width - AppSizes.descriptionNameColumnWidth
                     placeholderText: qsTr("Enter authors here, separated by ;")
@@ -236,6 +244,8 @@ Rectangle {
 
                     // Return and leaving the field both commit; the second of the two finds nothing new.
                     function commit() {
+                        if (AppState.holds(authorsInput))
+                            return;
                         ApplicationInfo.descriptionCommit(2, () => {
                             text = Qt.binding(() => tab.project ? tab.project.authors : "");
                         });
@@ -264,6 +274,8 @@ Rectangle {
                     onEditingFinished: commit()
 
                     function commit() {
+                        if (AppState.holds(descriptionInput))
+                            return;
                         ApplicationInfo.descriptionCommit(3, () => {
                             text = Qt.binding(() => tab.project ? tab.project.description : "");
                         });
@@ -314,6 +326,7 @@ Rectangle {
                     width: column.width - AppSizes.descriptionNameColumnWidth
                     elide: Text.ElideMiddle
                     text: Session.locationText
+                    textFormat: Text.PlainText
                 }
             }
             // The blocks by name, each with its icon in its colour, the count in the label (as

@@ -1,4 +1,4 @@
-"""Observe read-only model descriptions and native atom-site moment creation."""
+"""Observe the Structures columns and edit moments through the native controls."""
 
 import os
 import subprocess

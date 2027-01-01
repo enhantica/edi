@@ -98,6 +98,32 @@ TestCase {
         keyClick(Qt.Key_Tab);
         compare(field.text.trim(), text.trim(), "Actual keyboard input populates the optional field");
     }
+    function exposeCompactContacts(fields) {
+        form.attachedLog = Array.from({length: 40}, (_, index) => "diagnostic line " + index).join("\n");
+        press(one(form, "feedback.preview"));
+        app.height = 640;
+        const body = one(form, "feedback.body");
+        let viewport = body.parent;
+        while (viewport && typeof viewport.contentY !== "number")
+            viewport = viewport.parent;
+        verify(viewport, "The compact form has an actual scrolling viewport");
+        tryVerify(() => viewport.contentHeight > viewport.height, 2000, "The expanded preview overflows the compact body");
+
+        const point = Ui.clickPoint(viewport);
+        verify(point, "The compact feedback viewport receives wheel input");
+        mouseWheel(viewport, point.x, point.y, 0, -1200);
+        OnboardingProbe.advanceClock(1000);
+        tryVerify(() => fields.every(field => !Ui.rendered(field)), 2000,
+            "Real scrolling moves the complete contact row out of view");
+
+        mouseWheel(viewport, point.x, point.y, 0, 1200);
+        OnboardingProbe.advanceClock(1000);
+        tryVerify(() => fields.every(field => {
+            const box = field.mapToItem(viewport, 0, 0, field.width, field.height);
+            return Ui.rendered(field) && Ui.clickPoint(field) !== null &&
+                box.y >= 0 && box.y + box.height <= viewport.height;
+        }), 2000, "The reverse wheel scroll exposes every contact field for the real typing step");
+    }
     function payloadPreview() {
         const toggle = one(form, "feedback.preview");
         if (/^Show/.test(toggle.text))
@@ -276,8 +302,11 @@ TestCase {
         const message = one(form, "feedback.text"), text = "Typed question with punctuation: why?\nA second line.";
         message.text = text;
         if (data.status === 201) {
+            const fields = contacts();
+            if (data.tag === "created-auto")
+                exposeCompactContacts(fields);
             for (let index = 0; index < placeholders.length; ++index)
-                fill(contacts()[index], remembered[index]);
+                fill(fields[index], remembered[index]);
         }
         let completed = null, calls = 0, submitted = null;
         form.transport = function (url, body, done) {
@@ -286,20 +315,21 @@ TestCase {
             submitted = body;
         };
         const send = one(form, "feedback.send");
-        press(send);
-        compare(calls, 1, "One actual Send invokes only the injected transport");
-        compare(submitted.text, text, "Send accepts the multiline message without a type or a subject");
-        const obsolete = Probe.objectsWithProperty(form, "objectName").filter(item =>
+        const controls = Render.descendants(form.contentItem);
+        const obsolete = controls.filter(item =>
             ["feedback.kind", "feedback.subject"].includes(item.objectName));
         compare(obsolete.length, 0, "The feedback form has no type chooser or optional subject");
-        const visibleChoosers = Probe.objectsWithProperty(form.contentItem, "popup").filter(item =>
-            typeof item.currentIndex === "number" && Ui.rendered(item));
+        const visibleChoosers = controls.filter(item =>
+            item.popup !== undefined && typeof item.currentIndex === "number" && item.visible);
         compare(visibleChoosers.length, 0, "Renaming the feedback type chooser cannot keep it in the dialog");
-        const editableLines = Probe.objectsWithProperty(form.contentItem, "echoMode").filter(item =>
-            item.readOnly === false && Ui.rendered(item));
+        const editableLines = controls.filter(item =>
+            typeof item.echoMode === "number" && item.readOnly === false && item.visible);
         compare(editableLines.map(item => item.objectName).sort(),
             ["feedback.affiliation", "feedback.email", "feedback.name"],
             "The only editable single-line fields are optional contact details");
+        press(send);
+        compare(calls, 1, "One actual Send invokes only the injected transport");
+        compare(submitted.text, text, "Send accepts the multiline message without a type or a subject");
         verify(!Object.prototype.hasOwnProperty.call(submitted, "subject"), "The feedback form sends the message without a separate subject");
         compare(send.enabled, false, "The form prevents duplicate Send while the injected request is pending");
         completed(data.status);

@@ -1,0 +1,53 @@
+COMM sucrose 11-BM Le Bail
+!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
+0 7 1 19 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1
+!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
+2 2 1 0 2 0 4 0 0 2 10 1 1 0 0 1 1
+! Lambda1 Lambda2 Ratio Bkpos Wdt Cthm muR AsyLim Rpolarz 2nd-muR for Pattern# 1
+0.413259 0.413259 0 12 30 1 0 180 0 0
+!NCY Eps R_at R_an R_pr R_gl Thmin Step Thmax PSD Sent0
+100 0.1 0.9 0.9 0.9 0.9 1.500867 0.00099987 23.549941 0 0
+! 2Theta Background for Pattern# 1
+1.5000 490.41 21
+2.2500 363.18 31
+3.0000 340.47 41
+3.7500 353.95 51
+4.5000 431.77 61
+5.2500 510.75 71
+6.0000 410.29 81
+7.5000 324.14 91
+9.0000 278.25 101
+10.5000 296.03 111
+12.0000 290.18 121
+13.5000 268.31 131
+15.0000 269.80 141
+16.5000 278.44 151
+18.0000 285.00 161
+19.5000 322.93 171
+21.0000 309.73 181
+22.5000 318.62 191
+23.5500 294.61 201
+28 !Number of refined parameters
+! Zero Code SyCos Code SySin Code Lambda Code MORE -> Patt# 1
+0 11 0 0 0 0 0 0 0
+! Data for PHASE number: 1
+sucrose
+!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More
+0 0 0 0 0 1 2 0 0 0 0 0 0 7 0
+P 1 21 1 <--Space group symbol
+!Atom Typ X Y Z Biso Occ In Fin N_t Spc /Codes
+! Profile Parameters for Pattern # 1 Phase sucrose
+! Scale Shape1 Bov Str1 Str2 Str3 Strain-Model
+1 0 0 0 0 0 0
+0 0 0 0 0 0
+! U V W X Y GauSiz LorSiz Size-Model
+0.000644904 -0.0000698692 0.0000349346 0 0.00173 0 0 0
+0 0 211 221 231 0 0
+! a b c alpha beta gamma
+10.80938 8.66354 7.71471 90 102.98336 90
+251 261 271 0 281 0
+! Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L
+0 0 0 0 0 0 0.0011 0.0011
+0 0 0 0 0 0 241 241
+! 2Th1/TOF1 2Th2/TOF2 Pattern to plot
+1.500867 23.549941 1

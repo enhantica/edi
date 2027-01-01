@@ -45,6 +45,9 @@ class ProjectViewModel;
 // How a recorded fit ended, as the outcome key the app draws (FitOutcomes.qml): "success", "maxIterations",
 // "noStep", "notPhysical", "stopped", "superseded", "bestState" or "failed"; empty when the project holds no result.
 QString recorded_outcome(const edi::FitReading& fit);
+// Whether an outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped, superseded, failed,
+// refused or not applied is none.
+bool dataset_fitted(const QString& outcome);
 
 // The last fit's results, as diffraction-lib's "Least-squares fit results" table: roles
 // `icon` (a font icon), `metric`, `value` and `outcome` (the outcome key on the Overall status row, else
@@ -52,17 +55,21 @@ QString recorded_outcome(const edi::FitReading& fit);
 // What a scan's results say about the run as a whole: the files, those fitted, converged and not, the χ² range,
 // the run's outcome (its own Failed or Stopped, else the worst file's) and its time (negative: not known).
 struct ScanSummary {
-    // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations and its
-    // joint χ², never as files converged or failed.
+    // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations, its data
+    // points and its joint χ², never as files converged or failed.
     bool parametric = false;
+    bool cut_row = false;  // the last row of the results is incomplete, so its file has no result
+    bool reason_lost = false;  // the notes do not say why a file was refused
     QString iterations;
+    std::optional<int> data_points;
+    std::optional<int> free_parameters;
     QString joint_chi;
     int files = 0;
     int fitted = 0;
     int ok = 0;
     int failed = 0;
     int skipped = 0;             // files with no intensity above zero or whose fit could not start
-    long long negative_points = 0;  // rows skipped for a negative intensity, over every file
+    long long negative_points = 0;  // rows skipped for an intensity at or below zero without an uncertainty, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
     double chi_min = 0.0;
@@ -193,7 +200,9 @@ class FitResultListModel : public RowTableModel {
     QList<FitStepRow> steps() const { return steps_; }
     // A scan's summary instead (edi ADR-0017 §19): its outcome, the files fitted, the ok and fail counts and the χ²
     // range, from `analysis/results.csv`.
-    void setScan(const ScanSummary& summary);
+    // `goes_on`: the next fit continues the scan, which a cut last row is said for.
+    void setScan(const ScanSummary& summary, bool goes_on = false);
+    void sayCutRow(bool goes_on);
     void clear();
     // All the window shows, kept over a run that takes nothing over.
     struct Shown {
@@ -234,6 +243,8 @@ class FitViewModel : public QObject {
     // A scan project with some datasets fitted and some not: Start fitting reads Continue fitting, and fits from
     // the first unfitted one. `canReset`: Reset fits can clear the scan's fit results (one Undo step).
     Q_PROPERTY(bool continuable READ continuable NOTIFY continuableChanged)
+    // What the fit button does and is named for: "stop", "refit", "continue" or "fit".
+    Q_PROPERTY(QString action READ action NOTIFY actionChanged)
     Q_PROPERTY(bool canReset READ canReset NOTIFY canResetChanged)
     // The fitting mode is a scan's, sequential or independent: the Evolution tab and Follow are shown only then.
     Q_PROPERTY(bool scanMode READ scanMode NOTIFY scanModeChanged)
@@ -308,8 +319,13 @@ class FitViewModel : public QObject {
     // The fitted values somebody changed since the fit whose result is shown, named for a reader; empty when none is
     // (edi ADR-0152). The result stays and is marked with them until the next fit, or until Undo brings them back.
     Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
+    // Either of the two: the status bar and the results window say Outdated.
+    Q_PROPERTY(bool outdated READ outdated NOTIFY outdatedChanged)
+    // The status bar shows a fit's result, not outdated: its numbers are those of the values on the screen.
+    Q_PROPERTY(bool current READ current NOTIFY currentChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
+    Q_PROPERTY(bool reasonLost READ reasonLost NOTIFY reasonLostChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
     Q_PROPERTY(bool scanRefused READ scanRefused NOTIFY scanRefusedChanged)
     Q_PROPERTY(QString scanFiles READ scanFiles NOTIFY scanFilesChanged)
@@ -337,17 +353,16 @@ class FitViewModel : public QObject {
     const edi::FitSequencePlan* beginStagedSequence(edi::FitSequenceOptions options, std::uint64_t attempt,
                                                     std::function<void(const std::vector<edi::FitSequenceStageOutcome>&)> fit_ended);
     bool stagedSequenceOpen() const noexcept { return job_ && job_->sequence_begun(); }
-    // Why the begun sequence was refused before any stage, or empty.
+    // Why the begun sequence was refused before any stage, with what it has to say of that, or empty.
     QString stagedRefusal() const {
         const auto* report = job_ ? job_->sequence_report() : nullptr;
         if (!report || report->status != "refused") return {};
-        QString said = QString::fromStdString(report->reason);
-        for (const auto& warning : report->scale_warnings) said += QLatin1Char('\n') + QString::fromStdString(warning);
-        return said;
+        return QString::fromStdString(edi::fit_sequence_refusal(*report));
     }
     // Nothing of it is left to run, its closing fits included; and it ended stopped, which adopts nothing.
     bool stagedSequenceFinished() const noexcept { return job_ && job_->sequence_finished(); }
     bool stagedSequenceCancelled() const noexcept { return job_ && job_->sequence_cancelled(); }
+    bool stagedSequenceRestored() const noexcept { return job_ && job_->sequence_adopts_nothing(); }
     // What its next fit starts from: the boxes, relations and values to show before the press.
     std::optional<edi::FitSequenceInputs> stagedInputs() const { return job_ ? job_->sequence_inputs() : std::nullopt; }
     std::optional<edi::FitSequenceStageOutcome> stagedOpenRow() const { return job_ ? job_->sequence_open_row() : std::nullopt; }
@@ -374,6 +389,7 @@ class FitViewModel : public QObject {
                               std::vector<std::pair<std::string, bool>> flags, bool relations);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     bool continuable() const { return continuable_; }
+    QString action() const { return action_; }
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
     bool scanning() const { return scanning_; }
@@ -387,12 +403,16 @@ class FitViewModel : public QObject {
     QString eta() const { return eta_; }
     bool outOfDate() const { return out_of_date_; }
     QStringList changedSinceFit() const { return changed_since_fit_; }
+    // Of the result shown: a scan's is of its template, a dataset's own fit of its own values and points.
+    bool outdated() const { return (scan_last_ && out_of_date_) || !changed_since_fit_.isEmpty(); }
+    bool current() const { return !outdated() && dataset_fitted(outcome_); }
     // The files the scan has processed (fitted or skipped), and those it has fitted, of all its files.
     int scanProcessed() const { return scan_.processed(); }
 #if EDI_UI_INSTRUMENTATION
     const QJsonObject& traceScanCompletion() const { return trace_scan_completion_; }
 #endif
     int scanFitted() const { return scan_.fitted; }
+    bool reasonLost() const { return scan_.reason_lost; }
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
     // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose
@@ -594,6 +614,7 @@ class FitViewModel : public QObject {
    signals:
     void runningChanged();
     void continuableChanged();
+    void actionChanged();
     void canResetChanged();
     void scanModeChanged();
     void parametricChanged();
@@ -626,6 +647,7 @@ class FitViewModel : public QObject {
     void recordNoteChanged();
     void outcomeChanged();
     void scanSummaryChanged();
+    void reasonLostChanged();
     void scanFilesChanged();
     void scanOkChanged();
     void scanFailedChanged();
@@ -639,6 +661,8 @@ class FitViewModel : public QObject {
     void etaChanged();
     void outOfDateChanged();
     void changedSinceFitChanged();
+    void outdatedChanged();
+    void currentChanged();
     // A scan ended with its rows on disk (finished or stopped).
     void scanFinished();
     // A fit ended with a result the project now holds (finished, cancelled or stopped early).
@@ -881,6 +905,9 @@ class FitViewModel : public QObject {
     void setScanning(bool scanning);
     void setScanRefused(bool refused);
     void setContinuable(bool continuable);
+    void syncAction();
+    bool offersContinue() const;
+    void syncCutRow();
     // Continue fitting and Reset fits from the scan's fitted count and the mode.
     void syncScanState();
     void setScanCounts(const ScanSummary& counts, const QString& file);
@@ -977,6 +1004,7 @@ class FitViewModel : public QObject {
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
+    QString action_ = QStringLiteral("fit");
     QStringList changed_since_fit_;
     bool parametric_ = false;
     int round_done_ = 0;

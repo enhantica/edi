@@ -1,5 +1,6 @@
 """Read the correlation model from the actual Python and CLI HTML writers."""
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -31,7 +32,9 @@ def surface_matrix(folder, surface):
     path = folder / (surface + '-template-proof.html')
     if surface == 'python':
         project = edi.Project.load(folder)
-        project.report.save_html(path, offline=False, correlation_threshold=0.0)
+        # Saving says so on the standard output, which carries only this script's answer.
+        with contextlib.redirect_stdout(sys.stderr):
+            project.report.save_html(path, offline=False, correlation_threshold=0.0)
     else:
         completed = subprocess.run(
             [

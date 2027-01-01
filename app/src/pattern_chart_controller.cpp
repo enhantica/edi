@@ -1539,6 +1539,15 @@ void PatternChartController::refresh() {
         }
         append_legend_entry(legend, table, shown_, hidden_, dark_, series);
     }
+    const bool thin = thin_bars_ && measured_drawing_ == QLatin1String("bars") && !report_ && structure_curves.empty() &&
+                      !bragg_ids.empty();
+    const QColor bar_colour = colour_of(thin ? "bragg.0" : "calc");
+    for (ChartLegendModel::Entry& entry : legend) {
+        if (thin && calculated != nullptr && entry.key == QString::fromStdString(calculated->id)) {
+            entry.color = bar_colour;
+            entry.labelColors.fill(bar_colour.name(QColor::HexArgb));
+        }
+    }
 
     const auto [x_low, x_high, y_low, y_high, y_step, y_anchor] = mainRanges(measured, calculated);
     // The areas whose axes move are emptied before anything is published; the others are valid on the axes they have.
@@ -1562,13 +1571,13 @@ void PatternChartController::refresh() {
     publish(y_anchor_, y_anchor, &PatternChartController::yTickAnchorChanged);
 
     const bool pending = publishPanes(table, measured, calculated, residual, rows, shown_rows);
-    // While a value is dragged a filled area waits for the release and a series whose points a step does not change is
-    // left alone: Qt Graphs triangulates an area each time it is set, the largest part of a step (edi ADR-0070).
+    // While a value is dragged a filled area waits for the release. A series whose points a drawing does not change is left
+    // alone, as at the release itself: Qt Graphs draws a series again each time it is set (edi ADR-0070).
     const Fills fills = fillsOf(shown_, held, clear_fills);
     for (const auto& [series, points] : fills.series) {
-        if (!laying_out && (!held || !holds(series, points))) replace(series, points);
+        if (!laying_out && !holds(series, points)) replace(series, points);
     }
-    if (!laying_out && fills.marks_set && !(held && measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high)))
+    if (!laying_out && fills.marks_set && !measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high))
         measured_layer_->setData(fills.marks, fills.marks_low, fills.marks_high);
     if (std::isfinite(fills.bar_width) && fills.bar_width != bar_width_) {
         bar_width_ = fills.bar_width;
@@ -1591,6 +1600,7 @@ void PatternChartController::refresh() {
     publish(structure_curve_colors_, curve_colours, &PatternChartController::structureCurveColorsChanged);
     publish(has_calculated_, calculated != nullptr, &PatternChartController::hasCalculatedChanged);
     publish(calculated_color_, colour_of("calc"), &PatternChartController::calculatedColorChanged);
+    publish(calculated_bar_color_, bar_colour, &PatternChartController::calculatedBarColorChanged);
     publish(background_color_, colour_of("bkg"), &PatternChartController::backgroundColorChanged);
     publish(residual_color_, colour_of("resid"), &PatternChartController::residualColorChanged);
     publish(excluded_color_, colour_of("excluded"), &PatternChartController::excludedColorChanged);

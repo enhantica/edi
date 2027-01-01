@@ -13,7 +13,7 @@ from tests.fixtures.c06_t8.descent_contract import FORMER, RETIRED, VALID, adver
 
 ROOT = Path(__file__).resolve().parents[3]
 PRODUCT = 'edi'
-SOURCE = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project'
+SOURCE = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project'
 SCOPES = {
     'feature_docs': ('docs/dev/features.md',),
     'gui_capture': ('website/surfaces/docs/assets/gui/scan/scan-analysis-extras.json',),
@@ -80,7 +80,18 @@ def test_retired_project_descent_warns_once_migrates_and_stays_migrated(tmp_path
         assert actual == 'fast_descent', 'The replacement selection must survive both round trips'
 
 
-@pytest.mark.parametrize('group', SCOPES)
+@pytest.mark.parametrize(
+    'group',
+    [
+        pytest.param(
+            group,
+            marks=pytest.mark.live_examples('The published surface must omit retired choices.'),
+        )
+        if group in {'user_docs', 'examples'}
+        else group
+        for group in SCOPES
+    ],
+)
 def test_retired_descents_are_not_advertised_on_public_surfaces(group):
     found = advertisements(ROOT, SCOPES[group])
     assert not found, 'Retired descents must not be advertised as choices: ' + '; '.join(found)
@@ -131,7 +142,7 @@ def test_retirement_prose_does_not_advertise_an_active_choice(tmp_path):
 
     path.write_text(
         'The two descents (`fast_descent_linear_snap`,\n'
-        '`fast_descent_guarded_linear_snap`) are\nretired (ADR-0125).\n'
+        '`fast_descent_guarded_linear_snap`) are\nretired (crysta).\n'
     )
     assert not advertisements(tmp_path, [path.name]), (
         'Retirement prose retains its meaning when names and the predicate wrap across lines'

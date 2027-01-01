@@ -113,7 +113,11 @@ def check_bank_receipt(bank, expected_count, *, geometry):
     ('case', 'conversion'),
     [
         ('segments', ('line-segment', 'fixed background pattern', 'chebyshev')),
-        ('magnetic', ('nuclear phase', 'magnetic phase', 'equivalences')),
+        pytest.param(
+            'magnetic',
+            ('nuclear phase', 'magnetic phase', 'equivalences'),
+            marks=pytest.mark.live_examples('The recorded GSAS-II job reads this example.'),
+        ),
         ('xray-geometry', ('centidegree', 'cell volume')),
     ],
 )

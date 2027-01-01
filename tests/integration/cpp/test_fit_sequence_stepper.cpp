@@ -1,3 +1,6 @@
+// live_examples: The shipped-model inventory reads the actual app catalogue.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -34,7 +37,7 @@ struct Example {
                           std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 
     explicit Example(bool narrow, double high = 64.0) {
-        fs::copy(fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+        fs::copy(fs::path(__FILE__).parent_path() / "../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project",
                  directory, fs::copy_options::recursive);
         if (!narrow) return;
         // Keep just the measured points in the chosen range.
@@ -387,7 +390,7 @@ phase 1
         // the sequence from replacing it with an estimated background before fitting.
         measured.intensity_meas = bank.data->intensity_calc.values();
         if (scenario == "pure") {
-            // A fit without any residual has an s.u. of 0, which counts as unknown (ADR-0092 of crysta). A residual odd
+            // A fit without any residual has an s.u. of 0, which counts as unknown. A residual odd
             // about the reflection keeps the width at its start, as the peak's derivative by its width is even.
             auto counts = measured.intensity_meas.get();
             const std::size_t middle = counts.size() / 2;
@@ -582,7 +585,7 @@ _data.intensity_meas_su
 
 TEST_CASE("Shipped example models give no parameter a false finished-fit mark") {
     const auto root = fs::path(__FILE__).parent_path() / "../../..";
-    std::ifstream input(root / "app/examples/metadata.json");
+    std::ifstream input(root / test_example_roots::live_app / "metadata.json");
     REQUIRE_MESSAGE(input.is_open(), "The witness reads the complete shipped Examples catalogue");
     const auto catalogue = edi::json::parse({std::istreambuf_iterator<char>(input), {}});
     const auto& examples = catalogue.at("examples").object("examples");

@@ -102,7 +102,7 @@ struct TutorialStep {
     Q_GADGET
     QML_VALUE_TYPE(tutorialStep)
     Q_PROPERTY(QString text MEMBER text CONSTANT)
-    // The callout's heading: what the step is about, in one to three words.
+    // The callout's heading: what the step is about, in a few words on one line.
     Q_PROPERTY(QString title MEMBER title CONSTANT)
     Q_PROPERTY(QString page MEMBER page CONSTANT)
     Q_PROPERTY(QString target MEMBER target CONSTANT)
@@ -273,7 +273,9 @@ class ApplicationInfo : public QObject {
         NumberOwnUncertainty,
         NumberExponent,
         NumberWrittenNarrow,
-        NumberAxisStep
+        NumberAxisStep,
+        NumberResting,
+        NumberTyped
     };
     Q_ENUM(NumberOperation)
     enum FitOutcomeOperation { FitIcon, FitRing, FitWord, FitMeaning, FitColor, FitTextColor };
@@ -461,8 +463,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const;
     Q_INVOKABLE void openProjectSavePicker(const QJSValue& target) const;
     Q_INVOKABLE void acceptProjectSavePicker(bool zip) const;
-    // A Save As picker's answer: true while the project it was opened over is still published, and once only.
-    Q_INVOKABLE bool takeProjectSavePicker() const;
+    Q_INVOKABLE void finishProjectSavePicker() const;
     // Another project replaces the open one: the window's questions and Save As about it end (Session::projectReplacing).
     Q_INVOKABLE void retireProjectAsks() const;
     Q_INVOKABLE void dropProject(const QJSValue& drop) const;

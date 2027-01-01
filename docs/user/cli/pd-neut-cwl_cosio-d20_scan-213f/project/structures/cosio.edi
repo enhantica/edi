@@ -52,8 +52,8 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Co1 0() 1() 0() Mx,My,Mz 1 90 90
-Co2 0 1() 0 0,My,0 1 90 90
+Co1 0() 2.5() 0 Mx,My,Mz 2.5 90 90
+Co2 0 2() 0 0,My,0 2 90 90
 
 loop_
 _magnetic_form_factor.type_symbol

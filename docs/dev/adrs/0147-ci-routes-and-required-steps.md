@@ -62,13 +62,26 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux's night cadence has 55 test parts. The 53 base parts in `ci-shards.json` include dedicated parts for the
-  walkthroughs, the lesson results and three groups of assistant UI cases, each of which the report requires. The planner adds one
-  part for each of the two cases in the
-  `app-long` group in `tests/test-groups.json`. The ThreadSanitizer check runs once in its own job,
-  `two threads · Linux`. The pull request plan has six parts.
+- `python3 tools/ci/ci_shard.py plan Linux night` lists Linux's night test parts. `night_shards` in `ci-shards.json`
+  counts them, with the dedicated parts of `night_apart`: the walkthroughs, two parts of the lesson results, nine of
+  ordinary assistant interface cases, four of the slow shown fits, five of the shown fit sequences and two of the
+  project-load cases. The report requires each of these parts. The planner adds one part for each of the two cases in
+  the `app-long` group in `tests/test-groups.json`, and `night_more` adds eight general parts. That makes 110
+  parts: 100, 8 and 2. A case of `app-long` is planned at 1000 s: the two took 907 and 1000 s on 1 January 2027.
+- The number follows from the measured times: no Linux night part is planned over 15 minutes of tests, apart from the
+  `app-long` cases, and a general part has about 7. Of a part's 25 minutes before its tests stop, the set-up takes about
+  10, measured on 1 January 2027, and 15 at most. That day 77 parts were planned to end after 21 minutes, and 13 of them
+  were cut. When a full run ends with new times, they go into `app-durations.json`, and the counts are raised if the
+  plan then breaks this rule. One more part costs about 10 minutes of a machine.
+- The lint job refuses a test part of any platform that is planned to end, set-up included, less than 3 minutes before
+  its tests stop (`tools/ci/ci_shape.py`). In the run of 1 January 2027 the parts ended at most 2.7 minutes later than
+  their set-up and the times of their tests.
+- `tools/ci/assistant_split.py` fills the assistant's night parts by the times in `assistant-seconds.json`: at most 15
+  minutes of tests each, since the set-up takes up to 9. A long function is cut into its data rows. A part that
+  reaches its time limit ends the program and records every case it did not reach as not run.
+- The ThreadSanitizer check runs once in its own job, `two threads · Linux`. The pull request plan has six parts.
   The shared parts are assigned Python and Qt Quick files and other test steps by the measured times in ADR-0121. The
-  Linux system tier has 24 parts. The onboarding capture and GUI watchdog traces are made once a run by
+  Linux system tier has 44 parts. The onboarding capture and GUI watchdog traces are made once a run by
   `app inputs · Linux` and handed to the app test parts.
 - A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
   own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, since a build alone can take
@@ -113,18 +126,18 @@ run them. `Report` compares that list with what the parts recorded.
 
 - Each test writes a line when it starts and one when it ends, with its outcome, time and failure text
   (`tools/ci/outcomes.py`). pytest, the C++ programs, the Qt Quick files, the lessons and the browser checks all
-  write the same form. A Qt function normally has the worst outcome of its data rows. A file with
+  write the same form. A part that is cut writes each planned test it did not reach as `not run`. `Report` counts
+  these in a column of their own, lists them by name, and is red for them. A Qt function normally has the worst outcome of its data rows. A file with
   a declared data-row schedule lists, runs and records each scheduled tag by its full Qt selector.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
   test. The rule is 30 minutes for a job. The Linux test parts keep to it; the macOS test parts have
   240 until a run passes. At 30 every part was cut inside the shared set-up of the project tests (2026-12-26), and at 90
-  before the Qt Quick files ended (2026-12-28). In a macOS full run the assistant's interface tests, about 160 minutes,
-  have a fifth part of their own, about 175 with its set-up; by the times of the steps that ended, each of the other
-  four needs about 150.
-  More parts were rejected: each repeats about 20 minutes of set-up and builds the shared set-up of the project tests again.
-- The macOS report requires every planned test part, and a green step of the assistant's interface tests on the part
-  planned for them.
+  before the Qt Quick files ended (2026-12-28). The macOS full run has seven parts: four general test parts
+  and one part each for the ordinary Assistant interface cases, the shown and sequence cases together, and
+  the three project-load steps.
+- The macOS report requires every planned test part, and a green result of five steps on the parts planned for them: the
+  ordinary assistant interface cases, the shown and sequence cases, and the three project-load steps.
 - On macOS the assistant's interface tests stop after 205 minutes. Their results stay in the step's log, which is filtered
   and is there after a cut too. The other macOS steps that take minutes and had no limit (the C++ tests, the CLI projects,
   the assistant's edits, the screenshot capture; at most 8 measured) have 30.
@@ -133,8 +146,8 @@ run them. `Report` compares that list with what the parts recorded.
 - The Linux system parts have 115 minutes for a time: 8 for the set-up, 85 for the tests, 15 for the seeded series of
   the first part and 5 at the end. At 90 that series was not run (2026-12-29). At 30, twelve of the 24 were cut
   (2026-12-26), so there were no times to split them by. The first full run whose parts all end gives those times;
-  then the parts are split by them and the limit goes back to 30. More parts now was rejected: without times they
-  would be split by count again.
+  then the parts are split by them and the limit goes back to 30. The times of the night of 30 December 2026 allow
+  44 parts; the limit goes back once a run has shown that they all end in time.
 - A step that prepares an input for some tests does not hold back the others when it fails. It stays red, the tests run,
   and one that fails or would skip for want of that input fails as "not prepared" (`tools/ci/not_prepared.py`). On
   28 December 2026 one crashed screenshot capture had left out a part's whole app group.
@@ -157,10 +170,19 @@ run them. `Report` compares that list with what the parts recorded.
   the wheel as the release does, with the qualified SDK, and the wheels its offline lesson run installs
   (`EDI_TUTORIAL_WHEEL`, `EDI_TUTORIAL_WHEELHOUSE`); `docs` keeps the built site (`EDI_DOCS_SITE`). A part whose
   input job failed runs without that input, so those gates fail by name.
+- A job with the step "Keep every test's outcome" that kept no record is a red of `Report` under its own name,
+  whatever its own result. A part planned to run only whole projects or documents, or any part of a pull request
+  without core tests, writes an empty record instead. The list of a route without tests says so in one line.
+  The verification notebooks are listed and recorded like the other tests.
 - A listed test with no outcome, an unfinished one, and one that ran unlisted fail `Report`. The newest attempt of
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
   accepted run may not skip there. There is no list of allowed skips.
+- Every test file and native test program has a CI job, or stands in `tests/tests-without-a-job.toml` with its reason
+  and a last day (`tools/checks/tests_have_a_job.py`, part of lint). Until January 2027 the Qt Quick files in
+  `tests/fixtures/app_cases` ran in no job. They run with the Qt Quick tier now, and a pull request that builds the app
+  runs those on save, load, fit, undo and export (`app-user-data` in `tests/test-groups.json`). The nightly also runs
+  the small native test programs (`tools/ci/app-test-programs.sh`).
 - The Qt Quick tier starts one process per file or scheduled piece. A file with individually scheduled
   data rows or a per-function time limit starts one process per scheduled selector. The shard plan
   spreads files with an explicit minimum piece count across parts before assigning a second piece of

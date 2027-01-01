@@ -18,7 +18,7 @@ the merged engine baseline only in tests and fixtures. The visible generator
 `capture_tch.py` refuses another edi source or an unproven linked engine.
 This is a regression pin, not an independent correctness claim.
 The recorded Linux platform retains exact byte comparison. Other CI platforms use
-these unchanged pre-change samples with the published ADR-0057 bound:
+these unchanged pre-change samples with the published bound of crysta's fit report:
 `abs(actual - expected) <= max(5e-9 * abs(expected), 5e-10)` at every sample.
 The sample population and finite-value requirement remain exact. The platform
 branch is exercised explicitly; no platform is skipped and no post-change capture

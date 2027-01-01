@@ -84,3 +84,30 @@ and FullProf's Rwp as external targets. The free count and reduced χ² pin this
 - `fullprof/fit.pcr` `9a4f8f128dd48a3c1446237fff2cf3beae3ea7d831f728263faf867803c5ed90`
 - `fullprof/fit.out` `6c7a0e2236aa530add17eee4dbd3e613d993583887f3118e6f15c37d8b3286d7`
 - `fullprof/fit.sum` `b707f4be575422ba68ad5eb365a6353ecf7fe01314ebe06dc7b7e43a4b94512f`
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 16 | 13 |
+| reduced χ² | 45.61 | 45.78 |
+| R<sub>wp</sub> | 5.49 % | 5.52 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+The mode amplitudes 1, 2 and 4 are fixed at 0: the pattern does not determine the two along b, and the one along a ended at two standard uncertainties.
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b`. They belong to the former
+model, with all six mode amplitudes free.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| mode amplitude 1 | -0.2622873 | 2.6 | -0.01097181 | fixed |
+| mode amplitude 2 | -0.4394368 | 0.23 | -0.3674985 | fixed |
+| mode amplitude 4 | -1.00498 | 2.5 | -0.01093775 | fixed |

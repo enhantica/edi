@@ -164,6 +164,191 @@ def test_report_reconciles_build_inventory_against_newest_part_attempt(monkeypat
         )
 
 
+RECEIPTED = 'tests/integration/py/test_report_example.py::test_finished'
+INTERRUPTED = 'tests/integration/py/test_report_example.py::test_in_progress'
+UNREACHED = 'tests/integration/py/test_report_example.py::test_waiting'
+LISTED_ERROR = 'AssertionError tests/integration/py/test_report_example.py:12'
+PART_RECORD = 'outcomes-Linux-test-3-1/core-1-54.jsonl'
+
+
+def write_report_rows(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(''.join(f'{json.dumps(row)}\n' for row in rows), encoding='utf-8')
+
+
+def authored_part(folder, damage):
+    listed = [RECEIPTED]
+    plan = [RECEIPTED]
+    if damage == 'cut':
+        listed += [INTERRUPTED, UNREACHED]
+        plan = list(listed)
+    elif damage == 'plan-only':
+        plan.append(UNREACHED)
+    write_report_rows(
+        folder / 'tests-Linux-1/Linux.jsonl',
+        [{'id': node, 'platform': 'Linux', 'part': 'core', 'applicable': True} for node in listed],
+    )
+    record = folder / PART_RECORD
+    header = {
+        'platform': 'Linux',
+        'part': 'core 1/54',
+        'attempt': 1,
+        'runner': 'fixture-test',
+        'written': '2026-12-12T10:01:00Z',
+    }
+    write_report_rows(
+        record,
+        [
+            header,
+            {'plan': plan},
+            {
+                **outcome(RECEIPTED, 'failed'),
+                'phase': 'call',
+                'message': 'fixture assertion',
+                'error': LISTED_ERROR,
+            },
+        ],
+    )
+    if damage == 'torn-header':
+        record.write_text('{"platform":"Linux","part":', encoding='utf-8')
+    elif damage == 'cut':
+        with record.open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps({'start': INTERRUPTED}) + '\n{"id":')
+
+
+@pytest.mark.parametrize(
+    ('damage', 'expected', 'reason'),
+    [
+        (
+            'cut',
+            {RECEIPTED: 'known-red', INTERRUPTED: 'unfinished', UNREACHED: 'not run'},
+            f'{UNREACHED}: has no final outcome (not run)',
+        ),
+        ('torn-header', {RECEIPTED: 'not run'}, f'{PART_RECORD}: empty or cut short'),
+        (
+            'plan-only',
+            {RECEIPTED: 'known-red', UNREACHED: 'not run'},
+            f'{UNREACHED}: planned, and the build did not list it',
+        ),
+        ('complete-listed', {RECEIPTED: 'known-red'}, ''),
+    ],
+    ids=['cut', 'torn-header', 'plan-only', 'complete-listed'],
+)
+def test_report_counts_an_incomplete_part_from_its_recorded_plan(
+    monkeypatch, tmp_path, damage, expected, reason
+):
+    module = load(REPORT, monkeypatch)
+    authored_part(tmp_path, damage)
+    jobs = [
+        {'id': 1, 'name': 'build · Linux', 'run_attempt': 1, 'conclusion': 'success'},
+        {
+            'id': 2,
+            'name': 'test · Linux · 3/63',
+            'run_attempt': 1,
+            'conclusion': 'success',
+            'runner_name': 'fixture-test',
+            'started_at': '2026-12-12T10:00:00Z',
+            'completed_at': '2026-12-12T10:02:00Z',
+        },
+    ]
+    listed = module.known_reds.KnownRed(
+        owner='CI fixture',
+        reason='Authored assertion',
+        expires=date(2026, 12, 31),
+        platforms=('Linux',),
+        error=LISTED_ERROR,
+    )
+    monkeypatch.setattr(module.known_reds, 'read', lambda: {RECEIPTED: listed})
+    args = SimpleNamespace(
+        outcomes=tmp_path,
+        one_platform=True,
+        previous='',
+        save=tmp_path / 'saved.json',
+        summary=tmp_path / 'summary.md',
+    )
+
+    assert module.report_outcomes(args, jobs, jobs) == bool(reason), (
+        'Incomplete receipts fail Report while a complete listed failure counts'
+    )
+    rows = json.loads(args.save.read_text(encoding='utf-8'))
+    assert (
+        len(rows) == len(expected) and {row['id']: row['outcome'] for row in rows} == expected
+    ), 'Report saves one outcome per case and distinguishes incomplete work from a known red'
+    summary = args.summary.read_text(encoding='utf-8')
+    if reason:
+        assert reason in summary and 'Every test counted' not in summary, (
+            'The summary identifies the missing test or unusable receipt'
+        )
+    else:
+        assert 'Every test counted' in summary, (
+            'The complete known red counts as a terminal result'
+        )
+
+
+@pytest.mark.parametrize('torn_attempt', [1, 2], ids=['torn-earlier', 'torn-newest'])
+def test_report_judges_only_the_newest_attempt_of_each_part(monkeypatch, tmp_path, torn_attempt):
+    module = load(REPORT, monkeypatch)
+    write_report_rows(
+        tmp_path / 'tests-Linux-1/Linux.jsonl',
+        [{'id': RECEIPTED, 'platform': 'Linux', 'part': 'core', 'applicable': True}],
+    )
+    executions = []
+    for attempt in (1, 2):
+        started = f'2026-12-12T1{attempt}:00:00Z'
+        executions.append({
+            'id': attempt + 1,
+            'name': 'test · Linux · 3/63',
+            'run_attempt': attempt,
+            'conclusion': 'success',
+            'runner_name': 'fixture-test',
+            'started_at': started,
+            'completed_at': f'2026-12-12T1{attempt}:02:00Z',
+        })
+        record = tmp_path / f'outcomes-Linux-test-3-{attempt}/core-1-54.jsonl'
+        write_report_rows(
+            record,
+            [
+                {
+                    'platform': 'Linux',
+                    'part': 'core 1/54',
+                    'attempt': attempt,
+                    'runner': 'fixture-test',
+                    'written': f'2026-12-12T1{attempt}:01:00Z',
+                },
+                {'plan': [RECEIPTED]},
+                outcome(RECEIPTED),
+            ],
+        )
+        if attempt == torn_attempt:
+            record.write_text('{"platform":"Linux","part":', encoding='utf-8')
+    build = {'id': 1, 'name': 'build · Linux', 'run_attempt': 1, 'conclusion': 'success'}
+    args = SimpleNamespace(
+        outcomes=tmp_path,
+        one_platform=True,
+        previous='',
+        save=tmp_path / 'saved.json',
+        summary=tmp_path / 'summary.md',
+    )
+    monkeypatch.setattr(module.known_reds, 'read', dict)
+
+    newest_torn = torn_attempt == 2
+    status = module.report_outcomes(args, [build, executions[-1]], [build, *executions])
+    assert status == int(newest_torn), 'Only a tear in the newest attempt fails qualification'
+    saved = json.loads(args.save.read_text(encoding='utf-8'))
+    assert [(row['id'], row['outcome']) for row in saved] == [
+        (RECEIPTED, 'not run' if newest_torn else 'passed')
+    ], 'The newest attempt supplies the only counted outcome for the test'
+    summary = args.summary.read_text(encoding='utf-8')
+    if newest_torn:
+        assert 'outcomes-Linux-test-3-2/core-1-54.jsonl: empty or cut short' in summary, (
+            'The report names the torn newest artifact'
+        )
+    else:
+        assert 'Every test counted' in summary and 'empty or cut short' not in summary, (
+            'A clean retry clears the torn artifact from the previous attempt'
+        )
+
+
 FAILED_AT = 'AssertionError tests/system/py/test_windows_files.py:12'
 
 

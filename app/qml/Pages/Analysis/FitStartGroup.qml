@@ -31,7 +31,18 @@ DataTable {
 
     // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
     columnKinds: ["index", "name", "value", "uncertainty"]
-    // Widths from column types, not rows (ADR-0103 rule 4): the parameter, then its start and its value.
+    // The name's width from the model (ADR-0105): its line, which the cell draws without margins, or the plain name of a
+    // start no current parameter has.
+    columnTexts: ["",
+        {
+            role: row => {
+                const parameter = table.sourceModel.item(row, "parameter") as ParameterItem;
+                return parameter !== null ? ParameterNames.widthLine(parameter, nameLines) : table.sourceModel.text(row, "id");
+            },
+            bare: true
+        }
+    ]
+    property var nameLines: new Map()
 
     header: EaComponents.ListViewHeader {
         EaComponents.ListViewLabel {

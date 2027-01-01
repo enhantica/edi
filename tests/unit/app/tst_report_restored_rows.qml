@@ -100,10 +100,20 @@ Rectangle {
                 project.undo();
                 compare(report.writesPdf, true, "The settings-only restoration really reverses its edit");
             } else if (data.restore === "reset-undo") {
+                const csv = SettingsProof.text(location, "analysis/results.csv");
+                verify(csv.includes("file_path"), "The completed scan has persisted results to protect before confirmation");
                 project.fit.reset();
-                compare(project.fit.canReset, false, "Reset fits really clears the processed scan before Undo");
+                const name = "statusBar.fit.resetDialog";
+                const question = () => Probe.visibleDialogs(appWindow).find(dialog => dialog.objectName === name);
+                tryVerify(() => question()?.opened, 3000, "Reset asks before removing these scan results");
+                compare(SettingsProof.text(location, "analysis/results.csv"), csv, "The saved fit rows stay intact until the answer");
+                const accept = Ui.dialogButton(question(), name + ".ok");
+                verify(accept && accept.enabled, "The real reset confirmation exposes its enabled accept button");
+                mouseClick(accept, accept.width / 2, accept.height / 2);
+                tryCompare(project.fit, "canReset", false, 5000, "Accepted Reset clears the processed scan");
                 project.undo();
-                verify(project.fit.canReset, "Undo really restores the prior processed scan");
+                compare(project.fit.scanFitted, 0, "ADR-0149: Undo cannot recreate the scan results removed by Reset");
+                compare(SettingsProof.fileFacts(location, "analysis/results.csv").exists, false, "The removed result file does not return on disk after Undo");
             } else {
                 project.undo();
                 verify(!project.fit.canUndo, "The single-fit Undo actually consumes its captured fit snapshot");

@@ -12,11 +12,22 @@ from tests.fixtures.path_keys import repository_key
 from tests.fixtures.unmeasured_powder import retained_yap_experiment
 
 HERE = Path(__file__).parent
+# The title named the compound CeCoAl3 until its formula was corrected; nothing else changed.
+RENAMED = {
+    'docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project/project.edi': (
+        '"CeCoAl₃ [Pmma] · POLARIS @ ISIS"'.encode(),
+        '"CeCoAl₄ [Pmma] · POLARIS @ ISIS"'.encode(),
+    )
+}
 
 
 def retained_bytes(relative, data):
     name = repository_key(relative)
     data = retained_yap_experiment(name, data)
+    if name in RENAMED:
+        before, after = RENAMED[name]
+        assert data.count(after) == 1, 'The corrected title occurs once in the retained project'
+        data = data.replace(after, before)
     data = fast_descent_pins.previous_bytes(name, data)
     # The grouped seed stage authenticates the live bytes before reversing the declaration.
     if 'grouped' not in seed_update_rows().get(name, {}):

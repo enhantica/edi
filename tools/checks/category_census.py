@@ -63,6 +63,7 @@ TAG_FRAGMENTS = {'_min', '_max', '_step', '_size', '_strain', '_iso_', '_iso_rot
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
+    'core/src/cif_data.cpp': "CIF's column names of a powder pattern (ADR-0141)",
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
@@ -192,6 +193,12 @@ NOT_STORAGE = {
         'presence metadata kept with those categories (ADR-0078)'
     ),
     'Structure::geometry_source': 'what the stored geometry was computed from',
+    'ExperimentBase::declared_angle': (
+        "a bank's angle as its data file gives it, to order the banks of a load (ADR-0134)"
+    ),
+    'ExperimentBase::declared_difc': (
+        "a bank's DIFC as its data file gives it, to order the banks of a load (ADR-0134)"
+    ),
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'PdDataBase::axis_text': (
@@ -206,6 +213,8 @@ NOT_STORAGE = {
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
+    'ExperimentBase::opened_points': "an older file's points as opened, never saved (ADR-0152)",
+    'ExperimentBase::opened_weight': "an older file's weight as opened, never saved (ADR-0152)",
     'ExperimentBase::extracted_intensities_before_fit': (
         'the rows the last fit replaced, for undo; never saved'
     ),
@@ -237,6 +246,12 @@ NOT_STORAGE = {
     ),
     'FitResultRecord::shown_fitted_names': 'what the fit shown now varied, not saved',
     'FitResultRecord::lost_part': 'whether the model lost something the fit used, not saved',
+    'FitResultRecord::inputs': 'the values and the model the fit used, not saved (ADR-0152)',
+    'FittedInputs::model': "that model's text, not saved",
+    'FittedInputs::values': 'those values, not saved',
+    'Value::given': 'whether a save keeps the digits of one of them, not saved',
+    'Value::value': 'one of them, not saved',
+    'Value::uncertainty': 'its uncertainty, not saved',
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
     'FitResultRecord::rank_without_data': (
         'those of them no used data point depended on, with where each stood, not saved'

@@ -76,7 +76,7 @@ projects:
     executing: false
     verification: true
   - id: pd-neut-tof_cecoal-polaris_chebyshev
-    # CeCoAl3 with FullProf's Chebyshev background (Nba -5), against a FullProf fit.
+    # CeCoAl4 with FullProf's Chebyshev background (Nba -5), against a FullProf fit.
     executing: true
   - id: pd-neut-tof_ceo2-pearl_polynomial
     # CeO2 with FullProf's plain polynomial background (Nba 0), against a FullProf fit.
@@ -215,8 +215,8 @@ projects:
     # reference for lesson 3.14, which switches pd-neut-tof_si-sepd to this profile in the app.
     executing: true
   - id: pd-neut-tof_cecoal-polaris
-    title: "CeCoAl₃ on POLARIS"
-    short-name: "CeCoAl₃"
+    title: "CeCoAl₄ on POLARIS"
+    short-name: "CeCoAl₄"
     follows-diffraction-lib: refine-ncaf-wish
     executing: true
     user-facing: true

@@ -20,7 +20,8 @@ PROJECTS = {
     'editable': 'tests/fixtures/e04_t1/editable-project',
     'joint': 'tests/fixtures/e04_t5/joint',
 }
-FIT_PROJECT = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+FIT_PROJECT = 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+RELEASED_FIT_PROJECT = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 TIME_FIELDS = re.compile(
     rb'^_metadata\.(?:created|last_modified|timestamp)[ \t]+[^\n]*\n', re.MULTILINE
 )
@@ -106,11 +107,11 @@ def run_release(release_python_path, release_cli, work):
     before = shutil.copytree(ROOT / FIT_PROJECT, work / 'fit-input')
     release_source = work / 'release-source'
     archive = subprocess.check_output(
-        ['git', 'archive', f'v{VERSION}', FIT_PROJECT], cwd=ROOT, timeout=15
+        ['git', 'archive', f'v{VERSION}', RELEASED_FIT_PROJECT], cwd=ROOT, timeout=15
     )
     with tarfile.open(fileobj=BytesIO(archive)) as tar:
         tar.extractall(release_source, filter='data')
-    released_input = release_source / FIT_PROJECT
+    released_input = release_source / RELEASED_FIT_PROJECT
     if written_fit_parameters(before) != written_fit_parameters(released_input):
         raise ValueError('The release and current fixtures must start with the same cell')
     after = work / 'fit-output'
@@ -122,7 +123,7 @@ def run_release(release_python_path, release_cli, work):
     )
     reference['fit'] = {
         'before': written_fit_parameters(before),
-        'input': f'v{VERSION}:{FIT_PROJECT}',
+        'input': f'v{VERSION}:{RELEASED_FIT_PROJECT}',
         'after': written_fit_parameters(after),
     }
     if not reference['fit']['after'] or reference['fit']['before'] == reference['fit']['after']:

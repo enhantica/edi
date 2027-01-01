@@ -10,12 +10,14 @@ import edi
 import pytest
 
 LINE = 2 * math.degrees(math.asin(1.5 / (2 * 3.88)))
-EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+EXAMPLE = (
+    Path(__file__).resolve().parents[3] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+)
 
 
-def opened_again(tmp_path, count):
+def opened_again(tmp_path, count, offsets=(-1, 0, 1, 2)):
     """The CIF loaded into the example, saved and opened, before any calculation."""
-    rows = zip((LINE - 1, LINE, LINE + 1, LINE + 2), ('100', count, '144', '169'), strict=True)
+    rows = zip((LINE + offset for offset in offsets), ('100', count, '144', '169'), strict=True)
     path = tmp_path / 'counts.cif'
     path.write_text(
         'data_e\n_diffrn_radiation_probe neutron\n_diffrn_radiation_wavelength 1.5\n'
@@ -29,26 +31,28 @@ def opened_again(tmp_path, count):
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')
-def test_a_cif_with_an_unknown_count_is_opened_and_calculated_on_a_grid(tmp_path):
-    with pytest.warns(UserWarning, match='_pd_meas_counts_total not read'):
-        project = opened_again(tmp_path, '?')
+def test_a_cif_with_an_unknown_count_keeps_and_calculates_at_its_three_known_points(tmp_path):
+    offsets = (-0.08, 0, 0.08, 2)
+    with pytest.warns(UserWarning, match=r'\b1 of 4 points not read\b'):
+        project = opened_again(tmp_path, '?', offsets)
     experiment = project.experiments['e']
-    assert len(experiment.data.intensity_meas) == 0, 'No measured point is made up'
+    expected_angles = [round(LINE + offsets[index], 4) for index in (0, 2, 3)]
+    assert list(experiment.data.two_theta) == expected_angles, (
+        'The three known positions remain and the unknown point is absent after reopening'
+    )
+    assert list(experiment.data.intensity_meas) == [100, 144, 169]
+    assert list(experiment.data.intensity_meas_su) == [10, 12, 13]
     assert not list(experiment.linked_structures), 'The CIF names no phase, so none is linked'
     project.calculate()
-    angles, calculated = experiment.data.two_theta, experiment.data.intensity_calc
-    assert len(calculated) == len(angles) > 1000, 'The pattern is calculated on a grid of its own'
-    assert max(calculated) == 0, 'Without a structure nothing is calculated'
+    assert list(experiment.data.intensity_calc) == [0] * 3, (
+        'The calculation uses the three measured positions, with no phase to calculate'
+    )
     experiment.linked_structures.create(structure_id='lbco', scale=1.0)
     project.calculate()
-    near = {
-        angle: value
-        for angle, value in zip(angles, experiment.data.intensity_calc, strict=True)
-        if abs(angle - LINE) < 2
-    }
-    assert max(near.values()) > 0, 'With a structure linked, the pattern is not empty'
-    assert max(near, key=near.get) == pytest.approx(LINE, abs=0.05), (
-        'The first line stands at the angle of its lattice spacing'
+    assert list(experiment.data.two_theta) == expected_angles
+    left, right, far = experiment.data.intensity_calc
+    assert min(left, right) > max(0, far), (
+        'The two known points that flank the Bragg angle show a peak above the far point'
     )
 
 

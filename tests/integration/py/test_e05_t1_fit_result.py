@@ -30,14 +30,13 @@ from tests.fixtures.example_catalogue.current_selection import (
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
 from tests.fixtures.project_save import fit_scope
-from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
     declared_rule,
     require_saved_parameters,
     saved_parameters,
     six_digits,
 )
-from tests.fixtures.project_save.rounded_input import materialize as rounded_input
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
@@ -66,7 +65,7 @@ def scalars(text, prefix='_fit_result.'):
 
 def declared_background(case):
     # The authored project declaration owns identity, independently of its producer.
-    project = ROOT / case['path']
+    project = ROOT / fixed_source_path(case['path'])
     models = set()
     for experiment in experiment_blocks.source_files(project):
         if experiment.parent != project / 'experiments' or experiment.suffix != '.edi':
@@ -107,7 +106,7 @@ def projection(case):
 
 
 def test_cli_fixture_inventory():
-    cli = ROOT / 'docs/user/cli'
+    cli = ROOT / 'tests/fixtures/projects'
     registry = yaml.safe_load((cli / 'projects.yml').read_text())['projects']
     synthetic = 'pd-neut-cwl_nio-d20_synthetic'
     [synthetic_row] = [row for row in registry if row['id'] == synthetic]
@@ -153,9 +152,9 @@ def test_cli_fixture_inventory():
     assert scans == {witness['id']}, (
         'Every measured Joint scan in the CLI registry has its own point-record witness'
     )
-    assert witness == generate_joint_scan.declaration(ROOT / witness['project']), (
-        'The Joint scan fixture authenticates every declared input byte and its measured points'
-    )
+    assert witness == generate_joint_scan.declaration(
+        ROOT / fixed_source_path(witness['project'])
+    ), 'The Joint scan fixture authenticates every declared input byte and its measured points'
     assert len(witness['points']) == len(set(witness['points'])) == 213, (
         'The registered CoSiO scan must retain all 213 independent pattern identities'
     )
@@ -210,7 +209,7 @@ def test_cli_fixture_inventory():
 
 
 def codec_copy(case, target):
-    source = ROOT / case['path']
+    source = ROOT / fixed_source_path(case['path'])
     packed = experiment_blocks.packed_experiment(source)
     shutil.copytree(source, target)
 
@@ -239,39 +238,6 @@ def codec_copy(case, target):
     return target
 
 
-def carried_codec_reference(source, control_path, case, reference):
-    if any(
-        '_data.intensity_calc' in path.read_text()
-        for path in (source / 'experiments').glob('*.edi')
-    ):
-        # This is an independent rounded input control, never an engine-produced
-        # expected parameter set or a second Save through the same path.
-        control = rounded_input(source, control_path)
-        derived = rounded_model_reference(edi, control, case['record'])
-        points, free = int(derived['n_points_fitted']), int(reference['n_free_parameters'])
-        if points == 0:
-            # An empty assessment preserves the imported record, including absent
-            # factors; its historical fit count is not this truncated data's count.
-            return reference
-        reference |= {
-            'n_data_points': str(points),
-            'degrees_of_freedom': str(max(points - free, 0)),
-            'reduced_chi_square': str(derived['reduced_chi_square']),
-            'objective_value': str(derived['chi_square']),
-            **{
-                field: str(derived[metric])
-                for field, metric in (
-                    ('prof_r_factor', 'rp'),
-                    ('prof_wr_factor', 'rwp'),
-                    ('prof_wr_expected', 'rexp'),
-                    ('prof_cr_factor', 'crp'),
-                    ('prof_cwr_factor', 'cwrp'),
-                )
-            },
-        }
-    return reference
-
-
 @pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
 def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     source = tmp_path / 'source'
@@ -285,6 +251,12 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     codec_copy(codec_case, source)
     analysis = source / 'analysis/analysis.edi'
     reference = projection(case)
+    if case['id'] == INDEPENDENT_FIT:
+        # Before scope was stored, an independent fit identified itself by reporting each
+        # pattern's own reduced chi-square. A generic termination message means a joint fit.
+        reference['message'] = (
+            'standard: converged, reduced chi-square 1; sample: converged, reduced chi-square 2'
+        )
     analysis.write_text(
         analysis.read_text()
         + '\n'
@@ -294,7 +266,7 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     saved = tmp_path / 'saved'
     project.save_as(saved)
     actual = scalars((saved / 'analysis/analysis.edi').read_text())
-    reference = carried_codec_reference(source, tmp_path / 'rounded-control', case, reference)
+    # The record does not say which points it was of, so Save keeps every figure (ADR-0152).
     # The input's record is older than the scope; the save writes the one ADR-0154 gives it.
     assert 'scope' not in reference, 'The input states no scope of its own'
     reference |= {'scope': fit_scope.recorded(source)}
@@ -373,7 +345,7 @@ def check_legacy_save(case, tmp_path):
 def test_result_descent_provenance_survives_current_setting_change(status, tmp_path):
     case = next(row for row in CASES if row['id'] == 'pd-neut-cwl_lbco-hrpt_start-2')
     source = tmp_path / 'source'
-    shutil.copytree(ROOT / case['path'], source)
+    shutil.copytree(ROOT / fixed_source_path(case['path']), source)
     reference = projection(case)
     reference['descent'] = case['record']['descent']
     reference['exit_reason'] = reference['message'] = status
@@ -480,7 +452,7 @@ def test_zero_gain_converges_and_domain_blocked_positive_gain_stalls(stalled, tm
     materialize = runpy.run_path(str(ROOT / 'tests/fixtures/e05_t1/stop_projects.py'))[
         'materialize'
     ]
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     project = edi.Project.load(materialize(edi, source, tmp_path / 'source', stalled=stalled))
     outcome = project.analysis.fit()
     expected_status = edi.FitStatus.NO_STEP if stalled else edi.FitStatus.DONE
@@ -516,7 +488,7 @@ def test_valid_stop_fixture_still_refuses_a_missing_experiment_schema(tmp_path):
     materialize = runpy.run_path(str(ROOT / 'tests/fixtures/e05_t1/stop_projects.py'))[
         'materialize'
     ]
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     target = materialize(edi, source, tmp_path / 'source', stalled=True)
     assert edi.Project.load(str(target)) is not None, (
         'The genuine generated domain fixture must load before its missing-schema adversary'
@@ -564,7 +536,7 @@ def test_materialized_stop_keeps_actual_cwl_profile_and_refuses_its_removal(tmp_
     materialize = runpy.run_path(str(ROOT / 'tests/fixtures/e05_t1/stop_projects.py'))[
         'materialize'
     ]
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     target = materialize(edi, source, tmp_path / 'source', stalled=True)
     experiment = target / 'experiments/hrpt.edi'
     text = experiment.read_text()

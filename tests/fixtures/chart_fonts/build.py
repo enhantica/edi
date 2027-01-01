@@ -15,10 +15,12 @@ from tests.fixtures.scan_screen.build import browser_configuration, compile_jobs
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = (
     'tests/fixtures/loop_parameter_ids/line-segment',
-    'docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project',
+    'tests/fixtures/projects/sc-neut-cwl_pr2nio4-5c2/project',
     'tests/fixtures/report_evolution/project',
     'tests/fixtures/correlations/polynomial-3',
 )
+# The second font the page changes to. The app's own resources no longer hold it.
+FONT = 'app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf'
 PROBES = (
     'tests/system/app/ChartFonts.qml',
     'tests/unit/app/test_chart_fonts.cpp',
@@ -77,9 +79,11 @@ add_dependencies(chart_font_tests edi_app_build_commit)
 target_link_libraries(chart_font_tests PRIVATE edi_app_module edi_app_moduleplugin
     ${EDI_GUI_BASE_TARGETS})
 set_target_properties(chart_font_tests PROPERTIES AUTOMOC ON)
+edi_link_for_browser(chart_font_tests)
 set(font_probe ${PROJECT_SOURCE_DIR}/tests/fixtures/chart_fonts/WebFonts.qml
-    ${PROJECT_SOURCE_DIR}/tests/fixtures/chart_fonts/cases.json)
+    ${PROJECT_SOURCE_DIR}/tests/fixtures/chart_fonts/cases.json
 """
+        + f'    ${{PROJECT_SOURCE_DIR}}/{FONT})\n'
     )
     for index, relative in enumerate(FIXTURES):
         recipe += (

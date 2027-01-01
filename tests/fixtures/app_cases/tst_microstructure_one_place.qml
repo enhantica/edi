@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // The microstructure of a saved project shows in the Peak profile's table only: no group of its own on any tab,
@@ -13,7 +14,7 @@ Item {
     height: 900
 
     function example(name: string): url {
-        return Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`);
+        return ExampleRoots.fixedUrl(`${name}/project`);
     }
 
     PeakGroup {
@@ -42,14 +43,14 @@ Item {
                     }));
         }
         function test_no_group_of_its_own(data) {
-            verify(Session.openProject(root.example(data.tag)), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(root.example(data.tag)))), Session.lastError);
             verify(categories.contains("peak_profile"));
             for (const id of ["microstructure", "microstructure_shape", "microstructure_size_coefficient", "microstructure_strain_coefficient"])
                 verify(!categories.contains(id), id);
         }
 
         function test_every_field_is_under_the_table() {
-            verify(Session.openProject(root.example("pd-neut-cwl_lbco-hrpt")), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(root.example("pd-neut-cwl_lbco-hrpt")))), Session.lastError);
             compare(findChild(group, "microstructure.list").count, 1);
             const experiment = group.experiment;
             const phase = experiment.microstructureTable.text(0, "structureId");

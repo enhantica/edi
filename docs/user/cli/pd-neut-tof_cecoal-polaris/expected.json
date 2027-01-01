@@ -14,12 +14,17 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 32.0,
-      "kind": "reference",
+      "value": 31.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -107,23 +112,37 @@
       "tol_abs": 0.0011752631568,
       "tol_rel": null
     },
-    "param.Al3.occupancy.value": {
-      "value": 1.01977146,
-      "kind": "reference",
-      "tol_abs": 0.0074292384,
-      "tol_rel": null
-    },
     "iterations": {
-      "value": 5.0,
+      "value": 6.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 2.852890073,
+      "value": 2.857893413,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
+    }
+  },
+  "references": {
+    "engine": "FullProf 8.40",
+    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-tof_cecoal-polaris/reference.json",
+    "project": "tests/fixtures/projects/pd-neut-tof_cecoal-polaris",
+    "difference": "The value belongs to the model with the occupancy of Al3 free; the project now fixes it at 1.",
+    "quantities": {
+      "n_free": {
+        "value": 32.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
+      "param.Al3.occupancy.value": {
+        "value": 1.01977146,
+        "kind": "reference",
+        "tol_abs": 0.0074292384,
+        "tol_rel": null
+      }
     }
   }
 }

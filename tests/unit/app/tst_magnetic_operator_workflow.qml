@@ -1813,11 +1813,11 @@ O1 O a ${oxygen} 1 .2 Biso
         compare(row.fractY.value, .25, "A legal coordinate edit preserves the exact mirror tie");
         compare(row.wyckoffLetter, "d", "A coordinate edit on the orbit preserves its derived letter");
         verify(structure.text.text.includes("0.173"), "The saved structure text publishes the accepted coordinate");
-        const parent = group("parent_space_group", "extras");
+        const parent = group("parent_space_group", "info");
         const toStandard = findChild(parent, "parentSpaceGroup.transform");
         verify(toStandard && !toStandard.editable, "The omitted parent transform has a read-only display");
         Ui.scrollIntoView(toStandard);
-        tryVerify(() => Ui.rendered(toStandard), 2000, "The parent transform is visible in Extra");
+        tryVerify(() => Ui.rendered(toStandard), 2000, "The parent transform is visible on Info");
         const shown = String(toStandard.text || toStandard.placeholderText || toStandard.fieldValue).replace(/\s/g, "");
         compare(shown, "a,b,c;0,0,0",
             "A parent in the standard P n m a setting shows the identity to standard");
@@ -1911,7 +1911,8 @@ O1 O a ${oxygen} 1 .2 Biso
             const info = paneCategories("info");
             const actual = info.map(item => item.categoryId);
             const bonds = actual.includes("geom_bond") ? ["geom_bond"] : [];
-            const order = ["space_group_symop", "expanded_atom_site", ...bonds, "space_group_symop_magn_operation",
+            const order = ["space_group_symop", "expanded_atom_site", ...bonds, "parent_space_group",
+                ...(actual.includes("space_group_magn_transforms") ? ["space_group_magn_transforms"] : []), "space_group_symop_magn_operation",
                 "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"];
             if (actual.join(",") !== order.join(","))
                 placementFailures.push("Structure Info group order: " + actual.join(", "));
@@ -1946,13 +1947,15 @@ O1 O a ${oxygen} 1 .2 Biso
                     symbolFailures.push(field + " is missing or editable");
             }
             const extras = paneCategories("extras");
-            const extraOrder = ["scattering_length", "geom", "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms"];
+            const extraOrder = ["scattering_length", "geom", "magnetic_form_factor"];
             const current = extras.map(item => item.categoryId).filter(id => extraOrder.includes(id));
             const present = extraOrder.filter(id => current.includes(id));
-            if (!current.includes("parent_space_group") || !current.includes("magnetic_form_factor") ||
+            if (extras.some(item => ["parent_space_group", "space_group_magn_transforms"].includes(item.categoryId)) ||
+                !current.includes("magnetic_form_factor") ||
                 current.join(",") !== present.join(","))
                 placementFailures.push("Structure Extra crystal/magnetic order: " + current.join(", "));
         }
+        compare(placementFailures, [], "The added magnetic structure places its recorded groups on Info, with no duplicate on Extra");
         console.log("MONOCLINIC_SIDEBAR " + JSON.stringify({
             settings: settingsFailures, placement: placementFailures, symbols: symbolFailures
         }));
@@ -2334,7 +2337,8 @@ O1 O a ${oxygen} 1 .2 Biso
         const roles = Array.from(tip.contentItem.children).filter(item => item.modelData !== undefined);
         compare(roles.length, results.markedPeaks.length, "The tooltip displays one status for every marked reflection");
         for (const [position, role, indexed] of expected) {
-            const text = position.toFixed(4) + "° " + role;
+            // ADR-0017: a value without an s.u. is written without zeros at its end.
+            const text = Number(position.toFixed(4)) + "° " + role;
             const match = roles.find(item => Ui.text(item).split("\n").includes(text));
             verify(match, "The rendered Indexed tooltip lists " + text);
             verify(Render.descendants(match).some(item => item.icon === (indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused")), "The row carries the matching app status icon for " + text);

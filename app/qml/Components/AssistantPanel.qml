@@ -175,10 +175,13 @@ Popup {
     }
     required property Item toggleControl
     readonly property Item firstFocusItem: connectionButton
+    property AssistantQuestion questionCard: null
     readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
+    property bool userTypes: false  // in a text field outside the chat, which then keeps the keyboard
     onShownChanged: ApplicationInfo.panelShownChanged()
-    visible: ApplicationInfo.assistantAvailable && shown
+    // Out of the way while a tutorial's step or a link needs the side it covers.
+    visible: ApplicationInfo.assistantAvailable && shown && !AppState.assistantAway
     x: 0
     y: 0
     width: parent ? parent.width : 0
@@ -193,13 +196,26 @@ Popup {
     // Clip the moving sheet at the fixed sidebar viewport, including intermediate frames.
     clip: true
     background: null
+    readonly property int slideTime: AppState.contextChanges ? 0 : EaStyle.Times.translationChange
+    Binding {
+        target: AppState
+        property: "sheetMoving"
+        value: panel.visible && !panel.opened
+    }
+    Connections {
+        target: AppState
+        function onContextChanged() {
+            PopupRetirement.finish(panel);
+            assistantSheet.x = 0;
+        }
+    }
     enter: Transition {
         NumberAnimation {
             target: assistantSheet
             property: "x"
             from: Preferences.sideBarOnLeft ? -panel.width : panel.width
             to: 0
-            duration: EaStyle.Times.translationChange
+            duration: panel.slideTime
             easing.type: Easing.OutCirc
         }
     }
@@ -208,7 +224,7 @@ Popup {
             target: assistantSheet
             property: "x"
             to: Preferences.sideBarOnLeft ? -panel.width : panel.width
-            duration: EaStyle.Times.translationChange
+            duration: panel.slideTime
             easing.type: Easing.InCirc
         }
     }
@@ -470,7 +486,7 @@ Popup {
                         Accessible.name: ToolTip.text
                         KeyNavigation.priority: KeyNavigation.BeforeItem
                         KeyNavigation.backtab: connectionButton.accountView ? usageButton : panel.toggleControl
-                        KeyNavigation.tab: connectionButton.accountView ? composer.firstFocusItem : panel.toggleControl
+                        KeyNavigation.tab: connectionButton.accountView ? panel.questionCard?.firstFocusItem ?? composer.firstFocusItem : panel.toggleControl
                         onClicked: ApplicationInfo.panelConnectionActivated()
                     }
                 }
@@ -499,6 +515,7 @@ Popup {
                     visible: panel.assistant.workAccountHost.length > 0
                     Layout.fillWidth: true
                     text: visible ? qsTr("Work account · %1").arg(panel.assistant.workAccountHost) : ""
+                    textFormat: Text.PlainText
                     font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
                     elide: Text.ElideRight
                 }
@@ -553,6 +570,10 @@ Popup {
                         AssistantQuestion {
                             width: parent.width
                             assistant: panel.assistant
+                            userTypes: panel.userTypes
+                            previousItem: connectionButton
+                            nextItem: composer.firstFocusItem
+                            Component.onCompleted: panel.questionCard = this
                         }
                         AssistantTrial {
                             width: parent.width
@@ -688,9 +709,10 @@ Popup {
                     id: composer
                     Layout.fillWidth: true
                     assistant: panel.assistant
+                    userTypes: panel.userTypes
                     toggleControl: panel.toggleControl
                     popupBoundary: panel.contentItem
-                    previousFocusItem: composer.actionsControl.enabled ? composer.actionsControl : usageButton
+                    previousFocusItem: panel.questionCard?.lastFocusItem ? panel.questionCard.lastFocusItem : composer.actionsControl.enabled ? composer.actionsControl : usageButton
                     hasPreviousUserMessage: conversation.previousUserIndex >= 0
                     hasNextUserMessage: conversation.nextUserIndex >= 0
                     onPreviousUserRequested: conversation.jumpToUser(-1)
@@ -971,6 +993,7 @@ Popup {
                                 width: parent.width
                                 EaElements.Label {
                                     text: allowance.modelData.title
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                 }
                                 EaElements.Label {

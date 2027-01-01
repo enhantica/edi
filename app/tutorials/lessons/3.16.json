@@ -27,7 +27,7 @@
         },
         {
           "title": "Open the LaMnO₃ example",
-          "text": "Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf's `lamn_str` example, started at the values of FullProf's fit.",
+          "text": "Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf's `lamn_str` example, started away from FullProf's result.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lamn-3t2",
           "check": "example:pd-neut-cwl_lamn-3t2"
@@ -49,7 +49,7 @@
         },
         {
           "title": "Read the two models",
-          "text": "**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S₀₄₀.",
+          "text": "**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, starting at 0. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S₀₄₀.",
           "page": "experiment",
           "target": "microstructure.strain_model.0",
           "tab": "basic"
@@ -95,7 +95,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.54,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, down from 2.87 at the start of this fit. In the table, **Strain L** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, down from 162.36 at the start of this fit. In the table, **Strain L** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -170,7 +170,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.48,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again. **Strain S₀₄₀** is about 1630 with an s.u. of about 210: the strain is along b.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48, lower than with one strain for every direction. **Strain S₀₄₀** is about 6.5×10⁻⁹ Å⁻⁴ with an s.u. of about 0.8×10⁻⁹: the strain is along b.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -293,7 +293,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.34,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **Strain S₀₄₀** has fallen to about 0 with an s.u. near 300.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **Strain S₀₄₀** has fallen to about 0.",
           "page": "analysis",
           "target": "fit.results.list"
         },

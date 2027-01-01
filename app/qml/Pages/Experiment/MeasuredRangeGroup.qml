@@ -110,7 +110,8 @@ Column {
         scrollsInSidebar: true
         visible: group.experiment !== null && !group.experiment.calculationOnly
         defaultInfoText: qsTr("No measured points yet")
-        sourceModel: visible ? group.experiment.pattern : null
+        // Not by `visible`, which is false on a hidden page too: the rows would go and be made again at every visit.
+        sourceModel: group.experiment !== null && !group.experiment.calculationOnly ? group.experiment.pattern : null
 
         // Each structure's curve, one column per structure at the end of the row. A Repeater places its cells before
         // itself, so the Repeater, declared last, takes the last width, kept narrow.
@@ -118,7 +119,8 @@ Column {
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): the position, the
         // intensities, d, the background and the residual are numbers, the status a short text, then one number per
         // structure; each as wide as its content, the spare at the right end.
-        // The status column is as wide as its header, never cut ("short", not a fixed icon width).
+        // The status column is as wide as its header, never cut ("short", not a fixed icon width): its icons have no text.
+        columnTexts: ["", "", "", "", "", "", "", "", () => ""]
         columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "short"].concat(componentNames.map(() => "number"))
         // The position keeps every digit its file writes, so two neighbouring points never look alike, and a measured
         // intensity and its s.u. their six (ADR-0017).

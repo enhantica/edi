@@ -5,9 +5,13 @@
     python3 tools/ci/outcomes.py checks CADENCE FILE      list the browser checks for a build job
     python3 tools/ci/outcomes.py run CHECK -- COMMAND...  run one of those checks and record it
     python3 tools/ci/outcomes.py result CHECK STATUS SECONDS  record one that a script ran itself
+    python3 tools/ci/outcomes.py qt-list BINARY [--companion-suites] [SELECTOR...]
+    python3 tools/ci/outcomes.py qt-run BINARY [ARG...]       stream the listed program's results
 
 A part writes one JSON line when a test starts and one when it ends, to a file of its own under
-$EDI_OUTCOMES. Report compares those files with the list the platform's build job made.
+$EDI_OUTCOMES. Report compares those files with the list the platform's build job made. A Python or
+Qt part first writes the names of the tests it is going to run. One that is stopped writes each
+test it did not reach as `not run`; Report does so for a part that could not.
 pytest loads this file as a plugin (`-p tools.ci.outcomes`); the Qt, C++, lesson and browser
 drivers write the same lines. With EDI_TEST_LIST the plugin lists the collected tests instead.
 
@@ -25,6 +29,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -32,6 +37,8 @@ from pathlib import Path
 
 # A failed test's text is cut to its end, where the error is.
 MESSAGE = 4000
+# Where a test program that a signal ends leaves its stack (app/tests/crash_stack.cpp).
+STACKS = 'EDI_CRASH_STACKS'
 # Minutes left for the uploads after the tests stop, and for the running test to end by itself.
 RESERVE = 5
 GRACE = 3
@@ -98,10 +105,14 @@ def source() -> object | None:
 class Writer:
     """One part's file: a line naming the part, then a line for each start and each outcome."""
 
-    def __init__(self, folder: str | Path, part: str) -> None:
+    def __init__(self, folder: str | Path, part: str, *, resume: bool = False) -> None:
         self.lock, self.known = threading.Lock(), source()
-        path = Path(folder) / f'{re.sub(r"[^A-Za-z0-9]+", "-", part)}.jsonl'
+        self.waiting: dict[str, None] = {}  # planned, and neither started nor ended yet
+        path = self.path = Path(folder) / f'{re.sub(r"[^A-Za-z0-9]+", "-", part)}.jsonl'
         path.parent.mkdir(parents=True, exist_ok=True)
+        if resume and path.is_file():
+            self.file = path.open('a', encoding='utf-8', newline='\n')
+            return
         self.file = path.open('w', encoding='utf-8', newline='\n')
         attempt = int(os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
         # The runner and the time name the job execution that wrote the record (run_report.bind).
@@ -124,6 +135,7 @@ class Writer:
             self.file.flush()
 
     def start(self, test: str) -> None:
+        self.waiting.pop(test, None)
         self.write({'start': test})
 
     def end(
@@ -137,6 +149,7 @@ class Writer:
         error: str = '',
     ) -> None:
         """Record an outcome; a failure names its phase and what it raised, for the known reds."""
+        self.waiting.pop(test, None)
         message = self.shown(message.strip()[-MESSAGE:])
         row = {'id': test, 'outcome': outcome, 'duration': round(duration, 3), 'message': message}
         if phase:
@@ -144,6 +157,30 @@ class Writer:
         if error:
             row['error'] = error
         self.write(row)
+
+    def plan(self, tests: list[str]) -> None:
+        """Name the tests this part is going to run, before it runs any."""
+        self.waiting = dict.fromkeys(tests)
+        self.write({'plan': tests})
+
+    def rest(self) -> list[str]:
+        """Record each planned test that was not reached as `not run`, print and return them."""
+        left = seconds_left()
+        late = left is not None and left <= 0
+        why = 'the job reached its time limit' if late else 'its part ended'
+        tests, self.waiting = list(self.waiting), {}
+        for test in tests:
+            self.write(not_run(test, why))
+            print(f'not run: {test}')
+        if tests:
+            print(f'outcomes: {len(tests)} tests not run, {why} before them', flush=True)
+        return tests
+
+
+def not_run(test: str, why: str) -> dict:
+    """The record of a test that its part did not reach."""
+    message = f'not run: {why} before this test'
+    return {'id': test, 'outcome': 'not run', 'duration': None, 'message': message}
 
 
 def writer(part: str) -> Writer | None:
@@ -155,7 +192,7 @@ def writer(part: str) -> Writer | None:
 def read(path: Path) -> dict:
     """One part's record. A test that started and never ended has the outcome `unfinished`."""
     part, outcomes = None, {}
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             row = json.loads(line)
         except ValueError:  # the machine stopped while it wrote this line
@@ -163,6 +200,10 @@ def read(path: Path) -> dict:
         if part is None:
             part = {key: row[key] for key in ('platform', 'part', 'attempt')}
             part |= {key: row.get(key) for key in ('runner', 'written')}
+        elif 'plan' in row:
+            part['plan'] = row['plan']
+        elif {'qt_list', 'qt_inventory', 'qt_begin', 'qt_end'} & row.keys():
+            part.setdefault('qt', {}).update(row)
         elif 'start' in row:
             test = row['start']
             outcomes[test] = {
@@ -172,6 +213,8 @@ def read(path: Path) -> dict:
                 'message': 'the part stopped while this test ran',
             }
         else:
+            if row['id'] in outcomes and 'qt' in part:
+                part['qt']['duplicate'] = row['id']
             outcomes[row['id']] = row
     if part is None:
         raise ValueError(f'{path}: no part named')
@@ -357,6 +400,24 @@ def limit(minutes: float, what: str) -> None:
     signal.setitimer(signal.ITIMER_REAL, max(min(minutes * 60, left + GRACE * 60), 1))
 
 
+def crash_stacks(folder: str | Path) -> str:
+    """The stacks that crashed test programs left in this folder, which this empties.
+
+    The innermost frames come first and say the most, so each stack is cut at its end.
+    """
+    stacks = []
+    for file in sorted(Path(folder).glob('crash-*.txt')):
+        text = file.read_text(encoding='utf-8', errors='replace')
+        file.unlink()
+        # The bare addresses are for a program that ended before it had written the names.
+        bare, _, names = text.partition('\nNamed:\n')
+        if names.endswith('End of the stack\n'):
+            text = f'{bare.partition("\n#0 ")[0]}\n{names}'
+        shown = ''.join(f'{line[:200]}\n' for line in text.splitlines() if line)
+        stacks.append(shown[: MESSAGE // 2].rpartition('\n')[0])
+    return '\n'.join(stacks)
+
+
 class Recorder:
     """Write each test's start and outcome, print a failure at once, and stop in time."""
 
@@ -366,6 +427,8 @@ class Recorder:
         self.errors: dict[tuple[str, str], str] = {}
         self.timers: list[threading.Timer] = []
         self.late = False
+        self.stacks = tempfile.TemporaryDirectory(prefix='edi-crash-stacks-')
+        os.environ[STACKS] = self.stacks.name
 
     def pytest_runtest_makereport(self, item, call) -> None:
         if call.excinfo is not None:
@@ -386,6 +449,7 @@ class Recorder:
         def leave() -> None:
             import faulthandler  # noqa: PLC0415
 
+            self.target.rest()
             # os._exit skips Python's buffers and pytest's capture: hand back the job's own output
             # and write out what the running test printed, or the log loses all of it.
             capture = self.config.pluginmanager.getplugin('capturemanager')
@@ -409,23 +473,28 @@ class Recorder:
             timer.start()
             self.timers.append(timer)
 
-    def pytest_collection_modifyitems(self, config, items: list) -> None:
+    @staticmethod
+    def pytest_collection_modifyitems(items: list) -> None:
         files: dict[str, bool] = {}
         for item in items:
             path = item.nodeid.partition('::')[0]
             files[path] = files.get(path, True) and known_here().get(item.nodeid) is not None
         SHORT_SETUP.clear()
         SHORT_SETUP.update(path for path, every in files.items() if every)
-        if self.late and items:
-            config.hook.pytest_deselected(items=list(items))
-            print(f'outcomes: the job is out of time; {len(items)} tests not started')
-            items.clear()
+
+    def pytest_collection_finish(self, session) -> None:
+        # After every plugin has chosen this part's tests.
+        self.target.plan([item.nodeid for item in session.items])
+        if self.late and session.items:
+            session.config.hook.pytest_deselected(items=list(session.items))
+            print(f'outcomes: the job is out of time; {len(session.items)} tests not started')
+            session.items.clear()
 
     def pytest_sessionfinish(self, session) -> None:
-        if self.late:
-            session.exitstatus = 2
         for timer in self.timers:
             timer.cancel()
+        if self.target.rest() or self.late:
+            session.exitstatus = 2
 
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.reports[nodeid] = []
@@ -446,6 +515,11 @@ class Recorder:
             signal.setitimer(signal.ITIMER_REAL, 0)
         reports = self.reports.pop(nodeid, [])
         outcome, message = verdict(reports)
+        stacks = crash_stacks(self.stacks.name)
+        if stacks and outcome == 'failed':
+            message = f'{message}\n{stacks}'
+            if terminal := self.config.pluginmanager.get_plugin('terminalreporter'):
+                terminal.write_line(f'\nthe stack of a program that crashed in {nodeid}\n{stacks}')
         first = next((r for r in reports if r.failed), None)
         phase = first.when if first else ''
         error = self.errors.get((nodeid, phase), '') if first else ''
@@ -524,8 +598,158 @@ def stops(test: str, status: int) -> int:
     return status
 
 
-def main(argv: list[str]) -> int:
+# Qt's -datatags includes the suite, function and optional exact tag even when initTestCase fails.
+# -v1 announces the function before its first row and then emits the normal result for each row.
+QT_NAME = r'\w+(?:::\w+)+'
+QT_TAG = re.compile(r'^(\w+(?:::\w+)*) (\w+)(?: (.*))?$')
+QT_ENTER = re.compile(rf'^INFO\s*: ({QT_NAME})\(\) entering$')
+QT_RESULT = re.compile(rf'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: ({QT_NAME})\((.*)$')
+QT_STATUS = {'PASS': 'passed', 'BPASS': 'passed', 'SKIP': 'skipped', 'BFAIL': 'skipped'}
+
+
+def qt_writer(binary: str, *, resume: bool = False) -> Writer | None:
+    folder, part = os.environ.get('EDI_OUTCOMES'), os.environ.get('EDI_OUTCOME_PART')
+    if not folder or not part:
+        return None
+    number = os.environ.get('EDI_OUTCOME_START', '1')
+    return Writer(folder, f'{part} {Path(binary).name} start {number}', resume=resume)
+
+
+def qt_listing(
+    binary: str, arguments: list[str], selectors: list[str]
+) -> tuple[list[str], list[str]]:
+    result = subprocess.run(
+        [binary, *arguments, '-datatags'], check=True, stdout=subprocess.PIPE, text=True
+    )
+    selected = set(selectors)
+    found, matched, inventory = [], set(), []
+    for line in result.stdout.splitlines():
+        if match := QT_TAG.fullmatch(line):
+            suite, function, tag = match.groups()
+            selector = f'{function}:{tag}' if tag else function
+            case = f'{suite}::{function}' + (f'[{tag}]' if tag else '')
+            inventory.append(case)
+            if not selected or function in selected or selector in selected:
+                found.append(case)
+                matched.update((function, selector))
+    if not found or selected - matched:
+        raise ValueError(
+            f'{binary}: no Qt data tags for {sorted(selected - matched) or "the suite"}'
+        )
+    return found, inventory
+
+
+def qt_list(binary: str, selectors: list[str]) -> int:
+    target = qt_writer(binary)
+    if not target:
+        return 0
+    with target.file:
+        companion = selectors[:1] == ['--companion-suites']
+        mode = os.environ.get('EDI_OUTCOME_QT_INVENTORY')
+        try:
+            plan, required = (
+                qt_listing(binary, selectors, [])
+                if companion
+                else qt_listing(binary, [], selectors)
+            )
+            if mode == 'companions':
+                required += qt_listing(binary, ['--companion-suites'], [])[0]
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f'outcomes: {error}', file=sys.stderr)
+            target.write({'qt_list': []})
+            return 1
+        record = {'qt_list': plan}
+        if not selectors or mode:
+            record['qt_inventory'] = required
+        target.write(record)
+    return 0
+
+
+def stop_in_time(process: subprocess.Popen) -> threading.Event:
+    """End the program when the tests of this job must stop; the event says that this happened."""
+    cut = threading.Event()
+
+    def stop() -> None:
+        if process.poll() is None:
+            cut.set()
+            process.kill()
+
+    left = seconds_left()
+    if left is not None:
+        timer = threading.Timer(max(left, 0), stop)
+        timer.daemon = True
+        timer.start()
+    return cut
+
+
+def reported_case(function: str, tail: str, planned: list[str]) -> tuple[str, str]:
+    """The case and the message of a result line, from the text after its opening parenthesis."""
+    # Both the exact Qt tag and the message can contain parentheses.
+    for case in sorted(planned, key=len, reverse=True):
+        name, _, tag = case.partition('[')
+        end = f'{tag[:-1]})'
+        if name == function and (tail == end or tail.startswith(f'{end} ')):
+            return case, tail.removeprefix(end).strip()
+    tag, _, message = tail.partition(')')
+    return f'{function}[{tag}]' if tag else function, message.strip()
+
+
+def record_cut(target: Writer, waiting: list[str], running: str) -> None:
+    """Name each case the stopped program did not end. The next one of `running` had started."""
+    print('outcomes: the job is about to reach its time limit', flush=True)
+    started = next((case for case in waiting if case.partition('[')[0] == running), None)
+    for case in waiting:
+        if case == started:
+            target.start(case)
+        else:
+            target.write(not_run(case, 'the job reached its time limit'))
+
+
+def qt_run(binary: str, arguments: list[str]) -> int:
+    target = qt_writer(binary, resume=True)
+    command = [binary, *arguments]
+    if not target:
+        return subprocess.run(command, check=False).returncode
+    planned = read(target.path).get('qt', {}).get('qt_list', [])
+    waiting = dict.fromkeys(planned)
+    with (
+        target.file,
+        subprocess.Popen(
+            [*command, '-v1'],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding='utf-8',
+            errors='replace',
+        ) as process,
+    ):
+        target.write({'qt_begin': time.time()})
+        cut, running = stop_in_time(process), ''
+        began = time.monotonic()
+        for output in process.stdout:
+            print(output, end='', flush=True)
+            line = output.rstrip()
+            if match := QT_ENTER.fullmatch(line):
+                running = match[1]
+                began = time.monotonic()
+            elif match := QT_RESULT.fullmatch(line):
+                kind, function, tail = match.groups()
+                if function.rsplit('::', 1)[1] not in {'initTestCase', 'cleanupTestCase'}:
+                    case, message = reported_case(function, tail, planned)
+                    status = QT_STATUS.get(kind, 'failed')
+                    target.end(case, status, time.monotonic() - began, message or kind)
+                    waiting.pop(case, None)
+                began = time.monotonic()
+        status = process.wait()
+        if cut.is_set():
+            record_cut(target, list(waiting), running)
+        target.write({'qt_end': time.time(), 'qt_status': status})
+        return status if status >= 0 else 128 - status
+
+
+def main(argv: list[str]) -> int:  # noqa: PLR0911 - one return per CLI command
     """The steps that are no test program of their own."""
+    if len(argv) >= 2 and argv[0] in {'qt-list', 'qt-run'}:
+        return (qt_list if argv[0] == 'qt-list' else qt_run)(argv[1], argv[2:])
     if len(argv) == 2 and argv[0] == 'clock' and argv[1].isdigit() and int(argv[1]) > RESERVE:
         # From the job's first step when it noted the time: GitHub's clock started then, or a
         # little earlier, when the machine took the job.

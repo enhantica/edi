@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-EXAMPLES = Path(__file__).parents[3] / 'docs/user/cli'
+EXAMPLES = Path(__file__).parents[3] / 'tests/fixtures/projects'
 PROFILE = ('instrument_profile.', 'peak_profile.')
 # A profile has no width or no pulse without these: zero is no value they could go to.
 NEEDED = ('.broad_gauss_u', '.broad_gauss_v', '.broad_gauss_w', '.rise_alpha_1')

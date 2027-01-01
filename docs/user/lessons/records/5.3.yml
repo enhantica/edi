@@ -242,8 +242,8 @@ steps:
     target: spaceGroup.magneticAnalysis
     check: shown:magnetic.toolbar
     tab: tools
-  explain: Use Γ, k = (0,0,0), the vector lesson 5.2 chose because it indexes 6 marks in one parent cell. It is rank 705 in
-    the full search. The App highlights buildable special points such as Γ.
+  explain: Use Γ, k = (0,0,0), the vector lesson 5.2 chose because it indexes 5 of the 6 marks in one parent cell. It is rank
+    297 in the full search. The App highlights buildable special points such as Γ.
 - id: step-04
   action: Inspect the group–subgroup graph.
   interfaces:

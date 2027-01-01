@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic  // Fixes EasyApp/Gui/Elements/GroupBox.qml:51:22: QML Row: The current style does not support customization of this control (property: "contentItem" item: QQuickRow(0x60000381e200, parent=0x0, geometry=0,0 0x0)). Please customize a non-native style (such as Basic, Fusion, Material, etc). For more information, see: https://doc.qt.io/qt-6/qtquickcontrols2-customize.html#customization-reference
@@ -28,18 +29,24 @@ T.GroupBox {
     property real titleOffset: 0
     // A control that keeps its presses where this box moves over it: neither the box nor its title takes them there.
     property Item pressedThrough: null
+    property bool givesWay: pressedThrough !== null
+    // Whether a press at the item's point is another control's.
+    function belongsElsewhere(item: Item, point: point): bool {
+        return pressedThrough !== null && pressedThrough.contains(pressedThrough.mapFromItem(item, point));
+    }
+    readonly property Item titleIcon: titleIcon
     component GivesWay: QtObject {
         required property Item over
-        required property Item under
+        property var box: null
         function contains(point: point): bool {
-            return point.x >= 0 && point.y >= 0 && point.x < over.width && point.y < over.height && !(under !== null && under.contains(under.mapFromItem(over, point)));
+            return point.x >= 0 && point.y >= 0 && point.x < over.width && point.y < over.height && !box.belongsElsewhere(over, point);
         }
     }
     readonly property GivesWay boxGivesWay: GivesWay {
         over: control
-        under: control.pressedThrough
+        box: control
     }
-    containmentMask: pressedThrough !== null ? boxGivesWay : null
+    containmentMask: givesWay ? boxGivesWay : null
     // The line under the box, unless something else ends it.
     property bool bottomBorder: !last
     property bool collapsible: true
@@ -75,6 +82,13 @@ T.GroupBox {
     // enclosing view scrolls. The clip stays for input and visibility.
     clip: true
     layer.enabled: RenderingInfo.keepsLayers
+
+    // Folded, the content is not drawn: Qt Quick's software painter may leave rows of it over the titles below.
+    Binding {
+        target: control.contentItem
+        property: "opacity"
+        value: control.collapsed && control.height <= control.titleArea.height ? 0 : 1
+    }
 
     font.pixelSize: EaStyle.Sizes.fontPixelSize
 
@@ -118,9 +132,9 @@ T.GroupBox {
         flat: true
         readonly property GivesWay titleGivesWay: GivesWay {
             over: titleArea
-            under: control.pressedThrough
+            box: control
         }
-        containmentMask: control.pressedThrough !== null ? titleGivesWay : null
+        containmentMask: control.givesWay ? titleGivesWay : null
 
         // Group box title layout
         contentItem: Row {
@@ -135,6 +149,9 @@ T.GroupBox {
 
                 visible: !control.iconOnly
                 opacity: control.textOpacity
+                // The chevron's width does not hang on what the font measures.
+                width: control.collapsible ? font.pixelSize : implicitWidth
+                horizontalAlignment: Text.AlignHCenter
                 anchors.verticalCenter: parent.verticalCenter
 
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "ed:disclosure" : "fa-solid:circle")
@@ -161,7 +178,13 @@ T.GroupBox {
 
             // Group box title icon
             Label {
+                id: titleIcon
+
                 visible: control.icon !== ""
+                // Alone it stands where the row begins, also before the row is laid out again.
+                transform: Translate {
+                    x: control.iconOnly ? -titleIcon.x : 0
+                }
 
                 width: font.pixelSize
                 horizontalAlignment: Text.AlignHCenter

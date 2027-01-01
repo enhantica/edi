@@ -42,7 +42,7 @@ artefacts read it instead of restating it, and a check can refuse a case that la
 | `diffraction_lib` | the row's `diffraction-lib: <tutorial>` (diffraction-lib has this case, `match: same`) or `follows-diffraction-lib: <tutorial>` (a case without one takes that tutorial's outline, `match: follows`) |
    | `structures`, `experiments` | the project's `structures/*.edi` and `experiments/*.edi`, as the collection's entry ids `<id>-<stem>` |
    | `data` | the measured pattern of each of the project's experiments that holds one, which `build_collection.py populate` exports as a plain `x y sy` file, as the collection's entry ids `<id>-<experiment>-data`; a tutorial loads its data from there |
-   | `tags` | the case's tags as the app's Examples list shows them, in its order: each a facet, value and label (`{facet, value, label}`), the facets and labels from `app/examples/tags.json` and the values the catalogue derives from the case's project (`app/examples/metadata.json`, `tools/dev/example_metadata.py`). The record is their one source: the app's Examples list and Tutorials dialog, the docs tutorial and examples pages and each notebook's header show exactly these, with the same names, colours and icons, and a check compares every surface with the record (the owner, 2026-11-08) |
+   | `tags` | the case's tags as the app's Examples list shows them, in its order: each a facet, value and label (`{facet, value, label}`), the facets and labels from `app/examples/tags.json` and the values the catalogue derives from the case's project (`app/examples/metadata.json`, `tools/dev/example_metadata.py`). The dimensionality and the polarisation, which have one value each, are left out. The record is their one source: the app's Examples list and Tutorials dialog, the docs tutorial and examples pages and each notebook's header show exactly these, with the same names, colours and icons, and a check compares every surface with the record (the owner, 2026-11-08) |
 | `section`, `section_icon` | the tutorial section every interface groups the case under, and its Font Awesome icon, in this order (the owner, 2026-11-08): Getting started (`rocket`, the case whose structure is built by hand), Simulation (`calculator`), Multiple datasets (`layer-group`, a joint or scan fit), Single crystal (`cube`), else Powder (`chart-area`); the first rule that holds decides, from the record's own `structure_from` and `tags`. The overview pages, the navigation, the app's lists and the notebooks show these names and icons |
 | `structure_from`, `data_from` | the row's `structure-by-hand: true` (the structure is built step by step: `hand`; else loaded from the collection's CIF: `collection`) and `data-from-file: true` (the data also come from a file on the user's disk: `[collection, file]`; else `[collection]`), the same on every interface (the owner, 2026-11-08; the command line cannot build a structure yet, so its page loads the starting project there) |
 | `provenance` | the complete authored `PROVENANCE.md` text, including data-source and estimated-uncertainty disclosures; missing or empty provenance refuses the record check. Portable collection records retain that text unchanged |
@@ -67,6 +67,35 @@ artefacts read it instead of restating it, and a check can refuse a case that la
 A lesson record ([ADR-0119](0119-lesson-records.md)) references the case records its inputs and pins come from and
 never copies them: the record names the case id and the files it uses, and a result check names the case value it
 expects.
+
+### Values of another program for a former model (amendment, 2027-01-01)
+
+A value another program fitted is never replaced by a pin of edi's own fit. When an example gets another model or
+another pattern, `quantities` holds edi's pins for the present project, and the values that belong to the former one move
+to a `references` block of the same `expected.json`, unchanged in value, kind and limit. The block names the program
+(`engine`), its output (`artifact`), the fixed copy of the former example (`project`) and what changed (`difference`).
+`tools/checks/cli_projects.py` fits that copy and compares it with these values, beside the fit of the present project. It
+refuses a block that lacks one of these fields, or whose values differ from the record of the fixed copy. A value the
+present model still has to meet stays in `quantities`. The case's `PROVENANCE.md` names the difference and its reason.
+
+### Fixed projects for development tests
+
+Development tests use the project and expected result in the fixture manifest under
+`tests/fixtures/projects`. Existing CLI-only cases keep their original inputs. A test that fits
+or saves works on a disposable copy. The app catalogue, lessons and CLI documentation checks
+read the current example files. The nightly catalogue gate opens each current project, checks
+convergence and repeat fit stability, and checks physical results, the declared fit-quality
+limit and any independent publication comparisons. Simulation examples calculate their
+patterns without measured observations.
+
+
+An example with an authored fitted project keeps its fit-quality limit and endpoint values in
+`live-quality.json` beside its start. `tests/fixtures/projects/record_live_quality.py` records
+the values and the source result's digest from the saved fitted project. Other examples use their
+own declared limits and regression records. A publication comparison names the publication,
+quantity and standard uncertainty separately. The live gate checks it within three combined
+standard uncertainties. A declared comparison fails when its result or required uncertainty is missing. A repeat fit can move a value by up to
+0.1 of its standard uncertainty and change chi-square by at most the fit’s own relative tolerance (default 0.0001).
 
 ## Consequences
 
@@ -222,3 +251,15 @@ The staged CLI lesson retains every final scientific outcome pin at its original
 The strategy label observer shares an independently loaded population once per module. Its named-member rule distinguishes a proper subset of the actual offered category from the entire category; Free All is required for a large whole category, while Free All would change the scientific choice of a partial subset. Datablock selectors and explanatory sentences are not parameter lists. Selector lists retain exact named-block admission, including comma-separated lists; an empty selector is refused. Explicit parameter expressions may contain literal model row keys without turning those keys into reflected attribute names.
 
 Scan input attestation follows the actual adjacent download, original ZIP owner and extraction into the same project's declared sequential-fit directory. Its asset inventory includes the independently declared scan archive. Starting and resuming each count as the actual Python scan calls; Stop starts no fit. A resume must retain the exact template and relations. Element-named coordinate prose selects the actual model's matching sites. Whole notebook filesystem/checker workflows retain their original assertion bodies at PR integration cadence, leaving pure parser controls in unit tier.
+
+The shipped quality check uses the precision written in the description, and only compares a reference for the same fit
+route and quantity. A template's FullProf factors apply to that template. A simulation compares only calculation
+quantities. Unmatched quantities are reported as `no reference`.
+
+Two observations need an app result. Powder reflections need the effective Gaussian and Lorentzian widths used by the
+calculation, including phase, direction, tables and corrections. The Python scan-completion callback needs the point's
+unrounded result, its bank objectives and the fitted model with measured data and flags, so a test can repeat it once.
+The gate checks the returned model and fit and compares matching authored point quantities with the published rows.
+Unrounded point and bank objectives, complete per-point physics, repeats from fitted points, effective widths and
+unmapped background angles remain unavailable. FullProf IRF has no free flags, so the ceria instrument-file
+requirement needs a recorded flag-bearing representation.

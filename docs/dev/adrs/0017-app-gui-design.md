@@ -114,8 +114,8 @@ The decisions it rests on, unchanged here:
   the same. The block selector above the views lists the structures on the Structure tab and the experiments on the
   others. Project and Report keep their own main views.
 - **The supported minimum app size** (the owner, 2026-10-25) was 1024 × 640 logical pixels, `AppSizes.minimumAppWidth`
-  and `minimumAppHeight`, one value for both of its uses. **Amended 2026-11-21 (ADR-0103 decision 3):** 360 px wide,
-  640 px high below 800 px and 600 px high from 800 px; the rest of this point still holds. It was checked on every page at that size (`edi_app --demo
+  and `minimumAppHeight`, one value for both of its uses. **Amended 2026-11-21 and 2026-12-30 (ADR-0103
+  decision 3):** 360 px wide and 600 px high; the rest of this point still holds. It was checked on every page at that size (`edi_app --demo
   <dir> --demo-only minimum-`): every page's sidebar reaches each input by scrolling, a group's fields stay on one row,
   and every chart toolbar keeps whole groups (§15). The desktop window cannot be made smaller (its `minimumWidth` and
   `minimumHeight`). The browser's page can: below either dimension the app shows only the empty view's background, as
@@ -197,8 +197,8 @@ The decisions it rests on, unchanged here:
   groups keep the dictionary's order, and the magnetic ones follow in one order of the app's
   (`category_list_model.cpp`, `sidebar_order`), so no magnetic group sits between crystal ones. Structure Main:
   Space group, Cell, Atom sites, Atomic displacement, then Magnetic space group, Propagation vectors, Magnetic moments;
-  Extra: Scattering lengths, Bond settings, then Magnetic form factors, Parent space group, Magnetic setting transforms;
-  the read-only groups: Symmetry operators, Atoms in the cell, then Magnetic operators, Magnetic centring vectors,
+  Extra: Scattering lengths, Bond settings, then Magnetic form factors;
+  the read-only groups: Symmetry operators, Atoms in the cell, then Parent space group, Magnetic setting transforms, Magnetic operators, Magnetic centring vectors,
   Moments in the cell, Magnetic group symbols.
 - **Analysis Extra keeps the fitting groups together** (the owner, 2026-12-19): Minimizer, Fitting mode, then the
   mode's own groups (Joint-fit weights, or Sequential fit and Scan extraction rules), then Aliases and Constraints. The
@@ -231,7 +231,8 @@ The decisions it rests on, unchanged here:
   - The heights alone decide, never what was open before: the same content always looks the same.
   - A line is a folded title's row: its chevron, then the icons of its groups in their order, the first where a title's
     icon stands. It has no text, no pin and no background of its own.
-  - A press on an icon opens its group. A press on the chevron, or on the empty part of the line, folds the open
+  - A press on an icon opens its group, also while the icons still move: it goes to the icon drawn under the pointer,
+    whatever title lies over that. A press on the chevron, or on the empty part of the line, folds the open
     group, and every title is back; so does a press on the open group's title.
   - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It follows
     the tooltip level and delay, as every hover text (ADR-0076).
@@ -425,8 +426,9 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   pages, under the main view's tab bar and above the chart toolbar, a row (`Components/MainAreaBlockSelector.qml`,
   `objectName` `mainArea.blocks`) on the chart background: a compact combo box (`Components/BlockSelector.qml`),
   then the previous and next buttons (held, they repeat at about the keyboard's rate, as the arrow keys do; owner,
-  2026-10-06), the last one's right edge on the right edge of the chart toolbar below
-  (which differs by page: each chart states it as `toolbarRightInset`). The chart toolbar's margin is above the
+  2026-10-06). The row fills the main area on every page and view alike (the owner, 2026-11-17), ending one em
+  (`AppSizes.selectorRowRightMargin`) from its right edge, and the chart toolbar below is centred under it: its span
+  ends there too (each chart's `toolbarRightInset`). The chart toolbar's margin is above the
   row, and one margin, the chart's own above its toolbar, separates it from the chart, with no line (the owner
   compared the two, 2026-10-05); the row and the chart toolbar below it start at the main area's margin
   (`AppSizes.mainAreaMargin`, 2 em, the pattern chart's room right of its plot areas; the owner, 2026-10-05); the box and the buttons are a toolbar group's spacing apart. The
@@ -477,7 +479,8 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   (`textDatablock`), item names blue (`textItem`), loop column names green (`textLoopColumn`) and `loop_` grey
   (`textLoop`). At the tab's top right, **Show** (a toolbar combo box) chooses *Editable*, the default, which shows the
   block's input categories and can be edited, or *Everything*, which adds the measured data and the program's
-  output (the categories crysta's dictionary marks as output) and is read-only. Show is one application setting, the same on every Text
+  output (the categories crysta's dictionary marks as output, the intensities a Le Bail or Pawley fit extracts, edi
+  ADR-0114, and the records only the program or an import writes, edi ADR-0118) and is read-only. Show is one application setting, the same on every Text
   tab and in Preferences > Appearance, saved with the preferences, not the project. The **apply button**, right of Show, is
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it
@@ -1511,6 +1514,11 @@ are required; source repair is not final browser or scientific acceptance.
   failed, the fitting time and the χ² range, with *Show evolution*, which opens the Evolution tab. The outcome is the
   run's own when it failed or was stopped, else Stopped while files are left, else the worst file's (Max iterations,
   No step, Success). The time is recorded in `analysis/scan-run.json`; results no run of the app wrote show none.
+  A run that ended early without a fitted dataset leaves that record as it is, also when it changed a file beside the
+  rows. The results a new run replaces are set aside until it has fitted a dataset or reached its end; before that they
+  come back. Where the scan holds others by then, both stay and a message says where the earlier ones are.
+  Earlier results once kept this way are never deleted or put back by edi, also after Reset fits. Only beside a
+  results table that cannot be read do they wait to come back.
 
 ### 20. The Correlations tab's toolbar
 
@@ -1535,15 +1543,29 @@ projects (the owner, 2026-10-13).
 
 Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
-2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
+2026-12-10). So 4677.88 with s.u. 0.56, 4680 and 10000 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. Small numbers
+have a fixed limit instead: one below 0.0001 always has its power of ten and one from there to 1 never, with or without an
+s.u. and whatever the width of its column (the owner, 2026-12-30), so 0.00012 is plain and 0.00009 is `9×10⁻⁵`. The
+limit is that of the number as shown: 0.00009994 shortened to one digit is 0.0001, never `1×10⁻⁴`. Where the
+length decided, -0.0000900 stood beside `-9.0×10⁻⁵` in one table. While it is not
+edited, a number is written from its value and its s.u., never from the text it was read from: a file's `1e-4` reads
+0.0001, `0.000120` 0.00012 and `0.000003700(0.00000000809)` `3.7000(81)×10⁻⁶`. `edi::resting_number` does this for the
+fields and for a cell that holds its number as text (`NumberText.resting`). Editing, copying and a hover that shows the value
+(ADR-0076 point 6) give the whole number: a parameter as its file writes it, any other number with every digit it has, never its six-digit form. An
+input also reads a number as a report prints it: `6.52(84)×10⁻⁹` pasted is 6.52e-9 (`edi::typed_number_text`); a text
+that is not wholly of that form is read as before, so `2²` and `1x106` are refused. Only the positions of the Measured data table keep it (below). A value without an s.u. has no zeros at its end, also
+before a power of ten (0.0005, `5×10⁻⁷`; the owner, 2026-12-29); one with an s.u. keeps those its s.u. gives it (0.0500
+with 0.0012). The form is chosen before the zeros go, so 100000 stays plain. Statistics, agreement factors and
+percentages keep their fixed decimals (6.70 % beside 6.72 %), and a small one its three digits (0.000120), and so do axis labels theirs. A value without an
 s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
 digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
 3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup and the field being edited keep every digit.
+A value without an s.u. starts there as the text it was given, `0.50` included, and the text typed is the one saved ([ADR-0152](0152-a-finished-fit-is-judged-on-its-values.md) point 7); a table keeps its own number of digits.
 The Measured data table writes a point's position as its file does, trailing zeros included, in a column as wide as the longest, so that two neighbouring points never look alike; a saved project keeps that spelling, and a position a load converts or generates has twelve digits, or as many more as keep it apart from its neighbours; its measured values and their s.u. keep the six digits in columns as wide as their longest, and a click opens the popup with all of them.
 A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
 and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
-that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
+that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`), and one takes the zeros off (`edi::table_number`). The saved files and
 the command line keep their own forms.
 
 Only a cell that shows a value follows this rule: one that takes numbers, or one its page marks (`TextCell.numberCell`).
@@ -1552,8 +1574,8 @@ as wide as it, and cut in its middle only where the row has no room.
 
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
 font of 2026-12-10): the cell shows fewer significant digits down to two, never a digit before the
-decimal point dropped, then two digits times a power of ten where the plain form still does not fit, then one digit
-where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
+decimal point dropped, then two digits times a power of ten where the plain form still does not fit (never for a number
+from 0.0001 to 1), then one digit where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space, while a scan value keeps its unit after a space (`5×10⁻⁵ GPa`) and only its number follows these rules (`NumberText.rowValue`, the field rows' rule since
 2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
 number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
 `NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites, Atomic displacement and Atoms in the cell never get

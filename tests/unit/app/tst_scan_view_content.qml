@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Window
 import QtQuick.Controls
 import QtTest
@@ -1053,7 +1055,7 @@ Rectangle {
             if (data.kind === "datablock") {
                 Preferences.resetToDefaults();
                 Preferences.scanMapColours = "viridis";
-                const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+                const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
                 Input.edgeBanks(SettingsProof, root);
                 verify(Session.openProject(root), "The edge-blend witness opens independently written unequal-support datablocks");
                 chart = factory.createObject(surface, {
@@ -1100,7 +1102,9 @@ Rectangle {
                 mouseClick(toggle, toggle.width / 2, toggle.height / 2);
             const bounds = data.near ? [95, 105, 555, 1005] : [-345, 545, 995, 1005];
             // Only datasets visible after zoom set the range (ADR-0102 rule 6).
-            const [low, high] = data.near ? [0, 128] : [128, 255];
+            const [low, high] = data.near ? [1, 128] : [128, 255];
+            tryCompare(named("layer"), "displayMin", data.near ? 0 : 1, 2000, "With every dataset in view the lowest of all sets the Map's floor");
+            tryCompare(named("layer"), "displayMax", 255, 2000, "With every dataset in view the highest of all sets the Map's ceiling");
             chart.setZoom([30, 60], data.near ? [95, 235] : [860, 1005]);
             const layer = named("layer"), axes = named("axes");
             tryVerify(() => axes.axisX.min === 30 && axes.axisX.max === 60 &&
@@ -1117,7 +1121,7 @@ Rectangle {
             for (const y of witnesses) {
                 const point = layer.mapToItem(chart, layer.width / 2, (axes.axisY.max - y) / dy);
                 const actual = frame.pixel(Math.round(point.x), Math.round(point.y));
-                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [0, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(255 * (value - low) / (high - low))))]));
+                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [1, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(255 * (value - low) / (high - low))))]));
                 verify(candidates.some(value => ["r", "g", "b"].every(channel => Math.abs(value[channel] - actual[channel]) <= 2 / 255)), "Actual Map blending follows edge-zone ownership through the middle row centre to its quarter-band endpoint; y=" + y + " smooth=" + data.smooth + " actual=" + actual);
             }
         }
@@ -1369,8 +1373,10 @@ Rectangle {
             }
             const left = Math.min(...tools.map(item => item.mapToItem(chart, 0, 0).x));
             const right = Math.max(...tools.map(item => item.mapToItem(chart, item.width, 0).x));
-            const layer = named("layer"), centre = chart.width / 2;
-            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the chart and dataset selector's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
+            // The selector row ends one unit from the right edge and starts two from the left (ADR-0017).
+            const unit = Style.Sizes.fontPixelSize;
+            const layer = named("layer"), centre = (2 * unit + chart.width - unit) / 2;
+            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the dataset selector row's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
                 left: layer.mapToItem(chart, 0, 0).x,
                 width: layer.width
             }) + " tools=" + JSON.stringify(tools.map(item => ({
@@ -1688,7 +1694,7 @@ Rectangle {
             }
         }
         function openJoint(independent = false) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, root, independent);
             verify(Session.openProject(root), "The joint actor opens two independently specified nontrivial TOF banks");
             compare(Session.project.experiments.count, 2, "Both analytic joint banks retain project order");
@@ -2251,6 +2257,9 @@ Rectangle {
             });
             const scan = Session.project.scanViews;
             ready(scan);
+            // Choosing the map's direction left the pointer over the plot, whose read-out names the dataset under it.
+            mouseMove(chart, 1, 1);
+            tryCompare(findChild(chart, "scanView." + data.mode + ".hover"), "visible", false, 2000, "No read-out is shown while the pointer is off the plot");
             const layer = named("layer"), axes = named("axes"), origin = layer.mapToItem(chart, 0, 0);
             compare(axes.axisY.visible, false, "Joint experiment names replace the entire numeric y axis on both views");
             const expected = Approved.colours(SettingsProof, "earth", "measured", 2, data.dark, {
@@ -2426,7 +2435,7 @@ Rectangle {
             return rows;
         }
         function test_joint_user_chosen_axes(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, root, false, data.axes);
             verify(Session.openProject(root), "Every native-axis witness opens independently calibrated real joint experiments: " + Session.lastError);
             const page = createTemporaryObject(analysisFactory, surface, {
@@ -2645,7 +2654,7 @@ Rectangle {
             Ui.click(test, Probe, applicationWindow, "appBar.tab." + pageName);
             let page;
             tryVerify(() => {
-                page = Render.descendants(applicationWindow.contentItem).find(item => item.pageName === pageName && item.current);
+                page = Render.descendants(Ui.page(applicationWindow)).find(item => item.pageName === pageName && item.current);
                 return page !== undefined;
             }, 2000, "Actual application input opens the requested scan-view page");
             tryVerify(() => !Ui.moving(applicationWindow.contentItem), 2000, "The scan page finishes moving before tab input");
@@ -2658,6 +2667,12 @@ Rectangle {
             }
             const tab = Array.from(page.mainTabs).find(item => item.text === (mode === "map" ? "Map" : "Stacked"));
             verify(tab !== undefined && tab.enabled, "Experiment and Analysis both offer enabled Stacked/Map tabs for scans and every joint fit");
+            // A page can start to slide a moment after it opens, so one still look is not the end of it.
+            let still = 0;
+            tryVerify(() => {
+                still = Ui.moving(applicationWindow.contentItem) || !Ui.exposed(tab) ? 0 : still + 1;
+                return still >= 5;
+            }, 5000, "The page stays still and shows the tab before the click");
             if (!tab.checked)
                 mouseClick(tab, tab.width / 2, tab.height / 2);
             tryCompare(tab, "checked", true, 1000, "Actual pointer input chooses the requested Stacked or Map tab");
@@ -2701,7 +2716,7 @@ Rectangle {
             Preferences.patternYScale = "linear";
             Preferences.chartHighlightSelected = false;
             Preferences.scanMapColours = "viridis";
-            const root = SettingsProof.copyProject(Probe.repoUrl(data.project === "scan" ? "tests/fixtures/scan_template/project" : "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(Probe.repoUrl(data.project === "scan" ? "tests/fixtures/scan_template/project" : ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project")));
             if (data.project === "scan")
                 Input.prepare(SettingsProof, root, "bands");
             else
@@ -3146,7 +3161,7 @@ Rectangle {
             chart.destroy();
             chart = null;
             Session.closeProject();
-            const runningRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+            const runningRoot = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f"));
             verify(Session.openProject(runningRoot), "The real 213-file scan supplies a running-fit interval");
             chart = evolutionFactory.createObject(surface, {project: Session.project,
                 width: Math.min(1100, surface.Window.window.width), height: Math.min(760, surface.Window.window.height)});
@@ -3279,7 +3294,7 @@ Rectangle {
             verify(axes.axisY.visible && axes.axisY.labelsVisible, "The Map retains a numeric axis when rows use physical scan values");
             checkDatasetTicks([100, 250, 700], Approved.patternColours(SettingsProof, "main", 3, data.dark));
         }
-        function checkDatasetTicks(rows, colours) {
+        function checkDatasetTicks(rows, colours, all = false) {
             const layer = named("layer"), axes = named("axes"), ticks = named("rowTicks"), origin = layer.mapToItem(chart, 0, 0);
             verify(ticks.visible && ticks.scanLayer === layer, "The named combined tick item draws the shown scan layer's dataset ticks");
             const at = ticks.mapToItem(chart, 0, 0);
@@ -3290,6 +3305,8 @@ Rectangle {
                         value: chart.mode === "stacked" ? stackedAt(i, rows.length, 0) : value,
                         i
                     })).filter(row => row.value >= axes.axisY.min && row.value <= axes.axisY.max);
+            if (all)
+                compare(expected.length, rows.length, "The shown range holds every dataset's tick");
             const frame = logicalImage(chart), expectedPixels = new Map();
             for (const row of expected) {
                 const y = Math.max(0, Math.min(Math.floor(layer.height) - 1, Math.floor((axes.axisY.max - row.value) / (axes.axisY.max - axes.axisY.min) * layer.height)));
@@ -3351,11 +3368,15 @@ Rectangle {
             verify(waitForRendering(chart), "Actual zoom redraws dataset ticks at their new row coordinates");
             const colours = Approved.patternColours(SettingsProof, Preferences.colourScheme, rows.length, data.dark);
             checkDatasetTicks(rows, colours);
-            // Put the first and last rows exactly at the viewport boundaries.
-            chart.zoomY = [rows[0], rows[rows.length - 1]];
+            // Put the first and last ticks exactly at the viewport boundaries, each view on its own scale.
+            const last = rows.length - 1;
+            const ends = data.mode === "stacked" ? [stackedAt(0, rows.length, 0), stackedAt(last, rows.length, 0)] : [rows[0], rows[last]];
+            chart.zoomY = ends;
+            const rowsAxis = named("axes").axisY;
+            tryVerify(() => rowsAxis.min === ends[0] && rowsAxis.max === ends[1], 3000, "The axis arrives at the first and last ticks");
             surface.Window.window.update();
             verify(waitForRendering(chart), "The boundary viewport has a completed frame");
-            checkDatasetTicks(rows, colours);
+            checkDatasetTicks(rows, colours, true);
         }
         function test_dataset_ticks_survive_label_thinning_data() {
             return test_current_row_tracks_async_coordinates_data();
@@ -3377,7 +3398,12 @@ Rectangle {
             ready(Session.project.scanViews);
             const selector = axisControl("y");
             choose(selector, selector.count - 1);
-            chart.zoomY = [-.5, count - .5];
+            // Every row: the Stacked baselines stand between 0 and 1, the Map's rows at their numbers.
+            const range = data.mode === "stacked" ? [-.05, 1.05] : [-.5, count - .5];
+            chart.zoomY = range;
+            // The axis glides there, and a picture taken on the way shows the ticks at other heights.
+            const rowsAxis = named("axes").axisY;
+            tryVerify(() => Math.abs(rowsAxis.min - range[0]) < 1e-9 && Math.abs(rowsAxis.max - range[1]) < 1e-9, 3000, "The axis arrives at the full row viewport");
             surface.Window.window.update();
             verify(waitForRendering(chart), "Dense tick rows have a completed frame in their full row viewport");
             verify(rowLabels().length < count, "The dense tick witness reaches actual label thinning");
@@ -3388,7 +3414,7 @@ Rectangle {
                 length: count
             }, (_, i) => i), Array.from({
                 length: count
-            }, (_, i) => Oklab.gradient(endpoints[0], endpoints[1], i / (count - 1))));
+            }, (_, i) => Oklab.gradient(endpoints[0], endpoints[1], i / (count - 1))), true);
         }
         function spacingSelector() {
             const control = named("toolbar.spacing");
@@ -3511,7 +3537,7 @@ Rectangle {
 
         function reductionProject(banks, regions, series = true, settings = null) {
             const root = SettingsProof.copyProject(Probe.repoUrl(
-                "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+                ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project")));
             Input.reductionSeries(SettingsProof, root, banks, regions, series, settings);
             verify(Session.openProject(root), "The analytic TOF project opens in the production session");
             return Session.project;
@@ -3950,7 +3976,7 @@ Rectangle {
             Preferences.chartSubtractBackground = false;
             const first = [[1, 5], [2, 17], [3, 17], [4, 5]];
             const second = [[1, 9], [1.8, 63], [3.6, 63], [5, 9]];
-            const example = Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+            const example = ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project");
             const oldLocation = SettingsProof.copyProject(example), newLocation = SettingsProof.copyProject(example);
             Input.reductionSeries(SettingsProof, oldLocation, [first, first], []);
             Input.reductionSeries(SettingsProof, newLocation, [second, second], []);
@@ -4132,7 +4158,7 @@ Rectangle {
         }
 
         function test_series_mask_reread_refusal_clears_and_recovers_the_row() {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             const leftBank = [[1, 1], [2, 190], [3, 80], [5, 250]];
             Input.reductionSeries(SettingsProof, root, [leftBank, [[1, 1], [5, 250]]], [[[2.01, 2.02]], []]);
             verify(Session.openProject(root), "Both authored files open in the real series view");
@@ -4181,7 +4207,7 @@ Rectangle {
         }
 
         function test_fragmented_series_cache_keeps_breaks_within_its_budget() {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             const rowCount = 1100;
             const template = [[1, 10], [4, 90]];
             Input.reductionSeries(SettingsProof, root, [template, template], []);
@@ -4582,7 +4608,7 @@ Rectangle {
         }
 
         function loadBankedUnmeasuredWindow(data, factor) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
             // One point has its own uncertainty: one value in every row says that nobody measured them (ADR-0126).
             const uncertainty = tof => tof === 10000 ? 2 : 1;
             const held = Array.from({length: 2021}, (_, i) => {
@@ -4608,24 +4634,28 @@ Rectangle {
         }
 
         function test_held_duplicate_keeps_the_banked_model_data() {
+            // The measured rows all state 1, so nobody measured it: each takes the square root of its count (ADR-0126).
+            const root19981 = Math.sqrt(19981);
             return [
-                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
-                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
-                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
+                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
+                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
                 {tag: "zero-first", duplicate: [[12010, 0, 0], [12010, 41, 2]], kept: [12010, 41, 2]},
                 {tag: "measured-first", duplicate: [[12010, 41, 2], [12010, 1, 0]], kept: [12010, 41, 2]}
             ];
         }
 
         function test_held_duplicate_keeps_the_banked_model(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
-            const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
+            const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
+            // The new data hold the kept count once, so only a wrong choice between the two rows changes the model:
+            // the area would differ a thousandfold for the first three.
+            const incoming = Array.from({length: 21}, (_, i) => i === 10 && data.kept[1] === 19981 ? data.kept : [12000 + i, 1, 1]);
             const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
             const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];
             const nexus = data.tag === "nexus"
                 ? ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/gsas_measured/held-duplicate.nxs")) : "";
-            // The retained positive placeholder gives dev an area of 20. The other
-            // two orders retain a count of 41 for an area of 60. The incoming area is 20.
+            // The measured count of 19981 gives both an area of 20000; its placeholder would give the held data 20.
+            // The other two orders retain a count of 41 for an area of 60. The incoming area is 20.
             const outcome = loadBankedUnitRows(root, held, expected, incoming,
                 {nexus, copy: data.tag === "copy-reopen", checkMembership: true});
             compare(outcome.after, outcome.before,
@@ -4634,7 +4664,7 @@ Rectangle {
                 [x, count, sigma, sigma > 0 ? "incl" : "excl", sigma > 0, sigma > 0]);
             for (const [phase, rows] of outcome.heldStates)
                 compare(rows, expectedRows,
-                    "At " + phase + " the first positive count is shown and only a measured row enters the fitted pattern");
+                    "At " + phase + " the first measured row of a repeated position is shown and enters the fitted pattern");
         }
 
         function loadBankedUnitRows(root, held, heldObservations, incoming, options = {}) {
@@ -4764,7 +4794,7 @@ Rectangle {
         function openTofMembership(series) {
             Preferences.resetToDefaults();
             Preferences.patternYScale = "linear";
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.measuredTofMembership(SettingsProof, root, series);
             verify(Session.openProject(root), "The scan view opens the authored linear TOF fixture");
             chart = factory.createObject(surface, {project: Session.project, mode: "map"});
@@ -4822,7 +4852,7 @@ Rectangle {
             return test_current_row_tracks_async_coordinates_data();
         }
         function test_tof_x_labels_never_touch(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, root, false, "tof-wide");
             verify(Session.openProject(root), "TOF label spacing opens independently authored six-digit native coordinates");
             Preferences.resetToDefaults();
@@ -4869,7 +4899,7 @@ Rectangle {
             return cases;
         }
         function test_row_label_thinning(data) {
-            const joint = data.kind === "datablock", root = SettingsProof.copyProject(Probe.repoUrl(joint ? "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project" : "tests/fixtures/scan_template/project"));
+            const joint = data.kind === "datablock", root = SettingsProof.copyProject(Probe.repoUrl(joint ? ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project") : "tests/fixtures/scan_template/project"));
             const count = Input.dense(SettingsProof, root, joint);
             verify(Session.openProject(root), "Dense row-label acceptance opens independently generated files or datablocks");
             chart = factory.createObject(surface, {
@@ -5135,11 +5165,14 @@ Rectangle {
                 choose(selector, 1);
                 tryCompare(scan, "dShown", true, 1000, "Real x-axis input selects the measured pattern's falling d coordinates");
             }
-            function zoomTo(x, y = []) {
-                chart.setZoom(x, y);
+            function waitForRange(x, y) {
                 tryVerify(() => (x.length === 0 || (Math.abs(layer.xMin - x[0]) < 1e-8 && Math.abs(layer.xMax - x[1]) < 1e-8)) &&
                     (y.length === 0 || (Math.abs(layer.yMin - y[0]) < 1e-8 && Math.abs(layer.yMax - y[1]) < 1e-8)),
                     3000, "The layer finishes its range animation before a pixel comparison");
+            }
+            function zoomTo(x, y = []) {
+                chart.setZoom(x, y);
+                waitForRange(x, y);
             }
             const paddedY = data.mode === "stacked" && data.kind === "subpixel" ? [-.05, 1.05] : [];
             function observeRange() {
@@ -5149,13 +5182,15 @@ Rectangle {
                 verify(waitForRendering(chart),
                     "Each included-range choice and fine zoom reach the completed production frame");
             }
-            function setIncluded(on) {
+            function setIncluded(on, restored = null) {
                 clickScanToggle(button, on);
                 tryCompare(scan, "includedOnly", on, 1000, "Real toolbar input changes the included-only drawing choice");
                 if (data.kind === "sparse")
                     zoomTo([shown(12), shown(18)].sort((a, b) => a - b));
                 else if (paddedY.length)
                     zoomTo([], paddedY);
+                if (restored)
+                    waitForRange(restored.x, restored.y);
                 observeRange();
             }
             function pixel(image, x, y) {
@@ -5170,10 +5205,12 @@ Rectangle {
             }
             setIncluded(false);
             const full = logicalImage(chart);
+            const fullRange = {x: [layer.xMin, layer.xMax], y: [layer.yMin, layer.yMax]};
             const gapX = shown(data.kind === "subpixel" ? 14.125 : 15);
             const x = Math.floor((gapX - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width);
             function verifyRestored() {
-                setIncluded(false);
+                // The input resets the zoom, but the drawn range is still animating.
+                setIncluded(false, fullRange);
                 const restored = logicalImage(chart);
                 for (const y of [.2, .4, .6, .8])
                     compare(String(pixel(restored, x, Math.floor(layer.height * y))), String(pixel(full, x, Math.floor(layer.height * y))), "Switching back to full range restores the same measured drawing");

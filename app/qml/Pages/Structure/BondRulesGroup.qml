@@ -27,6 +27,9 @@ Column {
         objectName: "geom.bondRules"
         defaultInfoText: qsTr("No atoms, so no element pairs.")
         sourceModel: group.pairs
+        // Columns that do not fit scroll, the pair of elements kept in view (ADR-0103).
+        scrollsInSidebar: true
+        pinnedColumns: 3
 
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         columnKinds: ["index", "short", "short", "number", "number", "control", "control"]

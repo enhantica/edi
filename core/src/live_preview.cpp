@@ -115,7 +115,7 @@ struct LivePreview::State {
             self->trace(work::EventKind::Rejected, generation);
             self->owed = true;
         } else {
-            PreviewResult shown{generation, result.refusal};
+            PreviewResult shown{generation, result.refusal, result.codes};
             if (publish(self->live, std::move(result)) == PublishOutcome::Published) {
                 self->trace(work::EventKind::Published, generation);
                 if (self->open && self->hooks.published) {
@@ -187,7 +187,7 @@ void LivePreview::State::apply(const std::shared_ptr<State>& self, const Edit& e
     // An Edit refuses before it writes (edi/edit.hpp), so a refusal leaves nothing to undo: the model,
     // its publication and a calculation in flight are untouched because nothing touched them (I10).
     try {
-        const auto actual = edit.apply_result();
+        const auto actual = edit.apply_result(&s.live);
         if (result != nullptr) *result = actual;
     } catch (...) {
         s.trace(work::EventKind::Refused, s.newest + 1);

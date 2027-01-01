@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+// live_examples: The WISH check compares the live order against the fixed fixture order.
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -13,7 +15,7 @@ TestCase {
     when: windowShown
     property var app
     property var oldSettings
-    readonly property string cli: "docs/user/cli/"
+    readonly property string cli: ExampleRoots.fixed("")
     readonly property string heidi: "sc-neut-cwl_tb2ti2o7-heidi"
     readonly property string lbco: "pd-neut-cwl_lbco-hrpt"
     readonly property string wish: "pd-neut-tof_ncaf-wish"
@@ -55,10 +57,15 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app) && (name === "home" ? Ui.page(app).onHome : Ui.page(app).current) &&
-                  !Ui.moving(app.contentItem),
-                  5000, "Navigation finishes entering the requested workflow page: " + name);
-        return Ui.page(app);
+        Ui.waitForWorkflowPage(test, app);
+        const viewportItem = Ui.page(app);
+        if (name === "home") {
+            verify(viewportItem.onHome, "The selected viewport shows Home");
+            return viewportItem;
+        }
+        const selected = viewportItem.item;
+        verify(selected && selected.current, "The selected workflow page is loaded and current: " + name);
+        return selected;
     }
 
     function sidebar() {
@@ -89,15 +96,7 @@ TestCase {
     }
 
     function test_tabs_have_content_data() {
-        return [
-            {tag: "powder-cw", name: lbco, measured: true, powder: true},
-            {tag: "powder-xray", name: "pd-xray-cwl_pbso4-lab", measured: true, powder: true},
-            {tag: "powder-tof", name: wish, measured: true, powder: true},
-            {tag: "powder-simulated", name: "pd-neut-cwl_lbco_simulation", measured: false, powder: true},
-            {tag: "crystal-cw", name: heidi, measured: true, powder: false},
-            {tag: "crystal-tof", name: "sc-neut-tof_taurine-senju", measured: true, powder: false},
-            {tag: "crystal-simulated", name: heidi + "_simulation", measured: false, powder: false}
-        ];
+        return JSON.parse(Probe.readReferenceFile("workflow-tabs.json")).fixtures;
     }
 
     function test_tabs_have_content(data) {
@@ -107,7 +106,7 @@ TestCase {
                 "The census visits the claimed measured or simulated experiment");
         compare(project.currentExperiment.sampleForm === ExperimentViewModel.Powder, data.powder,
                 "The census visits the claimed powder or single-crystal experiment");
-        const inventory = JSON.parse(Probe.readReferenceFile("workflow-tabs.json"));
+        const inventory = JSON.parse(Probe.readReferenceFile("workflow-tabs.json")).pages;
         const problems = [];
         for (const [name, tabs] of Object.entries(inventory)) {
             const shown = page(name);
@@ -123,14 +122,19 @@ TestCase {
                     }
                     const experimentTools = area === "sidebar" && name === "experiment" && tab.key === "tools";
                     const analysisSettings = area === "sidebar" && name === "analysis" && tab.key === "settings";
-                    const unavailable = (experimentTools || analysisSettings) && !data.measured;
+                    // These simulation fixtures have no saved outputs. A crystal's measured
+                    // reflections are on Extra, so neither kind supplies Experiment Info here (ADR-0118).
+                    const emptyExperimentInfo = area === "sidebar" && name === "experiment" && tab.key === "info" &&
+                                                (!data.measured || !data.powder);
+                    const invites = tab.invites_ideas || emptyExperimentInfo;
+                    const measuredComparison = area === "main" && tab.key === "meascalc";
+                    const unavailable = (experimentTools || analysisSettings || measuredComparison) && !data.measured;
+                    const fitOrScanView = area === "main" && ["correlations", "stacked", "map", "evolution"].includes(tab.key);
                     if (unavailable && button.enabled)
-                        problems.push(label + " is enabled despite having no groups for this experiment");
-                    if ((tab.invites_ideas || ((experimentTools || analysisSettings) && !unavailable)) &&
-                        !button.enabled)
-                        problems.push(label + " has an invitation or applicable groups but is disabled");
-                    if (area === "main" && tab.key === "meascalc" && !data.measured && button.enabled)
-                        problems.push(label + " enables Meas vs calc without measured data");
+                        problems.push(label + " is enabled despite having no measured data");
+                    if (((tab.required && !fitOrScanView) || invites) && !unavailable &&
+                        (!button.enabled || !button.visible))
+                        problems.push(label + " is required for this fixture and must be visible and enabled");
                     if (!button.enabled || !button.visible || unavailable)
                         continue;
                     Ui.click(test, Probe, app, tab.object);
@@ -141,9 +145,9 @@ TestCase {
                         const content = shown.displayedSidebarItem;
                         const invite = Render.descendants(content).find(
                             item => item.objectName === "sideBar.note.invite" && item.visible);
-                        if (tab.invites_ideas && (!invite || !/href=["']idea["']/.test(invite.text)))
+                        if (invites && (!invite || !/href=["']idea["']/.test(invite.text)))
                             problems.push(label + " is missing its visible invitation and feedback link");
-                        if (!tab.invites_ideas && invite)
+                        if (!invites && invite)
                             problems.push(label + " offers an invitation in place of its applicable groups");
                         if (experimentTools && data.measured && !Ui.groupNames(content).includes("k_search"))
                             problems.push(label + " is missing the available k-vector search group");
@@ -168,7 +172,7 @@ TestCase {
         project.currentExperimentIndex = 0;
         const experiment = page("experiment");
         Ui.click(test, Probe, app, "sideBar.tab.tools");
-        tryVerify(() => experiment.displayedSidebarItem.objectName === "sideBar.content.tools",
+        tryVerify(() => experiment.displayedSidebarItem?.objectName === "sideBar.content.tools",
                   2500, "The powder Tools tab is initially offered and selected");
         project.currentExperimentIndex = 1;
         tryCompare(project.currentExperiment, "sampleForm", ExperimentViewModel.SingleCrystal, 3000,
@@ -177,8 +181,7 @@ TestCase {
                   "An open tab that became empty returns to the Main sidebar");
     }
 
-    function pattern() {
-        const experiment = page("experiment");
+    function pattern(experiment = page("experiment")) {
         let chart;
         tryVerify(() => {
             chart = Render.descendants(experiment).find(item =>
@@ -218,21 +221,33 @@ TestCase {
         return {low, high, uncertaintyLow};
     }
 
-    function test_wish_axis_padding_follows_the_drawn_data() {
+    function test_wish_axis_padding_matches_drawn_samples() {
+        const fixed = ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
+        verifyWishAxis(path(wish), fixed);
+        Session.closeProject();
+        verifyWishAxis(ExampleRoots.liveCli(wish + "/project"), fixed.slice().reverse());
+    }
+
+    function verifyWishAxis(location, names) {
         Preferences.chartHiddenRange = "fit";
         Preferences.patternYScale = "linear";
-        const raw = Probe.readFile(path(wish) + "/experiments/wish.edi");
+        const root = Qt.resolvedUrl("../../../");
+        const raw = SettingsProof.text(root, location + "/experiments/wish.edi");
         const blocks = new Map(raw.split(/^data_/m).slice(1).map(block => [block.split(/\s/, 1)[0], block]));
-        const names = ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
-        compare(Array.from(blocks.keys()), names, "The raw observation file contains each of the five named WISH banks");
+        compare(Array.from(blocks.keys()), names, "The observation file keeps its five WISH banks in the authored order: " + location);
         const styles = ["band", "line", "points", "linePoints"];
-        const project = open(Probe.repoUrl(path(wish)));
+        const project = open(SettingsProof.childUrl(root, location));
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, app);
+        verify(Ui.control(Probe, app, "appBar.tab.experiment").checked,
+               "WISH opens the actual Experiment page");
+        const experiment = Ui.page(app);
         const failures = [];
         for (const [bank, name] of names.entries()) {
             project.currentBank = bank;
             tryVerify(() => !project.calculating && project.currentExperiment.name === name &&
                       Probe.datasetReady(project), 15000, "The selected WISH bank publishes its observations: " + name);
-            const chart = pattern();
+            const chart = pattern(experiment);
             const styleControl = findChild(chart, "chart.toolbar.measuredStyle");
             verify(styleControl !== null, "The powder Pattern exposes its measured-style selector");
             compare(Array.from(styleControl.tokens), styles, "The range check exercises every powder measured style");
@@ -242,9 +257,9 @@ TestCase {
             const padding = span / 10;
             const expected = [low - padding, high + padding];
             const tolerance = span * 1e-6;
-            if (bank === 0)
+            if (name === "wish_1_10")
                 verify(uncertaintyLow < expected[0],
-                       "The first WISH bank has an uncertainty that extends beyond the required lower bound");
+                       "The low-angle WISH bank has an uncertainty that extends beyond the required lower bound");
             for (const [index, style] of styles.entries()) {
                 Preferences.patternMeasuredStyle = style;
                 tryCompare(styleControl, "shownIndex", index, 2500,

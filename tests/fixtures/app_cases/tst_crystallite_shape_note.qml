@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -11,7 +12,7 @@ Item {
     width: 900
     height: 700
 
-    readonly property url orthorhombic: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lamn-3t2/project")
+    readonly property url orthorhombic: FixedExamples.fixtureSource("pd-neut-cwl_lamn-3t2")
 
     PeakGroup {
         id: group

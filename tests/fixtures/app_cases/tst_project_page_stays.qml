@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import EasyApplication.Gui.Globals as EaGlobals
@@ -16,8 +17,8 @@ TestCase {
     when: windowShown
 
     property var window: null
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
-    readonly property url y2o3: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_y2o3-spodi/project")
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
+    readonly property url y2o3: FixedExamples.fixtureSource("pd-neut-cwl_y2o3-spodi")
 
     function find(name) {
         return findChild(window, name);
@@ -88,6 +89,29 @@ TestCase {
         tab("sideBar.tab.extras").checked = true;
         tryVerify(() => find("project.suRule") !== null, 5000);
         compare(find("project.suRule").currentIndex, rules.indexOf(Session.project.suRule));
+    }
+    function test_b_groups_beside_main_fold_again_data() {
+        return [
+            {
+                "tag": "sideBar.tab.extras",
+                "group": "group.su_format"
+            },
+            {
+                "tag": "sideBar.tab.settings",
+                "group": "group.save_data"
+            }
+        ];
+    }
+    function test_b_groups_beside_main_fold_again(row) {
+        tab(row.tag).checked = true;
+        tryVerify(() => find(row.group) !== null && find(row.group).visible, 5000);
+        const group = find(row.group);
+        verify(group.collapsed, "folded at first");
+        // As its title's press does.
+        group.collapsed = !group.collapsed;
+        replace();
+        tab(row.tag).checked = true;
+        tryVerify(() => find(row.group) !== null && find(row.group).collapsed, 5000, "folded in the next project");
     }
     function test_c_an_edit_in_progress_is_not_committed_to_the_next_project() {
         const name = find("project.name");

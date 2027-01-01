@@ -9,7 +9,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lbco_simulation/project'
+PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project'
 TUTORIALS = ROOT / 'docs/user/tutorials'
 
 

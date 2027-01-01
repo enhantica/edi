@@ -37,6 +37,14 @@ struct EssentialValue {
     bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
 };
 
+/// The order in which the banks of a time-of-flight measurement become experiments when they are
+/// loaded (ADR-0134): the highest detector angle first; when some bank has none, the larger DIFC
+/// first; when some has none of these either, by name, with numbers counted. Both are the values
+/// the source declared. Banks alike keep the order given, and so does everything else. Banks with
+/// the same entry in `measurements` are one measurement, ordered among their own places.
+std::vector<std::size_t> loaded_bank_order(const std::vector<const BraggPdExperiment*>& loaded,
+                                           const std::vector<std::string>& measurements);
+
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
 /// data (for X-ray powder data with the second line and its intensity ratio), the d-to-TOF conversion of
 /// time-of-flight powder data (offset, linear, quadratic). None for a type that needs nothing a file lacks (a
@@ -172,10 +180,16 @@ struct DataLoadOutcome {
     bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
     std::vector<UnmeasuredLine> unmeasured;  ///< the points never measured, those a stored region covers included
     bool background_estimated = false;
+    bool background_replaced = false;  ///< the experiment had a background, and the estimate has other values
+    bool fitted_background_replaced = false;  ///< and a fit had given it values
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
     std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data
 };
+/// The uncertainty of a fit whose value `parameter` of `experiment` still has: its own, or for one fixed since, which is
+/// saved without, that of the fit's list. None when no fit gave the value, or nothing held says so: a typed number ends its
+/// own, and the list goes with the data it was made on.
+crysta::Uncertainty fit_uncertainty(const Project& project, const ExperimentBase& experiment, const Parameter& parameter);
 /// Checks `options` against experiment `index` of `project` as the apply checks them, on a copy, writing nothing:
 /// each essential value's range and, for a wavelength, whether the calculation can hold it (ADR-0010); each region's
 /// bounds. Throws std::invalid_argument naming the first refusal.
@@ -210,7 +224,10 @@ void set_essential_values(BraggPdExperiment& experiment, const Project& project,
 /// untouched. A step that is off writes nothing: a background already estimated automatically keeps its points and
 /// records them as the estimate's for the new data, as fitted points are after a fit (ADR-0040). The steps after the
 /// essential values do nothing for an experiment without measured data; the background step touches no other
-/// experiment of `project`.
+/// experiment of `project`. `fitted`: whether a fit had given its background, asked before the load, which clears the
+/// fit's list. Without it, `project` is asked as it is.
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options,
+                                   bool fitted);
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options);
 
 }  // namespace edi

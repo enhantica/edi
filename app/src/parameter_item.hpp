@@ -134,7 +134,11 @@ class ParameterItem : public QObject {
     ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& editor, QObject* parent);
 
     double value() const { return value_; }
-    void setValue(double value);
+    void setValue(double value) { assign(value, {}); }
+    // The value as typed into a field: a save writes these digits.
+    Q_INVOKABLE void setTypedValue(const QString& text, double value);
+    // The value a slider between `lower` and `upper` is moved to.
+    Q_INVOKABLE void setSliderValue(double value, double lower, double upper);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
     bool isFree() const { return free_; }
@@ -212,12 +216,14 @@ class ParameterItem : public QObject {
     QString shortName() const { return short_name_; }
     QString tableName() const { return table_name_; }
     QString displayUnits() const { return display_units_; }
+    // Whether the parameter is a size or strain coefficient, named by its basis label.
+    bool isCoefficient() const { return !coefficient_label_.isEmpty(); }
     double minimum() const { return minimum_; }
     double maximum() const { return maximum_; }
     bool outsideRange() const { return value_ < minimum_ || value_ > maximum_; }
     // The Analysis slider spans the value ± this half width, set when a parameter is selected or its value is
     // committed: a lattice constant's kLatticeConstantSliderHalfWidth (0.05 Å; the owner, 2026-10-04); any
-    // other parameter's half its magnitude, at least 1e-3.
+    // other parameter's half its magnitude, at least sliderFloor.
     Q_INVOKABLE double sliderHalfWidth() const;
     // The slider's limits, value ± sliderHalfWidth rounded outward to a whole unit and kept inside minimum and
     // maximum (edi::slider_limits).
@@ -309,13 +315,17 @@ class ParameterItem : public QObject {
     void toolTipChanged();
 
    private:
+    // Writes a value, with the text it was typed as or without any.
+    void assign(double value, const std::string& text);
     void setLastError(const QString& error);
     int readNumbers();
     void announceNumbers(int changed, bool was_outside, bool had_uncertainty);
     void refreshFileText();
     void refreshStart();
+    double tableUncertainty() const;
 
     ProjectEditor& editor_;
+    std::string given_;  // the parameter's given text when the item's own texts were last read
     std::unique_ptr<edi::Parameter> own_;  // a descriptor row's value; parameter_ points at it
     edi::Parameter* parameter_;
     double value_;

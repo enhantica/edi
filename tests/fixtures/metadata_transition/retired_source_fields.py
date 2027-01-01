@@ -17,6 +17,7 @@ from tests.fixtures.metadata_transition import (
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
+from tools.testing.project_fixtures import recorded_source_path
 
 HERE = Path(__file__).parent
 ROOT = HERE.resolve().parents[2]
@@ -64,7 +65,7 @@ def saved_absorption(data, source):
     source = Path(source)
     original = experiment_blocks.read_source(source)
     if source.is_relative_to(ROOT):
-        original = previous_live_bytes(source.relative_to(ROOT).as_posix(), original)
+        original = previous_live_bytes(recorded_source_path(source.relative_to(ROOT)), original)
     return saved_fixed_zero_absorption(data, original)
 
 

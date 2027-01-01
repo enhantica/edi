@@ -37,7 +37,7 @@ def write_projection(original, reference):
         raise ValueError(message)
     retired = '    put_optional_parameter(out, experiment.absorption.abscor2, scope);\n'
     if original.count(retired) != 1:
-        message = 'The ADR-0123 projection requires exactly the original retired slot'
+        message = 'The projection without ABSCOR2 requires exactly the original retired slot'
         raise ValueError(message)
     projected = (
         '// Active-domain projection of the immutable frozen codec; see README.md.\n'
@@ -52,7 +52,7 @@ def write_projection(original, reference):
             {
                 'reference': reference,
                 'historical_source_label': BASE,
-                'decision': 'ADR-0123 removes ABSCOR2 from the model and its input stamp',
+                'decision': 'crysta removed ABSCOR2 from the model and its input stamp',
                 'before': original,
                 'before_sha256': hashlib.sha256(original.encode()).hexdigest(),
                 'after_sha256': hashlib.sha256(projected.encode()).hexdigest(),

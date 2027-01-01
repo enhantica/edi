@@ -15,7 +15,7 @@ Stephens strain: the CLI project for per-phase strain coefficients on time of fl
 - **The start:** every value of the `.pcr`, read by edi's FullProf import. Its free set is the `.pcr`'s, less the
   extinction: cell, the free coordinates and Biso of every site, scale, zero shift, Sig-2, Sig-1, Gam-1, the absorption
   coefficient, the six background coefficients and the Stephens terms S040, S004 and S022 (29 parameters). The
-  `.pcr`'s S values are in FullProf's units; edi's are 2 ln 2 · 10⁴ times those (FullProf's time-of-flight `Str=1` is
+  `.pcr`'s S values are in FullProf's units; edi's are 8 ln 2 · 10⁻⁸ times those, in Å⁻⁴ (FullProf's time-of-flight `Str=1` is
   the constant-wavelength form in d*, measured with `fp2k` for edi's importer).
 
 **Two stated changes,** both made in the project and in the FullProf run below, so they compare the same model:
@@ -38,8 +38,8 @@ with NCY 30 and `Pcr 1 → 2` so it writes the refined file as `lamn_pol_str.new
 
 `python -m edi fit <copy> --dry --report machine --verbosity full`: `status=done`, `n_free=29`,
 `n_points_fitted=3051`, `iterations=3`, `reduced_chi_square=6.87865319`, `rwp=0.03403698787`. Every free value is
-within 1.14 of FullProf's σ (largest: La y), S040 2915(691) against FullProf's 2769(766), S004 14(177) against
-−21(197) and S022 2344(903) against 2973(1002), in edi's units.
+within 1.14 of FullProf's σ (largest: La y), S040 11.7(28) against FullProf's 11.1(31), S004 0.06(71) against
+−0.08(79) and S022 9.4(36) against 11.9(40), in 10⁻⁹ Å⁻⁴ (edi reported them in 4·10⁻¹² Å⁻⁴ then).
 
 ## Why not FullProf's `lamn_pol_size`
 

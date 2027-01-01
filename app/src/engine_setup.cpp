@@ -211,6 +211,9 @@ class PageIncubation : public QObject, public QQmlIncubationController {
         if (pages_with(kLoading) == 0 || !hold_collections()) release_collections();
     }
 
+    // A finished page that nobody opened yet can go once the next project is drawn: its destruction takes 0.15 to 0.2 s.
+    void retire_after_frame(QQuickItem* page);
+
     [[nodiscard]] int slices() const { return slices_; }
 
    protected:
@@ -231,6 +234,7 @@ class PageIncubation : public QObject, public QQmlIncubationController {
             timer_.stop();
             return;
         }
+        if (retired_) return;  // the next project is drawn first
         const bool slides = sliding();
         if (slides && !any_page("opened")) return;
         const bool ahead = any_page("ahead");
@@ -311,11 +315,53 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     static constexpr std::size_t kLimitNeverDue = std::numeric_limits<std::size_t>::max() / 4;
     QTimer timer_;
     QList<QPointer<QObject>> pages_;
+    QPointer<QObject> retired_;
     QElapsedTimer since_, slide_;
     bool held_ = false, given_up_ = false;
     int slices_ = 0;
     std::size_t used_slots_ = 0, unmanaged_limit_ = 0;
 };
+
+// Keeps a page that its Loader lets go of until the window has drawn a frame without it. The Loader has hidden the page,
+// taken it out of the window and ended its bindings and handlers by then; only its deletion waits. A window that draws
+// nothing holds it for a second at most, and the page goes with the window, before the engine.
+class RetiredPage final : public QObject {
+   public:
+    RetiredPage(QQuickWindow* window, QObject* page) : QObject(window), page_(page) {
+        page->installEventFilter(this);
+        connect(window, &QQuickWindow::afterAnimating, this, [this] { next_frame_ = true; });
+        // Told by the thread that draws.
+        connect(window, &QQuickWindow::frameSwapped, this, [this] { if (next_frame_) finish(); }, Qt::QueuedConnection);
+        connect(qApp, &QCoreApplication::aboutToQuit, this, &RetiredPage::finish);
+        QTimer::singleShot(kLongestWaitMs, this, &RetiredPage::finish);
+        window->update();
+    }
+    ~RetiredPage() override {
+        if (due_) delete page_.data();
+    }
+    Q_DISABLE_COPY_MOVE(RetiredPage)
+
+   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched != page_ || event->type() != QEvent::DeferredDelete) return false;
+        due_ = true;  // no handler of the page is running any more
+        return true;
+    }
+
+   private:
+    void finish() {
+        if (page_) page_->removeEventFilter(this);  // not due yet: Qt deletes it when it is
+        deleteLater();
+    }
+    static constexpr int kLongestWaitMs = 1'000;
+    QPointer<QObject> page_;
+    bool next_frame_ = false, due_ = false;
+};
+
+void PageIncubation::retire_after_frame(QQuickItem* page) {
+    if (page == nullptr || page->window() == nullptr || !page->window()->isExposed()) return;
+    retired_ = new RetiredPage(page->window(), page);
+}
 
 // A bundled font file's family, registered from the base's font resources; empty when the file is missing.
 QString registered_family(const char* file) {
@@ -394,6 +440,10 @@ static PageIncubation* page_incubation(const QQmlEngine* engine) {
 }
 void add_workflow_page(QObject* loader) {
     if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_page(loader);
+}
+void retire_page_after_frame(QObject* page) {
+    if (page == nullptr) return;  // not built yet
+    if (auto* pages = page_incubation(qmlEngine(page))) pages->retire_after_frame(qobject_cast<QQuickItem*>(page));
 }
 int page_slices(const QQmlEngine* engine) {
     const auto* pages = page_incubation(engine);

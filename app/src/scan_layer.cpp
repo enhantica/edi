@@ -666,7 +666,8 @@ void ScanLayer::place() {
     pattern_height_ = placement.height;
     baselines_.assign(rows.size(), std::numeric_limits<double>::quiet_NaN());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        baselines_[order[i]] = placement.bottom + static_cast<double>(i) * placement.step;
+        // In this order a view that ends at a pattern's row holds the pattern.
+        baselines_[order[i]] = placement.bottom + static_cast<double>(i) * placement.rise / count;
     }
     const double top = placement.bottom + std::max(0.0, count - 1.0) * placement.step + pattern_height_;
     if (top != stack_top_) {
@@ -796,7 +797,6 @@ void ScanLayer::reduce() {
         return;
     }
     const std::vector<ScanViewModel::Pattern>& patterns = model_->patterns();
-    const ReductionKey key = reductionKey();
     std::vector<bool> needed(patterns.size(), false);
     if (mode_ == QLatin1String("stacked")) {
         const auto drawn = drawingRows();
@@ -833,6 +833,9 @@ void ScanLayer::reduce() {
         }
     }
     model_->request(this, std::move(shown));
+    // Asking for other rows can move the x limits here and now, when they are read already: taken after it, so the
+    // lines are worked out once, for the limits they are drawn with.
+    const ReductionKey key = reductionKey();
     const int changes_before = reduction_changes_;
     if (!(key == reduced_for_) || reduced_mode_ != mode_) {
         reductions_.clear();
@@ -1622,7 +1625,8 @@ void ScanRowTicks::setPlotHeight(double height) {
 }
 
 QSGNode* ScanRowTicks::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
-    auto* root = old != nullptr ? old : new QSGNode;
+    // A transform node: under a plain one, Qt's software painter draws replaced ticks at the window's corner.
+    auto* root = old != nullptr ? old : new QSGTransformNode;
     while (QSGNode* child = root->firstChild()) {
         root->removeChildNode(child);
         delete child;

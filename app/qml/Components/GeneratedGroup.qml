@@ -125,6 +125,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         unit: categoryData.units[field.index] ?? ""
                         accepts: field.kind === "number" ? "number" : "text"
+                        asGiven: categoryData.output || !group.showsNumber(field.modelData, field.kind)
                         fieldValue: group.outputText(field.index, field.modelData, field.kind, field.value)
                         editable: field.editable
                         onCommitted: text => group.apply(0, field.modelData, text)
@@ -151,22 +152,29 @@ Column {
                 // a displacement as in the Atomic displacement table, a choice a
                 // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
                 // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
-                // Its texts sit in one list per row, so it is measured from its rows.
                 readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : atomsInCell && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
+                // A name's text is its value as written. A selector, a flag and a parameter's name with its icon come with
+                // more than their letters: a table with one is measured from its rows.
+                columnTexts: [""].concat(categoryData.cells.map((cell, index) => dataKinds[index] !== "name" || cell.kind === "parameter" ? "" : ({
+                            role: row => categoryData.value(row, cell.column),
+                            edited: !readOnly && group.source !== null && group.source.file !== ""
+                        })))
                 readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
                 // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
-                // kept in view (edi ADR-0103, as Atom sites).
-                scrollsInSidebar: atomsInCell
-                narrowsFirst: scrollsInSidebar
-                pinnedColumns: atomsInCell ? 3 : 1
+                // kept in view (edi ADR-0103, as Atom sites); the magnetic form factor
+                // coefficients keep the row number and the type.
+                readonly property bool formFactors: group.categoryId === "atom_type_scat"
+                scrollsInSidebar: atomsInCell || formFactors
+                narrowsFirst: atomsInCell
+                pinnedColumns: atomsInCell ? 3 : formFactors ? 2 : 1
                 columnNumbers: {
                     const numbers = {};
                     for (const [index, cell] of categoryData.cells.entries())
                         if (atomsInCell && ["number", "displacement"].includes(dataKinds[index]))
                             numbers[index + 1] = row => {
                                 const token = categoryData.value(row, cell.column);
-                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)));
+                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)), true);
                             };
                     return numbers;
                 }

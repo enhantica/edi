@@ -71,8 +71,25 @@ not the project being read (measured with the app's software renderer, as on the
    chat names it (ADR-0057). Each
    temporary folder (an unpacked archive, a zip-saved project's working folder, a copy on its way into an archive)
    carries its process's id. The app releases a project's folder when the project is replaced, saved elsewhere or
-   closed; a process removes the rest of its own when it ends; and each start of the app removes those a crashed
-   process left (`remove_stale_archive_directories`).
+   closed, and a process removes the rest of its own when it ends.
+
+   The folder an open archive's project is worked on in is in the user's own state folder,
+   `EasyDiffraction/EasyDiffraction/projects` under `XDG_STATE_HOME` (`~/.local/state`), `~/Library/Application Support`
+   or `%LOCALAPPDATA%`; `EDI_WORK_DIR` names another place, which should be private to the user. The system's temporary
+   folder is cleaned after some days, even of files an open project needs, and a cache at any time. A save is staged in
+   the temporary folder and moved there once the archive is written, so a full or read-only home stops no save: the
+   project then works on in the temporary folder, as it does in the browser, whose files are in memory.
+
+   Each computer has a folder of its own there, as a home folder can be shared, and no other computer cleans it. A
+   process holds a lock beside each folder it uses, there and in the temporary folder; the lock file names the folder as
+   edi's. What a crash left is removed once no process holds its lock and nothing in it was written for 30 days, since it
+   can hold the only copy of a scan's results (`remove_stale_archive_directories`, at the first use in each process).
+
+   A measured file can still go missing from the folder. *Save* and `save()` then refuse, naming it, since they would
+   remove it from the archive. A save under a new name goes through with what is there and names the missing files
+   before it writes. The same holds for a scan's results that are gone, until a Reset or a run that writes a new set of
+   results; a Continue or a stopped run does not make up for them. A scan is not fitted until its measured files are
+   back. A file the project does not read stops no save.
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
    for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is (the check box
@@ -81,18 +98,48 @@ not the project being read (measured with the app's software renderer, as on the
    the archive as its location: it works in a folder of its own and every later Save rewrites the archive from it. A
    copy is the project as it stands, written there, its values and location unchanged.
 
-   *Save project as* and *Save a copy* never replace anything in the desktop app (2026-12-17). They write to a name that
-   does not exist yet, whoever asks: the menu, a question about unsaved changes, untitled work, Save report, a tutorial
-   or the assistant. Anything that exists there is refused, an empty folder, a link and the project's own place
-   included: "This folder already exists. Choose a new name." Nothing in it is opened, repaired or removed. A name
+   *Save project as* and *Save a copy* replace a `.zip` or `.h5` file in the desktop app only when a person confirmed that
+   file (the owner, 2026-12-29). The replaced file is never destroyed: it goes to the system's trash. Before the exchange
+   it gets a second name beside it, as "run (replaced 2026-12-29 22.40).zip", or a copy of that name where the disk has no
+   second names; without one nothing is replaced. Where there is no trash, on some network drives, it stays under that
+   name and edi says so. It stays also when the exchange fails, as a network drive can report a failure after it was
+   done; the message says that edi could not check the new file, and names the earlier one. A power cut in the moment of
+   the exchange is not covered on every drive. A Save into the project's own archive keeps no earlier file, except one
+   that another program put there and a person let the save replace: that one goes to the trash too.
+
+   A look at the content is a help against a slip, not a promise about what is in the file: a `.zip` or `.h5` is taken when
+   its list of members has `project.edi` at the top, or in its one top folder with no file beside that. Any other file,
+   raw measured data for example, is refused: "This file is not an edi project. Choose a new name." A damaged `.h5` may
+   have been one, so it is refused as a file that could not be checked. The project's own place is looked at the same way. A project that the open one links its data from is refused too, also when *Create*
+   would replace its folder.
+
+   The system's dialog asks. When edi adds the ending to the name typed there and that names a file, edi asks itself, with
+   *Create*'s question. edi remembers the file as it is when the system's dialog answers, before its own question, and
+   replaces only that one: a file that changed since, is gone, became a link, lies in another folder now or may have a
+   stopped save beside it is kept and the save refused, and a name that was free then must still be free. A change between
+   the person's click in the system's dialog and its answer is not seen, nor is one between the last check and the
+   rename. The new archive is written whole beside the file and takes its name in one step, as a Save does; a failure or
+   a stop keeps the earlier file.
+
+   A project open in another edi has no lasting lock: that edi asks at its next Save. One *Save project as* is asked at a
+   time: the next one, a Cancel or another project ends it, and a late answer to its dialogs does nothing. Choosing the
+   project's own place is a *Save*, with its question about files changed elsewhere; a copy there is refused.
+
+   Everything else needs a name that does not exist yet (2026-12-17), and so does every save without the system's
+   dialog: Save report, a tutorial or the assistant. A folder, an empty one too, a link and a file with another ending are
+   refused: "This folder already exists. Choose a new name." Nothing in it is opened, repaired or removed. A name
    beside which a stopped save keeps its project is refused too: opening that project, from Recent for example, gets it
    back, and the save only looks (the command line's `--output` the same). The reason:
    the system's question before a save does not say that a whole folder goes, and measured data or notes in it would
    be lost. The last check and the write are one step, a rename that refuses an existing name. Where the file system
    has no such rename (NFS, some network drives), an archive gets the name as a second link, which refuses any existing
-   name, and a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on this computer:
-   no other way to add a folder there is sure not to replace one another program made at that moment. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
-   (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
+   name. Where the drive has no hard links either (USB sticks in exFAT or FAT32 and SMB shares on macOS), the archive is
+   copied into a file made new under that name, which refuses an existing one too. Only the rename and the link give the
+   name in one step; the copy checks that the name still is its file before it says success. One that stops part way
+   stays, since the name may be another program's by then, and the save asks for another name.
+   On both kinds of drive a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on
+   this computer: no other way to add a folder there is sure not to replace one another program made at that moment.
+   *Create* keeps its own Replace question (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
 
    `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project
    opened from an archive exports the unpacked folder, one with no folder yet a temporary save of it.
@@ -134,7 +181,9 @@ not the project being read (measured with the app's software renderer, as on the
    Without a project, Project and Structure are built while Home is shown, 0.3 s after the intro (2026-12-29), in
    slices of about 8 ms with pauses as long, so Home stays even and both are there at the first click. Opening
    Structure by its tab or by Continue starts the untitled project once the page has slid into place and is not being
-   built; a finished page stays, since there was no project to let go. Any other project still gets a page built afresh.
+   built; a finished page stays, since there was no project to let go. Any other project still gets a page built afresh: the
+   one built ahead is taken out of the window at once, and deleted once the opened project is drawn, since that takes
+   0.15 to 0.2 s. No page is built before that, for at most 1 s in a window that draws nothing.
    While the pages slide to a finished one, no slice is built, for at most 2 s; a page opened before it is there goes on
    in slices of 4 ms, so it slides in evenly too and is there as soon as before.
 
@@ -598,10 +647,10 @@ format.
   is held. A stop between them leaves `.earlier`, which the next start renames back. A stop leaves the earlier copy or
   the new one, never a mix. An entry whose earlier copy cannot be put back is kept and not offered.
 - **Deleted** by a published naming save, or after Don't save once the project is certainly replaced (close, Clear,
-  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing sets the flag under the mutex,
-  so it waits at most for the two renames, and a write that has not reached them puts nothing in place. It then writes
-  the empty file `<id>.closed` beside the lock before it returns. A start that finds that file deletes the entry and
-  never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
+  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing waits at most for the two
+  renames, as it holds the mutex: it writes the empty file `<id>.closed` beside the lock, then sets the flag. The
+  entry's thread deletes nothing before the flag, and a write that has not reached the renames puts nothing in place
+  after it. A start that finds that file deletes the entry and never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
   message and the log names the folder. The folder is renamed to `<id>.gone` and removed on the entry's thread, then
   the mark, and the lock goes last. A `.gone` folder a stop left is removed at the next start, on a thread of its own.
   A tutorial that sets the project aside keeps its entry with it.

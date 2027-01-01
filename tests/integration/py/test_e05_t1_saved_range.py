@@ -37,7 +37,7 @@ def _plant_frozen_values(original):
 
 def test_saved_fitted_ranges_warn_and_preserve_values_and_uncertainties(tmp_path, capfd):
     source = tmp_path / 'source'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project', source)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project', source)
     structure = source / 'structures/cosio.edi'
     changed = _plant_frozen_values(structure.read_text())
     structure.write_text(changed)

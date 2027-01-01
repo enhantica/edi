@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls

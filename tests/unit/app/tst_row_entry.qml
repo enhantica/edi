@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -53,7 +54,7 @@ TestCase {
         return Ui.find(Ui.page(app), name, true);
     }
     function open(page, tab, group, prepare) {
-        folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        folder = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt"));
         if (prepare)
             prepare();
         verify(Session.openProject(folder), "The example opens: " + Session.lastError);

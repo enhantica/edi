@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -57,7 +58,7 @@ Item {
             return group;
         }
         function structureText() {
-            return SettingsProof.repoText("docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi").replace("data_Ho2BaNiO5_14_80", "data_cosio");
+            return SettingsProof.repoText(ExampleRoots.fixed("pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi")).replace("data_Ho2BaNiO5_14_80", "data_cosio");
         }
         function reopenPage() {
             page = pageFactory.createObject(test, {
@@ -76,13 +77,16 @@ Item {
             tryCompare(Session.project, "calculating", false, 10000, "The Ho2BaNiO5 calculation completes");
             reopenPage();
         }
-        // The table row of the pair, found by its shown elements.
-        function pairRow(first, second) {
+        function openBondRules() {
             click(findChild(page, "sideBar.tab.extras"));
-            const group = expand("geom");
+            return expand("geom");
+        }
+        // The table row of the pair, found by its shown elements.
+        function pairRow(first, second, group = null, timeLeft = ms => ms) {
+            group = group ?? openBondRules();
             const shownRows = () => Render.descendants(group).filter(item => item.visible && /^geom\.bondRules\.element1\.\d+$/.test(item.objectName));
             // The rows are made as the group unfolds.
-            tryVerify(() => shownRows().length >= 10, 3000, "The unfolded Bond settings finish showing their rows");
+            tryVerify(() => shownRows().length >= 10, timeLeft(3000), "The unfolded Bond settings finish showing their rows");
             const firsts = shownRows();
             compare(firsts.length, 10, "Bond settings list one row per element pair of Ba, Ho, Ni and O, the same element twice included");
             const get = (name, index) => findChild(group, "geom.bondRules." + name + "." + index);
@@ -188,8 +192,17 @@ Item {
         }
         function test_switching_a_pair_off_and_undo() {
             open();
-            const row = pairRow("Ni", "O");
-            click(row.enabled);
+            compare(page.width, 1200, "The Ni–O switch must be reachable at the authored Structure width");
+            const group = openBondRules();
+            const timeLeft = Ui.readinessDeadline(test, 8000, "the scrolled and drawn Ni–O switch at 1200 px");
+            const row = pairRow("Ni", "O", group, timeLeft);
+            verify(row.enabled !== null, "The Ni–O row has its own enable switch");
+            Ui.scrollIntoView(row.enabled);
+            verify(waitForPolish(page, timeLeft(5000)), "The 1200 px Structure sidebar lays out the scrolled Ni–O row");
+            const toggle = pairRow("Ni", "O", group, timeLeft).enabled;
+            verify(toggle !== null, "The Ni–O switch is still present after scrolling");
+            const point = Ui.pointerAfterFrame(test, surface.Window.window, toggle, null, timeLeft);
+            mouseClick(toggle, point.x, point.y);
             tryCompare(Session.project, "calculating", false, 10000, "Switching a pair off completes its geometry update");
             verify(!pairRow("Ni", "O").enabled.on, "The switched-off pair shows off");
             overridden(pairRow("Ni", "O"), "a pair switched off");

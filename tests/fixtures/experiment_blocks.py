@@ -4,9 +4,10 @@ import re
 from pathlib import Path
 
 from tests.fixtures.metadata_transition import example_starts, fast_descent_pins
+from tools.testing.project_fixtures import CLI_DIR as CLI
+from tools.testing.project_fixtures import FIXTURES
 
 ROOT = Path(__file__).resolve().parents[2]
-CLI = Path('docs/user/cli')
 PACKED_FILES = {
     'pd-neut-tof_ferrite-austenite-beer': 'beer.edi',
     'pd-neut-tof_ferrite-austenite-beer_joint': 'beer.edi',
@@ -25,7 +26,7 @@ DATASET_ID = re.compile(rb'^[ \t]*_edi\.dataset_id(?=\s|$)', re.IGNORECASE)
 
 
 def packed_experiment(project, *, root=ROOT):
-    if project.name == 'project' and project.parent.parent == root / CLI:
+    if project.name == 'project' and project.parent.parent in {root / CLI, root / FIXTURES}:
         filename = PACKED_FILES.get(project.parent.name)
         if filename is not None:
             return project / 'experiments' / filename

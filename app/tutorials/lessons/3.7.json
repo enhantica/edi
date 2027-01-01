@@ -40,7 +40,7 @@
         },
         {
           "title": "Read the fit result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.98.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -98,21 +98,21 @@
         },
         {
           "title": "Note the first point",
-          "text": "The first estimated point, at 3.95°, has intensity 662.673. Note it.",
+          "text": "The first estimated point, at 10.05°, has intensity 462.229. Note it.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.intensity.0"
         },
         {
           "title": "Note the last point",
-          "text": "The last point, at 164.9°, has intensity 538.173. Note it too.",
+          "text": "The last point, at 159.95°, has intensity 514.497. Note it too.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.intensity.4"
         },
         {
           "title": "Check what the fit describes",
-          "text": "The status bar still shows reduced χ² falling from 122.19 to 2.15. That is the fit made at the start, with the background it had then; this estimate did not run a new fit. Above about 135° the new background now lies too high under the peaks. The second estimate uses the fitted peaks and avoids that.",
+          "text": "The status bar still shows reduced χ² falling from 130.58 to 1.98. That is the fit made at the start, with the background it had then; this estimate did not run a new fit. Near 150° the new background now lies too high under the peaks. Its point at 149.95° has 766.537 counts. The second estimate uses the fitted peaks and avoids that.",
           "page": "experiment",
           "target": "statusBar.fit.values"
         },
@@ -155,14 +155,14 @@
         },
         {
           "title": "Compare the first point",
-          "text": "The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers the estimate.",
+          "text": "The first point, at 10.05°, now reads 451.25, below the 462.229 you noted: subtracting the fitted peaks first lowers the estimate.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.intensity.0"
         },
         {
           "title": "Compare the last point",
-          "text": "The last point, at 164.9°, reads 520.103, below the 538.173 you noted. The points between moved too because the estimate places them afresh.",
+          "text": "The last point, at 159.95°, reads 496.872, below the 514.497 you noted. The points between moved too because the estimate places them afresh.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.intensity.4"
@@ -184,7 +184,7 @@
         },
         {
           "title": "Open the POLARIS example",
-          "text": "Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.",
+          "text": "Click **CeCoAl₄ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_cecoal-polaris",
           "check": "example:pd-neut-tof_cecoal-polaris",
@@ -206,7 +206,7 @@
         },
         {
           "title": "Read the domain minimum",
-          "text": "**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.",
+          "text": "**x min** is 3001.59 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.",
           "page": "experiment",
           "target": "background.xMin",
           "tab": "basic",
@@ -216,7 +216,7 @@
         },
         {
           "title": "Read the domain maximum",
-          "text": "**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.",
+          "text": "**x max** is 19004.7 µs. The two limits scale time of flight to the interval from −1 to 1.",
           "page": "experiment",
           "target": "background.xMax",
           "tab": "basic",
@@ -226,14 +226,14 @@
         },
         {
           "title": "Read the constant coefficient",
-          "text": "In the **Background** table, **Order** 0 has **Coefficient** 25000 counts. It sets the constant starting background.",
+          "text": "In the **Background** table, **Order** 0 has **Coefficient** 27000 counts. It sets the constant part of the starting background.",
           "page": "experiment",
           "target": "background.coef.0",
           "tab": "basic"
         },
         {
           "title": "Read the first varying term",
-          "text": "**Order** 1 reads 0 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.",
+          "text": "**Order** 1 reads 4600 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.",
           "page": "experiment",
           "target": "background.coef.1",
           "tab": "basic"
@@ -247,14 +247,14 @@
         },
         {
           "title": "Fit with the Chebyshev background",
-          "text": "Press **Fit** in the status bar. The fit varies the 12 coefficients along with 20 other parameters.",
+          "text": "Press **Fit** in the status bar. The fit varies the 12 coefficients along with 19 other parameters.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Read the Chebyshev fit result",
-          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85, and Rwp is now 2.08 %. The message in the status bar says the occupancy of Al3 went a little above 1, its highest allowed value.",
+          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 44.62 to 2.86, and Rwp is now 2.08 %.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -267,7 +267,7 @@
         },
         {
           "title": "Read the difference trace",
-          "text": "Read the lower trace on **Pattern**. The strong peak near 15,900 µs still has a positive residual, of more than 14,000 counts at its top. The calculated intensity remains below the measured intensity there.",
+          "text": "Read the lower trace on **Pattern**. The strong peak near 15,900 µs still has a positive residual, of about 13,000 counts at its top. The calculated intensity remains below the measured intensity there.",
           "page": "analysis",
           "target": "chart.view.residual",
           "reads": [
@@ -283,7 +283,7 @@
         },
         {
           "title": "Check the fitted constant",
-          "text": "The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home › Tutorials**.",
+          "text": "The new **Coefficient** for order 0 is about 26,770 counts. The fit adjusted several coefficients, so the background varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home › Tutorials**.",
           "page": "experiment",
           "target": "background.coef.0",
           "tab": "basic"

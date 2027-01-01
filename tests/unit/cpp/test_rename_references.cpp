@@ -1,6 +1,8 @@
 // A rename changes what an object is called, never what the project says: every row and every
 // parameter name that held the old name holds the new one, the calculated pattern stays, and a
 // refused rename changes nothing.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -128,7 +130,7 @@ TEST_CASE(
     "a project with strain coefficients calculates the same pattern after its structure is "
     "renamed") {
     edi::Project project =
-        edi::load_project("docs/user/cli/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
+        edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
     project.calculate();
     const auto pattern = [&project] {
         const auto& column = project.experiment().data->intensity_calc;
@@ -285,7 +287,7 @@ TEST_CASE("an experiment rename names the left row that holds the new name") {
 
 TEST_CASE("a left dataset row is gone after a save") {
     edi::Project project =
-        edi::load_project("docs/user/cli/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
+        edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
     edi::ExperimentDataset left;
     left.dataset_id = "gone";
     left.experiment_id = "run";

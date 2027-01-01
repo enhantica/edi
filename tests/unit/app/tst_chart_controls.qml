@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "UiInteraction.js" as Ui
 import QtQuick.Window
@@ -184,7 +185,7 @@ Rectangle {
             const offered = ApplicationInfo.colourSchemeTitles.indexOf(data.tag);
             verify(offered >= 0, "Preferences offers the palette among " + ApplicationInfo.colourSchemeTitles.join(", "));
             Preferences.colourScheme = ApplicationInfo.colourSchemes[offered];
-            location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
+            location = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt_start-2/project"));
             verify(Session.openProject(location), "The actual export witness opens an independent saved project in a dark app");
             tryCompare(Session.project, "calculating", false, 15000, "The real input finishes calculating before export");
             reportPage = reportFactory.createObject(surface);

@@ -48,7 +48,7 @@ differently and why.
 | example | app title | fit method | tutorial |
 | --- | --- | --- | --- |
 | [Rietveld fit: Si, SEPD](pd-neut-tof_si-sepd/index.md) | Silicon [Fd-3m] · SEPD @ Argonne | Rietveld | [pd-neut-tof_si-sepd](../tutorials/pd-neut-tof_si-sepd.ipynb) |
-| [Rietveld fit: CeCoAl₃, POLARIS](pd-neut-tof_cecoal-polaris/index.md) | CeCoAl₃ [Pmma] · POLARIS @ ISIS | Rietveld | [pd-neut-tof_cecoal-polaris](../tutorials/pd-neut-tof_cecoal-polaris.ipynb) |
+| [Rietveld fit: CeCoAl₄, POLARIS](pd-neut-tof_cecoal-polaris/index.md) | CeCoAl₄ [Pmma] · POLARIS @ ISIS | Rietveld | [pd-neut-tof_cecoal-polaris](../tutorials/pd-neut-tof_cecoal-polaris.ipynb) |
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl/index.md) | CeO₂ [Fm-3m] · PEARL @ ISIS | Rietveld | [pd-neut-tof_ceo2-pearl](../tutorials/pd-neut-tof_ceo2-pearl.ipynb) |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas/index.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation | Rietveld | [pd-neut-tof_lbco-si-mcstas](../tutorials/pd-neut-tof_lbco-si-mcstas.ipynb) |
 | [Joint fit: Na₂Ca₃Al₂F₁₄, WISH](pd-neut-tof_ncaf-wish/index.md) | Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS | Rietveld | [pd-neut-tof_ncaf-wish](../tutorials/pd-neut-tof_ncaf-wish.ipynb) |

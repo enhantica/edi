@@ -23,6 +23,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import NamedTuple
 
@@ -167,6 +168,22 @@ class SessionDocsBuild(NamedTuple):
     returncode: int
     output: str
     site_dir: Path
+
+
+@pytest.fixture
+def memory_path(tmp_path, monkeypatch):
+    """A test's own folder, in memory where Linux offers it.
+
+    A save flushes every file it writes, and a busy disk can take seconds for them. This is for
+    tests of what a save writes, where the speed of the disk says nothing.
+    """
+    memory = Path('/dev/shm')
+    if not (sys.platform == 'linux' and os.access(memory, os.W_OK)):
+        yield tmp_path
+        return
+    with TemporaryDirectory(dir=memory, prefix='edi-save-') as directory:
+        monkeypatch.setenv('TMPDIR', directory)
+        yield Path(directory)
 
 
 @pytest.fixture(scope='session')

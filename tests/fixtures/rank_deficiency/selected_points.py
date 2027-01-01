@@ -574,7 +574,11 @@ def correlation_scan(root, mode, deficient):
     """Two disjoint linear segments, with only the first segment able to lose rank."""
 
     def observations(point):
-        x = [30] * 4 if deficient == f'p{point}' else [24, 28, 32, 36]
+        # Of rows with the same x a scan keeps the first, so the four rows at the midpoint are
+        # a ten-millionth of a degree apart: too little to tell the two ends of the segment apart.
+        x = [30 + step * 1e-7 for step in (-3, -1, 1, 3)]
+        if deficient != f'p{point}':
+            x = [24, 28, 32, 36]
         # Unit errors and (1,-1,-1,1) residuals are orthogonal to each segment.
         # The first segment is flat. The second has endpoints 7+i and 9+i.
         noise = [1, -1, -1, 1]
@@ -664,7 +668,7 @@ _fit_parameter.fitted
 experiment.background.1 4 . . true
 experiment.background.2 1 . . true
 """
-# The fit's own list names what it varied; `?` is an s.u. the data did not determine (ADR-0092).
+# The fit's own list names what it varied; `?` is an s.u. the data did not determine.
 CURRENT_FITTED = """loop_
 _fit_parameter.id
 _fit_parameter.start_value

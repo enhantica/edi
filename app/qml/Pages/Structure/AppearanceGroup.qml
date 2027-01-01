@@ -64,6 +64,8 @@ SideBarGroup {
 
                 // Above 0 and at most 1 (diffraction-lib's range); anything else leaves the scale as it was and says why.
                 function commit() {
+                    if (AppState.holds(scale))
+                        return;
                     ApplicationInfo.appearanceCommit(false, () => {
                         text = Qt.binding(() => scale.value);
                     });
@@ -95,6 +97,8 @@ SideBarGroup {
 
                 // Above 0 and below 1 (diffraction-lib's range); anything else leaves the probability as it was and says why.
                 function commit() {
+                    if (AppState.holds(probability))
+                        return;
                     ApplicationInfo.appearanceCommit(true, () => {
                         text = Qt.binding(() => probability.value);
                     });
@@ -135,10 +139,12 @@ SideBarGroup {
 
                 // Above 0; anything else leaves the scale as it was and says why.
                 function commit() {
+                    if (AppState.holds(momentScale))
+                        return;
                     if (group.options !== null && text !== momentScale.value) {
-                        const taken = Number(text) > 0;
+                        const number = Number(NumberText.typed(text)), taken = number > 0;
                         if (taken)
-                            group.options.momentScale = Number(text);
+                            group.options.momentScale = number;
                         text = Qt.binding(() => momentScale.value);
                         if (!taken)
                             Session.reportRefusal(qsTr("A moment scale must be a number above zero"));

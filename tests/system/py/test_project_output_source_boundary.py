@@ -2,11 +2,21 @@
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
-from tests.system.py.project_output_source_scan import cpp_violations, python_violations, scan
+from tests.system.py import project_output_source_scan
+from tests.system.py.project_output_source_scan import (
+    cpp_tokens,
+    cpp_violations,
+    found_calls,
+    python_violations,
+    recorded_cpp_sites,
+    recorded_python_site,
+    scan,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CPP = [
@@ -60,11 +70,69 @@ PYTHON = [
 ]
 
 
-def test_project_output_sources_use_only_shared_output_helpers():
-    assert not scan(), (
+# No source writes into the open project with the file system's own calls, which ADR-0039 forbids.
+# A fault that waits for its repair goes here: source -> {(function, call): number of calls}.
+FAULTS = {}
+# The classes of ADR-0039, each with the words that name it there.
+CLASSES = {
+    'settings': "the app's own settings, configuration and run log",
+    'temporary copies': 'the temporary copies it opens',
+    'browser files': "the browser's virtual files",
+    'demo captures': "the demo's captures",
+    'save scratch': 'the scratch folder a save prepares',
+    'project archive': 'the project archive',
+    'recovery copies': 'recovery copies',
+    'data cache': 'the data cache',
+    'export': 'an export',
+    "the assistant's folders": "the assistant's folders",
+}
+
+
+def beyond_known_faults(root, found_by_name=None, faults=FAULTS):
+    left = Counter({
+        (name, f'{function}: {call}'): count
+        for name, calls in faults.items()
+        for (function, call), count in calls.items()
+    })
+    return list((Counter(scan(root, found_by_name)) - left).elements())
+
+
+@pytest.fixture(scope='module')
+def production_calls():
+    return found_calls()
+
+
+def test_project_output_sources_use_only_shared_output_helpers(production_calls):
+    found = scan(ROOT, production_calls)
+    assert not found, (
         'All project-output writes, appends, removals, renames and copies '
         'must pass through the explicit shared-helper allow-list: '
-    ) + repr(scan())
+    ) + repr(found)
+
+
+def test_no_writer_joins_the_known_faults(production_calls):
+    found = beyond_known_faults(ROOT, production_calls)
+    assert not found, (
+        'A new file writer uses the output functions of the engine, or has an entry in '
+        f'file_writers.json with its class from ADR-0039: {found}'
+    )
+
+
+def test_a_new_call_beside_a_known_fault_is_refused(production_calls):
+    name, function, call = 'core/src/adapter.cpp', 'copy_planted_file', 'fs::copy_file'
+    faults = {name: {(function, call): 1}}
+    planted = [*production_calls[name], (function, call)]
+    assert (name, f'{function}: {call}') in beyond_known_faults(ROOT, {name: planted}), (
+        'A writer into the project is a fault until it is listed'
+    )
+    assert not beyond_known_faults(ROOT, {name: planted}, faults), (
+        'A listed fault is known with the calls it has'
+    )
+    for added in ((function, call), (function, 'fs::remove'), ('another', call)):
+        found = beyond_known_faults(ROOT, {name: [*planted, added]}, faults)
+        assert found == [(name, f'{added[0]}: {added[1]}')], (
+            'A known fault admits neither one more call nor another function'
+        )
 
 
 @pytest.mark.parametrize('source', CPP, ids=[f'native-{i:02d}' for i in range(len(CPP))])
@@ -162,6 +230,23 @@ def test_user_selected_result_exception_cannot_hide_an_additional_writer():
         'The result exception covers only its exact user-output open '
         'and cannot exempt another writer in that function'
     )
+    shorten = 'values.erase(std::remove(values.begin(), values.end(), value), values.end());'
+    assert not cpp_violations(shorten), 'The three-argument standard algorithm mutates a list'
+    assert cpp_violations(shorten + ' std::remove(path);') == ['remove'], (
+        'The one-argument file removal stays forbidden next to a legitimate list mutation'
+    )
+    assert cpp_violations('std::remove(path<int, char, short>());') == ['remove'], (
+        'Commas inside a template do not turn one filesystem path into three arguments'
+    )
+    assert cpp_violations('fs::remove(path, error);') == ['remove'], (
+        'A filesystem removal with an error output remains a file operation'
+    )
+    assert not cpp_violations('Q_INVOKABLE QString remove(int row);'), (
+        'The Qt model declares its row edit independently of file removal'
+    )
+    assert cpp_violations(
+        'QString AliasListModel::remove(int row) { QFile::remove(path); return {}; }'
+    ) == ['remove'], 'A row edit may be declared, and its body still rejects raw file removal'
 
 
 def test_output_contract_keeps_its_exact_scope_and_helper_allow_list():
@@ -228,7 +313,7 @@ def test_additions_in_every_production_source_reach_the_scan(tmp_path, language,
     if language == 'python' and location == 'existing-allowed':
         with path.open('a') as stream:
             stream.write('\nimport sys\ndef diagnostic():\n    sys.stderr.write("diagnostic")\n')
-    assert not scan(tmp_path), (
+    assert not beyond_known_faults(tmp_path), (
         'Existing legitimate operations remain admitted before adding a raw writer'
     )
     with path.open('a') as stream:
@@ -237,7 +322,7 @@ def test_additions_in_every_production_source_reach_the_scan(tmp_path, language,
             if language == 'native'
             else '\ndef added_writer(path):\n    path.write_bytes(b"new project output")\n'
         )
-    assert any(found == name for found, _ in scan(tmp_path)), (
+    assert any(found == name for found, _ in beyond_known_faults(tmp_path)), (
         'A raw native or Python writer added to an existing non-writer, '
         'an allowed operation holder, a declared writer or a new source must be refused'
     )
@@ -264,16 +349,16 @@ def test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write(tmp_pat
     path.parent.mkdir(parents=True, exist_ok=True)
     original = (ROOT / source_name).read_text()
     path.write_text(original)
-    assert not scan(tmp_path), (
+    assert not beyond_known_faults(tmp_path), (
         'The bounded existing config, log, scratch and non-file operations remain admitted'
     )
     path.write_text(original + '\nvoid additional_write() { std::ofstream extra(path); }\n')
-    assert any(found == source_name for found, _ in scan(tmp_path)), (
+    assert any(found == source_name for found, _ in beyond_known_faults(tmp_path)), (
         'Every file containing an operation exception still rejects an additional raw writer'
     )
     selected = next(item for item in operations if item['source'] == source_name)
     path.write_text(original + '\n' + (selected['context'] + ';\n') * (selected['limit'] + 1))
-    assert any(found == source_name for found, _ in scan(tmp_path)), (
+    assert any(found == source_name for found, _ in beyond_known_faults(tmp_path)), (
         'An identical allowed operation repeated beyond its reviewed occurrence count is refused'
     )
 
@@ -302,3 +387,109 @@ def test_operation_catalog_retains_each_reviewed_bounded_exception():
         item['source'] == 'core/include/edi/model.hpp' and item['limit'] == 1
         for item in extensions
     ), 'Row-membership additions admit one reviewed occurrence each in the existing model header'
+    review = json.loads((folder / 'source_boundary_review.json').read_text())
+    assert all(not group['decision'] for group in review['native']), (
+        'The added receipts admit only non-file operations until an approved writer owns its path'
+    )
+    info = next(group for group in review['native'] if group['source'] == 'app/src/app_info.cpp')
+    memory_png = next(entry for entry in info['sites'] if 'buffer . open' in entry[2])
+    repeated = ';\n'.join([memory_png[2]] * (memory_png[1] + 1))
+    allowed = recorded_cpp_sites(cpp_tokens(repeated), [memory_png])
+    extra = [word for index, word in cpp_violations(repeated, sites=True) if index not in allowed]
+    assert extra == ['WriteOnly'], (
+        'A repeated open beyond the reviewed in-memory PNG occurrence is still reported'
+    )
+    disk_png = memory_png[2].replace('QBuffer buffer ( & data )', 'QFile buffer ( path )')
+    disk_receipt = recorded_cpp_sites(cpp_tokens(disk_png), [memory_png])
+    assert disk_png != memory_png[2] and not disk_receipt, (
+        'The PNG receipt requires the memory buffer declaration before the write'
+    )
+    assert 'WriteOnly' in cpp_violations(disk_png), (
+        'Switching the PNG receiver to a filesystem file remains a reported write'
+    )
+    python = review['python'][0]
+    original = python['function']
+    assert recorded_python_site(original, python) in python_violations(original), (
+        'The reviewed Python body admits only its own list removal'
+    )
+    changed = original.replace('rows = list(self)', 'rows = filesystem')
+    assert recorded_python_site(changed, python) is None and python_violations(changed), (
+        'A changed receiver cannot inherit the in-memory Python list exception'
+    )
+
+
+def writer_table():
+    return json.loads((ROOT / 'tests/fixtures/project_output/file_writers.json').read_text())
+
+
+def test_every_admitted_writer_names_its_function_and_a_class_of_the_decision():
+    table = writer_table()
+    assert all(
+        set(entry) == {'source', 'function', 'class', 'calls'} and entry['class'] in CLASSES
+        for entry in table['file_writers']
+    ), 'A file writer is admitted by its file, its function and one class of ADR-0039'
+    assert all(set(entry) == {'source', 'function', 'calls'} for entry in table['no_file']), (
+        'A call that touches no file has no class'
+    )
+    decision = ' '.join(
+        next((ROOT / 'docs/dev/adrs').glob('0039-*.md')).read_text(encoding='utf-8').split()
+    )
+    missing = [words for words in CLASSES.values() if words not in decision]
+    assert not missing, (
+        f'ADR-0039 names each class of writers that is no project output: {missing}'
+    )
+    faults = {
+        (entry['source'], entry['function'])
+        for entries in table.values()
+        for entry in entries
+        if entry['function'] in {function for function, _ in FAULTS.get(entry['source'], ())}
+    }
+    assert not faults, f'A writer into the open project has no entry: {faults}'
+
+
+def test_the_writer_table_has_no_room_for_another_call(production_calls):
+    found = {name: Counter(calls) for name, calls in production_calls.items()}
+    spare = [
+        (entry['source'], entry['function'], call)
+        for entry in writer_table()['file_writers']
+        for call, count in entry['calls'].items()
+        if found.get(entry['source'], Counter())[entry['function'], call] != count
+    ]
+    assert not spare, f'A writer that is gone takes its entry with it: {spare}'
+
+
+def test_an_admitted_class_admits_only_the_listed_calls_of_its_function(tmp_path, monkeypatch):
+    name = 'core/src/linked_data.cpp'
+    listed = 'void keep() { std::ofstream out(cache); }\n'
+    calls = Counter({('keep', 'std::ofstream'): 1})
+    monkeypatch.setattr(project_output_source_scan, 'admitted_calls', lambda _path: {name: calls})
+    for other in json.loads((ROOT / 'tests/fixtures/project_output/contract.json').read_text())[
+        'project_output'
+    ]:
+        (tmp_path / other).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / other).write_text('')
+    path = tmp_path / name
+    path.write_text(listed)
+    assert not scan(tmp_path), 'The listed call of the listed function is admitted'
+    for changed, refused in {
+        listed.replace('}', 'std::ofstream more(project); }'): 'keep: std::ofstream',
+        listed.replace('}', 'fs::remove(project); }'): 'keep: fs::remove',
+        listed + 'void other() { std::ofstream out(project); }': 'other: std::ofstream',
+        listed + 'std::ofstream out(project);': 'outside any function: std::ofstream',
+    }.items():
+        path.write_text(changed)
+        assert scan(tmp_path) == [(name, refused)], (
+            'One more call, another call, another function or none is refused beside an entry'
+        )
+    path.write_text(listed)
+    path.with_name('another.cpp').write_text(listed)
+    assert scan(tmp_path) == [('core/src/another.cpp', 'keep: std::ofstream')], (
+        'An entry admits nothing in another file'
+    )
+
+
+def test_a_digit_separator_hides_no_file_operation():
+    source = "auto a = 4'000'000; fs::remove(path); auto b = 1'000;"
+    assert cpp_violations(source) == ['remove'], (
+        'The quotes in a number are no character literal around the code between them'
+    )

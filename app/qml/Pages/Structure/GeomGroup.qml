@@ -20,10 +20,12 @@ Column {
     // Return and leaving a field both commit. A negative or unreadable distance is refused with its reason, and the field
     // shows the held value again.
     function commit(field, distance) {
+        if (AppState.holds(field))
+            return;
         // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
         Session.project?.forgetLastError();
         if (group.structure)
-            group.structure[distance] = field.text.trim() === "" ? NaN : Number(field.text);
+            group.structure[distance] = field.text.trim() === "" ? NaN : Number(NumberText.typed(field.text));
         field.text = Qt.binding(() => field.value);
         Session.reportRefusal(Session.project?.lastError ?? "");
     }

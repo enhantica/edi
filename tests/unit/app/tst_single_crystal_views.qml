@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -808,9 +809,14 @@ TestCase {
         return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => /adp_not_positive_definite|constraint_range|outside.*range/i.test(text) && !initialFitWarnings.includes(text));
     }
     function openCompoundExample(compound) {
-        Ui.click(test, Probe, appWindow, "appBar.tab.home");
-        Ui.click(test, Probe, appWindow, "home.start");
-        Ui.click(test, Probe, appWindow, "appBar.tab.project");
+        const home = Ui.control(Probe, appWindow, "appBar.tab.home");
+        verify(home && home.enabled, "The example opens from the real Home tab");
+        if (!home.checked)
+            Ui.click(test, Probe, appWindow, "appBar.tab.home", true);
+        Ui.click(test, Probe, appWindow, "home.start", true);
+        tryVerify(() => Ui.control(Probe, appWindow, "appBar.tab.project")?.checked, 5000,
+                  "The Start button selects the Project tab");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         expand("group.examples");
         const rows = exampleRows(compound);
@@ -838,8 +844,8 @@ TestCase {
         Style.Colors.theme = Style.Colors.LightTheme;
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
-        Session.openExample("sc-neut-tof_taurine-senju");
-        tryVerify(() => Session.hasProject && Session.openedExample === "sc-neut-tof_taurine-senju", 10000, "The taurine example must open");
+        verify(Session.openProject(SettingsProof.copyProject(ExampleRoots.fixedUrl("sc-neut-tof_taurine-senju/project"))),
+               "The fixed taurine project must open");
         const project = Session.project;
         tryVerify(() => !project.calculating && project.currentExperiment.singleCrystalReflections.calculatedShown, 20000, "The taurine example must calculate after it opens");
         // A start well away from the solution: a fit of a few steps can end before its first picture is drawn.
@@ -1344,9 +1350,10 @@ TestCase {
                 const magnitude = Math.abs(number);
                 const shown = row[j + 3];
                 if (magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000))
-                    compare(shown, Ui.shorterThreeDigitNumber(number), "Reflection values keep three significant digits in the shorter spelling at row " + i + ", column " + (j + 3));
+                    compare(shown, Ui.threeDigitDisplay(number), "Reflection values keep up to three significant digits in the required notation at row " + i + ", column " + (j + 3));
                 else
-                    verify(/^[−-]?\d+\.\d{3}$/.test(shown) && matchesDisplayed(shown, number), "Reflection values retain three decimal places at row " + i + ", column " + (j + 3));
+                    verify(!/\.\d*0$|\.$/.test(shown) && !/\.\d{4}/.test(shown) && Math.abs(Number(shown.replace("−", "-")) - number) <= .00050001,
+                           "Reflection values have up to three decimals and no zeros at the end at row " + i + ", column " + (j + 3) + ": " + shown);
             }
             compare(row[6], ((reflection.intensityMeas - reflection.intensityCalc) / reflection.intensityMeasSu).toFixed(2), "The report's normalised residual must use an independent measured-minus-calculated-over-uncertainty formula");
         }
@@ -1529,15 +1536,21 @@ TestCase {
         const toggle = Review.find(table.itemAtIndex(0), "singleCrystal.reflections.fitUse.0");
         verify(toggle !== null, "The existing fit-use cell owns the reflection exclusion toggle");
         Ui.scrollIntoView(toggle);
-        verify(waitForPolish(appWindow.contentItem), "The reflection toggle reaches a settled pointer target");
-        const point = Ui.clickPoint(toggle);
-        verify(point !== null, "The reflection toggle has a real visible pointer target");
+        const point = Ui.pointerAfterFrame(test, appWindow, toggle);
         // A list passes a press on after a moment, which a click without any length is over by then.
-        mousePress(toggle, point.x, point.y);
-        wait(60);
-        mouseRelease(toggle, point.x, point.y);
-        tryVerify(() => !project.calculating, 10000, "The real reflection-toggle edit publishes its new calculation");
-        verify(/_excluded_reflection.index_h/.test(project.currentExperiment.text.inputText), "A physical reflection toggle writes the declared exclusion loop in the same project");
+        let clicks = 0;
+        const clicked = () => ++clicks;
+        toggle.clicked.connect(clicked);
+        try {
+            mousePress(toggle, point.x, point.y);
+            wait(60);
+            mouseRelease(toggle, point.x, point.y);
+            tryVerify(() => clicks === 1, 2000, "The drawn reflection cell receives exactly one click");
+        } finally {
+            toggle.clicked.disconnect(clicked);
+        }
+        tryVerify(() => !project.calculating && /_excluded_reflection.index_h/.test(project.currentExperiment.text.inputText),
+                  10000, "A physical reflection toggle publishes its calculation and writes the exclusion loop in the same project");
         const dimmed = Review.find(chart, "singleCrystal.leftOut"), included = Review.find(chart, "singleCrystal.points");
         tryVerify(() => SettingsProof.points(dimmed).length === 1 && SettingsProof.points(included).length === 3, 3000, "Exactly the user-omitted reflection moves to the chart's dimmed layer");
         verify(dimmed.opacity > 0 && dimmed.opacity < included.opacity, "A user exclusion remains visible at a dimmed opacity");

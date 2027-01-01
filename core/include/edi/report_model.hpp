@@ -151,7 +151,7 @@ struct ReportParameter {
     /// Its value and s.u. apart as the app's Analysis table writes them (file_text), its start likewise, and its
     /// admissible range (`-inf` and `inf` when unbounded).
     std::string value_cell{}, su_cell{}, start_cell{}, min_cell{}, max_cell{};
-    /// Whether the shown fit fitted it: what a scan dataset's stored fit says, and otherwise the free flag.
+    /// Whether the shown fit fitted it: what a scan dataset's stored fit says, else the list the fit wrote (marked_now).
     bool fitted = false;
     /// The marks its s.u. carries after a fit (su_marks).
     bool su_poor = false;
@@ -316,8 +316,9 @@ struct SuMarks {
     double correlation = 0.0;
 };
 std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project);
-/// The parameters of the fit's list that have another value now (changed_since_fit), named for a reader as the marks
-/// name a partner: "length a (lbco)", and a last entry where the model lost something the fit used (fit_lost_part). Not
+/// The parameters of the fit's list that have another value now (changed_since_fit) named for a reader as the marks
+/// name a partner: "length a (lbco)", then the experiments whose fitted points are others now (fit_points_changed), and
+/// a last entry where the model lost something the fit used (fit_lost_part). Not
 /// empty, the fit's result is from before a change (edi ADR-0152): Fit Results, the reports and the assistant ask here.
 std::vector<std::string> changed_since_fit_names(const Project& project);
 /// A parameter in a list of names: the short name a surface shows, and its row, label and datablock.

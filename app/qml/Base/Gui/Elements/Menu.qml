@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 // Pinned gui-components copy; a menu opens above the dialog its control is in (AppState.popupLevel) and lays out late
 // entries while closed.
 pragma ComponentBehavior: Bound
@@ -25,7 +26,13 @@ T.Menu {
     verticalPadding: 8
 
     // Above the dialog it opens from, else Qt puts it behind.
-    onAboutToShow: z = AppState.popupLevel(parent, T.Overlay.overlay)
+    onAboutToShow: {
+        enabled = true;
+        z = AppState.popupLevel(parent, T.Overlay.overlay);
+    }
+    // An option seen fading out takes no input.
+    onAboutToHide: enabled = false
+    onClosed: enabled = true
 
     // Entries that come after the menu is made are laid out while it is closed. Those first laid out as it opens are left
     // out of what a screen reader in the browser is told.

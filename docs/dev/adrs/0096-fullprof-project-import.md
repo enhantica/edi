@@ -91,8 +91,10 @@ describes the equivalent manual construction through normal project actions.
    `mag_only` phase qualifier. In a file of several patterns, a magnetic phase of its own (`Jbt=±1`,
    `Isy=-1`) with zero propagation vectors becomes a structure in P 1 with the phase's
    `SYMM`/`MSYM` operators, its moments and no nuclear scattering, as another phase of the same
-   patterns; its codewords keep the cell, the scales and the moments that share them tied. FullProf
-   uses the phase's space-group symbol only to generate its reflections. Its d-spacing limits (`DLIM`) set
+   patterns; its codewords keep the cell, the scales and the moments that share them tied. The
+   lattice letter of the phase's space-group symbol gives its centring vectors, since FullProf repeats
+   the listed atoms by them; the rest of the symbol only generates its reflections.
+   Its d-spacing limits (`DLIM`) set
    each pattern's link to a manual magnetic d limit ([ADR-0138](0138-magnetic-reflections-group.md)). A pattern switched off in `NPATT` is named and not read, with everything the
    phases give for it.
 7. Report unsupported source terms and missing data before adopting the project. Verification uses
@@ -119,8 +121,9 @@ and evaluates the last channel in full without a record after it. Exports up to 
 a record, 0 with an uncertainty of 1, and the import leaves it out. A Chebyshev background of a measured
 pattern is written for the interval of the exported data, the one FullProf takes, with coefficients that give
 the same curve. That holds too when the export leaves out an unmeasured first or last point, which makes the
-data shorter than the interval. The terms of an order mix only into the lower ones, so free terms stay free
-when they are the lowest ones without a gap; other free or constrained terms of a wider interval are refused,
+data shorter than the interval, and for the interval of the data in use, which excluded ends make shorter than the
+data. The terms of an order mix only into the lower ones, so free terms stay free
+when they are the lowest ones without a gap; other free or constrained terms of another interval are refused,
 with that way out. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,

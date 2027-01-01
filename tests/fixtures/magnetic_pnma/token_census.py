@@ -378,7 +378,7 @@ def legacy_followups(nodes, paths):
             calls[owner + '\n' + text] += 1
     errors = [
         owner + ': new magnetic call instance reaches a known legacy follow-up'
-        for owner in calls - Counter(pins['calls'])
+        for owner in (calls - Counter(pins['calls'])).elements()
     ]
     return kept, errors
 
@@ -417,8 +417,11 @@ def violations(sources, graph=None):  # noqa: PLR0914, PLR0912, PLR0915 — sour
         if decoder_site == 'core/src/adapter.cpp:adopt_magnetic_family_setting':
             # The completed nuclear Wyckoff field can still carry its legacy missing sentinel.
             active_body = active_body.replace('site->wyckoff_letter.value() == "."', '')
-        if not shared_decoder and key not in legacy and LOCAL_DECODE.search(active_body):
-            errors.append(key + ': local marker/delimiter decision outside the shared decoder')
+        if not shared_decoder and key not in legacy:
+            errors.extend(
+                key + ': local marker/delimiter decision outside the shared decoder'
+                for _ in LOCAL_DECODE.finditer(active_body)
+            )
         if NUMERIC_ALIAS.search(active_clean):
             errors.append(key + ': aliased numeric primitive bypasses the shared strict parser')
         for numeric in PRIMITIVE.finditer(row['clean']):
@@ -497,6 +500,32 @@ def violations(sources, graph=None):  # noqa: PLR0914, PLR0912, PLR0915 — sour
     return errors
 
 
+KINDS = {
+    'local marker/delimiter decision': 'marker',
+    'numeric conversion lacks': 'number',
+    'new magnetic call instance': 'call',
+}
+
+
+def unread(errors):
+    """The findings that token-readers.json does not hold, each with what it adds.
+
+    The rule follows calls by name, so it also reaches code that reads no magnetic value. The list
+    names each such function, read by eye, with its number of places and why it may stay. One more
+    place in a listed function is a finding again.
+    """
+    found = Counter()
+    for error in errors:
+        source, function = error.removeprefix('engine/').split(':')[:2]
+        kind = next((name for text, name in KINDS.items() if text in error), error)
+        found[source, function, kind] += 1
+    listed = Counter()
+    for row in json.loads(Path(__file__).with_name('token-readers.json').read_text())['readers']:
+        for kind, count in row['places'].items():
+            listed[row['source'], row['function'], kind] += count
+    return sorted((found - listed).items())
+
+
 # This list names stored magnetic fields, independently of reader/helper names.
 # All qualified and unqualified accesses count, including Structure's own members.
 FIELD_TAGS = {
@@ -553,14 +582,24 @@ def field_consumers(sources, nodes=None):  # noqa: PLR0912 — explicit member f
         key: {child for call in CALL.findall(row['clean']) for child in by_name[call]}
         for key, row in nodes.items()
     }
+    carriers = {
+        key
+        for key, row in nodes.items()
+        if LEXICAL_HELPER.search(row['name'])
+        or FIELD_ACCESS.search(row['clean'])
+        or LOCAL_DECODE.search(row['body'])
+        or PRIMITIVE.search(row['clean'])
+        or 'complete_atom_site_moment' in row['name']
+    }
     obligations = {}
     for key, row in nodes.items():
         fields = set(TAG.findall(re.sub(r'"\s*"', '', row['body'])))
+        words = set(re.findall(r'\w+', row['clean']))
         for field, tags in FIELD_TAGS.items():
-            if re.search(r'\b' + field + r'\b', row['clean']):
+            if field in words:
                 fields.update(tags)
         for field, tags in TYPED_SHORT_FIELDS.items():
-            if re.search(r'\b' + field + r'\b', row['clean']) and re.search(
+            if field in words and re.search(
                 r'\b(?:MagneticTransform|ParentSpaceGroup|magnetic_transforms|parent_space_group)\b',
                 row['signature'] + row['clean'],
             ):
@@ -590,7 +629,7 @@ def field_consumers(sources, nodes=None):  # noqa: PLR0912 — explicit member f
                     'point_group_number_litvin',
                 ),
             }.items():
-                if re.search(r'\b' + member + r'\b', row['clean']):
+                if member in words:
                     fields.update(tag for alias in aliases for tag in FIELD_TAGS[alias])
         if 'AtomSiteMoment' in context and re.search(r'\bmoment\b', row['clean']):
             fields.update(FIELD_TAGS['atom_site_moment'])
@@ -611,15 +650,7 @@ def field_consumers(sources, nodes=None):  # noqa: PLR0912 — explicit member f
             obligations.setdefault(target, set()).update(fields)
             # Complete graph is retained separately; only lexical/domain helpers
             # continue the token obligation, rather than all numerical kernels.
-            pending.extend(
-                child
-                for child in edges[target] - seen
-                if LEXICAL_HELPER.search(nodes[child]['name'])
-                or FIELD_ACCESS.search(nodes[child]['clean'])
-                or LOCAL_DECODE.search(nodes[child]['body'])
-                or PRIMITIVE.search(nodes[child]['clean'])
-                or 'complete_atom_site_moment' in nodes[child]['name']
-            )
+            pending.extend((edges[target] - seen) & carriers)
     return nodes, edges, {k: sorted(v) for k, v in sorted(obligations.items())}
 
 

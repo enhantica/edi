@@ -4,7 +4,7 @@
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
                                    [--platform NAME] [--mode full|core]
                                    [--ran STEP [--app]] [--test-shards JSON]
-                                   [--require-step STEP ...] [--require-step-on STEP JSON]
+                                   [--require-step STEP ...] [--require-step-on STEP JSON ...]
                                    [--outcomes DIR [--one-platform] [--previous F] [--save F]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
@@ -19,7 +19,7 @@ it the step. An --app step may be skipped everywhere when the build job says no 
 changed. --test-shards names every planned test shard that must be present in a platform
 summary, or pass the named step with --ran.
 Repeat --require-step to require successful test-shard steps in the platform summary.
---require-step-on requires the step on each of the named test shards.
+Repeat --require-step-on to require each step on its named test shards.
 --outcomes compares the tests each build job listed with what the parts recorded (ADR-0147).
 --one-platform leaves out the rule for skipped tests, which needs the other platforms.
 """
@@ -31,6 +31,8 @@ import json
 import os
 import sys
 import urllib.request
+from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -48,6 +50,11 @@ STAGES = ('build', 'test', 'static')
 # A platform job that only the full run has; its own `--ran` check misses it when it is gone.
 FULL_ONLY = 'two threads'
 FINAL = ('passed', 'failed', 'skipped')
+COUNTED = (*FINAL, 'not run')
+# GitHub takes one megabyte of summary. The log has every name.
+NAMED = 2000
+# The step that keeps a job's outcomes: a job with it is there to run tests.
+KEEPS = "Keep every test's outcome"
 CIF_PARTS = {'Linux': 20, 'macOS': 36}
 
 
@@ -55,6 +62,13 @@ def on_platform(name: str, platform: str) -> bool:
     """Whether a job builds or checks the named platform."""
     parts = name.split(' · ')
     return len(parts) >= 2 and parts[0] in {*STAGES, FULL_ONLY} and parts[1] == platform
+
+
+def on(found: list[dict], platform: str) -> list[dict]:
+    """The jobs of one platform, or all of them when none is named."""
+    if not platform:
+        return found
+    return [job for job in found if on_platform(job.get('name', ''), platform)]
 
 
 def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
@@ -73,6 +87,39 @@ def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
         )
     last = [job for job in found if int(job.get('run_attempt') or 1) == top[job.get('name', '')]]
     return [executed(job, found) for job in last]
+
+
+def kept_jobs(path: Path, run: str, attempt: str) -> list[dict] | None:
+    """The jobs an earlier step kept for this attempt, or None."""
+    try:
+        kept = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    same = isinstance(kept, dict) and [kept.get('run'), kept.get('attempt')] == [run, attempt]
+    return kept.get('jobs') if same else None
+
+
+def ran_step(args: argparse.Namespace, read: Callable[[], list[dict]], shards: tuple) -> int:
+    """Check one test step, from the kept job list when there is one.
+
+    A platform's report checks about twenty steps, and a full run has more than a hundred jobs, so
+    EDI_REPORT_JOBS names a file that keeps the list between the steps. A step that is not green
+    in the kept list is looked up again: GitHub may have been late with a job's last steps.
+    """
+    path = os.environ.get('EDI_REPORT_JOBS', '')
+    found = kept_jobs(Path(path), args.run, args.attempt) if path else None
+    why = 'no kept list'
+    if found is not None:
+        why = ran(on(found, args.platform), args.ran, app=args.app, test_shards=shards)
+    if why:
+        found = read()
+        if path:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            kept = {'run': args.run, 'attempt': args.attempt, 'jobs': found}
+            Path(path).write_text(json.dumps(kept), encoding='utf-8')
+        why = ran(on(found, args.platform), args.ran, app=args.app, test_shards=shards)
+    print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
+    return 1 if why else 0
 
 
 def copied(old: dict, new: dict) -> bool:
@@ -212,6 +259,34 @@ def stamp(text: str | None) -> float | None:
         return None
 
 
+def writers(part: dict, executions: list[dict]) -> list[dict]:
+    """The job executions of a record's attempt and runner whose span holds its time."""
+    now, at = datetime.now(UTC).timestamp(), stamp(part.get('written'))
+    return [
+        job
+        for job in executions
+        if part.get('runner')
+        and at is not None
+        and job.get('runner_name') == part['runner']
+        and int(job.get('run_attempt') or 1) == part['attempt']
+        and (stamp(job.get('started_at')) or now) - 5 <= at
+        and at <= (stamp(job.get('completed_at')) or now) + 5
+    ]
+
+
+def silent_jobs(parts: list[dict], executions: list[dict], latest: list[dict]) -> list[str]:
+    """Each job that is there to run tests and kept no record of any."""
+    wrote = {job['id'] for part in parts for job in writers(part, executions)}
+    return [
+        f'{job["name"]}: {result(job)}, and kept no test outcomes: none of its tests is known '
+        'to have run'
+        for job in latest
+        if result(job) != 'skipped'
+        and any(step.get('name') == KEEPS for step in job.get('steps') or [])
+        and job['id'] not in wrote
+    ]
+
+
 def bind(
     parts: list[dict], executions: list[dict], latest: list[dict]
 ) -> tuple[list[dict], list[str]]:
@@ -221,21 +296,11 @@ def bind(
     runner whose span holds the time wrote it. A job that ran again and kept no new record has no
     outcomes: its earlier attempt's records are not its latest execution's.
     """
-    now, current = datetime.now(UTC).timestamp(), {job['id'] for job in latest}
+    current = {job['id'] for job in latest}
     kept, problems, wrote = [], [], {}
     for part in parts:
         name = f'{part["platform"]} {part["part"]} attempt {part["attempt"]}'
-        at = stamp(part.get('written'))
-        mine = [
-            job
-            for job in executions
-            if part.get('runner')
-            and at is not None
-            and job.get('runner_name') == part['runner']
-            and int(job.get('run_attempt') or 1) == part['attempt']
-            and (stamp(job.get('started_at')) or now) - 5 <= at
-            and at <= (stamp(job.get('completed_at')) or now) + 5
-        ]
+        mine = writers(part, executions)
         if len(mine) != 1:
             problems.append(
                 f'{name}: the record names no single job execution ({len(mine)} match)'
@@ -293,7 +358,36 @@ def final_problem(row: dict) -> str:
         return 'has no duration'
     if outcome == 'failed' and not str(row.get('message') or '').strip():
         return 'failed without its failure text'
+    if outcome == 'failed' and row['message'].rstrip().endswith(known_reds.CUT_QML_FAILURE):
+        return 'failed and was cut before its last data row'
     return ''
+
+
+def with_not_run(expected: list[dict], parts: list[dict]) -> list[dict]:
+    """The newest records, with the outcome `not run` for every listed test that has none.
+
+    The list is the one the part wrote before it ran anything. A part that wrote none, such as a
+    step that never started, is covered by the build job's list. No known red excuses it.
+    """
+    latest = {(part['platform'], part['part']): part for part in newest(parts)[0]}
+    plans = {key: dict.fromkeys(part.get('plan', ())) for key, part in latest.items()}
+    held = {(name, row['id']) for (name, _), part in latest.items() for row in part['outcomes']}
+    held |= {(name, test) for (name, _), tests in plans.items() for test in tests}
+    for want in expected:
+        if want['applicable'] and (want['platform'], want['id']) not in held:
+            plans.setdefault((want['platform'], want['part']), {})[want['id']] = None
+    found = []
+    for (name, part), tests in plans.items():
+        record = latest.get((name, part), {'platform': name, 'part': part, 'attempt': 0})
+        ended = record.get('outcomes', [])
+        ids = {row['id'] for row in ended}
+        rows = [
+            {'id': test, 'outcome': 'not run', 'duration': None, 'message': 'not run'}
+            for test in tests
+            if test not in ids
+        ]
+        found.append({**record, 'outcomes': [*ended, *rows]})
+    return found
 
 
 def cut_failures(part: dict) -> list[str]:
@@ -325,15 +419,95 @@ def passes(parts: list[dict], witnesses: list[dict], head: str) -> dict[str, set
     return found
 
 
+def qt_plan_problems(parts: list[dict]) -> list[str]:
+    """The native start lists must partition each planned program's whole inventory."""
+    data = ci_shard.table()
+    have = {(part['platform'], part['part']): part['qt'] for part in parts if 'qt' in part}
+    required = set()
+    for platform, key in (('Linux', 'EDI_NATIVE_LINUX'), ('macOS', 'EDI_NATIVE_MACOS')):
+        if not (cadence := os.environ.get(key)):
+            continue
+        plan = ci_shard.plan(data, platform, cadence, qt=False)
+        for slot, shard in enumerate(plan, 1):
+            for unit in shard['units']:
+                if not (group := data['qt_programs'].get(unit)):
+                    continue
+                label = group['part']
+                starts = group.get(platform, group.get(cadence, group['starts']))
+                for program, count in starts.items():
+                    prefix = f'{label} {slot}/{len(plan)} {program}'
+                    required.update((platform, f'{prefix} start {n}') for n in range(1, count + 1))
+    problems = [
+        f'{platform} {part}: no native outcome record'
+        for platform, part in sorted(required - have.keys())
+    ]
+    programs = {(platform, part.rsplit(' ', 3)[1]) for platform, part in required}
+    for platform, program in sorted(programs):
+        starts = [
+            qt
+            for (os_name, name), qt in have.items()
+            if os_name == platform and name.rsplit(' ', 3)[1:3] == [program, 'start']
+        ]
+        if not starts:
+            continue
+        inventories = [qt['qt_inventory'] for qt in starts if qt.get('qt_inventory')]
+        if len(inventories) != 1:
+            problems.append(f'{platform} {program}: expected one whole-program inventory')
+            continue
+        whole = Counter(inventories[0])
+        assigned = Counter(case for qt in starts for case in qt.get('qt_list', ()))
+        for case in sorted(whole.keys() | assigned.keys()):
+            if whole[case] != 1:
+                problems.append(f'{platform} {program}: {case} is {whole[case]} times in its list')
+            if assigned[case] != 1:
+                count = assigned[case] or 'no'
+                problems.append(f'{platform} {program}: {case} is in {count} starts')
+    return problems
+
+
+def qt_problem(part: dict) -> str:
+    """One line for an incomplete native invocation."""
+    label = f'{part["platform"]} {part["part"]}'
+    qt = part['qt']
+    if not (planned := set(qt.get('qt_list', ()))):
+        return f'{label}: the program kept no test list'
+    counted = {row['id'] for row in part['outcomes'] if not final_problem(row)}
+    issues = []
+    if 'qt_begin' not in qt:
+        issues.append('did not start')
+    elif 'qt_end' not in qt or qt['qt_status'] < 0:
+        issues.append('did not finish')
+    elif qt['qt_status']:
+        issues.append(f'exited {qt["qt_status"]}')
+    if missing := sorted(planned - counted):
+        issues.append(f'these rows have no result: {", ".join(missing)}')
+    if unexpected := sorted(counted - planned):
+        issues.append(f'outcomes outside its list: {", ".join(unexpected)}')
+    if duplicate := qt.get('duplicate'):
+        issues.append(f'repeated outcome: {duplicate}')
+    return f'{label}: {". ".join(issues)}' if issues else ''
+
+
 def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
     """Tests without one final outcome, and the (platform, test) pairs that did not run there."""
     latest, problems = newest(parts)
+    problems.extend(qt_plan_problems(latest))
     ran: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    skipped = []
     for part in latest:
+        if 'qt' in part:
+            if problem := qt_problem(part):
+                problems.append(problem)
+            skipped.extend(
+                (part['platform'], row['id'])
+                for row in part['outcomes']
+                if row['outcome'] == 'skipped'
+            )
+            continue
         problems.extend(cut_failures(part))
         for row in part['outcomes']:
             ran.setdefault((part['platform'], row['id']), []).append((part['part'], row))
-    skipped, listed = [], set()
+    listed = set()
     for want in expected:
         key = platform, test = want['platform'], want['id']
         name = f'{platform}: {test}'
@@ -356,7 +530,9 @@ def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tu
         if not rows or rows[0][1]['outcome'] == 'skipped':
             skipped.append(key)
     problems.extend(
-        f'{platform}: {test}: ran, and the build did not list it'
+        f'{platform}: {test}: '
+        f'{"planned" if ran[platform, test][0][1]["outcome"] == "not run" else "ran"}'
+        ', and the build did not list it'
         for platform, test in sorted(ran.keys() - listed)
     )
     return problems, skipped
@@ -401,19 +577,58 @@ def expand_files(expected: list[dict]) -> list[dict]:
     return rows
 
 
-def gather(folder: Path) -> tuple[list[dict], list[dict]]:
-    """The newest list of each platform, and every part's record, from the run's artifacts."""
+def lines_of(path: Path) -> tuple[list[dict], bool]:
+    """A list's rows, and whether it is whole: neither empty nor cut in a line."""
+    rows = []
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            return rows, False
+    return rows, bool(rows)
+
+
+def newest_lists(folder: Path) -> list[Path]:
+    """The newest test list of each platform."""
     lists: dict[str, tuple[int, Path]] = {}
     for path in folder.glob('tests-*/*.jsonl'):
         attempt = int(path.parent.name.rpartition('-')[2])
         if attempt > lists.get(path.stem, (0, path))[0]:
             lists[path.stem] = attempt, path
-    expected = [
-        json.loads(line)
-        for _, path in lists.values()
-        for line in path.read_text(encoding='utf-8').splitlines()
+    return [path for _, path in lists.values()]
+
+
+def newest_records(folder: Path) -> list[Path]:
+    """The record each part's newest attempt kept; the artifact's name ends with the attempt."""
+    records: dict[tuple[str, str], tuple[int, Path]] = {}
+    for path in sorted(folder.glob('outcomes-*/**/*.jsonl')):
+        artifact, _, file = path.relative_to(folder).as_posix().partition('/')
+        job, _, attempt = artifact.rpartition('-')
+        if not attempt.isdecimal():
+            job, attempt = artifact, '0'
+        if int(attempt) >= records.get((job, file), (0, path))[0]:
+            records[job, file] = int(attempt), path
+    return [path for _, path in records.values()]
+
+
+def torn(folder: Path) -> list[str]:
+    """The lists that are empty or cut, and the records whose first line names no part."""
+    lists = [path for path in newest_lists(folder) if not lines_of(path)[1]]
+    records = [path for path in newest_records(folder) if not lines_of(path)[0]]
+    return [
+        f'{path.relative_to(folder).as_posix()}: empty or cut short' for path in lists + records
     ]
-    parts = [outcomes.read(path) for path in sorted(folder.glob('outcomes-*/**/*.jsonl'))]
+
+
+def gather(folder: Path) -> tuple[list[dict], list[dict]]:
+    """The newest list of each platform and record of each part, from the run's artifacts.
+
+    A record without its first line belongs to no part; `torn` names it.
+    """
+    rows = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
+    # A route without tests says so in one line, so its list is not taken for a lost one.
+    expected = [row for row in rows if 'none' not in row]
+    parts = [outcomes.read(path) for path in newest_records(folder) if lines_of(path)[0]]
     return expand_files(expected), parts
 
 
@@ -431,13 +646,32 @@ def missing_cif_jobs(expected: list[dict], found: list[dict]) -> list[str]:
     return missing
 
 
+def not_run_list(rows: list[dict]) -> list[str]:
+    """The summary's lines for the tests that were planned and not run, by part."""
+    missed: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        if row['outcome'] == 'not run':
+            missed.setdefault((row['platform'], row['part']), []).append(row['id'])
+    total = sum(map(len, missed.values()))
+    if not total:
+        return []
+    lines = ['', f'### {total} tests not run', '']
+    for (name, part), tests in sorted(missed.items()):
+        lines += [f'- {name} {part}: {len(tests)}', *(f'  - {cell(test)}' for test in tests)]
+    return [*lines[:NAMED], '- more in the log'] if len(lines) > NAMED else lines
+
+
 def report_outcomes(args: argparse.Namespace, found: list[dict], executions: list[dict]) -> int:
     """Compare the lists with the records, save every outcome, and show what does not add up."""
     folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
     expected, parts = gather(folder)
     parts, unbound = bind(parts, executions, found)
+    unbound[:0] = silent_jobs(parts, executions, found)
     unbound += lists_problems(folder, found)
     unbound += missing_cif_jobs(expected, found)
+    unbound += torn(folder) + newest(parts)[1]
+    # What did not run is counted from the plans first; every check below sees it.
+    parts = with_not_run(expected, parts)
     previous = json.loads(Path(args.previous).read_text(encoding='utf-8')) if args.previous else []
     if args.one_platform:
         problems = account(expected, parts)[0]
@@ -450,12 +684,15 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         for job in found
         if job.get('name', '').startswith('build · ') and result(job) == 'success'
     }
-    lists = {path.stem for path in folder.glob('tests-*/*.jsonl')}
-    problems[:0] = [f'{name}: the build listed no tests' for name in sorted(built - lists)]
+    problems[:0] = [
+        f'{name}: the build listed no tests'
+        for name in sorted(built - {path.stem for path in folder.glob('tests-*/*.jsonl')})
+    ]
     problems[:0] = unbound
+    parts = newest(parts)[0]
     rows = [
         {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
-        for part in newest(parts)[0]
+        for part in parts
         for row in part['outcomes']
     ]
     if args.save:  # the release check tells a listed red from any other
@@ -471,29 +708,31 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         Path(args.save).write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
     counts: dict[tuple[str, str], dict] = {}
     for row in rows:
-        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(FINAL, 0))
+        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(COUNTED, 0))
         held[row['outcome']] = held.get(row['outcome'], 0) + 1
         held['minutes'] = held.get('minutes', 0) + (row['duration'] or 0) / 60
     lines = [
         '',
-        f'## {len(problems)} tests without a counted result'
-        if problems
-        else '## Every test counted',
+        f'## {len(problems)} test accounting problems' if problems else '## Every test counted',
         '',
         *(f'- {cell(problem)}' for problem in problems[:100]),
         '',
-        '| Platform | Part | Passed | Failed | Skipped | Minutes |',
-        '|---|---|---|---|---|---|',
+        '| Platform | Part | Passed | Failed | Skipped | Not run | Minutes |',
+        '|---|---|---|---|---|---|---|',
     ]
     for (name, part), held in sorted(counts.items()):
-        numbers = ' | '.join(str(held[key]) for key in FINAL)
+        numbers = ' | '.join(str(held[key]) for key in COUNTED)
         lines.append(f'| {name} | {part} | {numbers} | {held["minutes"]:.0f} |')
+    lines += not_run_list(rows)
     if args.summary:
         with Path(args.summary).open('a', encoding='utf-8') as target:
             target.write('\n'.join(lines) + '\n')
     for problem in problems:
         print(f'no result: {problem}')
-    print(f'run-report: {len(expected)} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
+    listed_count = len(expected) + sum(
+        len(part.get('qt', {}).get('qt_list', ())) for part in parts
+    )
+    print(f'run-report: {listed_count} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
     return 1 if problems else 0
 
 
@@ -505,7 +744,7 @@ def summarize(
     required_steps: list[str],
     summary: str,
     test_shards: tuple[str, ...] = (),
-    step_on: tuple[str, tuple[str, ...]] | None = None,
+    steps_on: tuple[tuple[str, tuple[str, ...]], ...] = (),
 ) -> int:
     """Write the job summary and require the planned jobs and their steps."""
     lines, reds, advised = report(found, advisory, allowed_skips=allowed_skips)
@@ -519,8 +758,8 @@ def summarize(
         why = ran(test_jobs, step, app=False)
         if why:
             required_failures.append(why)
-    if step_on:
-        why = ran(test_jobs, step_on[0], app=False, test_shards=step_on[1])
+    for step, parts in steps_on:
+        why = ran(test_jobs, step, app=False, test_shards=parts)
         if why:
             required_failures.append(why)
     heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
@@ -559,7 +798,12 @@ def main() -> int:
         '--require-step', action='append', default=[], help='require on a test shard'
     )
     parser.add_argument(
-        '--require-step-on', nargs=2, metavar=('STEP', 'JSON'), help='require on these test shards'
+        '--require-step-on',
+        nargs=2,
+        action='append',
+        default=[],
+        metavar=('STEP', 'JSON'),
+        help='require on these test shards',
     )
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
     parser.add_argument('--outcomes', default='', help="folder of the run's lists and records")
@@ -581,27 +825,32 @@ def main() -> int:
         and all(isinstance(name, str) for name in args.test_shards)
     ):
         parser.error('--test-shards requires --platform and a nonempty JSON string list')
-    step_on = None
-    if args.require_step_on:
-        step, parts = args.require_step_on[0], json.loads(args.require_step_on[1])
-        if not args.platform or args.ran or not parts:
-            parser.error('--require-step-on requires a platform summary and a nonempty list')
-        step_on = (step, tuple(f'test · {args.platform} · {name}' for name in parts))
+    steps_on = []
+    for step, encoded in args.require_step_on:
+        parts = json.loads(encoded)
+        if not (
+            args.platform
+            and not args.ran
+            and isinstance(parts, list)
+            and parts
+            and all(isinstance(name, str) for name in parts)
+        ):
+            parser.error(
+                '--require-step-on requires a platform summary and a nonempty JSON string list'
+            )
+        steps_on.append((step, tuple(f'test · {args.platform} · {name}' for name in parts)))
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
         print('run-report: needs GITHUB_REPOSITORY, a run id and GITHUB_TOKEN', file=sys.stderr)
         return 2
+    shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
+    if args.ran and not args.outcomes:
+        return ran_step(args, lambda: jobs(repo, args.run, args.attempt, token), shards)
     found = jobs(repo, args.run, args.attempt, token)
     if args.outcomes:
         return report_outcomes(args, found, every_job(repo, args.run, token))
-    if args.platform:
-        found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
-    shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
-    if args.ran:
-        why = ran(found, args.ran, app=args.app, test_shards=shards)
-        print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
-        return 1 if why else 0
+    found = on(found, args.platform)
     allowed_skips = None
     if args.platform:
         # A platform with no static parts (Windows, macOS) always skips its static job.
@@ -616,7 +865,7 @@ def main() -> int:
         required_steps=args.require_step,
         summary=args.summary,
         test_shards=shards,
-        step_on=step_on,
+        steps_on=tuple(steps_on),
     )
 
 

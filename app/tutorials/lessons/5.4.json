@@ -54,8 +54,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 6.69,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before this fit).",
+          "expectChi2": 5.68,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.68 (it was 80.88 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -68,7 +68,7 @@
         },
         {
           "title": "Note candidate A's reduced χ²",
-          "text": "The fit values in the status bar start with the reduced χ² before and after the fit. Note candidate A's final value, about 6.69.",
+          "text": "The fit values in the status bar start with the reduced χ² before and after the fit. Note candidate A's final value, about 5.68.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         },
@@ -81,7 +81,7 @@
         },
         {
           "title": "Note candidate A's residual",
-          "text": "Note candidate A's residual from 10° to 40°: small, from about −142 to +178 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −132 to +172 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -94,7 +94,7 @@
         },
         {
           "title": "Note candidate A's moments",
-          "text": "Note candidate A's fitted moments: **|M|** of Co1 about 3.07 μB, and **My** of Co2 about 2.54 μB. You compare them with candidate B's later.",
+          "text": "Note candidate A's fitted moments: **|M|** of Co1 about 3.16 μB, and **My** of Co2 about 2.63 μB. You compare them with candidate B's later.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -138,7 +138,7 @@
         },
         {
           "title": "Change the group to 62.448",
-          "text": "Candidate A is saved, so you make candidate B in the same project by changing its group. Choose **62.448** as the **Number BNS**. Everything else stays as in candidate A: the data, the fit settings and the same 31 free parameters, which start from the values A fitted.",
+          "text": "Candidate A is saved, so you make candidate B in the same project by changing its group. Choose **62.448** as the **Number BNS**. Everything else stays as in candidate A: the data, the fit settings and the same 48 free parameters, which start from the values A fitted.",
           "page": "structure",
           "target": "magneticSpaceGroup.numberBns",
           "check": "pick:magneticSpaceGroup.numberBns=62.448",
@@ -160,8 +160,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 62.85,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.85 (about 116.28 before this fit).",
+          "expectChi2": 53.02,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 53.02 (about 121.11 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -211,7 +211,7 @@
         },
         {
           "title": "Compare the residuals",
-          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 177 counts.",
+          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1350 counts, where candidate A's residual stayed within about 172 counts.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -231,7 +231,7 @@
         },
         {
           "title": "Compare the moment sizes",
-          "text": "For candidate B, Co1 has **|M|** about 1.56 μB and Co2 has **My** about −0.70 μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
+          "text": "For candidate B, Co1 has **|M|** about 1.09 μB and Co2 has **My** about 0.33 μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
           "page": "structure",
           "target": "atomSiteMoment.modulus.0",
           "tab": "basic",
@@ -258,7 +258,7 @@
         },
         {
           "title": "Choose the candidate",
-          "text": "Candidate A gives reduced χ² 6.69 rather than 62.85 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
+          "text": "Candidate A gives reduced χ² 5.68 rather than 53.02 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }

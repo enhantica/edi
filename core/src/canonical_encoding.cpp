@@ -7,9 +7,12 @@
 #include <cstdio>
 #include <map>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "edi/categories.hpp"
@@ -47,6 +50,25 @@ class EncodingSize {
     std::size_t limit_, used_ = 0;
 };
 
+// What a fit's result depends on, apart from its points (ADR-0152): the calculation's inputs with each name as the
+// number of its first use, so a renamed part reads the same, and each parameter's place in the walk instead of its value.
+class ModelText {
+ public:
+    explicit ModelText(detail::FittedModel& model) : model_(model) {}
+    void append(const char* text, std::size_t count) { model_.text.append(text, count); }
+    ModelText& operator+=(std::string_view value) { model_.text += value; return *this; }
+    ModelText& operator+=(char value) { model_.text += value; return *this; }
+    void take(const Parameter& parameter) { model_.values.push_back(&parameter); }
+    std::uint64_t number(std::string_view name) {
+        return names_.try_emplace(KeyTraits<Structure>::canonical(std::string(name)), names_.size()).first->second;
+    }
+ private:
+    detail::FittedModel& model_;
+    std::map<std::string, std::uint64_t> names_;
+};
+template<class Output>
+constexpr bool kModelOnly = std::is_same_v<Output, ModelText>;
+
 void write_u64(char* target, std::uint64_t value) noexcept {
     // Same sixteen lowercase hexadecimal bytes as the canonical source codec.
     // Writing a prepared slot must not call a formatter or allocate.
@@ -75,6 +97,13 @@ void put_text(Output& out, std::string_view value) {
     out += '\x1e';
 }
 
+// A name somebody gave a part, or one that points to it.
+template<class Output>
+void put_name(Output& out, std::string_view name) {
+    if constexpr (kModelOnly<Output>) put_u64(out, out.number(name));
+    else put_text(out, name);
+}
+
 // What an encoding covers: everything a calculation or a fit can read (the stale-source guard), or
 // a calculation's inputs alone (a parameter's VALUE is an input, its uncertainty and free flag
 // never are, nor is a bank's joint-fit weight), or those inputs' values without the identity of any
@@ -87,17 +116,22 @@ template<class Output>
 void put_parameter(Output& out, double value, Scope scope, bool companion = false) = delete;
 
 template<class Output>
-void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
-    // Values alone: -0 calculates as 0, and a value shown and typed back in a field comes back as 0.
-    const double value = parameter.value;
-    put_double(out, scope == Scope::CalculationValues && value == 0.0 ? 0.0 : value);
-    if (scope == Scope::CalculationInputs) {
-        put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
-    }
-    if (scope == Scope::Everything) {
-        if (companion) out += parameter.uncertainty.get().is_none() ? '-' : parameter.uncertainty.get().is_known() ? 'U' : '?';
-        put_double(out, parameter.uncertainty.value_or(0.0));
-        out += parameter.free ? '1' : '0';
+void put_parameter(Output& out, const Parameter& parameter, [[maybe_unused]] Scope scope,
+                   [[maybe_unused]] bool companion = false) {
+    if constexpr (kModelOnly<Output>) {
+        out.take(parameter);
+    } else {
+        // Values alone: -0 calculates as 0, and a value shown and typed back in a field comes back as 0.
+        const double value = parameter.value;
+        put_double(out, scope == Scope::CalculationValues && value == 0.0 ? 0.0 : value);
+        if (scope == Scope::CalculationInputs) {
+            put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
+        }
+        if (scope == Scope::Everything) {
+            if (companion) out += parameter.uncertainty.get().is_none() ? '-' : parameter.uncertainty.get().is_known() ? 'U' : '?';
+            put_double(out, parameter.uncertainty.value_or(0.0));
+            out += parameter.free ? '1' : '0';
+        }
     }
 }
 
@@ -112,6 +146,9 @@ void put_optional_parameter(Output& out, const OptionalParameter& parameter,
 template<class Output>
 void put_phase_scales(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
+        if constexpr (kModelOnly<Output>) {
+            if (!link->enabled.get()) continue;
+        }
         put_parameter(out, link->scale, scope);
         // A time-of-flight phase's extinction; none adds nothing.
         if (link->has_extinction()) {
@@ -138,7 +175,7 @@ void put_background(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
         const LineSegment& point = *point_item;
-        put_text(out, point.id.value());
+        put_name(out, point.id.value());
         put_double(out, point.position);  // NOT a Parameter, but it moves the background
         put_parameter(out, point.intensity, scope);
     }
@@ -170,28 +207,30 @@ void put_single_crystal(Output& out, const ExperimentBase& experiment, Scope sco
     }
     put_text(out, experiment.extinction.type.value_or(""));
     put_text(out, experiment.extinction.mosaic_distribution.value_or(""));
-    out += experiment.reflections ? 'R' : '-';
-    if (experiment.reflections) {
-        put_u64(out, experiment.reflections->size());
-        // Ragged columns, which no calculation accepts, still encode without reading past one.
-        const std::size_t whole = std::min({experiment.reflections->index_h.size(),
-                                            experiment.reflections->index_k.size(),
-                                            experiment.reflections->index_l.size()});
-        for (std::size_t row = 0; row < whole; ++row) {
-            put_u64(out, static_cast<std::uint64_t>(
-                             static_cast<std::int64_t>(experiment.reflections->index_h[row])));
-            put_u64(out, static_cast<std::uint64_t>(
-                             static_cast<std::int64_t>(experiment.reflections->index_k[row])));
-            put_u64(out, static_cast<std::uint64_t>(
-                             static_cast<std::int64_t>(experiment.reflections->index_l[row])));
-        }
-        if (whole != experiment.reflections->index_h.size() || whole != experiment.reflections->index_k.size() ||
-            whole != experiment.reflections->index_l.size()) {
-            put_u64(out, experiment.reflections->index_k.size());
-            put_u64(out, experiment.reflections->index_l.size());
-        }
-        for (const double wavelength : experiment.reflections->wavelength) {
-            put_double(out, wavelength);
+    if constexpr (!kModelOnly<Output>) {  // which reflections there are is a matter of the fit's points
+        out += experiment.reflections ? 'R' : '-';
+        if (experiment.reflections) {
+            put_u64(out, experiment.reflections->size());
+            // Ragged columns, which no calculation accepts, still encode without reading past one.
+            const std::size_t whole = std::min({experiment.reflections->index_h.size(),
+                                                experiment.reflections->index_k.size(),
+                                                experiment.reflections->index_l.size()});
+            for (std::size_t row = 0; row < whole; ++row) {
+                put_u64(out, static_cast<std::uint64_t>(
+                                 static_cast<std::int64_t>(experiment.reflections->index_h[row])));
+                put_u64(out, static_cast<std::uint64_t>(
+                                 static_cast<std::int64_t>(experiment.reflections->index_k[row])));
+                put_u64(out, static_cast<std::uint64_t>(
+                                 static_cast<std::int64_t>(experiment.reflections->index_l[row])));
+            }
+            if (whole != experiment.reflections->index_h.size() || whole != experiment.reflections->index_k.size() ||
+                whole != experiment.reflections->index_l.size()) {
+                put_u64(out, experiment.reflections->index_k.size());
+                put_u64(out, experiment.reflections->index_l.size());
+            }
+            for (const double wavelength : experiment.reflections->wavelength) {
+                put_double(out, wavelength);
+            }
         }
     }
 }
@@ -201,7 +240,7 @@ template<class Output>
 void put_preferred_orientation(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.preferred_orientation.size());
     for (const auto& row : experiment.preferred_orientation) {
-        put_text(out, row->structure_id.value());
+        put_name(out, row->structure_id.value());
         put_parameter(out, row->march_r, scope);
         put_parameter(out, row->march_random_fract, scope);
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h)));
@@ -216,7 +255,7 @@ template<class Output>
 void put_microstructure(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.sample_broadening.size());
     for (const auto& row : experiment.sample_broadening) {
-        put_text(out, row->structure_id.value());
+        put_name(out, row->structure_id.value());
         for (const auto* token : {&row->size_model, &row->ellipsoid_basis, &row->axial_form,
                                   &row->strain_model}) {
             put_text(out, token->value());
@@ -230,7 +269,7 @@ void put_microstructure(Output& out, const ExperimentBase& experiment, Scope sco
     }
     put_u64(out, experiment.microstructure_shape.size());
     for (const auto& row : experiment.microstructure_shape) {
-        put_text(out, row->structure_id.value());
+        put_name(out, row->structure_id.value());
         put_text(out, row->shape.value());
         put_text(out, row->shape_axis.value());
         for (const Parameter* parameter : row->parameters()) {
@@ -240,7 +279,7 @@ void put_microstructure(Output& out, const ExperimentBase& experiment, Scope sco
     const auto coefficients = [&](const auto& rows) {
         put_u64(out, rows.size());
         for (const auto& row : rows) {
-            put_text(out, row->structure_id.value());
+            put_name(out, row->structure_id.value());
             put_text(out, row->label.value());
             put_parameter(out, row->value, scope);
         }
@@ -311,9 +350,14 @@ void put_constant_wavelength_peak(Output& out, const ExperimentBase& experiment,
 template<class Output>
 void put_phase_names(Output& out, const ExperimentBase& experiment) {
     for (const auto& link : experiment.linked_structures) {
-        put_text(out, link->structure_id.value());
-        if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
-            put_text(out, link->enabled.get() ? "enabled" : "disabled");
+        if constexpr (kModelOnly<Output>) {
+            if (!link->enabled.get()) continue;
+        }
+        put_name(out, link->structure_id.value());
+        if constexpr (!kModelOnly<Output>) {
+            if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
+                put_text(out, link->enabled.get() ? "enabled" : "disabled");
+            }
         }
     }
 }
@@ -375,7 +419,7 @@ void put_extracted_intensities(Output& out, const ExperimentBase& experiment, Sc
         out += 'I';
         put_u64(out, experiment.extracted_intensities.size());
         for (const auto& row : experiment.extracted_intensities) {
-            put_text(out, row->structure_id.value());
+            put_name(out, row->structure_id.value());
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
@@ -391,7 +435,7 @@ void put_special_reflections(Output& out, const ExperimentBase& experiment, Scop
         out += 'S';
         put_u64(out, experiment.special_reflections.size());
         for (const auto& row : experiment.special_reflections) {
-            put_text(out, row->structure_id.value());
+            put_name(out, row->structure_id.value());
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
@@ -487,7 +531,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_microstructure(out, experiment, scope);
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
-    put_text(out, experiment.name.value());
+    put_name(out, experiment.name.value());
     put_scattering_sources(out, experiment);
     out += experiment.peak.type ? 'P' : '-';
     if (experiment.peak.type) put_text(out, *experiment.peak.type);
@@ -505,12 +549,12 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     if (scope == Scope::Everything) {
         put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
     }
-    put_excluded_regions(out, experiment);
+    if constexpr (!kModelOnly<Output>) put_excluded_regions(out, experiment);
     put_resolution_items(out, experiment, scope);
     put_width_laws(out, experiment);
-    put_extracted_intensities(out, experiment, scope);
+    if constexpr (!kModelOnly<Output>) put_extracted_intensities(out, experiment, scope);  // the fit's own result
     put_special_reflections(out, experiment, scope);
-    put_background_estimate(out, experiment);
+    if constexpr (!kModelOnly<Output>) put_background_estimate(out, experiment);  // its points tell
     // A simulated single crystal's resolution limit decides which reflections it calculates.
     // Written only when declared, so every other experiment's encoding stays as it was.
     if (experiment.sin_theta_over_lambda_max.has_value()) {
@@ -605,13 +649,18 @@ void put_magnetic(Output& out, const MagneticDescription& magnetic) {
 
 template<class Output>
 void put_structure(Output& out, const Structure& structure, Scope scope) {
-    put_text(out, structure.name.value());
+    put_name(out, structure.name.value());
     put_text(out, structure.space_group.name_h_m);
     // The code changes the resolved setting
     put_text(out, structure.space_group.coord_system_code);
-    out += structure.space_group.it_number ? 'N' : '-';
-    if (structure.space_group.it_number) {
-        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
+    // The number says the symbol again, and may be filled in later.
+    if constexpr (kModelOnly<Output>) {
+        out += '-';
+    } else {
+        out += structure.space_group.it_number ? 'N' : '-';
+        if (structure.space_group.it_number) {
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
+        }
     }
     const auto& declared_companions = structure.fixed_target_uncertainty_companions;
     const bool companions = scope == Scope::Everything && !declared_companions.empty();
@@ -628,9 +677,9 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     put_u64(out, structure.atom_sites.size());
     for (const auto& site_item : structure.atom_sites) {
         const AtomSite& site = *site_item;
-        put_text(out, site.id.value());
+        put_name(out, site.id.value());
         put_text(out, site.type_symbol);
-        put_text(out, site.wyckoff_letter);
+        if constexpr (!kModelOnly<Output>) put_text(out, site.wyckoff_letter);  // the coordinates and the symbol give it
         put_text(out, site.adp_type);  // An input of F and the pattern
         put_parameter(out, site.fract_x, scope, companions);
         put_parameter(out, site.fract_y, scope, companions);
@@ -642,7 +691,7 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     put_u64(out, structure.atom_site_aniso.size());
     for (const auto& tensor_item : structure.atom_site_aniso) {
         AtomSiteAniso& tensor = *tensor_item;
-        put_text(out, tensor.id.value());
+        put_name(out, tensor.id.value());
         for (const Parameter* component : {&tensor.adp_11, &tensor.adp_22, &tensor.adp_33, &tensor.adp_12, &tensor.adp_13, &tensor.adp_23}) {
             put_parameter(out, *component, scope);
         }
@@ -654,7 +703,7 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
         put_u64(out, structure.atom_site_moment.size());
         for (const auto& moment_item : structure.atom_site_moment) {
             AtomSiteMoment& moment = *moment_item;
-            put_text(out, moment.id.value());
+            put_name(out, moment.id.value());
             for (const Parameter* component : moment.parameters()) {
                 put_parameter(out, *component, scope);
             }
@@ -1024,6 +1073,20 @@ std::string calculation_values(const ItemVec<Structure>& structures, const Exper
     std::string out;
     calculation_inputs_write(out, structures, experiment, Scope::CalculationValues);
     return out;
+}
+
+FittedModel fitted_model(const Project& project, const std::vector<std::size_t>& experiments) {
+    FittedModel model;
+    ModelText out(model);
+    std::set<const Structure*> used;
+    for (const std::size_t index : experiments)
+        for (const auto& link : project.experiments[index]->linked_structures)
+            for (const auto& structure : project.structures)
+                if (link->enabled.get() && links_structure(*project.experiments[index], *link, structure->name.value())) used.insert(&*structure);
+    for (const auto& structure : project.structures)
+        if (used.contains(&*structure)) put_structure(out, *structure, Scope::CalculationValues);
+    for (const std::size_t index : experiments) put_experiment(out, *project.experiments[index], Scope::CalculationValues);
+    return model;
 }
 
 std::string calculation_inputs(const ItemVec<Structure>& structures, const ExperimentBase& experiment) {

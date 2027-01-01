@@ -1,12 +1,14 @@
 """Small authored inputs isolate UI stability from unrelated diffraction work.
 
 The hover vehicle reuses the independent fit-policy P1 powder declarations. The
-relation vehicle uses the committed P1 magnetic uncertainty fixture. The cobalt
+relation vehicle uses the committed P1 magnetic uncertainty fixture; its broken
+copy has an alias that names an atom that is not there. The cobalt
 vehicle retains the two published cobalt sites and cell of the bundled Co2SiO4
 input, with Co2 translated by one exact lattice period. No engine output is used.
 """
 
 import json
+import shutil
 from decimal import Decimal
 from pathlib import Path
 
@@ -27,7 +29,9 @@ def project(root, name):
 def cobalt_input(root, small_pattern):
     cobalt = project(root, 'cobalt')
     declared = columns(
-        (ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi').read_text()
+        (
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+        ).read_text()
     )
     fields = (
         'id',
@@ -98,6 +102,13 @@ def generate(root):
         'b cosio.atom_site_moment.B.crystalaxis_y\n\n'
         'loop_\n_constraint.id\n_constraint.expression\nb "b = 2*a"\n'
     )
+    broken = root / 'broken-relations'
+    shutil.copytree(relations, broken)
+    analysis = broken / 'analysis/analysis.edi'
+    named = analysis.read_text()
+    if named.count('atom_site_moment.A.') != 1:
+        raise ValueError('One alias names the moment of atom A')
+    analysis.write_text(named.replace('atom_site_moment.A.', 'atom_site_moment.Gone.'))
     proof = cobalt_input(root, small_pattern)
     materialize(root / 'empty', single=False)
     (root / 'inputs.json').write_text(json.dumps({'cobalt': proof}, indent=2) + '\n')

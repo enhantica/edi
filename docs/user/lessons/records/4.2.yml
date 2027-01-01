@@ -120,7 +120,7 @@ steps:
   python: experiment.linked_structures['tb2ti2o7'].scale.free = True
   cli: '# Free the scale of the linked structure
 
-    perl -pi -e ''s/^tb2ti2o7 4$/tb2ti2o7 4()/'' tb/experiments/heidi.edi
+    perl -pi -e ''s/^tb2ti2o7 \S+$/$&()/'' tb/experiments/heidi.edi
 
     grep ''^tb2ti2o7 '' tb/experiments/heidi.edi
 
@@ -162,12 +162,12 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 58.90 (it was 75.58 before
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 43.48 (it was 171.57 before
       this fit). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: The reduced χ² drops from 75.58 to 58.90.
+  explain: The reduced χ² drops from 171.57 to 43.48.
 - id: step-04
   action: Free the x coordinate of O1.
   interfaces:
@@ -175,13 +175,10 @@ steps:
   - python
   - cli
   python: structure.atom_sites['O1'].fract_x.free = True
-  cli: '# Free x of O1
-
-    perl -pi -e ''s/^O1 O 0.33 /O1 O 0.33() /'' tb/structures/tb2ti2o7.edi
-
-    grep ''^O1 O '' tb/structures/tb2ti2o7.edi
-
-    '
+  cli: |-
+    # Keep the fixed value's spelling and add the free marker.
+    perl -pi -e 's/^(O1 O 0\.330*) /$1() /' tb/structures/tb2ti2o7.edi
+    grep -E '^O1 O 0\.330*\(\) ' tb/structures/tb2ti2o7.edi
   callouts:
   - title: Show the Atomic coordinates parameters
     text: Choose **Atomic coordinates** as the category filter above the **Parameters** table.
@@ -216,13 +213,13 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (it started at 59.17).
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 18.83 (it started at 43.68).
       Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: 'The fit starts at 59.17, not 58.90: the reduced χ² divides χ² by the reflections minus the free parameters, and
-    there is one more free parameter now. It ends at 33.42.'
+  explain: 'The fit starts at 43.68, not 43.48: the reduced χ² divides χ² by the reflections minus the free parameters, and
+    there is one more free parameter now. It ends at 18.83.'
 - id: step-06
   action: Free every displacement component the site symmetry allows.
   interfaces:
@@ -232,11 +229,12 @@ steps:
   python: "for tensor in structure.atom_site_aniso:\n    for component in (\n        tensor.adp_11,\n        tensor.adp_22,\n\
     \        tensor.adp_33,\n        tensor.adp_12,\n        tensor.adp_13,\n        tensor.adp_23,\n    ):\n        component.free\
     \ = not component.symmetry_constrained"
-  cli: "# Free every U component the site symmetry allows: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, U11 of O2\nperl\
-    \ -pi -e 's/^Tb 0.0026 0.0026 0.0026 0 0 0$/Tb 0.0026() 0.0026 0.0026 0() 0 0/;' \\\n  -e 's/^Ti 0.0026 0.0026 0.0026\
-    \ 0 0 0$/Ti 0.0026() 0.0026 0.0026 0() 0 0/;' \\\n  -e 's/^O1 0.0026 0.0026 0.0026 0 0 0$/O1 0.0026() 0.0026() 0.0026\
-    \ 0 0 0()/;' \\\n  -e 's/^O2 0.0026 0.0026 0.0026 0 0 0$/O2 0.0026() 0.0026 0.0026 0 0 0/' tb/structures/tb2ti2o7.edi\n\
-    grep -A 4 '^_atom_site_aniso.adp_23' tb/structures/tb2ti2o7.edi\n"
+  cli: |-
+    # Free every U component the site symmetry allows: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, U11 of O2
+    perl -pi -e 's/^(Tb|Ti) ([0-9.]+) ([0-9.]+ [0-9.]+) 0 0 0$/$1 $2() $3 0() 0 0/;' \
+      -e 's/^O1 ([0-9.]+) ([0-9.]+) ([0-9.]+) 0 0 0$/O1 $1() $2() $3 0 0 0()/;' \
+      -e 's/^O2 ([0-9.]+) ([0-9.]+ [0-9.]+ 0 0 0)$/O2 $1() $2/' tb/structures/tb2ti2o7.edi
+    grep -A 4 '^_atom_site_aniso.adp_23' tb/structures/tb2ti2o7.edi
   callouts:
   - title: Show the Atomic displacement parameters
     text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
@@ -279,12 +277,12 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (it started at 34.69).
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.41 (it started at 19.55).
       Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: The fit starts at 34.69 and ends at 5.93.
+  explain: The fit starts at 19.55 and ends at 1.41.
 - id: step-08
   action: Free the extinction domain radius and mosaic spread.
   interfaces:
@@ -296,9 +294,10 @@ steps:
     experiment.extinction.mosaic_spread.free = True
 
     print(''Extinction model:'', experiment.extinction.type)'
-  cli: "# Free the domain radius and the mosaic spread\nperl -pi -e 's/^_extinction.domain_radius 25$/_extinction.domain_radius\
-    \ 25()/;' \\\n  -e 's/^_extinction.mosaic_spread 0$/_extinction.mosaic_spread 0()/' tb/experiments/heidi.edi\ngrep _extinction\
-    \ tb/experiments/heidi.edi\n"
+  cli: |-
+    # Free the domain radius and the mosaic spread
+    perl -pi -e 's/^_extinction\.(domain_radius|mosaic_spread) \S+$/$&()/' tb/experiments/heidi.edi
+    grep _extinction tb/experiments/heidi.edi
   callouts:
   - title: Show the Extinction parameters
     text: Choose **Extinction** as the category filter above the **Parameters** table.
@@ -342,12 +341,12 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (it started at 5.98).
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (it started at 1.42).
       Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: 'The fit starts at 5.98 and converges after 3 iterations: reduced χ² 1.33 and wR(F²) 2.88 %. The results table
+  explain: 'The fit starts at 1.42 and converges after 4 iterations: reduced χ² 1.33 and wR(F²) 2.88 %. The gain is small because the extinction values already start close to the result. The results table
     also gives R(F²) 2.42 %.'
 - id: step-10
   action: Inspect the misfit along Q and the agreement of measured and calculated F².

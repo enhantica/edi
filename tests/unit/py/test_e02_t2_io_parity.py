@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import edi
+import gemmi
 import pytest
 
 from tests.fixtures.loop_parameter_ids.reference_paths import TOF_PHASE_FIELDS
 from tests.fixtures.ncaf_free_flags import canonicalize
-from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.tof_phase_widths import (
     FIXED_ZERO,
     GAUSSIAN_TOKENS,
@@ -259,7 +259,19 @@ def _reference_structure(*, canonical_followers=False, published=False) -> dict[
         key: value for key, value in reference['metadata'].items() if key.startswith('structure.')
     }
     if published:
-        parameters = [[path, six_digits(value), None] for path, value, _esd in parameters]
+        block = gemmi.cif.read_file(str(CIF)).sole_block()
+        fixed = {
+            f'structure.cell.{key}': gemmi.cif.as_number(block.find_value(f'_cell_{key}'))
+            for key in CELL_NAMES
+        }
+        cif_fields = (*SITE_PARAMETER_NAMES[:-1], 'B_iso_or_equiv')
+        for row in block.find('_atom_site_', ['label', *cif_fields]):
+            for field, token in zip(SITE_PARAMETER_NAMES, list(row)[1:], strict=True):
+                fixed[f'structure.atom_sites[{row[0]}].{field}'] = gemmi.cif.as_number(token)
+        assert set(fixed) == {path for path, _, _ in parameters}, (
+            'The published CIF supplies every cell and atom parameter in the frozen inventory'
+        )
+        parameters = [[path, fixed[path], None] for path, _, _ in parameters]
     return {'parameters': parameters, 'metadata': metadata}
 
 
@@ -496,11 +508,9 @@ def test_e02_t2_published_cod_structure_matches_hand_pinned_values(
             label,
         )
         expected_u_eq = sum(u_diagonal) / 3.0
-        assert site.adp_type == 'Uani', (
-            'ADR-0080 the COD anisotropic U convention must survive import'
-        )
+        assert site.adp_type == 'Uani', 'The COD anisotropic U convention must survive import'
         assert float(site.adp_iso.value) == pytest.approx(expected_u_eq, abs=1e-12), (
-            'ADR-0080 published anisotropic U diagonals must produce the U-equivalent value',
+            'Published anisotropic U diagonals must produce the U-equivalent value',
             label,
         )
 

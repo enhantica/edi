@@ -135,7 +135,7 @@ def test_descriptor_python_refusal_uses_shared_reason(api, tmp_path, case):
 
     if case == 'limit':
         root = Path(__file__).resolve().parents[3]
-        source = root / 'docs/user/cli/pd-neut-tof_diamond-dream_basic/project'
+        source = root / 'tests/fixtures/projects/pd-neut-tof_diamond-dream_basic/project'
         attached = api.Project.load(source)
         text = (source / 'experiments/dream.edi').read_text()
         standalone = api.ExperimentFactory.from_cif_str(text)
@@ -222,7 +222,7 @@ def test_tof_capability_load_preserves_live_pairs_and_ignores_retired_member(
     relative = (
         'tests/fitting/si-sepd-s2/project'
         if API == 'crysta'
-        else 'docs/user/cli/pd-neut-tof_ceo2-pearl/project'
+        else 'tests/fixtures/projects/pd-neut-tof_ceo2-pearl/project'
     )
     source = staged(root / relative, tmp_path / 'input', 'iucr_19')
     experiment_file = next((source / 'experiments').glob('*.edi'))
@@ -239,7 +239,7 @@ def test_tof_capability_load_preserves_live_pairs_and_ignores_retired_member(
     project, notes = load(api, source)
     if field == 'abscor2':
         assert not hasattr(project.experiments[0].absorption, field), (
-            'ADR-0123 ignores the retired free input instead of making a model parameter'
+            'crysta ignores the retired free input instead of making a model parameter'
         )
         notes += capfd.readouterr().err.splitlines()
         selected = [note for note in notes if '_absorption.abscor2' in note and 'ignored' in note]

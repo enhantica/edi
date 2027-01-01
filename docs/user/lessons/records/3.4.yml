@@ -145,17 +145,17 @@ steps:
   - python
   - cli
   python: 'print(f''Rwp: {float(fit["_fit_result.prof_wr_factor"]):.2%}'')'
-  cli: '# Rwp as a fraction: 0.0723 is 7.23 %
+  cli: '# Rwp as a fraction: 0.0722 is 7.22 %
 
     grep ''_fit_result.prof_wr_factor '' lbco/analysis/analysis.edi'
   callouts:
   - title: Read reduced χ²
-    text: The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.23 % here, is in
+    text: The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.22 % here, is in
       the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.
     page: analysis
     target: statusBar.fit.values
   explain: Rwp, the weighted profile R factor, compares the calculated pattern with the measured one, point by point, weighted
-    by the measured uncertainties. Here it is 7.23 %; the lower, the closer the fit.
+    by the measured uncertainties. Here it is 7.22 %; the lower, the closer the fit.
 - id: step-04
   action: Inspect one standard uncertainty.
   interfaces:
@@ -352,11 +352,11 @@ steps:
   callouts:
   - title: Find the agreement statistics
     text: At the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result**
-      table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.
+      table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.22 %.
     page: report
     target: report.preview.title
   explain: In the browser, section **2. Analysis** follows the project summary at the top. Its **Fit result** table lists
-    **Overall status** Success, reduced χ² 1.30 and Rwp 7.23 %.
+    **Overall status** Success, reduced χ² 1.30 and Rwp 7.22 %.
 - id: step-12
   action: Find the fitted pattern in the report.
   interfaces:
@@ -371,11 +371,11 @@ steps:
   callouts:
   - title: Find the fitted pattern
     text: Further down, under **Experiments**, the report shows the measured and calculated patterns with the residual below.
-      The line above the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.
+      The line above the chart reads Rwp 7.22 % and reduced χ² 1.30, as in the app.
     page: report
     target: report.pattern.0
   explain: In the browser, under **Experiments**, the chart shows the measured and calculated patterns, with the residual,
-    measured minus calculated, in the panel below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30.
+    measured minus calculated, in the panel below. The line above the chart reads Rwp 7.22 % and reduced χ² 1.30.
 - id: step-13
   action: Open the saved CIF and match its fitted values with the report.
   interfaces:
@@ -395,7 +395,7 @@ steps:
   callouts:
   - title: Open the saved CIF
     text: 'Open the file named beside **CIF**, in the project''s `reports` folder, in a text editor. `_edi_fit_result.reduced_chi_square`
-      reads 1.29685 and `_edi_fit_result.prof_wr_factor` 0.0722913: the report''s reduced χ², 1.30, and Rwp, 7.23 %.'
+      reads 1.29993 and `_edi_fit_result.prof_wr_factor` 0.072172: the report''s reduced χ², 1.30, and Rwp, 7.22 %.'
     page: report
     target: report.path.cif
     tab: basic
@@ -410,8 +410,8 @@ steps:
     page: report
     target: report.preview
 results:
-- The fit of step 1 ends with **Success**, reduced χ² 1.30 and Rwp 7.23 %, with 15 free parameters.
-- The saved analysis file gives `_fit_result.reduced_chi_square 1.29685` and `_fit_result.prof_wr_factor 0.0722913`.
+- The fit of step 1 ends with **Success**, reduced χ² 1.30 and Rwp 7.22 %, with 15 free parameters.
+- The saved analysis file gives `_fit_result.reduced_chi_square 1.29993` and `_fit_result.prof_wr_factor 0.072172`.
 - 'The saved structure gives the La row `La La 0 0 0 a 1 0.5 0.515(28) Biso`: B iso 0.515 Å², s.u. 0.028 Å².'
 - The HTML report, `reports/pd-neut-cwl_lbco-hrpt.html` in the project folder, shows the same Rwp and reduced χ² above its
   pattern chart and in its **Fit result** table.
@@ -431,16 +431,16 @@ cli_verify: |
     END {
       printf "CIF: %d free, reduced chi-square %.5f, Rwp %.4f%%, a %s, La B iso %s\n",
         free, chi2, 100*rwp, cell, displacement
-      if (!success || free != 15 || chi2 < 1.29684 || chi2 > 1.29686 ||
-          rwp < 0.0722912 || rwp > 0.0722914 ||
+      if (!success || free != 15 || chi2 < 1.29992 || chi2 > 1.29994 ||
+          rwp < 0.072171 || rwp > 0.072173 ||
           cell !~ /^3\.890(78|79|80)\([345]\)$/ ||
           displacement !~ /^0\.5[123]\([234]\)$/) exit 1
     }
   ' "$report.cif"
   grep -Fq '"label":"Overall status","text":"Success"' "$report.html"
   grep -Fq '"label":"Reduced χ²","text":"1.30"' "$report.html"
-  grep -Fq '"label":"Rwp","text":"7.23"' "$report.html"
-  grep -Fq '"title":"Rwp 7.23 % · reduced χ² 1.30"' "$report.html"
+  grep -Fq '"label":"Rwp","text":"7.22"' "$report.html"
+  grep -Fq '"title":"Rwp 7.22 % · reduced χ² 1.30"' "$report.html"
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.5'

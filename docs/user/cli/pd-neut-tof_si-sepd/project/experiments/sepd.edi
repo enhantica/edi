@@ -35,14 +35,9 @@ _instrument.calib_d_to_tof_reciprocal 0
 _absorption.type none
 
 loop_
-_excluded_region.id
-_excluded_region.start
-_excluded_region.end
-
-loop_
 _linked_structure.structure_id
 _linked_structure.scale
-si 600()
+si 350()
 
 _background.type line-segment
 
@@ -64,18 +59,6 @@ _background.intensity
 12 23515 120.0()
 13 28100 120.0()
 14 29995 120.0()
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"si" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

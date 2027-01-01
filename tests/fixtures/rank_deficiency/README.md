@@ -76,9 +76,9 @@ reads `_minimizer.descent combined`, the new name of the same option.
 
 ### A bound for fits that end where they did
 
-Twelve cases also store their reduced chi-square and are not compared to 5e-9, a bound made for two programs that report
+Thirteen cases also store their reduced chi-square and are not compared to 5e-9, a bound made for two programs that report
 one fit. A fit stops once chi-square changes by less than 1e-4 relative, so a change of the path alone moves its last
-digits. Eleven of them are held to `fit_bound.py`:
+digits. Twelve of them are held to `fit_bound.py`:
 
 - **Chi-square** at most 1e-6 relative above the stored one, and at most 1e-4 below it. A lower one at the same values
   would mean that something else is fitted.
@@ -111,6 +111,11 @@ of 25 December 2026:
 `pd-xray-cwl_pbso4-lab`, `pd-neut-cwl_cosio-d20_2k` and
 `pd-xray-cwl_ceo2-round-robin` are held to the same bound around the numbers recorded on 2026-12-25, so that the next
 harmless change of the path does not turn them red.
+
+`pd-neut-cwl_lbco-hrpt_start-4` joined them on 2027-01-01 with its numbers unchanged. It frees a B iso for La and for Ba,
+which share one site, so the data give only their sum: the uncertainties are 37 and 60 where the values are 0.5. Such a
+pair magnifies the rounding of each processor and compiler. Two builds gave 59.91529122 and 59.9152919 for the stored
+59.91529114, 1.3e-9 and 1.27e-8 relative, at the same values and the same chi-square.
 
 `pd-xray-cwl_pbso4-lab_pawley` was recorded again on 2026-12-27. An intensity whose peak lies beyond the measured range
 is now held at the mean of the measured ones, where before it fell with every fit. Chi-square ends at 2.175013 instead

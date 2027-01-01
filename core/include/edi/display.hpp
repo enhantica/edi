@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "crysta/uncertainty.hpp"
+
 // What a surface shows for a `.edi` item: its label, units, description and `.edi` name, a selector's
 // option names, a category's title and icon, and a number rounded for display. Everything comes from
 // crysta's dictionary; no surface keeps a label table or a rounding of its own. Engine-free like the
@@ -53,8 +55,15 @@ std::string label(std::string_view uid, std::string_view variant = {});
 /// edi differs from its entry (an experiment's χ²), and with the order of a Bessel integral below the line (j₀).
 std::string shown_label(std::string_view uid, std::string_view variant = {});
 std::string shown_description(std::string_view uid);
-/// The item's units as shown ("Å", "deg"), empty when it has none.
+/// The item's units as shown ("Å", "deg"), empty when it has none. A size or strain coefficient's depend on which it is,
+/// so its `variant` is its basis label (`S400`, `D_perp`).
 std::string units_label(std::string_view uid, std::string_view variant = {});
+/// The size or strain coefficient a results column holds, by the column's name alone, so that a column of a model the
+/// project no longer has can be named with its unit too. `[experiment.]category.structure.basis.value`.
+struct CoefficientColumn {
+    std::string category, structure, basis;
+};
+std::optional<CoefficientColumn> coefficient_column(std::string_view column);
 /// The item's one-line description.
 std::string description(std::string_view uid);
 /// The `.edi` name the file holds, e.g. `_atom_site.wyckoff_letter`.
@@ -90,8 +99,11 @@ std::string category_tooltip(std::string_view id);
 /// Where a category sorts by crysta's dictionary, as it sets the files' order: its order number, then its place in the
 /// dictionary for equal numbers. A category the dictionary does not hold comes last.
 std::pair<int, std::size_t> category_order(std::string_view id);
-/// Whether the program or a data file supplies a category (its dictionary mark is output) rather than the user.
+/// Whether the program or a data file supplies a category rather than the user: its dictionary mark is output, or it
+/// holds the intensities a Le Bail or Pawley fit extracts or a record only the program or an import writes.
 bool category_is_output(std::string_view id);
+/// Whether a category is such an input in crysta's dictionary that only a fit, the program or an import writes.
+bool category_is_recorded(std::string_view id);
 /// Whether the program writes an item of an input category (the project's times and location), so no user edits
 /// it: `_metadata.created`, for example.
 bool item_is_set_by_program(std::string_view tag);
@@ -122,12 +134,17 @@ std::string with_text_value(const std::string& text, std::string_view id, std::s
 /// What a surface shows for a parameter: a value the space group fixes as its exact fraction, a value
 /// with a nonzero s.u. as `value(su)` by the project's rule (`iucr_19` or `iucr_99`), any other by its
 /// dictionary format. Throws std::invalid_argument for a parameter without a spec.
+/// `exact`, when a save writes the value with every digit (shown_spelling): the value and s.u. as the file spells them.
 std::string display_text(const Parameter& parameter, const std::string& su_rule,
-                         std::string_view variant = {});
+                         std::string_view variant = {}, bool exact = false);
+/// The same with the s.u. `su` in place of the parameter's own, as for a value fixed after its fit (table_uncertainty).
+std::string display_text(const Parameter& parameter, const crysta::Uncertainty& su, const std::string& su_rule,
+                         std::string_view variant = {}, bool exact = false);
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
-/// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
+/// three significant digits, by table_number's choice of form ("4680", "8.4×10⁻⁶"; "4.68e3", "8.40e-6" without `display`). Only
+/// a statistic and a percentage keep the zeros at their end.
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
 // The number that text writes: the value, or a hundred times it where the item is shown in percent (0.1432 as 14.32).
 double shown_number(std::string_view uid, double value, std::string_view variant = {});
@@ -166,16 +183,22 @@ struct FileText {
 /// std::invalid_argument for a parameter without a spec.
 FileText file_text(const Parameter& parameter, const std::string& su_rule, bool exact = false);
 /// The same for a value of item `uid` without an s.u. (a setting, a range limit, a table cell): the value as a save
-/// writes it. Throws std::invalid_argument for a uid the dictionary does not hold.
-std::string file_text(std::string_view uid, double value);
+/// writes it, with all its digits when `exact`. Throws std::invalid_argument for a uid the dictionary does not
+/// hold.
+std::string file_text(std::string_view uid, double value, bool exact = false);
 
 /// A fitted value and its s.u. as a table shows them apart: the value rounded by its s.u. under `su_rule`, the s.u.
 /// as a decimal (`3.89087` and `0.00013`), as file_text spells a free parameter.
 FileText fitted_text(std::string_view uid, double value, double su, const std::string& su_rule);
 
+/// What the report and the app's table spell for a parameter shown with the s.u. `su`, 0 for none: the file's text, but
+/// for an independent value fixed after its fit, which the file writes without an s.u., the value and the s.u. of that
+/// fit. A value symmetry ties to another keeps an empty s.u.
+FileText table_spelling(const Parameter& parameter, double su, const std::string& su_rule);
+
 /// The variant each parameter of `project` reads by: an atom site's ADP type for its isotropic ADP and for its
 /// tensor's components, and `doublet` for the first wavelength while an X-ray doublet's second line has a positive
-/// intensity ratio. A parameter without one is absent. The app, the report, the CLI and Python all take labels,
+/// intensity ratio, and a size or strain coefficient's basis label. A parameter without one is absent. The app, the report, the CLI and Python all take labels,
 /// units and rounding by it.
 std::unordered_map<const Parameter*, std::string> parameter_variants(const Project& project);
 /// The same for one structure, in a project or not.
@@ -194,6 +217,16 @@ SaveSpelling save_spelling(const Project& project);
 /// Widget spelling validates the inputs' round trip only. Never reconstructs a calculated pattern;
 /// Save/Text/export keep save_spelling's full output-preservation validation.
 SaveSpelling input_spelling(const Project& project);
+/// Which values an input field and Python show with every digit: those the project's files hold so, while its numbers
+/// are the ones last read or saved; otherwise those input_spelling names, asked once for the same numbers. The save's
+/// own answer can hold more, as it also calculates; it is known once the project is saved. Owner thread.
+SaveSpelling shown_spelling(const Project& project);
+/// The same with input_spelling's answer already made, on a copy with the same numbers.
+SaveSpelling shown_spelling(const Project& project, const SaveSpelling& asked);
+/// Notes which values of `project`, just read from its files or saved to them, those files hold with every digit: the
+/// ones longer than their s.u. gives them. Notes nothing for files whose s.u. are not rounded as a save rounds them:
+/// what they hold says nothing of the next save.
+void note_written_digits(const Project& project);
 /// Whether `spelling` writes `parameter` of `project` exactly.
 bool written_exactly(const SaveSpelling& spelling, const Project& project, const Parameter& parameter);
 /// Every parameter of `project` that `spelling` writes exactly, from one walk: for a caller that asks for many.

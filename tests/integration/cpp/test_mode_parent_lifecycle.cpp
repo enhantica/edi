@@ -327,7 +327,7 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
     std::ostringstream strain_token;
     strain_token << std::fixed << std::setprecision(3) << saved_strain << '(' << su_digits << ')';
     CHECK_MESSAGE(read(output / "structures/parent-record-control.edi").find(strain_token.str()) !=
-                      std::string::npos, "ADR-0092 iucr_99 writes the strain value and its two-digit s.u.");
+                      std::string::npos, "The iucr_99 rule writes the strain value and its two-digit s.u.");
     auto reopened = edi::load_project(output.string());
     auto& reopened_strain = amplitude(reopened.structure(), "strain.1");
     CHECK_MESSAGE((reopened_strain.value.get() == saved_strain &&
@@ -542,7 +542,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     const auto su = magnetic.uncertainty.get();
     REQUIRE_MESSAGE((su.is_known() && std::isfinite(*su) && *su > 0),
                     "The free magnetic amplitude has a positive fitted s.u. for save rounding");
-    // ADR-0092 iucr_99 rounds the s.u. up to two digits and the value to that decimal place.
+    // The iucr_99 rule rounds the s.u. up to two digits and the value to that decimal place.
     double place = std::pow(10.0, std::floor(std::log10(*su)) - 1.0);
     if (std::ceil(*su / place) >= 100.0) {
         place *= 10.0;
@@ -573,7 +573,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     REQUIRE_MESSAGE(starts(amplitude(saved, "magnetic.2")) == magnetic_start,
                     "The real magnetic fit history survives the cleared structure's save and reopen");
     CHECK_MESSAGE(std::abs(amplitude(saved, "magnetic.2").value.get() - rounded) < 1e-12,
-                  "The reopened WISH amplitude matches the expected ADR-0092 rounding");
+                  "The reopened WISH amplitude matches the expected iucr_99 rounding");
     reopened.calculate();
     const auto reopened_moments = moment_components(saved);
     REQUIRE_MESSAGE(reopened_moments.size() == fitted_moments.size(),
@@ -588,7 +588,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
             CAPTURE(axis);
             CHECK_MESSAGE(std::abs(components[axis] - expected_moments.at(id)[axis]) <
                               2 * print_half_step,
-                          "Save and reopen preserve the fitted moment with ADR-0092 rounding");
+                          "Save and reopen preserve the fitted moment with iucr_99 rounding");
         }
     }
     const auto reopened_magnetic = magnetic_amplitudes(saved);
@@ -2035,7 +2035,7 @@ TEST_CASE("Magnetic inverse preserves exact signed values and optional amplitude
                     (uncertainties[index] ? reported.is_known() : reported.is_none()),
                     "Suspension preserves presence separately from the written zero s.u.");
                 if (uncertainties[index] && reported.is_known()) {
-                    // A written s.u. has two digits, rounded up (ADR-0092 of crysta): 1.234567e-6 is 1.3e-6.
+                    // A written s.u. has two digits, rounded up: 1.234567e-6 is 1.3e-6.
                     const double written = index == 2 ? 0.0000013 : *uncertainties[index];
                     CHECK_MESSAGE(
                         std::abs(*reported - written) < 1e-12,

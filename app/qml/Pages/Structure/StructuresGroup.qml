@@ -33,6 +33,9 @@ SideBarGroup {
             objectName: "structures.list"
             defaultInfoText: qsTr("No structures yet")
             sourceModel: group.project ? group.project.structures : null
+            // Columns that do not fit scroll, the structure's name kept in view (ADR-0103).
+            scrollsInSidebar: true
+            pinnedColumns: 3
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentStructureIndex : -1
             onRowActivated: index => ApplicationInfo.activateFormBlock(index, true)
@@ -79,6 +82,12 @@ SideBarGroup {
             }
             // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
             columnKinds: ["index", "mark", "name", structureWidth, calculationWidth, modesWidth, "control"]
+            columnTexts: ["", "",
+                {
+                    role: "name",
+                    edited: true
+                }
+            ]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -156,7 +165,7 @@ SideBarGroup {
                     toolTip: qsTr("Crystal or magnetic structure")
                     // The analysis starts from this structure's k set, whichever row is current when the question is
                     // answered.
-                    onClicked: typeDialog.selectedIndex = group.project.currentStructureIndex
+                    onClicked: typeDialog.selectedRow = group.project.structures.keptRow(group.project.currentStructureIndex)
                     onChosen: token => typeDialog.choose(row.structure, row.index, "structure", token)
                 }
                 ChipMenuCell {

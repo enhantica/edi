@@ -210,10 +210,11 @@ void typed_undo(const std::string& source, const std::string& target) {
         edi::save_project(p, (scratch.root / "saved").string()),
         "A cross-type Estimate Undo must leave a saveable complete typed background");
     auto loaded = edi::load_project((scratch.root / "saved").string());
-    CHECK_MESSAGE(state(loaded.experiment()) == saved_state(state(e)),
-                  "Typed Estimate Undo retains every field with independently projected six-digit "
-                  "saved values"
-                      << saved_difference(saved_state(state(e)), state(loaded.experiment())));
+    const auto expected = state(e);
+    const auto reopened = state(loaded.experiment());
+    CHECK_MESSAGE(reopened == expected,
+                  "Typed Estimate Undo preserves the authored background values and all other fields"
+                      << saved_difference(expected, reopened));
 }
 void explicit_fit(const std::string& kind, bool joint, bool simulation, bool phases,
                   bool automatic = true, bool already_current = false) {

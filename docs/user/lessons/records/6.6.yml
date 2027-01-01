@@ -91,7 +91,7 @@ steps:
   explain: 'The example comes with its series declared: a link to its files in the data collection, and one file pattern
     for each bank. The files are downloaded when a view or the first fit needs them.'
   python: |-
-    # The files come from the collection; the first experiment block holds the link
+    # The files come from the collection; the last experiment block holds the link
     print(*[line for line in wish if line.startswith('_data_source.collection_id')])
     print('mode', project.analysis.fitting_mode)
   cli: |-
@@ -141,7 +141,7 @@ steps:
     page: experiment
     target: mainArea.datasets.box
   - title: Read the Bank selector
-    text: 'The **Bank** selector beside it picks one of that point''s four banks, **wish_2_9** first. Choosing another bank
+    text: 'The **Bank** selector beside it picks one of that point''s four banks, **wish_5_6** first. Choosing another bank
       there keeps **45350**: the cell length **a** stays the same for all four banks, while each bank has its own scale.'
     page: experiment
     target: mainArea.series.bank
@@ -329,7 +329,7 @@ results:
 - Check the coverage per point and per bank, and that nothing is declared shared across points.
 - The saved `analysis/results.csv` (in `wishscan` on the command line, in the downloaded project folder in Python) has 32 result
   rows, one per point. Line 2 records `45350` with success True and reduced χ² 40; line 4 records `45352` with success True
-  and reduced χ² 8.5. The first point has several times the counts of the others.
+  and reduced χ² 8.6. The first point has several times the counts of the others.
 - 'The saved `analysis/results_experiments.csv` beside it has 128 bank rows: 4 for each of the 32 points.'
 - In the App, the counts are those of the points fitted before **Stop**, four bank rows for each.
 - 'Within a point the four banks share one structure through the joint fit. Across points nothing is shared: the analysis

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -31,11 +32,25 @@ TypeTagsCell {
     signal tokenToggled(string token, bool on)
 
     tags: family !== "" && token !== "" ? [Session.tag(family, token)] : []
-    onClicked: menu.popup(cell, 0, cell.height)
+    onClicked: {
+        if (menu.visible && !menu.closing) {
+            menu.close();
+            return;
+        }
+        // Qt ignores a menu asked to open while it still fades out, so that closing is ended first.
+        if (menu.closing)
+            AppState.retirePopup(menu);
+        menu.popup(cell, 0, cell.height);
+    }
 
     EaElements.Menu {
         id: menu
         objectName: cell.objectName !== "" ? `${cell.objectName}.menu` : ""
+        // A press on the cell leaves the menu to the cell's click.
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+        property bool closing: false
+        onAboutToHide: closing = true
+        onClosed: closing = false
         Instantiator {
             model: cell.entries ? cell.entries.length : cell.options && cell.options.revision >= 0 ? cell.options.count : 0
             delegate: MenuOption {
@@ -48,7 +63,7 @@ TypeTagsCell {
                 indicator: null
                 readonly property tagChipData tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
-                enabled: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
+                allowed: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
                 // A combo box list's row, evenly spaced (the owner, 2026-12-08).
                 height: EaStyle.Sizes.comboBoxHeight
                 topPadding: 0
@@ -67,7 +82,7 @@ TypeTagsCell {
                     id: chip
                     x: cell.multiple ? check.x + check.width + EaStyle.Sizes.fontPixelSize * 0.5 : EaStyle.Sizes.fontPixelSize
                     anchors.verticalCenter: parent.verticalCenter
-                    ink: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
+                    ink: !item.allowed ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
                     outlined: item.tag.outlined
                     icon: item.tag.glyph
                     label: item.tag.label

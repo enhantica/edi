@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -79,6 +80,20 @@ def _run(command: list[str], project: Path) -> None:
     )
 
 
+def _mask_file_modified(table: bytes) -> bytes:
+    header, *rows = table.splitlines()
+    columns = header.split(b',')
+    assert columns.count(b'file_modified') == 1 and rows, (
+        'The results table must declare one file_modified column and contain experiment rows'
+    )
+    column = columns.index(b'file_modified')
+    field = rb'(?:"(?:[^"\r\n]|"")*"|[^,"\r\n]*)'
+    time = re.compile(rb'(?m)^((?:%s,){%d})-?\d+(?=,|\r?$)' % (field, column))
+    normalized, count = time.subn(rb'\1<FILE-MODIFIED>', table)
+    assert count == len(rows), 'Each experiment row must state one numeric file modification time'
+    return normalized
+
+
 @pytest.mark.parametrize('spelling', ['absent', 'explicit-none'])
 def test_both_clis_write_one_typed_none_absorption_tree(
     tmp_path: Path,
@@ -96,14 +111,17 @@ def test_both_clis_write_one_typed_none_absorption_tree(
 
     crysta_tree, crysta_record = project_tree_parts(crysta_project, normalize_fit_time=True)
     edi_tree, edi_record = project_tree_parts(edi_project, normalize_fit_time=True)
+    table = 'analysis/results_experiments.csv'
+    for tree in (crysta_tree, edi_tree):
+        tree[table] = _mask_file_modified(tree[table])
     assert crysta_tree == edi_tree, (
         'crysta and edi must save every non-record path and byte identically except fit time '
-        'from each absorption-none spelling'
+        'and experiment file modification times from each absorption-none spelling'
     )
     expected_carried = source_record.replace(b'_edi.schema_version 2', b'_edi.schema_version 3', 1)
     assert prior_bytes(crysta_record, expected_carried, name='project.edi') == expected_carried, (
         'the disengaged crysta CLI must carry its partial project record byte-for-byte apart '
-        'from schema reconciliation and ADR-0102 category placement'
+        'from schema reconciliation and the fixed category order'
     )
     # The GUI design ADR specifies the current default; historical archives stay iucr_19.
     expected_edi = with_default_rule(crysta_record, rule='iucr_99')

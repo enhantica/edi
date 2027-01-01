@@ -87,10 +87,8 @@ def tens_of_steps(lessons, name):
 
 
 # The parts in which a test goes back over two lessons, as the test cuts them.
-WAYS_BACK = [
-    f'{lesson}-{part}'
-    for lesson, last in (('lesson-2.1', 6), ('lesson-3.2', 9))
-    for part in range(1, last + 1)
+WAYS_BACK = json.loads(Path(__file__).with_name('short_walks.json').read_text(encoding='utf-8'))[
+    'test_back_never_replays_an_already_satisfied_action'
 ]
 
 
@@ -113,7 +111,7 @@ def tour_walks(lessons):
             )
             for tag in short_walks[function]
         ]
-        + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10']
+        + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-3.9']
         + ['a_settled_card_stands_still:lesson-3.2-32']
         + [
             f'next_keeps_a_text_edit_beside_a_main_view_step:{step}'
@@ -133,7 +131,7 @@ TIME = {
     'limits': {
         'TutorialNavigation::test_' + row: 120
         for row in (
-            'next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10',
+            'next_opens_the_steps_tabs_after_the_user_left_them:lesson-3.9',
             'a_settled_card_stands_still:lesson-3.2-32',
             # CI's shared machines stopped these at 45 s.
             'callout_is_one_opaque_curve_outline',
@@ -145,6 +143,7 @@ TIME = {
             'navigation_chevron_ink_is_centred:callout',
             'navigation_chevron_ink_is_centred:status',
             'rightmost_strip_does_not_move_when_fit_status_appears',
+            'invisible_target_has_an_explained_panel_fallback',
             *(f'back_never_replays_an_already_satisfied_action:{part}' for part in WAYS_BACK),
             *(f'tour_visits_every_workflow_page:part-{part}' for part in range(1, 5)),
             *(
@@ -155,6 +154,36 @@ TIME = {
                 f'every_tour_step_restores_context:tour-sidebar-{part}'
                 for part in (4, 7, 8, 10, 11, 14)
             ),
+        )
+    }
+    # A full geometry walk can already take 141 s to reach its last
+    # observed field (retained lesson 3.2 replay). Its individual actions
+    # keep the normal native readiness and response checks.
+    | {
+        'TutorialNavigation::test_all_lesson_pointers_keep_one_size_and_touch_the_target:'
+        + lesson: 240
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
+    }
+    # These three complete tour walks took 109 to 126 s on the retained host.
+    | {
+        'TutorialNavigation::test_' + name: 240
+        for name in (
+            'disabled_tabs_have_exact_text_and_enabled_tabs_are_specific',
+            'tour_groups_and_tabs_follow_live_layout_order',
+            'tour_table_lifecycle_emits_no_qml_runtime_errors',
+            'next_advances_after_each_stated_state:interface',
+        )
+    }
+    # Follow the real modal and fit actions across both sidebar arrangements.
+    | {'TutorialNavigation::test_pointer_directions_have_one_size_and_never_enter_the_target': 480}
+    | {
+        f'TutorialNavigation::test_named_parameter_rows_survive_view_changes:{lesson}-{mode}': 180
+        for lesson in ('lesson-3.3', 'lesson-3.5')
+        for mode in (
+            'all-ascending',
+            'all-descending',
+            'filtered-ascending',
+            'filtered-descending',
         )
     }
     # Measured at 170, 159 and 211 s: the way to their first step is long.

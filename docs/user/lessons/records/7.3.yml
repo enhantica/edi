@@ -125,7 +125,7 @@ steps:
     Use a single fit with structure id lbco and experiment id hrpt. Keep the structure in the CIF
     and keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings
     pseudo-Voigt profile (cwl_tch_pseudo_voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
-    absorption correction. Exclude 0–5° and 165–180° in 2θ. Use a manual line-segment background
+    absorption correction. Exclude 0–11° and 164–180° in 2θ. Use a manual line-segment background
     with fixed positions at 10°, 30°, 50°, 110° and 165° in 2θ.
     Free only the cell length a, the scale, the 2θ zero, U, V, W and Y, the five background
     intensities, and B iso of La, Co and O. Tie B iso of Ba to B iso of La with the aliases
@@ -153,8 +153,8 @@ steps:
     experiment.instrument.calib_twotheta_offset = 0.3
     experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
     experiment.peak_profile.cutoff_widths = 30
-    experiment.excluded_regions.create(start=0, end=5)
-    experiment.excluded_regions.create(start=165, end=180)
+    experiment.excluded_regions.create(start=0, end=11)
+    experiment.excluded_regions.create(start=164, end=180)
     experiment.instrument_profile.broad_gauss_u = 0.08
     experiment.instrument_profile.broad_gauss_v = -0.1
     experiment.instrument_profile.broad_gauss_w = 0.1
@@ -192,7 +192,7 @@ steps:
 
     pseudo-Voigt profile (cwl_tch_pseudo_voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
 
-    absorption correction. Exclude 0–5° and 165–180° in 2θ. Use a manual line-segment background
+    absorption correction. Exclude 0–11° and 164–180° in 2θ. Use a manual line-segment background
 
     with fixed positions at 10°, 30°, 50°, 110° and 165° in 2θ.
 
@@ -343,9 +343,9 @@ steps:
 
     _excluded_region.end
 
-    1 0 5
+    1 0 11
 
-    2 165 180
+    2 164 180
 
 
     loop_
@@ -597,7 +597,8 @@ steps:
             if not line or line.startswith(('_', 'loop_', '#')):
                 break
             angle, _, _, measured, su, fitted, _, status = line.split()
-            saved.append((float(angle), float(measured), float(su), float(fitted), status))
+            # A point of an excluded region has no fitted value: '.'
+            saved.append((float(angle), float(measured), float(su), None if fitted == '.' else float(fitted), status))
         model.analysis.calculate()
         data = model.experiments['hrpt'].data
         points = 0
@@ -606,8 +607,8 @@ steps:
         for (angle, measured, su, fitted, status), (current_angle, calculated, current_status) in zip(
             saved, current, strict=True
         ):
-            if (angle != current_angle or status != current_status
-                    or not isclose(fitted, calculated, rel_tol=0.00001, abs_tol=0.00001)):
+            if (angle != current_angle or status != current_status or (fitted is None) != (status == 'excl')
+                    or fitted is not None and not isclose(fitted, calculated, rel_tol=0.00001, abs_tol=0.00001)):
                 raise ValueError(f'{path} has a stale saved fit pattern at {angle} degrees')
             if status == 'incl':
                 points += 1
@@ -808,6 +809,8 @@ steps:
            -v rwp="$(value "$folder/analysis/analysis.edi" _fit_result.prof_wr_factor)" '
          function abs(x) { return x < 0 ? -x : x }
          NF != 7 || $1 != $6 || $3 <= 0 { bad = 1; next }
+         # a point of an excluded region has no fitted value: "."
+         $4 == "." || $5 == "excl" { if ($4 != "." || $5 != "excl") bad = 1; next }
          {
            scale = abs($4) > 1 ? abs($4) : 1
            if (abs($4 - $7) > 0.00001 * scale) bad = 1

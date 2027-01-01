@@ -84,7 +84,7 @@ def assert_grouped_category_order(after, before, order):
 
 @pytest.mark.parametrize('name', PROJECTS)
 def test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point(tmp_path, name):
-    source = ROOT / 'docs/user/cli' / name / 'project'
+    source = ROOT / 'tests/fixtures/projects' / name / 'project'
     assert (source / 'project.edi').is_file(), (
         'Each required reference project exists in this repo'
     )

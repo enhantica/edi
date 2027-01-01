@@ -79,11 +79,11 @@ def saved_analysis(name, data):
     return data.replace(COMBINED_LINE, b'', 1)
 
 
-def check_current(case, root):
+def check_current(case, root, *, examples=Path('docs/user/cli')):
     if case in CASES:
         for relative in FILES:
             name = f'docs/user/cli/{case}/{relative}'
-            live = (root / name).read_bytes()
+            live = (root / examples / case / relative).read_bytes()
             former = before_rename(live)
             assert former != live, f'{name}: the live file names the descent Combined'
             assert hashlib.sha256(former).hexdigest() == rows()[name]['after_sha256'], (

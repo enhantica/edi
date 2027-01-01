@@ -1,15 +1,13 @@
 """Owner 052a69b53: the delivered report toolbar follows the independent app toolbar."""
 
 import json
-import os
 import re
-import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup
 
+from tests.fixtures.report_evolution.observe_browser import chromium
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.presentation import svg_documents, svg_identity
 from tests.integration.py.test_tutorial_empty_project import api
@@ -70,36 +68,10 @@ def expected_control_icon(actual, expected):
     return icons[1] if len(icons) == 2 and actual.get('pressed') == 'false' else icons[0]
 
 
-def chromium():
-    candidates = [
-        os.environ.get('BROWSER_EXECUTABLE'),
-        shutil.which('chromium'),
-        shutil.which('chromium-browser'),
-        shutil.which('google-chrome'),
-    ]
-    candidates += [
-        str(path)
-        for path in sorted(
-            (Path.home() / '.cache/ms-playwright').glob(
-                'chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell'
-            )
-        )
-    ]
-    candidates += [
-        str(path)
-        for path in sorted(
-            (Path.home() / '.cache/ms-playwright').glob('chromium-*/chrome-linux*/chrome')
-        )
-    ]
-    selected = next((str(path) for path in candidates if path and Path(path).is_file()), None)
-    assert selected is not None, 'Gate 9 prerequisite: install Chromium or set BROWSER_EXECUTABLE'
-    return selected
-
-
 @pytest.fixture(scope='module')
 def delivered_toolbar(tmp_path_factory):
     folder = tmp_path_factory.mktemp('pattern-toolbar')
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    project = api().Project.load(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project')
     project.analysis.calculate()
     report = project.report.as_html(offline=True, excluded=['data', 'reflections', 'correlations'])
     document = model(html(report))

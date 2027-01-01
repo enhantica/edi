@@ -31,6 +31,7 @@ def current(key, row):
     )
 
 
+@pytest.mark.live_examples('The recorded conversions are those of the shipped files.')
 @pytest.mark.parametrize('key', sorted(RECORDS))
 def test_recorded_input_change_keeps_every_non_identity_byte(key):
     row = RECORDS[key]
@@ -44,6 +45,7 @@ def test_recorded_input_change_keeps_every_non_identity_byte(key):
     generator.require_transition(row['file'], before, after)
 
 
+@pytest.mark.live_examples('The recorded conversions are those of the shipped files.')
 @pytest.mark.parametrize('damage', ['descriptor', 'science', 'data', 'inventory'])
 def test_input_name_conversion_refuses_unrelated_retained_byte_changes(damage):
     key = 'docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project/experiments/echidna.edi'

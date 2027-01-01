@@ -23,13 +23,40 @@
       "task": "group-app",
       "gap_to_merge": "none: app-verify and both app CI jobs run this group after app-build in the app environment"
     },
+    "app-user-data": {
+      "tiers": ["fixtures/app_cases", "fixtures/window_geometry"],
+      "paths": [
+        "tests/fixtures/app_cases/tst_bulk_shared_calibration.qml",
+        "tests/fixtures/app_cases/tst_calibration_confirm_undo.qml",
+        "tests/fixtures/app_cases/tst_copied_load_reentry.qml",
+        "tests/fixtures/app_cases/tst_fit_record_admission.qml",
+        "tests/fixtures/app_cases/tst_leaving_rows.qml",
+        "tests/fixtures/app_cases/tst_load_failure_file.qml",
+        "tests/fixtures/app_cases/tst_magnetic_reflections.qml",
+        "tests/fixtures/app_cases/tst_parameters_read_only_while_fitting.qml",
+        "tests/fixtures/app_cases/tst_pattern_export.qml",
+        "tests/fixtures/app_cases/tst_scan_adp_uncertainty.qml",
+        "tests/fixtures/app_cases/tst_scan_extraction_rules.qml",
+        "tests/fixtures/app_cases/tst_scan_keeps_template_background.qml",
+        "tests/fixtures/app_cases/tst_scan_pattern_during_fit.qml",
+        "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
+        "tests/fixtures/app_cases/tst_series_bank_files.qml",
+        "tests/fixtures/app_cases/tst_shared_calibration_write.qml",
+        "tests/fixtures/app_cases/tst_tutorial_project_reopen.qml",
+        "tests/fixtures/app_cases/tst_web_address_progress.qml",
+        "tests/fixtures/app_cases/tst_web_uploads.qml",
+        "tests/fixtures/app_cases/tst_window_drop_structure.qml",
+        "tests/fixtures/window_geometry/tst_window_geometry.qml"
+      ],
+      "gap_to_merge": "none: the Linux build job of a pull request that builds the app runs these cases of save, load, fit, undo and export (tools/ci/app-pr-tests.sh)"
+    },
     "app-long": {
       "platform": "Linux",
       "nodes": [
         "tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-clean]",
         "tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-modified]"
       ],
-      "seconds_per_node": 1200,
+      "seconds_per_node": 1000,
       "timeout_minutes": 24
     },
     "macos-platform": {
@@ -98,12 +125,15 @@
         "tests/system/py/test_tutorial_recipe_native_states.py",
         "tests/system/py/test_tutorial_assistant_create.py",
         "tests/system/slow/test_auto_fit_after_a_fit.py",
+        "tests/system/slow/test_live_example_quality.py",
         "tests/system/slow/test_auto_fit_against_release.py",
         "tests/system/slow/test_auto_fit_cell_examples.py",
         "tests/system/slow/test_auto_fit_negative_b_examples.py",
         "tests/system/slow/test_fit_sequence_one_fit.py",
         "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
         "tests/system/slow/test_fullprof_magnetic_phase.py",
+        "tests/system/slow/test_catalogue_every_fixed_value.py",
+        "tests/system/slow/test_quoted_marks_every_item.py",
         "tests/system/slow/seeded_series.py",
         "tests/system/slow/wish_mode_fullprof.py",
         "tests/system/slow/ho2banio5_cli_variants.py",

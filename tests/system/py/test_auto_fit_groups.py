@@ -23,13 +23,13 @@ from tests.fixtures.auto_fit_groups import mixing, pulsed
 from tests.fixtures.auto_fit_groups.projects import (
     CASES,
     PATHS,
-    ROOT,
     TENSOR,
     TERMS,
     WIDTHS,
 )
 from tests.fixtures.auto_fit_groups.written import project_files
 from tests.fixtures.auto_fit_negative.projects import CASES as NEGATIVE
+from tools.testing.project_fixtures import fixture_project
 
 ABSORBED = NEGATIVE['angle-corrected']
 POOR = ['cell-0.05', 'cell-0.1', 'cell-0.2', 'narrow', 'wide', 'all-poor']
@@ -521,7 +521,13 @@ def test_a_lower_end_with_an_impossible_mixing_is_not_kept_below_twice(tmp_path)
     # The last row of the fit from the start gives its end.
     row = [row for row in rows_of(report, 'everything') if row.get('part')][-1]
     assert 1.01 < end / row['chi_square_after'] < 2, 'The other end is lower, but not twice'
-    assert (row['status'], row['reason']) == ('undone', 'mixing_outside'), 'It is not kept'
+    assert row['status'] == 'undone', 'The lower end is not kept'
+    # The scalar fit can reach the refusal after retrying with these two weak terms held.
+    weak = ('experiment.instrument_profile.asym_bb_b0', 'experiment.peak_profile.mixing_eta_1')
+    assert (row['reason'], tuple(row['retry_removed'])) in {
+        ('mixing_outside', ()),
+        (f'undetermined:{" ".join(weak)}; mixing_outside', weak),
+    }, 'The mixing is outside, with exactly the weak terms held in the retry, if any'
     assert (report['status'], report['reason']) == ('completed', 'everything'), (
         'The run gives the possible peak shape'
     )
@@ -716,7 +722,7 @@ def test_without_a_structure_only_the_profile_is_fitted(tmp_path):
 
 def _beside_an_instrument_file(folder, *, broadened):
     """Run the measured powder with nothing marked; return the rows of its report."""
-    example = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+    example = fixture_project('pd-xray-cwl_ceo2-round-robin_sample')
     shutil.copytree(example, folder / 'sample')
     project = edi.Project.load(str(folder / 'sample'))
     if not broadened:
@@ -814,7 +820,7 @@ def test_absorption_by_time_of_flight_that_is_not_there_leaves_nothing_behind(tm
 
 
 def crystal_run(folder, name):
-    shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', folder / name)
+    shutil.copytree(fixture_project(name), folder / name)
     project = edi.Project.load(str(folder / name))
     for parameter in project.free_parameters:
         parameter.free = False

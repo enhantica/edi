@@ -120,6 +120,8 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
 // The same, each warning with the project file it comes from, as a Text tab's edit gives them, so the app can tell
 // which warnings a later edit of that file settles.
 Project load_project(const std::string& path, ProjectLoadMode mode, const SourcedWarningSink& on_warning);
+// The same for a copy the program keeps of a project saved nowhere yet: no message names its folder.
+Project load_kept_copy(const std::string& directory, const SourcedWarningSink& on_warning);
 
 // Structures and experiments enter an open project from files. Every structure and experiment
 // text these loads and the project loader read goes through one check first: crysta decides once,
@@ -159,6 +161,9 @@ void add_loaded_structure(Project& project, Structure structure);
 // rounds them. Names, view settings, bond cutoffs, s.u. and free flags do not count. Each is first completed by its
 // symmetry, as an open project completes it.
 bool same_structure_content(const Structure& one, const Structure& other);
+// The same with everything else that goes when one replaces the other: s.u., free flags, the
+// values a fit started from, view settings and bond cutoffs. Only the name does not count.
+bool same_structure_state(const Structure& one, const Structure& other);
 // Refuses an experiment that links a structure the project does not hold, before a project-aware
 // import adds it: `where` leads the message, and `source` names the file it came from. A detached
 // experiment, from a factory, is checked when it is saved or calculated instead.
@@ -554,7 +559,9 @@ void save_project_in_place(Project& project, bool overwrite = false);
 void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite = false);
 /// A finished fit is not lost with a refused save: the fitted project is saved into a new folder beside `place`, its
 /// folder or archive, named after it with `-fitted`. Returns the refusal to give, which names that folder.
-std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal);
+/// With `outcome`, the results files of the fit held for it are written into the copy too.
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal,
+                            const FitResultBase* outcome = nullptr);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -611,9 +618,12 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
+/// Where a project folder opened from `directory` is: where a link at `directory` itself leads, else as given.
+std::string real_project_folder(const std::string& directory);
 /// Whether a save of the project folder `path` was stopped while it swapped folders, its earlier project kept beside
-/// that name. Only looks: recover_project_writes, which an open runs, puts the project back.
-bool stopped_save_beside(const std::string& path);
+/// that name. Only looks: recover_project_writes, which an open runs, puts the project back. `unlisted`: the answer for
+/// a folder whose entries cannot be read.
+bool stopped_save_beside(const std::string& path, bool unlisted = false);
 /// Settles everything a stopped writer left part way in the project at `root`, as a load does before it reads: the
 /// write set (recover_project_writes), then an interrupted results publication. A reader that looks at the files before
 /// it loads calls this first, so it looks at what the load reads. Throws when either cannot be settled.
@@ -624,8 +634,11 @@ bool write_staged_scan_file(const Project& project, const std::filesystem::path&
 std::string scan_file_text(const Project& project, const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
-// holding no fit result, or one crysta cannot calculate, is left as it is.
+// holding no fit result, or one crysta cannot calculate, is left as it is. Whether a save asks for it at all is decided
+// in settle_save.
 void refresh_agreement_records(Project& project);
+// The sentence that tells FitResultBase::results_problem: the scan's results that were kept, or why the table is old.
+std::string results_problem_text(const std::string& problem);
 /// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
 /// results gave, for a save that calculates its rounded values again.
 std::shared_ptr<void> hold_known_warnings(const Project& project);
@@ -722,9 +735,13 @@ void check_mode_amplitude_save(const Project& project);
 // cycle, every value holds): empty when it holds, else crysta's message. A user's edit and the magnetic Add are judged
 // by it alike. The project is not changed.
 std::string relation_problem(const Project& project);
+// crysta's code for a constraint between displacement values of two kinds, such as a B and a U (ADR-0024).
+inline constexpr const char* kMixedDisplacementCode = "crysta.domain.constraint_displacement";
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
+/// The ids a constraint's expression uses, also of one that cannot be parsed.
+std::vector<std::string> constraint_aliases(const std::string& expression);
 // The problems of `after` that `before` does not hold, each occurrence counted: what a change adds. A problem held
 // before is the user's to repair and does not refuse the change.
 std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after);
@@ -896,6 +913,8 @@ struct PlainDataRows {
     std::size_t reordered = 0;
     std::size_t derived = 0;
     InstrumentPreset preset;
+    // Of the bank, as the file gives them (ADR-0134).
+    std::optional<double> declared_angle = std::nullopt, declared_difc = std::nullopt;
     // A NeXus or GSAS file of several banks: this pattern is the first bank's, `bank` its label (bank<k> for a
     // data_bank<k> group or a GSAS bank, else the group's name), and `banks` the others, each loaded as a block named
     // `<name>_<label>`. Empty otherwise.
@@ -910,6 +929,8 @@ struct PlainDataRows {
     std::string uncertainties{};
 };
 PlainDataRows read_plain_data(const std::string& path);
+/// Whether a pattern holds nothing but zeros, as one measured with the beam off does: shown, and used by no fit.
+bool only_zero_counts(const std::vector<double>& intensity);
 
 /// What the app and Python say after a load that converted a file as PlainDataLoad::bin_counts.
 inline constexpr const char* kGsasBinCountsNote =
@@ -928,6 +949,8 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::size_t derived = 0;
     // Further detector banks of a NeXus or GSAS dataset, or further datasets of a FullProf reflection file.
     std::vector<BraggPdExperiment> more{};
+    // Of `experiment` and each of `more`: whether it is the dataset it was read for, or a bank of it, with other data.
+    std::vector<bool> continued{};
     std::size_t unweighted = 0;  // FullProf reflections or GSAS points with an su of 0, read past
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
@@ -940,6 +963,13 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     // PlainDataRows::uncertainties; of several banks each different one, with its bank. Of reflections, whose uncertainties
     // are never changed: that they are all alike or practically zero.
     std::string uncertainties{};
+    // Of `experiment` and each of `more`, when it is loaded over measured data: what became of its d-to-TOF conversion
+    // (ADR-0134), by item, where the file holds another number.
+    struct Calibration {
+        std::vector<std::string> kept{};                          // given by a fit, so the file's was left
+        std::vector<std::pair<std::string, double>> replaced{};  // the value before the file's
+    };
+    std::vector<Calibration> calibration{};
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {
@@ -947,7 +977,12 @@ struct DatasetBanks {
     bool separate = false;
     // The experiment was made for this file: its settings are every bank's, not those of one detector.
     bool made_for_file = false;
+    // By block, the terms of its d-to-TOF conversion that a fit gave, by item, each with the uncertainty of that fit: a
+    // file loaded over the block leaves them. Empty for a new experiment.
+    std::map<std::string, std::map<std::string, crysta::Uncertainty>> fitted{};
 };
+/// The terms of `experiment`'s d-to-TOF conversion a fit gave, for DatasetBanks::fitted.
+std::map<std::string, crysta::Uncertainty> fitted_conversion(const Project& project, const BraggPdExperiment& experiment);
 /// The banks of the dataset `experiment` is a block of, as their blocks are named (`<dataset>_bank1`): empty when it is no
 /// dataset of several banks. With `separate`, as a new experiment starts from them (experiment_copy).
 DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate = false);
@@ -1007,6 +1042,10 @@ std::string folder_measurement_refusal(const DataKind& kind, const std::string& 
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
                                    const DatasetBanks& banks = {});
+
+/// The value and the s.u. (0: none) of a parameter as a file writes it, "1.2367(67)" or "0.0000037(0.00000000809)"; nothing
+/// for a text that is no number.
+std::optional<std::pair<double, double>> parameter_text_value(const std::string& text);
 
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
 // `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's

@@ -4,7 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
 import yaml
+
+pytestmark = pytest.mark.live_examples(
+    'The release must include the registered Y2O3 project and verification page.'
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 NAME = 'pd-neut-cwl_y2o3_beta-adp'

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import edi as engine
 import pytest
+from edi import __main__ as cli
 
 from tests.fixtures.constraint_expressions.freeze_unconstrained import legacy_writer_copy, snapshot
 from tests.fixtures.magnetic_pnma.reference import columns
@@ -42,6 +43,58 @@ def add(project, expression):
         'analysis must expose the core constraint collection'
     )
     project.analysis.constraints.create(expression=expression)
+
+
+@pytest.mark.parametrize('entrance', ['python', 'cli'])
+def test_mixed_displacement_projects_open_but_are_not_calculated(tmp_path, capfd, entrance):
+    """Python opens such a project and names the constraint; neither entrance calculates it."""
+    project = MATERIALIZE(tmp_path / 'old', ALIASES, ['b = a'])
+    structure = project / 'structures/phase.edi'
+    original = structure.read_text(encoding='utf-8')
+    historical = original.replace('B La a Biso', 'B La a Uiso').replace('0.3 0.8\n', '0.3 0.3\n')
+    assert historical != original and 'B La a Uiso' in historical, (
+        'The old file pairs the B source with the copied U value'
+    )
+    structure.write_text(historical, encoding='utf-8')
+    before = {
+        path.relative_to(project): path.read_bytes()
+        for path in project.rglob('*')
+        if path.is_file()
+    }
+    if entrance == 'python':
+        with pytest.warns(UserWarning, match='mixes') as named:
+            opened = engine.Project.load(project)
+        message = '\n'.join(str(item.message) for item in named)
+        assert [site.adp_iso.value for site in opened.structure.atom_sites] == [0.3, 0.3], (
+            'The project opens with the two values it was saved with'
+        )
+        with pytest.raises(engine.ValidationError) as failure:
+            opened.analysis.calculate()
+        assert_code(failure.value, 'crysta.domain.constraint_displacement')
+    else:
+        output = tmp_path / 'calculated'
+        assert cli.main(['calc', str(project), '--output', str(output)]) != 0, (
+            'The command line refuses before producing a calculated project'
+        )
+        observed = capfd.readouterr()
+        message = observed.err + observed.out
+        assert not output.exists(), 'Refusal leaves no partially written calculated project'
+    assert all(text in message for text in ('mixes', 'A (Biso)', 'B (Uiso)')), (
+        'Both entrances name the two displacement values and kinds'
+    )
+    older = (
+        'Earlier versions copied the number without converting it, '
+        'so the saved value may be wrong.'
+    )
+    assert older in message, (
+        'The diagnostic explains the earlier numeric copy and why the saved value may be wrong'
+    )
+    after = {
+        path.relative_to(project): path.read_bytes()
+        for path in project.rglob('*')
+        if path.is_file()
+    }
+    assert after == before, 'Neither entrance changes the old project on disk'
 
 
 @pytest.mark.parametrize(
@@ -335,8 +388,9 @@ def test_loaded_brackets_warn_and_save_dependents_bare(tmp_path, source):
         'cell': saved['_cell.length_b'][0],
         'position': saved['_atom_site.fract_y'][0],
     }[source]
-    assert token == {'user': '1.6()', 'cell': '4.1', 'position': '0.25193'}[source], (
-        'a declared dependent saves its unknown uncertainty; a symmetry follower is bare'
+    assert token == {'user': '1.6()', 'cell': '4.1', 'position': '.25193'}[source], (
+        'a declared dependent saves its unknown uncertainty; a symmetry follower keeps its '
+        'fixed source spelling without brackets'
     )
 
 

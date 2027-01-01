@@ -73,7 +73,7 @@ void check_caller_series() {
             for (std::size_t b = 0; b < banks.size(); ++b) {
                 const auto name = points[p] + "_" + banks[b] + ".xye";
                 std::ofstream input(folder / "data" / name);
-                for (int angle = 40; angle <= 70; angle += 2)
+                for (std::size_t angle = 40; angle <= 70; angle += 2)
                     input << angle << ' ' << (angle + 3 * p + 7 * b) << " 1\n";
                 expected_reads.push_back(name);
             }

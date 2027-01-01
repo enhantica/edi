@@ -3,6 +3,22 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_results_columns.py
+    generated_projects: results_columns.py
+    why: Committed examples are fitted with a few free values each, alone and as a scan of their own data.
+    assertion_feed: The names, values and uncertainties the fit lists in the project it saved.
+  - file: tests/system/py/test_c09_t9_output_contract_and_cli.py
+    generated_projects: bounded_wish.py
+    why: The engine's command and edi fit the same case of three banks and stop after two steps.
+    assertion_feed: The machine records of the two programs, compared value by value.
+  - file: tests/integration/py/test_removed_names.py
+    generated_projects: removed_names/projects.py
+    why: A joint project fits after one of its experiments went with its aliases and constraints.
+    assertion_feed: The names, values and Free boxes written into the files, and the exit code.
+  - file: tests/system/py/test_tof_bank_order_fit.py
+    generated_projects: bank_order/project.py
+    why: A joint fit and a scan keep the identities in separately authored bank and file orders.
+    assertion_feed: The two named bank orders, a two-to-one scale relation and the scan names.
   - file: tests/integration/py/test_reflection_limit_from_python.py
     generated_projects: fitting_correctness/equal_reflections.py
     why: The reflection limit set from Python chooses the reflections of a scale fit.
@@ -11,6 +27,14 @@ sites:
     case: cosio-d20-scan-3f
     why: A stopped scan goes on after its project is saved, moved or opened again.
     assertion_feed: The names of the three patterns and the bytes of the rows written before.
+  - file: tests/integration/py/test_save_link_and_archive_drafts.py
+    case: cosio-d20-scan-3f
+    why: Real scan fits verify which measured files a project or parent link resolves.
+    assertion_feed: The pinned scan filenames, their unchanged bytes and the real folder's results.
+  - file: tests/integration/py/test_archive_keeps_members.py
+    case: cosio-d20-scan-3f
+    why: A fit makes real scan results before archive cleanup, or must refuse a missing measured point.
+    assertion_feed: The pinned three measurements, the committed result rows and the exact older archive bytes.
   - file: tests/integration/py/test_archive_output_beside_it.py
     generated_projects: fit_quality/one_constant_bank.py
     why: The command line fits an archive into a folder beside it.
@@ -29,6 +53,18 @@ sites:
     generated_projects: tied_patterns.py
     why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
     assertion_feed: The least-squares solution numpy gives for the same equations.
+  - file: tests/integration/py/test_fixed_value_spelling.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: A user fixes two parameters after fitting the published LBCO example.
+    assertion_feed: The published LBCO fit's last displayed uncertainty digit.
+  - file: tests/system/py/test_tutorial_delivered_views.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: The delivered report and a converted notebook draw the same fitted-parameter table.
+    assertion_feed: The complete fitted-table headings, measured cell padding and row stripes of both browser surfaces.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:
@@ -187,6 +223,15 @@ sites:
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/py/test_tutorial_display_tables.py
+    case: cosio-d20-s1
+    why: The displayed table and CLI and notebook progress fit separate copies of the same corpus start.
+    assertion_feed: The published table vocabulary and the CLI's actual progress stream.
+  - file: tests/system/slow/test_live_example_quality.py
+    catalogue: true
+    live_examples: true
+    why: Each app example is fitted from a disposable copy of the exact packaged input.
+    assertion_feed: The published example's fit claim, reference quantities and physical bounds.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
@@ -409,6 +454,14 @@ sites:
     case: multiphase-scales
     why: Authored two-phase inputs isolate retained-state admission and the fitted-plus-skipped population, never new diffraction accuracy.
 
+  - file: tests/system/py/test_zero_count_files.py
+    case: multiphase-scales
+    why: The authored two-phase scan with files of zero counts; the other files are compared with the scan without them.
+
+  - file: tests/system/py/test_zero_count_files_app.py
+    case: multiphase-scales
+    why: The app opens the same authored scan and a pattern of zero counts alone, whose fit it refuses.
+
   - file: tests/integration/app/test_phase_scan_progress.py
     case: multiphase-scales
     why: Authored two-phase inputs isolate retained-state admission and the fitted-plus-skipped population, never new diffraction accuracy.
@@ -550,6 +603,21 @@ sites:
   - file: tests/integration/py/test_scan_undefined_magnetic_su.py
     case: cosio-d20-s1
     why: Authored P1 h00-only scan; a longitudinal free moment has zero intensity derivative. The literal retained nan row and covariance state test admission, not fit accuracy.
+
+  - file: tests/system/py/test_independent_fit_results.py
+    case: single-crystal-joint-larson
+    why: Authored Sears Ni intensities and an existing scan fixture witness which fits own the two results files.
+    assertion_feed: Per-crystal residual and agreement formulas, isolated fits, pooled point and free-parameter counts, and exact saved file bytes.
+
+  - file: tests/system/py/test_fit_input_identity.py
+    case: single-crystal-joint-larson
+    why: The authored Ni reflection control and fixed PbSO4 examples exercise ordinary fit publication and Save.
+    assertion_feed: The first fit's unedited record and two CSVs, measured row counts, and known input weights.
+
+  - file: tests/system/app/test_fit_input_identity_app.py
+    case: single-crystal-joint-larson
+    why: The same Ni and PbSO4 inputs are opened in the desktop app after public Save operations.
+    assertion_feed: The first fit's files and the visible current or outdated state after each input edit.
 
   - file: tests/integration/py/test_independent_experiments.py
     case: single-crystal-joint-larson
@@ -708,6 +776,14 @@ sites:
     generated_projects: auto_fit_groups/written.py
     why: Powder patterns from textbook formulas, one X-ray example with an instrument file and two crystals, one with extinction and one without, are fitted by Auto fit from near and from poor starts.
     assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
+  - file: tests/system/py/test_mixed_displacement_cli.py
+    generated_projects: constraint_expressions/project.py
+    why: The command line refuses to fit a saved project whose constraint ties two displacement kinds.
+    assertion_feed: The exit code, the message and the unchanged files.
+  - file: tests/integration/py/test_released_projects.py
+    generated_projects: released_projects/generate.py
+    why: A project or scan that 26.21 saved with a constraint between two displacement kinds refuses to fit until it is repaired, and the same command fits one without it.
+    assertion_feed: The message and the unchanged values and files, and for the one without it that its files changed.
   - file: tests/system/py/test_auto_fit_physical_end.py
     catalogue: true
     executing_projects:
@@ -969,17 +1045,9 @@ sites:
     why: Staged fits of whole example copies hold tensor terms and report the moments the magnetic modes set.
     assertion_feed: Plain fits of the same models and the parameter counts of the published examples.
   - file: tests/system/py/test_assistant_sequence_recordings.py
-    catalogue: true
-    executing_projects:
-      - pd-neut-cwl_lbco-hrpt
-      - pd-neut-tof_si-sepd
-      - pd-xray-cwl_pbso4-lab
-      - pd-neut-xray-cwl_pbso4-d1a-lab
-      - pd-neut-tof_ferrite-austenite-beer_joint
-      - sc-neut-cwl_pr2nio4-5c2
-      - sc-neut-tof_taurine-senju
-    why: The ChatGPT captures are compared to fresh fits from the seven unmodified prep projects.
-    assertion_feed: Exact input identities and freshly executed engine reports.
+    generated_projects: assistant_sequence/archived_inputs.py
+    why: The seven recorded ChatGPT requests bind their exact starting projects by digest.
+    assertion_feed: The current engine result and table compared with the real current Assistant adapter.
   - file: tests/system/app/test_assistant_sequence_replay.py
     catalogue: true
     executing_projects:
@@ -987,17 +1055,9 @@ sites:
     why: The three offline provider controls open the measured LBCO project in the desktop.
     assertion_feed: The same exact request, real fit result and shown native report for each provider.
   - file: tests/system/app/test_assistant_sequence_capture_replay.py
-    catalogue: true
-    executing_projects:
-      - pd-neut-cwl_lbco-hrpt
-      - pd-neut-tof_si-sepd
-      - pd-xray-cwl_pbso4-lab
-      - pd-neut-xray-cwl_pbso4-d1a-lab
-      - pd-neut-tof_ferrite-austenite-beer_joint
-      - sc-neut-cwl_pr2nio4-5c2
-      - sc-neut-tof_taurine-senju
-    why: Each captured turn opens an unmodified published project in the desktop.
-    assertion_feed: The captured prompt and terminal, real fit result and shown native report.
+    generated_projects: assistant_sequence/archived_inputs.py
+    why: The current Assistant replays the seven archived requests on their exact starting projects.
+    assertion_feed: Recorded request and terminal evidence, a direct current fit, and the rendered native card.
   - file: tests/integration/app/test_assistant_sequence_channels.py
     case: constraint-covariance
     why: The desktop replay uses the same polynomial project as its direct reference fit.

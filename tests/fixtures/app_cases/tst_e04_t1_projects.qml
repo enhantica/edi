@@ -1,3 +1,5 @@
+// live_examples: The catalogue-opening case opens the actual published app entries.
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "../../unit/app/UiInteraction.js" as Ui
 import "../../unit/app/RenderedTable.js" as Render
@@ -13,7 +15,7 @@ TestCase {
     name: "E04T1ExistingProjects"
     when: windowShown
     property var appWindow
-    readonly property var experimentCorpus: Oracle.frozen.corpus
+    readonly property var experimentCorpus: Oracle.frozen.corpus.concat(Selection.live.corpus)
     readonly property string typeIvExample: "pd-neut-cwl_nio-d20_synthetic"
     Component {
         id: application
@@ -22,7 +24,7 @@ TestCase {
 
     function initTestCase() {
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
-        // The width of a desktop window: a narrower one puts the sidebar under the main area while input runs.
+        // The width of a desktop window: a narrower one shows only the sidebar or the main view.
         appWindow = application.createObject(null, {width: 1300, height: 1000});
         verify(appWindow !== null, "I19: existing-project tests load production Main");
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");
@@ -30,7 +32,8 @@ TestCase {
     function appProjects() {
         const ids = expectedAppIds();
         return ids.map(id => {
-            const project = Oracle.frozen.projects.find(candidate => candidate.id === id);
+            // The app opens each example as it is now, so the expected values are read from the same files.
+            const project = Selection.live.projects.find(candidate => candidate.id === id);
             verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
             return project;
         });
@@ -62,7 +65,7 @@ TestCase {
     function click(name) {
         Ui.click(test, Probe, appWindow, name);
     }
-    function openExample(id) {
+    function openPublished(id) {
         click("appBar.tab.project");
         const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
         Ui.expandGroup(test, Probe, appWindow, "group.examples");
@@ -330,7 +333,7 @@ TestCase {
     }
     function test_examples_registry_is_complete() {
         same(Probe.rows(Session.examples).map(r => r.exampleId), expectedAppIds(), "The app contains exactly the approved catalogue and declared app-only cases in order");
-        openExample(typeIvExample);
+        openPublished(typeIvExample);
         const project = Session.project;
         const structure = project.currentStructure;
         const experiment = project.currentExperiment;
@@ -349,13 +352,8 @@ TestCase {
     }
     function test_every_example_opens_through_its_page_row(data) {
         const diagnostics = data.expected.loaderWarning ? data.expected.loaderWarning.split("\n").map(line => line.replace(/^Warning: /, "")) : [];
-        if (data.expected.id === "pd-neut-tof_ferrite-austenite-beer") {
-            // The saved south-bank scales are free and the north-bank copies are fixed.
-            for (const phase of ["ferrite", "austenite"])
-                diagnostics.push("crysta.domain.shared_ignored: shared parameter 'expt_s2.linked_structure." + phase + ".scale': every experiment takes its value and free flag");
-        }
         compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
-        openExample(data.expected.id);
+        openPublished(data.expected.id);
         if (data.expected.datasets?.length || data.expected.series) {
             const project = Session.project;
             tryVerify(() => project.scan && (!data.expected.series || project.series) && !project.calculating &&
@@ -384,6 +382,18 @@ TestCase {
             tryCompare(dialog, "opened", false, 2000, " idea 24: central dialog finishes closing before workflow input");
         }
         populated(data.expected);
+    }
+    // In the fixed copy the south-bank scales are free and the north-bank ones, which share them, are not.
+    function test_shared_scales_that_differ_are_told() {
+        const path = "tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer/project";
+        const told = ["ferrite", "austenite"].map(phase => "crysta.domain.shared_ignored: shared parameter 'expt_s2.linked_structure." + phase + ".scale': every experiment takes its value and free flag");
+        compare(Probe.libraryLoadWarning(Probe.repoUrl(path)), told.map(message => "Warning: " + message).join("\n"), "The library tells of both shared scales");
+        Session.openProject(Probe.repoUrl(path));
+        verify(Session.hasProject, "The project opens all the same");
+        same(Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]), told.map(message => ["warning", message]), "The app lists both warnings");
+        const dialog = showMessages();
+        told.forEach((message, index) => tryVerify(() => visibleControl("warnings.message." + index)?.text === message, 2000, "Each warning is in the list"));
+        dialog.close();
     }
     function test_verification_directories_keep_their_independent_project_population_data() {
         return Oracle.frozen.projects.filter(p => p.verification).map(p => ({
@@ -416,7 +426,7 @@ TestCase {
         return [
             {
                 tag: "committed-scan",
-                url: Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"),
+                url: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"),
                 token: "crysta (lm)"
             },
             {
@@ -441,8 +451,8 @@ TestCase {
         dialog.close();
     }
     function test_bundled_xray_example_opens_by_real_input() {
-        const expected = Oracle.frozen.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
-        openExample(expected.id);
+        const expected = Selection.live.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
+        openPublished(expected.id);
         verify(Session.hasProject, "owner X-ray record: selecting the bundled X-ray example opens it");
         const s = Session.project.currentStructure, e = Session.project.currentExperiment;
         compare(s.spaceGroup.nameHM, expected.structures[0].spaceGroup, "owner X-ray record: the structure is the one in the project files");

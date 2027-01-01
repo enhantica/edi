@@ -7,7 +7,7 @@ from pathlib import Path
 import edi
 import pytest
 
-from tools.checks.cli_projects import registry
+from tools.testing.project_fixtures import fixture_manifest
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECTS = ('pd-xray-cwl_lif_single', 'pd-xray-cwl_pbso4-lab_round-robin')
@@ -15,10 +15,10 @@ PROJECTS = ('pd-xray-cwl_lif_single', 'pd-xray-cwl_pbso4-lab_round-robin')
 
 @pytest.mark.parametrize('project_id', PROJECTS)
 def test_cli_executes_doublet_and_declared_corrections(project_id):
-    rows = [row for row in registry(ROOT) if row['id'] == project_id]
+    rows = [row for row in fixture_manifest()['cli'] if row['id'] == project_id]
     assert len(rows) == 1, 'Each X-ray case must have its declared CLI project'
     assert rows[0]['executing'], 'Both X-ray projects must be in the CLI executing set'
-    project = edi.Project.load(ROOT / 'docs/user/cli' / project_id / 'project')
+    project = edi.Project.load(ROOT / 'tests/fixtures/projects' / project_id / 'project')
     instrument = project.experiment.instrument
     assert hasattr(instrument, 'setup_wavelength_2'), (
         'The CLI instrument must carry the second wavelength'
@@ -34,7 +34,7 @@ def test_cli_executes_doublet_and_declared_corrections(project_id):
             'The LiF CLI must exercise nonzero X-ray absorption'
         )
     result = subprocess.run(
-        [sys.executable, 'tools/checks/cli_projects.py', '--project', project_id],
+        [sys.executable, 'tools/checks/cli_projects.py', '--fixed', '--project', project_id],
         cwd=ROOT,
         capture_output=True,
         text=True,

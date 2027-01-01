@@ -1,4 +1,6 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtTest
 import QtQuick.Controls
 import "UiInteraction.js" as Ui
@@ -18,16 +20,14 @@ TestCase {
         Main {}
     }
     function application() {
-        app = appFactory.createObject(null, {
-            width: Math.min(1280, SettingsProof.screen().width),
-            height: Math.min(720, SettingsProof.screen().height - 60),
-            visible: true
-        });
+        const screen = SettingsProof.screen();
+        app = Ui.createTestWindow(appFactory, Math.min(1280, screen.width), Math.min(720, screen.height - 60));
         verify(app !== null, "Project file actions use the actual application window");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The project action window receives real input");
-        if (Ui.control(Probe, app, "home.start"))
-            clickControl("home.start");
+        Ui.click(test, Probe, app, "appBar.tab.home", true);
+        Ui.waitForWorkflowPage(test, app);
+        clickControl("home.start");
         clickControl("appBar.tab.project");
         clickControl("sideBar.tab.basic");
         return app;
@@ -227,7 +227,7 @@ TestCase {
     function test_open(data) {
         if (data.route === "zip")
             application();
-        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + data.projectName + "/project"));
+        const folder = SettingsProof.copyProject(ExampleRoots.fixedUrl(data.projectName + "/project"));
         verify(Session.openProject(folder), "The folder route loads the independently committed project");
         const expected = Session.project.name;
         const cell = Session.project.currentStructure.cell.lengthA.value;
@@ -237,7 +237,7 @@ TestCase {
         compare(Session.project.name, expected, "Every app open route retains the project identity");
         compare(Session.project.currentStructure.cell.lengthA.value, cell, "Archive opening retains the independently loaded cell value exactly");
         if (data.route === "zip") {
-            compare(Session.projectLocation, SettingsProof.localPath(input), "An opened ZIP keeps that same ZIP as its persistent location");
+            verify(SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(input)), "An opened ZIP keeps that same ZIP as its persistent location");
             verify(!Session.needsSaveAs, "A writable opened ZIP supports ordinary Save without asking for a new destination");
             const first = SettingsProof.projectArchiveBytes(input);
             Session.project.name = "zip-open-edited";
@@ -269,7 +269,7 @@ TestCase {
         verify(Session.lastError.length > 0, "The rejected archive reports its containment error");
     }
     function test_cancel() {
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project")), "The first opening starts on the real taurine project");
+        verify(FixedExamples.fixture(Session, "sc-neut-tof_taurine-senju"), "The first opening starts on the real taurine project");
         verify(Session.project.calculating, "Opening publishes a usable model while its first calculation is pending");
         const second = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         verify(Session.openProject(second), "A second project replaces an opening project with work pending");
@@ -282,7 +282,7 @@ TestCase {
         verify(rows.length === 9 && rows[0].intensityMeas === 5.0484848484848488, "No taurine reflection result reaches the second project's measured pattern");
     }
     function test_save_pending() {
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project")), "Pending Save starts on the real taurine project");
+        verify(FixedExamples.fixture(Session, "sc-neut-tof_taurine-senju"), "Pending Save starts on the real taurine project");
         verify(Session.project.calculating, "Save is exercised during actual pending opening work");
         const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Save waits for coherent rounded results before publishing");
@@ -294,7 +294,7 @@ TestCase {
         compare(JSON.stringify(Probe.rows(Session.project.currentExperiment.pattern)), before, "Pending Save writes the exact rounded-model pattern that a reopen calculates");
     }
     function routeInput(projectName, route) {
-        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + projectName + "/project"));
+        const folder = SettingsProof.copyProject(ExampleRoots.fixedUrl(projectName + "/project"));
         return route === "zip" ? Probe.repoUrl("tests/fixtures/project_archive/" + projectName + ".zip") : route === "record" ? folder.toString() + "/project.edi" : folder;
     }
     function test_open_dialog_data() {
@@ -328,7 +328,7 @@ TestCase {
         verify(data.route === "folder" ? !facts.systemFile : facts.systemFile, "Open uses the matching folder or ZIP system chooser");
         verify(SettingsProof.chooseProjectLocation(dialogs[0], input, data.route === "folder"), "The actual Open dialog accepts the selected folder or ZIP");
         tryVerify(() => Session.hasProject && Session.lastError === "", 4000, "The deferred Open handler loads the selected project after its signal returns");
-        const metadata = SettingsProof.text(Probe.repoUrl("docs/user/cli/" + data.projectName + "/project"), "project.edi");
+        const metadata = SettingsProof.text(ExampleRoots.fixedUrl(data.projectName + "/project"), "project.edi");
         const name = metadata.match(/_metadata.name\s+(?:"([^"]+)"|(\S+))/).slice(1).find(value => value !== undefined);
         compare(Session.project.name, name, "Unified Open retains the input project's declared name");
     }
@@ -395,24 +395,31 @@ TestCase {
             }, 2000, "The Project Open project button exposes one real native file chooser");
             verify(SettingsProof.chooseProjectLocation(dialogs[0], input, false), "The native chooser accepts the actual browser-produced ZIP");
         } else {
-            RecentProjects.remember(SettingsProof.localPath(input));
+            const path = SettingsProof.localPath(input);
+            // The copy is in the temporary folder, which the app itself keeps out of the list.
+            RecentProjects.settings.recent = [path].concat(RecentProjects.settings.recent);
             RecentProjects.refresh();
             clickControl("appBar.tab.project");
             Ui.waitForWorkflowPage(test, app);
             Ui.expandGroup(test, Probe, app, "group.recentProjects");
-            let index = -1;
-            for (let i = 0; i < RecentProjects.rows.count; ++i)
-                if (RecentProjects.rows.get(i).path === SettingsProof.localPath(input))
-                    index = i;
-            verify(index >= 0, "The exact downloaded ZIP appears in Recent projects");
-            const name = "recentProjects.path." + index;
+            let name;
             tryVerify(() => {
-                const row = Ui.find(Ui.page(app), name, true);
-                if (!row)
+                const index = RecentProjects.rowOf(path);
+                const table = Ui.find(Ui.page(app), "recentProjects.list", true);
+                if (!table || index < 0 || index >= table.count)
                     return false;
-                Ui.scrollIntoView(row);
-                return Ui.clickPoint(row) !== null;
-            }, 4000, "The downloaded Recent project row clears the sidebar viewport before input");
+                table.positionViewAtIndex(index, ListView.Contain);
+                table.forceLayout();
+                const row = table.itemAtIndex(index);
+                name = "recentProjects.path." + index;
+                const label = row && findChild(row, name);
+                if (!label || row.path !== path || !row.available)
+                    return false;
+                Ui.scrollIntoView(label);
+                const point = Ui.visiblePointerPoint(app, label);
+                return !table.moving && !isPolishScheduled(table) && point !== null &&
+                    Ui.pointerCover(app, label, point, true) === "";
+            }, 4000, "The available Recent project row for the downloaded ZIP is laid out and uncovered");
             clickControl(name);
         }
         tryVerify(() => Session.hasProject && Session.project.name === expected.name, 4000, "The real control finishes loading the name recorded in the downloaded ZIP");
@@ -521,7 +528,7 @@ TestCase {
         compare(Session.lastError, "", "The selected Save as operation completes without a refusal");
     }
     function canonicalProject(projectName) {
-        const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + projectName + "/project"));
+        const source = SettingsProof.copyProject(ExampleRoots.fixedUrl(projectName + "/project"));
         verify(SettingsProof.write(source, "reports/opaque.html", "<p>Independent carried report</p>\n"), "The cross-surface archive fixture contains an independent report");
         verify(Session.openProject(source), "The save operation starts on the independently committed real project");
         const folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "canonical-project");
@@ -655,7 +662,7 @@ TestCase {
         canonicalProject(data.projectName);
         const archive = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "current.zip");
         saveChoice(true, false, archive);
-        compare(Session.projectLocation, SettingsProof.localPath(archive), "Save as Zip archive makes the chosen ZIP the current persistent location");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(archive)), "Save as Zip archive makes the chosen ZIP the current persistent location");
         verify(!Session.needsSaveAs, "A ZIP-saved project has a persistent destination for its next Save");
         const first = SettingsProof.projectArchiveBytes(archive);
         verify(first.length > 0, "Save as Zip archive publishes its first real archive");
@@ -664,7 +671,7 @@ TestCase {
         SaveOutcome.verifySave(this, Session, () => Session.save(), "The next Save rewrites the current ZIP successfully");
         const second = SettingsProof.projectArchiveBytes(archive);
         verify(second.length > 0 && second !== first, "The next Save actually replaces the ZIP bytes");
-        compare(Session.projectLocation, SettingsProof.localPath(archive), "Repeated Save keeps the same ZIP location");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(archive)), "Repeated Save keeps the same ZIP location");
         const folder = Session.project.path;
         evidence({
             kind: "rewrite",
@@ -752,7 +759,7 @@ TestCase {
         canonicalProject(cases[2]);
         const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
         saveChoice(false, false, destination);
-        compare(Session.projectLocation, SettingsProof.localPath(destination), "Folder Save as makes the selected folder the persistent project location");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(destination)), "Folder Save as makes the selected folder the persistent project location");
         verify(!Session.needsSaveAs, "A folder chosen with Choose or Save supports ordinary later Saves");
     }
 }

@@ -6,12 +6,14 @@ import importlib.util
 import json
 import os
 import subprocess
-import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 import pytest
+
+from tests.fixtures.report_evolution.observe_browser import chromium
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -48,15 +50,29 @@ def observe_site(site, temporary):
     output = temporary / 'observed.json'
     browser_environment = ROOT / 'tools/installer/.pixi/envs/default'
     declared_python = browser_environment / ('python.exe' if os.name == 'nt' else 'bin/python')
-    interpreter = os.environ.get(
-        'EDI_DOCS_BROWSER_PYTHON',
-        str(declared_python) if declared_python.is_file() else sys.executable,
-    )
+    override = os.environ.get('EDI_DOCS_BROWSER_PYTHON')
+    if override:
+        command = [override]
+    elif declared_python.is_file():
+        command = [str(declared_python)]
+    else:
+        command = [
+            'pixi',
+            'run',
+            '--frozen',
+            '--manifest-path',
+            str(ROOT / 'tools/installer/pixi.toml'),
+            'python',
+        ]
     log = temporary / 'browser.log'
-    with log.open('w', encoding='utf-8') as stream:
+    # Chrome keeps a socket in its profile and does not start when the path to it is long.
+    with (
+        log.open('w', encoding='utf-8') as stream,
+        tempfile.TemporaryDirectory(prefix='edi-docs-') as profiles,
+    ):
         result = subprocess.run(
             [
-                interpreter,
+                *command,
                 str(ROOT / 'tests/fixtures/docs_image_reference/observe.py'),
                 str(site),
                 str(output),
@@ -66,7 +82,12 @@ def observe_site(site, temporary):
             text=True,
             timeout=600,
             check=False,
-            env={**os.environ, 'TMPDIR': str(temporary), 'PYTHONDONTWRITEBYTECODE': '1'},
+            env={
+                **os.environ,
+                'BROWSER_EXECUTABLE': chromium(),
+                'TMPDIR': profiles,
+                'PYTHONDONTWRITEBYTECODE': '1',
+            },
         )
         assert result.returncode == 0 and output.is_file(), (
             'The offline browser must observe the built site through its real scheme control: '

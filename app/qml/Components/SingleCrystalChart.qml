@@ -63,6 +63,8 @@ Item {
     // The report's input (edi ADR-0036): an experiment's `single_crystal` from the report model's JSON.
     property var reportData: null
     readonly property bool reportMode: reportData !== null
+    // The PDF writes the title as text over the figure.
+    property bool titleInText: false
     // Which of a report's reflections the fit uses, by their reasons (empty for a used one); null for a report
     // without them, whose reflections are all used.
     readonly property var reportUsed: reportMode && reportData.reason ? reportData.reason.map(reason => reason === "") : null
@@ -82,7 +84,7 @@ Item {
     readonly property real bottomMargin: reportMode ? AppSizes.mainAreaMargin - Math.round(em * 0.3) : em
     readonly property real belowToolbar: AppSizes.mainAreaMargin
     readonly property real toolbarLeft: AppSizes.mainAreaMargin
-    readonly property real toolbarRightInset: width - (view.x + view.plotArea.x + view.plotArea.width)
+    readonly property real toolbarRightInset: AppSizes.selectorRowRightMargin
     readonly property real titleGutter: Math.round(em * 1.6)
     readonly property real xTitleHeight: Math.round(em * 1.7)
     readonly property int xTicks: Math.max(2, Math.min(8, Math.round(width / (em * 6))))
@@ -263,7 +265,7 @@ Item {
         x: Math.max(chart.sideMargin, Math.min(view.x + view.plotArea.x, chart.width - chart.sideMargin - width))
         y: chart.topMargin
         color: chart.colors.chartLabels
-        text: chart.reportMode ? [chart.reportData.title, chart.reportData.statistics || ""].filter(line => line !== "").join("\n") : ""
+        text: chart.reportMode && !chart.titleInText ? [chart.reportData.title, chart.reportData.statistics || ""].filter(line => line !== "").join("\n") : ""
     }
 
     // The controls row (ToolbarLines), as the pattern chart's: what both axes plot, then the pattern chart's buttons.
@@ -423,7 +425,8 @@ Item {
         colors: chart.colors
         x: view.x + view.plotArea.x + chart.em
         y: view.y + view.plotArea.y + chart.em
-        visible: !chart.reportMode && buttons.legendShown && chart.models.length > 0
+        // On an axis the chart above draws its own.
+        visible: !chart.reportMode && !chart.onAxis && buttons.legendShown && chart.models.length > 0
         entries: legendRows
         toggles: !chart.reportMode
         onToggled: key => chart.toggleRow(key)

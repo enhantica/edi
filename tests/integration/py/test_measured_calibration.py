@@ -126,7 +126,7 @@ def test_shared_ratio_checks_each_members_second_wavelength():
     )
 
 
-CLI = Path(__file__).resolve().parents[3] / 'docs/user/cli'
+CLI = Path(__file__).resolve().parents[3] / 'tests/fixtures/projects'
 
 
 @pytest.mark.parametrize(

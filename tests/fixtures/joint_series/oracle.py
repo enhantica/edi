@@ -40,7 +40,7 @@ def token_pair(token):
 
 
 def reported_pair(value, sigma):
-    """ADR-0092 default: decimal ceiling to two s.u. digits, half away value."""
+    """The default rule for s.u.: decimal ceiling to two s.u. digits, half away value."""
     number = Decimal(str(value))
     error = Decimal(str(sigma))
     if error > 0:
@@ -62,7 +62,7 @@ def reported_pair(value, sigma):
 
 
 def reported_token(exact):
-    """Spell an exact ``value(s.u.)`` as ADR-0092 writes it, for an s.u. below 1."""
+    """Spell an exact ``value(s.u.)`` as the IUCr rule writes it, for an s.u. below 1."""
     value, sigma = exact.removesuffix(')').split('(')
     error = Decimal(sigma)
     place = Decimal(1).scaleb(error.adjusted() - 1)
@@ -79,7 +79,7 @@ def reported(actual_value, actual_error, value, sigma):
         expected,
         rtol=1e-12,
         atol=1e-14,
-        err_msg='Persisted values and errors must follow the independent ADR-0092 decimal rule',
+        err_msg='Persisted values and errors must follow the independent decimal rule for s.u.',
     )
 
 

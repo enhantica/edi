@@ -8,10 +8,12 @@
 #include <system_error>
 #include <utility>
 
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
+#include "edi/project_archive.hpp"
 #include "identity_bridge.hpp"
 #include "whole_file.hpp"
 #if __has_include("crysta/seen_documents.hpp")  // drop the guard when the pin moves
@@ -23,13 +25,18 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// One place has one name, whichever link leads to it.
-std::string full_path(const std::string& place) {
+std::string named_path(const std::string& place) {
     fs::path path = fs::absolute(fs::path(place)).lexically_normal();
     if (path.filename().empty()) path = path.parent_path();
+    return path.string();
+}
+
+// One place has one name, whichever link leads to it.
+std::string full_path(const std::string& place) {
+    const std::string path = named_path(place);
     std::error_code error;
     const fs::path real = fs::weakly_canonical(path, error);
-    return error ? path.string() : real.string();
+    return error ? path : real.string();
 }
 
 // CR LF counts as LF, so a checkout or a sync that turns line ends changes nothing. Empty for a file that cannot be
@@ -99,6 +106,7 @@ std::shared_ptr<const ProjectFiles> known_at(const std::shared_ptr<const Project
 std::shared_ptr<const ProjectFiles> read_project_files(const std::string& place) {
     auto files = std::make_shared<ProjectFiles>();
     files->place = full_path(place);
+    files->named = named_path(place);
     const fs::path root(files->place);
     std::error_code error;
     if (fs::is_regular_file(root, error)) {
@@ -120,7 +128,9 @@ std::vector<std::string> changed_files(const ProjectFiles& before, const Project
 }
 
 void remember_project_files(const Project& project, const std::string& place) {
-    project.link()->files = beside_archive(project.link()->files, read_project_files(place));
+    auto now = std::make_shared<ProjectFiles>(*read_project_files(place));
+    if (now->one_file) now->members = project_members_in(now->place);
+    project.link()->files = beside_archive(project.link()->files, std::move(now));
 }
 
 void remember_project_file(const Project& project, const std::string& place, const std::string& name) {
@@ -141,7 +151,16 @@ std::vector<std::string> files_changed_elsewhere(const Project& project, const s
 }
 
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen) {
-    if (seen) project.link()->files = beside_archive(project.link()->files, std::move(seen));
+    if (!seen) return;
+    const std::shared_ptr<const ProjectFiles> known = project.link()->files;
+    const ProjectFiles* const earlier = !known || known->one_file ? known.get() : known->archive.get();
+    if (seen->one_file && seen->members.empty() && earlier != nullptr) {
+        // Another program's file: the project's own files are still those of the archive it was read from.
+        auto both = std::make_shared<ProjectFiles>(*seen);
+        both->members = earlier->members;
+        seen = std::move(both);
+    }
+    project.link()->files = beside_archive(known, std::move(seen));
 }
 
 std::string named_files(const std::vector<std::string>& names) {
@@ -152,6 +171,37 @@ std::string named_files(const std::vector<std::string>& names) {
     }
     if (names.size() > named) text += " and " + std::to_string(names.size() - named) + " more";
     return text;
+}
+
+std::string missing_measured_text(const Project& project, const Project& noted) {
+    const std::vector<std::string> missing = missing_measured_files(project, noted);
+    if (missing.empty()) return {};
+    return (missing.size() == 1 ? "the measured file " : "the measured files ") + named_files(missing);
+}
+
+std::string missing_files_text(const Project& project, const Project& noted) {
+    std::string text = missing_measured_text(project, noted);
+    if (!project.sequential_fit.declared()) return text;  // a single fit's results are written from the project
+    if (const std::vector<std::string> lost = lost_scan_results(link_folder(noted)); !lost.empty())
+        text += (text.empty() ? "" : " and ") + std::string("the scan results ") + named_files(lost);
+    return text;
+}
+
+void require_project_files(const Project& project, const Project& noted) {
+    const std::string missing = missing_files_text(project, noted);
+    if (missing.empty()) return;
+    const bool one = missing.starts_with("the measured file ") && missing.find(" and the scan results ") == std::string::npos;
+    throw IoError("Not saved: " + missing + " can no longer be found, and the save would remove " + (one ? "it" : "them") +
+                  " from the project's file. That file was kept as it is. Save the project under a new name to keep your "
+                  "changes.");
+}
+
+void require_same_place(const Project& project) {
+    if (project.path.empty()) return;
+    const std::shared_ptr<const ProjectFiles>& known = project.link()->files;
+    if (!known || known->named != named_path(project.path) || known->place == full_path(project.path)) return;
+    throw IoError("the project at " + known->named + " was not saved: it was opened or last saved in " + known->place +
+                  ", and a link now leads to " + full_path(project.path) + ". Put the link back, then save.");
 }
 
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice) {

@@ -57,6 +57,42 @@ def test_native_resume_accepts_valid_dataset_notes(tmp_path, mode, notes_form):
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
+def test_native_resume_refits_the_point_of_a_cut_final_note(tmp_path, mode):
+    directory = phase_scan.materialize(tmp_path / 'project', mode)
+    files = sorted((directory / 'experiments/scan').glob('*.xy'))
+    last = files[-1]
+    measured = last.read_bytes()
+    for data in files:
+        data.write_text(''.join(f'{x:.17g} 0 1\n' for x in phase_scan.support.grid()))
+    engine.Project.load(directory).analysis.fit()
+    analysis = directory / 'analysis'
+    results = analysis / 'results.csv'
+    notes = analysis / 'scan-notes.csv'
+    complete = notes.read_bytes().splitlines(keepends=True)
+    assert len(complete) == len(files) + 1 and not results.exists(), (
+        'The first run skipped every input and recorded one complete note per point'
+    )
+    prefix = b''.join(complete[:-1])
+    path = last.relative_to(directory).as_posix()
+    notes.write_bytes(prefix + f'{path},99999,True,'.encode())
+    last.write_bytes(measured)
+
+    completed = []
+    engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
+
+    assert [Path(row.file_name).name for row in completed] == [last.name], (
+        'Resume fits the point of the cut note exactly once and keeps the earlier skips'
+    )
+    with results.open(newline='') as stream:
+        assert [item['file_path'] for item in csv.DictReader(stream)] == [path], (
+            'Only the point that now has measured signal acquires a result row'
+        )
+    assert notes.read_bytes() == prefix, (
+        'The complete notes retain their bytes and the partial negative count is discarded'
+    )
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent'])
 @pytest.mark.parametrize('history', ['all-skipped', 'fitted'])
 def test_native_resume_accepts_complete_retained_history(tmp_path, mode, history):
     directory = phase_scan.materialize(tmp_path / 'project', mode)

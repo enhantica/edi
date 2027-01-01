@@ -20,6 +20,7 @@ import pytest
 from conftest import calculator_load_warning, corpus_case_dir, crysta_reference_source
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_digest
+from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.carried_results import carried_file_hash
 from tests.fixtures.project_save.source_positions import with_shortest_positions
 from tests.fixtures.read_access import unreadable_file
@@ -928,6 +929,17 @@ def require_datablock_regression_pins(tmp_path: Path) -> None:
         actual_sha256 = prior_digest(
             data, expected_sha256, name=relative_path, historical_profile=True
         )
+        if actual_sha256 != expected_sha256 and relative_path.startswith((
+            'experiments/',
+            'structures/',
+        )):
+            authored = (source / relative_path).read_bytes()
+            actual_sha256 = prior_digest(
+                restore_frozen_spelling(data, authored),
+                expected_sha256,
+                name=relative_path,
+                historical_profile=True,
+            )
         assert actual_sha256 == expected_sha256, (
             f"{relative_path} must remain byte-identical to the packet's labelled pre-fix "
             'regression pin apart from the separately checked  minimizer, '

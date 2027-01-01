@@ -165,15 +165,21 @@ def test_qt_check_reads_committed_expectations_without_python_or_build(tmp_path)
     # Copy committed reference files only: this test never manufactures app values.
 
     copy_app_expectations(tmp_path)
-    run = subprocess.run(
-        [environment_bash(), 'tools/ci/app-test.sh'],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
+
+    def check(**sources):
+        return subprocess.run(
+            [environment_bash(), 'tools/ci/app-test.sh'],
+            cwd=tmp_path,
+            env=env | sources,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+
+    # Before: no Python in any run. After: none once the examples have a source; without one the
+    # check first writes the fixed examples' collection, and nothing else.
+    run = check(EDI_ONLINE_SOURCES='cod=unused;easydiffraction=unused')
     assert run.returncode == 0 and 'Totals: 1 passed, 0 failed' in run.stdout, (
         'note 16: the Qt check actually consumes its committed expectations and runs its runner; '
         f'{run.stdout} {run.stderr}'
@@ -181,6 +187,14 @@ def test_qt_check_reads_committed_expectations_without_python_or_build(tmp_path)
     assert not (tmp_path / 'calls').exists(), (
         'note 16: the Qt runtime never launches Python, builds or fetches'
     )
+    fixed = tmp_path / 'tests/fixtures/projects'
+    for folder in (fixed, tmp_path / 'docs/user/tutorials'):
+        folder.mkdir(parents=True, exist_ok=True)
+    stopped = check()
+    collection = f'{tmp_path}/build/app/fixed-collection.new'
+    assert stopped.returncode == 97 and (tmp_path / 'calls').read_text().splitlines() == [
+        f'python tools/data/build_collection.py populate {collection} --fixed'
+    ], 'Without a source of examples the check starts by writing the fixed collection'
 
 
 def expanded_jobs(workflow_jobs=None):
@@ -289,8 +303,8 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     if public_profile(workflow_jobs):
         desktop_platforms = ('Linux', 'macOS', 'Windows')
         required |= {f'native · {platform}' for platform in desktop_platforms}
-        for platform in ('Linux', 'macOS'):
-            required |= {f'system · {platform} · {part}/24' for part in range(1, 25)}
+        for platform, count in (('Linux', 44), ('macOS', 24)):
+            required |= {f'system · {platform} · {part}/{count}' for part in range(1, count + 1)}
         required |= assert_cif_matrices(rows, workflow_jobs)
         # The night builds of the app's own test programs, in parts of their own.
         required |= {f'app builders · Linux · {part}/5' for part in range(1, 6)}
@@ -301,6 +315,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'app inputs · Linux · watchdog',
             'two threads · Linux',
             'motif · Linux',
+            'performance · Linux',
             'compile · Linux',
             'compile · Windows',
             'Fast gate',
@@ -412,6 +427,7 @@ def test_native_cli_placeholder_is_dispatch_only_and_honest():
         )
 
 
+@pytest.mark.live_examples('The recorded loops are those of the shipped files.')
 @pytest.mark.parametrize(
     'source',
     sorted({
@@ -602,20 +618,23 @@ def assert_app_group_prerequisites(steps):
                         and (not selected or preparation == 'success')
                         and not cancelled
                     ), 'Restoration needs its archive and successful recovery where selected'
-            for assistant_ui in (False, True):
-                for slow_ui in (False, True):
-                    assert active(
-                        voice,
-                        'push',
-                        outputs={('apphost', 'outcome'): outcome},
-                        bindings={
-                            **bindings,
-                            'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
-                            'steps.shard.outputs.assistant_ui_slow': str(slow_ui).lower(),
+            # 58a33ec37 gave the long cases a part of their own, which needs the model as well.
+            for parts in itertools.product((False, True), repeat=3):
+                names = ('assistant_ui', 'assistant_ui_long', 'assistant_ui_slow')
+                assert active(
+                    voice,
+                    'push',
+                    outputs={('apphost', 'outcome'): outcome},
+                    bindings={
+                        **bindings,
+                        **{
+                            f'steps.shard.outputs.{name}': str(due).lower()
+                            for name, due in zip(names, parts, strict=True)
                         },
-                    ) is ((selected or assistant_ui or slow_ui) and outcome == 'success'), (
-                        'The app group and both assistant UI parts stage voice fixtures'
-                    )
+                    },
+                ) is ((selected or any(parts)) and outcome == 'success'), (
+                    'The app group and the three assistant UI parts stage voice fixtures'
+                )
 
     capture, recovery = (
         next(item for item in steps if item.get('id') == name)
@@ -731,10 +750,15 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     env.pop('EDI_CI_APP_TRANSFER', None)
     shutil.copyfile(ROOT / 'pixi.toml', tmp_path / 'pixi.toml')
     if copy_fixtures:
-        for name in ('docs/user/cli/projects.yml', 'app/examples/metadata.json'):
+        for name in (
+            'docs/user/cli/projects.yml',
+            'app/examples/metadata.json',
+            'tests/fixtures/projects/metadata.json',  # the app tests' own collection
+        ):
             target = tmp_path / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, target)
+        shutil.copytree(ROOT / 'app/tutorials/files', tmp_path / 'app/tutorials/files')
         for source in (ROOT / 'docs/user/cli', ROOT / 'app/examples'):
             for project in source.glob('*/project'):
                 for child in ('', 'experiments', 'structures', 'analysis'):
@@ -793,7 +817,17 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
         'test "$*" = "--build build/app --target edi_scan_save_tests -j 4"\n'
         'echo build:edi_scan_save_tests >> "$E04_CALLS"',
     )
-    script('build/app/app/edi_scan_save_tests', 'echo check:app-test-scan-save >> "$E04_CALLS"')
+    # Listing its cases is not the check: only the run that follows is recorded.
+    script(
+        'build/app/app/edi_scan_save_tests',
+        'if [ "${1:-}" = -datatags ]; then\n'
+        'echo "ScanSaveTests saves"; echo "SetAsideFolderTests keeps"\nexit 0\nfi\n'
+        'echo check:app-test-scan-save >> "$E04_CALLS"\n'
+        'echo "PASS   : ScanSaveTests::saves()"\n'
+        'echo "********* Finished testing of ScanSaveTests *********"\n'
+        'echo "PASS   : SetAsideFolderTests::keeps()"\n'
+        'echo "********* Finished testing of SetAsideFolderTests *********"',
+    )
     script(
         'tools/ci/app-platform.sh', 'app_capture_platform() { export QT_QPA_PLATFORM=offscreen; }'
     )
@@ -837,6 +871,7 @@ def calls(tmp_path):
     return path.read_text().splitlines() if path.exists() else []
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('name', [*CHECKS, *SCAN_CHECKS])
 def test_standalone_step_builds_first_every_time(tmp_path, name):
     env = sequence_sandbox(tmp_path)
@@ -858,6 +893,7 @@ def test_standalone_step_builds_first_every_time(tmp_path, name):
         )
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('name', [*CHECKS, *SCAN_CHECKS, 'app-build-recovery'])
 def test_standalone_failed_build_prevents_checks(tmp_path, name):
     env = sequence_sandbox(tmp_path)
@@ -884,6 +920,7 @@ def assert_sequence(observed, checks=AUTOMATIC_CHECKS):
         )
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize(
     'name', ['app-verify', 'app-gates', 'verify-quick', 'verify-full', 'verify', 'merge-tasks']
 )
@@ -901,6 +938,19 @@ def test_full_sequence_builds_once_before_checks(tmp_path, name):
     assert not {'check:app-test', 'check:app-ui-test'} & set(observed), (
         ' owner decisions: automatic local sequences execute neither disabled app tier'
     )
+
+
+def assert_core_choice(job, shard_step):
+    core = "needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true'"
+    assert shard_step['env'] == {'CORE': '${{ ' + core + ' }}'}, (
+        'The planner hears whether this run has core tests'
+    )
+    core_steps = [
+        step for step in job['steps'] if str(step.get('run', '')).endswith(' core-tests')
+    ]
+    assert [step['if'] for step in core_steps] == [
+        '${{ (' + core + ") && !cancelled() && steps.build.outcome == 'success' }}"
+    ], 'The core tests run exactly when the planner hears that they do'
 
 
 def app_shard_outputs(jobs, job, platform, event, route, full):
@@ -922,13 +972,14 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
     ), 'The changes job emits a matrix from the committed planner for each platform'
     shard_step = next(step for step in job['steps'] if step.get('id') == 'shard')
     planner_command = (
-        'python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" '
+        'python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" "$CORE" '
         '>> "$GITHUB_OUTPUT"'
     )
     assert shard_step['run'].splitlines() == [
         planner_command,
         'echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"',
-    ], 'The shard calls the planner with the workflow platform, matrix row and cadence'
+    ], 'The shard calls the planner with the workflow platform, row, cadence and core choice'
+    assert_core_choice(job, shard_step)
     cadence = expression_value(settings['CI_CADENCE'], event, **route)
     assert cadence == (('platform' if platform == 'macOS' else 'night') if full else 'pr'), (
         'The workflow passes full or fast cadence to the actual shard planner'
@@ -942,12 +993,18 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         'The platform planner publishes distinct shard rows'
     )
     linux_night = full and platform == 'Linux'
-    assistant_parts = {'assistant_ui': '1/6'} if platform == 'Linux' else {}
+    assistant_parts = {'assistant_ui': {'1/6'}} if platform == 'Linux' else {}
     if linux_night:
-        assert matrix == [f'{part}/55' for part in range(1, 56)], (
-            'Linux night has all 53 base parts and two final app hand-backs in order'
+        assert matrix == [f'{part}/110' for part in range(1, 111)], (
+            'Linux night has all 108 base parts and two final app hand-backs in order'
         )
-        assistant_parts = dict(zip(ASSISTANT_PARTS, ('51/55', '52/55', '53/55'), strict=True))
+        # ADR-0147: nine parts of ordinary cases, four of slow shown fits, five of fit sequences.
+        assistant_parts = {
+            unit: {f'{part}/110' for part in parts}
+            for unit, parts in zip(
+                ASSISTANT_PARTS, (range(89, 98), range(98, 102), range(102, 107)), strict=True
+            )
+        }
     observed_long_nodes = []
     for index, shard in enumerate(matrix):
         with redirect_stdout(StringIO()) as output:
@@ -957,8 +1014,8 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         # Actions evaluates an undeclared step output as an empty string.
         switches.setdefault('tsan', '')
         assert [unit for unit in ASSISTANT_PARTS if switches[unit] == 'true'] == [
-            unit for unit, part in assistant_parts.items() if part == shard
-        ], f'Each assistant interface group has exactly its planned part on {platform} {shard}'
+            unit for unit, parts in assistant_parts.items() if shard in parts
+        ], f'Each assistant interface group has exactly its planned parts on {platform} {shard}'
         if long_node := switches['long_app_node']:
             assert index >= len(matrix) - 2, 'The long app hand-backs stay in the last parts'
             observed_long_nodes.append(long_node)
@@ -1040,7 +1097,12 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             and platform == 'Linux'
             and any(
                 switches[f'steps.shard.outputs.{unit}'] == 'true'
-                for unit in ('replay', 'replay_lessons', *ASSISTANT_PARTS)
+                for unit in (
+                    'replay',
+                    'replay_lessons',
+                    'assistant_load_night',
+                    *ASSISTANT_PARTS,
+                )
             )
         )
         app_tiers = full and not dedicated
@@ -1264,6 +1326,7 @@ def test_sequence_observer_rejects_wrong_order_or_cardinality(damage):
         assert_sequence(observed)
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('qualified', [False, True])
 def test_dispatcher_preserves_explicit_and_inherited_build_identity(tmp_path, qualified):
     env = sequence_sandbox(tmp_path)
@@ -1291,6 +1354,7 @@ def test_dispatcher_preserves_explicit_and_inherited_build_identity(tmp_path, qu
             assert_sequence(observed, ('app-lint',))
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('options', [[], ['-e', 'app'], ['--environment', 'app']])
 @pytest.mark.parametrize('skip_first', [False, True])
 def test_dispatcher_skip_deps_keeps_checker_and_environment(tmp_path, options, skip_first):
@@ -1321,6 +1385,7 @@ def test_dispatcher_skip_deps_keeps_checker_and_environment(tmp_path, options, s
         )
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 def test_sequence_retains_the_source_checker_failure_barrier(tmp_path):
     env = sequence_sandbox(tmp_path)
     result = run_task(tmp_path, {**env, 'BASE_CHECK_RC': '23'}, 'app-lint')
@@ -1530,7 +1595,8 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
         'edi_app',
         'edi_app_tests',
         'edi_assistant_ui_tests',
-    ], 'The fast App build retains the host and wiring runner and builds the assistant witness'
+        'edi_scan_save_tests',
+    ], 'The fast App build keeps the host and its test runners and builds the assistant witness'
     checked = run(witness['run'])
     assert checked.returncode == 0, (
         f'The real witness command executes the executable just built: {checked.stderr}'

@@ -6,6 +6,7 @@
 // experiment and writes the points as any edit of the points would.
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -72,6 +73,10 @@ BackgroundEstimate background_estimate_defaults(const ExperimentBase& experiment
 /// estimate crysta refuses.
 BackgroundEstimate estimate_background(const ExperimentBase& experiment,
                                        const BackgroundEstimateOptions& options = {});
+
+/// The first and last measured point in use, as an estimate takes them: outside the excluded regions and with an
+/// uncertainty a fit can weigh. Nothing when fewer than two points are left.
+std::optional<std::pair<double, double>> used_data_ends(const ExperimentBase& experiment);
 
 /// The options the experiment's `_background_estimate` declares, each blank item at its default.
 BackgroundEstimateOptions background_estimate_options(const ExperimentBase& experiment);
@@ -166,6 +171,18 @@ BackgroundState capture_background(const ExperimentBase& experiment);
 /// A load's job estimates on a copy; the app applies that estimate only while the live experiment's basis is the same.
 std::uint64_t background_estimate_basis(const ExperimentBase& experiment);
 void restore_background(ExperimentBase& experiment, const BackgroundState& state);
+
+/// The positions and intensities of the points, or the orders and coefficients of the terms.
+std::vector<double> background_values(const BackgroundState& state);
+/// The background of every experiment, by name, that holds a value a fit gave it: one with an uncertainty, or one the
+/// fit's list names with the value it has now, as a fixed one is saved without its uncertainty.
+std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project);
+/// Those of them the next estimate takes the place of.
+std::map<std::string, std::vector<double>> due_backgrounds(std::map<std::string, std::vector<double>> fitted,
+                                                           const Project& project);
+/// Of those, in the project's order, the experiments whose background has other values now.
+std::vector<std::string> replaced_backgrounds(const std::map<std::string, std::vector<double>>& fitted,
+                                              const Project& project);
 
 }  // namespace edi
 

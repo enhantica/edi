@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import ReportAcceptance 1.0
 import QtQuick.Controls
@@ -105,8 +106,9 @@ TestCase {
         appWindow.destroy();
         Style.Colors.theme = savedTheme;
     }
+    // A copy, as a fit writes its results into the project: the next run finds the example as it was.
     function open(path) {
-        openUrl(Probe.repoUrl(path));
+        openUrl(FitOracle.copied(ExampleRoots.fixedArchivePath(path)));
     }
     function openUrl(location) {
         Session.openProject(location);
@@ -145,10 +147,11 @@ TestCase {
     function near(actual, expected) {
         return Math.abs(actual - expected) <= Math.max(5e-10, 5e-9 * Math.abs(expected));
     }
-    // A table shows a number of 1000 or more with three significant digits, a smaller chi-square with two decimals.
+    // A table shows a number of 1000 or more, or below 0.0001, with three significant digits (2.28×10⁻⁵), and any
+    // other chi-square with two decimals.
     function shownNear(text, value) {
-        const unit = value >= 1000 ? Math.pow(10, Math.floor(Math.log10(value)) - 2) : .01;
-        return text.trim() !== "" && Math.abs(Number(text) - value) <= unit / 2 * (1 + 1e-9);
+        const unit = value >= 1000 || value < 1e-4 ? Math.pow(10, Math.floor(Math.log10(value)) - 2) : .01;
+        return Math.abs(Ui.numericText(text) - value) <= unit / 2 * (1 + 1e-9);
     }
     // The solver's trial steps stand beside its counted iterations: "10 + 6 trial".
     function shownIterations(expected) {
@@ -224,7 +227,7 @@ TestCase {
         tryVerify(() => project.fit.running === false, 20000, " gate 2 final delivery clears fitting state");
         compare(canonicalStatus(project.fit.status), expected.status.replace(/[_ ]/g, ""), " gate 1 GUI stop reason equals the CLI fit of the same project");
         compare(project.fit.iterations, shownIterations(expected), " gate 1 GUI iteration and trial counts equal the CLI fit");
-        verify(shownNear(project.fit.goodnessOfFit.split("→").pop(), Number(expected.reduced_chi_square)), " gate 1 GUI chi-square equals frozen CLI fit within existing parity tolerance");
+        verify(shownNear(project.fit.goodnessOfFit.split("→").pop(), Number(expected.reduced_chi_square)), " gate 1 GUI chi-square equals frozen CLI fit within existing parity tolerance: " + project.fit.goodnessOfFit);
         verify(FitOracle.tableEqualsCli(project, data.path), " gates 1 4 every shown value free flag and e.s.d. equals the CLI fitted model");
         verify(FitOracle.freshCalculated(project), " gate 4 every final calculated bank equals a fresh calculation at the fitted state");
         const progress = FitOracle.progress().filter(i => i > 0);
@@ -261,13 +264,16 @@ TestCase {
         Ui.click(test, Probe, appWindow, "appBar.button.redo");
         // The project keeps the iterations of its fit, not the trial steps beside them.
         tryVerify(() => String(project.fit.iterations).split(" ")[0] === String(expected.iterations), 10000, "Redo brings the fit and its result back");
-        if (!savedApart.includes(data.path))
+        if (!isSavedApart(data.path))
             checkReopened(expected, saveFit(expected));
     }
     // Too long for one data row of the CI (240 s): saved and opened again after a fit of its own.
-    readonly property var savedApart: ["docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"]
+    readonly property var savedApart: [ExampleRoots.fixed("pd-neut-tof_ho2bacuo5-wish/project")]
+    function isSavedApart(path) {
+        return savedApart.includes(ExampleRoots.fixedArchivePath(path));
+    }
     function test_longest_fit_is_saved_and_opened_again_data() {
-        const rows = FitOracle.cases().filter(row => savedApart.includes(row.path));
+        const rows = FitOracle.cases().filter(row => isSavedApart(row.path));
         compare(rows.length, savedApart.length, "Every project saved apart is one of the reference");
         return rows;
     }
@@ -369,7 +375,7 @@ TestCase {
 
     function test_joint_crystals_show_their_pooled_factors() {
         // ADR-0045: the row of all datasets comes first, for crystals fitted together too.
-        const path = "docs/user/cli/sc-neut-tof_taurine-senju/project";
+        const path = ExampleRoots.fixed("sc-neut-tof_taurine-senju/project");
         const expected = FitOracle.expected(path);
         open(path);
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");
@@ -383,12 +389,12 @@ TestCase {
             {
                 tag: "completed",
                 cancelled: false,
-                path: "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"
+                path: ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project")
             },
             {
                 tag: "cancelled",
                 cancelled: true,
-                path: "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project"
+                path: ExampleRoots.fixed("pd-neut-tof_ncaf-wish-5bank_start-fullprof/project")
             }
         ];
     }
@@ -477,7 +483,7 @@ TestCase {
         compare(Session.project.fit.unavailableReason, button().ToolTip.text, "The button shows the fit's own reason");
     }
     function test_cancel_and_blocked_edits() {
-        open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project");
+        open(ExampleRoots.fixed("pd-neut-tof_ncaf-wish-5bank_start-fullprof/project"));
         const project = Session.project;
         const before = FitOracle.bytes(project);
         const parameter = Probe.rows(project.parameters).find(row => row.free).parameter;
@@ -503,7 +509,7 @@ TestCase {
         tryVerify(() => FitOracle.bytes(project) === before, 10000, " gate 3 Undo restores the pre-cancel project byte-for-byte");
     }
     function test_calculation_only_refusal_dialog() {
-        open("app/examples/pd-xray-cwl_lif/project");
+        open(ExampleRoots.fixed("pd-xray-cwl_lif/project"));
         const before = FitOracle.modelValues(Session.project);
         // Before: a click was refused in a message. Now Fit is off and its tooltip says why (2026-11-10).
         verify(!button().clickable, " gate 5 a project without measured data cannot be fitted");
@@ -557,7 +563,7 @@ TestCase {
         ];
     }
     function test_animated_zoom_matches_instant(data) {
-        open("docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lab6-echidna_fcj-asymmetry/project"));
         const chart = Review.find(Ui.page(appWindow), "chart");
         const controller = FitOracle.controller(chart);
         verify(controller !== null, " scope 8 animated zoom exercises the production chart controller");
@@ -621,7 +627,7 @@ TestCase {
             series.replace(index, point.x, point.y);
             verify(FitOracle.pointsEqualInstant(chart, Session.project, targetLeft, targetRight), "Restoring the actual point restores exact instant-path equality");
         }
-        verify(FitOracle.bankDeliveryWork("docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project", "zoom-" + data.action).length > 0, " scope 8 animated presentation work is reported for the  median ratchet");
+        verify(FitOracle.bankDeliveryWork(ExampleRoots.fixed("pd-neut-cwl_lab6-echidna_fcj-asymmetry/project"), "zoom-" + data.action).length > 0, " scope 8 animated presentation work is reported for the  median ratchet");
     }
     // ADR-0152: U, V and W are red where the Gaussian width squared is not positive in the measured range, only the
     // negative ones of them when there are any.
@@ -729,7 +735,7 @@ TestCase {
         ];
     }
     function test_hover_readout(data) {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project"));
         const chart = Review.find(Ui.page(appWindow), "chart");
         verify(chart !== null, " gate 6 hover reaches the production pattern chart");
         const controller = FitOracle.controller(chart);

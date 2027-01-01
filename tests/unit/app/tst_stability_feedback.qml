@@ -217,7 +217,10 @@ TestCase {
             press(trigger);
             tryCompare(bar, "visible", true, 1000, "2026-11-17 Home ruling: the Home action opens likes despite age, session, cooldown and opt-out limits");
             compare(OnboardingProbe.urls().length, 0, "2026-11-17 Home ruling: opening likes is an internal action with no external URL dispatch");
-            verify(Probe.objectsWithProperty(bar, "text").some(item => item.text === "Enjoying EasyDiffraction?" && Ui.rendered(item)), "2026-11-17 Home ruling: the manual action opens the actual likes question");
+            tryCompare(bar, "entering", false, 2000, "ADR-0063: the Home likes bar finishes its entrance");
+            const question = named("likes.question");
+            compare(question.text, "Enjoying EasyDiffraction?", "2026-11-17 Home ruling: the manual action opens the actual likes question");
+            tryVerify(() => Ui.rendered(question), 1000, "ADR-0063: the actual likes question is rendered after its entrance");
         } finally {
             OnboardingProbe.releaseUrls();
             Preferences.feedbackEndpoint = endpoint;

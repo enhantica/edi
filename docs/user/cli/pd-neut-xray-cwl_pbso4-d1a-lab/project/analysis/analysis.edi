@@ -9,3 +9,17 @@ _joint_fit.experiment_id
 _joint_fit.weight
 d1a 0.5
 lab 0.5
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+n_s_l d1a.instrument_profile.asym_fcj_sl
+n_d_l d1a.instrument_profile.asym_fcj_dl
+x_s_l lab.instrument_profile.asym_fcj_sl
+x_d_l lab.instrument_profile.asym_fcj_dl
+
+loop_
+_constraint.id
+_constraint.expression
+constraint_1 "n_d_l = n_s_l"
+constraint_2 "x_d_l = x_s_l"

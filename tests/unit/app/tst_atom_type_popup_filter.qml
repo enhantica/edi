@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import QtQuick.Controls
@@ -29,7 +30,7 @@ TestCase {
     }
 
     function openTypes(example) {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/" + example + "/project")),
+        verify(Session.openProject(ExampleRoots.fixedUrl(example + "/project")),
                "Open a real project for the Type dialog: " + example);
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
@@ -416,5 +417,33 @@ TestCase {
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "Ce",
                   2000, "Enter applies the element selected by its full name");
+    }
+
+    function test_compact_picker_accepts_a_tile_double_click() {
+        Ui.inCompactWindow(test, app, () => {
+            tryCompare(dialog, "opened", true, 2000, "The Type picker stays open when the window becomes compact");
+            const item = tile("Ce");
+            const point = Ui.compactClickPoint(test, item);
+            mouseDoubleClickSequence(item, point.x, point.y);
+            tryCompare(dialog, "visible", false, 2000, "At 800 × 800 a double click closes the Type picker");
+            compare(siteType(), "Ce", "The compact picker commits the natural element from the clicked tile");
+        });
+    }
+
+    function test_compact_picker_accepts_an_isotope_click() {
+        Ui.inCompactWindow(test, app, () => {
+            tryCompare(dialog, "opened", true, 2000, "The Type picker stays open when the window becomes compact");
+            search("Li");
+            const lithium = tile("Li");
+            const tilePoint = Ui.compactClickPoint(test, lithium);
+            mouseClick(lithium, tilePoint.x, tilePoint.y);
+            let row;
+            tryVerify(() => (row = findChild(dialog.contentItem, "atomType.isotope.6Li")), 2000,
+                      "Selecting Lithium reveals its isotope row before scrolling to it");
+            const rowPoint = Ui.compactClickPoint(test, row);
+            mouseClick(row, rowPoint.x, rowPoint.y);
+            tryCompare(dialog, "visible", false, 2000, "At 800 × 800 the isotope click closes the Type picker");
+            compare(siteType(), "6Li", "The compact picker commits the clicked lithium isotope");
+        });
     }
 }

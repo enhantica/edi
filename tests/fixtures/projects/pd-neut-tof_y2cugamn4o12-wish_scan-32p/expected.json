@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "template": true,
+  "source": {
+    "pins": {
+      "reason": "The template's own point (1 K), fitted alone on its four banks, measured with the edi command line (fit --dry --report machine).",
+      "kind": "measured"
+    },
+    "engine": "crysta via the edi command line (crysta 958ba619c)",
+    "artifact": "machine record (--report machine)",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 123.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 40.13957644,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-06
+    },
+    "iterations": {
+      "value": 1.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    }
+  }
+}

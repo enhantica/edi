@@ -11,10 +11,11 @@
   zip, byte for byte; the table below names each file's zip member and its SHA-256.
 - **Model:** the structure and experiment of [`pd-neut-cwl_cosio-d20_2k`](../pd-neut-cwl_cosio-d20_2k/PROVENANCE.md),
   with every atom's Biso free here (the owner, 2026-11-03), Co1 and Co2 sharing one value through the analysis's
-  constraint: the nuclear and magnetic structure (Pnma.1, k = 0, moments free from Co1 (0, 1, 0) and Co2 (0, 1, 0)
-  μB), the Thompson-Cox-Hastings
-  pseudo-Voigt profile with Finger-Cox-Jephcoat asymmetry, the sixteen-point background, and the excluded regions
-  0–6°, 150–180° and 64.65–64.74°, the last holding only the dead D20 detector cell at 64.6953°. The asymmetry's S/L
+  constraint: the nuclear and magnetic structure (Pnma.1, k = 0; Co1's moment starts at (0, 2.5, 0) μB with its a
+  and b components free and its c component held at 0, Co2's at (0, 2, 0) μB with its b
+  component free), the Thompson-Cox-Hastings
+  pseudo-Voigt profile with Finger-Cox-Jephcoat asymmetry, a background of 21 free points, and the excluded regions
+  0–6°, 150–180° and 64.5–64.8°, the last around the dead D20 detector cell at 64.6953°. The asymmetry's S/L
   and D/L are both held at 0.0619, the shared value the 2.3 K example fitted when this project was made (it now
   fits 0.0627(9), within its s.u.): they describe the instrument, not the sample, so they stay the same at every
   temperature. The Lorentzian width Y is held at 0.0114, the value the 2.3 K example fits with Y free (0.0114(48)):
@@ -29,7 +30,8 @@
   the first file is the 2.3 K pattern fitted with the displacement parameters free as well. With the default descent
   a scan started the other way, from 497 K, stopped its first file in a shallower minimum of the profile widths and
   kept it at every temperature (summed reduced χ² 1151.6 against 1146.4); with the fast descent both directions
-  reach the same result, for about 30 % more time. The moments stay free at every temperature; above the Néel temperature, about 50 K,
+  reach the same result, for about 30 % more time. These three moment components stay free at every temperature;
+  above the Néel temperature, about 50 K,
   most fit to exactly zero, with an s.u. that bounds their size.
 
 ## Expected values
@@ -270,3 +272,24 @@ magnetic moment is retried at the length a quadratic model of the residual predi
 with `python -m edi fit --report machine --verbosity full` linked against crysta `4722d56e`, `OMP_NUM_THREADS=1`; the
 Python library and the app end at the same numbers: iterations 8 → 9; reduced_chi_square 4.322075055 → 4.32250325,
 9.9·10⁻⁵ higher, within what the stop rules tell apart. No `reference` value moved.
+
+**Re-pinned 2026-12-30.** The pinned crysta program at `2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd` fitted the
+exact staged template with `crysta fit <copy> --dry --verbosity full` and `OMP_NUM_THREADS=1`.
+The edi run agreed at machine-report precision. `iterations` 9 → 4, `reduced_chi_square` 4.32250325 → 4.322556144.
+The original reference quantities and all comparison bounds still apply.
+Raw crysta record SHA-256 `904bbe82d8bb9d0a5dd5580c937d705cfa10877c4c10dccc4a1fc53f2954d90c`.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 44 | 45 |
+| reduced χ² | 4.323 | 3.908 |
+| R<sub>wp</sub> | 4.37 % | 4.16 % |
+
+The numbers are those of the last pattern fitted, at 497.379 K.
+
+U, V, W, Y and the shared S/L and D/L are held at new values, 0.20643, −0.4441, 0.32317°², 0.03431° and 0.05551. These replace the ones named above.

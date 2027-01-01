@@ -1,5 +1,8 @@
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -64,7 +67,7 @@ TEST_CASE("E04-T10 independent inputs cover published elements and G1") {
         CHECK_MESSAGE((independent.atom_sites[i].wyckoff_letter == "l" &&
                        g.structure().atom_sites[i]->wyckoff_letter == "l"),
                       " M1 both input forms declare the F m -3 m general position");
-        for (int axis = 0; axis < 3; ++axis) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
             const double expected = axis == 0   ? .011 + .0157 * i
                                     : axis == 1 ? .073 + .0131 * i
                                                 : .127 + .0113 * i;
@@ -369,16 +372,16 @@ TEST_CASE("E04-T10 gate 1 every CLI scene equals independently loaded crysta geo
                     " I1 every bond coordinate and distance carries independent engine bits");
             }
             const auto m = g.atom_sites_cartn_transform.matrix;
-            for (int k = 0; k < 3; ++k) vec(scene.cell_basis[k], {m[k], m[3 + k], m[6 + k]});
+            for (std::size_t k = 0; k < 3; ++k) vec(scene.cell_basis[k], {m[k], m[3 + k], m[6 + k]});
             REQUIRE_MESSAGE(scene.cell_edges.size() == 12,
                             " I2 cell box has exactly twelve edges");
             std::size_t edge = 0;
-            for (int axis = 0; axis < 3; ++axis)
+            for (std::size_t axis = 0; axis < 3; ++axis)
                 for (int i = 0; i < 2; ++i)
                     for (int j = 0; j < 2; ++j) {
-                        const int other1 = axis == 0 ? 1 : 0, other2 = axis == 2 ? 1 : 2;
+                        const std::size_t other1 = axis == 0 ? 1 : 0, other2 = axis == 2 ? 1 : 2;
                         e04_t10::Vector start{0, 0, 0}, end{0, 0, 0};
-                        for (int coordinate = 0; coordinate < 3; ++coordinate) {
+                        for (std::size_t coordinate = 0; coordinate < 3; ++coordinate) {
                             start[coordinate] =
                                 i * m[3 * coordinate + other1] + j * m[3 * coordinate + other2];
                             end[coordinate] = start[coordinate] + m[3 * coordinate + axis];
@@ -559,7 +562,7 @@ TEST_CASE("E04-T10 I9 published home orientation fits the whole drawing") {
         s.cartn_matrix = matrix;
         const auto scene = edi::present_structure(s, {});
         std::array<e04_t10::Vector, 3> basis{};
-        for (int k = 0; k < 3; ++k) basis[k] = {matrix[k], matrix[3 + k], matrix[6 + k]};
+        for (std::size_t k = 0; k < 3; ++k) basis[k] = {matrix[k], matrix[3 + k], matrix[6 + k]};
         // Fixture centres and published radii, independent of scene output.
         const double pad = .3 * std::sqrt(2.07);
         const std::vector<e04_t10::Vector> points{{3, 4, 5}, {8, 9, 10}, {11, 12, 13}};
@@ -634,8 +637,7 @@ void check_legend_band(Viewport viewport) {
                       "The projection uses the same band-aware fitted half height as its drawing");
         const auto view = edi::view_along(scene, 2);
         for (double offset : {-12., 12.}) {
-            const auto point = edi::project(scene, view, viewport,
-                {scene.frame.target.x + offset, scene.frame.target.y, scene.frame.target.z});
+            const auto point = edi::project(scene, view, viewport, {5 + offset, 5, 5});
             CHECK_MESSAGE((point.x > 120 && point.x < 680),
                           "The 0.9 home zoom leaves the drawing clear of either reserved legend band");
         }
@@ -656,14 +658,55 @@ TEST_CASE("E04-T10 I13 I14 both projections and pointer transformations") {
     vec(view.up, {0, 1, 0});
     const double H = std::max(scene.frame.half_height, scene.frame.half_width);
     const double scale = 400 / (2 * H * 1.21), cy = 200 + 84 / (2 * 1.21);
+    // The cube's basis is 10 Å on each axis. ADR-0022 centres its (5, 5, 5)
+    // midpoint in an axis view and retains it when the camera is dragged.
+    const edi::Vec3 middle{5, 5, 5};
+    const double distance = 1.05 * H / std::tan(std::numbers::pi / 12);
+    const double ps = 400 / (2.1 * H);
+    const double diagonal = 5 * std::numbers::sqrt2;
+    const struct {
+        const char* name;
+        edi::SceneView camera;
+        std::array<edi::Vec3, 2> local;
+    } views[] = {
+        // Right, up and signed depth of (10, 0, 0) and (10, 0, 10), relative to the midpoint.
+        {"a", edi::view_along(scene, 0), {{{-5, -5, 5}, {-5, 5, 5}}}},
+        {"b", edi::view_along(scene, 1), {{{5, -5, 5}, {5, 5, 5}}}},
+        {"c", view, {{{5, -5, -5}, {5, -5, 5}}}},
+        {"c dragged 45 degrees",
+         edi::rotated(view, 45, 0),
+         {{{0, -5, -diagonal}, {diagonal, -5, 0}}}},
+    };
+    for (const auto& test : views) {
+        CAPTURE(test.name);
+        auto camera = test.camera;
+        for (const auto projection :
+             {edi::Projection::Orthographic, edi::Projection::Perspective}) {
+            camera.projection = projection;
+            const bool perspective = projection == edi::Projection::Perspective;
+            CAPTURE(perspective);
+            const double centre_y = perspective ? 200 : cy;
+            const auto centre = edi::project(scene, camera, viewport, middle);
+            CHECK_MESSAGE(
+                (centre.x == doctest::Approx(200) && centre.y == doctest::Approx(centre_y) &&
+                 centre.depth == 0),
+                " I13 the cell midpoint projects to the unpanned screen centre at zero depth");
+            for (std::size_t end = 0; end < test.local.size(); ++end) {
+                CAPTURE(end);
+                const auto point = edi::project(scene, camera, viewport, {10, 0, end ? 10. : 0.});
+                const auto& local = test.local[end];
+                const double factor =
+                    .9 * (perspective ? ps * distance / (distance - local.z) : scale);
+                CHECK_MESSAGE((point.x == doctest::Approx(200 + factor * local.x) &&
+                               point.y == doctest::Approx(centre_y - factor * local.y) &&
+                               point.depth == doctest::Approx(local.z)),
+                              " I13 the corner has the predicted pixel and signed camera depth");
+            }
+        }
+    }
     const auto p = edi::project(scene, view, viewport, {10, 0, 0});
-    const double dx = 10 - scene.frame.target.x;
-    const double dy = -scene.frame.target.y;
-    const double dz = -scene.frame.target.z;
-    CHECK_MESSAGE(
-        (p.x == doctest::Approx(200 + dx * scale * .9) && p.y == doctest::Approx(cy - dy * scale * .9) &&
-         p.depth == dz),
-        " I13 orthographic projection obeys independent nontrivial pixel and top-band formulas");
+    CHECK_MESSAGE(p.depth == -5,
+                  " I13 the rear corner is five Å behind the cell midpoint along c");
     CHECK_MESSAGE(edi::fitted_scale(scene, viewport, edi::Projection::Orthographic) ==
                       doctest::Approx(scale),
                   " I13 fitted orthographic scale matches the independent projected extent");
@@ -691,14 +734,6 @@ TEST_CASE("E04-T10 I13 I14 both projections and pointer transformations") {
     CHECK_MESSAGE(edi::zoomed(scene, minimum, viewport, 200, 200, -120).magnification == .05,
                   " I14 wheel zoom respects the lower magnification bound");
     view.projection = edi::Projection::Perspective;
-    const double D = 1.05 * H / std::tan(std::numbers::pi / 12), ps = 400 / (2.1 * H);
-    for (double z : {0., 10.}) {
-        const auto q = edi::project(scene, view, viewport, {10, 0, z});
-        CHECK_MESSAGE(
-            (q.x == doctest::Approx(200 + ps * .9 * D / (D - (z - scene.frame.target.z)) * dx) &&
-             q.y == doctest::Approx(200 - ps * .9 * D / (D - (z - scene.frame.target.z)) * dy)),
-            " I13 perspective depth changes magnification with the thirty-degree field of view");
-    }
     const auto perspective_zoom = edi::zoomed(scene, view, viewport, 300, 123, 120);
     CHECK_MESSAGE((perspective_zoom.pan_x == 0 && perspective_zoom.pan_y == 0),
                   " I14 perspective wheel zoom leaves pan unchanged");
@@ -739,7 +774,7 @@ TEST_CASE("E04-T10 I15 I16 drawing hit maps half bonds and viewport dimensions")
     vec(landscape.cylinders[1].scale, {.06, 1, .06});
     color(landscape.cylinders[0].color, "#C80000");
     color(landscape.cylinders[1].color, "#0000C8");
-    for (int k = 0; k < 2; ++k) {
+    for (std::size_t k = 0; k < 2; ++k) {
         const auto q = landscape.cylinders[k].rotation;
         CHECK_MESSAGE((std::abs(q[0]) == doctest::Approx(std::sqrt(.5)) &&
                        q[1] / q[0] == doctest::Approx(1) && q[2] == 0 && q[3] == 0),
@@ -786,7 +821,7 @@ TEST_CASE("E04-T10 I15 hover retains engine fractional and symmetry provenance")
 }
 
 TEST_CASE("E04-T10 gate 3 latest worker publication presents only newest scene") {
-    auto project = edi::load_project("docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project");
+    auto project = edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_start-1/project");
     project.structure().current_geometry();
     const auto owner = std::this_thread::get_id();
     e04_t9::OwnerQueue queue;
@@ -794,7 +829,7 @@ TEST_CASE("E04-T10 gate 3 latest worker publication presents only newest scene")
     std::atomic<int> calculations{0};
     std::vector<std::uint64_t> captures;
     const auto final = project.structure().atom_sites[1]->fract_x.value + .002;
-    auto reference = crysta::load_project("docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project");
+    auto reference = crysta::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_start-1/project");
     reference.structure().atom_sites[1].fract[0].set_value(final);
     const auto& expected = crysta::current(reference.structure()).expanded_atom_sites;
     edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); });

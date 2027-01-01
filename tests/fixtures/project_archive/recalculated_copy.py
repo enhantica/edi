@@ -273,8 +273,64 @@ def compare_copy_metadata(before, after, save_interval):
     )
 
 
+def compare_reflection_member(before_body, after_body, calculated, before, after):
+    previous = gemmi.cif.read_string(before_body.decode())
+    current = gemmi.cif.read_string(after_body.decode())
+    require(
+        [block.name for block in previous] == [block.name for block in current],
+        'A recalculated experiment retains every bank in the original order',
+    )
+    analysis = gemmi.cif.read_string(
+        'data_analysis\n' + before['analysis/analysis.edi'].decode()
+    ).sole_block()
+    cutoff = analysis.find_value('_refine_ls.threshold_sigma')
+    for old, block in zip(previous, current, strict=True):
+        original, actual = old.as_string().encode(), block.as_string().encode()
+        if old.name not in calculated:
+            require(
+                original == actual,
+                'A recalculated copy retains unrelated experiment blocks',
+            )
+            continue
+        require(
+            reflection_input_bytes(original) == reflection_input_bytes(actual),
+            'A recalculated copy retains every non-derived single-crystal field and row: '
+            + old.name,
+        )
+        links = list(block.find_values('_linked_structure.structure_id'))
+        require(
+            len(links) == 1,
+            'The independent reflection metric has one declared structure',
+        )
+        structure = gemmi.cif.read_string(
+            after['structures/' + links[0] + '.edi'].decode()
+        ).sole_block()
+        cell = gemmi.UnitCell(
+            *(
+                number(structure.find_value('_cell.' + key))
+                for key in (
+                    'length_a',
+                    'length_b',
+                    'length_c',
+                    'angle_alpha',
+                    'angle_beta',
+                    'angle_gamma',
+                )
+            )
+        )
+        check_reflections(
+            actual,
+            calculated[old.name],
+            cell=cell,
+            cutoff=number(cutoff) if cutoff else None,
+        )
+
+
 def compare_members(before, after, directory, engine, *, save_interval=None):
-    require(before.keys() == after.keys(), 'A recalculated copy retains exactly every member name')
+    require(
+        before.keys() == after.keys(),
+        'A recalculated copy retains exactly every member name',
+    )
     source, output = directory / 'reference-input', directory / 'reference-calculated'
     for name, body in before.items():
         path = source / name
@@ -286,14 +342,18 @@ def compare_members(before, after, directory, engine, *, save_interval=None):
     for name, body in before.items():
         if not (name.startswith('experiments/') and name.endswith('.edi')):
             continue
-        block = gemmi.cif.read_string(body.decode()).sole_block()
-        if (
-            gemmi.cif.as_string(block.find_value('_experiment_type.sample_form'))
-            != 'single crystal'
-        ):
-            continue
-        bank = fresh.experiments[name.rsplit('/', 1)[-1][:-4]]
-        calculated[name] = np.asarray(bank.refln.intensity_calc).copy()
+        document = gemmi.cif.read_string(body.decode())
+        blocks = {}
+        for block in document:
+            if (
+                gemmi.cif.as_string(block.find_value('_experiment_type.sample_form'))
+                != 'single crystal'
+            ):
+                continue
+            bank = fresh.experiments[block.name]
+            blocks[block.name] = np.asarray(bank.refln.intensity_calc).copy()
+        if blocks:
+            calculated[name] = blocks
     fresh.save_as(output)
     for name, body in before.items():
         actual = after[name]
@@ -311,38 +371,7 @@ def compare_members(before, after, directory, engine, *, save_interval=None):
             )
             check_geometry(actual)
         elif name in calculated:
-            require(
-                reflection_input_bytes(body) == reflection_input_bytes(actual),
-                'A recalculated copy retains every non-derived single-crystal field and row',
-            )
-            block = gemmi.cif.read_string(actual.decode()).sole_block()
-            links = list(block.find_values('_linked_structure.structure_id'))
-            require(
-                len(links) == 1, 'The independent reflection metric has one declared structure'
-            )
-            structure = gemmi.cif.read_string(
-                after['structures/' + links[0] + '.edi'].decode()
-            ).sole_block()
-            cell = gemmi.UnitCell(
-                *(
-                    number(structure.find_value('_cell.' + key))
-                    for key in (
-                        'length_a',
-                        'length_b',
-                        'length_c',
-                        'angle_alpha',
-                        'angle_beta',
-                        'angle_gamma',
-                    )
-                )
-            )
-            analysis = gemmi.cif.read_string(
-                'data_analysis\n' + before['analysis/analysis.edi'].decode()
-            ).sole_block()
-            cutoff = analysis.find_value('_refine_ls.threshold_sigma')
-            check_reflections(
-                actual, calculated[name], cell=cell, cutoff=number(cutoff) if cutoff else None
-            )
+            compare_reflection_member(body, actual, calculated[name], before, after)
             require(
                 actual == (output / name).read_bytes(),
                 'Copied reflection files equal the independently calculated representation',

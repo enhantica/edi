@@ -80,7 +80,7 @@ no database server.
   `index.json` at its root; any static mirror serves it unchanged. The index is
   `{"schema": "edi-data-index/1", "entries": [...]}`; an entry has `id` (stable within the collection), `kind`
   (`structure`, `experiment`, `data` or `project`), optional `name`, `description`, `formula` (stored in Hill
-  notation, when known), `elements` (the symbols present, Hill order; read from the formula when absent), `space_group`, `cell` (six numbers), `radiation`, `technique`, `instrument`, `facility` and `source`,
+  notation, when known; counted from the sites' occupancies when no file states it, as `Ba0.5 Co La0.5 O3`; the elements alone when a site's element, occupancy or multiplicity is not known), `elements` (the symbols present, Hill order; read from the formula when absent), `space_group`, `cell` (six numbers), `radiation`, `technique`, `instrument`, `facility` and `source`,
   and `files`, at least one `{path, format, sha256, bytes}` with the path relative to the base URL and the digest
   and size optional but checked when present. The reader in core, `edi/online_index.hpp`, refuses another schema,
   an unknown kind, a repeated id, a non-relative path, a malformed digest or size, or an entry without files, and
@@ -95,6 +95,8 @@ no database server.
   `EDI_ONLINE_SOURCES=<id>=<url>;<id>=<url>` in the environment, points a source at another URL for the run; a
   `file:` URL names a folder holding `index.json` and the files it lists, so a test runs with no network. A COD
   source pointed at a folder is read as a collection. An override is shown in the table and never stored.
+  Qt regression tests serve the retained projects under `tests/fixtures/projects` through this same seam.
+  Acceptance tests that check published inputs supply a published collection explicitly.
 
 ## Consequences
 
@@ -105,8 +107,9 @@ no database server.
   none.
 - The app bundles the examples' catalogue (their metadata and tags), not their projects: an example opens by
   downloading its zip from the first enabled source whose index holds the id, so the desktop and the web app ship
-  the same binary and the same data repository serves both. A source's other `project` entries join the list as
-  rows of their own; `edi.load_collection` and `edi collection list|find|fetch` read the same index.
+  the same binary and the same data repository serves both. The list shows the
+  catalogue's cases only: a source's other `project` entries are not listed as examples (the owner, 2026-11-09).
+  `edi.load_collection` and `edi collection list|find|fetch` read the same index, those entries included.
 - Every download, in the popup, the Examples list, the tutorials, Python and the CLI, is compared with the size and
   digest its index entry records before a loader sees it; a mismatch is refused with the file named. A file path in
   an index follows one portable grammar (segments of letters, digits, `.`, `_`, `~` and `-`, each starting with a

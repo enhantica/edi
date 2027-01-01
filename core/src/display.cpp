@@ -20,6 +20,7 @@
 #include "cif_lexer.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "crysta/identity.hpp"
+#include "crysta/microstructure_units.hpp"
 #include "crysta/su_format.hpp"
 #include "edi/categories.hpp"
 #include "edi/io.hpp"
@@ -114,7 +115,27 @@ std::string shown_description(std::string_view uid) {
 }
 
 std::string units_label(std::string_view uid, std::string_view variant) {
+    if (!variant.empty() && uid == "microstructure_size_coefficient.value") {
+        return std::string(crysta::microstructure::size_coefficient_units(variant));
+    }
+    if (!variant.empty() && uid == "microstructure_strain_coefficient.value") {
+        return std::string(crysta::microstructure::strain_coefficient_units(variant));
+    }
     return item(uid).display_units_for(variant);
+}
+
+std::optional<CoefficientColumn> coefficient_column(std::string_view column) {
+    for (const std::string_view category : {microstructure::kSizeCoefficientCategory, microstructure::kStrainCoefficientCategory}) {
+        const std::size_t at = column.find(category);
+        if (at == std::string_view::npos || (at > 0 && column[at - 1] != '.')) continue;
+        const std::string_view row = column.substr(at + category.size());  // .<structure>.<basis>.value
+        const std::size_t name = row.rfind('.');
+        const std::size_t basis = name == 0 || name == std::string_view::npos ? std::string_view::npos : row.rfind('.', name - 1);
+        if (basis == 0 || basis == std::string_view::npos || row.front() != '.' || row.substr(name) != ".value") continue;
+        return CoefficientColumn{std::string(category), std::string(row.substr(1, basis - 1)),
+                                 std::string(row.substr(basis + 1, name - basis - 1))};
+    }
+    return std::nullopt;
 }
 
 std::string description(std::string_view uid) { return item(uid).description; }
@@ -226,7 +247,18 @@ std::pair<int, std::size_t> category_order(std::string_view id) {
                             : std::pair{std::numeric_limits<int>::max(), std::numeric_limits<std::size_t>::max()};
 }
 
+bool category_is_recorded(std::string_view id) {
+    // Inputs to the dictionary, as a calculation or a save needs them, but no user writes them: what a Le Bail or Pawley
+    // fit extracts (ADR-0114), and what only the program or an import records (ADR-0118).
+    static constexpr std::string_view kRecorded[] = {
+        "extracted_intensity", "calculator", "crystal_identity", "edi_crystal_identity", "edi_parent_identity", "instrument_file",
+        "instrument_file_item", "instrument_profile_table", "parent_space_group", "project_experiment",
+        "space_group_magn_transforms"};
+    return std::find(std::begin(kRecorded), std::end(kRecorded), id) != std::end(kRecorded);
+}
+
 bool category_is_output(std::string_view id) {
+    if (category_is_recorded(id)) return true;
     const crysta::DictionaryCategory* found = crysta::find_dictionary_category(id);
     return found != nullptr && found->output;
 }
@@ -589,9 +621,18 @@ std::string with_output_categories(const std::string& edited, const std::string&
     return out;
 }
 
-std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant) {
+std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant, bool exact) {
+    return display_text(parameter, parameter.uncertainty.get(), su_rule, variant, exact);
+}
+
+std::string display_text(const Parameter& parameter, const crysta::Uncertainty& su, const std::string& su_rule,
+                         std::string_view variant, bool exact) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
-    return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
+    // A size or strain coefficient as its file spells it: 6.52e-9(84).
+    const crysta::FileNumbers numbers(found.uid == "microstructure_size_coefficient.value" ||
+                                      found.uid == "microstructure_strain_coefficient.value");
+    if (exact && su.is_known() && *su != 0.0) return crysta::exact_value_iucr_su(parameter.value, *su, rule_of(su_rule));
+    return crysta::display_text(parameter.value, su.number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);
 }
@@ -614,10 +655,22 @@ std::string edit_text(double value) {
     return text;
 }
 
-std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
+namespace {
+// Whether an item is a statistic, whose fixed decimals stay as they are: "6.70 %" beside "6.72 %".
+bool is_statistic(std::string_view uid) {
+    return uid.starts_with("fit_result") || uid.starts_with("fit_parameter_correlation") || uid.starts_with("correlation_chart");
+}
+
+std::string number_text(std::string_view uid, double value, std::string_view variant, bool display, bool statistic) {
     const crysta::DisplayFormat format = format_of(item(uid), variant);
     const std::string text = crysta::format_display(value, format);
-    return table_number(shown_number(uid, value, variant), text, display);
+    return table_number(shown_number(uid, value, variant), text, display,
+                        statistic || format.kind == crysta::DisplayFormat::Kind::Percent);
+}
+}  // namespace
+
+std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
+    return number_text(uid, value, variant, display, is_statistic(uid));
 }
 
 double shown_number(std::string_view uid, double value, std::string_view variant) {
@@ -658,7 +711,7 @@ double display_step(std::string_view uid, double value, std::string_view variant
 std::string statistic_text(std::string_view uid, std::optional<double> value, std::string_view variant) {
     if (!value || !std::isfinite(*value)) return std::string(kNoValue);
     const std::string units = units_label(uid, variant);
-    const std::string number = shown_text(uid, *value, variant);
+    const std::string number = number_text(uid, *value, variant, true, true);
     return units.empty() ? number : number + " " + units;
 }
 
@@ -694,7 +747,7 @@ FileText file_text(const Parameter& parameter, const std::string& su_rule, bool 
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
     const crysta::WrittenText text =
         crysta::written_text(parameter.value, parameter.uncertainty.get(), parameter.free.get(),
-                             dependence_of(parameter.dependence), found, rule_of(su_rule), exact);
+                             dependence_of(parameter.dependence), found, rule_of(su_rule), exact, parameter.given);
     return {text.value, text.su};
 }
 
@@ -702,6 +755,14 @@ FileText fitted_text(std::string_view uid, double value, double su, const std::s
     const crysta::WrittenText text =
         crysta::written_text(value, su, true, crysta::Dependence::Independent, item(uid), rule_of(su_rule));
     return {text.value, text.su};
+}
+
+FileText table_spelling(const Parameter& parameter, double su, const std::string& su_rule) {
+    FileText text = file_text(parameter, su_rule);
+    if (text.su.empty() && su != 0.0 && std::isfinite(su) && !parameter.free.get() &&
+        parameter.dependence == Dependence::Independent)
+        text = fitted_text(uid_of(*parameter.spec), parameter.value.get(), su, su_rule);
+    return text;
 }
 
 std::unordered_map<const Parameter*, std::string> parameter_variants(const Structure& structure) {
@@ -736,6 +797,8 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Exper
             variants.emplace(term, beam);
         }
     }
+    for (const auto& row : experiment.size_coefficients) variants.emplace(&row->value, row->label.value());
+    for (const auto& row : experiment.strain_coefficients) variants.emplace(&row->value, row->label.value());
     return variants;
 }
 
@@ -794,9 +857,9 @@ std::unordered_set<const Parameter*> exact_parameters(const SaveSpelling& spelli
     return exact;
 }
 
-std::string file_text(std::string_view uid, double value) {
+std::string file_text(std::string_view uid, double value, bool exact) {
     return crysta::written_text(value, crysta::Uncertainty::none(), false, crysta::Dependence::Independent, item(uid),
-                                crysta::SuRule::Iucr19)
+                                crysta::SuRule::Iucr19, exact)
         .value;
 }
 

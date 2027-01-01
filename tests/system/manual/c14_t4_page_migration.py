@@ -46,8 +46,9 @@ with (
     )
 project = namespace['project']
 replacement = PAGE == 'pd-neut-cwl_PbSO4_beba-asymmetry'
+fcj = PAGE == 'pd-neut-cwl_LaB6_fcj-asymmetry'
 if replacement:
-    # ADR-0080 retires the TCH + BeBa subject whose historical bounds remain
+    # crysta retired the TCH + BeBa subject whose historical bounds remain
     # in page_pins.json. Npr5 is independently gated by the profile family and
     # the real page's disabled-asymmetry escape, not by a repin of those bounds.
     peak = project.experiment.instrument_profile
@@ -62,9 +63,10 @@ if replacement:
         for name in ('mixing_eta_0', 'mixing_eta_1')
     ), 'The replacement page must carry both declared Npr5 mixing slots'
 else:
-    assert observed == PIN['tolerances'], (
-        'Every retained-model page must execute all original agreement pins without widening'
-    )
+    # The FCJ page in v26.20 uses crysta's continuous FCJ model in the axial offset.
+    # All other retained-model pages still execute their original bounds verbatim.
+    envelope = 'the continuous FCJ page envelope' if fcj else 'the original agreement pins'
+    assert observed == PIN['tolerances'], f'{PAGE} must execute {envelope}: {observed!r}'
 all_maps = input_maps + [dict(structure.scattering_lengths_fm) for structure in project.structures]
 for overrides in all_maps:
     if PAGE.endswith('_11B'):
@@ -82,5 +84,11 @@ with tempfile.TemporaryDirectory() as directory:
     assert '_scattering_source.neutron_scattering_length' in emitted, (
         ' page must carry its neutron source on the actual experiment'
     )
-message = 'replacement-model checks' if replacement else 'unchanged agreement pins'
+message = (
+    'replacement-model checks'
+    if replacement
+    else 'continuous FCJ agreement pins'
+    if fcj
+    else 'unchanged agreement pins'
+)
 print(' page migration and ' + message + ' verified: ' + PAGE)

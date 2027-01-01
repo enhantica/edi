@@ -59,3 +59,58 @@ after two consecutive iterations), and the project no longer declares the Shift/
 No `reference` value moved.
 
 **Re-pinned 2026-11-14.** Two crysta damping changes move the iteration count at the same minimum: a refused step now raises the damping to at least 1e-4 (crysta `763e1f16`, 39 → 42), and an accepted undamped step drops it back to its starting value (crysta `6cbe0e60`, 42 → 40). Measured with `python -m edi fit --report machine` linked against crysta `81b4f6db`, `OMP_NUM_THREADS=4`: iterations 39 → 40.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 39 | 39 |
+| reduced χ² | 0.1867 | 0.146 |
+| R<sub>wp</sub> | 1.64 % | 1.45 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-xray-cwl_lam7o3-p021`. They belong to the former
+model, with the Lorentzian width X free and Y at 0; the project now frees Y and holds X at 0.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.017 | 0.00085 | 0.01643576 | 0.01453118 |
+| La, B iso | 0.60779 | 0.02 | 0.6057607 | 0.8328388 |
+| Ti, B iso | 0.3901316 | 0.027 | 0.3885192 | 0.5742618 |
+| O1, B iso | 0.3079638 | 0.13 | 0.3116447 | 0.6641076 |
+| cell c | 5.490181 | 0.00022 | 5.490221 | 5.490441 |
+
+From the former start the present model ends at the same reduced χ² (0.146), so the model makes the difference, not
+the start.
+
+### Values of FullProf for the present model
+
+FullProf fitted the model the project has now, Y free and X at 0, once at authoring time on 1 January 2027. The record is
+`knowledge/fitting/fullprof/pd-xray-cwl_lam7o3-p021/present-model`. The limits are the former ones: two s.u. of edi's fit,
+and 5 % for R<sub>wp</sub>.
+
+| | FullProf, present model | FullProf, former model | Limit |
+| --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.015 | 0.017 | 0.00075 |
+| La, x | 0.4768752 | 0.4768346 | 0.0001663753 |
+| La, z | 0.003901843 | 0.004245495 | 0.0006100971 |
+| La, B iso | 0.8345339 | 0.60779 | 0.01735208 |
+| Ti, B iso | 0.5753915 | 0.3901316 | 0.02414064 |
+| O1, x | 0.5073105 | 0.5078776 | 0.002004231 |
+| O1, z | 0.5709605 | 0.5695909 | 0.003319177 |
+| O1, B iso | 0.6618215 | 0.3079638 | 0.1218518 |
+| O2, x | 0.2225712 | 0.2239731 | 0.002878947 |
+| O2, y | 0.03460735 | 0.03507022 | 0.001861562 |
+| O2, z | 0.2760068 | 0.2765979 | 0.002706332 |
+| cell a | 5.462159 | 5.462184 | 0.0002132972 |
+| cell b | 7.732816 | 7.732942 | 0.0003255403 |
+| cell c | 5.490402 | 5.490181 | 0.0001954353 |
+
+The values of the former model stay under `references`, the coordinates and cell edges included.

@@ -11,9 +11,9 @@
 # magnetic peaks.
 #
 # It builds the catalogue case `pd-neut-cwl_cosio-d20_2k` step by step, with one difference: the
-# background. The example estimates it automatically and keeps it fixed, which leaves 31 free
-# parameters and ends at reduced χ² 6.69. Here you place sixteen points by hand and fit them too,
-# which makes 47 free parameters and ends lower, at 6.25. Its two Co sites share one displacement,
+# background. The example fits seventeen points and ends at reduced χ² 5.68 with 48 free
+# parameters. Here you place sixteen points by hand and fit them too,
+# which makes 47 free parameters and ends at 6.25. Its two Co sites share one displacement,
 # and the two Finger-Cox-Jephcoat (FCJ) asymmetry terms, which shape the low-angle side of the
 # peaks, are tied.
 

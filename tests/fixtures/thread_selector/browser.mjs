@@ -2,12 +2,16 @@ import {createServer} from 'node:http';
 import {readFile,writeFile} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import assert from 'node:assert/strict';
-const [siteArg,out,chrome,playwright,escape] = process.argv.slice(2);
-const {chromium}=await import(playwright),site=resolve(siteArg);
+const [siteArg,out,chrome,playwright,collectionArg,escape] = process.argv.slice(2);
+const {chromium}=await import(playwright),site=resolve(siteArg),collection=resolve(collectionArg);
 const server=createServer(async(req,res)=>{
  try {
-  const path=resolve(site,'.'+new URL(req.url,'http://localhost').pathname);
-  assert(path.startsWith(site+sep),'Selector observations must use only the qualified app build');
+  const request = new URL(req.url, 'http://localhost').pathname;
+  const fromCollection = request.startsWith('/collection/');
+  const root = fromCollection ? collection : site;
+  const relative = fromCollection ? request.slice('/collection'.length) : request;
+  const path = resolve(root, '.' + relative);
+  assert(path.startsWith(root + sep), 'Selector observations use the qualified app and fixed collection');
   const bytes=await readFile(path);
   res.writeHead(200,{'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp',
    'Content-Type':({'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm'})[extname(path)]||'application/octet-stream'});
@@ -21,10 +25,15 @@ let machine=0;
 try {
  for(const count of (escape?['4']:['0','1','4','all','restore'])) {
   const context=await browser.newContext({viewport:{width:1280,height:768}}),page=await context.newPage();
-  const origin=`http://127.0.0.1:${server.address().port}/edi_app.html`;
+  const origin=`http://127.0.0.1:${server.address().port}`;
   const invoke=async(choice)=>{
    const control=choice==='read'||escape!=='ignored-persistence'?escape:'';
-   await page.goto(`${origin}?THREAD_SELECTOR_COUNT=${choice}&THREAD_SELECTOR_ESCAPE=${control||''}`);
+   const query = new URLSearchParams({
+    THREAD_SELECTOR_COUNT: choice,
+    THREAD_SELECTOR_ESCAPE: control || '',
+    THREAD_SELECTOR_COLLECTION: origin + '/collection/',
+   });
+   await page.goto(`${origin}/edi_app.html?${query}`);
    await page.waitForFunction(()=>!!window.__threadSelectorObservation,undefined,{timeout:150000});
    return await page.evaluate(()=>window.__threadSelectorObservation);
   };

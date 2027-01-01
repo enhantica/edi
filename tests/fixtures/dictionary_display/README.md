@@ -6,7 +6,7 @@ that read; neither crysta's dictionary nor its extraction scripts participate.
 The inventory path, upstream anchor and source bytes' SHA-256 are in the file.
 
 Display numbers use Python's `format`, with the exponent spelling specified by
-ADR-0092's successor. Uncertainty witnesses are recommendation 12's worked
+crysta's rule for standard uncertainties. Uncertainty witnesses are recommendation 12's worked
 examples in https://www.iucr.org/resources/commissions/crystallographic-nomenclature/statdes/recomm.html.
 Fraction witnesses are International Tables A: P63/mmc 2c (1/3,2/3,1/4),
 Fm-3m 8c (1/4,1/4,1/4), and Pnma 4c (x,1/4,z).

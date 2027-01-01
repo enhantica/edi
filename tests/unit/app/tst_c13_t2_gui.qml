@@ -337,6 +337,14 @@ TestCase {
             const line = control("parameters.name." + index);
             const atom = nativeAtomGlyph(line);
             verify(atom !== null, "owner 2026-10-06: Analysis draws its atom glyph");
+            // A text fades to a new colour: read it where the fade has ended.
+            let shown = "", kept = 0;
+            tryVerify(() => {
+                const now = String(atom.color) + " " + String(glyph.color);
+                kept = now === shown ? kept + 1 : 0;
+                shown = now;
+                return kept >= 5;
+            }, 5000, "The atom icons come to rest at the colour of the " + palette.scheme + " scheme");
             compare(String(atom.color), String(glyph.color), "The same element uses one readable colour in both table consumers");
             const theme = Style.Colors.isDarkPalette ? "dark" : "light";
             console.log("LEGACY_ELEMENT " + JSON.stringify({

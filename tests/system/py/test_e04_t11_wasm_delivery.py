@@ -26,6 +26,7 @@ from tests.fixtures.e09_t75_workflow import STORE_ACTION, artifact_options
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash
 from tests.fixtures.web_parallel.numeric import uncertainty_tolerances
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/e04_t11_wasm'
@@ -139,7 +140,7 @@ def test_native_fixture_is_bound_to_the_committed_nontrivial_project():
         'Browser catalogue parity: each live fitting vehicle has its own native input pin'
     )
     for case, record in catalogue.items():
-        project = ROOT / record['project']
+        project = ROOT / fixed_source_path(record['project'])
         digest = hashlib.sha256()
         for path in sorted(experiment_blocks.source_files(project, root=ROOT)):
             digest.update(path.relative_to(project).as_posix().encode() + b'\0')
@@ -264,8 +265,8 @@ def test_webassembly_ci_builds_uploads_and_runs_the_browser_gate():
 def test_web_build_adr_explains_prior_host_threading_and_gpl():
     documents = [
         path.read_text().lower()
-        for path in (ROOT / 'docs').rglob('*.md')
-        if 'adr' in path.as_posix().lower() and 'wasm' in path.read_text().lower()
+        for path in (ROOT / 'docs/dev/adrs').rglob('*.md')
+        if 'wasm' in path.read_text().lower()
     ]
     assert documents, 'must document the web host in an edi ADR'
     text = '\n'.join(documents)

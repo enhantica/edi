@@ -4,23 +4,23 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
-import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 Rectangle {
     width: 1200
     height: 900
     Component {
-        id: experimentFactory
-        ExperimentPage {}
-    }
-    Component {
-        id: analysisFactory
-        AnalysisPage {}
+        id: application
+        Main {
+            width: 1200
+            height: 900
+        }
     }
     TestCase {
         name: "ReportDAxis"
         when: windowShown
         property var savedMeasuredStyle
+        property var app
         function init() {
             savedMeasuredStyle = typeof Preferences.patternMeasuredStyle === "string" ? Preferences.patternMeasuredStyle : null;
             if (savedMeasuredStyle !== null)
@@ -29,6 +29,9 @@ Rectangle {
         function cleanup() {
             if (savedMeasuredStyle !== null)
                 Preferences.patternMeasuredStyle = savedMeasuredStyle;
+            if (app)
+                app.close();
+            app = null;
             Session.closeProject();
         }
         function test_real_pattern_selectors_use_the_nontrivial_d_conversion_data() {
@@ -44,30 +47,35 @@ Rectangle {
             ];
         }
         function test_real_pattern_selectors_use_the_nontrivial_d_conversion(data) {
-            const url = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
-            let text = SettingsProof.text(url, "experiments/bank.edi");
-            text = text.replace("_instrument.setup_wavelength 1.54", "_instrument.setup_wavelength 1.87");
-            text = text.replace(/(\n_data.intensity_meas_su\n)40 /, function (match, header) {
-                return header + "30 ";
-            });
-            verify(SettingsProof.write(url, "experiments/bank.edi", text), "The d-axis witness declares wavelength 1.87 and a measured point at 30 degrees");
+            const url = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/excluded_display/cw"));
+            const experiment = "experiments/pattern.edi";
+            const original = SettingsProof.text(url, experiment);
+            verify(original.includes("_instrument.setup_wavelength 1.54") && /^30 110\.612947116 3$/m.test(original), "The saved powder reference owns the original wavelength and the exact 30-degree measurement");
+            const calibrated = original.replace("_instrument.setup_wavelength 1.54", "_instrument.setup_wavelength 1.87");
+            verify(SettingsProof.write(url, experiment, calibrated), "The d-axis witness changes only the wavelength to 1.87 Å");
             verify(Session.openProject(url), "The actual app opens the nontrivial d-axis input");
             tryCompare(Session.project, "calculating", false, 10000, "The d-axis witness is loaded before reading its chart layer");
-            const factory = data.analysis ? analysisFactory : experimentFactory;
-            const page = createTemporaryObject(factory, parent, {
-                width: 1200,
-                height: 900,
-                current: true
-            });
-            verify(page !== null && waitForPolish(page), "The actual Experiment or Analysis page lays out its pattern chart");
-            const measured = findChild(page, "chart.measured");
-            verify(measured !== null, "The d-axis gate reaches the actual rendered measured layer");
+            app = createTemporaryObject(application, null);
+            verify(app !== null, "The test opens the actual workflow window");
+            app.requestActivate();
+            tryCompare(app, "active", true, 2000, "The workflow window receives real pointer input");
+            Ui.click(this, Probe, app, "appBar.tab." + (data.analysis ? "analysis" : "experiment"));
+            Ui.click(this, Probe, app, "mainArea.tab.pattern");
+            let measured;
+            tryVerify(() => {
+                measured = Ui.find(Ui.page(app), "chart.measured");
+                return measured !== null && measured.width > 0 && measured.height > 0;
+            }, 4000, "The selected Pattern tab reaches the actual visible measured layer");
+            const page = Ui.page(app);
             tryVerify(() => SettingsProof.points(measured).some(point => Math.abs(point.x - 30) < 1e-9), 2000, "The native chart really contains the independent 30-degree witness");
-            const selector = findChild(page, "chart.toolbar.xaxis");
-            verify(selector !== null && selector.enabled, "Both actual pattern pages enable the x-axis selector");
+            let selector;
+            tryVerify(() => {
+                selector = Ui.find(page, "chart.toolbar.xaxis");
+                return selector !== null && selector.enabled;
+            }, 10000, "The calculated powder chart enables the actual x-axis selector");
             let index = -1;
             for (let i = 0; i < selector.count; ++i)
-                if (/^d(?: |$|[ -])/.test(selector.textAt(i)))
+                if (/^(?:x: )?d(?: |$|[ -])/.test(selector.textAt(i)))
                     index = i;
             verify(index >= 0, "The real x-axis selector offers d spacing");
             mouseClick(selector, selector.width / 2, selector.height / 2);

@@ -811,7 +811,9 @@ public:
         process.start(python, {root.filePath("tests/fixtures/report_effective_template/observe_html.py"), location.toLocalFile()});
         if (!process.waitForFinished(25000)) { process.kill(); return {{"error", "Python and CLI HTML observers did not finish"}}; }
         const auto json = QJsonDocument::fromJson(process.readAllStandardOutput());
-        if (json.isNull()) return {{"error", QString::fromUtf8(process.readAllStandardError())}};
+        if (json.isNull())
+            return {{"error", "The Python and CLI HTML observers gave no answer: " +
+                                  QString::fromUtf8(process.readAllStandardError())}};
         return json.toVariant().toMap();
     }
     Q_INVOKABLE QVariantMap pdfWitness() {
@@ -1019,9 +1021,11 @@ public:
         directories_.push_back(std::move(directory));
         return result;
     }
-    Q_INVOKABLE QUrl copyProject(const QUrl& input) {
+    // A kept copy lies beside the test program: the app treats one in the temporary folder as its own working copy.
+    Q_INVOKABLE QUrl copyProject(const QUrl& input, bool kept = false) {
         if (!absoluteLocalFileUrl(input)) return {};
-        auto directory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/edi-settings-XXXXXX");
+        const auto parent = kept ? QCoreApplication::applicationDirPath() : QDir::tempPath();
+        auto directory = std::make_unique<QTemporaryDir>(parent + "/edi-settings-XXXXXX");
         if (!directory->isValid()) return {};
         QDir source(input.toLocalFile());
         if (!source.exists()) return {};
@@ -1225,6 +1229,12 @@ public:
     Q_INVOKABLE QString localPath(const QUrl& location) const {
         return absoluteLocalFileUrl(location) ? location.toLocalFile() : QString();
     }
+    Q_INVOKABLE bool sameExistingPath(const QString& actual, const QString& expected) const {
+        const QFileInfo found(actual), chosen(expected);
+        if (!found.isAbsolute() || !chosen.isAbsolute()) return false;
+        const auto canonical = found.canonicalFilePath();
+        return !canonical.isEmpty() && canonical == chosen.canonicalFilePath();
+    }
     Q_INVOKABLE QVariantMap palette(bool safe) const { return paletteForScheme(safe ? "colourBlindSafe" : "default"); }
     Q_INVOKABLE QVariantMap paletteForScheme(const QString& scheme) const {
         QDir root(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath());
@@ -1271,7 +1281,7 @@ public:
     Q_INVOKABLE QUrl legacy(const QUrl& location) const {
         if (!absoluteLocalFileUrl(location)) return {};
         QDir root = QFileInfo(location.toLocalFile()).absoluteDir();
-        if (root.dirName() == "EasyScience") root.cdUp();
+        if (root.dirName() == "EasyDiffraction") root.cdUp();
         return QUrl::fromLocalFile(root.filePath("settings.ini"));
     }
     Q_INVOKABLE void erase(const QUrl& location, const QString& group, const QString& key) const {

@@ -776,3 +776,35 @@ renamed(
     },
 )
 MIGRATIONS.update(BEFORE_26_20)
+
+RETAINED = 'tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected'
+WARNING_CHANNEL = (
+    'tests/integration/py/test_e04_t1_amendments.py::'
+    'test_independent_project_inputs_observe_actual_library_warning_channel'
+    '[{}/pd-neut-cwl_cosio-d20_scan-3f/project-crysta (lm)]'
+)
+# 32c618cc7 and befbcdd71: the library warning is read from the fixed copy of the same project, and
+# the refused point of the plain-data import is tried at zero and below it, in both beam modes.
+MIGRATIONS.update({
+    WARNING_CHANNEL.format('docs/user/cli'): [WARNING_CHANNEL.format('tests/fixtures/projects')],
+    RETAINED: [
+        f'{RETAINED}[{case}]' for case in ('zero-cwl', 'zero-tof', 'negative-cwl', 'negative-tof')
+    ],
+})
+
+# Both compared a scan with builds of commits this repository no longer has. The night compares it
+# with the last published release instead, whose app records the fit's time alone.
+SCAN_TIME = 'tests/system/py/test_sequential_scan_performance.py::'
+SCAN_PAIR = (
+    'tests/unit/py/test_scan_pair_oracle.py::'
+    'test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[{}]'
+)
+SCAN_RELEASE = SCAN_TIME + 'test_scan_fit_time_is_within_five_percent_of_the_last_release'
+MIGRATIONS[
+    'tests/system/py/test_scan_performance_work.py::'
+    'test_scan_performance_proves_complete_work_controls_and_the_owner_bound'
+] = [SCAN_RELEASE]
+MIGRATIONS[
+    SCAN_TIME + 'test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26'
+] = [SCAN_RELEASE]
+MIGRATIONS[SCAN_PAIR.format('no-reset')] = [SCAN_PAIR.format('second-interval')]

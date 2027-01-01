@@ -15,7 +15,7 @@ import pytest
 from edi.__main__ import main
 
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = ROOT / 'docs/user/cli'
+EXAMPLES = ROOT / 'tests/fixtures/projects'
 PROJECT = EXAMPLES / 'pd-neut-cwl_lbco-hrpt/project'
 # What a program can hold: cryspy no constraints, MAUD only X-ray patterns.
 EXPORTED = {

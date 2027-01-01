@@ -79,6 +79,33 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    value. A new constraint links the first two aliases of one kind. Closing asks before a row not applied is lost.
    While a table's question is open, a fit, a save, a report and a project export are refused with its title. It counts
    as cancelled when its page goes or its project is set aside.
+10. **Displacement values of two kinds.** A constraint names displacement values of one kind only: B, U, or the terms
+    of a β tensor. crysta refuses one that ties two kinds, also through another parameter, and never converts it. A new
+    or changed constraint is refused. A changed atom type stays, so that a tied pair can be moved from B to U one atom
+    at a time: the constraint is named, and nothing is calculated, fitted or saved until it is repaired or switched
+    off. Versions before 27.1 could save such a project, so the app, Python and the command line all open it: its
+    values stay as saved, and a warning names the constraint. The same wait holds there until the constraint is
+    changed, switched off or removed. In a project whose constraints do not hold, a change to one constraint or to an
+    alias's parameter is refused only for a problem it adds. Undo of a saved fit is refused, and nothing changes, when
+    the project opened with a constraint that does not hold. It is there again once the repaired project is saved and
+    opened.
+11. **What leaves takes its names along.** Removing an experiment or a structure also removes, in the same step, every
+    alias whose parameter goes with it and every constraint that uses such an alias. So does every other change that
+    takes a parameter out of the model: a row removed, a phase unlinked, and another type or model chosen (peak
+    profile, background, absorption, surface roughness, extinction, atomic displacement, the experiment's own type).
+    Aliases and constraints that do not touch what goes stay as they are. A parameter that stays keeps its value, its
+    uncertainty and its free or fixed state: none becomes free because the constraint on it went. An experiment that
+    takes new data under another name keeps the aliases that spell its parameters in full, which follow the new name
+    as after a rename; one in the short spelling goes, with its constraints. Nor does an alias in the short spelling
+    ever come to name a parameter of another structure: it takes the full name, or goes. `remove_with_names` is the
+    one function, for the app and for Python. Undo of the step brings all of it back; choosing the earlier type again
+    does not. The removal of an experiment with measured data has no Undo (ADR-0149), and its question names what goes
+    along. A removal without a question says it in Messages, and Python warns. Making a magnetic structure a Crystal
+    does the same for what it removes (ADR-0078). In the app, removing one phase from an experiment still refuses
+    while an alias reads that phase's size, strain or texture (ADR-0129); Python removes them together and warns.
+    Loading an instrument file refuses while an alias reads a term the file does not have. A file deleted by hand
+    takes nothing along: the project is refused, and the message names the aliases and constraints to delete from
+    `analysis/analysis.edi`.
 
 ## Consequences
 
@@ -87,6 +114,9 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
   app's open is the exception: it keeps such a project, as an edit can leave one, and its calculation refuses with that
   reason until the relations are fixed, so a project saved with an alias to a removed parameter can still be opened and
   repaired.
+- A constraint that ties displacement values of two kinds is an exception everywhere, as released versions saved it
+  (point 10). While it waits, no command changes a file of the project's folder, a save in place included. A
+  report is not written there either: it would replace the saved one without its calculated pattern.
 - A project file that flags a symmetry follower free loads with a warning and saves the flag bare.
 
 ## Alternatives considered

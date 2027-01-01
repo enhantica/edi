@@ -62,3 +62,37 @@ after two consecutive iterations), and the project no longer declares the Shift/
 runs fast descent and the ladder for three iterations each from the start and continues with the one at the lower χ².
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 12 → 9; asymmetry-off iterations 18 → 15. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 52 | 47 |
+| reduced χ² | 3.182 | 2.805 |
+| R<sub>wp</sub> | 5.23 % | 4.91 % |
+
+A second fit from the result changes χ² by less than 0.03 %.
+
+In the laboratory pattern U and V are fixed at 0 and W, X and Y are free.
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-xray-cwl_pbso4-d1a-lab`. They belong to the
+former model, with the Bérar-Baldinozzi pseudo-Voigt profile; the project now has the Thompson-Cox-Hastings profile
+with Finger-Cox-Jephcoat asymmetry.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| O1, B iso (asymmetry-off) | 2.160633 | 0.1 | 2.159262 | 1.98619 |
+| O2, B iso (asymmetry-off) | 1.720398 | 0.098 | 1.718889 | 1.514359 |
+| O3, B iso (asymmetry-off) | 1.539332 | 0.067 | 1.535007 | 1.374067 |
+| cell a (asymmetry-off) | 8.47191 | 0.00023 | 8.471936 | 8.473108 |
+| cell b (asymmetry-off) | 5.392858 | 0.00015 | 5.392876 | 5.393548 |
+| cell c (asymmetry-off) | 6.952913 | 0.00021 | 6.95293 | 6.953875 |
+
+From the former start this variant of the present model ends at the same reduced χ² (10.439), so the model makes the
+difference, not the start.

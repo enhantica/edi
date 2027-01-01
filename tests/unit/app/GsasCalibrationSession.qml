@@ -95,8 +95,8 @@ GsasMeasuredSession {
                         "Opening the calibration list makes no whole-project copy per preview");
                 const first = fields[0];
                 const last = fields[fields.length - 1];
-                verify(Ui.exposed(first) && !Ui.exposed(last),
-                       "The large form starts at the first field with its last field beyond the viewport");
+                tryVerify(() => Ui.exposed(first) && !Ui.exposed(last), 3000,
+                          "The laid-out form starts at the first field with its last field beyond the viewport");
 
                 const beforeFirstEdit = drafts;
                 changeVisibleField(first, sources[0].difc);
@@ -187,9 +187,9 @@ GsasMeasuredSession {
                 }, 8000, "The selected copied point exposes the observations of its own group");
                 const group = expected.get(x);
                 observations(reopened, group.points[point].rows);
-                // A saved fixed value keeps six significant digits, so 4230.125 reopens as 4230.13.
+                // A copied group retains the full entered fixed calibration.
                 const difc = reopened.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
-                compare(Number(difc.toPrecision(6)), Number(group.difc.toPrecision(6)),
+                compare(difc, group.difc,
                         "Each copied group keeps its own entered DIFC at every point");
                 expected.delete(x);
             }

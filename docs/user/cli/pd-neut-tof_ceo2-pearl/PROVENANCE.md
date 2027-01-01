@@ -17,8 +17,8 @@ fitted. The example catalogue's CeO₂ case, started the way a user's own measur
 | parameter | start | why |
 | --- | --- | --- |
 | zero | 0, free | the zero-shift rule |
-| DIFC | 4680, free | a nominal value: the source declares none apart from its fitted 4677.93, so three significant figures of it |
-| DIFA | 1.7621, free | the calibration value the source declares |
+| DIFC | 4685, free | a nominal value: the source declares none apart from its fitted 4677.93 |
+| DIFA | 1.8, free | two significant figures of the 1.7621 the source declares |
 | α₁, β₀, β₁, σ₁, σ₂, γ₁ | 0.3, 0.03, 0.03, 80, 4, 5, free | one significant figure of the source's values |
 | ABSCOR1 | 0, free | no absorption until fitted |
 | Biso | 0.5 on both sites, free | the displacement rule |
@@ -38,3 +38,16 @@ after two consecutive iterations), and the project no longer declares the Shift/
 runs fast descent and the ladder for three iterations each from the start and continues with the one at the lower χ².
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 5 → 2. No `reference` value moved.
+
+## New start, 2026-12-31
+
+The project starts from new values, each kind of free parameter visibly away from its result. Where a section above gives
+another start or result, the project's files and this section hold. One fit from each start, with the same program:
+
+| | Before | Now |
+| --- | --- | --- |
+| free parameters | 19 | 18 |
+| reduced χ² | 3.877 | 3.876 |
+| R<sub>wp</sub> | 5.29 % | 5.29 % |
+
+A second fit from the result changes χ² by less than 0.03 %.

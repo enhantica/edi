@@ -93,46 +93,73 @@ void per_second(InstrumentScan& scan, const std::vector<double>& times) {
 
 }  // namespace detail
 
-std::string instrument_data_maker(const std::string& path) {
+std::string maker_name(DataMaker maker) {
+    switch (maker) {
+        case DataMaker::None:
+            return {};
+        case DataMaker::Gsas:
+            return "GSAS";
+        case DataMaker::Bruker:
+            return "Bruker";
+        case DataMaker::Stoe:
+            return "STOE";
+        case DataMaker::Panalytical:
+            return "PANalytical";
+        case DataMaker::Rigaku:
+            return "Rigaku";
+        case DataMaker::Ill:
+            return "ILL";
+        case DataMaker::Cif:
+            return "CIF";
+    }
+    return {};
+}
+
+DataMaker instrument_data_maker(const std::string& path) {
     std::error_code error;
     std::ifstream file;
     if (std::filesystem::is_regular_file(path, error)) file.open(path, std::ios::binary);
     return instrument_data_maker(path, file);
 }
 
-std::string instrument_data_maker(const std::string& path, std::istream& file) {
+DataMaker instrument_data_maker(const std::string& path, std::istream& file) {
     using namespace detail;
     const std::string head = data_file_head(file, 4096);
     const MeasuredFileType type = measured_file_type(path);
-    if (bruker_raw_version(head) >= 0) return "Bruker";
-    if (is_stoe_raw(head)) return "STOE";
+    if (bruker_raw_version(head) >= 0) return DataMaker::Bruker;
+    if (is_stoe_raw(head)) return DataMaker::Stoe;
     // A file with a maker's own extension is that maker's even when it is damaged, so the refusal says what it lacks.
-    if (type == MeasuredFileType::Panalytical || is_xrdml(head)) return "PANalytical";
-    if (type == MeasuredFileType::Rigaku || is_ras(head)) return "Rigaku";
+    if (type == MeasuredFileType::Panalytical || is_xrdml(head)) return DataMaker::Panalytical;
+    if (type == MeasuredFileType::Rigaku || is_ras(head)) return DataMaker::Rigaku;
     if (is_zip(head)) {
-        if (type == MeasuredFileType::Bruker) return "Bruker";
+        if (type == MeasuredFileType::Bruker) return DataMaker::Bruker;
         const std::string bytes = data_file_bytes(path, path);
         Archive archive(bytes);
-        if (is_brml(archive)) return "Bruker";
-        if (is_rasx(archive)) return "Rigaku";
-        return {};
+        if (is_brml(archive)) return DataMaker::Bruker;
+        if (is_rasx(archive)) return DataMaker::Rigaku;
+        return DataMaker::None;
     }
-    if (head.empty() || head.find('\0') != std::string::npos) return {};
+    if (head.empty() || head.find('\0') != std::string::npos) return DataMaker::None;
     file.clear();
     file.seekg(0);
-    return ill_layout(file) != 0 ? "ILL" : "";
+    if (ill_layout(file) != 0) return DataMaker::Ill;
+    file.clear();
+    file.seekg(0);
+    return is_powder_cif(file) ? DataMaker::Cif : DataMaker::None;
 }
 
 InstrumentData read_instrument_data(const std::string& path, const std::string& name) {
     using namespace detail;
     const std::string where = data_file_name(path, name);
-    const std::string maker = instrument_data_maker(path);
-    if (maker == "ILL") return read_ill(path, where);
+    const DataMaker maker = instrument_data_maker(path);
+    if (maker == DataMaker::Ill) return read_ill(path, where);
     const std::string bytes = data_file_bytes(path, where);
-    if (maker == "Bruker") return read_bruker(bytes, where);
-    if (maker == "STOE") return read_stoe_raw(bytes, where);
-    if (maker == "PANalytical") return read_xrdml(bytes, where);
-    if (maker == "Rigaku") return is_zip(bytes) ? read_rasx(bytes, where) : read_ras(bytes, where);
+    if (maker == DataMaker::Cif) return read_powder_cif(bytes, where);
+    if (maker == DataMaker::Bruker) return read_bruker(bytes, where);
+    if (maker == DataMaker::Stoe) return read_stoe_raw(bytes, where);
+    if (maker == DataMaker::Panalytical) return read_xrdml(bytes, where);
+    if (maker == DataMaker::Rigaku)
+        return is_zip(bytes) ? read_rasx(bytes, where) : read_ras(bytes, where);
     throw IoError(where + " is not a diffractometer data file edi reads");
 }
 

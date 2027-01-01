@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.project_save.reference import expected_pair, six_digits
 from tests.integration.py.test_anisotropic_adps import (
     load_project,
     loop_rows,
@@ -87,11 +87,17 @@ def test_isotropic_tensor_preserves_exact_zeros_and_oblique_values(
             )
             assert '(' not in token, 'A symmetry-exact zero must carry no numerical uncertainty'
         else:
-            assert actual.hex() == six_digits(expected).hex(), (
-                'Save adopts independently rounded six-digit nonzero tensor components'
+            # Each tensor component is linear in the original isotropic value.
+            written = (
+                expected_pair(expected, abs(expected / BISO) * 0.031, 'iucr_99')[0]
+                if route == 'change'
+                else six_digits(expected)
             )
-            assert float(token.split('(')[0]).hex() == six_digits(expected).hex(), (
-                'Written tensor components follow the same independently rounded closed form'
+            assert actual == pytest.approx(written, rel=2e-14, abs=0), (
+                'Save adopts the nonzero component at the propagated s.u. precision'
+            )
+            assert float(token.split('(')[0]) == pytest.approx(written, rel=2e-14, abs=0), (
+                'The saved component follows the independently rounded closed form'
             )
     if cell_name == 'monoclinic':
         assert closed_tensor(cell, target)[4] != 0, (

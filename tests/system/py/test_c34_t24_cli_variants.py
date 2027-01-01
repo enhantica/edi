@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.flat_ends import flat_end
 from tests.fixtures.online_links.hdf5 import archived_project_bytes
 from tests.fixtures.powder_calculation import (
     PAWLEY_EXAMPLE,
@@ -26,7 +27,7 @@ from tests.fixtures.powder_calculation import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = ROOT / 'docs/user/cli'
+CLI = ROOT / 'tests/fixtures/projects'
 SEEDS = (
     'pd-neut-tof_si-sepd_start-2',
     'pd-neut-tof_si-sepd_start-5',
@@ -135,6 +136,8 @@ def run_project(
             },
             **units[variant_index],
         }
+        if 'quantities' in expected:
+            expected['quantities'] = flat_end(project_id, expected['quantities'])
         expected_path.write_text(json.dumps(expected))
         if project_id == PAWLEY_EXAMPLE:
             use_pawley_test_stop(target / 'project')
@@ -180,7 +183,10 @@ def run_project(
         check=False,
     )
     assert log.is_file(), ' CLI runner must reach the child-fit boundary: ' + result.stderr
-    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    # The runner reads the scan files of the copied case it is given.
+    calls = [
+        {**json.loads(line), 'scan': str(target / 'scan')} for line in log.read_text().splitlines()
+    ]
     after = source.read_bytes() if source.is_file() else project_payload(source)
     assert after == before, (
         'The named source project must be identical before and after the variant runs'
@@ -217,7 +223,7 @@ def assert_minimizer_unchanged(call, source):
     ], 'A project variant retains all minimizer conditions, including implicit defaults'
 
 
-def offline_template(project_id, expected, texts):
+def offline_template(project_id, expected, texts, scan):
     """A template fit of a linked scan reads its file from the case's `scan` folder, which is what
     the data collection publishes for the entry, so the check runs without the network."""
     if expected.get('template') is not True:
@@ -229,7 +235,7 @@ def offline_template(project_id, expected, texts):
     )
 
     def local(match):
-        path = CLI / project_id / 'scan' / match[1]
+        path = scan / match[1]
         assert path.is_file(), 'A linked template names a file its case publishes'
         return f'_data_source.file_name {match[1]}\n_data_source.path "{path.as_posix()}"\n'
 
@@ -296,7 +302,7 @@ def assert_launched_unit(call, selected, expected, project_id):
         )
     source = project_source(CLI / project_id)
     parsed = project_payload(source)
-    original = offline_template(project_id, expected, experiment_texts(parsed))
+    original = offline_template(project_id, expected, experiment_texts(parsed), Path(call['scan']))
     if source.is_file():
         assert Path(call['argv'][4]).name == source.name and call['archive_digests'] == {
             name: hashlib.sha256(data).hexdigest() for name, data in parsed.items()

@@ -16,6 +16,7 @@ from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.project_categories.legacy_cw_projection import restore_legacy_cw_widths
 from tests.fixtures.project_categories.profile_spelling import profile_schema_five
 from tests.fixtures.stop_defaults import example_inputs
+from tools.testing.project_fixtures import recorded_source_path
 
 HERE = Path(__file__).parent
 
@@ -138,7 +139,7 @@ def saved_experiment(data, source):
     source = Path(source)
     if not source.is_relative_to(root):
         return data
-    name = source.relative_to(root).as_posix()
+    name = recorded_source_path(source.relative_to(root))
     if name == BEER_N2:
         return saved_beer_exclusion(data, source)
     row = rows().get(name)

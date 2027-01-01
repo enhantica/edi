@@ -185,7 +185,7 @@ LOG = 'testAppObjects.snapshot().find(o => o.objectName === "shownFitValuesObser
 
 def unchecked_project(tmp_path, example):
     project = tmp_path / 'project'
-    shutil.copytree(shown.ROOT / 'docs/user/cli' / example / 'project', project)
+    shutil.copytree(shown.ROOT / 'tests/fixtures/projects' / example / 'project', project)
     for path in project.rglob('*.edi'):
         content = path.read_bytes()
         if b'()' in content:

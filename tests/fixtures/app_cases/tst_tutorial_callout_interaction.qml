@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -104,7 +105,7 @@ TestCase {
     }
 
     function openTiedProject() {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         const constraints = Session.project.analysis.constraints;
         compare(constraints.rowCount(), 1);
         // Both Ba and La are visible in Parameters after the lesson removes the saved tie.
@@ -358,7 +359,7 @@ TestCase {
     }
 
     function verifyClearArrow(target) {
-        tryVerify(() => panel.placedTarget === target && panel.outlineBox?.visible && panel.paintedArrow()?.tip && !panel.settling,
+        tryVerify(() => panel.placedTarget === target && panel.outlineBox?.visible && panel.paintedArrow()?.tip && !panel.settling && panel.opacity === 1,
                   5000, "The real card settles with a painted arrow to the named dialog control");
         compare(panel.coverageProblem(), "", "The anchored card keeps the dialog controls readable");
         const element = ItemLocator.visibleRect(target);
@@ -538,7 +539,17 @@ TestCase {
         const switchBox = show(stepFor("report.contents.charts", "report", "basic"));
         compare(switchBox.objectName, "report.contents.charts");
         verify(switchBox.width > switchBox.indicator.width);
-        verifyOutline(switchBox.indicator, true);
+        // The tick and the drawn text share the frame, with a text's room on all four sides and its corners.
+        const tick = ItemLocator.visibleRect(switchBox.indicator), words = switchBox.contentItem;
+        const start = words.mapToItem(null, words.leftPadding, (words.height - words.contentHeight) / 2);
+        const right = Math.max(tick.x + tick.width, start.x + words.contentWidth), bottom = Math.max(tick.y + tick.height, start.y + words.contentHeight);
+        const framed = ItemLocator.sceneRect(panel.outlineBox);
+        compare(framed.x, Math.floor(Math.min(tick.x, start.x)) - 6);
+        compare(framed.y, Math.floor(Math.min(tick.y, start.y)) - 6);
+        compare(framed.x + framed.width, Math.ceil(right) + 6);
+        compare(framed.y + framed.height, Math.ceil(bottom) + 6);
+        for (const corner of ["topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"])
+            compare(panel.outlineBox[corner], 5);
         closeTutorial();
 
         const combo = show(alias);
@@ -554,6 +565,65 @@ TestCase {
             const border = panel.outlineBox.border.width;
             verify(r.x >= inner.x + border && r.x + r.width <= inner.x + inner.width - border);
         }
+    }
+
+    Component {
+        id: obstacleTree
+
+        Item {
+            x: 40
+            y: 60
+            width: 300
+            height: 200
+            property alias plot: plottedItem
+
+            Item {
+                id: plottedItem
+                x: 180
+                width: 100
+                height: 80
+                function tutorialPlotted() {
+                    return true;
+                }
+            }
+
+            Item {
+                x: 10
+                y: 20
+                width: 100
+                height: 100
+                property bool collapsible: true
+
+                Button {
+                    x: 5
+                    y: 45
+                    width: 80
+                    height: 24
+                    Button {
+                        width: 10
+                        height: 10
+                    }
+                }
+            }
+
+            Button {
+                visible: false
+                x: 120
+                width: 50
+                height: 20
+            }
+        }
+    }
+
+    function test_obstacle_inventory_uses_visible_geometry() {
+        const fixture = createTemporaryObject(obstacleTree, window.contentItem);
+        verify(fixture, "The obstacle witness is attached to the live window");
+        const inventory = ItemLocator.cardObstacles(fixture, 18);
+        compare(inventory.plots.length, 1, "The visible plot appears once in the placement inventory");
+        compare(inventory.plots[0], fixture.plot, "Placement receives the exact plotted item");
+        compare(inventory.controls.length, 2, "The group and its visible button count once each");
+        compare(inventory.controls[0], Qt.rect(50, 80, 100, 18), "The group contributes its title height in window coordinates");
+        compare(inventory.controls[1], Qt.rect(55, 125, 80, 24), "The visible button contributes its scene rectangle without counting its children");
     }
 
     function test_facing_edge_finds_empty_space_between_controls() {
@@ -671,12 +741,11 @@ TestCase {
             ++frames;
             leastOpacity = Math.min(leastOpacity, panel.opacity);
         };
+        mouseClick(start);
+        tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search" && panel.opacity === 1,
+                  5000, "Home Start advances to the fully visible example search step");
         window.frameSwapped.connect(observeOpacity);
         try {
-            mouseClick(start);
-            tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search" && panel.opacity === 1,
-                      5000, "Home Start advances to the fully visible example search step");
-
             mouseClick(ItemLocator.find(window, "appBar.tab.home"));
             tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
             compare(panel.opacity, 1);

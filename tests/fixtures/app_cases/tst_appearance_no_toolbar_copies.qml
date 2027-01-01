@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -40,7 +41,7 @@ Item {
         }
 
         function test_settings_keep_only_what_the_toolbar_lacks() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_ho2banio5-d1b"), Session.lastError);
             const settings = createTemporaryObject(settingsComponent, root);
             verify(settings);
             for (const name of ["labels", "bonds", "polyhedra", "cell", "moments", "axes", "atomView"])
@@ -50,7 +51,7 @@ Item {
         }
 
         function test_polyhedra_settings_follow_the_toolbar_switch() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_ho2banio5-d1b"), Session.lastError);
             const options = Session.project.structureViewOptions;
             const settings = createTemporaryObject(settingsComponent, root);
             const drawn = options.polyhedra;

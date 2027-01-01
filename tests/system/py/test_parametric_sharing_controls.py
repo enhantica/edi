@@ -89,16 +89,21 @@ def _mask_badged_slider_tooltip(qml):
         'The slider badge must follow the parameter whose value is displayed'
     )
     value = property_value(slider, 'toolTipText')
-    assert value == 'sliderRow.selected ? sliderRow.selected.fileValue : ""', (
-        'The value tooltip must display the selected parameter and clear when selection is empty'
+    assert value == 'NumberText.entered(sliderRow.selected)', (
+        'The value tooltip must display the selected parameter as its field does, and nothing '
+        'when the selection is empty'
     )
     tooltip = object_id(source('qml/Base/Gui/Elements/Slider.qml'), 'toolTip')
     badge = block(tooltip, 'ValueBadge {')
     assert (
         property_value(tooltip, 'reason') == '!control.enabled && control.T.ToolTip.text !== ""'
         and property_value(tooltip, 'text')
-        == 'reason ? control.T.ToolTip.text : control.toolTipText + toolTip.valueBadge.glyph'
-    ), 'The shared tooltip must display the supplied value and keep the disabled reason separate'
+        == 'reason ? control.T.ToolTip.text : control.toolTipText'
+        and property_value(tooltip, 'markBadge') == 'valueBadge'
+    ), (
+        'The shared tooltip must display the supplied value with its drawn mark and keep the '
+        'disabled reason separate'
+    )
     assert property_value(badge, 'item') == 'toolTip.reason ? null : control.badgeItem', (
         'The glyph is derived from the selected parameter only in the value tooltip'
     )
@@ -106,6 +111,30 @@ def _mask_badged_slider_tooltip(qml):
     masked, count = re.subn(pattern, r'\1""', slider)
     assert count == 1, 'Exclude only the verified slider value binding from the badge scan'
     return qml.replace(slider, masked, 1)
+
+
+# What the scan finds although nothing is drawn without its mark: the palette's third model colour,
+# which is no status; the text that ParameterCell draws with the mark and its columns measure; the
+# value of a DerivedCell, which draws its own mark.
+_NO_BYPASS = {
+    'Base/Gui/Style/Colors.qml': "'#F48FB1'",
+    'Globals/NumberText.qml': (
+        'return item.fileValue !== "" && (item.fileSu !== "" && !item.suUndefined || '
+        'significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : '
+        'parameter(item.value, uncertainty, digits)'
+    ),
+    'Pages/Structure/AtomSiteMomentGroup.qml': (
+        'shownValue: componentItem ? componentItem.fileValue'
+    ),
+}
+
+
+def _mask_known(relative, qml):
+    known = _NO_BYPASS.get(relative)
+    if known is None:
+        return qml
+    assert qml.count(known) == 1, f'The reviewed place in {relative} is one exact binding'
+    return qml.replace(known, ' ' * len(known))
 
 
 def test_current_parameter_values_use_the_status_badge_renderers():
@@ -135,6 +164,7 @@ def test_current_parameter_values_use_the_status_badge_renderers():
     for path in sorted((APP / 'qml').rglob('*.qml')):
         relative = path.relative_to(APP / 'qml').as_posix()
         qml = lexical_mask(path.read_text(encoding='utf-8'))
+        qml = _mask_known(relative, qml)
         problems.extend(
             f'{relative}:{qml.count(chr(10), 0, colour.start()) + 1} uses constrained magenta'
             for colour in _MAGENTA.finditer(qml)

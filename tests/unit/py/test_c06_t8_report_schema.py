@@ -16,6 +16,7 @@ from tests.fixtures.c06_t8.capture_later_schema9 import (
     START_CAPTURE_RECORDS,
     remove_appended_cases,
 )
+from tests.fixtures.e05_t1.project_stephens_units import project as project_stephens_units
 from tests.fixtures.metadata_transition import example_starts
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -119,11 +120,37 @@ def _restore_regeneration(name, data, regenerated, prior_digest):
     return restored
 
 
+def _with_recorded_folders(name, data):
+    """The header with the example folders of its capture; the tests read fixed copies now."""
+    if name != 'tests/fixtures/e05_t1/cli.hpp':
+        return data
+    include = b'#include "../projects/example_roots.hpp"\n\n'
+    fixed = b'EDI_TEST_FIXED_EXAMPLES_DIR "/'
+    assert data.count(include) == 1 and b'"docs/user/cli/' not in data, (
+        'The generated header names its example folders only through the shared root'
+    )
+    return data.replace(include, b'').replace(fixed, b'"docs/user/cli/')
+
+
 def _before_refit(name, later):
     """The capture as the format changes knew it: a later engine's refit replaced all of them."""
-    return _restore_regeneration(
+    # The renewed factors of the saved projects came after every change of the report's format.
+    renewal = later['saved_factor_renewal']
+    captured = _restore_regeneration(
         name,
         (ROOT / name).read_bytes(),
+        renewal['after_sha256'],
+        renewal['before_sha256'].get(name),
+    )
+    data = _restore_regeneration(
+        name,
+        project_stephens_units(name, _with_recorded_folders(name, captured), inverse=True),
+        later['wish_constraint_recapture']['sha256'],
+        later['refit']['after_sha256'].get(name),
+    )
+    return _restore_regeneration(
+        name,
+        data,
         later['refit']['after_sha256'],
         later['refit']['before_sha256'].get(name),
     )
@@ -138,6 +165,12 @@ def _restore_recaptures(name, data, later, original_digest):
 
 
 def _check_schema_nine_captures(later):
+    wish = later['wish_constraint_recapture']
+    assert wish['source_commit'] == 'e177f640e' and wish['sha256'].keys() == {
+        'tests/fixtures/e05_t1/cli.json',
+        'tests/fixtures/e05_t1/cli.hpp',
+        'tests/fixtures/e05_t1/pd-neut-tof_ho2bacuo5-wish.record',
+    }, 'The constraint recapture covers only the WISH fit and its two projections'
     regeneration = later['ho2banio5_regeneration']
     assert regeneration['source_commit'] == '8db1db016' and regeneration['sha256'].keys() == {
         'tests/fixtures/e05_t1/cli.json',

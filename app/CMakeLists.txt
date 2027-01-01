@@ -6,6 +6,13 @@
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 include(${PROJECT_SOURCE_DIR}/cmake/EdiGuiBase.cmake)
 
+# The scripted demo makes the UI test's images and the documentation's captures. It runs on the desktop only.
+if(EMSCRIPTEN)
+    set(EDI_APP_DEMO_SOURCES)
+else()
+    set(EDI_APP_DEMO_SOURCES src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp)
+endif()
+
 # The AI assistant is built into the desktop app and left out of the web kits (ADR-0023 §6): its C++, QML and
 # resources are not compiled at all when the option is off, and nothing stands in for them.
 if(EMSCRIPTEN)
@@ -120,6 +127,7 @@ qt_add_qml_module(edi_app_module
     URI edi.app
     VERSION 1.0
     ${EDI_QML_NO_CACHEGEN}
+    ${EDI_QML_DISCARD_TEXT}
     # The chart controller's series properties are Qt Graphs types, and the structure view's instance
     # tables and mesh are Qt Quick 3D types: the module names both dependencies so that its type record
     # resolves them.
@@ -141,7 +149,7 @@ qt_add_qml_module(edi_app_module
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
         src/neutral_formats.hpp
-        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
+        ${EDI_APP_DEMO_SOURCES}
         src/run_log.hpp src/run_log.cpp
         src/graphics_adapter.hpp src/graphics_adapter.cpp
         src/stall_probe.hpp src/stall_probe.cpp
@@ -151,6 +159,7 @@ qt_add_qml_module(edi_app_module
         src/item_locator.hpp src/item_locator.cpp
         src/view_rows.hpp src/view_rows.cpp
         src/popup_retirement.hpp src/popup_retirement.cpp
+        src/input_pause.hpp
         src/toolbar_row.hpp src/toolbar_row.cpp
         src/user_action_log.hpp src/user_action_log.cpp
         src/build_version.hpp
@@ -203,7 +212,7 @@ qt_add_qml_module(edi_app_module
         src/report_pdf.hpp src/report_pdf.cpp
         src/project_view_model.hpp src/project_view_model.cpp src/new_experiment.cpp
         src/recovery_copy.hpp src/recovery_copy.cpp
-        src/session.hpp src/session.cpp
+        src/save_as_request.hpp src/session.hpp src/session.cpp
         src/untitled_operation.hpp src/untitled_operation.cpp
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
@@ -211,6 +220,7 @@ qt_add_qml_module(edi_app_module
         src/data_file_types.hpp
         src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
+        src/file_state.hpp src/file_state.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -231,6 +241,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/LikesBar.qml
         qml/Components/AttentionEntrance.qml
         qml/Components/RecoveryDialog.qml
+        qml/Components/ReplaceProjectDialog.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
@@ -481,9 +492,9 @@ qt_add_shaders(edi_app_module "edi_scan_shaders" PREFIX "/edi" FILES shaders/sca
 target_include_directories(edi_app_module PUBLIC src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(edi_app_module PUBLIC QT_MESSAGELOGCONTEXT)  # file and line in the run log (ADR-0062)
 # The UI observation trace (ADR-0102, app/src/ui_probe.hpp): built into development, test, CI and demo builds, and
-# compiled out of release builds and installed apps, so users carry none of it.
+# compiled out of release builds, installed apps and the web app, so users carry none of it.
 option(EDI_UI_INSTRUMENTATION "Build the UI observation trace the GUI watchdog reads" ON)
-if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP)
+if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP OR EMSCRIPTEN)
     set(EDI_UI_INSTRUMENTATION OFF CACHE BOOL "Build the UI observation trace the GUI watchdog reads" FORCE)
 endif()
 target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)
@@ -696,12 +707,16 @@ if(NOT EMSCRIPTEN)
     if(TARGET edi_assistant_native)
         target_link_libraries(edi_linked_structure_calculation_tests PRIVATE edi_assistant_native)
     endif()
+    if(UNIX)
+        add_executable(edi_first_use_tests EXCLUDE_FROM_ALL tests/first_use_tests.cpp)
+        target_link_libraries(edi_first_use_tests PRIVATE edi_core)
+    endif()
     qt_add_executable(edi_time_left_tests EXCLUDE_FROM_ALL tests/time_left_tests.cpp)
     target_link_libraries(edi_time_left_tests PRIVATE Qt6::Core Qt6::Test)
     target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
         QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp tests/set_aside_folder_tests.cpp)
+    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp tests/set_aside_folder_tests.cpp tests/held_lock.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(edi_scan_save_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -717,20 +732,40 @@ if(WIN32)
     target_sources(edi_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/edi-app-icon.rc")
     target_sources(edi_app PRIVATE windows_title_bar.cpp)
 endif()
-# ADR-0023: the browser build's stacks. A fit runs crysta on the calculation worker's thread, which Emscripten sizes
+# How a program of the browser build is linked: the app's, and the chart font check's page (tests/fixtures/chart_fonts).
+# ADR-0023: its stacks. A fit runs crysta on the calculation worker's thread, which Emscripten sizes
 # at 64 KiB by default, or, in the single-thread build, on the main thread, which Qt sizes at 5 MiB; both get 8 MiB.
 # Qt's own STACK_SIZE is an interface link option, placed after the target's, and Emscripten takes the last value:
 # so the main stack goes with the libraries, which the link line places after every option.
-if(EMSCRIPTEN)
-    target_link_libraries(edi_app PRIVATE "-sSTACK_SIZE=8MB")
+# ADR-0030: the page's files live in WasmFS, so a worker reads and writes them on its own thread instead of
+# waiting for the page's. FORCE_FILESYSTEM keeps the JavaScript FS calls the folder upload uses (mkdirTree,
+# writeFile); the stubs stand in for the socket library a WasmFS link leaves out.
+function(edi_link_for_browser target)
+    target_link_libraries(${target} PRIVATE "-sSTACK_SIZE=8MB")
     if(QT_FEATURE_thread)
-        target_link_options(edi_app PRIVATE -sDEFAULT_PTHREAD_STACK_SIZE=8MB)
+        target_link_options(${target} PRIVATE -sDEFAULT_PTHREAD_STACK_SIZE=8MB)
     endif()
-    # ADR-0030: the page's files live in WasmFS, so a worker reads and writes them on its own thread instead of
-    # waiting for the page's. FORCE_FILESYSTEM keeps the JavaScript FS calls the folder upload uses (mkdirTree,
-    # writeFile); the stubs stand in for the socket library a WasmFS link leaves out.
-    target_sources(edi_app PRIVATE src/wasmfs_socket_stubs.cpp)
-    target_link_options(edi_app PRIVATE -sWASMFS -sFORCE_FILESYSTEM)
+    target_sources(${target} PRIVATE ${PROJECT_SOURCE_DIR}/app/src/wasmfs_socket_stubs.cpp)
+    target_link_options(${target} PRIVATE -sWASMFS -sFORCE_FILESYSTEM)
+endfunction()
+if(EMSCRIPTEN)
+    edi_link_for_browser(edi_app)
+    # The web app leaves out the parts of Qt it never uses. The QML debugger's plugins:
+    qt_import_plugins(edi_app EXCLUDE_BY_TYPE qmltooling)
+    # And the control styles that no page imports. The app uses Material and Basic.
+    qt_import_qml_plugins(edi_app)
+    get_target_property(_libraries edi_app LINK_LIBRARIES)
+    list(FILTER _libraries EXCLUDE REGEX "quickcontrols2(fusion|imagine|universal|fluentwinui3)style")
+    set_target_properties(edi_app PROPERTIES LINK_LIBRARIES "${_libraries}")
+    # The compiled QML never asks for a type's name, and those names are a quarter of its data.
+    if(EDI_QML_CACHEGEN)
+        get_target_property(_sources edi_app_module SOURCES)
+        list(FILTER _sources INCLUDE REGEX "/\\.rcc/qmlcache/.*\\.cpp$")
+        if(NOT _sources)
+            message(FATAL_ERROR "edi_app_module has no compiled QML")
+        endif()
+        set_source_files_properties(${_sources} PROPERTIES COMPILE_OPTIONS -fno-rtti)
+    endif()
     # The start page passes the release version as environment variables, and qtloader needs ENV for that.
     set_target_properties(edi_app PROPERTIES QT_WASM_EXTRA_EXPORTED_METHODS "ENV")
 endif()
@@ -768,7 +803,8 @@ file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/uni
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_project.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_download_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uploads.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_download_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uploads.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pen.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
@@ -818,7 +854,7 @@ add_custom_target(edi_app_build_marker
 target_sources(edi_app PRIVATE "${EDI_APP_BUILD_MARKER_CPP}")
 add_dependencies(edi_app edi_app_build_marker)
 target_link_libraries(edi_app_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
-                                            Qt6::QuickTest Qt6::QmlPrivate)
+                                            Qt6::QuickTest Qt6::QmlPrivate Qt6::GuiPrivate)
 # The demo and the test observers open test projects the app does not bundle from the source tree (ADR-0048).
 # The session opens a project in that folder as a copy, so a run never writes into a committed example.
 set_source_files_properties(src/demo_driver.cpp src/demo_documentation.cpp src/session.cpp PROPERTIES
@@ -1126,5 +1162,16 @@ set_property(GLOBAL APPEND PROPERTY JOB_POOLS edi_large_tests=1)
 foreach(name edi_load_attempt_tests edi_assistant_ui_tests edi_scan_save_tests edi_trial_lock_tests)
     if(TARGET ${name})
         set_property(TARGET ${name} PROPERTY JOB_POOL_COMPILE edi_large_tests)
+    endif()
+endforeach()
+
+# A test program that a signal ends says where it was (tests/crash_stack.cpp).
+foreach(name edi_app_tests edi_assistant_lifetime_host edi_assistant_ui_tests edi_audio_capture_tests edi_chart_area_tests
+        edi_chart_hover_tests edi_desktop_update_tests edi_linked_structure_calculation_tests edi_load_attempt_tests
+        edi_online_search_tests edi_scan_refresh_tests edi_scan_save_tests edi_time_left_tests edi_trial_lock_tests
+        edi_voice_input_tests)
+    if(TARGET ${name} AND NOT EMSCRIPTEN)
+        target_sources(${name} PRIVATE tests/crash_stack.cpp)
+        target_link_libraries(${name} PRIVATE ${CMAKE_DL_LIBS})
     endif()
 endforeach()

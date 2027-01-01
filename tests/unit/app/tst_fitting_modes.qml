@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -52,7 +53,7 @@ TestCase {
     }
     function test_extras_order_data() {
         const single = "tests/fixtures/e04_t1/editable-project";
-        const several = "docs/user/cli/pd-neut-tof_ncaf-wish/project";
+        const several = ExampleRoots.fixed("pd-neut-tof_ncaf-wish/project");
         const scan = "tests/fixtures/correlations/scan-sequential";
         const scanGroups = ["sequential_fit", "sequential_fit_extract"];
         return [
@@ -72,7 +73,7 @@ TestCase {
         tryCompare(Session.project.analysis, "fittingMode", data.mode, 2000, "The expected fitting mode is active");
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
         const page = Ui.page(appWindow);
-        Ui.selectSidebarTab(test, page, "extras");
+        Ui.selectSidebarTab(test, page, "extras", null, appWindow);
         const orderedGroups = ["minimizer", "fitting_mode", "joint_fit", "sequential_fit", "sequential_fit_extract", "alias", "constraint"];
         const expected = ["minimizer", "fitting_mode", ...data.groups, "alias", "constraint"];
         verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem), "The real Analysis Extras rows finish layout");

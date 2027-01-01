@@ -139,7 +139,7 @@ def generate():
 
 
 def generate_save_transitions():
-    """Capture labelled regression pins for ADR-0092's rounded save."""
+    """Capture labelled regression pins for the save rounded by the IUCr rule."""
     baseline = json.loads(
         gzip.decompress(Path(__file__).with_name('readers-before.json.gz').read_bytes())
     )

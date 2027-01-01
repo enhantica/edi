@@ -16,6 +16,22 @@
 #include "../core/src/windows_sdk.hpp"
 
 namespace {
+// The frame sizes Qt uses for this window.
+int frame_size(UINT dpi) {
+    return GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+}
+
+// The height of the strip that holds minimize, maximize and close, in the window's own pixels.
+int strip_height(UINT dpi) {
+    return frame_size(dpi) + GetSystemMetricsForDpi(SM_CYCAPTION, dpi);
+}
+
+// The app bar's buttons take the press below the strip (Main.qml).
+void tell_strip(QQuickWindow* window, int strip) {
+    const double height = strip / window->devicePixelRatio();
+    if (window->property("windowButtonsStrip").toDouble() != height) window->setProperty("windowButtonsStrip", height);
+}
+
 class TitleBarHitTest final : public QAbstractNativeEventFilter {
    public:
     explicit TitleBarHitTest(QQuickWindow* window) : window_(window) {}
@@ -31,12 +47,13 @@ class TitleBarHitTest final : public QAbstractNativeEventFilter {
         RECT client;
         if (!ScreenToClient(hwnd, &point) || !GetClientRect(hwnd, &client)) return false;
         const int width = client.right - client.left;
-        // The same frame sizes Qt uses for this window.
         const UINT dpi = GetDpiForWindow(hwnd);
-        const int frame = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        const int frame = frame_size(dpi);
         const bool framed = !IsZoomed(hwnd) && window_->visibility() != QWindow::FullScreen;
         const int border = framed ? frame : 0;
-        const int strip = frame + GetSystemMetricsForDpi(SM_CYCAPTION, dpi);
+        const int strip = strip_height(dpi);
+        // Asked before every press, so the bar knows the strip of the screen the window is on now.
+        tell_strip(window_.data(), strip);
         const int buttonsWidth = 3 * (strip * 3 / 2);  // minimize, maximize and close, each 1.5 strips wide
 
         if (point.y < strip && point.x > width - 1 - buttonsWidth) {
@@ -65,6 +82,8 @@ class TitleBarHitTest final : public QAbstractNativeEventFilter {
 }  // namespace
 
 void install_windows_title_bar(QQuickWindow* window) {
+    if (window->handle() != nullptr)
+        tell_strip(window, strip_height(GetDpiForWindow(reinterpret_cast<HWND>(window->winId()))));
     auto* filter = new TitleBarHitTest(window);
     QGuiApplication::instance()->installNativeEventFilter(filter);
     QObject::connect(QGuiApplication::instance(), &QCoreApplication::aboutToQuit, [filter] {

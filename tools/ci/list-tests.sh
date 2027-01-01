@@ -66,6 +66,18 @@ else
     while IFS= read -r file; do selector+=("$file"); done < <(python3 tools/ci/selector_files.py | tr -d '\r')
     EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
   fi
+  # The verification notebooks, which their own job makes from these sources and runs.
+  if [ "$MODE" = full ] && cohort notebooks; then
+    run jupytext docs/dev/verification/*.py --from py:percent --to ipynb --quiet
+    EDI_OUTCOME_PART=notebooks run python -m pytest -p tools.ci.outcomes --nbmake docs/dev/verification -q --collect-only
+    rm -f docs/dev/verification/*.ipynb
+  fi
+  # The night's performance job compares the times it measured itself.
+  if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Linux ] && [ "$CADENCE" = night ]; then
+    performance=()
+    while IFS= read -r file; do performance+=("$file"); done < <(python3 tools/ci/selector_files.py performance | tr -d '\r')
+    EDI_OUTCOME_PART=performance run python -m pytest -p tools.ci.outcomes "${performance[@]}" -q --collect-only
+  fi
   if [ "${APP_TIERS:-}" = true ]; then
     app=(tests/integration/app tests/system/app)
     if [ -n "${EDI_APP_GROUP:-}" ]; then
@@ -84,6 +96,10 @@ else
     fi
     python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
   fi
+fi
+# A pull request that changes only the app, the command line or notes lists no test. Any other empty list is a fault.
+if [ ! -s "$EDI_TEST_LIST" ] && [ "$MODE" = fast ] && [ "${FAST_CORE:-}" != true ] && [ "${FAST_LESSONS:-}" != true ]; then
+  echo '{"none": "this route lists no tests"}' > "$EDI_TEST_LIST"
 fi
 mkdir -p "$(dirname "$target")"
 mv "$EDI_TEST_LIST" "$target"

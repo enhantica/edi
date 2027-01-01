@@ -22,7 +22,7 @@ without computing any of them itself.
   checks, calculates and writes all of it: the ties a site's symmetry imposes on its moment, the moments in the cell
   and the magnetic intensity come from crysta through the adapter, never from edi code.
 - **Structure page.** Main holds the magnetic space group, the propagation vectors and the moments; Extra holds the
-  parent group and the form factors; the operators and the moments in the cell are on Info
+  form factors; the parent group, the operators and the moments in the cell are on Info
   ([ADR-0118](0118-the-info-tab.md)). They appear as soon as the structure is
   Magnetic, before any site has an ion. A moment component the site symmetry fixes or ties is shown and not fittable, as a
   symmetry-fixed coordinate is. The moments table's ion choices follow the site's element: a new element drops a moment
@@ -93,7 +93,7 @@ without computing any of them itself.
   a separate read-only group shows the derived symbols, saved as the dictionary's `_space_group_magn` items: the UNI
   symbol, the OG number and name and the UNI point-group symbol. A Litvin point-group number supplied by a file is
   kept and written back unchanged; it is not derived. Extra shows only that supplied value, blank when absent.
-  The parent space group is always present on Extra for a Magnetic structure, under its own heading
+  The parent space group is always present on Info for a Magnetic structure, under its own heading
   (`_parent_space_group`); a file without one gets the magnetic group's
   own space group. Magnetic space group takes Space group's place, above Cell, in the sidebar and in the saved file's
   category order, and Propagation vectors follow it on Main: the vectors the file gives, else the one the magnetic group
@@ -230,8 +230,7 @@ without computing any of them itself.
   moments through the basis, and the 3D view follows them. The magnetic dialog uses crysta's
   canonical basis. An imported ISODISTORT file keeps its own basis when crysta accepts it.
 - **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
-  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
-  (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
+  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns. Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
   family at zero.
 - **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
   has editable atom sites and moments and shows no amplitude tables. For each enabled family,

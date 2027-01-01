@@ -269,7 +269,7 @@ void check_transfer(Measurement measurement, const std::string& calibration_desc
         const double su = parameter->free.get() ? parameter->uncertainty.get().number().value_or(0) : 0;
         const double six_digits =
             value == 0 ? 0 : 0.5 * std::pow(10., std::floor(std::log10(std::abs(value))) - 5);
-        // ADR-0092 allows half a last digit, at most 5% of the default two-digit s.u.
+        // A written value allows half a last digit, at most 5% of the default two-digit s.u.
         save_tolerance.emplace(tag, std::max(six_digits, 0.05 * su) + 1e-12);
     }
     const auto saved = temporary.root / "calibrated";

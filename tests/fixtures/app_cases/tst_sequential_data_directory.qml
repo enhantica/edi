@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -14,8 +15,8 @@ Item {
     width: 600
     height: 300
 
-    readonly property url cosio: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
-    readonly property url other: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan")
+    readonly property url cosio: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url other: ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan")
 
     SequentialFitGroup {
         id: group
@@ -72,10 +73,9 @@ Item {
             verify(field.rightPadding >= browse.width);
         }
         function test_b_a_typed_path_and_its_undo() {
-            // The example is open as a copy, so the path is from where that copy is.
-            const place = Session.project.path.replace(/\\/g, "/").split("/").filter(part => part !== "");
-            const relative = "../".repeat(place.length) + local(root.other).replace(/^\//, "");
-            type(relative);
+            // A longer way to the folder is written the short way.
+            const relative = "../../pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan";
+            type("../../../projects/pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan");
             tryCompare(Session.project.analysis.sequentialFit, "dataDir", relative, 10000);
             compare(field.refusal, "");
             verify(Session.project.canUndo);

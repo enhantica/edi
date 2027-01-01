@@ -28,6 +28,8 @@ from tests.fixtures.tutorial_cases.published_trials import (
 )
 from tests.fixtures.tutorial_cases.screenshots import assert_webp_asset
 
+pytestmark = pytest.mark.live_examples('The documentation is built with the examples that ship.')
+
 FIT_WORD_PARTS = ('re', 'fin')
 URL = re.compile(r'https?://[^\s<>\])`"\']+')
 

@@ -7,7 +7,9 @@ from pathlib import Path
 
 import easydiffraction as edi
 
-CASE = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_y2o3-spodi/project'
+CASE = (
+    Path(__file__).resolve().parents[1] / 'tests/fixtures/projects/pd-neut-cwl_y2o3-spodi/project'
+)
 
 
 def _linked_project(tree: Path) -> Path:

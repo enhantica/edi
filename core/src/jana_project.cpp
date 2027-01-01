@@ -360,7 +360,7 @@ Job job(const Source& file) {
         } else if (key == "cell") {
             if (parts.size() != 7) file.fail("the cell line has " + std::to_string(parts.size() - 1) + " values", n);
             const auto parameters = out.structure.cell.parameters();
-            for (std::size_t i = 0; i < 6; ++i) parameters[i]->value = number(file, parts[i + 1], n);
+            for (std::size_t i = 0; i < 6; ++i) take_value(*parameters[i], number(file, parts[i + 1], n));
             cell = true;
         } else if (key == "spgroup") {
             if (parts.size() < 2) file.fail("the spgroup line has no symbol", n);
@@ -448,9 +448,9 @@ Model atoms(const Source& file, Job& job) {
             return number(file, field.front(), n);
         };
         const double ai = column(18, "ai");
-        site.fract_x.value = column(27, "x");
-        site.fract_y.value = column(36, "y");
-        site.fract_z.value = column(45, "z");
+        take_value(site.fract_x, column(27, "x"));
+        take_value(site.fract_y, column(36, "y"));
+        take_value(site.fract_z, column(45, "z"));
         const Keyed adp = keyed(file, n + 1);
         // The ai, x, y, z keys sit on the atom line, or ahead of the ADP keys on the next one (Jana2020).
         std::string position_keys = line.size() > 60 && !words(line.substr(60)).empty() ? words(line.substr(60)).front() : std::string();
@@ -468,7 +468,7 @@ Model atoms(const Source& file, Job& job) {
         if (order == 1) {
             if (adp.values.empty()) file.fail("atom " + label + " has no Uiso", n + 1);
             site.adp_type = "Uiso";
-            site.adp_iso.value = adp.values[0];
+            take_value(site.adp_iso, adp.values[0]);
             site.adp_iso.free = key(adp_keys, 0);
         } else if (order == 2) {
             if (adp.values.size() != 6) file.fail("atom " + label + " has not six Uij", n + 1);
@@ -478,7 +478,7 @@ Model atoms(const Source& file, Job& job) {
             // Jana lists U11 U22 U33 U12 U13 U23, edi's order.
             const auto components = tensor.parameters();
             for (std::size_t i = 0; i < 6; ++i) {
-                components[i]->value = adp.values[i];
+                take_value(*components[i], adp.values[i]);
                 components[i]->free = key(adp_keys, i);
             }
             job.structure.atom_site_aniso.push_back(tensor);
@@ -700,6 +700,7 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
         if (s.size() > 1 && (s[1] != 0. || shift->second.free(1))) m41.fail("the sycos shift is not read", shift->second.line);
         if (s.size() > 2 && (s[2] != 0. || shift->second.free(2))) m41.fail("the sysin shift is not read", shift->second.line);
         bank.item("_instrument.calib_twotheta_offset", s.empty() ? 0. : s[0] / 100.);
+        bank.computed({"_instrument.calib_twotheta_offset"});
     }
     return instrument_file(m90.path, "jana", {bank});
 }
@@ -764,7 +765,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (cell->second.values.size() != 6) m41.fail("the cell parameters are not six", cell->second.line);
         const auto parameters = jana.structure.cell.parameters();
         for (std::size_t i = 0; i < 6; ++i) {
-            parameters[i]->value = cell->second.values[i];
+            take_value(*parameters[i], cell->second.values[i]);
             parameters[i]->free = cell->second.free(i);
         }
     }
@@ -823,7 +824,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
 
     LinkedStructure link;
     link.structure_id = jana.structure.name.value();
-    link.scale.value = model.scale;
+    take_value(link.scale, model.scale);
     link.scale.free = model.scale_free;
     experiment.linked_structures.push_back(link);
     if (warn && !jana.setting_note.empty()) warn(jana.setting_note);

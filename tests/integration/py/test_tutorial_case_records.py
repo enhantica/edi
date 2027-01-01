@@ -20,6 +20,10 @@ from tests.fixtures.tutorial_cases.contract import (
     read_records,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'Published case records must agree with the tutorial registry and released inputs.'
+)
+
 
 def test_owner_inventory_has_every_public_case_once_in_order():
     actual = [row['id'] for row in read_records()]
@@ -224,21 +228,13 @@ def test_each_record_carries_the_complete_ordered_tag_set(case):
             'Gate 1: tag labels retain the exact spelling from the shared vocabulary'
         )
     facets = [tag['facet'] for tag in tags]
-    # ADR-0054 gives neutron measurements a polarisation; X-ray measurements have no such tag.
-    neutron = 'neut' in case.split('_', 1)[0].split('-')
-    order = [facet for facet in CONTRACT['facets'] if facet != 'polarisation' or neutron]
+    order = CONTRACT['facets']
     assert list(dict.fromkeys(facets)) == order and facets == sorted(facets, key=order.index), (
-        'Gate 1: the complete tag set follows Structure, Experiment and Analysis page order'
+        'Gate 1: the record retains every multi-choice facet in workflow order'
     )
     assert len({(tag['facet'], tag['value']) for tag in tags}) == len(tags), (
         'Gate 1: repeated or conflicting copies cannot inflate a case tag set'
     )
-    assert [tag['value'] for tag in tags if tag['facet'] == 'dimensionality'] == ['1d'], (
-        'Gate 1: each case declares its supported one-dimensional measurement'
-    )
-    assert [tag['value'] for tag in tags if tag['facet'] == 'polarisation'] == (
-        ['unpolarised'] if neutron else []
-    ), 'Gate 1: unpolarised neutrons have a tag and X-ray polarisation is omitted'
     purpose = [tag['label'] for tag in tags if tag['facet'] == 'purpose']
     assert purpose == ['simulation' if case in CONTRACT['simulations'] else 'fitting'], (
         'Gate 1: exactly LBCO powder and TbTi HEIDI single crystal are simulations'

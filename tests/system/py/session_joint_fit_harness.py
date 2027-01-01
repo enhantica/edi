@@ -67,7 +67,7 @@ def _model_parameters(project: object, source: Path) -> dict[str, list[float | N
             identity = reference[experiment.name]['background'][index]
             record(f'{prefix}.background[{identity}].intensity', point.intensity)
         assert not hasattr(experiment.absorption, 'abscor2'), (
-            'ADR-0123 excludes the retired coefficient from the observed joint state'
+            'crysta excludes the retired coefficient from the observed joint state'
         )
         for field in ('abscor1',):
             parameter = getattr(experiment.absorption, field, None)

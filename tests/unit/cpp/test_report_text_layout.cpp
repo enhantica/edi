@@ -123,8 +123,18 @@ TEST_CASE("Parameter table names the structures whose intensities come from the 
     edi::Structure second = one_site_structure("second");
     second.calc_method = "pawley";
     project.structures.push_back(second);
+    auto& links = project.experiments[0]->linked_structures;  // the experiment of a new project
+    links.clear();
+    for (const char* name : {"first", "second"}) {
+        edi::LinkedStructure link;
+        link.structure_id = name;
+        links.push_back(link);
+    }
     check_contains(edi::parameter_table(edi::FitResultBase{}, &project), "\n  calculation: second Pawley\n",
                    "Only the structure that is not calculated from its atoms is named");
+    links[1]->enabled = false;
+    CHECK_MESSAGE(edi::parameter_table(edi::FitResultBase{}, &project).find("calculation:") == std::string::npos,
+                  "A structure whose only link is disabled takes no intensities from the pattern");
 }
 
 TEST_CASE("Parameter table finds a parameter under both spellings of its block") {

@@ -11,6 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "diagnostic.hpp"
+#include "crysta/uncertainty.hpp"
+
 // In-house EDI (EasyDiffraction STAR) reader/writer (ADR-0012). MVP1 reads the
 // EDI project — a small bounded CIF subset (comments, data_ blocks,
 // `_category.item value` items, loop_ tables). The document model round-trips
@@ -121,6 +124,8 @@ class EdiBlock {
     std::vector<std::shared_ptr<EdiLoop>> loops_with_prefix(std::string_view prefix) const;
     std::vector<std::string> render_lines() const;
     std::shared_ptr<EdiReads> reads;  // set on a block translated from a CIF
+    // The block's own source text, from which its kept `_iso_*` lexemes are read.
+    std::string source;
 };
 
 // A parsed EDI file: a preamble plus ordered data_ blocks.
@@ -128,6 +133,9 @@ class EdiDocument {
    public:
     std::vector<std::shared_ptr<EdiElement>> preamble;
     std::vector<std::shared_ptr<EdiBlock>> blocks;
+    // What the CIF reader noted about how it read the text (a value read whole). The import that
+    // takes a block from the document reports them with its own notes, once per import.
+    std::vector<Diagnostic> read_notes;
 
     std::shared_ptr<EdiBlock> block(const std::string& name) const;
     // Expose the pre-block (header-only) items/loops as a synthetic block: an EasyDiffraction
@@ -161,6 +169,11 @@ std::tuple<double, std::optional<double>, bool> decode_su(const std::string& tok
 // a non-finite inf/nan never enters the model outside the free-parameter path
 // Throws EdiParseError on a malformed or non-finite token.
 double parse_edi_number(const std::string& token);
+
+// An uncertainty in a cell of its own, beside its value: a number, `?` for unknown and `.` for
+// none.
+Uncertainty uncertainty_cell(const std::string& token);
+std::string uncertainty_cell(const Uncertainty& uncertainty);
 
 // The axis a `_data_range` declaration generates: `min` plus whole steps of `step`, up to `max`.
 // The loader builds a declared grid with it and the writer proves a written range regenerates the

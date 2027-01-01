@@ -423,30 +423,34 @@ struct FitJob::State {
         if (outcome.widths) outcome.widths->stamps = work_stamps(self->live);
         const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
         if (outcome.write_record && result) {
-            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended, nullptr); });
+            write_record(self,
+                         [write = std::move(outcome.write_record), ended = *result] { return write(ended, nullptr); });
         }
         return true;
     }
 
     // Owner thread: the results files are written on the worker, so the next job waits for them and two records never
     // cross. One the worker never reaches, as it is closed first, is written when its job is dropped.
-    static void write_record(const std::shared_ptr<State>& self, std::function<void()> write) {
+    static void write_record(const std::shared_ptr<State>& self, std::function<std::string()> write) {
         struct Files {
-            explicit Files(std::function<void()> writing) : write(std::move(writing)) {}
+            explicit Files(std::function<std::string()> writing) : write(std::move(writing)) {}
             ~Files() { run(); }
             Files(const Files&) = delete;
             Files& operator=(const Files&) = delete;
             void run() noexcept {
                 try {
-                    if (const auto pending = std::exchange(write, {})) pending();
+                    if (const auto pending = std::exchange(write, {})) problem = pending();
                 } catch (...) {  // NOLINT(bugprone-empty-catch): files that cannot be written never undo the fit
                 }
             }
-            std::function<void()> write;
+            std::function<std::string()> write;
+            std::string problem;
         };
         const auto files = std::make_shared<Files>(std::move(write));
         if (self->hooks.record_writing) self->hooks.record_writing();
-        const auto written = [self] {
+        const auto written = [self, files] {
+            if (self->open && self->hooks.record_problem && !files->problem.empty())
+                self->hooks.record_problem(files->problem);
             if (self->open && self->hooks.record_written) self->hooks.record_written();
         };
         try {
@@ -559,6 +563,9 @@ struct FitJob::State {
             report.refusal = sequence.reason.starts_with("internal_error:")
                                  ? "Auto fit could not finish; the project is unchanged"
                                  : sequence.reason.empty() ? sequence.status : sequence.reason;
+            // With nothing to fit, why a magnetic scale could not follow its nuclear phase is the reason.
+            if (std::ranges::any_of(sequence.held, [](const auto& row) { return row.rule.find(":magnetic_scale_relation_") != std::string::npos || row.rule.ends_with(":no_parent_phase"); }) && sequence.status == "refused")
+                report.refusal = fit_sequence_refusal(sequence);
         } else if (adopt(self, outcome)) {
             report.result = sequence.result;
             report.status = FitStatus::DONE;
@@ -872,13 +879,23 @@ FitSequenceCallbacks sequence_callbacks(const Self& self, const work::CancelToke
     return callbacks;
 }
 
+// The snapshot a sequence runs on. Its patterns are those of the live project's last calculation, so what is current there
+// is current in it, and the run need not calculate it again.
+std::shared_ptr<WorkSnapshot> sequence_snapshot(const Project& live) {
+    auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(live));
+    std::vector<bool> current;
+    for (const auto& experiment : live.experiments) current.push_back(experiment->computed_current());
+    if (std::ranges::find(current, true) != current.end()) mark_calculation_current(snapshot->project, current, {});
+    return snapshot;
+}
+
 }  // namespace
 
 bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage) {
     if (state_->ticket != 0 || state_->steps || fits_a_scan(state_->live)) {
         return false;
     }
-    auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    auto snapshot = sequence_snapshot(state_->live);
     auto inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
     state_->solver_clock.reset();
@@ -967,7 +984,7 @@ const FitSequencePlan* FitJob::begin_sequence(FitSequenceOptions options) {
         return nullptr;
     }
     State::Steps steps;
-    steps.snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    steps.snapshot = sequence_snapshot(state_->live);
     steps.start = std::make_shared<const Project>(steps.snapshot->project);
     steps.inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     steps.run = std::make_shared<FitSequenceRun>(steps.snapshot->project, options);
@@ -1004,11 +1021,13 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                     if (auto kept = record_later.take()) *steps.record = std::move(kept);
                     // What the fit left, kept or not, its pattern calculated here so the owner can show it as any
                     // fit's. One that left nothing changes nothing on screen: going back is the caller's Undo.
-                    const auto trial = steps.run->trial();
-                    rejected = steps.run->rejected();
-                    intermediate = steps.run->intermediate();
+                    // Neither does a run that gives the project back after it kept a fit.
+                    const bool given_back = steps.run->gave_back_kept();
+                    const auto trial = given_back ? nullptr : steps.run->trial();
+                    rejected = !given_back && steps.run->rejected();
+                    intermediate = !given_back && steps.run->intermediate();
                     // A second try of everything selected starts over, whatever came of the first.
-                    goes_back = rejected || (steps.run->next_name() == "first_fit" && !intermediate);
+                    goes_back = rejected || (!given_back && steps.run->next_name() == "first_fit" && !intermediate);
                     if (trial && (rejected || intermediate) && !token.cancelled()) {
                         calculated = std::make_shared<Project>(*trial);
                         // Values no pattern can be calculated from, a negative width for one, are shown without it.
@@ -1018,7 +1037,7 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                             pattern = false;
                         }
                     }
-                    if (!rejected && !intermediate && !token.cancelled()) {
+                    if (trial && !rejected && !intermediate && !token.cancelled()) {
                         calculated = std::make_shared<Project>(steps.run->accepted());
                         calculated->calculate();
                     }
@@ -1195,8 +1214,9 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
         const SequenceFields fields = still_owned(target, held->second);
         edited = edited || !fields.value;
         if (fields.value) {
-            if (target.value.get() != source.value.get()) {
+            if (target.value.get() != source.value.get() || target.given != source.given) {
                 target.value = source.value.get();
+                target.given = source.given;
                 target.epoch = detail::Epoch();
             }
             held->second.value = target.value.written();
@@ -1222,6 +1242,7 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
             Parameter& target = *targets[i].parameter;
             if (source.dependence == Dependence::Independent || target.value.get() == source.value.get()) continue;
             target.value = source.value.get();
+            target.given = source.given;
             target.epoch = detail::Epoch();
             if (const auto held = own.find(targets[i].path); held != own.end()) held->second.value = target.value.written();
         }
@@ -1342,7 +1363,7 @@ bool same_fit_values(Project& a, Project& b) {
 bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations) {
     if (state_->ticket != 0 || !state_->steps) return false;
     // A stopped or failed sequence adopts nothing, so there is nothing to prove.
-    if (state_->steps->stopped || !state_->steps->failure.empty() || (state_->steps->run->finished() && state_->steps->run->report().project_restored)) {
+    if (sequence_adopts_nothing()) {
         *state_->steps->inputs = inputs_of(state_->live);
         state_->steps->snapshot->stamps = work_stamps(state_->live);
         return true;
@@ -1410,9 +1431,7 @@ bool FitJob::abandon_sequence(bool leave) {
 }
 
 std::optional<RelationsUndo> FitJob::sequence_back() {
-    if (!state_->steps || state_->ticket != 0 || state_->steps->stopped || !state_->steps->failure.empty() ||
-        sequence_cancelled())
-        return std::nullopt;
+    if (!state_->steps || state_->ticket != 0 || sequence_given_back()) return std::nullopt;
     // One Undo for each fit that goes back, however often the steps before its click ask.
     if (!std::exchange(state_->steps->goes_back, false)) return std::nullopt;
     const auto& run = *state_->steps->run;
@@ -1438,9 +1457,10 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
     for (const auto& [path, parameter] : parameters_by_path(*inputs->project)) {
         const auto before = shown.find(path);
         if (inputs->free.contains(path) || parameter->dependence != Dependence::Independent || before == shown.end() ||
-            parameter->value.get() == before->second->value.get())
+            (parameter->value.get() == before->second->value.get() && parameter->given == before->second->given))
             continue;
         parameter->value = before->second->value.get();
+        parameter->given = before->second->given;
         parameter->uncertainty = before->second->uncertainty.get();
     }
     return sequence_undo(state_->live, *inputs->project, {}, rejected, owned);
@@ -1466,7 +1486,7 @@ bool FitJob::show_sequence_background() {
 
 std::vector<std::pair<std::string, double>> FitJob::sequence_values() const {
     std::vector<std::pair<std::string, double>> values;
-    if (state_->ticket != 0 || !state_->steps) return values;
+    if (state_->ticket != 0 || !state_->steps || sequence_given_back()) return values;
     const auto& run = *state_->steps->run;
     const auto inputs = run.next_inputs();
     // With no fit left, the way from the click of a last fit of the scales to what the sequence kept.
@@ -1555,7 +1575,9 @@ std::optional<FitSequenceInputs> FitJob::sequence_inputs() const {
 bool FitJob::sequence_shown() const noexcept { return state_->steps && state_->steps->shown; }
 
 FitTrial FitJob::sequence_trial() const noexcept {
-    if (!state_->steps || state_->steps->stopped || !state_->steps->failure.empty()) return FitTrial::None;
+    if (!state_->steps || sequence_given_back()) return FitTrial::None;
+    // It ended without a fit.
+    if (!state_->steps->rejected && !state_->steps->intermediate && !state_->steps->run->trial()) return FitTrial::None;
     return state_->steps->intermediate ? FitTrial::Intermediate : state_->steps->rejected ? FitTrial::Rejected : FitTrial::Kept;
 }
 
@@ -1565,12 +1587,12 @@ const FitSequenceReport* FitJob::sequence_report() const {
 }
 
 const Project* FitJob::sequence_accepted() const {
-    if (!state_->steps || state_->ticket != 0) return nullptr;
+    if (!state_->steps || state_->ticket != 0 || sequence_given_back()) return nullptr;
     return &state_->steps->run->accepted();
 }
 
 const std::set<std::string>* FitJob::sequence_free() const {
-    if (!state_->steps || state_->ticket != 0) return nullptr;
+    if (!state_->steps || state_->ticket != 0 || sequence_given_back()) return nullptr;
     return &state_->steps->run->accepted_free();
 }
 
@@ -1582,6 +1604,18 @@ bool FitJob::sequence_finished() const noexcept {
 
 bool FitJob::sequence_cancelled() const noexcept {
     return state_->steps && (state_->steps->stopped || state_->steps->run->report().status == "cancelled");
+}
+
+bool FitJob::sequence_given_back() const noexcept {
+    if (!state_->steps) return false;
+    // While a fit runs, the run and its report are the worker's.
+    return state_->steps->stopped || !state_->steps->failure.empty() ||
+           (state_->ticket == 0 && state_->steps->run->gave_back_kept());
+}
+
+bool FitJob::sequence_adopts_nothing() const noexcept {
+    return sequence_given_back() ||
+           (state_->steps && state_->ticket == 0 && state_->steps->run->report().project_restored);
 }
 
 void FitJob::deliver_held() {

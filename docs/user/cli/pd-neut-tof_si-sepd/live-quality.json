@@ -1,0 +1,8 @@
+{
+  "source": "14-after_pd-neut-tof_si-sepd",
+  "results_sha256": "b86279f7c219475ff9797429bb76a29de32de4a3681c5d000e1e7da6b6a91bb0",
+  "chi_square": "3.61095",
+  "points": {
+    "fit": {"si.cell.length_a":["5.430882","0.000060"],"si.atom_site.Si.adp_iso":["0.5294","0.0043"]}
+  }
+}

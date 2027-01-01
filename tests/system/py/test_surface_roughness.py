@@ -500,7 +500,7 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
     single = tmp_path / 'named-single'
-    specimen(single, 'rounding-hides-line', route='joint')
+    specimen(single, 'rounding-hides-line', route='one-bank')
     project = edi.Project.load(single)
     assert len(project.experiments) == 2, 'The Single fit chooses one of two experiments'
     project.analysis.fitting_mode = 'single'
@@ -509,6 +509,10 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
         'The Single fit of the signed experiment ends as not physical'
     )
     assert result.where == 'bank', 'The immediate Python Single fit names its owning experiment'
+    project.save_as(tmp_path / 'named-single-saved')
+    assert file_coefficient(tmp_path / 'named-single-saved') == 0.489998, (
+        'Rounding puts the coefficient of the bank fitted alone below the authored Bragg sine'
+    )
     for mode in ('single', 'joint'):
         check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
 
@@ -591,6 +595,10 @@ def check_refused_rounded_save(root, mode):
     project = edi.Project.load(root)
     fit = project.analysis.fit()
     assert fit.success, 'The first fit of the unrounded curve really succeeds'
+    held = coefficient(project).value
+    assert held == pytest.approx(0.4899966, rel=0, abs=1e-10), (
+        'The fit leaves the coefficient on the physical side of the Bragg sine'
+    )
     before = (root / 'analysis/analysis.edi').read_bytes()
     occupied = root.parent / f'file-{mode}'
     occupied.write_text('The Save As parent is a regular file.\n')
@@ -608,7 +616,7 @@ def check_refused_rounded_save(root, mode):
     assert (root / 'analysis/analysis.edi').read_bytes() == before, (
         'The source analysis retains its original outcome after the saves fail'
     )
-    assert coefficient(project).value == pytest.approx(0.4899966, rel=0, abs=1e-14), (
+    assert coefficient(project).value == held, (
         'A refused save cannot adopt the rounded coefficient'
     )
     destination = root / 'reports/still-live.cif'
@@ -1016,8 +1024,9 @@ def check_rounded_fit_csv(crossing, reference, record, status, fit_row, fit_bank
         for bank, dry_bank in zip(banks, fit_banks, strict=True)
     ]
 
-    # Each bank has one free constant background, and the joint fit has equal weights.
-    dof = sum(count for count, _ in residuals) - len(banks)
+    # Each bank has one free constant background and the first one a free roughness coefficient.
+    # The joint fit has equal weights.
+    dof = sum(count for count, _ in residuals) - len(banks) - 1
     assert int(record.find_value('_fit_result.degrees_of_freedom')) == dof
     written_reduced = Decimal(row['fit_result.reduced_chi_square'])
     reduced = sum(square for _, square in residuals) / dof

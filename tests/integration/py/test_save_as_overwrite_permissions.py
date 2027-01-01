@@ -4,12 +4,13 @@
 import os
 import stat
 import sys
-from pathlib import Path
 
 import edi
 import pytest
 
-PROJECT = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+from tools.testing.project_fixtures import fixture_project
+
+PROJECT = fixture_project('pd-neut-cwl_lbco-hrpt')
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='folders have no mode there')

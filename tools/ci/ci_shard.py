@@ -7,7 +7,8 @@
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
     ci_shard.py static-matrix PLATFORM [apart]  the static part names, and `apart` if asked
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
-    ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
+    ci_shard.py steps PLATFORM K/N CADENCE [CORE]  key=true|false lines for $GITHUB_OUTPUT;
+                                        CORE is false on a route without core tests
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
 
 tools/ci/ci-shards.json holds the shard count of each platform, a larger one where the full runs
@@ -19,7 +20,10 @@ that restores the producer's executable set. On a pull request a platform may ru
 last part alone (`pr_apart`): that part runs no core tests, which split over the other parts.
 On push and night the remaining Linux and macOS parts also share the app Python group.
 The units of `full_apart` (push) and `night_apart` (night) have their own parts with no core,
-Python app or Qt Quick slice.
+Python app or Qt Quick slice. `night_more` adds general parts at night.
+A file of `night_together` builds one shared set-up, so all its tests run in one part, which
+takes no core tests and fewer others for it. `night_start` is what a part needs before its first
+test.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run. The release candidate gives
@@ -43,6 +47,9 @@ import qt_tier  # noqa: E402 - beside this script
 CADENCES = ('pr', 'push', 'night')
 # A platform's nightly and candidate parts: only what tests that platform's behaviour (ADR-0147).
 PLATFORM = 'platform'
+# The units that check whole projects and documents and record no test of their own. A part with
+# nothing else says so in its record, since Report refuses a test part without one.
+UNCOUNTED = {'cli_projects', 'replay', 'replay_lessons'}
 
 
 def table() -> dict:
@@ -72,7 +79,8 @@ def count(data: dict, platform: str, cadence: str = 'pr') -> int:
         return int(data['platform_shards'][platform])
     long_parts = len(long_app_nodes(platform, cadence))
     if cadence == 'night' and platform in data.get('night_shards', {}):
-        return int(data['night_shards'][platform]) + long_parts
+        more = data.get('night_more', {}).get(platform, 0)
+        return int(data['night_shards'][platform]) + int(more) + long_parts
     if cadence != 'pr':
         return int(data.get('full_shards', {}).get(platform, shards[platform])) + long_parts
     return int(shards[platform])
@@ -103,6 +111,11 @@ def unit_seconds(unit: dict, cadence: str) -> dict:
     return unit['seconds']
 
 
+def night_table(data: dict, key: str, platform: str, cadence: str) -> dict:
+    """The platform's entry of a table that only the night uses."""
+    return data.get(key, {}).get(platform, {}) if cadence == 'night' else {}
+
+
 def runs(unit: dict, cadence: str) -> bool:
     """Whether a unit declared for unit['when'] runs at this cadence."""
     when = unit.get('when', 'pr')
@@ -123,22 +136,41 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
         platform not in data['units'].get(unit, {}).get('seconds', {}) for unit in apart
     ):
         raise SystemExit(f'ci_shard: {platform} cannot run {apart!r} in dedicated parts')
-    core = float(data.get('core_tests', {}).get(platform, 0)) / cores
+    start = night_table(data, 'night_start', platform, cadence)
+    ready = float(start.get('part', 0))
+    together = night_table(data, 'night_together', platform, cadence)
+    # The first parts take a file with a long set-up each, and no core tests beside it.
+    sharing = cores - len(together)
+    core = float(data.get('core_tests', {}).get(platform, 0)) / sharing + start.get('core', 0)
     app_seconds = app_total(data, platform, cadence)
     app_python = bool(app_seconds)
+    app_seconds = max(app_seconds - sum(together.values()), 0)
     shards = [
         {
             'units': [],
             'app': app_python,
             'app_python': app_python,
-            'seconds': core + app_seconds / cores,
-            'core_shard': f'{k}/{cores}',
+            'seconds': ready + core + app_seconds / sharing,
+            'app_share': app_seconds / sharing,
+            'app_files': [],
+            'core_shard': f'{k}/{sharing}',
         }
-        for k in range(1, cores + 1)
+        for k in range(1, sharing + 1)
+    ]
+    shards[:0] = [
+        {
+            'units': [],
+            'app': app_python,
+            'app_python': app_python,
+            'seconds': ready + seconds,
+            'app_files': [path],
+            'core_shard': 'none',
+        }
+        for path, seconds in sorted(together.items(), key=lambda item: (-item[1], item[0]))
     ]
     for name in apart:
         unit = data['units'][name]
-        seconds = float(unit_seconds(unit, cadence)[platform])
+        seconds = ready + float(unit_seconds(unit, cadence)[platform])
         shards.append({
             'units': [name],
             'app': bool(unit.get('app')),
@@ -153,7 +185,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
                 'units': [],
                 'app': True,
                 'app_python': False,
-                'seconds': group['seconds_per_node'],
+                'seconds': ready + group['seconds_per_node'],
                 'core_shard': 'none',
                 'long_app_node': node,
                 'long_app_minutes': group['timeout_minutes'],
@@ -208,27 +240,55 @@ def app_parts(
     seed_parts: bool = False,
     spread: list[str | None] | None = None,
 ) -> list[int]:
-    """Seed eligible parts, then balance their load, spreading pieces of each named file."""
+    """Balance the parts' load, spreading pieces of each named file.
+
+    With `seed_parts` no part stays empty: the last units go to the parts that have none yet.
+    """
     loads = list(start)
     eligible = [index for index in range(len(loads)) if math.isfinite(loads[index])]
     seed_parts = seed_parts or len(eligible) != len(loads)
-    unassigned = iter(sorted(eligible, key=loads.__getitem__) if seed_parts else ())
+    empty = set(eligible) if seed_parts else set()
     groups = spread if spread is not None else [None] * len(seconds)
     assignments: dict[str, Counter[int]] = defaultdict(Counter)
     parts = []
-    for took, group in zip(seconds, groups, strict=True):
+    for left, took, group in zip(range(len(seconds), 0, -1), seconds, groups, strict=True):
         placed = assignments[group] if group is not None else None
-        index = next(unassigned, None)
-        if index is None:
-            if placed is None:
-                index = min(eligible, key=loads.__getitem__)
-            else:
-                _, _, index = min((placed[part], loads[part], part) for part in eligible)
+        if empty and left <= len(empty):
+            index = min(empty, key=lambda part: (loads[part], part))
+        elif placed is None:
+            index = min(eligible, key=loads.__getitem__)
+        else:
+            _, _, index = min((placed[part], loads[part], part) for part in eligible)
+        empty.discard(index)
         if placed is not None:
             placed[index] += 1
         loads[index] += took
         parts.append(index)
     return parts
+
+
+def ends(data: dict, platform: str, cadence: str) -> list[float]:
+    """The second each part's tests are planned to end, its set-up included.
+
+    The app's Python files go to the parts with the least, so their time fills those first.
+    """
+    shards = plan(data, platform, cadence)
+    counted = bool(night_table(data, 'night_start', platform, cadence))
+    before = 0 if counted else data.get('set_up', {}).get(platform, 0)
+    loads = [before + shard['seconds'] - shard.get('app_share', 0) for shard in shards]
+    left = sum(shard.get('app_share', 0) for shard in shards)
+    filled: list[int] = []
+    order = sorted((load, k) for k, load in enumerate(loads) if shards[k]['app_python'])
+    for at, (load, k) in enumerate(order):
+        filled.append(k)
+        following = order[at + 1][0] if at + 1 < len(order) else math.inf
+        level = min(following, load + left / len(filled))
+        left -= (level - load) * len(filled)
+        for part in filled:
+            loads[part] = level
+        if left <= 0:
+            break
+    return loads
 
 
 def unit_loads(platform: str, cadence: str, n: int) -> list[float] | None:
@@ -285,20 +345,34 @@ def test_units(shard: dict) -> list[str]:
     return shard['units'] + (['app Python'] if shard['app_python'] else [])
 
 
-def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
+def counts_nothing(shard: dict) -> bool:
+    """Whether no step of this part records a test."""
+    return shard.get('core_shard') == 'none' and set(test_units(shard)) <= UNCOUNTED
+
+
+def show_steps(data: dict, platform: str, name: str, cadence: str, core: str = 'true') -> None:
     shards = plan(data, platform, cadence)
     mine = shards[shard_index(name, len(shards))]
     for unit in sorted(data['units']):
         print(f'{unit}={"true" if unit in mine["units"] else "false"}')
     print(f'app={"true" if mine["app"] else "false"}')
     print(f'app_tiers={"true" if mine["app_python"] else "false"}')
+    # A unit named more than once among the dedicated units has that many parts.
+    alike = [index for index, shard in enumerate(shards) if shard['units'] == mine['units']]
+    print(f'unit_part={alike.index(shard_index(name, len(shards))) + 1}/{len(alike)}')
     print(f'long_app_node={mine.get("long_app_node", "")}')
     print(f'long_app_minutes={mine.get("long_app_minutes", 24)}')
-    core = mine.get('core_shard', name)
-    print(f'core_shard={core}')
+    # A route without core tests restores no app either, so none of its parts records a test.
+    if core == 'false' or counts_nothing(mine):
+        import outcomes  # noqa: PLC0415 - crysta's plan reads this file and keeps no outcomes
+
+        if record := outcomes.writer(f'plan {name}'):
+            record.plan([])
+    share = mine.get('core_shard', name)
+    print(f'core_shard={share}')
     units = test_units(mine)
-    if core != 'none':
-        units = [f'core {core}', *units]
+    if share != 'none':
+        units = [f'core {share}', *units]
     print(
         f'ci-shard: {platform} {name} runs {", ".join(units)}, '
         f'about {mine["seconds"] / 60:.0f} min',
@@ -339,7 +413,7 @@ def main(argv: list[str]) -> int:
         nodes = long_app_nodes(*argv[1:]) if argv[1:] else long_app_group()['nodes']
         if nodes:
             print('\n'.join(nodes))
-    elif len(argv) == 4 and argv[0] == 'steps':
+    elif len(argv) in {4, 5} and argv[0] == 'steps' and argv[4:] in ([], ['true'], ['false']):
         show_steps(data, *argv[1:])
     elif len(argv) == 3 and argv[0] == 'plan':
         shards = plan(data, argv[1], argv[2])

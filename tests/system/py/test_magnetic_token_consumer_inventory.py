@@ -10,6 +10,7 @@ import gemmi
 import pytest
 
 from tests.fixtures.magnetic_pnma import token_census, token_inputs
+from tools.testing.project_fixtures import fixture_project
 
 ROOT = Path(__file__).resolve().parents[3]
 ENGINE_ROOT = (
@@ -112,11 +113,12 @@ def test_every_magnetic_field_and_consumer_has_qualified_route_witnesses(magneti
     )
 
 
-def assert_parent_number_uses_raw_marker_kind():
-    # ADR-0108 section 12. Change just the parent item in the published
-    # magnetic CoSiO structure. Bare absence and a supplied character differ.
+def test_quoted_mark_is_no_parent_number_and_other_text_is_refused():
+    # Change just the parent item in the published magnetic CoSiO structure. Versions up to 26.21
+    # saved a quoted mark there, so it is read as the bare one is (ADR-0016); any other text is a
+    # supplied value and refused.
     source = (
-        ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/structures/cosio.edi'
+        fixture_project('pd-neut-cwl_cosio-d20_scan-213f') / 'structures/cosio.edi'
     ).read_text()
     parent = r'(?m)^(_parent_space_group[.]IT_number[ \t]+)[0-9]+$'
     bare, replacements = re.subn(parent, r'\g<1>?', source)
@@ -124,19 +126,40 @@ def assert_parent_number_uses_raw_marker_kind():
     assert edi.StructureFactory.from_cif_str(bare).atom_site_moment, (
         'A genuine bare absent parent number must leave the published moments readable'
     )
-    supplied = re.sub(parent, r"\g<1>'?'", source)
-    with pytest.raises(ValueError, match=r'(?s)(?=.*_parent_space_group[.]IT_number)(?=.*[?])'):
+    for mark in ("'?'", '"."'):
+        quoted = edi.StructureFactory.from_cif_str(re.sub(parent, rf'\g<1>{mark}', source))
+        assert quoted.atom_site_moment and not quoted.parent_space_group['it_number'], (
+            f'A parent number given as {mark} is not given, and the moments stay readable'
+        )
+    supplied = re.sub(parent, r"\g<1>'??'", source)
+    with pytest.raises(ValueError, match=r'(?s)(?=.*parent)(?=.*[?][?])'):
         edi.StructureFactory.from_cif_str(supplied)
+
+
+def test_quoted_question_mark_is_no_site_symmetry():
+    # ADR-0108 section 12: bare ? is absent, a quoted one is a supplied value, here no operation.
+    source = (
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_ceb6-d20/project/structures/ceb6_55_360.edi'
+    ).read_text()
+    cell = re.compile(r'(?m)^(Ce_1 Ce .* Biso )\S+$')
+    bare, replacements = cell.subn(r'\g<1>?', source)
+    assert replacements == 1, 'The CeB6 structure must give its first site a saved symmetry'
+    assert edi.StructureFactory.from_cif_str(bare).atom_site_moment, (
+        'A bare absent site symmetry must leave the moments readable'
+    )
+    with pytest.raises(ValueError, match=r'not x,y,z'):
+        edi.StructureFactory.from_cif_str(cell.sub(r"\g<1>'nonsense'", source))
+    with pytest.raises(ValueError, match=r'[?]'):
+        edi.StructureFactory.from_cif_str(cell.sub(r"\g<1>'?'", source))
 
 
 def test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary(
     magnetic_reader_graph,
 ):
-    assert_parent_number_uses_raw_marker_kind()
     sources, graph = magnetic_reader_graph
-    failures = token_census.violations(sources, graph)
+    failures = token_census.unread(token_census.violations(sources, graph))
     assert not failures, (
-        'ADR-0108 review-20 sites and new instances share strict decoding; only the pinned '
-        'pre-task quoted_no_value, unknown_cif, decode_id_view and unquote_cif bodies/calls '
-        'are follow-ups (7cadf1c72):\n' + '\n'.join(failures)
+        'Magnetic values share the one strict decoder of ADR-0108. A new place that decides on a '
+        'marker or a number itself needs that decoder, or a reviewed entry in token-readers.json: '
+        + '\n'.join(map(str, failures))
     )

@@ -85,10 +85,8 @@ Item {
         function test_one_experiment_colour_across_pages(data) {
             Approved.setScheme(Preferences, data.scheme);
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            const opened = data.source ? Session.openProject(SettingsProof.copyProject(data.source)) : Examples.open(this, Session, data.example, data.fixture === true);
+            const opened = data.source ? Session.openProject(SettingsProof.copyProject(data.source)) : Examples.open(Session, data.example);
             verify(opened, "The colour witness opens the single dataset, the disjoint joint fit, or the 162-file scan");
-            if (!data.source && !data.fixture)
-                Examples.waitForOpen(this, Session, data.example);
             tryCompare(Session.project, "calculating", false, 15000, "The opened colour witness settles its initial calculation");
             compare(Session.project.experiments.count, data.count, "Each colour witness reaches its independently declared experiment or dataset count");
             const app = createTemporaryObject(application, null, {
@@ -117,7 +115,7 @@ Item {
             for (let position = 0; position < groupCount; ++position) {
                 const row = findChild(list, "project.experiments." + position);
                 verify(row !== undefined && icon(row) !== undefined, "The Project list materializes the requested experiment place " + position);
-                compare(ink(icon(row).color), scan ? ink(Style.Colors.themeForegroundDisabled) : curveInk(position),
+                compare(ink(icon(row).color), scan ? ink(Style.Colors.textTitle) : curveInk(position),
                     "The rendered experiment icon uses its approved palette position or the shared scan icon colour");
             }
             const failures = [];

@@ -59,6 +59,7 @@ using Uncertainty = crysta::Uncertainty;
 
 struct SavedScanNames;
 struct ProjectFiles;
+struct WrittenDigits;
 
 // The engine's file and presentation vocabulary, exposed without an engine header.
 namespace microstructure {
@@ -1303,6 +1304,9 @@ struct Parameter {
     // Set with them: idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale
     // and texture). Pages draw such a value fixed whatever its flag, which waits for a switch back to Rietveld.
     bool fit_method_idle = false;
+    // The value as a file or a person gave it, character for character. A save writes it while it still reads as the
+    // value held (crysta's own rule), so no write of the value has to clear it. Empty for a computed value.
+    std::string given;
     // A start value a new experiment is built with that nobody has set yet (edi ADR-0126): the wavelength or the
     // d-to-TOF conversion `simulation_experiment` writes. Every write clears it, whatever the value; a copy keeps it;
     // a file never carries it, so a loaded value is one somebody supplied.
@@ -1472,11 +1476,28 @@ inline bool set_free(Parameter& parameter, bool free) {
 // Whether `value` is the number `parameter` has already, in the digits its uncertainty gives it.
 bool same_number(const Parameter& parameter, double value);
 
+// The fewest digits that read back as `value`, without an exponent.
+std::string shortest_text(double value);
+// In place of a typed text: the program worked the number out, so it has none.
+inline constexpr std::string_view kComputedText = "computed";
+// `text` as the value of `parameter` as given, when it reads as the number it holds; any other text changes nothing.
+void give_text(Parameter& parameter, const std::string& text);
+// A number read from a file and kept unchanged, with its shortest text as the value as given. A converted number is set
+// without a text, and a save gives it six significant digits (ADR-0098).
+inline void take_value(Parameter& parameter, double value) {
+    parameter.value = value;
+    parameter.given = shortest_text(value);
+}
+// Whether `given` still reads as the number the parameter holds.
+bool holds_given(const Parameter& parameter);
+
 // The value of a parameter somebody sets, a number typed or dragged. The uncertainty was the old value's, so another
-// value has none (ADR-0152); the same number again keeps it.
+// value has none (ADR-0152); the same number again keeps it. Its shortest text is the value as given; a typed one
+// takes its place (give_text).
 inline void put_value(Parameter& parameter, double value) {
     if (!parameter.uncertainty.get().is_none() && !same_number(parameter, value))
         parameter.uncertainty = crysta::Uncertainty::none();
+    if (parameter.value.get() != value) parameter.given = shortest_text(value);
     parameter.value = value;
 }
 
@@ -1551,6 +1572,8 @@ struct ProjectLink {
     std::shared_ptr<const SavedScanNames> saved_scan_names;
     // What the project's files held when it was read from them or last saved (project_files.hpp).
     std::shared_ptr<const ProjectFiles> files;
+    // Which values the project's files hold with every digit, while its numbers stay as they are (display.hpp).
+    std::shared_ptr<const WrittenDigits> digits;
 
     // An assignment, such as an Undo's, brings an earlier state of the project: never an earlier state of the disk.
     void keep_files(std::shared_ptr<const ProjectFiles> other) noexcept {
@@ -1573,17 +1596,20 @@ class ProjectAnchor {
         open();
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->files = other.link_->files;
+        link_->digits = other.link_->digits;
     }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) {
         open();
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
         link_->files = std::move(other.link_->files);
+        link_->digits = std::move(other.link_->digits);
     }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
+        link_->digits = other.link_->digits;
         link_->keep_files(other.link_->files);
         return *this;
     }
@@ -4722,6 +4748,15 @@ inline bool reads_as_isotropic(const std::string& model, const Parameter& gauss,
            crysta::IsotropicReading::Isotropic;
 }
 
+// Whether the row's models use the isotropic term: its kind's Isotropic model does, and the platelet and needle the size.
+inline bool uses_isotropic_term(const SampleBroadening& row, Parameter SampleBroadening::*term) {
+    const bool size = term == &SampleBroadening::broad_gauss_size || term == &SampleBroadening::broad_lorentz_size;
+    const std::string& model = size ? row.size_model.value() : row.strain_model.value();
+    return model == "isotropic" || (row.*term).free.get() ||
+           (size ? reads_as_isotropic(model, row.broad_gauss_size, row.broad_lorentz_size) || reads_isotropic_size(row)
+                 : reads_as_isotropic(model, row.broad_gauss_strain, row.broad_lorentz_strain));
+}
+
 // ADR-0129: the crystallite shape of the structure `structure_id` names, a row of
 // `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
 // (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the
@@ -4955,7 +4990,7 @@ struct PowderReflnDataBase {
     ComputedColumn<double> f_squared_meas;
     ComputedColumn<double> f_squared_meas_su;
     ComputedColumn<double> position;
-    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (10⁻⁶),
+    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (a fraction),
     // as crysta reports them for a phase with a size or strain model (NaN for a part it does not model); empty when
     // no phase has one.
     ComputedColumn<double> size_lvol;
@@ -5175,6 +5210,10 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // A NeXus pattern a load holds in its file's own axis ("Q" or "d") until the load's popup gives the wavelength or
     // d-to-TOF conversion that turns it into the experiment's x (ADR-0126). Never saved; empty once converted.
     std::string pending_axis;
+    // The detector angle and DIFC that the bank's source declared: its data file, its block, an
+    // instrument file or a typed answer. For the order of banks loaded together (ADR-0134). Never
+    // saved; empty: not known.
+    std::optional<double> declared_angle, declared_difc;
     // The automatic background estimate's settings (`_background_estimate`, ADR-0040), each empty until
     // declared: the mode (`manual` or `auto`; empty is manual), the method (`auto`, `arpls`, `snip` or
     // `fabc`; empty is auto), the width, smoothness and point count (empty is derived from the data), the
@@ -5241,6 +5280,14 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
+    // Which points the fit had (fitted_points: the measured rows it used, or a single crystal's reflections and what
+    // chooses among them) and this experiment's weight in it. Saved with the share; none in a file from before they were.
+    std::optional<std::uint64_t> fit_points;
+    std::optional<double> fit_weight;
+    // For such a file the two as it was opened, so a change made since is seen (ADR-0152). Never saved, and no proof that
+    // the fit had them.
+    std::optional<std::uint64_t> opened_points;
+    std::optional<double> opened_weight;
     // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
     // where nothing of it was free.
     std::string fit_exit_reason;
@@ -5784,7 +5831,8 @@ struct FitResultBase : FitOutcome {
     std::string values_of;  // a parametric series: the dataset whose values are listed
     // How the fit itself ended, when the save changed that: the values it rounded make a roughness factor negative.
     std::string status_before_save;
-    // Why analysis/results.csv is still an earlier fit's, where the command could not replace it.
+    // Why analysis/results.csv is still an earlier fit's, where the command could not replace it; told as
+    // results_problem_text() has it.
     std::string results_problem;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
@@ -5812,6 +5860,9 @@ struct FitResultBase : FitOutcome {
     // The same crysta label for each edi identity path in `values`, so a report can name a value as the machine
     // record does (param.<label>) without re-deriving crysta's grammar.
     std::map<std::string, std::string> engine_labels;
+    // By unique name, what Auto fit fixed after this fit had it free or set by a relation of its own: the results files
+    // give it no uncertainty.
+    std::vector<std::string> fixed_at_end;
     // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
     // in the degrees of freedom; 0 for Rietveld and Le Bail.
     std::size_t intensity_columns = 0;
@@ -6378,6 +6429,18 @@ struct SequentialFitConfig {
 // Project::fit_joint), an undo clears it, a load restores it; held while `result_kind` is set. Fields
 // crysta does not compute yet (the profile R factor, the expected R, shift/s.u., the single-crystal R
 // factors) are not carried; each bank's share of a joint fit is on its experiment.
+// What the fit's result depended on when it ended, its points apart: the model without its values and names, and each
+// value it read, in the model's order (know_fit_inputs). Never changed once made.
+struct FittedInputs {
+    struct Value {
+        double value = 0.0;
+        crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
+        bool given = false;  // in digits a save keeps
+    };
+    std::string model;
+    std::vector<Value> values;
+};
+
 struct FitResultRecord {
     std::string result_kind;  // `deterministic`; empty: no fit result is held
     bool success = false;
@@ -6419,6 +6482,9 @@ struct FitResultRecord {
     // The model lost something this fit used: a saved row or a correlation of it names what is gone. Set on opening and on
     // Apply, ended by the next fit alone. Not saved.
     bool lost_part = false;
+    // The values and the model of this fit, the fixed ones too, while the project is open (ADR-0152). Not saved: nothing is
+    // said of them after opening.
+    std::shared_ptr<const FittedInputs> inputs;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
@@ -6444,6 +6510,7 @@ struct FitResultRecord {
         rank_deficiency.reset();
         shown_fitted_names.clear();
         lost_part = false;
+        inputs.reset();
     }
     // Ends what the list says about the parameters `gone` names.
     template <typename Gone>
@@ -7715,9 +7782,11 @@ struct FitResultBankCategory {
         std::tuple{&ExperimentBase::fit_n_data_points,    &ExperimentBase::fit_prof_r_factor,
                    &ExperimentBase::fit_prof_wr_factor,   &ExperimentBase::fit_prof_wr_expected,
                    &ExperimentBase::fit_prof_cr_factor,   &ExperimentBase::fit_prof_cwr_factor,
-                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason};
+                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason,
+                   &ExperimentBase::fit_points,           &ExperimentBase::fit_weight};
     static constexpr std::array items{"n_data_points",  "prof_r_factor",   "prof_wr_factor", "prof_wr_expected",
-                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason"};
+                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason",
+                                      "points_digest",  "dataset_weight"};
 };
 static_assert(detail::one_entry_per_column(FitResultBankCategory::columns, FitResultBankCategory::items));
 

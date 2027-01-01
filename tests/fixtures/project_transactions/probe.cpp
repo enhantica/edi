@@ -1,6 +1,8 @@
 // Observe the real Session. Only asynchronous I/O and authored failures are held.
 // Read the native model before Qt introduces its signals/slots keyword macros.
 // clang-format off
+#include "../projects/example_roots.hpp"
+
 #include "crysta/model.hpp"
 // clang-format on
 #include <QCoreApplication>
@@ -99,6 +101,7 @@ bool boundaryDownload = false;
 QByteArray downloadedArchive;  // the last archive handed to the browser as a download
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
+void sealBeforeWrite(const QString&);
 void sealAfterCopy(const QString&);
 bool sealBeforeRename(const QString&, const QString&);
 void sealAfterRename(const QString&, bool);
@@ -392,7 +395,7 @@ void start(Session& session, const QString& route, const QString& key) {
 constexpr auto kExample = "pd-neut-cwl_cosio-d20";
 void publishExample(const QString& folder, const QString& source) {
     const QString project =
-        QDir::cleanPath(source + "/../../../../docs/user/cli/" + kExample + "/project");
+        QDir::cleanPath(source + "/../../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/" + kExample + "/project");
     need(QFileInfo(project + "/project.edi").isFile(), "The checkout holds the example's project");
     need(QDir().mkpath(folder + "/projects"), "The collection folder can be made");
     const QString path = QString("projects/%1.zip").arg(kExample);
@@ -1398,22 +1401,28 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
                readFirst = spec[3] == "read-first";
     QTemporaryDir temp;
     const auto input = copy(source, temp.filePath("input"));
-    // This fixed template parameter has no dataset-result override.
+    // No dataset has a fit result, so none puts its own value over this fitted length. A save
+    // writes it with the digits of its uncertainty, 10.312(13).
     QFile structure(input + "/structures/cosio.edi");
     need(structure.open(QIODevice::ReadOnly), "The scan template structure exists");
     auto text = structure.readAll();
     structure.close();
-    text.replace("_cell.length_a 10.31()", "_cell.length_a 10.31234567");
+    text.replace("_cell.length_a 10.31()", "_cell.length_a 10.31234567(1234567)");
     need(structure.open(QIODevice::WriteOnly | QIODevice::Truncate),
          "The authored scan value is writable");
     structure.write(text);
     structure.close();
+    QString opened = input;
+    if (spec[1] == "zip") {
+        opened = temp.filePath("scan.zip");
+        edi::write_project_archive(input.toStdString(), opened.toStdString());
+    }
     Session session(nullptr);
     browser = false;
     if (web)
         openBrowserInput(session, input, "folder");
     else
-        need(session.openProject(QUrl::fromLocalFile(input)), "The actual scan project opens");
+        need(session.openProject(QUrl::fromLocalFile(opened)), "The actual scan project opens");
     auto* project = session.project();
     pumpUntil([&] { return !project->calculating() && !project->view_reading_; },
               "The initial scan selection settles");
@@ -1430,13 +1439,6 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
                         .arg(project->scan_refusal_)
                         .arg(project->lastError())
                         .arg(project->path())));
-    if (spec[1] == "zip") {
-        need(session.saveProjectAs(QUrl::fromLocalFile(temp.filePath("scan.zip")), true, false),
-             "The ZIP Save race starts from an archive created by actual app Save as");
-        pumpUntil([&] { return !project->calculating() && !project->view_reading_; },
-                  "The initial app ZIP Save as and its shown dataset settle");
-        project->currentStructure()->cell()->lengthA()->setValue(10.31234567);
-    }
     project->setName("pending-dataset-save");
     settle(session);
     const auto before = state(session);
@@ -1708,6 +1710,26 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
 
 // Accidents: Tutorials opens over a saved/uploaded project, Home starts a second
 // tutorial, or Examples reopens the user's same bundled project while it is aside.
+bool tutorialExample(Session& session, bool aside) {
+    const auto example = QStringLiteral("pd-neut-cwl_cosio-d20");
+    QEventLoop loop;
+    std::optional<bool> published;
+    QObject::connect(&session, &Session::exampleOpenFinished, &loop,
+                     [&](const QString& id, bool opened) {
+                         if (id == example) {
+                             published = opened;
+                             loop.quit();
+                         }
+                     });
+    const bool requested = aside ? session.openExampleAside(example) : session.openExample(example);
+    if (!requested) return false;
+    if (!published.has_value()) {
+        QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    need(published.has_value(), "The requested example reports publication or refusal");
+    return *published;
+}
 void tutorialSettled(Session& session) {
     need(session.project(), "Tutorial ownership observations require a real active project");
     if (!session.project()->calculating()) return;
@@ -1756,8 +1778,8 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         input = archive;
     }
     if (route == "desktop-example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The user's actual bundled example opens");
+        need(tutorialExample(session, false),
+             "The user's actual bundled example is published");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The user's actual saved project opens");
@@ -1785,7 +1807,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
             const bool entered =
                 entry == "new"
                     ? session.createProjectAside("tutorial-only", "Temporary written simulation")
-                    : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                    : tutorialExample(session, true);
             need(entered, "The first tutorial opens before its explicit Keep choice");
             tutorialSettled(session);
             session.dropProjectSetAside();
@@ -1819,7 +1841,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
     auto enter = [&] {
         const bool accepted = entry == "new" ? session.createProjectAside(
                                                    "tutorial-only", "Temporary written simulation")
-                                             : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                                             : tutorialExample(session, true);
         tutorialSettled(session);
         return accepted;
     };
@@ -1835,7 +1857,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         original->description() == "User's unsaved description before opening Tutorials" &&
         original->modified();
     if (accident == "restart") enter();
-    if (accident == "reopen-example") session.openExample("pd-neut-cwl_cosio-d20");
+    if (accident == "reopen-example") tutorialExample(session, false);
     turn();
     const bool aliveBeforeChoice = !original.isNull();
     const bool bytesBeforeChoice = image(originalPath) == bytes;
@@ -1926,8 +1948,9 @@ std::string fresh_archive_directory(const std::string& kind) {
 }
 }  // namespace edi
 extern "C" void transaction_real_fresh_archive(const std::string&, const std::string&);
-extern "C" void transaction_real_fresh_archive_with_project(const std::string&, const std::string&,
-                                                            const edi::Project&, const std::string&);
+std::shared_ptr<const edi::ProjectFiles> transaction_real_fresh_archive_with_project(
+    const std::string&, const std::string&, const edi::Project&, const std::string&)
+    TRANSACTION_SYMBOL(transaction_real_fresh_archive_with_project);
 std::string transaction_real_archive_bytes(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_archive_bytes);
 std::string transaction_real_archive_bytes_with_replacements(
@@ -1938,11 +1961,15 @@ void write_project_archive_fresh(const std::string& source, const std::string& t
     observe_archive_write(source, target, true,
                           [&] { transaction_real_fresh_archive(source, target); });
 }
-void write_project_archive_fresh(const std::string& source, const std::string& target,
-                                 const Project& project, const std::string& owned) {
+std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::string& source,
+                                                                const std::string& target,
+                                                                const Project& project,
+                                                                const std::string& owned) {
+    std::shared_ptr<const ProjectFiles> written;
     observe_archive_write(source, target, true, [&] {
-        transaction_real_fresh_archive_with_project(source, target, project, owned);
+        written = transaction_real_fresh_archive_with_project(source, target, project, owned);
     });
+    return written;
 }
 }  // namespace edi::detail
 namespace edi {

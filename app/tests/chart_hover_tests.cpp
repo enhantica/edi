@@ -2,10 +2,12 @@
 #include <memory>
 #include <QGuiApplication>
 #include <QHoverEvent>
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QtGraphs/QAreaSeries>
 #include <QtGraphs/QLineSeries>
 #include <QtTest/QtTest>
@@ -80,6 +82,54 @@ private slots:
             QTest::mouseMove(&window, QPoint(205, 155));
             QCoreApplication::processEvents();
         }
+    }
+    // A Loader and a Repeater take their item out of the window, then destroy it: no message of Qt Graphs in between.
+    void aChartLeavingItsWindowIsQuiet_data() {
+        QTest::addColumn<bool>("returns");
+        QTest::newRow("destroyed") << false;
+        QTest::newRow("put back") << true;
+    }
+    void aChartLeavingItsWindowIsQuiet() {
+        QFETCH(bool, returns);
+        QQmlEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtGraphs
+            import edi.app
+            ChartView {
+                width: 480; height: 320
+                axisX: ValueAxis { min: 0; max: 10 }
+                axisY: ValueAxis { min: 0; max: 10 }
+            }
+        )", QUrl());
+        QQuickWindow window;
+        window.resize(480, 320);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QScopedPointer<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickItem*>(object.data());
+        QVERIFY(view);
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("window doesn't exist")));
+        view->setParentItem(window.contentItem());
+        view->ensurePolished();  // queues the axes' start
+        view->setParentItem(nullptr);
+        QCoreApplication::processEvents();
+        if (!returns) return;
+        view->setParentItem(window.contentItem());
+        view->ensurePolished();
+        QCoreApplication::processEvents();
+        const auto shows_more_than_one_shade = [&window] {
+            const QImage image = window.grabWindow();
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (qGray(image.pixel(x, y)) != qGray(image.pixel(0, 0))) return true;
+            return false;
+        };
+        // The axes are drawn again.
+        QTRY_VERIFY(shows_more_than_one_shade());
     }
 };
 int main(int argc, char** argv) {

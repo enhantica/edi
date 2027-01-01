@@ -1,6 +1,7 @@
 import QtQuick
 import "RenderedTable.js" as Render
 import "ApprovedPalette.js" as Approved
+import "../../fixtures/scan_views/oklab.js" as Oklab
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -48,14 +49,13 @@ Rectangle {
             chart = null;
         }
         function test_native_bragg_ticks_labels_and_icons_share_every_colour_data() {
-            const reference = Approved.reference(SettingsProof);
             const cases = [];
-            for (const scheme of reference.schemes)
+            for (const scheme of Approved.activeSchemes)
                 for (const dark of [false, true])
                     for (const report of [false, true])
                         cases.push({
-                            tag: [scheme.id, dark, report].join("-"),
-                            scheme: scheme.id,
+                            tag: [scheme, dark, report].join("-"),
+                            scheme,
                             dark,
                             report
                         });
@@ -65,10 +65,14 @@ Rectangle {
             Approved.setScheme(Preferences, data.scheme);
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             const project = Session.project;
-            const expected = Approved.colours(SettingsProof, data.scheme, "structures", project.structures.count, data.report ? false : data.dark, {
-                structureStart: 2,
-                experiments: project.experiments.count,
-                structures: project.structures.count
+            const count = Number(SettingsProof.repoText("tests/fixtures/report_palette/count.txt"));
+            compare(project.structures.count, count, "The frozen fixture exercises every declared structure and both overflow shades");
+            const palette = Approved.activeColours(SettingsProof, data.scheme, !data.report && data.dark);
+            const expected = Array.from({
+                length: count
+            }, (_, row) => {
+                const position = row + 2;
+                return position < 11 ? palette[position] : Oklab.gradient(palette[0], palette[1], (position - 10) / (count + 2 - 10));
             });
             const input = data.report ? {
                 report: project.report,
@@ -89,7 +93,11 @@ Rectangle {
             tryVerify(() => controller.braggLabels.length === project.structures.count, 5000, "Every independent structure reaches the actual Bragg rows");
             let series = [];
             tryVerify(() => {
-                series = Render.series(chart).filter(item => String(item.objectName).startsWith("chart.series.bragg.") && item.at !== undefined);
+                const slots = Render.series(chart).filter(item => String(item.objectName).startsWith("chart.series.bragg.") && item.at !== undefined);
+                // The chart retains unused series with one undrawable point. Include any slot with real geometry.
+                series = slots.filter(row => Array.from({
+                        length: row.count
+                    }, (_, i) => row.at(i)).some(point => Number.isFinite(point.x) && Number.isFinite(point.y)));
                 return series.length === controller.braggLabels.length && series.every(row => row.count > 1);
             }, 3000, "Every per-structure Qt series finishes its actual deferred point upload before its colour is observed");
             const failures = [];
@@ -102,7 +110,7 @@ Rectangle {
                     failures.push("icon " + place);
                 const ink = series.filter(row => {
                     for (let point = 0; point < row.count; ++point)
-                        if (Math.abs(row.at(point).y - label.centre) < .5)
+                        if (Number.isFinite(row.at(point).x) && Math.abs(row.at(point).y - label.centre) < .5)
                             return true;
                     return false;
                 });

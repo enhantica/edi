@@ -24,6 +24,7 @@ from tests.fixtures.example_catalogue.current_selection import (
 )
 from tests.fixtures.example_catalogue.fit_methods import example_methods
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads((BASE / 'metadata-before.json').read_text())
@@ -37,17 +38,21 @@ RETIRED = re.compile(
 )
 
 
+def fixed_source(name):
+    return case.ROOT / fixed_source_path(source_path(name).relative_to(case.ROOT))
+
+
 @pytest.mark.parametrize('row', PINS['records'], ids=itemgetter('path'))
 def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes(
     tmp_path, row
 ):
-    record = source_path(row['path'])
+    record = fixed_source(row['path'])
     assert not RETIRED.search(record.read_text()), (
         'Every tracked project record drops the retired project-level description tags'
     )
     for experiment in row['experiments']:
         path = source_path(experiment['path'])
-        data = wish_banks.read_source(path)
+        data = wish_banks.read_source(fixed_source(experiment['path']))
         assert (
             hashlib.sha256(
                 FIELDS.sub(
@@ -82,8 +87,14 @@ def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_b
             'The grouped example descriptions save in one experiment file'
         )
         document = gemmi.cif.read_file(str(experiment_file))
-        expected_banks = tuple(Path(experiment['path']).stem for experiment in row['experiments'])
-        assert tuple(block.name for block in document) == expected_banks, (
+        source_banks = tuple(block.name for block in gemmi.cif.read_file(str(packed)))
+        described_banks = sorted(
+            Path(experiment['path']).stem for experiment in row['experiments']
+        )
+        assert sorted(source_banks) == described_banks, (
+            'The historical descriptions cover every bank of the current packed source'
+        )
+        assert tuple(block.name for block in document) == source_banks, (
             'The saved grouped experiment retains every original bank in source order'
         )
         for block in document:
@@ -136,6 +147,7 @@ def test_experiment_polarisation_is_validated_against_its_probe(probe, polarisat
         importlib.import_module(case.API).ExperimentFactory.from_cif_str(text)
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 @pytest.mark.parametrize('selection', ['lbco', 'mixed', 'purpose-only'])
 def test_legacy_records_convert_once_and_save_only_experiment_fields(tmp_path, capfd, selection):
     matches = [
@@ -206,6 +218,7 @@ def test_migration_ledger_covers_exactly_the_frozen_pre_move_population():
             ), 'Every pre-move experiment appears in the migration ledger'
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 def test_example_facets_follow_the_pre_move_catalogue_and_each_experiment():
     if case.API != 'edi':
         pytest.skip('The application catalogue belongs to the product repository')
@@ -303,6 +316,7 @@ def test_description_members_expose_the_effective_probe_defaults(probe):
     )
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 def test_registry_keeps_verification_as_a_declared_catalogue_flag():
     expected = {
         Path(row['path']).parts[3]

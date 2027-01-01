@@ -150,6 +150,12 @@ struct ProjectH5Member {
     std::uint64_t size = 0;
 };
 
+/// The refusal of a file that HDF5 cannot read: a damaged one, or one of another kind.
+class UnreadableHdf5 : public std::invalid_argument {
+public:
+    using std::invalid_argument::invalid_argument;
+};
+
 /// Read the files an HDF5 project holds, a chunk at a time. Every member is listed and checked before any data are
 /// read (hard links only, each object reached once, groups and one-dimensional uint8 datasets only, bounded in count
 /// and depth), then passed to `check`, sorted by name, which throws to refuse. Each member's bytes then go to `write`

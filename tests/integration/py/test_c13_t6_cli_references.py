@@ -20,6 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c13_t6_background'
 REFERENCE = json.loads((FIXTURE / 'reference.json').read_text())
+FIXED = ROOT / 'tests/fixtures/projects'
 CLI = json.loads((FIXTURE / 'cli_reference.json').read_text())
 
 
@@ -80,8 +81,8 @@ def test_cli_projects_execute_and_pin_independent_parameters_with_sum_bounds(cas
     assert hashlib.sha256(source.read_bytes()).hexdigest() == cli['source_sha256'], (
         ' each fit oracle must retain the independent FullProf SUM source identity'
     )
-    directory = ROOT / 'docs/user/cli' / row['project']
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    directory = FIXED / row['project']
+    registry = yaml.safe_load((FIXED / 'projects.yml').read_text())['projects']
     entries = [entry for entry in registry if entry['id'] == row['project']]
     assert (
         len(entries) == 1 and entries[0]['executing'] and not entries[0].get('offline', False)

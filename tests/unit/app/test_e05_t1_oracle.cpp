@@ -1,4 +1,6 @@
 //  test-only introspection and CLI fixture loading. Never linked into the app host.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <crysta/analysis.hpp>
 #include <crysta/calc_method.hpp>
 #include <crysta/cell_symmetry.hpp>
@@ -57,14 +59,20 @@ class FitOracle final : public QObject {
         if(!file.open(QIODevice::ReadOnly)) return {};
         return QJsonDocument::fromJson(file.readAll()).object();
     }
+    static QString fixedProject(QString path) {
+        const auto published = QString::fromUtf8(test_example_roots::archived_cli_prefix);
+        if (path.startsWith(published)) path.replace(0, published.size(), QString::fromUtf8(test_example_roots::fixed));
+        return path;
+    }
     static QJsonObject entry(const QString& path) {
-        for(const auto& row : manifest()["cases"].toArray()) if(row.toObject()["path"].toString()==path) return row.toObject();
+        const auto fixed = fixedProject(path);
+        for(const auto& row : manifest()["cases"].toArray()) if(fixedProject(row.toObject()["path"].toString())==fixed) return row.toObject();
         QFile file(QDir(root()).filePath("tests/fixtures/e05_t1/stops.json"));
         if(file.open(QIODevice::ReadOnly)) for(const auto& row:QJsonDocument::fromJson(file.readAll()).object()["cases"].toArray())
-            if(row.toObject()["path"].toString()==path) return row.toObject();
+            if(fixedProject(row.toObject()["path"].toString())==fixed) return row.toObject();
         return {};
     }
-    static bool near(double a,double b) {return std::abs(a-b)<=std::max(5e-10,5e-9*std::abs(b));}
+    static bool near(double a,double b,double absolute=5e-10) {return std::abs(a-b)<=std::max(absolute,5e-9*std::abs(b));}
    public:
     using QObject::QObject;
     Q_INVOKABLE QVariantList cases() const {
@@ -108,7 +116,7 @@ class FitOracle final : public QObject {
     }
     Q_INVOKABLE bool inputsMatchCli(const QString& path) const {
         const auto hashes=entry(path)["inputs_sha256"].toObject(); if(hashes.empty()) return false;
-        const QDir directory(QDir(root()).filePath(path)); int count=0;
+        const QDir directory(QDir(root()).filePath(fixedProject(path))); int count=0;
         QDirIterator files(directory.path(),QDir::Files,QDirIterator::Subdirectories);
         while(files.hasNext()) {
             QFile file(files.next());const auto name=directory.relativeFilePath(file.fileName());
@@ -214,10 +222,11 @@ class FitOracle final : public QObject {
                 continue;
             }
             const auto value=expected[static_cast<int>(at-ordered.begin())].toObject();
-            if(!near(table->get(row,"value").toDouble(),value["value"].toDouble())) return false;
+            const double absolute = field->category == "microstructure_strain_coefficient" ? 2e-21 : 5e-10;
+            if(!near(table->get(row,"value").toDouble(),value["value"].toDouble(),absolute)) return false;
             const bool has=!value["uncertainty"].isNull();
             if(table->get(row,"hasUncertainty").toBool()!=has) return false;
-            if(has && !near(table->get(row,"uncertainty").toDouble(),value["uncertainty"].toDouble())) return false;
+            if(has && !near(table->get(row,"uncertainty").toDouble(),value["uncertainty"].toDouble(),absolute)) return false;
             if(table->get(row,"free").toBool()!=value["free"].toBool()) return false;
             ++checked;
         }
@@ -234,7 +243,7 @@ class FitOracle final : public QObject {
         if(expected.size()!=static_cast<int>(ordered.size())) return {};
         // ADR-0019: the table contains independent symmetry parameters. The reference
         // comes directly from crysta's public maps, outside edi's marks/table model.
-        const auto external=crysta::load_project(QDir(root()).filePath(path).toStdString());
+        const auto external=crysta::load_project(QDir(root()).filePath(fixedProject(path)).toStdString());
         std::map<std::pair<std::string,std::string>,bool> independent;
         for (const auto& structure : external.structures) {
             const auto freedom=crysta::cell_freedom(structure.space_group);

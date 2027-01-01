@@ -36,6 +36,7 @@ def lesson_batch(tmp_path_factory):
     return status, stderr.getvalue(), directory
 
 
+@pytest.mark.live_examples('The batch reads the published lessons and their starting projects.')
 def test_notebook_batch_executes_each_input_and_fails_on_a_bad_cell(lesson_batch):
     status, stderr, directory = lesson_batch
     assert status == 1, 'A batch with a failing cell must return a failing exit status'

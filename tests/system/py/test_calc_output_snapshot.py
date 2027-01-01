@@ -198,7 +198,7 @@ def test_calc_output_keeps_external_measurements_at_final_depth(tmp_path):
     )
 
 
-def test_calc_output_uses_authored_precision_and_saves_rounded_values(tmp_path):
+def test_calc_output_keeps_authored_fixed_precision(tmp_path):
     cell, intercept, slope = '3.123456789', '1.23457', '-1543.2098625'
     origin = 5000
     source = _powder(tmp_path / 'source', cell=cell, background=intercept)
@@ -216,7 +216,7 @@ def test_calc_output_uses_authored_precision_and_saves_rounded_values(tmp_path):
     assert _calc(in_place) == 0, 'The authored fixed model must calculate in place'
     assert _calc(source, output) == 0, 'The same fixed model must calculate with an output folder'
     # d = TOF / 1000 exceeds the largest spacing. At the final point the linear background
-    # nearly cancels. Its abscissa is x / origin - 1 (Crysta ADR-0077).
+    # nearly cancels. Its abscissa is x / origin - 1, as crysta's background model declares.
     reference, copied = _series(in_place / BANK), _series(output / BANK)
     assert [row[:2] for row in reference] == list(enumerate(GRID, 1)), (
         'The in-place series must cover the authored point IDs and grid'
@@ -226,31 +226,31 @@ def test_calc_output_uses_authored_precision_and_saves_rounded_values(tmp_path):
         'The in-place intensities must follow the authored linear background'
     )
     assert copied == reference, 'Both calc modes must return the same calculated series'
-    saved_slope = '-1543.21'
-    # Crysta ADR-0092 §7 specifies six significant digits for fixed values without an s.u.
-    assert _cell_a(output) == 3.12346, (
-        'The copy must save the fixed cell length to six significant digits'
+    assert f'_cell.length_a {cell}' in (output / CELL).read_text().splitlines(), (
+        'The copy must keep the authored fixed cell token'
     )
-    assert ['c1', '1', saved_slope] in [
-        line.split() for line in (output / BANK).read_text().splitlines()
-    ], 'The copy must save the fixed background slope to six significant digits'
+    written_background = [
+        line.split()
+        for line in (output / BANK).read_text().splitlines()
+        if line.startswith(('c0 ', 'c1 '))
+    ]
+    assert written_background == [['c0', '0', intercept], ['c1', '1', slope]], (
+        'The copy keeps both authored fixed background coefficients and their term IDs'
+    )
     assert _calc(output) == 0, 'The published fixed model must reopen and calculate'
     reopened = _series(output / BANK)
-    assert [row[:2] for row in reopened] == [row[:2] for row in reference], (
-        'The reopened copy must calculate on the original point IDs and grid'
-    )
-    saved_expected = [float(intercept) + float(saved_slope) * (x / origin - 1) for x in GRID]
-    assert [row[2] for row in reopened] == pytest.approx(saved_expected, rel=5e-6, abs=1e-10), (
-        'Recalculating the reopened copy must use its saved background slope'
+    assert reopened, 'The reopened copy must calculate the authored measured points'
+    assert reopened == reference, (
+        'Recalculating the reopened copy must give the same grid and intensity values'
     )
     assert _snapshot(source) == before, 'Calculating a copy must preserve the authored input files'
 
 
-def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch):
+def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch, capsys):
     source = _powder(tmp_path / 'source', cell='3.1', background='7')
     output = tmp_path / 'output'
     calculate = edi.Analysis.calculate
-    later_cell = '5.002'
+    later_cell = '4.002'
     edits = []
 
     def edit_source_after_calculation(analysis):
@@ -262,13 +262,22 @@ def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch):
         edits.append(_cell_a(source))
 
     monkeypatch.setattr(edi.Analysis, 'calculate', edit_source_after_calculation)
-    assert _calc(source, output) == 0, 'Calc must publish to the new output folder'
-    assert edits == [float(later_cell)], 'The source edit must reach disk after the calculation'
-    assert _series(output / BANK) == [(i, x, 7) for i, x in enumerate(GRID, 1)], (
-        'The output must contain the series from the loaded model'
+    assert _calc(source, output) != 0, (
+        'ADR-0137 refuses calc publication after the authored source changes'
     )
-    assert _cell_a(output) == 3.1, 'The published model must come from the same source snapshot'
-    assert _cell_a(source) == float(later_cell), 'Publishing must preserve the later source edit'
+    refusal = capsys.readouterr().err
+    assert str(source) in refusal and 'changed' in refusal.lower(), (
+        'The refusal names the changed source before any output is published: ' + refusal
+    )
+    assert edits == [float(later_cell)], 'The source edit must reach disk after the calculation'
+    assert not output.exists(), 'No older snapshot may be published after the newer edit'
+    assert _cell_a(source) == float(later_cell), 'Refusal preserves the newer source edit'
+    monkeypatch.setattr(edi.Analysis, 'calculate', calculate)
+    assert _calc(source, output) == 0, 'The same destination remains usable after the refusal'
+    assert _cell_a(output) == float(later_cell), 'Retry publishes the newest source snapshot'
+    assert _series(output / BANK) == [(i, x, 7) for i, x in enumerate(GRID, 1)], (
+        'Retry publishes a complete calculated series for the newest source model'
+    )
 
 
 @pytest.mark.parametrize('command', ['calc', 'fit'])

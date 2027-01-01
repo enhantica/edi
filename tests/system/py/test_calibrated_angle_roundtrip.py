@@ -8,7 +8,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-FIXTURE = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+FIXTURE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
 TERM = '_instrument.setup_monochromator_twotheta'
 SCALAR = re.compile(rf'^{re.escape(TERM)}[ \t]+([^\n]+)$', re.MULTILINE)
 LISTED = re.compile(rf'^"{re.escape(TERM)}"[ \t]+([^\n]+)$', re.MULTILINE)
@@ -30,7 +30,7 @@ def test_calibrated_angle_survives_the_python_save_and_reopen(tmp_path, authored
     for _ in range(2):
         edi.Project.load(source).save()
         observed = SCALAR.search(experiment.read_text(encoding='utf-8'))
-        assert observed and float(observed[1].split('(')[0]) == float(f'{expected:.6g}'), (
-            'Save and reopen preserve the instrument-listed value for a missing scalar '
-            'and preserve zero for an expressly zero scalar'
+        assert observed and float(observed[1].split('(')[0]) == expected, (
+            'Save and reopen preserve every digit of the instrument-listed value for a missing '
+            'scalar and preserve zero for an expressly zero scalar'
         )

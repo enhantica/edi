@@ -1,0 +1,197 @@
+{
+  "lesson-1.1": [
+    "examples.search",
+    "project.saveAs"
+  ],
+  "lesson-1.2": [
+    "examples.search",
+    "project.saveAs"
+  ],
+  "lesson-1.3": [
+    "examples.search"
+  ],
+  "lesson-2.1": [
+    "atomSite.label.0",
+    "atomSiteAdp.iso.0",
+    "cell.length_a",
+    "linkedStructure.scale.0",
+    "spaceGroup.nameHM"
+  ],
+  "lesson-2.2": [
+    "linkedStructure.scale.0"
+  ],
+  "lesson-2.3": [
+    "atomSite.fractX.3",
+    "examples.search"
+  ],
+  "lesson-2.4": [
+    "atomSiteAdp.type.1",
+    "examples.search"
+  ],
+  "lesson-2.5": [
+    "alias.parameter.9",
+    "alias.remove.6",
+    "atomSite.wyckoffLetter.1",
+    "constraint.remove.2",
+    "constraints.append",
+    "examples.search"
+  ],
+  "lesson-3.1": [
+    "examples.search",
+    "instrument.setup_wavelength",
+    "linkedStructure.scale.0"
+  ],
+  "lesson-3.2": [
+    "background.type",
+    "excludedRegions.append",
+    "instrument.setup_wavelength",
+    "linkedStructure.scale.0"
+  ],
+  "lesson-3.3": [
+    "examples.search",
+    "project.saveAs"
+  ],
+  "lesson-3.4": [
+    "report.writesHtml"
+  ],
+  "lesson-3.5": [
+    "alias.remove.1",
+    "constraint.remove.0",
+    "constraints.append"
+  ],
+  "lesson-3.6": [
+    "examples.search",
+    "peak_profile.function"
+  ],
+  "lesson-3.7": [
+    "background.estimate",
+    "background.type",
+    "background_estimate.n_points",
+    "examples.search"
+  ],
+  "lesson-3.8": [
+    "examples.search",
+    "instrument.calib_d_to_tof_offset",
+    "peak_profile.function"
+  ],
+  "lesson-3.9": [
+    "cell.length_a",
+    "examples.search",
+    "project.saveAs"
+  ],
+  "lesson-3.10": [
+    "examples.search",
+    "scatteringSource.xray_form_factor"
+  ],
+  "lesson-3.11": [
+    "examples.search"
+  ],
+  "lesson-3.12": [
+    "examples.search",
+    "project.saveAs"
+  ],
+  "lesson-3.13": [
+    "examples.search"
+  ],
+  "lesson-3.14": [
+    "examples.search",
+    "peak_profile.function"
+  ],
+  "lesson-3.15": [
+    "examples.search"
+  ],
+  "lesson-3.17": [
+    "background.appendTerm",
+    "background.type",
+    "experiments.loadData.0",
+    "microstructure.size_model.0",
+    "peak_profile.cutoff_widths"
+  ],
+  "lesson-4.1": [
+    "examples.search",
+    "excludedRegions.append",
+    "reflns.admissionSummary",
+    "singleCrystal.reflections"
+  ],
+  "lesson-4.2": [
+    "examples.search"
+  ],
+  "lesson-4.3": [
+    "examples.search",
+    "extinction.type",
+    "instrument.wavelengthBand",
+    "singleCrystal.reflections.sort.wavelength"
+  ],
+  "lesson-5.1": [
+    "atomSiteMoments.list",
+    "examples.search",
+    "magneticSpaceGroup.nameBns",
+    "propagationVector.vector.0",
+    "reflections.list"
+  ],
+  "lesson-5.2": [
+    "kSearch.mark"
+  ],
+  "lesson-5.3": [
+    "spaceGroup.magneticAnalysis"
+  ],
+  "lesson-5.4": [
+    "atomSiteMoment.modulus.0",
+    "atomSiteMoment.symmform.0",
+    "atomSiteMoments.list",
+    "examples.search",
+    "magneticSpaceGroup.numberBns",
+    "project.saveAs"
+  ],
+  "lesson-5.5": [
+    "atomSite.wyckoffText.0",
+    "atomSiteMoments.list",
+    "cell.length_a",
+    "examples.search",
+    "magneticSpaceGroup.nameBns",
+    "parentSpaceGroup.name",
+    "project.saveAs",
+    "propagationVector.vector.0"
+  ],
+  "lesson-5.6": [
+    "atomSiteMoment.symmform.0",
+    "examples.search",
+    "linkedStructure.structureId.0",
+    "singleCrystal.reflections.sort.intensityMeas"
+  ],
+  "lesson-5.9": [
+    "examples.search",
+    "propagationVector.vector.0",
+    "propagationVector.vector.1",
+    "symmetryModes.list"
+  ],
+  "lesson-6.1": [
+    "absorption.type",
+    "examples.search",
+    "linkedStructure.list",
+    "linkedStructure.structureId.1"
+  ],
+  "lesson-6.2": [
+    "examples.search",
+    "jointFit.list"
+  ],
+  "lesson-6.3": [
+    "examples.search"
+  ],
+  "lesson-6.4": [
+    "examples.search"
+  ],
+  "lesson-6.5": [
+    "examples.search",
+    "project.saveAs"
+  ],
+  "lesson-6.6": [
+    "examples.search"
+  ],
+  "lesson-6.7": [
+    "examples.search"
+  ],
+  "lesson-6.8": [
+    "examples.search"
+  ]
+}

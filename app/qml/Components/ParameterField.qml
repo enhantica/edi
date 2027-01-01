@@ -48,14 +48,15 @@ EaElements.ParamTextField {
     readonly property real cursorSpace: opensPopup ? 0 : mark.cursorWidth
     readonly property real badgeSpace: mark.implicitWidth > 0 ? Math.ceil(mark.implicitWidth) + cursorSpace : 0
     // On a page the mark gives way where the shortest form of the number has no room beside it (NumberText.besideMark).
-    readonly property var fitted: opensPopup && item !== null ? NumberText.besideMark(item, written ? item.fileSavedValue : NumberText.full(item.value), width - leftPadding - unitsSpace - badgeSpace, badgeSpace, fullMetrics) : null
+    readonly property var fitted: opensPopup && item !== null ? NumberText.besideMark(item, restingValue, width - leftPadding - unitsSpace - badgeSpace, badgeSpace, fullMetrics) : null
+    readonly property string restingValue: item === null ? "" : NumberText.resting(item.value, item.hasUncertainty ? item.uncertainty : 0)
     readonly property bool marked: fitted === null || fitted.marked
     markSpace: marked ? badgeSpace : 0
     // Then most of the gap before the unit, for a number whose shortest form is still wider: its form is chosen again for
     // the room with that gap, so it is never cut.
     readonly property real fittedRoom: width - leftPadding - unitsSpace - markSpace
     readonly property bool gapGives: fitted !== null && fittedRoom > 0 && fullMetrics.advanceWidth(fitted.text) > fittedRoom + 0.01
-    readonly property string fittedText: fitted === null ? "" : gapGives ? NumberText.rowValue(item, written ? item.fileSavedValue : NumberText.full(item.value), fittedRoom + AppSizes.unitGapSpare(units), fullMetrics) : fitted.text
+    readonly property string fittedText: fitted === null ? "" : gapGives ? NumberText.rowValue(item, restingValue, fittedRoom + AppSizes.unitGapSpare(units), fullMetrics) : fitted.text
     unitsGiven: gapGives ? Math.min(AppSizes.unitGapSpare(units), Math.max(0, fullMetrics.advanceWidth(fittedText) - fittedRoom)) : 0
     ValueMark {
         id: mark
@@ -162,7 +163,7 @@ EaElements.ParamTextField {
             item.height = 0;
             item.objectName = field.objectName + ".menu";
             item.item = Qt.binding(() => field.item);
-            item.locked = Qt.binding(() => field.readOnly);
+            item.active = Qt.binding(() => !field.readOnly);
         }
     }
     function openPopup(): void {
@@ -235,6 +236,8 @@ EaElements.ParamTextField {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        if (AppState.holds(field))
+            return;
         if (field.fitRunning) {
             resetEditorText();
             return;

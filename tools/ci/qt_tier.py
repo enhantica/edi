@@ -6,7 +6,9 @@
 
 The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
 runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
-group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
+group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS,
+and a pull request's app-user-data). Without a group the run takes tests/unit/app and the folders
+of MORE.
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
@@ -20,6 +22,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -29,6 +32,7 @@ from pathlib import Path
 from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import ci_shard  # noqa: E402 - beside this script; it imports this module too
@@ -36,6 +40,7 @@ import known_reds  # noqa: E402 - beside this script
 import outcomes  # noqa: E402 - beside this script
 
 CASES = ROOT / 'tests/unit/app'
+MORE = ('app_cases', 'window_geometry')  # under tests/fixtures
 FUNCTION = re.compile(r'^(\w+::\w+)\(\)\s*$', re.MULTILINE)
 RESULT = re.compile(r'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: \w+::(\w+::\w+)\((.*?)\)(.*)$')
 NOTE = re.compile(
@@ -80,6 +85,36 @@ def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], 
     return found, '\nTotals: ' in report
 
 
+def without_cut(
+    report: str, done: dict[str, tuple[str, str]], selected: str
+) -> dict[str, tuple[str, str]]:
+    """The outcomes of a report without its closing line, whose last function may be cut.
+
+    Its failure stays and says so. A pass stays when nothing of the function can follow it: the
+    data row was selected alone, or the function has no data rows, so its line names none.
+    """
+    last = next(filter(None, map(RESULT.match, reversed(report.splitlines()))), None)
+    if last is None or not done:
+        return done
+    function = selected or last[2]
+    outcome, message = done.get(function, ('', ''))
+    if outcome == 'failed':
+        return done | {function: (outcome, f'{message}{known_reds.CUT_QML_FAILURE}\n')}
+    if not selected and last[3]:
+        return {one: result for one, result in done.items() if one != function}
+    return done
+
+
+def still_running(
+    done: dict[str, tuple[str, str]], function: str, why: str
+) -> dict[str, tuple[str, str]]:
+    """The failure of a function stopped at its own limit, after any failure it already had."""
+    outcome, message = done.get(function, ('', ''))
+    if outcome == 'failed':
+        why = f'{message}{why}{known_reds.CUT_QML_FAILURE}\n'
+    return {function: ('failed', why)}
+
+
 class NotLoadedError(Exception):
     """A file that lists no function, with what the runner said about it."""
 
@@ -95,6 +130,7 @@ def functions(runner: str, case: Path) -> list[str]:
             errors='replace',
             timeout=120,
             check=False,
+            env=os.environ | screens(case),
         )
     except subprocess.TimeoutExpired as error:
         raise NotLoadedError(f'{case.name} lists no function in 120 s') from error
@@ -170,12 +206,24 @@ def group_paths() -> set[str] | None:
 
 def cases() -> list[Path]:
     """The Qt Quick files of this run."""
+    found = [CASES, *(ROOT / 'tests/fixtures' / folder for folder in MORE)]
     group = group_paths()
-    found = sorted(CASES.glob('tst_*.qml'))
-    return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
+    return sorted(
+        case
+        for folder in found
+        for case in folder.glob('tst_*.qml')
+        if group is None or case.relative_to(ROOT).as_posix() in group
+    )
 
 
-# A file, and which of its pieces: piece j of m runs every m-th function from the j-th.
+def screens(case: Path) -> dict[str, str]:
+    """The platform of a file that needs screens of its own, described beside it."""
+    described = case.with_name('screens.json')
+    return {'QT_QPA_PLATFORM': f'offscreen:configfile={described}'} if described.is_file() else {}
+
+
+# A file, and which of its pieces: piece j of m runs every m-th function from the j-th, or, where
+# app-durations.json has each function's seconds (qt_functions), the j-th of m equal shares.
 Unit = tuple[Path, int, int]
 
 
@@ -184,7 +232,81 @@ def limits() -> dict[str, dict]:
     return ci_shard.table().get('qt_function_limits', {})
 
 
-def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, float]]:
+def measured_functions(platform: str) -> dict[str, dict[str, float]]:
+    """The seconds of functions that each run alone, by file; none where they were not timed."""
+    table = json.loads((ROOT / 'tools/ci/app-durations.json').read_text(encoding='utf-8'))
+    return table.get('qt_functions', {}).get(platform, {})
+
+
+def function_cost(case: Path, listed: list[str], known: dict[str, float]) -> list[float]:
+    """Each function's seconds. One not measured counts with all the time it may take.
+
+    That is its estimate or its long allowance in ci-shards.json, or else the file's limit. A data
+    row counts as the average of the measured rows of its function.
+    """
+    settings = limits().get(case.name, {})
+    allowed = settings.get('long_functions', {}) | settings.get('estimates', {})
+    rows: dict[str, list[float]] = {}
+    for one, seconds in known.items():
+        rows.setdefault(one.partition('::')[2].partition(':')[0], []).append(seconds)
+
+    def cost(one: str) -> float:
+        function, _, tag = one.partition('::')[2].partition(':')
+        if tag and function in rows:
+            return mean(rows[function])
+        return allowed.get(function, settings.get('limit', mean(known.values())))
+
+    return [known[one] if one in known else cost(one) for one in listed]
+
+
+def roster(case: Path, known: dict[str, float]) -> list[str]:
+    """The functions of a timed file that the tables name, and a blank for each other one."""
+    settings, rows = limits().get(case.name, {}), data_rows(case)
+    suite = next(iter(known)).partition('::')[0]
+    allowed = settings.get('long_functions', {}) | settings.get('estimates', {})
+    named = [*known, *(f'{suite}::{function}' for function in allowed)]
+    named += [f'{suite}::{function}:{tag}' for function, tags in rows.items() for tag in tags]
+    named = list(dict.fromkeys(named))
+    total = settings.get('functions', 0) + sum(len(tags) - 1 for tags in rows.values())
+    return [*named, *[''] * (total - len(named))]
+
+
+def shares(cost: list[float], count: int) -> list[int]:
+    """The share of each function: the longest first, each to the share with the least so far."""
+    loads, share = [0.0] * count, [0] * len(cost)
+    for index in sorted(range(len(cost)), key=lambda i: (-cost[i], i)):
+        share[index] = loads.index(min(loads))
+        loads[share[index]] += cost[index]
+    return share
+
+
+def members(unit: Unit, listed: list[str]) -> list[str]:
+    """The functions of a file that one of its pieces runs."""
+    case, piece, count = unit
+    if count == 1:
+        return listed
+    known = measured_functions(outcomes.platform()).get(case.name)
+    if not known:
+        return listed[piece::count]
+    share = shares(function_cost(case, listed, known), count)
+    return [one for one, at in zip(listed, share, strict=True) if at == piece]
+
+
+def timed_pieces(case: Path, known: dict[str, float], least: int) -> list[tuple[Unit, float]]:
+    """The pieces of a file whose functions were timed, and the seconds of each."""
+    cost = function_cost(case, roster(case, known), known)
+    count = max(least, math.ceil(sum(cost) / PIECE))
+    took = [0.0] * count
+    for seconds, piece in zip(cost, shares(cost, count), strict=True):
+        took[piece] += seconds
+    return [((case, piece, count), seconds) for piece, seconds in enumerate(took)]
+
+
+def pieces(
+    found: list[Path],
+    seconds: dict[str, float],
+    functions: dict[str, dict[str, float]] | None = None,
+) -> list[tuple[Unit, float]]:
     """Each file's pieces and the seconds of each; a new file counts as the average."""
     average = mean(seconds.values()) if seconds else 1.0
     limited = limits()
@@ -193,20 +315,31 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
     for case in found:
         took = seconds.get(case.name, average)
         settings = limited.get(case.name, {})
+        if known := (functions or {}).get(case.name):
+            units += timed_pieces(case, known, minimum_pieces.get(case.name, 1))
+            continue
         if settings:
             extra = sum(len(tags) - 1 for tags in data_rows(case).values())
             took = settings['limit'] * (settings['functions'] + extra)
+            took += sum(
+                seconds - settings['limit']
+                for seconds in settings.get('long_functions', {}).values()
+            )
         count = max(minimum_pieces.get(case.name, 1), math.ceil(took / PIECE))
         units += [((case, piece, count), took / count) for piece in range(count)]
     return units
 
 
 def split(
-    found: list[Path], seconds: dict[str, float], count: int, start: list[float] | None = None
+    found: list[Path],
+    seconds: dict[str, float],
+    count: int,
+    start: list[float] | None = None,
+    functions: dict[str, dict[str, float]] | None = None,
 ) -> list[list[Unit]]:
     """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
-    units = sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
+    units = sorted(pieces(found, seconds, functions), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
     forced_pieces = ci_shard.table().get('qt_file_pieces', {})
     placements = ci_shard.app_parts(
         [took for _, took in units],
@@ -228,8 +361,10 @@ def measured(platform: str) -> dict[str, float]:
 def loads(platform: str, count: int, start: list[float] | None = None) -> list[float]:
     """The seconds of Qt Quick files in each part."""
     seconds = measured(platform)
-    took = dict(pieces(cases(), seconds))
-    return [sum(took[unit] for unit in part) for part in split(cases(), seconds, count, start)]
+    functions = measured_functions(platform)
+    took = dict(pieces(cases(), seconds, functions))
+    parts = split(cases(), seconds, count, start, functions)
+    return [sum(took[unit] for unit in part) for part in parts]
 
 
 def before(platform: str, count: int) -> list[float] | None:
@@ -247,6 +382,127 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
+def native_command(command: list[str], case: Path) -> tuple[list[str], bool]:
+    if sys.platform.startswith('linux') and case.name in ci_shard.table().get(
+        'qt_opengl_files', ()
+    ):
+        launcher = ROOT / 'tests/fixtures/scan_views/run.sh'
+        return ['bash', str(launcher), *command], True
+    return command, False
+
+
+def stop_case(process: subprocess.Popen, *, isolated: bool) -> None:
+    if not isolated:
+        process.kill()
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=1)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def run_case(
+    command: list[str],
+    case: Path,
+    timeout: float | None,
+    environment: dict[str, str] | None = None,
+) -> int:
+    command, isolated = native_command(command, case)
+    if not isolated:
+        return subprocess.run(command, check=False, env=environment, timeout=timeout).returncode
+    # An OpenGL file owns a private display server as well as a Qt process.
+    with subprocess.Popen(command, env=environment, start_new_session=True) as process:
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            stop_case(process, isolated=isolated)
+            raise
+
+
+def completed_rows(log: Path, offset: int, function: str) -> tuple[int, set[str]]:
+    """Read new, complete Qt Test results for this function only."""
+    rows: set[str] = set()
+    if not log.is_file():
+        return offset, rows
+    with log.open(encoding='utf-8', errors='replace') as report:
+        report.seek(offset)
+        for line in iter(report.readline, ''):
+            if not line.endswith('\n'):
+                break
+            offset = report.tell()
+            if (match := RESULT.match(line)) and match[2] == function and match[3]:
+                rows.add(match[3])
+    return offset, rows
+
+
+def execute_with_row_progress(
+    command: list[str],
+    log: Path,
+    function: str,
+    limit: float,
+    left: float | None,
+    environment: dict[str, str] | None = None,
+    *,
+    case: Path | None = None,
+) -> tuple[int | None, bool]:
+    """Allow a new row its own interval without extending the job deadline."""
+    command, isolated = native_command(command, case) if case is not None else (command, False)
+    began = time.monotonic()
+    inactive = began + limit
+    job_deadline = math.inf if left is None else began + left
+    seen: set[str] = set()
+    offset = 0
+    with subprocess.Popen(command, env=environment, start_new_session=isolated) as process:
+        while process.poll() is None:
+            offset, rows = completed_rows(log, offset, function)
+            if rows - seen:
+                seen.update(rows)
+                inactive = time.monotonic() + limit
+            deadline = min(inactive, job_deadline)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                stop_case(process, isolated=isolated)
+                return None, job_deadline <= inactive
+            try:
+                return process.wait(timeout=min(remaining, 0.1)), False
+            except subprocess.TimeoutExpired:
+                continue
+        return process.returncode, False
+
+
+def native_environment(case: Path, folder: Path) -> dict[str, str]:
+    environment = os.environ | screens(case) | {outcomes.STACKS: str(folder)}
+    if case.name == 'tst_post_release_stability.qml':
+        if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
+            from tests.fixtures.post_release_stability.inputs import (  # noqa: PLC0415 - only the stability case needs these fixtures
+                generate,
+            )
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
+        source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
+        environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
+    if case.name == 'tst_e04_t1_projects.qml' and not environment.get('EDI_ONLINE_SOURCES'):
+        # Without this the app fetches the examples of the last release, not those of this tree.
+        from tests.fixtures.e04_t1.project_actor import (  # noqa: PLC0415 - only this case opens the examples
+            PROJECT_CASES,
+            project_collection,
+        )
+
+        collection = folder / 'collection'
+        collection.mkdir()
+        source = project_collection(collection, PROJECT_CASES, published=True).as_uri()
+        environment['EDI_ONLINE_SOURCES'] = f'cod={source};easydiffraction={source}'
+    return environment
+
+
+def data_row(batch: list[str]) -> str:
+    """The one data row these functions name, or nothing."""
+    return batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
+
+
 def execute(
     runner: str, case: Path, batch: list[str], limit: float | None
 ) -> tuple[dict, bool, bool]:
@@ -254,34 +510,58 @@ def execute(
 
     Also says whether the job's time ran out, and whether the runner exited badly with no failure
     to show for it (a crash). In a file with a function limit, the batch's one function fails when
-    it reaches the limit.
+    it reaches the limit. A run without Qt's closing totals has a failed row of its own, `totals`.
     """
     left = outcomes.seconds_left()
     stop = min((x for x in (left, limit) if x is not None), default=None)
     began = time.monotonic()
+    aggregate = (
+        len(batch) == 1 and ':' not in batch[0].partition('::')[2] and case.name in limits()
+    )
+    out_of_time = False
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / 'report.txt'
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
-        try:
-            status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
-            ).returncode
-        except subprocess.TimeoutExpired:
-            status = None
+        if limit is not None and aggregate:
+            status, out_of_time = execute_with_row_progress(
+                command,
+                log,
+                batch[0],
+                limit,
+                left,
+                native_environment(case, Path(folder)),
+                case=case,
+            )
+        else:
+            try:
+                status = run_case(
+                    command,
+                    case,
+                    None if stop is None else max(stop, 1),
+                    native_environment(case, Path(folder)),
+                )
+            except subprocess.TimeoutExpired:
+                status = None
+                out_of_time = stop == left
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
-    selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
-    done, ended = parse(text, selected)
-    # Without the closing line the last function may have had more data rows.
-    if not ended and done:
-        done.pop(next(reversed(done)))
-    out_of_time = status is None and stop == left
+        stacks = outcomes.crash_stacks(folder)
+    done, ended = parse(text, data_row(batch))
+    if not ended:
+        done = without_cut(text, done, data_row(batch))
     if status is None and not out_of_time:
-        done = {batch[0]: ('failed', f'still running after the {limit:g} s limit for this file\n')}
+        why = 'without a completed data row' if aggregate else 'for this file'
+        done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
     each = (time.monotonic() - began) / max(len(done), 1)
     if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
         print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
-    crashed = status not in {0, None} and all(outcome != 'failed' for outcome, _ in done.values())
+    crashed = status not in {0, None} and (
+        not ended or all(outcome != 'failed' for outcome, _ in done.values())
+    )
+    if not ended:  # what the program does after its last function may not have run
+        why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
+        why += f'{stacks}\n' if stacks else ''
+        done |= {f'{case.stem}::totals': ('failed', why)}
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
 
@@ -295,6 +575,14 @@ def record(target: outcomes.Writer, case: Path, done: dict[str, tuple[str, str, 
         target.end(name(case, function), outcome, each, message, phase=phase, error=where or '')
 
 
+def note_running(
+    target: outcomes.Writer | None, case: Path, batch: list[str], found: dict
+) -> None:
+    """Record the function a cut run was in, the first without a result, as started."""
+    if target and (waiting := [function for function in batch if function not in found]):
+        target.start(name(case, waiting[0]))
+
+
 def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict) -> bool:
     """Whether every failure is a known red that failed where its entry says it does."""
     return all(
@@ -305,9 +593,11 @@ def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict
     )
 
 
-def invocation_limit(case: Path, *, separately: bool) -> float | None:
-    """Apply Qt's configured function timeout outside each independently scheduled process."""
-    limit = limits().get(case.name, {}).get('limit')
+def invocation_limit(case: Path, *, separately: bool, selector: str = '') -> float | None:
+    """Apply the measured function allowance outside each independently scheduled process."""
+    settings = limits().get(case.name, {})
+    function = selector.partition('::')[2].partition(':')[0]
+    limit = settings.get('long_functions', {}).get(function, settings.get('limit'))
     if limit is None and separately:
         configured = os.environ.get('QTEST_FUNCTION_TIMEOUT', '').strip()
         if configured.isdecimal() and (milliseconds := int(configured)) > 0:
@@ -315,42 +605,47 @@ def invocation_limit(case: Path, *, separately: bool) -> float | None:
     return limit
 
 
-def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
-    """Run one file or piece; how many functions ended, and whether all of them are well.
+def run(
+    runner: str,
+    unit: Unit,
+    target: outcomes.Writer | None,
+    known: dict,
+    plan: tuple[list[str], str] | None = None,
+) -> tuple[int, bool]:
+    """Run one file or piece as planned; how many functions ended, and whether all are well.
 
     A function listed as a known red on this platform may fail where its entry says it does. In a
     file with a function limit each function runs alone, so a hang costs that function alone.
     """
     case = unit[0]
-    try:
-        expected = selectors(runner, case)[unit[1] :: unit[2]]
-    except NotLoadedError as error:
-        print(f'qt-tier: {error}'.rstrip(), flush=True)
-        if target:
-            target.start(name(case, unloaded(case)))
-            record(target, case, {unloaded(case): ('failed', str(error), 0.0)})
-        return 1, False
+    plan = plan or planned(runner, unit)
+    expected = plan[0]
+    if plan[1]:
+        print(f'qt-tier: {plan[1]}', flush=True)
+        if target and expected:
+            record(target, case, {expected[0]: ('failed', plan[1], 0.0)})
+        return len(expected), False
     # A piece names its functions; individually scheduled selectors keep their own deadline.
     separately = bool(data_rows(case)) or case.name in ci_shard.table().get('qt_file_pieces', {})
-    limit = invocation_limit(case, separately=separately)
     batches = (
         [[function] for function in expected]
-        if separately or limit is not None
+        if separately or invocation_limit(case, separately=separately) is not None
         else [expected if unit[2] > 1 else []]
     )
-    if target:
-        for function in expected:
-            target.start(name(case, function))
     found: dict[str, tuple[str, str, float]] = {}
     well = True
     while batches:
         batch = batches.pop(0)
-        done, out_of_time, crashed = execute(runner, case, batch, limit)
+        allowance = invocation_limit(
+            case, separately=separately, selector=batch[0] if len(batch) == 1 else ''
+        )
+        done, out_of_time, crashed = execute(runner, case, batch, allowance)
         well = well and not crashed
         if target:
             record(target, case, done)
         found |= done
         if out_of_time:
+            note_running(target, case, batch or expected, found)
             break
         # A crash ends the program. The function it came in is the last one begun or the next, so
         # the first without a result runs alone, and the others go on after it.
@@ -366,6 +661,34 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     if missing:
         print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
     return len(found), well and not missing and all_listed(case, found, known)
+
+
+def planned(runner: str, unit: Unit) -> tuple[list[str], str]:
+    """The functions a part is going to run from a file, or why it cannot run the file."""
+    try:
+        listed = members(unit, selectors(runner, unit[0]))
+    except NotLoadedError as error:
+        return [unloaded(unit[0])], str(error).rstrip()
+    # The runner takes no names for the whole file, so an empty piece must not reach it.
+    return listed, '' if listed else f'{shown(unit)} has no function; see ci-shards.json'
+
+
+def part_units(files: list[Path], platform: str, part: str) -> list[Unit]:
+    """What a part runs, named as K/N."""
+    k, n = (int(number) for number in part.split('/'))
+    if not 1 <= k <= n:
+        raise SystemExit(f'qt-tier: no part {part}')
+    functions = measured_functions(platform)
+    return split(files, measured(platform), n, before(platform, n), functions)[k - 1]
+
+
+def timed_run(runner: str, unit: Unit, target, known: dict, plan) -> tuple[int, bool]:
+    """run(), with a line that says how the file ended."""
+    began = time.monotonic()
+    count, good = run(runner, unit, target, known, plan)
+    took = f'{count} functions, {time.monotonic() - began:.0f} s'
+    print(f'qt-tier: {"passed" if good else "FAILED"} {shown(unit)}, {took}', flush=True)
+    return count, good
 
 
 def main() -> int:
@@ -393,23 +716,31 @@ def main() -> int:
         outcomes.append_list(args.target, 'qt', rows)
         print(f'outcomes: listed {len(rows)} tests of qt')
         return 0
-    k, n = (int(number) for number in args.part.split('/'))
-    if not 1 <= k <= n:
-        raise SystemExit(f'qt-tier: no part {args.part}')
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
     known = {test: red for test, red in known_reds.read().items() if platform in red.platforms}
-    for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
+    mine = part_units(files, platform, args.part)
+    with ThreadPoolExecutor(4) as pool:
+        plans = list(pool.map(lambda unit: planned(args.runner, unit), mine))
+    if target:
+        target.plan([
+            name(unit[0], function)
+            for unit, (listed, _) in zip(mine, plans, strict=True)
+            for function in listed
+        ])
+    for unit, plan in zip(mine, plans, strict=True):
         left = outcomes.seconds_left()
         if left is not None and left <= 0:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
             failed.append(shown(unit))
             break
-        count, good = run(args.runner, unit, target, known)
+        count, good = timed_run(args.runner, unit, target, known, plan)
         ran += count
         if not good:
             failed.append(shown(unit))
+    if target and target.rest() and not failed:
+        failed.append('tests not run')
     print(f'qt-tier: {ran} functions, {len(failed)} files not well: {", ".join(failed) or "none"}')
     return 1 if failed or not ran else 0
 

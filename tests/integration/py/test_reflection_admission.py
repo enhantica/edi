@@ -103,8 +103,7 @@ def test_range_closed_endpoints_and_reversed_bounds_reach_fit(
 
 def require_saved_factor(text, tag, expected):
     assert scalar(text, tag) == pytest.approx(float(f'{expected:.6g}'), rel=1e-12, abs=1e-15), (
-        'Saved computed factors retain the independent value '
-        'at ADR-0092 six-significant-digit precision'
+        'Saved computed factors retain the independent value at six-significant-digit precision'
     )
 
 

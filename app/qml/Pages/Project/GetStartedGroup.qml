@@ -135,7 +135,7 @@ SideBarGroup {
                     labelWidth: loadMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    enabled: false
+                    allowed: false
                     fontIcon: "ed:link-or-open-a-url"
                     text: qsTr("Open project from URL…")
                     toolTip: qsTr("Open an EasyDiffraction project from a web address")
@@ -231,7 +231,7 @@ SideBarGroup {
                     labelWidth: saveMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    enabled: saveMenu.diskWritable
+                    allowed: saveMenu.diskWritable
                     fontIcon: "ed:open-folder"
                     text: qsTr("As project folder…")
                     hint: qsTr("with project.edi")
@@ -303,7 +303,7 @@ SideBarGroup {
                         objectName: exporter !== null ? "project.export." + exporter.key : ""
                         hintRight: true
                         rightPadding: leftPadding
-                        enabled: !WebFiles.available
+                        allowed: !WebFiles.available
                         fontIcon: "ed:save-project-as"
                         text: exporter !== null ? qsTr("As %1…").arg(exporter.program) : ""
                         hint: exporter !== null ? exporter.hint : ""
@@ -645,28 +645,10 @@ SideBarGroup {
     }
     Component {
         id: replaceAskComponent
-        AppDialog {
+        ReplaceProjectDialog {
             id: replaceProject
             objectName: "createProject.replace"
-            property string projectName: ""
-            property string folder: ""
-            title: qsTr("Replace project?")
-            standardButtons: Dialog.Yes | Dialog.Cancel
-            contentWidth: AppSizes.fittedWidth([replaceText])
-            contentHeight: replaceText.implicitHeight
-            onAboutToShow: {
-                const yes = replaceProject.standardButton(Dialog.Yes);
-                yes.text = qsTr("Replace");
-                yes.objectName = "createProject.replace.accept";
-            }
             onClosed: replaceProject.destroy()
-
-            EaElements.Label {
-                id: replaceText
-                width: replaceProject.contentWidth
-                wrapMode: Text.Wrap
-                text: qsTr("A project named %1 already exists in %2. Replace it?").arg(replaceProject.projectName).arg(replaceProject.folder)
-            }
         }
     }
 

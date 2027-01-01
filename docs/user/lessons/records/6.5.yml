@@ -279,14 +279,15 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The template fits 3114 of the 3163 points it loads: the others are in the excluded regions, 0° to 3.8° and 62.3°
-    to 180°. The s.u. in these files are tiny, about 1800 on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
-    the misfit with the s.u.: the typical misfit is about 12000 times the s.u., the square root of 1.42×10⁸. It grows as
-    the s.u. shrink, so here it says that the s.u. are much smaller than the misfit, not how good the model is. Rwp, about
-    4.5 %, also weighs each point by its s.u., but one common factor on every s.u. cancels in its ratio: it depends only on
-    how the s.u. compare from point to point. Rp, about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated|
-    over the sum of measured. Judge the fit by Rwp and Rp together with the residual, whose largest value, about 1.0×10⁸,
-    is on the tallest peak near 11.07°.'
+  explain: 'The template loads 3358 points and fits 3114 of them. The other 244 are left out: 195 were not measured, all
+    below 3.7°, and 49 were measured but are in the excluded regions, 0° to 3.8° and 62.3° to 180°. The s.u. in these
+    files are tiny, about 1800 on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares the misfit with the
+    s.u.: the typical misfit is about 12000 times the s.u., the square root of 1.42×10⁸. It grows as the s.u. shrink, so
+    here it says that the s.u. are much smaller than the misfit, not how good the model is. Rwp, about 4.5 %, also
+    weighs each point by its s.u., but one common factor on every s.u. cancels in its ratio: it depends only on how the
+    s.u. compare from point to point. Rp, about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated|
+    over the sum of measured. Judge the fit by Rwp and Rp together with the residual, whose largest value, about
+    1.0×10⁸, is on the tallest peak near 11.07°.'
 - id: step-05
   action: Select the series fitting mode.
   python: '# Each file in turn, starting from the template: set the mode back to sequential
@@ -380,8 +381,8 @@ steps:
   - title: Read the scan results
     text: 'The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file''s fit ended
       normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about
-      2.5 % to 4.0 %, for the fit quality. **Points skipped** counts the points a fit leaves out because their intensity is
-      negative. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
+      2.5 % to 4.0 %, for the fit quality. **Points skipped** counts the points a fit leaves out because they have no usable uncertainty and their intensity is negative; a point with intensity 0 counts too when
+      its file gives no uncertainty. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results

@@ -13,8 +13,12 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def run_actor(tmp_path, function):
+    selectors = [function]
     if function == 'DictionaryDisplay::test_page:experiment':
         run_actor(tmp_path, 'DescriptionLoadState::test_description_load_state')
+        selectors.append('DictionaryDisplay::test_instrument_selectors')
+    if function == 'DictionaryDisplay::test_category:peak':
+        selectors.append('DictionaryDisplay::test_category:peak-desktop')
     assert (ROOT / 'core/include/edi/display.hpp').is_file(), (
         'The app consumes the public dictionary through its core display bridge'
     )
@@ -60,11 +64,7 @@ def run_actor(tmp_path, function):
             str(binary),
             '-input',
             str(ROOT / 'tests/unit/app/tst_dictionary_display.qml'),
-            *(
-                [function, 'DictionaryDisplay::test_instrument_selectors']
-                if function == 'DictionaryDisplay::test_page:experiment'
-                else [function]
-            ),
+            *selectors,
             '-o',
             '-,txt',
         ],

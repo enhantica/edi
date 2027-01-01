@@ -33,7 +33,9 @@ same class kept coming back in lessons not yet looked at.
    card must resolve to a visible element. The outline is a 2 px line completely outside its element (the owner,
    2026-12-29, replacing 2 px in): 1 px clear of an element that draws a box, and 4 px clear of one that is only text
    or icons, across no wider than its text and icons, unless it draws a tick or a circle beside its text or is a row
-   as wide as its menu, which is framed whole. A box is one the element always draws, a table's border included, not one that shows under the
+   as wide as its menu, which is framed whole. A control and the text that names it share one frame: the text beside a
+   tick, the label above a field, and the name in front of a value on the Project page. The arrow still points at
+   the control itself. A box is one the element always draws, a table's border included, not one that shows under the
    pointer. Its corners are concentric with the element's. At the border of the window, or of the open menu a row is in,
    a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
    sides stay outside; its corners are square, but in a rounded window corner it takes that rounding. An element cut by
@@ -55,8 +57,8 @@ same class kept coming back in lessons not yet looked at.
    leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty
-   space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
-   the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
+   space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. In
+   a small window the step brings the side its control is on (ADR-0103 W7). A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The card stays anchored to the same midpoint as its rendered height changes when text reflows. The learner can move the card by its header grip.
    Try a wider or narrower card with the same font. The card floats over the current layout. Its placement never
@@ -78,6 +80,13 @@ same class kept coming back in lessons not yet looked at.
    Empty space inside a modeless tool can hold the card if the tool's title, controls, labels and populated results
    stay clear. Keep automatic parameter controls clear where they remain visible beside the assistant pane.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
+   Wherever its place comes from (the search, a drag, a new window size), a card stays inside the window, between the app
+   bar and the status bar, and off its target and all the step reads; one check decides (`TutorialPanel.keepsClear`). A
+   dragged card and a card beside a whole view keep off the tabs too. Where no place passes, as beside a view that fills a
+   small window, the card stands over a bar, leaves the data in sight and says "Make the window larger to see this." The
+   introduction and the last card are never wider or higher than the window, and a longer text scrolls in them.
+   Pages have views and Text tabs of the same names: the frame goes only around the one on the step's own page and tab.
+   On another page the card says which page to open.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
    A tutorial starts with the workflow sidebar visible. A connected assistant stays signed in and opens when the
@@ -89,11 +98,11 @@ same class kept coming back in lessons not yet looked at.
    The card's title says the action. A card is laid out as one small muted header row (the section name and Step N of
    M), a thin line, then the instruction as its main, larger text. Its colours are the theme's amber tokens
    (`AppColors.calloutBackground`, `calloutBorder`, `calloutHeader`). The light theme uses cream `#FFF2DC` and
-   the dark theme uses `#5E4522`, a 1 px `#E9A23B` border and `#C9A46A` header text. The instruction uses the
-   ordinary text colour. The target outline and header divider use the border colour. The navigation icons match
-   the status bar's size and use the header's colour. Hover, press and keyboard focus use `calloutButtonHover`
-   (`#F6DEB8` in light, `#785830` in dark). The vertically centred grip says **Drag to move**. The card sits
-   above the status bar and below the app bar.
+   `#96661D` header text; the dark theme uses `#5E4522`, a 1 px `#E9A23B` border and `#D6B378` header text. Both
+   header colours keep 4.5:1 contrast against the card. The instruction uses the ordinary text colour. The target
+   outline and header divider use the border colour. The navigation icons match the status bar's size and use the
+   header's colour. Hover, press and keyboard focus use `calloutButtonHover` (`#F6DEB8` in light, `#785830` in dark).
+   The vertically centred grip says **Drag to move**. The card sits above the status bar and below the app bar.
    It has no arrow or outline when the step uses no visible control. Modal dialogs appear above the card.
 4. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
    runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list,

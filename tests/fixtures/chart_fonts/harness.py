@@ -65,6 +65,10 @@ def observe(scratch):
             'The font witness requires one pinned browser-toolchain node executable'
         )
     output = scratch / 'fonts.json'
+    inventory = Path(__file__).with_name('cases.json')
+    # One browser tab per case. The driver allows 30 s each for navigation and
+    # a real observation and 5 s for its screenshot, plus browser startup/close.
+    watchdog = 60 + 65 * len(json.loads(inventory.read_text()))
     subprocess.run(
         [
             str(nodes[0]),
@@ -73,12 +77,12 @@ def observe(scratch):
             str(output),
             str(pinned_browser(toolchain)),
             str(toolchain / 'playwright/node_modules/playwright-core/index.mjs'),
-            str(Path(__file__).with_name('cases.json')),
+            str(inventory),
         ],
         cwd=ROOT,
         env=env,
         check=True,
-        timeout=150,
+        timeout=watchdog,
     )
     validate(receipt)
     result = json.loads(output.read_text())

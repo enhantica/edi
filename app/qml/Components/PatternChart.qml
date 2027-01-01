@@ -241,10 +241,10 @@ Item {
     readonly property real titleGutter: Math.round(em * 1.6)
     // The toolbar ends at the plot areas' right border, one em above the main one. A report figure has no toolbar; its
     // plot starts no closer to the frame's top than to its sides (the owner, 2026-10-13).
-    readonly property real topHeight: chart.report && !chart.reportToolbar ? Math.max(sideMargin, rightMargin) + (chart.reliability !== "" ? Math.round(em * 1.5) : 0) : topMargin + toolbarLines.height + belowToolbar + (chart.reliability !== "" ? Math.round(em * 1.5) : 0)
+    readonly property real topHeight: chart.report && !chart.reportToolbar ? Math.max(sideMargin, rightMargin) : topMargin + toolbarLines.height + belowToolbar + (chart.reliability !== "" ? Math.round(em * 1.5) : 0)
     // A report figure's reliability text (edi::reliability_text), above its main plot at the left; the app's own
-    // charts show it in the page's selector line.
-    readonly property string reliability: chart.report && chart.report.modelRevision >= 0 ? chart.report.reliability(chart.reportExperiment) : ""
+    // charts show it in the page's selector line. The PDF writes it as text over the figure, which has no toolbar.
+    readonly property string reliability: chart.report && chart.reportToolbar && chart.report.modelRevision >= 0 ? chart.report.reliability(chart.reportExperiment) : ""
     // The panes' heights, as easydiffractionbeta divides them: of what the toolbar and the x axis leave, the
     // main pane takes 0.7 and the residual 0.3, each less half of what the tick rows take between them. A
     // structure's row is 1.5 em high, in a pane half an em higher.
@@ -566,8 +566,9 @@ Item {
         yMax: controller.yMax
     }
 
-    // How far the plot areas' right border is from the chart's edge: the block selector row above ends there too.
-    readonly property real toolbarRightInset: width - (mainView.x + mainView.plotArea.x + mainView.plotArea.width)
+    // Where the toolbar's span ends: with the block selector row above, or in a report preview, which has no such row, at
+    // the plot areas' right border.
+    readonly property real toolbarRightInset: chart.report ? width - (mainView.x + mainView.plotArea.x + mainView.plotArea.width) : AppSizes.selectorRowRightMargin
 
     // The toolbar, the one rule of every chart's (ToolbarLines; the owner, 2026-10-24): every control on one line,
     // centred under the block selector row, when they fit; else the comboboxes above and the buttons below. The
@@ -815,7 +816,7 @@ Item {
         LineSeries {
             id: calculatedBarsTop
             objectName: "chart.series.calc.bars.top"
-            color: chart.singleCrystal && controller.thinBars ? chart.structureColor : controller.calculatedColor
+            color: controller.calculatedBarColor
             width: 1
         }
     }
@@ -823,6 +824,8 @@ Item {
     // A page's chart follows the app's one pattern view (edi ADR-0017 §15): its ranges and its toolbar's choices. Only
     // the shown chart writes them, so a chart being made or a hidden one never moves the others.
     readonly property bool followsSharedView: chart.settingsPage === "pattern"
+    // A single crystal's reflections have their own ranges and axis, but the same remembered toolbar choices.
+    readonly property bool followsSharedToolbar: chart.followsSharedView || chart.singleCrystal && !chart.report
     Binding {
         target: controller
         property: "viewRanges"
@@ -839,19 +842,19 @@ Item {
         target: toolbar
         property: "legendShown"
         value: Preferences.patternLegendShown
-        when: chart.followsSharedView
+        when: chart.followsSharedToolbar
     }
     Binding {
         target: toolbar
         property: "hoverShown"
         value: Preferences.patternHoverShown
-        when: chart.followsSharedView
+        when: chart.followsSharedToolbar
     }
     Binding {
         target: toolbar
         property: "pointerMode"
         value: Preferences.patternPointerMode
-        when: chart.followsSharedView
+        when: chart.followsSharedToolbar
     }
     Connections {
         target: controller
@@ -867,7 +870,7 @@ Item {
     }
     Connections {
         target: toolbar
-        enabled: chart.followsSharedView && chart.shown
+        enabled: chart.followsSharedToolbar && chart.shown
         function onLegendShownChanged() {
             ApplicationInfo.patternViewChanged(1);
         }

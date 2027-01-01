@@ -10,6 +10,7 @@ import zlib
 from decimal import Decimal
 from pathlib import Path
 
+import gemmi
 import pytest
 
 from tests.conftest import corpus_case_dir
@@ -23,6 +24,7 @@ from tests.fixtures.fittability.calculated_bytes import (
     restore_calculated_reflections,
 )
 from tests.fixtures.fittability.position_spelling import check_source_spelling
+from tests.fixtures.fittability.saved_field_rules import six_digits
 from tests.fixtures.fittability.saved_reference import (
     FITTED_NAMES,
     fingerprints,
@@ -38,7 +40,9 @@ from tests.fixtures.project_categories.historical_bytes import (
     prior_digest,
 )
 from tests.fixtures.project_categories.profile_spelling import profile_schema_five
-from tests.fixtures.project_save import fit_scope
+from tests.fixtures.project_save import fit_identity, fit_scope
+from tests.fixtures.project_save.authored_values import restore_frozen_spelling
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 API = 'edi'
@@ -48,6 +52,35 @@ ORIGINAL = json.loads((ROOT / 'tests/fixtures/fittability/saved-before-rounded.j
 TRANSITIONS = json.loads(
     (ROOT / 'tests/fixtures/fittability/rounded-save-transitions.json').read_text()
 )['changes']
+
+
+# Saved fits from before a result named its points and weights (ADR-0152).
+FITS_WITHOUT_IDENTITY = ('tests/fixtures/fit_tables/one', 'tests/fixtures/fit_tables/five')
+
+
+def fit_figures(text):
+    """The factors a fit result holds, for the whole fit and for each experiment."""
+    block = gemmi.cif.read_string('data_fit\n' + text).sole_block()
+    names = ('prof_r_factor', 'prof_wr_factor', 'prof_wr_expected', 'prof_cr_factor')
+    names = (*names, 'prof_cwr_factor')
+    figures = {
+        name: block.find_value('_fit_result.' + name) for name in ('reduced_chi_square', *names)
+    }
+    columns = ('n_data_points', 'chi_square', *names)
+    for row in block.find('_fit_result_bank.', ['experiment_id', *columns]):
+        figures |= {f'{row[0]}.{name}': row[i] for i, name in enumerate(columns, 1)}
+    return figures
+
+
+def check_kept_figures(source, saved):
+    given = fit_figures(source)
+    assert None not in given.values() and len(given) > 6, 'The input states every figure'
+    assert {name: Decimal(value) for name, value in fit_figures(saved).items()} == {
+        name: six_digits(Decimal(value)) for name, value in given.items()
+    }, 'A fit that does not name its points keeps the figures of the input file'
+    assert 'points_digest' not in saved and 'dataset_weight' not in saved, (
+        'Save does not invent which points an older fit had'
+    )
 
 
 def _pin_fitted_line(content, prefix, expected):
@@ -67,7 +100,7 @@ def _pin_fitted_line(content, prefix, expected):
         assert len(tokens) == len(expected), 'Fitted output retains every pinned numeric column'
         for token, pin in zip(tokens, expected, strict=True):
             assert numbers(token) == pytest.approx(numbers(pin), rel=5e-9, abs=5e-10), (
-                'Fitted values and s.u. match the main regression pin at ADR-0057 precision: '
+                'Fitted values and s.u. match the main regression pin as reported: '
                 + prefix.decode()
             )
         pins = iter(expected)
@@ -92,10 +125,11 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
         'The complete ordered transition chain must reach exactly the current saved-byte pins'
     )
     api = importlib.import_module(API)
+    project_source = ROOT / fixed_source_path(case)
     if case == 'tests/fixtures/e04_t1/reference/unused-free':
         with warnings.catch_warnings(record=True) as notes:
             warnings.simplefilter('always')
-            project = api.Project.load(staged(ROOT / case, tmp_path / 'input', rule))
+            project = api.Project.load(staged(project_source, tmp_path / 'input', rule))
         assert (
             sum(
                 'unfittable_free_ignored' in str(note.message)
@@ -109,7 +143,7 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
         actual = fingerprints(
             tmp_path / 'saved',
             order_reference=REFERENCE['projects'][case][rule],
-            source=ROOT / case,
+            source=project_source,
         )
         saved = native_edi_bytes((tmp_path / 'saved/experiments/dream.edi').read_bytes())
         fixed = b'_instrument_profile.broad_lorentz_gamma_1 0.1\n'
@@ -120,7 +154,7 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
         restored = profile_schema_five(
             saved.replace(fixed, b'_instrument_profile.broad_lorentz_gamma_1 0.1()\n')
         )
-        source = (ROOT / case / 'experiments/dream.edi').read_bytes().splitlines()
+        source = (project_source / 'experiments/dream.edi').read_bytes().splitlines()
         assert (
             b'_edi.schema_version 3' in source and restored.count(b'_edi.schema_version 5\n') == 1
         ), 'The regression compares a schema-six save to the exact schema-three experiment pin'
@@ -136,31 +170,40 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             pattern = rb'(?m)^' + prefix + suffix.encode() + rb' [^\n]+\n'
             restored, count = re.subn(pattern, rb'\g<0>' + b'\n'.join(fields) + b'\n', restored)
             assert count == 1, 'The archived zero-width pair follows one saved profile anchor'
-        actual['experiments/dream.edi'] = prior_digest(
-            restored.replace(b'_edi.schema_version 5\n', b'_edi.schema_version 3\n', 1),
-            REFERENCE['projects'][case][rule]['experiments/dream.edi'],
-            name='experiments/dream.edi',
-        )
+        if (
+            actual['experiments/dream.edi']
+            != REFERENCE['projects'][case][rule]['experiments/dream.edi']
+        ):
+            actual['experiments/dream.edi'] = prior_digest(
+                restore_frozen_spelling(
+                    restored.replace(b'_edi.schema_version 5\n', b'_edi.schema_version 3\n', 1),
+                    (project_source / 'experiments/dream.edi').read_bytes(),
+                ),
+                REFERENCE['projects'][case][rule]['experiments/dream.edi'],
+                name='experiments/dream.edi',
+            )
     else:
         actual = snapshot(
-            api, ROOT / case, tmp_path, rule, order_reference=REFERENCE['projects'][case][rule]
+            api, project_source, tmp_path, rule, order_reference=REFERENCE['projects'][case][rule]
         )
     if case == SILICON or case in PRASEODYMIUM:
         name = 'structures/si.edi' if case == SILICON else 'structures/structure.edi'
-        actual[name] = prior_digest(
-            restore_representative((tmp_path / 'saved' / name).read_bytes(), case),
-            REFERENCE['projects'][case][rule][name],
-            name=name,
-        )
+        representative = restore_representative((tmp_path / 'saved' / name).read_bytes(), case)
+        if actual[name] != REFERENCE['projects'][case][rule][name]:
+            actual[name] = prior_digest(
+                representative,
+                REFERENCE['projects'][case][rule][name],
+                name=name,
+            )
     if case == 'tests/fixtures/table_display':
-        # This project carries its metadata helper as an opaque attachment. Bind
-        # the original fixture to 91d3ed43a and the current attachment to 61982e933.
+        # The archived receipt covers the earlier attachment. Save copies the
+        # current input attachment byte for byte even if its script has changed.
         assert transitioned['metadata_bytes.py'] == (
             '9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb'
         ), 'Both uncertainty rules retain the original attached helper digest'
-        assert actual['metadata_bytes.py'] == (
-            '3898b19b5ceb687ed00b8e80de698dd4a894e33a24449e9ba23667871b67376e'
-        ), 'Save must copy the complete committed metadata helper verbatim'
+        assert (tmp_path / 'saved/metadata_bytes.py').read_bytes() == (
+            project_source / 'metadata_bytes.py'
+        ).read_bytes(), 'Save must copy the complete committed metadata helper verbatim'
         actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
         # The drawing helper reads the text of a missing uncertainty from the app since then.
         assert transitioned['run_functions.cjs'] == (
@@ -170,8 +213,13 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             '7658ab350eec225dc4789bd1e1eb566697a6023b2f9529b806b3e25d235dee42'
         ), 'Save must copy the complete committed drawing helper verbatim'
         actual['run_functions.cjs'] = transitioned['run_functions.cjs']
+    if case in FITS_WITHOUT_IDENTITY:
+        check_kept_figures(
+            (project_source / 'analysis/analysis.edi').read_text(),
+            (tmp_path / 'saved/analysis/analysis.edi').read_text(),
+        )
     for saved in (tmp_path / 'saved/experiments').glob('*.edi'):
-        source = ROOT / case / 'experiments' / saved.name
+        source = project_source / 'experiments' / saved.name
         check_source_spelling(saved.read_bytes(), source.read_bytes())
     check_project_spacing(tmp_path / 'saved')
     assert actual == REFERENCE['projects'][case][rule], (
@@ -273,7 +321,11 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         # The fit of the one experiment states its scope, an item newer than the pin (ADR-0154).
         fit_scope.without_scope(
             historical_fit_membership(
-                native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
+                # So do the points and the weight of the fit (ADR-0152).
+                fit_identity.without_identity(
+                    native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
+                    {'experiment': 1.0},
+                ),
                 fitted_ids=FITTED_NAMES,
             ),
             'single',
@@ -314,7 +366,34 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         experiment = _pin_fitted_line(
             experiment, prefix.encode(), pinned('experiments/experiment.edi', prefix)
         )
-    experiment = restore_calculated_reflections(experiment, reference_experiment(rule))
+    # Repeating this same fit with only the old mosaic spread (101811)
+    # recovers every frozen calculated reflection byte under both s.u. rules.
+    transitions = {
+        'iucr_19': {b'98': (b'2037.57', b'2037.58')},
+        'iucr_99': {
+            b'50': (b'711.221', b'711.222'),
+            b'132': (b'382.573', b'382.574'),
+            b'216': (b'2492.03', b'2492.04'),
+        },
+    }
+    source = corpus_case_dir('single-crystal-page-cwl-tbti-isotropic-extinction') / 'project'
+    given = re.findall(
+        rb'(?m)^_extinction\.mosaic_spread[ \t]+(\S+)$',
+        (source / 'experiments/experiment.edi').read_bytes(),
+    )
+    assert given == [b'101810.87303300256'], 'The fixed mosaic spread comes from the input'
+    prefix = b'_extinction.mosaic_spread '
+    assert experiment.count(prefix + given[0] + b'\n') == 1, (
+        'The fitted experiment retains the exact fixed mosaic spread'
+    )
+    previous = format(six_digits(Decimal(given[0].decode())), 'f').encode()
+    experiment = experiment.replace(prefix + given[0] + b'\n', prefix + previous + b'\n')
+    experiment = restore_calculated_reflections(
+        experiment, reference_experiment(rule), transitions=transitions[rule]
+    )
+    experiment = restore_frozen_spelling(
+        experiment, (source / 'experiments/experiment.edi').read_bytes()
+    )
     actual['experiments/experiment.edi'] = prior_digest(
         experiment,
         REFERENCE['fit_projects'][case][rule]['experiments/experiment.edi'],

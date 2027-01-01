@@ -23,6 +23,18 @@ TestCase {
         appWindow.destroy();
         Probe.releaseScratchProjects();
     }
+    function openBackgroundWindow() {
+        appWindow = application.createObject(null);
+        verify(appWindow !== null, "Read-only acceptance must use the production app window");
+        // Wide enough for the sidebar beside the main view (edi ADR-0103), and low enough that the authored rows
+        // overflow the sidebar on any test screen.
+        appWindow.showNormal();
+        appWindow.width = 1280;
+        appWindow.height = 640;
+        tryCompare(appWindow, "width", 1280, 2000, "The background fixture opens at 1280 px wide");
+        tryCompare(appWindow, "height", 640, 2000, "The background fixture opens at 640 px high");
+        verify(waitForRendering(appWindow.contentItem), "The 1280 × 640 background window must render");
+    }
     function control(name) {
         const result = Ui.find(Ui.page(appWindow), name, true);
         verify(result !== null, "The active Experiment pane must expose stable control " + name);
@@ -60,9 +72,7 @@ TestCase {
                "The app must open authored rows before its first estimate: " + kind);
         // Open the fixture before Main constructs its charts; the ownership
         // workflow does not need an empty-project chart and its replacement.
-        appWindow = application.createObject(null);
-        verify(appWindow !== null, "Read-only acceptance must use the production app window");
-        verify(waitForRendering(appWindow.contentItem), "The read-only table window must render");
+        openBackgroundWindow();
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
         selectPane("tools", "background_estimate");
         const pointType = kind === "line-segment";
@@ -178,9 +188,7 @@ TestCase {
                text.replace("_background_estimate.mode manual", "_background_estimate.mode auto")),
                "The Manual-return fixture changes only the mode to the unchanged post-refusal Auto state");
         verify(Session.openProject(input), "The Manual-return control must load its actual persisted Auto state");
-        appWindow = application.createObject(null);
-        verify(appWindow !== null && waitForRendering(appWindow.contentItem),
-               "Manual return must use the rendered full production window");
+        openBackgroundWindow();
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
         selectPane("basic", "background");
         const pointType = kind === "line-segment";

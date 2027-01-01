@@ -7,19 +7,24 @@
       "kind": "committed-document",
       "record_sha256": "1e7d37b0cde11ad37851f297381f8bc51e5f0ab80b919a9e9cf0fe388cae437e"
     },
-    "engine": "FullProf 8.40 (references); edi (regression pins)",
+    "engine": "FullProf 8.40 (references); Wang et al., 1994 (O1 x of Al2O3); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_yalo3-al2o3-spodi/reference.json",
     "provenance": "PROVENANCE.md",
     "fast_descent": {
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins after fast descent became the default. The iteration count comes from CI run 49013322069 and the fit quality from the local fast descent CLI replay."
+    },
+    "new_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 56.0,
-      "kind": "reference",
+      "value": 52.0,
+      "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
@@ -30,21 +35,21 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 13.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 9.732528997,
+      "value": 10.11028143,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
-    "param.Al2O3.Al1.adp_iso.value": {
-      "value": -0.19099122,
+    "param.Al2O3.O1.fract_x.value": {
+      "value": 0.3063,
       "kind": "reference",
-      "tol_abs": 0.57244706,
+      "tol_abs": 0.0058,
       "tol_rel": null
     }
   },
@@ -52,8 +57,8 @@
     "asymmetry-off": {
       "quantities": {
         "n_free": {
-          "value": 52.0,
-          "kind": "reference",
+          "value": 48.0,
+          "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
@@ -63,28 +68,16 @@
           "tol_abs": 0.00669686419,
           "tol_rel": null
         },
-        "param.Al2O3.Al1.adp_iso.value": {
-          "value": -0.67113012,
-          "kind": "reference",
-          "tol_abs": 0.547678203,
-          "tol_rel": null
-        },
         "param.Al2O3.O1.fract_x.value": {
-          "value": 0.36141068,
-          "kind": "reference",
-          "tol_abs": 0.006688989262,
-          "tol_rel": null
-        },
-        "param.Al2O3.O1.adp_iso.value": {
-          "value": 0.063122012,
-          "kind": "reference",
-          "tol_abs": 0.4774451522,
+          "value": 0.3108209752,
+          "kind": "regression-pin",
+          "tol_abs": 0.007537353878,
           "tol_rel": null
         },
         "param.Al2O3.cell_length_a.value": {
-          "value": 4.756124,
-          "kind": "reference",
-          "tol_abs": 0.0008106637538,
+          "value": 4.756999055,
+          "kind": "regression-pin",
+          "tol_abs": 0.0008784770476,
           "tol_rel": null
         },
         "param.Al2O3.cell_length_c.value": {
@@ -178,16 +171,72 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 6.0,
+          "value": 9.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 12.88889206,
+          "value": 13.42769801,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null
+        }
+      }
+    }
+  },
+  "references": {
+    "engine": "FullProf 8.40, from the start O1 x = 0.35",
+    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_yalo3-al2o3-spodi/reference.json",
+    "project": "tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi",
+    "difference": "The values belong to the model with both B iso of Al2O3 free and the range 4 to 153.95 degrees; the project now fixes them at 0.1 and fits 10 to 152 degrees. From its new start, O1 x and cell a of Al2O3 end in another minimum.",
+    "quantities": {
+      "n_free": {
+        "value": 56.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
+      "param.Al2O3.Al1.adp_iso.value": {
+        "value": -0.19099122,
+        "kind": "reference",
+        "tol_abs": 0.57244706,
+        "tol_rel": null
+      }
+    },
+    "variants": {
+      "asymmetry-off": {
+        "quantities": {
+          "n_free": {
+            "value": 52.0,
+            "kind": "reference",
+            "tol_abs": 0.0,
+            "tol_rel": null
+          },
+          "param.Al2O3.Al1.adp_iso.value": {
+            "value": -0.67113012,
+            "kind": "reference",
+            "tol_abs": 0.547678203,
+            "tol_rel": null
+          },
+          "param.Al2O3.O1.fract_x.value": {
+            "value": 0.36141068,
+            "kind": "reference",
+            "tol_abs": 0.006688989262,
+            "tol_rel": null
+          },
+          "param.Al2O3.O1.adp_iso.value": {
+            "value": 0.063122012,
+            "kind": "reference",
+            "tol_abs": 0.4774451522,
+            "tol_rel": null
+          },
+          "param.Al2O3.cell_length_a.value": {
+            "value": 4.756124,
+            "kind": "reference",
+            "tol_abs": 0.0008106637538,
+            "tol_rel": null
+          }
         }
       }
     }
