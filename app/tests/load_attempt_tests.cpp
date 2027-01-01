@@ -10632,9 +10632,11 @@ private slots:
         };
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         QSignalSpy fitRefused(fit, &FitViewModel::refused);
+        QSignalSpy fitFinished(fit, &FitViewModel::finished);
         fit->start();
         QVERIFY2(fit->running(), qPrintable(fit->unavailableReason()));
-        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QTRY_VERIFY2_WITH_TIMEOUT(fitFinished.count() == 1 && settled() && !fit->finishing(),
+                                  "The ordinary fit has delivered its result before Save begins", 60000);
         QCOMPARE(fitRefused.count(), 0);
         QVERIFY(project->project().fit_result.held());
         QCOMPARE(read(pattern), before);

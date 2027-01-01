@@ -3276,6 +3276,35 @@ private slots:
                      file.write("the only copy\n") == 14, "The assistant's requested name holds an unrelated regular file");
         }
 
+        // A report's first save starts from a catalogue example with no place of its own.
+        const bool first = route == QLatin1String("report");
+        const QString example = QStringLiteral("pd-neut-cwl_y2o3-spodi");
+        const QByteArray oldSources = qgetenv("EDI_ONLINE_SOURCES");
+        const auto restoreSources = qScopeGuard([&] { qputenv("EDI_ONLINE_SOURCES", oldSources); });
+        QTemporaryDir source;
+        if (first) {
+            QVERIFY(source.isValid());
+            const QString archive = source.filePath("example.zip");
+            edi::write_project_archive(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project",
+                                       archive.toStdString());
+            QFile archived(archive);
+            QVERIFY2(archived.open(QIODevice::ReadOnly), "The local catalogue serves the fixed project archive");
+            const auto payload = archived.readAll();
+            QVERIFY(!payload.isEmpty());
+            const QJsonObject file{{"path", "example.zip"}, {"format", "zip"}, {"bytes", payload.size()},
+                {"sha256", QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex())}};
+            const QJsonObject entry{{"id", example}, {"kind", "project"}, {"name", "Y2O3"},
+                {"files", QJsonArray{file}}};
+            QFile index(source.filePath("index.json"));
+            QVERIFY(index.open(QIODevice::WriteOnly));
+            const auto document = QJsonDocument(QJsonObject{{"schema", "edi-data-index/1"},
+                {"entries", QJsonArray{entry}}}).toJson();
+            QCOMPARE(index.write(document), document.size());
+            const auto cod = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/cod/")).toString();
+            qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" +
+                    QUrl::fromLocalFile(source.path()).toString() + "/").toUtf8());
+        }
+
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -3289,17 +3318,20 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        // The assistant suggests a place beside the open archive. The report's first save needs a project with data and no
-        // place of its own: an example of this build opens as a copy.
-        const bool first = route == QLatin1String("report");
-        QString open = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project");
-        if (!first) {
+        if (first) {
+            QSignalSpy opened(session, &edi_app::Session::exampleOpenFinished);
+            QVERIFY2(session->openExample(example), qPrintable(session->lastError()));
+            QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 15000);
+            QVERIFY2(opened.constFirst().at(1).toBool(), qPrintable(session->lastError()));
+            QCOMPARE(session->openedExample(), example);
+        } else {
+            // The assistant suggests a place beside the open archive.
             const QString folder = places.filePath(QStringLiteral("folder"));
-            open = places.filePath(QStringLiteral("open.zip"));
+            const QString archive = places.filePath(QStringLiteral("open.zip"));
             QVERIFY(copyEditableProject(QDir(folder)));
-            edi::write_project_archive(folder.toStdString(), open.toStdString());
+            edi::write_project_archive(folder.toStdString(), archive.toStdString());
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(archive)), qPrintable(session->lastError()));
         }
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(open)), qPrintable(session->lastError()));
         QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->needsSaveAs() == first, qPrintable(session->lastError()), 15000);
         QTRY_VERIFY(session->project()->readyForEdit());
 
@@ -5434,9 +5466,23 @@ private slots:
         if (QTest::currentTestFailed()) return;
         made(true, shown);
         if (QTest::currentTestFailed()) return;
-        const auto on = shown.split('\n'), off = ordinary.split('\n');
-        for (qsizetype line = 0; line < std::min(on.size(), off.size()); ++line) QCOMPARE(on.at(line), off.at(line));
+        // For the authored cubic angles and Co occupancy, the shown editor can retain
+        // an explicit decimal point on the integer. All other fields compare as written.
+        const auto written = [](QString text) {
+            static const QRegularExpression rightAngle(R"((?m)^(_cell\.angle_(?:alpha|beta|gamma) 90)\.$)");
+            static const QRegularExpression fullOccupancy(R"((?m)^(Co Co \S+ \S+ \S+ \S+ \S+ 1)\.( \S+ Biso)$)");
+            text.replace(rightAngle, QStringLiteral("\\1"));
+            text.replace(fullOccupancy, QStringLiteral("\\1\\2"));
+            return text.split('\n');
+        };
+        const auto on = written(shown), off = written(ordinary);
         QCOMPARE(on.size(), off.size());
+        QStringList differences;
+        for (qsizetype line = 0; line < on.size(); ++line) {
+            if (on.at(line) != off.at(line))
+                differences << QStringLiteral("Line %1: shown [%2], ordinary [%3]").arg(line + 1).arg(on.at(line), off.at(line));
+        }
+        QVERIFY2(differences.isEmpty(), qPrintable(differences.join(u'\n')));
     }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
     // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
@@ -7518,6 +7564,7 @@ private slots:
             const auto* readout = edi_app::test::status_chi_readout(window);
             QVERIFY(readout && readout->isVisible());
             fit_status_bar = readout->property("text").toString();
+            QVERIFY2(fit_status_bar.contains(QChar(u'→')), "The just-finished fit shows both chi-square values");
             QCOMPARE(fit_status_bar.section(QChar(u'→'), -1), fit_chi);
             fit_rows = fit->results()->count();
             QVERIFY(fit_rows > 0);
@@ -7572,7 +7619,8 @@ private slots:
             QVERIFY2(stopped, "The assistant's Auto fit was admitted and stopped");
             QTRY_VERIFY_WITH_TIMEOUT(!session.project()->fitHoldsProject() && !session.project()->calculating(), 60000);
             QCOMPARE(stagedState(*session.project()->assistantProject()), accepted_state);
-            check_result(window, fit_status_bar, fit_chi, fit_rows);
+            // Rollback shows the previous saved fit record, which has only the final chi-square.
+            check_result(window, fit_chi, fit_chi, fit_rows);
         };
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
@@ -7817,6 +7865,14 @@ private slots:
         auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_2k/project");
         project.path = storage.path().toStdString();
         project.metadata.path = project.path;
+        // The source ties two isotropic displacements. The tensor witness uses Co1 as Uani,
+        // so keep the authored Co2 value and disable just that incompatible source constraint.
+        const auto tie = std::ranges::find_if(project.constraints, [](const auto& constraint) {
+            return constraint->id.value() == "biso_Co2";
+        });
+        if (tie == project.constraints.end() || !(*tie)->enabled)
+            throw std::runtime_error("The source fixture must provide the enabled Co2-to-Co1 isotropic constraint");
+        (*tie)->enabled = false;
         auto& structure = *project.structures.front();
         for (const auto& site : structure.atom_sites)
             if (site->id.value() == "Co1") edi::change_adp_type(structure, *site, "Uani");
