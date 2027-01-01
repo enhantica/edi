@@ -90,7 +90,7 @@ WATCH_EDIT = r"""
             current.popupOpenChanged.connect(() => {
                 if (!opening && current.popupOpen && occupancy() === current)
                     opening = {approach, pressClear, at: view(current),
-                        alone: rect(sidebar).width >= rect(page).width - 0.5,
+                        alone: rect(sidebar).width > rect(page).width / 2,
                         size: [window.width, window.height]};
             });
         }
@@ -220,7 +220,8 @@ def test_shown_sidebar_edit_is_reached_without_wheel_reversal(tmp_path, width, h
         assert opening['pressClear'] is not False, (
             f'{size}: An occupancy field press must follow a fully visible approach'
         )
-        # ADR-0103, W7: a window too narrow for both sides shows the sidebar over the whole page.
+        # ADR-0103: a narrow window shows the sidebar over the whole page (W7); beside the main view
+        # it takes at most half of it (W3).
         assert opening['size'] == [width, height] and opening['alone'] is (width == 800), (
             f'{size}: The editor opens at the requested size, the sidebar alone in a narrow window'
         )
