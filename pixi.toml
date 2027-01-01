@@ -472,6 +472,7 @@ nightly-only-tests = { cmd = [
     "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
     "tests/system/slow/test_fullprof_magnetic_phase.py",
     "tests/system/slow/test_catalogue_every_fixed_value.py",
+    "tests/system/slow/test_quoted_marks_every_item.py",
     "tests/system/slow/seeded_series.py",
     "tests/system/slow/wish_mode_fullprof.py",
     "tests/system/slow/ho2banio5_cli_variants.py",

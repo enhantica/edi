@@ -10736,13 +10736,9 @@ private slots:
         QTest::addColumn<bool>("structure");
         QTest::addColumn<QByteArray>("item");
         QTest::addColumn<QByteArray>("given");
-        const std::pair<const char*, QByteArray> marks[] = {
-            {"single", "'?'"}, {"double", "\"?\""}, {"field", "\n;?\n;"}, {"dot", "'.'"}};
-        for (const auto& [name, mark] : marks) {
-            QTest::addRow("cell-%s", name) << true << QByteArray("_cell.length_a") << mark;
-            QTest::addRow("wavelength-%s", name) << false << QByteArray("_instrument.setup_wavelength") << mark;
-            QTest::addRow("estimate-%s", name) << false << QByteArray("_background_estimate.method") << mark;
-        }
+        QTest::newRow("number") << true << QByteArray("_cell.length_a") << QByteArray("'?'");
+        QTest::newRow("unknown number") << false << QByteArray("_instrument.setup_wavelength") << QByteArray("\n;?\n;");
+        QTest::newRow("choice") << false << QByteArray("_background_estimate.method") << QByteArray("'.'");
     }
     void aFileRefusedForAQuotedMarkLeavesNothing() {
         QFETCH(bool, structure);

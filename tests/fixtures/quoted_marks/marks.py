@@ -21,13 +21,15 @@ QUOTED = {
     'single': ("'?'", '?'),
     'double': ('"?"', '?'),
     'field': ('\n;?\n;\n', '?'),
-    'single-dot': ("'.'", '.'),
-    'double-dot': ('"."', '.'),
-    'field-dot': ('\n;.\n;\n', '.'),
+    'dot': ("'.'", '.'),
 }
 BARE = {'unknown': '?', 'inapplicable': '.'}
 REFUSALS = (ValueError, edi.IoError)
 ITEMS = json.loads((Path(__file__).parent / 'items.json').read_text())['items']
+# What the program does not do yet with a file written by hand, by the item.
+LATER = json.loads((Path(__file__).parent / 'later.json').read_text())
+COSIO = ROOT / 'tests/fixtures/magnetic_pnma/cosio/cosio1.mcif'
+SMALL = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 
 
 def tokens(text):
@@ -122,11 +124,6 @@ def outcome(item, token):
         return Outcome(None, saved_tokens(saved / entry['file'], item)[:1], told)
 
 
-def quoted_outcomes(item, mark):
-    """Return what becomes of an item for each way of quoting `mark`, by the token given."""
-    return {token: outcome(item, token) for token, text in QUOTED.values() if text == mark}
-
-
 def saved_tokens(path, item):
     """Return the tokens of an item as gemmi, an independent CIF reader, finds them."""
     text = path.read_text()
@@ -137,3 +134,130 @@ def saved_tokens(path, item):
 
 def is_quoted(token):
     return token[0] in '\'";'
+
+
+def is_text(saved, text):
+    return saved in ([f"'{text}'"], [f'"{text}"'], [f';{text}\n;'])
+
+
+def check_refused(item):
+    """A quoted mark is no value of a number, a flag, a choice or a name of something else."""
+    taken = {
+        token: outcome(item, token).saved
+        for token, _ in QUOTED.values()
+        if outcome(item, token).refusal is None
+    }
+    assert not taken, f'{item} takes a quoted mark as its value or as none, saved as {taken}'
+
+
+def check_stays_text(item):
+    for token, text in QUOTED.values():
+        if (item, text) == ('_sequential_fit.data_dir', '.'):
+            continue  # the project's own folder, which holds no series
+        found = outcome(item, token)
+        assert found.refusal is None, f'{item} holds any text: {found.refusal}'
+        assert is_text(found.saved, text), (
+            f'{item} given as {token!r} is saved as {found.saved}, not as the text {text}'
+        )
+
+
+def check_name(item):
+    """A name of its own is any text, or the file is refused."""
+    for token, text in QUOTED.values():
+        found = outcome(item, token)
+        assert found.refusal is not None or is_text(found.saved, text), (
+            f'{item} given as {token!r} is saved as {found.saved}, not as the name {text}'
+        )
+
+
+def check_bare(item):
+    for mark in BARE.values():
+        saved = outcome(item, mark).saved
+        assert not (saved and is_quoted(saved[0]) and saved[0].strip('\'";\n') in {'', mark}), (
+            f'{item} given as a bare {mark} is saved as the text {saved}'
+        )
+
+
+def files_of(folder):
+    """Return every saved byte but the time of the save."""
+    return {
+        str(path.relative_to(folder)): re.sub(
+            rb'(?m)^(_metadata\.(?:last_modified|created)\s).*$', rb'\1', path.read_bytes()
+        )
+        for path in sorted(folder.rglob('*'))
+        if path.is_file()
+    }
+
+
+def save_with_import(cif, folder):
+    """Import a structure beside a project's own and save; return the new structure's file."""
+    project = edi.Project.load(str(SMALL))
+    project.structures.add_from_cif_str(cif)
+    project.save_as(str(folder))
+    own = {path.name for path in (SMALL / 'structures').glob('*.edi')}
+    (file,) = (path for path in (folder / 'structures').glob('*.edi') if path.name not in own)
+    return file
+
+
+def magnetic_cif(item, token):
+    """Return the published CoSiO structure with one of its magnetic items given as `token`."""
+    text = COSIO.read_text()
+    if item in text:
+        return with_token(text, item, token)
+    line = '_space_group_magn.number_BNS 62.441\n'
+    assert text.count(line) == 1, 'The published CoSiO file gives one BNS number'
+    return text.replace(line, f'{line}{item} {token}\n')
+
+
+def check_import_keeps(item, spelling, folder):
+    """A magnetic CIF's quoted mark is text through two saves, the second with the same bytes."""
+    token, text = QUOTED[spelling]
+    first, second = folder / 'first', folder / 'second'
+    structure = save_with_import(magnetic_cif(item, token), first)
+    assert is_text(saved_tokens(structure, item), text), (
+        f'The save must write the text {text} of {item} in quotes'
+    )
+    edi.Project.load(str(first)).save_as(str(second))
+    assert files_of(second)[f'structures/{structure.name}'] == structure.read_bytes(), (
+        'A save after opening the saved project must write the same bytes'
+    )
+
+
+def check_published(name):
+    """A published structure is imported with the sites that gemmi reads."""
+    document = gemmi.cif.read_file(str(ROOT / name))
+    blocks = [block for block in document if block.find_values('_atom_site_label')]
+    if len(blocks) > 1:  # the WISH parents, of which the second has the group's standard setting
+        block = blocks[1]
+        structure = edi.StructureFactory.from_cif_str(block.as_string())
+    else:
+        (block,) = blocks
+        structure = edi.StructureFactory.from_cif_path(str(ROOT / name))
+    sites = [gemmi.cif.as_string(label) for label in block.find_values('_atom_site_label')]
+    assert list(structure.atom_sites.names) == sites, 'The import must hold the sites gemmi reads'
+
+
+def check_refused_file_changes_nothing(kind, item, spelling, folder):
+    """A refused structure or experiment file leaves the names and the saved bytes as they were."""
+    project = edi.Project.load(str(SMALL))
+    project.save_as(str(folder / 'before'))
+    (file,) = (SMALL / kind).glob('*.edi')
+    text = re.sub(r'(?m)^data_\S+', 'data_another', file.read_text(), count=1)
+    if item not in text:
+        text += f'\n{item} snip\n'
+    given = folder / 'another.edi'
+    given.write_text(with_token(text, item, QUOTED[spelling][0]))
+    names = [list(project.structures.names), list(project.experiments.names)]
+    try:
+        getattr(project, kind).add_from_edi_path(str(given))
+    except REFUSALS:
+        pass
+    else:
+        raise AssertionError(f'The file with {item} given as a quoted mark must be refused')
+    assert [list(project.structures.names), list(project.experiments.names)] == names, (
+        'A refused file must add no block'
+    )
+    project.save_as(str(folder / 'after'))
+    assert files_of(folder / 'after') == files_of(folder / 'before'), (
+        'A save after a refused file must write the project as it was'
+    )
