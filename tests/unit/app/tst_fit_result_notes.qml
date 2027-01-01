@@ -66,10 +66,10 @@ Item {
             verify(label !== null && label.visible, "A note is drawn below the tables: " + index);
             return label.text.replace(/<[^>]*>/g, "");
         }
+        // The button, or null where none is drawn: a fit without steps has none.
         function stepsButton() {
             const button = named(dialog.footer, "fit.results.steps");
-            verify(button !== null, "The results window has its button for the steps");
-            return button;
+            return button !== null && button.visible ? button : null;
         }
         function finish(fit) {
             tryVerify(() => !fit.running && fit.outcome !== "" && Session.project.readyForEdit(), 60000, "The fit ends and the project has its result");
@@ -84,7 +84,7 @@ Item {
             show();
             for (let index = 0; index < agreed.length; ++index)
                 compare(drawn(index), agreed[index], "The window draws the agreed line");
-            verify(!stepsButton().visible, "A saved fit has no steps to show");
+            compare(stepsButton(), null, "A saved fit has no button for steps");
         }
 
         function test_auto_fit_says_what_it_held_and_lists_its_steps() {
@@ -111,7 +111,7 @@ Item {
                     "The last step is the one that held B");
             show();
             const button = stepsButton();
-            verify(button.visible && button.enabled, "The button for the steps is shown after Auto fit");
+            verify(button !== null && button.enabled, "The button for the steps is shown after Auto fit");
             mouseClick(button);
             const list = findChild(dialog, "fit.steps");
             tryVerify(() => list !== null && list.opened, 5000, "The button opens the list of steps");
@@ -134,7 +134,7 @@ Item {
                    "It gives the value and what may be missing: " + notes[0]);
             compare(fit.results.steps.length, 0, "A plain fit has no steps");
             show();
-            verify(!stepsButton().visible, "A plain fit has no button for steps");
+            compare(stepsButton(), null, "A plain fit has no button for steps");
         }
     }
 }
