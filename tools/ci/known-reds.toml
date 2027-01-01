@@ -55,16 +55,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[invisible_target_has_an_explained_panel_fallback]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The tutorial still displays its card after the authored app-bar target disappears."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:460"
-message_contains = "A missing app-bar target leaves no visible card or stale outline"
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-folder]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -122,12 +112,3 @@ owner = "slot B"
 reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_online_collection.py::test_examples_loads_collection_archive"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Examples omits a valid project from an enabled collection when its ID is absent from the bundled catalogue, and opening that ID is refused. ADR-0068 requires the row. The same fault exists in 26.20. Fix for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_online_collection.py:57"
-issue = "pending-collection-examples"
