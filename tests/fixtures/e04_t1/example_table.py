@@ -588,13 +588,19 @@ def shown_step(values, *, time):
     """The mean step, or the smallest and the largest where the item's format tells them apart.
 
     The dictionary writes a step in angle with four decimals and one in time with two; below
-    0.001 and from 1000 on such a text keeps three significant digits (ADR-0017, 21).
+    0.001 and from 1000 on such a text keeps three significant digits. A step has no uncertainty,
+    so no zeros stay at its end (ADR-0017, 21).
     """
     steps = [right - left for left, right in zip(values, values[1:], strict=False)]
     low, high = (
-        f'{float(step):.{2 if time else 4}f}'
-        if Decimal('0.001') <= step < 1000
-        else format(Decimal(f'{step:.3g}'), 'f')
+        format(
+            Decimal(
+                f'{float(step):.{2 if time else 4}f}'
+                if Decimal('0.001') <= step < 1000
+                else f'{step:.3g}'
+            ).normalize(),
+            'f',
+        )
         for step in (min(steps), max(steps))
     )
     return (
