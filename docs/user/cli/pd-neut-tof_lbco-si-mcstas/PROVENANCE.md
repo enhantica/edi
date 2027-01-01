@@ -24,9 +24,9 @@ percentile of the counts; scales 4 and 0.2; the tutorial's cells (3.8909, 5.43 �
 both scales, σ₀, σ₁, σ₂, α₁, β₀, β₁, the thirteen background points and the Biso of Co and O
 (25 parameters).
 
-**One stated change.** The A-site (La, Ba) and Si displacements stay fixed at 0.5, as the tutorial keeps
-them fixed. Freed with Co's, they traded off against it (Co went to −0.46 Å², La to 0) and the fit
-stopped at R<sub>wp</sub> 18.2 %.
+**One stated change.** The A-site (La, Ba) and Si displacements stay fixed, as the tutorial keeps them: at
+0.5 Å² in the former start, at the tutorial's own values now (see below). Freed with Co's, they traded off
+against it (Co went to −0.46 Å², La to 0) and the fit stopped at R<sub>wp</sub> 18.2 %.
 
 ## Differences from the tutorial
 
