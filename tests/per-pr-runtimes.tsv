@@ -352224,6 +352224,7 @@ UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::t
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-36]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-38]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-40]
+UNMEASURED:awaiting-ci	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-41]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-4]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-8]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[tour_context_survives_page_and_tab_changes:interface-jump-9]
