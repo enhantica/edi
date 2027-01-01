@@ -22,6 +22,7 @@ import yaml
 
 from tests.fixtures import wish_banks
 from tests.fixtures.cwl_family.historical import original_tokens
+from tests.fixtures.e04_t2 import reflections
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -491,6 +492,14 @@ def test_loop_expectations_cover_fixture_bytes(source):
         )
         assert {k: case[k] for k in ('category', 'columns', 'rows')} in parsed, (
             'gate 3: every table expectation comes from an actual file declaration'
+        )
+    listed = json.loads((ROOT / 'tests/fixtures/e04_t2/reflections.json').read_text())
+    assert (source in listed) == any(case['category'] == 'refln' for case in cases), (
+        'Each file with a reflection table has its counted number of reflections, and no other'
+    )
+    if source in listed:
+        assert listed[source] == reflections.count(source), (
+            'The stored number of listed reflections is the one counted from the file'
         )
 
 
