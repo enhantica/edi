@@ -6,11 +6,10 @@ from pathlib import Path
 import easydiffraction as ed
 import pytest
 
-EXAMPLE = (
-    Path(__file__).parents[1] / 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project'
-)
+PROJECTS = Path(__file__).parents[1] / 'tests/fixtures/projects'
+EXAMPLE = PROJECTS / 'pd-neut-tof_ferrite-austenite-beer_joint/project'
 
-SCAN = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project'
+SCAN = PROJECTS / 'pd-neut-cwl_cosio-d20_scan-3f/project'
 
 
 @pytest.fixture
@@ -173,13 +172,16 @@ def test_a_blank_link_keeps_the_only_structure(verb):
 
 def test_another_block_in_ones_place_keeps_the_names_read():
     single = _single()
+    single.experiment.instrument.setup_twotheta_bank = 90.0
     angle = single.experiment.instrument.setup_twotheta_bank
     single.analysis.aliases.create(id='angle', param=angle)
     constant = ed.ExperimentFactory.from_scratch(name='bank', beam_mode='constant wavelength')
     with pytest.raises(ValueError, match="alias 'angle'"):
         single.experiment = constant
     assert single.analysis.aliases['angle'].param is not None
-    single.experiment = ed.ExperimentFactory.from_scratch(name='bank')
+    again = ed.ExperimentFactory.from_scratch(name='bank')
+    again.instrument.setup_twotheta_bank = 90.0
+    single.experiment = again
     single.analysis.aliases.remove('angle')
     single.experiment = constant
 

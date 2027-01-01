@@ -1373,6 +1373,13 @@ private slots:
         }
         edi::Project& model = *project->assistantProject();
         QCOMPARE(model.experiments.size(), std::size_t(3));
+        if (removed == QLatin1String("link")) {  // an experiment keeps its last link, so the second one gets another
+            QVERIFY2(project->duplicateStructure(), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            project->experimentModels().at(1)->linkedStructures()->append();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(model.experiments[1]->linked_structures.size(), std::size_t(2));
+        }
         QVERIFY(project->applyEdit(edi::Edit::fitting_mode(model, "joint"), true).applied);
         const auto offset = [&](std::size_t bank) {
             return name_of(model, *model.experiments[bank]->instrument.calib_twotheta_offset);
