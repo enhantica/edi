@@ -52,11 +52,15 @@ Item {
             const path = fitted.path;
             tryVerify(() => su(path), 10000);
             const shown = su(path), value = fitted.fileValue;
+            // Tied to it by symmetry: the file gives it no s.u., nor does a cell.
+            const tied = () => Session.project.parameterNamed("lbco.cell.length_b");
+            compare(tied().fileSu, "");
 
             fitted.free = false;
             tryVerify(() => !Session.project.calculating, 30000);
             compare(su(path), shown);
             compare(fitted.fileValue, value);
+            compare(tied().fileSu, "");
 
             const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + `/edi-su-after-fixing-${Date.now()}`;
             verify(Session.saveAs(folder), Session.lastError);
@@ -68,6 +72,7 @@ Item {
             tryCompare(opened, "fileSu", shown);
             tryVerify(() => su(path) === shown, 10000);
             compare(opened.fileValue, value);
+            compare(tied().fileSu, "");
 
             opened.value = opened.value + 0.01;
             tryVerify(() => su(path) === "", 10000);

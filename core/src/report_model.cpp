@@ -1519,10 +1519,7 @@ void add_cells(ReportParameter& row, const Parameter& parameter, const std::stri
         if (row.name.empty()) row.name = parameter.spec->name;
         if (row.category.empty()) row.category = parameter.spec->category;
         // Each number in its shorter form (table_value_su, table_number).
-        FileText text = file_text(parameter, rule);
-        // The file gives a fixed value no s.u.; the table keeps the one of the fit that varied it.
-        if (text.su.empty() && row.su && *row.su != 0.0 && std::isfinite(*row.su))
-            text = fitted_text(row.uid, row.value, *row.su, rule);
+        const FileText text = table_spelling(parameter, row.su.value_or(0.0), rule);
         // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
         if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
             std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);

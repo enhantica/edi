@@ -753,6 +753,14 @@ FileText fitted_text(std::string_view uid, double value, double su, const std::s
     return {text.value, text.su};
 }
 
+FileText table_spelling(const Parameter& parameter, double su, const std::string& su_rule) {
+    FileText text = file_text(parameter, su_rule);
+    if (text.su.empty() && su != 0.0 && std::isfinite(su) && !parameter.free.get() &&
+        parameter.dependence == Dependence::Independent)
+        text = fitted_text(uid_of(*parameter.spec), parameter.value.get(), su, su_rule);
+    return text;
+}
+
 std::unordered_map<const Parameter*, std::string> parameter_variants(const Structure& structure) {
     std::unordered_map<const Parameter*, std::string> variants;
     for (const auto& site : structure.atom_sites) {

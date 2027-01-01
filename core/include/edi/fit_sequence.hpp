@@ -392,7 +392,7 @@ std::set<std::string> marked_by_fit(Project& fitted);
 /// where the project's result has no list.
 std::set<std::string> marked_now(Project& shown);
 /// The uncertainty the report and the app's table show for a parameter: its own; for a fixed value without one, as a file
-/// saves it, that of the fit's list while the value is still the fitted one. A free value without one has none, also with
+/// saves it, that of the fit's list, or of its shared group's row there, while the value is still the fitted one. A free value without one has none, also with
 /// the fitted number typed back. `marked` gives `marked_now`, asked only where the list decides.
 crysta::Uncertainty table_uncertainty(const Project& shown, const Parameter& parameter, const std::string& unique_name,
                                       const std::function<const std::set<std::string>&()>& marked);

@@ -258,14 +258,12 @@ void ParameterItem::refreshFileText() {
         if (table_su != 0.0) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
             // its s.u., as every other fitted value does; the save keeps the exact text.
-            edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
-            // The file gives a fixed value no s.u.; the table shows that of the fit that varied it.
-            if (rounded.su.empty()) rounded = edi::fitted_text(uid_.toStdString(), number, table_su, su_rule_);
+            const edi::FileText rounded = edi::table_spelling(*parameter_, table_su, su_rule_);
             const auto [shown, shown_su] = edi::table_value_su(number, rounded.value, rounded.su, true, su_rule_);
             // The field shows the file's text only when the file spells the value as the field shows it; the exact
             // save keeps more digits than the rounded display, so an assistant told "the file's text" would read a
             // spelling the file does not hold.
-            if (exact_ || text.su.empty()) shows_file_text = text.value == shown && text.su == shown_su;
+            if (exact_ || text.su != rounded.su) shows_file_text = text.value == shown && text.su == shown_su;
             // A size or strain coefficient's field has the power of ten its file has.
             const crysta::FileNumbers numbers(isCoefficient());
             saved = QString::fromStdString(edi::file_text(*parameter_, su_rule_, exact_).value);

@@ -186,6 +186,11 @@ std::string file_text(std::string_view uid, double value, bool exact = false);
 /// as a decimal (`3.89087` and `0.00013`), as file_text spells a free parameter.
 FileText fitted_text(std::string_view uid, double value, double su, const std::string& su_rule);
 
+/// What the report and the app's table spell for a parameter shown with the s.u. `su`, 0 for none: the file's text, but
+/// for an independent value fixed after its fit, which the file writes without an s.u., the value and the s.u. of that
+/// fit. A value symmetry ties to another keeps an empty s.u.
+FileText table_spelling(const Parameter& parameter, double su, const std::string& su_rule);
+
 /// The variant each parameter of `project` reads by: an atom site's ADP type for its isotropic ADP and for its
 /// tensor's components, and `doublet` for the first wavelength while an X-ray doublet's second line has a positive
 /// intensity ratio, and a size or strain coefficient's basis label. A parameter without one is absent. The app, the report, the CLI and Python all take labels,
