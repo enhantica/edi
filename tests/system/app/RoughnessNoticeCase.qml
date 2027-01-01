@@ -607,7 +607,8 @@ TestCase {
                                "Save As rounds the coefficient across the second reflection");
         const saved = SettingsProof.text(inputs.newLineSaved, "experiments/bank.edi");
         const coefficient = /^\s*_surface_roughness\.pitschke_a\s+([^\s]+)/m.exec(saved);
-        verify(coefficient && Number(coefficient[1]) === angles.rounded,
+        // A free value is written with its uncertainty in brackets.
+        verify(coefficient && Number(coefficient[1].split("(")[0]) === angles.rounded,
                "The second-line witness was saved above the independently placed Bragg sine");
         const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
         compare(repeated, before.filter(message => namesAngle(message, angles.originalAngle)),

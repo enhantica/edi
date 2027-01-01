@@ -88,8 +88,8 @@ def specimen(root, case, *, route='single', alternate=False):
 
 
 def _keep_fitted_uncertainty(bank):
-    # This project is saved without a fit, so its fixed coefficient brings the uncertainty of an
-    # earlier one, 0.000042, and a save rounds to that.
+    # This project is saved without a fit: its coefficient is free and brings the uncertainty of
+    # an earlier fit, 0.000042, and a save rounds to that.
     text = bank.read_text()
     given = '_surface_roughness.pitschke_a 0.69296455\n'
     assert text.count(given) == 1, 'The second-line specimen gives its coefficient once'
