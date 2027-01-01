@@ -127,7 +127,12 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
         publish({{"error", "Actual selector work exceeded its bounded observation deadline"}});
     });
     deadline->start(120000);
-    QTimer::singleShot(500, window, [=] {
+    // A slow start applies the saved preferences late, and until then no count is set. An app that
+    // never sets one is read after 5 s as it is.
+    auto* ready = new QTimer(window);
+    QObject::connect(ready, &QTimer::timeout, window, [=, looks = 0]() mutable {
+        if (edi::engine_threads_setting() == 0 && ++looks < 10) return;
+        ready->stop();
         QJsonObject result{{"initialSetting", edi::engine_threads_setting()}};
         auto* dialog = window->findChild<QObject*>("preferences");
         if (dialog) QMetaObject::invokeMethod(dialog, "open");
@@ -205,4 +210,5 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
             publish(result);
         }
     });
+    ready->start(500);
 }

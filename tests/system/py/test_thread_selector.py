@@ -45,27 +45,27 @@ def team(selected, count):
     return selected['processors'] if count == 'all' else int(count)
 
 
-def participates(item, count, backend):
+def participates(item, count):
     """Whether the chosen number of threads did the work of both kinds of fill, and never more.
 
-    On the desktop a fill cut into one part per thread gives each thread its part, so all of them
-    take part in every such fill. A fill of more parts hands them to the threads that come free,
-    as every fill does in the browser: there a thread may find none left on a busy machine, and
-    one fill with all of them is what can be asked.
+    A fill cut into one part per thread gives each thread its part, on the desktop and in the
+    browser, so all of them take part in every such fill. On the desktop a fill of more parts hands
+    them to the threads that come free. No fill is cut for fewer threads than were chosen.
     """
     assert count > 0, 'I17: exact team participation applies only to an explicit positive count'
     groups = [item['calculationFills'], item['fitFills']]
     assert all(groups), 'ADR-0084: both real calculation and Jacobian fills must be observed'
-    if any(fill['workers'] > count for group in groups for fill in group):
+    fills = [fill for group in groups for fill in group]
+    if any(fill['workers'] > count for fill in fills):
         return False
-    if backend == 'browser':
-        return all(max(fill['workers'] for fill in group) == count for group in groups)
+    if any(fill['chunks'] < min(count, fill['items']) for fill in fills):
+        return False
     # With no more items than threads, a fill of many parts is cut into as many parts too.
     shared = [
         [fill for fill in group if fill['chunks'] == count and fill['items'] > count]
         for group in groups
     ]
-    return all(fills and all(fill['workers'] == count for fill in fills) for fills in shared)
+    return all(group and all(fill['workers'] == count for fill in group) for group in shared)
 
 
 def auto_policy(item, cores):
@@ -111,8 +111,8 @@ def test_real_selector_controls_worker_identities_after_restart(selectors, backe
     )
     if count != '0':
         # Before: an explicit number in every large fill, and all cores in one of each kind.
-        # After: each explicit number in every evenly shared fill of the desktop.
-        participating = participates(item, expected, backend)
+        # After: each explicit number in every evenly shared fill, and no fill cut for fewer.
+        participating = participates(item, expected)
         assert participating, (
             'ADR-0084: the explicit chosen number must participate through actual '
             'thread identities inside fills'
@@ -186,7 +186,7 @@ def test_selector_contract_refuses_actual_engine_and_persistence_escapes(
     phase = 'reopened' if escape == 'ignored-persistence' else 'selected'
     complete(baseline[phase])
     complete(control[phase])
-    baseline_participates = participates(baseline[phase], 4, backend)
+    baseline_participates = participates(baseline[phase], 4)
     assert baseline_participates, (
         'ADR-0084: each escaped property must first pass through the real working selector'
     )
@@ -195,7 +195,7 @@ def test_selector_contract_refuses_actual_engine_and_persistence_escapes(
     )
     # The kept choice itself: on a machine with four cores Auto runs four threads as well.
     valid = control[phase]['setting'] == control[phase]['selectedCount'] == 4
-    valid = valid and participates(control[phase], 4, backend)
+    valid = valid and participates(control[phase], 4)
     if escape == 'ignored-persistence':
         valid = valid and control[phase]['initialSetting'] == 4
     assert not valid, (
