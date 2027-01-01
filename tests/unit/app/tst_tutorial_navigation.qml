@@ -115,7 +115,8 @@ TestCase {
         if (selections.length && selections.every(value => /::test_field_(has_an_explicit_group_and_tab_predecessor|pointer_aims_at_the_input_center):/.test(value))) {
             const first = /:([^:]+)-(\d+)$/.exec(selections[0]);
             verify(first !== null, "Placement fixture setup retains the exact selected lesson and step identity");
-            preparePlacementTutorial(first[1]);
+            const steps = scripts().find(entry => entry.id === first[1]).steps;
+            preparePlacementTutorial(first[1], stepExample(first[1], steps, Number(first[2]) - 1));
         }
     }
     function placementRow() {
@@ -1064,15 +1065,18 @@ TestCase {
         verify(!experiment.calculationOnly && Probe.rows(experiment.pattern).some(row => Number.isFinite(row.intensityMeas)),
             "The shipped project supplies measured intensities");
     }
-    // The example a step stands on when the lesson's usual placement project is not enough: a lesson that opens a
-    // second example, that shows one of several experiments, or whose step reads its background points, its reflections
-    // or a chart of its report.
-    function stepExample(steps, index) {
-        const checks = steps.slice(0, index + 1).map(step => step.check || "").join(";").split(";");
-        const opened = checks.filter(check => check.startsWith("example:"));
-        const shown = checks.some(check => check.startsWith("shown-experiment:"));
-        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|report\.pattern\.\d+$|linkedStructure\.structureId\.[1-9]|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
-        return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
+    // The example a step stands on: the one its lesson opened last before it. A step on the Analysis page of a lesson
+    // that opens none takes the lesson's own project. Any other step needs no more than the usual placement project.
+    function stepExample(id, steps, index) {
+        const opened = steps.slice(0, index).map(step => step.check || "").join(";").split(";")
+            .filter(check => check.startsWith("example:"));
+        if (opened.length > 0)
+            return opened[opened.length - 1].slice("example:".length);
+        return steps[index].page === "analysis" ? placementFixtures().placementCases[id] ?? "" : "";
+    }
+    // The agreement table and the numbers of the fit results exist only after a fit, so these steps open a saved one.
+    function needsFittedResults(step) {
+        return /^fit\.results\.(agreement|value\.\d+)$/.test(step.target);
     }
     function placementFixtures() {
         return JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"), "app-tutorials.json"));
@@ -1104,7 +1108,7 @@ TestCase {
                 + rows.join("\n") + "\n"), "The fitted joint point has a saved row for every real bank");
         }
     }
-    function preparePlacementTutorial(id, example = "", scanned = false, unmeasured = false, fittedAgreement = false) {
+    function preparePlacementTutorial(id, example = "", scanned = false, unmeasured = false, fittedResults = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
         const first = !placementHomeEntered;
@@ -1116,19 +1120,15 @@ TestCase {
             endLesson();
             verify(!Session.hasProjectSetAside, "Stop puts the user's project back before the isolated step begins");
         }
-        const scientific = Qt.application.arguments.some(value => {
-            const selected = /:([^:]+)-(\d+)$/.exec(value);
-            return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
-        });
         const fixture = placementFixtures(), models = fixture.placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
-        const caseId = unmeasured ? "" : measuredPlacement || example || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
+        const caseId = unmeasured ? "" : measuredPlacement || example || linkedData || (id === "lesson-3.16" ? models[id] : "");
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
-        if (caseId || fittedAgreement) {
-            const path = fittedAgreement ? Probe.repoUrl("tests/fixtures/fit_tables/five")
+        if (caseId || fittedResults) {
+            const path = fittedResults ? Probe.repoUrl("tests/fixtures/fit_tables/five")
                 : ExampleRoots.fixedUrl(caseId + "/project");
             const location = SettingsProof.copyProject(path);
             if (scanned)
@@ -1151,7 +1151,7 @@ TestCase {
         panel.open();
         OnboardingProbe.advanceClock(1000);
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
-        placementTutorial = fittedAgreement ? "" : id;
+        placementTutorial = fittedResults ? "" : id;
         placementExample = example;
         placementScanned = scanned;
         placementUnmeasured = unmeasured;
@@ -1242,13 +1242,13 @@ TestCase {
         const opener = prefix >= 0 ? steps[prefix] : placementMenuOpener(steps, data.index);
         const loadRow = /^experiments\.loadData\.(\d+)$/.exec((opener ?? step).target);
         const unmeasured = loadRow !== null;
-        const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
+        const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(data.tutorial, steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
-        const fittedAgreement = data.tutorial === "lesson-6.3" && step.target === "fit.results.agreement";
-        if (fittedAgreement || !placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
+        const fittedResults = needsFittedResults(step);
+        if (fittedResults || !placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
                 placementScanned !== scanned || placementUnmeasured !== unmeasured ||
                 Session.project === null || step.target === "entry.question.ok")
-            preparePlacementTutorial(data.tutorial, example, scanned, unmeasured, fittedAgreement);
+            preparePlacementTutorial(data.tutorial, example, scanned, unmeasured, fittedResults);
         if (unmeasured) {
             // The authored Load button lives in the empty dataset cell of this experiment row.
             const project = Session.project, row = Number(loadRow[1]);
@@ -1420,7 +1420,10 @@ TestCase {
         if (opener) {
             // The entry of a menu the step before opens; the row before may have left it open.
             if (requiredTargetItems(step.target).length === 0) {
-                const button = discoverStepControl(opener).item;
+                // A table cell can be wider than the button in it; the learner presses the button.
+                const cell = discoverStepControl(opener).item;
+                const button = [cell, ...Render.descendants(cell)].find(item => item instanceof Templates.AbstractButton && Ui.rendered(item));
+                verify(button, "The step before shows the button that opens the menu: " + opener.target);
                 app.update();
                 verify(waitForRendering(button), "The menu opener reaches the rendered table row before input: " + opener.target);
                 press(button, "The learner opens the menu of " + step.target);
@@ -1464,8 +1467,8 @@ TestCase {
             }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: ""};
         }
-        const fittedAgreement = panel.tutorial.id === "lesson-6.3" && step.target === "fit.results.agreement";
-        if (step.target === "fit.results.ok" || step.target === "fit.results.list" || fittedAgreement) {
+        const fittedResults = needsFittedResults(step);
+        if (step.target === "fit.results.ok" || step.target === "fit.results.list" || fittedResults) {
             // Placement uses the actual dialog and the project's results model.
             // The complete replay starts each fit and checks its numerical result.
             const dialogs = Array.from(Probe.objectsNamed(app, "fit.results"));
@@ -1480,7 +1483,7 @@ TestCase {
             const item = requiredTargetItems(step.target)[0];
             if (step.target === "fit.results.list")
                 compare(item.sourceModel, Session.project.fit.results, "The isolated results table uses the live project's fit results model");
-            if (fittedAgreement) {
+            if (step.target === "fit.results.agreement") {
                 compare(item.sourceModel, Session.project.fit.results.agreement, "The agreement table uses the actual saved fit");
                 compare(item.count, 6, "The saved NCAF fit exposes the overall row and all five bank rows");
             }
