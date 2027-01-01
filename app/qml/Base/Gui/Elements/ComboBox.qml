@@ -205,8 +205,14 @@ T.ComboBox {
             // Above the dialog the box is in: Qt sees to it only while the box's tooltip is not open.
             z = AppState.popupLevel(control, T.Overlay.overlay);
         }
-        // An option seen fading out takes no input.
-        onAboutToHide: enabled = false
+        // An option seen fading out takes no input. A list with the focus, as one with a search field has, returns it to the
+        // box at once and not after the fade, unless the choice gave it to something else; one closed without a fade leaves
+        // with its project (AppState.retirePopup).
+        onAboutToHide: {
+            enabled = false;
+            if (focus && exit !== null && control._focusLeft())
+                control.forceActiveFocus(Qt.PopupFocusReason);
+        }
         onClosed: enabled = true
 
         enter: Transition {
@@ -278,7 +284,8 @@ T.ComboBox {
 
     // Logic
 
-    // While its list fades out, a key acts as if the list had gone: it opens the list again or steps to another option.
+    // While its list fades out, a key acts as if the list had gone: it opens the list again, steps to another option or
+    // finds one by its first letter.
     // Return, which would choose the marked option, does nothing until then.
     Keys.onPressed: event => keyWhileClosing(event)
     Keys.onReleased: event => keyWhileClosing(event)
@@ -287,8 +294,18 @@ T.ComboBox {
             return;
         if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Select].includes(event.key))
             event.accepted = true;
-        else if ([Qt.Key_Space, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key))
+        else if (event.text > " " || [Qt.Key_Space, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key))
             PopupRetirement.retire(popup);
+    }
+
+    // No item in particular has the focus: it stands at one this box is in.
+    function _focusLeft(): bool {
+        const at = control.Window.activeFocusItem;
+        for (let item = control.parent; item; item = item.parent) {
+            if (item === at)
+                return true;
+        }
+        return at === null;
     }
 
     function _windowHeight() {

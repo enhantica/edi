@@ -690,22 +690,24 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
     return {};
 }
 
-bool ScanSession::holdsNewResults(const edi::Project& project) {
+std::optional<bool> ScanSession::readNewResults(const edi::Project& project) {
     if (!fs::exists(analysis_dir(project) / "results.csv")) return false;
     try {
         const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
-        return index.fitted + index.unlisted > 0 || !index.error.empty() || !index.other_folder.empty();
+        if (!index.error.empty()) return std::nullopt;
+        return index.fitted + index.unlisted > 0 || !index.other_folder.empty();
     } catch (const std::exception&) {
-        return true;
+        return std::nullopt;
     }
 }
 
-QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
+QString ScanSession::putBack(const edi::Project& project, const Cleared& taken, QString* kept) {
     try {
         const crysta::output::ProjectLock locked(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
         if (taken.found && holdsNewResults(project)) {
-            keepCleared(taken);
+            const QString place = keepCleared(project, taken);
+            if (kept != nullptr) *kept = place;
             return {};
         }
         // What the run wrote before its first dataset goes.
@@ -727,8 +729,19 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
     return {};
 }
 
-void ScanSession::keepCleared(const Cleared& taken) {
+QString ScanSession::keepCleared(const edi::Project& project, const Cleared& taken) {
     if (taken.held) taken.held->unlock();
+    fs::path place = taken.aside;
+    const std::string name = place.filename().string();
+    // Under its old name the next opening would put it back, also after Reset fits. Beside a damaged table it may
+    // (ADR-0017 section 19).
+    if (name.starts_with("results-") && readNewResults(project).value_or(false)) {
+        const fs::path named = place.parent_path() / ("kept-" + name.substr(8));
+        std::error_code error;
+        fs::rename(place, named, error);
+        if (!error) place = named;
+    }
+    return QDir::toNativeSeparators(QString::fromStdString(place.string()));
 }
 
 void ScanSession::dropCleared(const Cleared& taken) {
@@ -768,9 +781,11 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
                 earlier.push_back(each.path());
                 continue;
             }
-            if (!name.starts_with("results-")) continue;
-            if (foreign_step({each.path()}).empty()) left.push_back(each.path());
-            else foreign(each.path());
+            const bool kept = name.starts_with("kept-");
+            if (!kept && !name.starts_with("results-")) continue;
+            if (!foreign_step({each.path()}).empty()) foreign(each.path());
+            else if (!kept) left.push_back(each.path());
+            else answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(each.path().string())));
         }
         // No Undo reaches these any more. They go when the project's own results have as many rows, or when they hold
         // nothing; what else is there may be the only result of a file, so it stays and the app says where.
@@ -814,8 +829,7 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             }
             // Whose the results there now are is not known.
             if (holds) {
-                answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
-                keepCleared(taken);
+                answer.kept.append(keepCleared(project, taken));
                 continue;
             }
             dropCleared(taken);

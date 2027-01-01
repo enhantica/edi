@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 CAPTURES = Path(__file__).resolve().parent
-CATALOGUE = CAPTURES.parents[2] / 'docs/user/cli'
+# The recordings keep the examples they were made from; the catalogue's own examples keep changing.
+CATALOGUE = CAPTURES.parents[1] / 'fixtures/projects'
 FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 
 

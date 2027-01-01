@@ -106,8 +106,9 @@ TestCase {
         appWindow.destroy();
         Style.Colors.theme = savedTheme;
     }
+    // A copy, as a fit writes its results into the project: the next run finds the example as it was.
     function open(path) {
-        openUrl(Probe.repoUrl(ExampleRoots.fixedArchivePath(path)));
+        openUrl(FitOracle.copied(ExampleRoots.fixedArchivePath(path)));
     }
     function openUrl(location) {
         Session.openProject(location);
@@ -146,10 +147,11 @@ TestCase {
     function near(actual, expected) {
         return Math.abs(actual - expected) <= Math.max(5e-10, 5e-9 * Math.abs(expected));
     }
-    // A table shows a number of 1000 or more with three significant digits, a smaller chi-square with two decimals.
+    // A table shows a number of 1000 or more, or below 0.0001, with three significant digits (2.28×10⁻⁵), and any
+    // other chi-square with two decimals.
     function shownNear(text, value) {
-        const unit = value >= 1000 ? Math.pow(10, Math.floor(Math.log10(value)) - 2) : .01;
-        return text.trim() !== "" && Math.abs(Number(text) - value) <= unit / 2 * (1 + 1e-9);
+        const unit = value >= 1000 || value < 1e-4 ? Math.pow(10, Math.floor(Math.log10(value)) - 2) : .01;
+        return Math.abs(Ui.numericText(text) - value) <= unit / 2 * (1 + 1e-9);
     }
     // The solver's trial steps stand beside its counted iterations: "10 + 6 trial".
     function shownIterations(expected) {
@@ -225,7 +227,7 @@ TestCase {
         tryVerify(() => project.fit.running === false, 20000, " gate 2 final delivery clears fitting state");
         compare(canonicalStatus(project.fit.status), expected.status.replace(/[_ ]/g, ""), " gate 1 GUI stop reason equals the CLI fit of the same project");
         compare(project.fit.iterations, shownIterations(expected), " gate 1 GUI iteration and trial counts equal the CLI fit");
-        verify(shownNear(project.fit.goodnessOfFit.split("→").pop(), Number(expected.reduced_chi_square)), " gate 1 GUI chi-square equals frozen CLI fit within existing parity tolerance");
+        verify(shownNear(project.fit.goodnessOfFit.split("→").pop(), Number(expected.reduced_chi_square)), " gate 1 GUI chi-square equals frozen CLI fit within existing parity tolerance: " + project.fit.goodnessOfFit);
         verify(FitOracle.tableEqualsCli(project, data.path), " gates 1 4 every shown value free flag and e.s.d. equals the CLI fitted model");
         verify(FitOracle.freshCalculated(project), " gate 4 every final calculated bank equals a fresh calculation at the fitted state");
         const progress = FitOracle.progress().filter(i => i > 0);
@@ -262,13 +264,16 @@ TestCase {
         Ui.click(test, Probe, appWindow, "appBar.button.redo");
         // The project keeps the iterations of its fit, not the trial steps beside them.
         tryVerify(() => String(project.fit.iterations).split(" ")[0] === String(expected.iterations), 10000, "Redo brings the fit and its result back");
-        if (!savedApart.includes(data.path))
+        if (!isSavedApart(data.path))
             checkReopened(expected, saveFit(expected));
     }
     // Too long for one data row of the CI (240 s): saved and opened again after a fit of its own.
     readonly property var savedApart: [ExampleRoots.fixed("pd-neut-tof_ho2bacuo5-wish/project")]
+    function isSavedApart(path) {
+        return savedApart.includes(ExampleRoots.fixedArchivePath(path));
+    }
     function test_longest_fit_is_saved_and_opened_again_data() {
-        const rows = FitOracle.cases().filter(row => savedApart.includes(row.path));
+        const rows = FitOracle.cases().filter(row => isSavedApart(row.path));
         compare(rows.length, savedApart.length, "Every project saved apart is one of the reference");
         return rows;
     }
