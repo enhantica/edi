@@ -7845,6 +7845,7 @@ NB_MODULE(_edi, m) {
              },
              "folder"_a)
         .def("_report_cif_text", [](edi::Project& self) { return edi::cif_report_file(edi::cif_report_text(self)); })
+        .def("_refuse_report_of_mixed_displacements", &edi::refuse_report_of_mixed_displacements)
         .def(
             "_report_save",
             [](edi::Project& self, const std::filesystem::path& data_dir, std::optional<bool> offline,

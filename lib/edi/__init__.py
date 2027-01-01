@@ -1238,6 +1238,9 @@ class Report:
         root = _Path(folder) if folder is not None else None
         if root is None or not path.absolute().is_relative_to(root.absolute()):
             root = path.parent
+        # A project waiting for a constraint has no calculated pattern to write over its reports.
+        if folder is not None and path.resolve().is_relative_to(_Path(folder).resolve()):
+            self._project._refuse_report_of_mixed_displacements()
         _output.write_project_file(root.absolute(), path.absolute(), text)
         return path
 

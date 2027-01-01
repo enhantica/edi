@@ -110,10 +110,22 @@ std::string cif_report_file(const std::string& text) {
     return text.substr(0, at) + "# Exported by edi " + core_version() + ".\n" + text.substr(at);
 }
 
+void refuse_report_of_mixed_displacements(const Project& project) {
+    if (project.constraints.empty()) return;
+    std::string named;
+    for (const std::string& problem : relation_problems(project)) {
+        if (!problem.starts_with(kMixedDisplacementCode)) continue;
+        if (!named.empty()) named += '\n';
+        named += problem;
+    }
+    if (!named.empty()) throw std::invalid_argument(named);
+}
+
 ReportSaveResult save_report(Project& project, const ReportOverrides& overrides, const ReportLibraries& libraries) {
     if (project.path.empty()) {
         throw std::invalid_argument("save the project before its report: it has no folder");
     }
+    refuse_report_of_mixed_displacements(project);
     ReportSaveResult result;
     const ReportOptions options = effective_report_options(project, overrides);
     const ReportModel model = build_report(project, options);

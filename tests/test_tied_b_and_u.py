@@ -119,6 +119,54 @@ def test_undo_of_the_saved_fit_refuses_and_changes_nothing(saved_fit):
     assert files(saved_fit) == before
 
 
+REPORT = 'reports/pd-neut-cwl_lbco-hrpt.html'
+
+
+@pytest.fixture
+def reported(saved):
+    """The same project with an earlier report, which has its calculated pattern."""
+    report = saved / REPORT
+    report.parent.mkdir(exist_ok=True)
+    report.write_text('<p>the earlier report</p>', encoding='utf-8')
+    return saved
+
+
+@pytest.mark.parametrize('action', ['save', 'save_html', 'save_html inside', 'save_cif'])
+def test_no_report_is_written_over_the_saved_one(reported, action):
+    before = files(reported)
+    with pytest.warns(UserWarning, match=NAMED):
+        project = edi.Project.load(reported)
+    actions = {
+        'save': project.report.save,
+        'save_html': project.report.save_html,
+        'save_html inside': lambda: project.report.save_html(reported / REPORT),
+        'save_cif': project.report.save_cif,
+    }
+    assert_held(actions[action])
+    assert files(reported) == before
+    project.analysis.constraints.remove('biso_Ba')
+    actions[action]()
+    assert files(reported) != before
+
+
+def test_a_report_beside_the_project_is_still_written(reported, tmp_path, capfd):
+    before = files(reported)
+    beside = tmp_path / 'beside.html'
+    assert main(['report', str(reported), '--output', str(beside)]) == 0
+    assert NAMED in capfd.readouterr().err
+    assert beside.is_file()
+    assert files(reported) == before
+
+
+def test_the_report_command_refuses_and_changes_nothing(reported, capfd):
+    before = files(reported)
+    assert main(['report', str(reported)]) == 1
+    told = capfd.readouterr()
+    assert sum(NAMED in line for line in told.err.splitlines()) == 2
+    assert 'Wrote' not in told.out
+    assert files(reported) == before
+
+
 def remove(project):
     project.analysis.constraints.remove('biso_Ba')
 

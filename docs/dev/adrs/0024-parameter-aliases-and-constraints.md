@@ -115,7 +115,8 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
   reason until the relations are fixed, so a project saved with an alias to a removed parameter can still be opened and
   repaired.
 - A constraint that ties displacement values of two kinds is an exception everywhere, as released versions saved it
-  (point 10). While it waits, no command changes a file of the project's folder, a save in place included.
+  (point 10). While it waits, no command changes a file of the project's folder, a save in place included. A
+  report is not written there either: it would replace the saved one without its calculated pattern.
 - A project file that flags a symmetry follower free loads with a warning and saves the flag bare.
 
 ## Alternatives considered

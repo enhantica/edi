@@ -18868,6 +18868,37 @@ private slots:
 
     // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
     // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
+    // A constraint that ties a B to a U leaves nothing calculated: the report saved earlier, with its pattern, stays.
+    void heldProjectKeepsItsSavedReport() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("held"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        const QString structure = place + QStringLiteral("/structures/lbco.edi");
+        QByteArray text = bytes(structure);
+        QCOMPARE(text.count("Ba Ba 0 0 0 a 0.5 0.5 Biso"), 1);
+        text.replace("Ba Ba 0 0 0 a 0.5 0.5 Biso", "Ba Ba 0 0 0 a 0.5 0.006 Uiso");
+        QVERIFY(write(structure, text));
+        const QString earlier = place + QStringLiteral("/reports/pd-neut-cwl_lbco-hrpt.html");
+        QVERIFY(QDir(place).mkpath(QStringLiteral("reports")));
+        QVERIFY(write(earlier, "the earlier report"));
+        const QString settings = place + QStringLiteral("/reports/report.edi");
+        const QByteArray rows = QFile::exists(settings) ? bytes(settings) : QByteArray();
+        ProjectViewModel model(edi::load_project(place.toStdString()), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 1);
+        QVERIFY(refused.at(0).at(0).toString().startsWith(QStringLiteral("constraint 'biso_Ba' mixes")));
+        QVERIFY(saved.isEmpty());
+        QCOMPARE(bytes(earlier), QByteArray("the earlier report"));
+        QCOMPARE(QFile::exists(settings) ? bytes(settings) : QByteArray(), rows);
+    }
+
     void seriesReportKeepsItsFigures_data() {
         QTest::addColumn<bool>("opened");
         QTest::newRow("opened") << true;

@@ -21,12 +21,17 @@ struct ReportSaveResult {
     bool pdf_left = false;
 };
 
+/// Throws std::invalid_argument naming each constraint that ties a B to a U: until one is changed, switched off or
+/// removed nothing can be calculated, and a report written over the saved one would lack its pattern (ADR-0024).
+/// Every writer of a report into the project's folder asks this before its first byte.
+void refuse_report_of_mixed_displacements(const Project& project);
+
 /// Each ticked format but the PDF (the app's) written into `<project.path>/reports/` as `<short name>.html` or
 /// `<short name>.cif`, each then its row (the name's row replaced), then `reports/report.edi` alone. A file is written beside its old one and renamed
 /// over it, so a failed write leaves the old file; the project's rows change only when `reports/report.edi` is
 /// written. `overrides` replace the stored options for this run and are not saved; `libraries` are the vendored ones,
-/// used when the HTML embeds them. Throws std::invalid_argument for a project with no folder and std::runtime_error
-/// when a file cannot be written.
+/// used when the HTML embeds them. Throws std::invalid_argument for a project with no folder or with a constraint that
+/// ties a B to a U, and std::runtime_error when a file cannot be written.
 ReportSaveResult save_report(Project& project, const ReportOverrides& overrides, const ReportLibraries& libraries);
 
 /// Writes `bytes` as `<project_path>/reports/<name>`, as save_report writes its HTML: as project output
