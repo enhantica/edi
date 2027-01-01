@@ -247569,7 +247569,6 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_
 1.180	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[folder]
 1.560	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[save]
 1.250	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[zip]
-1.030	tests/system/app/test_save_linked_scan.py::test_a_save_clears_results_the_project_still_holds
 2.020	tests/system/app/test_save_linked_scan.py::test_a_save_keeps_the_results_files_byte_for_byte[link]
 2.080	tests/system/app/test_save_linked_scan.py::test_a_save_keeps_the_results_files_byte_for_byte[save]
 0.960	tests/system/app/test_save_linked_scan.py::test_a_save_leaves_the_run_record_of_an_undo_and_a_foreign_folder
@@ -247580,7 +247579,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[zip-10]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[zip-400]
 3.890	tests/system/app/test_save_linked_scan.py::test_an_edit_and_a_second_save_during_a_copying_save_change_nothing
-1.630	tests/system/app/test_save_linked_scan.py::test_older_results_give_way_to_the_projects_newer_ones
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_other_set_aside_results_stay_beside_the_projects[copy]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_other_set_aside_results_stay_beside_the_projects[folder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_other_set_aside_results_stay_beside_the_projects[save]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_other_set_aside_results_stay_beside_the_projects[zip]
 1.420	tests/system/app/test_save_linked_scan.py::test_removed_results_stay_removed_after_save_as_and_undo
 1.220	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[replaced-as many]
 1.510	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[replaced-fewer]
@@ -247593,6 +247595,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_
 1.250	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[copy]
 1.170	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[folder]
 3.130	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[zip]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_set_aside_results_that_repeat_the_projects_stay_beside_them[copy]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_set_aside_results_that_repeat_the_projects_stay_beside_them[folder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_set_aside_results_that_repeat_the_projects_stay_beside_them[save]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_set_aside_results_that_repeat_the_projects_stay_beside_them[zip]
 2.180	tests/system/app/test_save_linked_scan.py::test_stop_while_copying_leaves_the_old_project_and_no_half_folder
 UNMEASURED:expected-red-on-dev	tests/system/app/test_scan_run_record.py::test_side_files_without_a_fit_row_keep_the_last_scan_record
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
@@ -357898,7 +357904,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
-# module-cost: 1.397	tests/system/app/test_save_linked_scan.py
+# module-cost: 1.510	tests/system/app/test_save_linked_scan.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
