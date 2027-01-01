@@ -279,7 +279,13 @@ The published app is a Git repository, and GitHub refuses a file over 100 MiB (1
 file must stay below that. The web build therefore leaves out what nobody can use in a browser:
 
 - the scripted demo (`--demo`, `--docs-capture`), which makes the UI test's images and the documentation's captures;
-- the UI observation trace (ADR-0102), which release builds leave out as well.
+- the UI observation trace (ADR-0102), which release builds leave out as well;
+- the QML debugger's plugins;
+- Qt's control styles Fusion, Imagine, Universal and FluentWinUI3, which no page imports. A page that imports another
+  style than Material or Basic needs that style taken off the list in `app/CMakeLists.txt`;
+- the text of edi's own QML files, whose compiled form the app runs. The base's modules keep their text, because Qt
+  compiles them at start;
+- the C++ type names of the compiled QML, which nothing reads.
 
 
 ## Shared caches for browser build workflows

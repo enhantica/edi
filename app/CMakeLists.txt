@@ -127,6 +127,7 @@ qt_add_qml_module(edi_app_module
     URI edi.app
     VERSION 1.0
     ${EDI_QML_NO_CACHEGEN}
+    ${EDI_QML_DISCARD_TEXT}
     # The chart controller's series properties are Qt Graphs types, and the structure view's instance
     # tables and mesh are Qt Quick 3D types: the module names both dependencies so that its type record
     # resolves them.
@@ -741,6 +742,22 @@ if(EMSCRIPTEN)
     # writeFile); the stubs stand in for the socket library a WasmFS link leaves out.
     target_sources(edi_app PRIVATE src/wasmfs_socket_stubs.cpp)
     target_link_options(edi_app PRIVATE -sWASMFS -sFORCE_FILESYSTEM)
+    # The web app leaves out the parts of Qt it never uses. The QML debugger's plugins:
+    qt_import_plugins(edi_app EXCLUDE_BY_TYPE qmltooling)
+    # And the control styles that no page imports. The app uses Material and Basic.
+    qt_import_qml_plugins(edi_app)
+    get_target_property(_libraries edi_app LINK_LIBRARIES)
+    list(FILTER _libraries EXCLUDE REGEX "quickcontrols2(fusion|imagine|universal|fluentwinui3)style")
+    set_target_properties(edi_app PROPERTIES LINK_LIBRARIES "${_libraries}")
+    # The compiled QML never asks for a type's name, and those names are a quarter of its data.
+    if(EDI_QML_CACHEGEN)
+        get_target_property(_sources edi_app_module SOURCES)
+        list(FILTER _sources INCLUDE REGEX "/\\.rcc/qmlcache/.*\\.cpp$")
+        if(NOT _sources)
+            message(FATAL_ERROR "edi_app_module has no compiled QML")
+        endif()
+        set_source_files_properties(${_sources} PROPERTIES COMPILE_OPTIONS -fno-rtti)
+    endif()
     # The start page passes the release version as environment variables, and qtloader needs ENV for that.
     set_target_properties(edi_app PROPERTIES QT_WASM_EXTRA_EXPORTED_METHODS "ENV")
 endif()
