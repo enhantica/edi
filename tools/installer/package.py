@@ -456,7 +456,11 @@ def write_controller(config: Path, tool_bytes: int = 0, *, testing_default: bool
     )
     controller = controller.replace('"@TESTING_DEFAULT@"', json.dumps(testing_default))
     colours = {
-        theme: [values[f'FOREGROUND{kind}'] for kind in ('', '_DISABLED', '_MINOR')]
+        theme: [
+            *(values[f'FOREGROUND{kind}'] for kind in ('', '_DISABLED', '_MINOR')),
+            values['ACCENT'],
+            values['ACCENT_TRACK'],
+        ]
         for theme, values in INSTALLER_THEMES.items()
     }
     controller = controller.replace('"@TEXT_COLOURS@"', json.dumps(colours))

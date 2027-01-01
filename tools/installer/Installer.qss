@@ -307,10 +307,17 @@ QProgressBar::chunk {
     border-radius: 2px;
 }
 
-/* The removal page shows its logo and status line in the Framework's picture area, the one place above its bar. */
-QScrollArea#ProductImagesScrollArea, QScrollArea#ProductImagesScrollArea > QWidget, QLabel#ProductImagesLabel {
+/* The removal page draws its bar in the Framework's picture area (Installer.qs), as the bar above. */
+QScrollArea#ProductImagesScrollArea, QScrollArea#ProductImagesScrollArea > QWidget {
     border: none;
     background: transparent;
+}
+
+QLabel#ProductImagesLabel {
+    border-radius: 2px;
+    min-height: @PROGRESS_PX@px;
+    max-height: @PROGRESS_PX@px;
+    margin: 0 6px;
 }
 
 QToolTip {

@@ -315,7 +315,7 @@ function fixWindowHeight() {
 var testingRepositories = "@TESTING_REPOSITORIES@";
 var stableRepositories = "@STABLE_REPOSITORIES@";
 var testingIsDefault = "@TESTING_DEFAULT@";
-// Each theme's text colour, disabled and minor ones (Installer.qss's FOREGROUND, FOREGROUND_DISABLED and _MINOR).
+// Each theme's text colours, disabled and minor ones too, and its accent and the bar's track (Installer.qss).
 var textColours = "@TEXT_COLOURS@";
 var testBuilds = false;
 
@@ -1397,52 +1397,50 @@ function progressStatus() {
 
 // The removal's progress: the logo and one status line, then the bar with its percentage inside, laid out as the
 // installing and updating page (ProgressForm.ui). Removing loads no component, so there is no form of ours, and the
-// Framework's layout puts its bar first and its picture area further down; a script cannot reorder a layout. So the
-// bar keeps its place but draws itself a margin lower, and the picture area, holding the logo and the line, is moved
-// into that margin each time the page could have been laid out again.
+// Framework's layout puts its bar first and its picture area further down; a script cannot reorder a layout. So its
+// bar shows the logo and the status (its text; the Framework writes over its labels' texts), and the picture area
+// under it is the bar, drawn as the other pages' (Installer.qss) and fed from the Framework's. Nothing is moved by
+// hand: a moved widget went back under the bar whenever the page was laid out again.
 var removalShown = false;
-var removalPlaced = false;
+var removalHooked = false;
 
 function showRemoval(page, bar, label) {
     var area = gui.findChild(page, "ProductImagesScrollArea");
-    var header = gui.findChild(page, "ProductImagesLabel");
-    if (!area || !header)
+    var drawn = gui.findChild(page, "ProductImagesLabel");
+    if (!area || !drawn)
         return;
-    header.textFormat = 1;  // Qt.RichText
-    header.alignment = 0x0001 | 0x0020;  // Qt.AlignLeft | Qt.AlignTop, as every page
-    header.wordWrap = false;
-    header.text = logo() + '<p style="margin: 0 ' + sideIndent + 'px">' + progressStatus() + "</p>";
+    label.visible = false;
+    // A bar's text takes no padding: it stands at the foot, and a quarter and a sixth of an em (together 6 px at 14)
+    // set it in as far as every page's text.
+    bar.format = "\u2005\u2006" + progressStatus();
+    bar.textVisible = true;
+    // One line of the pages' text, as high as the status line of the installing page.
+    var line = systemInfo.kernelType === "winnt" ? 19 : 17;
+    bar.styleSheet = "QProgressBar { background: transparent url(" + wordmarkFile() + ") no-repeat top left;"
+        + " margin: 0; padding: " + (logoHeight + logoStep) + "px 0 0 0; text-align: bottom left;"
+        + " min-height: " + line + "px; max-height: " + line + "px; }"
+        + " QProgressBar::chunk { background: transparent; }";
+    bar.visible = true;
     area.verticalScrollBarPolicy = 1;  // Qt.ScrollBarAlwaysOff
     area.horizontalScrollBarPolicy = 1;
-    bar.textVisible = true;
-    bar.format = "%p%";
-    bar.visible = true;
-    area.visible = true;
-    header.visible = true;
-    removalShown = true;
-    // The Framework's step text says little and changes per step.
-    label.visible = false;
-    // The logo, its step and one line (17 px, the status line of the installing page on Linux), then the row gap
-    // above the bar, as on the installing page. The track is drawn inside the padding only; the percentage centres in
-    // the whole bar, so the same padding below keeps it in the track.
-    var head = logoHeight + logoStep + 17;
-    area.minimumHeight = head;
-    area.maximumHeight = head;
-    var pad = head + rowGap;
-    bar.styleSheet = "QProgressBar { padding-top: " + pad + "px; padding-bottom: " + pad
-        + "px; background-clip: content; }";
-    // The logo and line sit over the bar's padding. Placed now, as the page opens, and again on every step: the page
-    // lays itself out again as it opens, and a quick removal can end before its first step, which left the logo in
-    // the middle of the page and the bar at the top for a frame or for good.
-    var place = function () {
-        if (page.visible && (area.x !== bar.x || area.y !== bar.y))
-            area.pos = bar.pos;
+    drawn.alignment = 0x0084;  // Qt.AlignCenter
+    var draw = function () {
+        var share = bar.maximum > bar.minimum
+            ? Math.max(0, Math.min(1, (bar.value - bar.minimum) / (bar.maximum - bar.minimum))) : 0;
+        var done = textColours[darkTheme() ? "dark" : "light"][3];
+        var track = textColours[darkTheme() ? "dark" : "light"][4];
+        drawn.text = Math.round(100 * share) + "%";
+        drawn.styleSheet = "background: " + (share <= 0 ? track : share >= 1 ? done
+            : "qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 " + done + ", stop: " + share + " " + done
+                + ", stop: " + (share + 0.0001) + " " + track + ", stop: 1 " + track + ")") + ";";
     };
-    place();
-    later(0, place);
-    if (!removalPlaced) {
-        bar.valueChanged.connect(place);
-        removalPlaced = true;
+    draw();
+    drawn.visible = true;
+    area.visible = true;
+    removalShown = true;
+    if (!removalHooked) {
+        bar.valueChanged.connect(draw);
+        removalHooked = true;
     }
 }
 
@@ -1606,10 +1604,13 @@ function logo() {
 
 // The logo drawn from app/web's SVG at the size shown, 2x and 3x (render_images.qml): the Framework's Qt has no SVG
 // image plugin, and Qt picks the @2x or @3x file for a sharper screen by itself.
+function wordmarkFile() {
+    return ":/metadata/edi/" + (darkTheme() ? "logo-dark" : "logo") + ".png";
+}
+
 function headerWordmark() {
     if (wordmark === "")
-        wordmark = '<img src=":/metadata/edi/' + (darkTheme() ? "logo-dark" : "logo") + '.png" width="140" height="'
-            + logoHeight + '">';
+        wordmark = '<img src="' + wordmarkFile() + '" width="140" height="' + logoHeight + '">';
     return wordmark;
 }
 
@@ -1768,7 +1769,7 @@ function headerWordmark() {
             };
             closeDetails();
             // The product-images area is invisible but takes the page's height, which left our bar far below (the
-            // removal uses it for its logo, showRemoval).
+            // removal draws its bar there, showRemoval).
             ["DetailsButton", "DownloadStatus", "ProductImagesScrollArea", "ProductImagesLabel"].forEach(function (hidden) {
                 var widget = gui.findChild(page, hidden);
                 if (widget)
