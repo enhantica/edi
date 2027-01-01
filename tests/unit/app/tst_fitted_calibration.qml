@@ -8,7 +8,7 @@ import ReportAcceptance 1.0
 // ADR-0134, point 5 (the owner, 2027-01-01): a calibration a fit gave stays when a file is loaded over the experiment,
 // for each bank by itself; one never fitted is the file's. Messages names what was kept and what was replaced.
 // The numbers are those of tests/fixtures/fitted_calibration/build.py: the peaks lie at a DIFC of 1003 and 2004, which
-// neither file states.
+// neither file states. The app shows DIFC as "TOF linear" and TZERO as "TOF offset".
 TestCase {
     id: test
     name: "FittedCalibration"
@@ -100,7 +100,7 @@ TestCase {
         return Session.project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear");
     }
     function told() {
-        return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => /calibration|DIFC|TZERO/i.test(text));
+        return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => /calibration|TOF linear|TOF offset/i.test(text));
     }
     function loadFirst() {
         loadOver("first.h5");
@@ -198,17 +198,17 @@ TestCase {
         // A bank's part of the line starts at its name and ends where the next one's starts.
         const part = (line, bank) => line.slice(line.indexOf(names[bank])).split(";")[0];
         verify(names.every(name => replaced[0].includes(name)), "Both banks had a value replaced: " + replaced[0]);
-        verify(/DIFC 2000(?![.\d]*[1-9])/.test(part(replaced[0], 1)), "The old DIFC of the other bank is named: " + replaced[0]);
+        verify(/TOF linear 2000(?![.\d]*[1-9])/.test(part(replaced[0], 1)), "The old DIFC of the other bank is named: " + replaced[0]);
         if (!data.kept) {
             compare(kept.length, 0, "Nothing is said to be kept");
-            const old = /DIFC ([\d.]+\d)/.exec(part(replaced[0], 0));
+            const old = /TOF linear ([\d.]+\d)/.exec(part(replaced[0], 0));
             verify(old !== null, "The replaced DIFC is named: " + replaced[0]);
             compare(Number(old[1]), data.old, "The old number is named");
             return;
         }
-        verify(!part(replaced[0], 0).includes("DIFC"), "The kept DIFC is not said to be replaced: " + replaced[0]);
+        verify(!part(replaced[0], 0).includes("TOF linear"), "The kept DIFC is not said to be replaced: " + replaced[0]);
         compare(kept.length, 1, "One line says that the fitted calibration was kept");
-        verify(part(kept[0], 0).includes("DIFC") && !kept[0].includes(names[1]), "The line names the fitted bank and its DIFC only: " + kept[0]);
+        verify(part(kept[0], 0).includes("TOF linear") && !kept[0].includes(names[1]), "The line names the fitted bank and its DIFC only: " + kept[0]);
         verify(/later\.h5.*\bother\b/.test(kept[0]), "The line says that the file holds another value: " + kept[0]);
     }
 
