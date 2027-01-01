@@ -62,7 +62,7 @@ TestCase {
         if (small) {
             app.width = app.minimumWidth;
             app.height = AppSizes.minimumAppHeight;
-            const guard = findChild(app.contentItem, "app.tooSmall");
+            const guard = findChild(app, "app.tooSmall");
             verify(guard !== null, "The app exposes its minimum-window guard");
             tryCompare(guard, "visible", false, 2000, "The compact test uses a supported window without the input guard");
         }
