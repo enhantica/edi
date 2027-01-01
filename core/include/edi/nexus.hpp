@@ -43,6 +43,9 @@ class Worker {
         });
         return result.get();
     }
+    /// Starts the thread now instead of with the first job. In a browser a thread can start only while the page's main
+    /// thread is free, so a first job the main thread waits for could wait for ever.
+    static void start();
     /// Whether the calling thread is the worker.
     static bool on_worker();
 
