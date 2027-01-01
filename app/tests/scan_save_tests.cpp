@@ -10588,6 +10588,33 @@ private slots:
 #endif
     }
 
+    // A save keeps the values the extract rules read from a scan's files: it reads none of them again.
+    void aSaveReadsNoExtractedValueAgain() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/scan_template/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        edi_app::Session session(nullptr);
+        const auto idle = [] {
+            return QThreadPool::globalInstance()->waitForDone(60000) && (QTest::qWait(300), true) &&
+                   QThreadPool::globalInstance()->waitForDone(60000);
+        };
+        const long long start = edi_app::listFileReads();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(edi_app::listFileReads() > start, 60000);
+        QVERIFY(idle());
+        const long long before = edi_app::listFileReads();
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(idle());
+        QCOMPARE(edi_app::listFileReads().load(), before);
+    }
+
     // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
     void stopEndsASaveThatCopiesFrames() {
         QTemporaryDir root;

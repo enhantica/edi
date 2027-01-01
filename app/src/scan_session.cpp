@@ -155,8 +155,25 @@ void ScanSession::relocate(std::shared_ptr<const edi::Project> snapshot,const QS
     source_=std::move(snapshot);
 }
 
+// Whether the extract rules read the same values from the same files in both.
+static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* source_a, const edi::ScanDatasets& b,
+                            const edi::Project* source_b) {
+    if (source_a == nullptr || source_b == nullptr || a.files != b.files || a.point_files != b.point_files ||
+        fs::path(a.directory).lexically_normal() != fs::path(b.directory).lexically_normal()) {
+        return false;
+    }
+    return std::equal(source_a->sequential_fit.extract.begin(), source_a->sequential_fit.extract.end(),
+                      source_b->sequential_fit.extract.begin(), source_b->sequential_fit.extract.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id == y->id && x->target == y->target && x->pattern == y->pattern &&
+                                 x->required == y->required;
+                      });
+}
+
 void ScanSession::take(ScanSession& listing) {
     stopMetadata();
+    // A save changes no data file: the values read from them stay, and no file is opened again for them.
+    const bool kept = same_extraction(datasets_, source_.get(), listing.datasets_, listing.source_.get());
     datasets_ = std::move(listing.datasets_);
     ++datasets_revision_;
     places_ = std::move(listing.places_);
@@ -164,13 +181,16 @@ void ScanSession::take(ScanSession& listing) {
     bank_rule_ = std::move(listing.bank_rule_);
     run_ = std::move(listing.run_);
     source_ = std::move(listing.source_);
-    metadata_.assign(datasets_.files.size(), std::nullopt);
+    if (!kept) {
+        metadata_.assign(datasets_.files.size(), std::nullopt);
+        loaded_.clear();
+    }
     asked_.assign(datasets_.files.size(), false);
+    for (const int dataset : loaded_) asked_[static_cast<std::size_t>(dataset)] = true;
     in_flight_.assign(datasets_.files.size(), false);
     wanted_.clear();
     template_wanted_.clear();
     metadata_errors_.clear();
-    loaded_.clear();
     // A new generation, as a listing is: a read still in flight from before delivers nothing.
     ++metadata_generation_;
     reading_ = false;
