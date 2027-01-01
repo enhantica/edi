@@ -3297,6 +3297,7 @@ Rectangle {
                         value: chart.mode === "stacked" ? stackedAt(i, rows.length, 0) : value,
                         i
                     })).filter(row => row.value >= axes.axisY.min && row.value <= axes.axisY.max);
+            compare(expected.length, rows.length, "The shown range holds every dataset's tick");
             const frame = logicalImage(chart), expectedPixels = new Map();
             for (const row of expected) {
                 const y = Math.max(0, Math.min(Math.floor(layer.height) - 1, Math.floor((axes.axisY.max - row.value) / (axes.axisY.max - axes.axisY.min) * layer.height)));
@@ -3384,7 +3385,12 @@ Rectangle {
             ready(Session.project.scanViews);
             const selector = axisControl("y");
             choose(selector, selector.count - 1);
-            chart.zoomY = [-.5, count - .5];
+            // Every row: the Stacked baselines stand between 0 and 1, the Map's rows at their numbers.
+            const range = data.mode === "stacked" ? [-.05, 1.05] : [-.5, count - .5];
+            chart.zoomY = range;
+            // The axis glides there, and a picture taken on the way shows the ticks at other heights.
+            const rowsAxis = named("axes").axisY;
+            tryVerify(() => Math.abs(rowsAxis.min - range[0]) < 1e-9 && Math.abs(rowsAxis.max - range[1]) < 1e-9, 3000, "The axis arrives at the full row viewport");
             surface.Window.window.update();
             verify(waitForRendering(chart), "Dense tick rows have a completed frame in their full row viewport");
             verify(rowLabels().length < count, "The dense tick witness reaches actual label thinning");
