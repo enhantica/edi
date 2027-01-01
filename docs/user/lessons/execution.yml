@@ -552,6 +552,8 @@
         - '^Ni My: 0\.75 μB$'
       step-05:
         - '^Two arms: Rwp 5\.52%$'
+        - '^Ho mode 1: <amplitude = -?(?:0\.9|1\.0)\((?:29|30)\) μB '
+        - '^Ni mode 4: <amplitude = -?0\.5\((?:33|34)\) μB '
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05]
     result:
@@ -563,6 +565,8 @@
         - '^ho2-one\.txt:rwp=0\.0552'
         - '^ho2-two\.txt:n_free=15$'
         - '^ho2-two\.txt:rwp=0\.0552'
+        - '^param\.iso_magneticmode\.1\.value\.value=-?(?:0\.9[5-9]|1\.0[0-4])'
+        - '^param\.iso_magneticmode\.4\.value\.value=-?0\.5[0-4]'
 
 '6.1':
   # The example fixes the B iso of Al2O3 at 0.1, excludes a region and has other background points,
