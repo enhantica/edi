@@ -237,9 +237,9 @@ steps:
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
-  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **Uani** has a tensor and no **Iso/eq** value in the app.
-    Changing Y2 to **Biso** converts the tensor to one scalar, about 0.1579 Å². Restore the original U tensor before fitting.
-    Python and the terminal use a separate in-memory project for this comparison.'
+  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **Uani** has a tensor, and its **Iso/eq** is calculated
+    from it. Changing Y2 to **Biso** converts the tensor to one scalar, about 0.1579 Å². Restore the original U tensor
+    before fitting. Python and the terminal use a separate in-memory project for this comparison.'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.
   interfaces:
