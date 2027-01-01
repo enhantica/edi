@@ -100,7 +100,10 @@ Rectangle {
         }
         function select(root, token) {
             const target = selector(root), index = tokens.indexOf(token);
+            // A list that is still closing takes no click and no key.
+            tryCompare(target.popup, "visible", false, 2000, "The list of the last choice has closed");
             click(target);
+            tryCompare(target.popup, "opened", true, 2000, "The list is open before its keys");
             keyClick(Qt.Key_Home);
             for (let i = 0; i < index; ++i)
                 keyClick(Qt.Key_Down);
