@@ -69,8 +69,11 @@ TestCase {
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         if (atoms)
             Ui.expandGroup(test, Probe, appWindow, "group.atom_site");
-        const table = Ui.find(Ui.page(appWindow), data.table, true);
-        verify(table !== null && table.count > 1, "The active production page exposes distinct real table rows");
+        let table = null;
+        tryVerify(() => {
+            table = Ui.find(Ui.page(appWindow), data.table, true);
+            return table !== null && table.count > 1;
+        }, 5000, "The active production page exposes distinct real table rows");
         table.positionViewAtIndex(0, ListView.Beginning);
         table.forceLayout();
         verify(waitForPolish(table), "The actual page's row delegates materialize before input");

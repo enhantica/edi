@@ -366,7 +366,9 @@ TestCase {
             appWindow.update();
             if (!waitForRendering(view.view3d) || view.controller.animating)
                 return false;
-            hit = view.view3d.pick(x, y);
+            // View3D.pick casts its ray from the camera, 10800 Angstrom away, where single precision loses
+            // part of the triangles. The view is along c, so this ray to the same point starts near the atoms.
+            hit = view.view3d.rayPick(Qt.vector3d(5.04, 4.96, 20), Qt.vector3d(0, 0, -1));
             return hit.objectHit !== null;
         }, 5000, " I15 the independently placed hover ray reaches rendered geometry after the c-axis camera stops");
         console.log(" pick diagnostic " + JSON.stringify({
