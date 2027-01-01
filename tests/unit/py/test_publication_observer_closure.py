@@ -77,9 +77,7 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
     assert (
         set(names) == {COPY, COPY_THROWING, FILE, FILE_THROWING, RENAME, RENAME_THROWING, LINK}
         and len(calls) == 2
-    ), (
-        'Both recursive copies, both file copies, both renames and the hard link reach typed observers'
-    )
+    ), 'Both forms of each copy and rename, and the hard link, reach typed observers'
 
 
 @pytest.mark.parametrize('escape', ['missing', 'overload', 'no-import'])
