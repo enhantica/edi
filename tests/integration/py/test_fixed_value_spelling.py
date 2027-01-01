@@ -12,9 +12,9 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-LBCO = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
-BEER = ROOT / 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project'
-STEPHENS = ROOT / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
+LBCO = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+BEER = ROOT / 'tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer/project'
+STEPHENS = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project'
 CELL = 'structures/lbco.edi'
 INSTRUMENT = 'experiments/hrpt.edi'
 

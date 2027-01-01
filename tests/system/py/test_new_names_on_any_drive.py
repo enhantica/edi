@@ -18,7 +18,7 @@ import pytest
 from tests.fixtures.online_links.hdf5 import archived_project_bytes
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+SOURCE = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
 NAMES = {'folder': 'saved', 'zip': 'saved.zip', 'h5': 'saved.h5'}
 FOREIGN = b"another writer's file\n"
 
