@@ -182,6 +182,14 @@ Item {
         number: "-2.61×10⁻⁵"
     }
 
+    NumberLabel {
+        id: smallNumberCell
+
+        y: table.height
+        width: 40
+        number: "-2.6×10⁻⁴"
+    }
+
     FontMetrics {
         id: displayedNumber
         font: exponentCell.font
@@ -367,6 +375,21 @@ Item {
             tryCompare(exponentCell, "text", "-2.6×10⁻⁵", 5000, "A small number with a power of ten loses a digit to fit its cell");
             verify(NumberText.renderedWidth(exponentCell.text, displayedNumber) <= exponentCell.width - exponentCell.leftPadding - exponentCell.rightPadding + 0.5,
                 "The signed exponent is drawn whole inside its cell");
+        }
+
+        // A number keeps its font and gives up digits instead (ADR-0017 §21). Where no form of it fits it stays whole.
+        function test_a_small_number_gives_up_digits_before_its_font() {
+            const room = smallNumberCell.leftPadding + smallNumberCell.rightPadding;
+            const needs = text => Math.ceil(NumberText.renderedWidth(text, displayedNumber)) + room;
+            const font = smallNumberCell.font.pixelSize;
+            smallNumberCell.width = needs("-2.6×10⁻⁴");
+            tryCompare(smallNumberCell, "text", "-2.6×10⁻⁴", 5000, "The whole number is shown in a cell it fits");
+            smallNumberCell.width = needs("-2.6×10⁻⁴") - 2;
+            tryCompare(smallNumberCell, "text", "-0.0003", 5000, "A narrower cell shows the number with fewer digits");
+            verify(NumberText.renderedWidth(smallNumberCell.text, displayedNumber) <= smallNumberCell.width - room + 0.5, "The shorter form fits its cell");
+            smallNumberCell.width = 40;
+            tryCompare(smallNumberCell, "text", "-2.6×10⁻⁴", 5000, "A cell too narrow for every form keeps the whole number");
+            compare(smallNumberCell.font.pixelSize, font, "No width makes the digits smaller");
         }
     }
 }

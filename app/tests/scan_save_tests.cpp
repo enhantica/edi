@@ -15,6 +15,7 @@
 #include <clocale>
 #include <cmath>
 #include <csignal>
+#include <cstring>
 #include <map>
 #include <numbers>
 #include <filesystem>
@@ -36,6 +37,7 @@
 #include <linux/filter.h>
 #include <linux/fs.h>
 #include <linux/seccomp.h>
+#include <sys/inotify.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #endif
@@ -10383,9 +10385,6 @@ private slots:
 
     // A series file rewritten to the same size and modification time while it is copied is noticed by its change time.
     void saveRefusesASeriesFileRewrittenWithTheSameTime() {
-#if defined(_WIN32)
-        QSKIP("Windows reads no change time (ADR-0069)");
-#endif
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString source = root.filePath(QStringLiteral("run.h5"));
@@ -10413,11 +10412,13 @@ private slots:
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
     }
 
-    // Three scan frames in `folder`, loaded into the spodi example saved at `saved`; `copy` carries them into it.
-    static QString openWithFrames(edi_app::Session& session, const QString& folder, const QString& saved, bool copy) {
+    // Scan frames in `folder`, loaded into the spodi example saved at `saved`; `copy` carries them into it.
+    static QString openWithFrames(edi_app::Session& session, const QString& folder, const QString& saved, bool copy,
+                                  const QStringList& names = {QStringLiteral("a.xye"), QStringLiteral("b.xye"),
+                                                              QStringLiteral("c.xye")}) {
         if (!QDir().mkpath(folder)) return QStringLiteral("no folder");
-        for (const char* name : {"a.xye", "b.xye", "c.xye"}) {
-            QFile file(folder + u'/' + QString::fromLatin1(name));
+        for (const QString& name : names) {
+            QFile file(folder + u'/' + name);
             if (!file.open(QIODevice::WriteOnly) || file.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n") < 0)
                 return QStringLiteral("no frame");
         }
@@ -10507,6 +10508,179 @@ private slots:
         file.close();
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+    }
+
+    // Frames the project carries are noted by their content: a save elsewhere that copies them, as it does when another
+    // file of the project is linked, takes them as they were noted and refuses one rewritten since (edi ADR-0069).
+    void carriedFramesAreCopiedAsTheyWereNoted() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        const auto include = [&](const QString& name) {
+            edi::Project written = project->savedModel();
+            const QString stage = root.filePath(name);
+            edi::save_project_as(written, stage.toStdString());
+            return project->includeDataInto(written, stage, nullptr, nullptr, &frames);
+        };
+        QCOMPARE(include(QStringLiteral("unchanged")), QString());
+        QString frame;
+        for (QDirIterator it(saved, {QStringLiteral("c.xye")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            frame = it.next();
+        QVERIFY(rewriteKeepingTime(frame));
+        const QString refusal = include(QStringLiteral("rewritten"));
+        QVERIFY2(refusal.contains(QStringLiteral("c.xye changed")), qPrintable(refusal));
+    }
+
+    static QStringList manyFrames(int count) {
+        QStringList names;
+        for (int i = 0; i < count; ++i) names << QStringLiteral("f%1.xye").arg(i, 4, 10, QLatin1Char('0'));
+        return names;
+    }
+
+    // A save that leaves a scan's files where they are opens none of them, however many there are; one that copies them
+    // opens each once (edi ADR-0069).
+    void aSaveOpensLinkedFramesOnlyToCopyThem_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<bool>("elsewhere");
+        QTest::addColumn<int>("each");
+        QTest::newRow("save, linked") << QStringLiteral("linked") << false << 0;
+        QTest::newRow("save as, linked") << QStringLiteral("linked") << true << 0;
+        QTest::newRow("save, copied") << QStringLiteral("all") << false << 1;
+        QTest::newRow("save as, copied") << QStringLiteral("all") << true << 1;
+    }
+    void aSaveOpensLinkedFramesOnlyToCopyThem() {
+#if !defined(__linux__)
+        QSKIP("counted with inotify, which only Linux has");
+#else
+        QFETCH(QString, mode);
+        QFETCH(bool, elsewhere);
+        QFETCH(int, each);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString frames = root.filePath(QStringLiteral("frames")), saved = root.filePath(QStringLiteral("saved"));
+        const QStringList names = manyFrames(30);
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, frames, saved, false, names), QString());
+        auto* project = session.project();
+        project->setIncludeDataOnSave(mode);
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        // No view's read of a frame counts.
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(60000));
+        const int watch = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        QVERIFY(watch >= 0);
+        const auto closed = qScopeGuard([watch] { ::close(watch); });
+        QVERIFY(::inotify_add_watch(watch, QFile::encodeName(frames).constData(), IN_OPEN) >= 0);
+        QVERIFY2(elsewhere ? session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("copy"))), false, false)
+                           : session.save(),
+                 qPrintable(session.lastError()));
+        std::map<QString, int> opened;
+        alignas(inotify_event) std::array<char, 65536> events{};
+        for (ssize_t got = 0; (got = ::read(watch, events.data(), events.size())) > 0;)
+            for (ssize_t at = 0; at < got;) {
+                inotify_event event{};
+                std::memcpy(&event, events.data() + at, sizeof event);
+                if ((event.mask & IN_ISDIR) == 0 && event.len > 0)
+                    ++opened[QString::fromUtf8(events.data() + at + sizeof event)];
+                at += static_cast<ssize_t>(sizeof event + event.len);
+            }
+        for (const QString& name : names) QCOMPARE(opened[name], each);
+#endif
+    }
+
+    // A save keeps the values the extract rules read from a scan's files: it reads none of them again.
+    void aSaveReadsNoExtractedValueAgain() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/scan_template/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        edi_app::Session session(nullptr);
+        const auto idle = [] {
+            return QThreadPool::globalInstance()->waitForDone(60000) && (QTest::qWait(300), true) &&
+                   QThreadPool::globalInstance()->waitForDone(60000);
+        };
+        const long long start = edi_app::listFileReads();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(edi_app::listFileReads() > start, 60000);
+        QVERIFY(idle());
+        const long long before = edi_app::listFileReads();
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(idle());
+        QCOMPARE(edi_app::listFileReads().load(), before);
+    }
+
+    // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
+    void stopEndsASaveThatCopiesFrames() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString copy = root.filePath(QStringLiteral("copy"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), root.filePath(QStringLiteral("saved")), false,
+                                manyFrames(30)),
+                 QString());
+        auto* project = session.project();
+        project->setIncludeDataOnSave(QStringLiteral("all"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        // As if the window closed for good or Stop was pressed while the first files are copied.
+        const auto shown = [&] { return project->showSaveCopy(0, 30); };
+        QVERIFY(shown());
+        project->cancelDataLoad();
+        QVERIFY(!shown());
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(copy), false, false));
+        QVERIFY2(session.lastError().contains(QStringLiteral("stopped")), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(copy));
+        QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 2);
+        // The next save is a new one.
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, false), qPrintable(session.lastError()));
+        QVERIFY(!project->copyingForSave() && project->readingData().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+    }
+
+    // Results set aside belong to the project they were taken from: a copy elsewhere is made without them, and a Save in
+    // place keeps those that may be the only ones.
+    void saveAsLeavesOutWhatIsSetAside() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved")), copy = root.filePath(QStringLiteral("copy"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, false), QString());
+        auto* project = session.project();
+        const QString aside = QStringLiteral("/analysis/.edi-set-aside/taken-1763000000000-1");
+        QVERIFY(QDir().mkpath(saved + aside));
+        QFile results(saved + aside + QStringLiteral("/results.csv"));
+        QVERIFY(results.open(QIODevice::WriteOnly) && results.write("file_path,x\na,1\n") > 0);
+        results.close();
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(QFileInfo::exists(results.fileName()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, false), qPrintable(session.lastError()));
+        QVERIFY(QFileInfo::exists(copy + QStringLiteral("/project.edi")));
+        QVERIFY(!QFileInfo::exists(copy + QStringLiteral("/analysis/.edi-set-aside")));
+        QVERIFY(QFileInfo::exists(results.fileName()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        // A link in its place is left out too, so a .zip does not refuse the project for it.
+        const QString elsewhere = root.filePath(QStringLiteral("elsewhere")), archive = root.filePath(QStringLiteral("copy.zip"));
+        QVERIFY(QDir().mkpath(elsewhere));
+        std::error_code none;
+        std::filesystem::create_directory_symlink(elsewhere.toStdString(),
+                                                  (copy + QStringLiteral("/analysis/.edi-set-aside")).toStdString(), none);
+        if (none) QSKIP("this system makes no links for this user");
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), false, false), qPrintable(session.lastError()));
+        QVERIFY(QFileInfo::exists(archive) && QFileInfo::exists(elsewhere));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
     }
 
     // Another program's change to the project's files, or a file beside the project in its .zip, stops a Save until the

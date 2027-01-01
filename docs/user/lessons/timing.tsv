@@ -14,7 +14,7 @@ tour-preferences	Preferences and the assistant	11	1.4	0.6	0.1	0.0	2.1	1	2	below	
 2.2	2.2. Load from CIF and check it against the hand-built model	20	1.8	1.5	0.2	0.0	3.5	1	4	below	0.00	15	2	0
 2.3	2.3. Atom positions and occupancies	18	2.5	1.2	0.4	0.0	4.0	1	4	below	0.00	11	4	0
 2.4	2.4. Displacement parameters	18	2.1	1.1	0.8	0.0	4.0	1	4	below	0.00	10	2	0
-2.5	2.5. Your own ties and equations	30	2.8	2.3	0.3	0.0	5.5	1	5	below	0.00	23	6	0
+2.5	2.5. Your own ties and equations	30	2.8	2.3	0.3	0.0	5.5	1	5	below	0.00	23	2	0
 3.1	3.1. Load powder data and set the experiment	19	2.1	1.7	0.2	0.0	4.0	1	4	below	0.00	15	1	0
 3.2	3.2. Background and excluded regions	49	4.1	4.0	0.4	0.0	8.5	1	8	below	0.00	44	2	0
 3.3	3.3. Your first fit	42	3.9	2.9	0.3	0.0	7.2	1	7	below	0.00	36	9	1
@@ -40,7 +40,7 @@ tour-preferences	Preferences and the assistant	11	1.4	0.6	0.1	0.0	2.1	1	2	below	
 5.3	5.3. Choose a magnetic group	31	2.9	2.5	0.2	0.0	5.5	1	6	below	0.00	27	4	0
 5.4	5.4. Compare candidates	36	3.5	2.3	0.7	0.0	6.5	1	7	below	0.00	24	4	0
 5.5	5.5. Type IV	36	3.7	2.1	1.1	0.0	7.0	1	7	below	0.00	19	1	1
-5.6	5.6. Fit a magnetic single crystal	24	2.5	1.5	0.8	0.0	4.7	1	5	below	0.00	13	6	1
+5.6	5.6. Fit a magnetic single crystal	25	2.5	1.5	0.7	0.0	4.8	1	5	below	0.00	14	5	1
 5.9	5.9. Fit two arms of the Ho₂BaNiO₅ star	20	1.8	1.4	0.2	0.0	3.5	1	3	below	0.00	14	0	2
 6.1	6.1. Two phases in one pattern	31	3.4	1.9	0.5	0.0	5.8	1	6	below	0.00	17	3	2
 6.2	6.2. Joint fit of neutron and X-ray data	16	1.8	1.0	0.2	0.0	3.1	1	3	below	0.00	10	0	0
