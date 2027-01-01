@@ -6,14 +6,8 @@
 // Qt on it (edi #150). This is ChatGPT's component; its form has a row for each assistant component (edi ADR-0108)
 // and voice input for them last (edi ADR-0107).
 
-// Each optional component and its row, as Installer.qs lists them (componentRows).
-// ChatGPT starts ticked when installing, the others do not. A
-// component the installer does not carry (Claude or GitHub Copilot until its distribution is public, voice input in a
-// marker installer) has no row.
-var CHOICES = [{row: "Assistant", name: "org.easydiffraction.app.assistant", ticked: true},
-               {row: "Claude", name: "org.easydiffraction.app.claude", ticked: false},
-               {row: "Copilot", name: "org.easydiffraction.app.copilot", ticked: false},
-               {row: "Voice", name: "org.easydiffraction.app.voice", ticked: false}];
+// The rows, their sizes and the list, as the controller has them.
+// @COMPONENT_LIST@
 
 // Adds the form to the page unless an earlier run of this script in the same window has.
 function addOnce(form, pageId, pageName) {
@@ -38,40 +32,16 @@ function hideFrameworkProgress(pageId) {
     });
 }
 
-function choiceSizeText(bytes) {
-    var units = ["B", "KB", "MB", "GB"];
-    var unit = 0;
-    while (bytes >= 1000 && unit < units.length - 1) {
-        bytes /= 1000;
-        ++unit;
-    }
-    return (unit === 0 ? bytes : bytes.toFixed(2)) + " " + units[unit];
-}
-
-function showMaintenanceSizes(form) {
-    var appBytes = 0;
-    installer.components().forEach(function (entry) {
-        var optional = CHOICES.some(function (choice) { return entry.name === choice.name; });
-        if (!optional && entry.name !== "org.easydiffraction.app.maintenancetool")
-            appBytes += Number(entry.value("UncompressedSize") || 0);
+// Change components: the sizes, here as well as in the controller, because an older release's tool runs this script with
+// its own controller, which knows neither column. The controller's colour for the grey is not known here.
+function fillChoices(form) {
+    var parts = [];
+    componentRows.forEach(function (row) {
+        var entry = row.name === component.name ? component : installer.componentByName(row.name);
+        if (entry || row.name === maintenanceComponent)
+            parts.push(listPart(row, entry, false));
     });
-    function show(row, bytes, download) {
-        var name = row + "SizeLabel";
-        var label = gui.findChild(form, "Change" + name) || gui.findChild(form, name);
-        if (!label)
-            return;
-        // A retained controller still looks up the old label names when the page opens or a choice changes.
-        label.objectName = "Change" + name;
-        label.styleSheet = "QLabel { qproperty-indent: 0; margin-right: 6px; }";
-        label.text = choiceSizeText(bytes) + (download > 0 ? " · " + choiceSizeText(download) + " download" : "");
-    }
-    show("App", appBytes, 0);
-    CHOICES.forEach(function (choice) {
-        var entry = choice.name === component.name ? component : installer.componentByName(choice.name);
-        if (entry)
-            show(choice.row, Number(entry.value("UncompressedSize") || 0),
-                entry.installed ? 0 : Number(entry.value("CompressedSize") || 0));
-    });
+    fillList(form, parts, "#888888");
 }
 
 function Component() {
@@ -119,9 +89,9 @@ function Component() {
         ["LicenseBox", "ShortcutBox", "NoticeBox"].forEach(function (name) {
             part(name).visible = false;
         });
-        showMaintenanceSizes(added || form);
+        fillChoices(added || form);
     }
-    CHOICES.forEach(function (choice) {
+    assistantChoices.forEach(function (choice) {
         var box = part(choice.row + "CheckBox");
         var carried = choice.name === component.name ? component : installer.componentByName(choice.name);
         part(choice.row + "Box").visible = !!carried;
