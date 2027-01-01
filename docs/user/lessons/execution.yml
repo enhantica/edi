@@ -674,6 +674,8 @@
         - '^shared-parameter rows: 0$'
 
 '6.7':
+  # The example holds the peak width and asymmetry at other values, which takes Co1 from 3.18 to 3.10,
+  # and has more background points, which lowers the reduced χ².
   app:
     manual: Inspect the joint or sequential results and their dataset coverage in the App.
   python:
@@ -681,16 +683,16 @@
       step-05:
         - '^213 rows, 213 converged$'
       step-07:
-        - '^2\.344 K, Co1 3\.[12]\d ± '
-        - '^51\.848 K, Co1 0\.[78]\d ± '
+        - '^2\.344 K, Co1 3\.(?:09|1[01]) ± '
+        - '^51\.848 K, Co1 0\.(?:5[6-9]|6[0-6]) ± '
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-05:
         - '^213 rows, 213 converged$'
       step-07:
-        - '^2\.344 K, Co1 3\.[12]\d ± '
-        - '^51\.848 K, Co1 0\.[78]\d ± '
+        - '^2\.344 K, Co1 3\.(?:09|1[01]) ± '
+        - '^51\.848 K, Co1 0\.(?:5[6-9]|6[0-6]) ± '
 
 '6.8':
   app:

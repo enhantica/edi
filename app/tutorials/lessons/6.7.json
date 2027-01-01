@@ -69,7 +69,7 @@
         },
         {
           "title": "Read the template fit",
-          "text": "The fit results open. **Overall status** reads **Success**, and the reduced χ² falls from about 65.8 to about 6.24.",
+          "text": "The fit results open. **Overall status** reads **Success**, and the reduced χ² falls from about 22.4 to about 5.69.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the Co2 moment at 2.3 K",
-          "text": "**Co2 My**, the moment of Co2 along b, is about 2.60 μB at 2.3 K.",
+          "text": "**Co2 My**, the moment of Co2 along b, is about 2.63 μB at 2.3 K.",
           "page": "analysis",
           "target": "parameters.value@structure.atom_site_moment.Co2.crystalaxis_y",
           "tab": "basic"
@@ -146,7 +146,7 @@
         },
         {
           "title": "Read the scan results",
-          "text": "The scan results open. **Files fitted** reads 213/213, **Converged** 213 and **Failed** 0. The reduced χ² range is about 4.3 to 6.3.",
+          "text": "The scan results open. **Files fitted** reads 213/213, **Converged** 213 and **Failed** 0. The reduced χ² range is about 3.9 to 5.8.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -173,13 +173,13 @@
         },
         {
           "title": "Read the Co1 moment",
-          "text": "Read the size of the Co1 moment against temperature. It is about 3.18 μB at 2.344 K and falls steeply above 45 K.",
+          "text": "Read the size of the Co1 moment against temperature. It is about 3.10 μB at 2.344 K and falls steeply above 45 K.",
           "page": "analysis",
           "target": "evolution.view"
         },
         {
           "title": "Read the fall in the Co1 moment",
-          "text": "Near 52 K, the Co1 moment is about 0.8 μB. It was about 1.9 μB at 50.4 K.",
+          "text": "Near 52 K, the Co1 moment is about 0.6 μB. It was about 1.8 μB at 50.4 K.",
           "page": "analysis",
           "target": "evolution.view"
         },
