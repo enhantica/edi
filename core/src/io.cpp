@@ -9276,12 +9276,12 @@ void save_project_as(Project& project, const std::string& directory) {
 }
 
 void save_project_as(Project& project, const std::string& directory,
-                     std::vector<std::string>& migrated_results) {
+                     std::vector<std::string>& migrated_results, bool staged) {
     require_same_place(project);
     const std::string previous = project.metadata.last_modified;
     project.metadata.update_last_modified();
     try {
-        save_project_impl(project, directory, &migrated_results);
+        save_project_impl(project, directory, &migrated_results, staged ? SaveFor::Stage : SaveFor::Project);
     } catch (...) {
         project.metadata.last_modified = previous;
         throw;
@@ -9813,14 +9813,15 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
 
 }  // namespace
 
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten,
+                         bool staged) {
     return settle_save(
         project, [&directory] { return read_saved_project(directory); },
-        [&project, &directory, rewritten] {
+        [&project, &directory, rewritten, staged] {
             // A later write can update a carried file too (a scan's run record names the template it wrote), and the
             // caller's check of the carried files has to know.
             std::vector<std::string> changed;
-            save_project_impl(project, directory, &changed);
+            save_project_impl(project, directory, &changed, staged ? SaveFor::Stage : SaveFor::Project);
             if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
         });
 }

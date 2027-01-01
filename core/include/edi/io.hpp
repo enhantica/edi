@@ -382,7 +382,7 @@ void save_project_copy(const Project& project, const std::string& directory);
 // Save and Save as go through it.
 void save_project_as(Project& project, const std::string& directory);
 void save_project_as(Project& project, const std::string& directory,
-                     std::vector<std::string>& migrated_results);
+                     std::vector<std::string>& migrated_results, bool staged = false);
 
 /// Make `directory` the project's place after a save there succeeded: its path, metadata path and scan data base move
 /// together, and a linked scan folder takes the declaration the save wrote for it, so the next calculation and save
@@ -538,7 +538,8 @@ bool adopt_values(Project& project, const Project& saved);
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
 // original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs. `rewritten`,
 // when given, gains the carried files a second write changed (a scan's run record), as save_project_as reports them.
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr);
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr,
+                         bool staged = false);
 /// Save `project` over its own folder, `directory`, so that folder never holds less than the settled state: the
 /// sequence above runs in a scratch folder (a scan's data are read where they are, not copied), and only its result is
 /// written, once. A refusal before that leaves the folder as it was.
@@ -571,8 +572,10 @@ void adopt_settled_project(Project& project, const Project& settled);
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
 // What the files are for: the project itself, a copy (save_project_copy), or a text to show, rounded as a save rounds
-// but without calculating whether the rounded values still calculate.
-enum class SaveFor { Project, Copy, Text };
+// but without calculating whether the rounded values still calculate. Stage: the project, in a folder nobody opens that
+// the caller flushes whole before it goes in place (publish_folder, flush_folder or an archive), so the write sends
+// nothing to the disk itself (ADR-0137).
+enum class SaveFor { Project, Copy, Text, Stage };
 void save_project_via_crysta(const Project& project, const std::string& directory,
                              const std::string* source = nullptr,
                              std::vector<std::string>* migrated_results = nullptr,
@@ -604,6 +607,9 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
 /// folder this user may not write into is refused before anything moves. Throws.
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous = {});
+/// ADR-0137: sends every file the save wrote in `folder` to the disk, and the folders after them. Throws when the disk
+/// refuses.
+void flush_folder(const std::string& folder);
 /// ADR-0137: replaces every (file, text) of `files` and takes away every file of `removed` that is there, inside the
 /// project folder `root`, as one journalled write set under the project's lock: all of it or none, and a stop leaves
 /// what the next load settles. Throws.

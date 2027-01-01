@@ -2065,7 +2065,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         // report written back keeps the file first written rather than what is there then (edi ADR-0069).
         if (archive) edi::record_linked_file_digests(*copy);
         const edi::UnsavedCorrelations unsaved;
-        edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults);
+        edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults, true);
         if(!copiedScratch.isEmpty() && QFileInfo::exists(copiedScratch) && !QDir().rmdir(copiedScratch))
             throw edi::IoError("cannot remove the native save's copied empty staging directory");
         // Linked data the save includes goes into the staged copy only (edi ADR-0069).
@@ -2095,7 +2095,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         }
         if (staged.leaves_set_aside) ScanSession::leaveSetAsideOut(staged.folder.toStdString());
         edi::EngineWarningReading reading;  // said once the save is published, and never for one that failed
-        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
+        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults, true);
         for (const std::string& warning : reading.take()) staged.scan.warnings << QString::fromStdString(warning);
         staged.scan.unsaved = QString::fromStdString(unsaved.note());
         staged.project = std::move(copy);
@@ -2246,6 +2246,13 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         return false;
     }
     if (!replace || !there) {
+        // The stage was written without a flush, and a disk may keep the new name before the bytes (ADR-0137).
+        try {
+            edi::flush_folder(stage.toStdString());
+        } catch (const std::exception&) {
+            setLastError(tr("cannot write %1: the disk did not take the whole project").arg(destination));
+            return false;
+        }
         // Refuses to replace what is there, so nothing made at the destination meanwhile is lost.
         edi::detail::rename_directory_no_replace(stage.toStdString(), to.string());
         return true;

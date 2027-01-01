@@ -11180,6 +11180,10 @@ void publish_folder(const std::string& staged, const std::string& root,
     });
 }
 
+void flush_folder(const std::string& folder) {
+    crysta::output::flush_tree(std::filesystem::path(folder));
+}
+
 void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
                           const std::vector<std::string>& removed) {
     crysta::output::change_files(root, files, removed);
@@ -11249,7 +11253,11 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
         model,
         [&directory, migrated_results, purpose](crysta::Project& project) {
             try {
-                if (purpose != SaveFor::Project) {
+                if (purpose == SaveFor::Stage) {
+                    std::vector<std::string> unread;
+                    crysta::save_project(project, directory, migrated_results ? *migrated_results : unread, {},
+                                         crysta::SavePlace::Stage);
+                } else if (purpose != SaveFor::Project) {
                     crysta::save_project_copy(
                         project, directory,
                         purpose == SaveFor::Copy ? crysta::CopyDigits::All : crysta::CopyDigits::AsSaved);
@@ -11278,7 +11286,8 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
         },
         &unsaved);
     // A text only shown, or written from another folder first, is no save to tell of.
-    if (purpose == SaveFor::Project && source == nullptr) UnsavedCorrelations::say(std::move(unsaved));
+    if ((purpose == SaveFor::Project || purpose == SaveFor::Stage) && source == nullptr)
+        UnsavedCorrelations::say(std::move(unsaved));
 }
 
 namespace online {

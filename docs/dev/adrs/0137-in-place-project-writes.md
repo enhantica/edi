@@ -81,6 +81,9 @@ file is written, and follows crysta's results publication, which already writes 
    and leaves out of the new tree any write set's run folder, publication journal or record staging folder, so a
    record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
    reads an unfinished write.
+   The app's Save and Save as write the project into a folder nobody opens, up to twice, and flush nothing meanwhile:
+   the finished folder is flushed whole once, just before it goes in place, by the folder swap or, at a new name, by the
+   app. What the save only linked is left out. A power cut before that leaves the project as it was.
 8. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
    path (crysta `save_project`, the app's Save into the project's own folder) builds it in a holder of its own beside the
    project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
