@@ -7394,21 +7394,51 @@ private slots:
             if (begins) QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}, {"completion", QVariantList{"keep"}}}))));
             // The last step of a lesson also says how to keep its project or close it.
             if (begins) step->setProperty("temporary", ends);
-            QTest::qWait(1500);
             const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
-            QTRY_VERIFY2_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, where, 10000);
-            QTest::qWait(500);
+            // The page's main view, wherever a narrow window moved the item of the step.
+            const auto main_view = [&]() -> QQuickItem* {
+                // The Text tab is in the sidebar, and the report's page has no main view.
+                if (text || report) return on_screen("workflow." + page + (text ? ".sidebarHost" : ".mainContent"));
+                for (QList<QQuickItem*> all{window->contentItem()}; !all.isEmpty(); all.removeFirst()) {
+                    const double left = rect_of(all.first()).left();
+                    if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) return all.first();
+                    all += all.first()->childItems();
+                }
+                return nullptr;
+            };
+            const auto card_shown = [&] {
+                const QRectF shown(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal());
+                return QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1;
+            };
+            const auto coverage_problem = [&] {
+                QVariant problem;
+                return QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)) ? problem.toString() : QStringLiteral("no answer");
+            };
+            // After a change of the window the frame follows its view within a few seconds: it is read once it has stood
+            // at the view for a second.
+            QRectF held;
+            QElapsedTimer still;
+            still.start();
+            const auto stands = [&] {
+                const QQuickItem* view = main_view();
+                const QRectF now = outline() != nullptr ? rect_of(outline()) : QRectF();
+                bool there = view != nullptr && outline() != nullptr && outline()->isVisible() && outline()->opacity() == 1 && card_shown();
+                if (there && whole) {
+                    const QRectF at = rect_of(view);
+                    there = std::abs(now.left() - at.left()) < 1e-6 && std::abs(now.right() - at.right()) < 1e-6 && std::abs(now.bottom() - at.bottom()) < 1e-6;
+                }
+                if (there && !whole) there = coverage_problem().isEmpty();
+                if (!there || now != held) {
+                    held = now;
+                    still.restart();
+                    return false;
+                }
+                return still.elapsed() >= 1000;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(stands(), qPrintable(where + ": the frame stands at its view: " + coverage_problem()), 10000);
             const QRectF frame = rect_of(outline());
             const auto inner = frame.adjusted(2, 2, -2, -2);
-            // The page's main view, wherever a narrow window moved the item of the step.
-            QQuickItem* view = nullptr;
-            for (QList<QQuickItem*> all{window->contentItem()}; view == nullptr && !all.isEmpty(); all.removeFirst()) {
-                const double left = rect_of(all.first()).left();
-                if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) view = all.first();
-                else all += all.first()->childItems();
-            }
-            // The Text tab is in the sidebar, and the report's page has no main view.
-            if (text || report) view = on_screen("workflow." + page + (text ? ".sidebarHost" : ".mainContent"));
+            const QQuickItem* view = main_view();
             QVERIFY(view);
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
@@ -7429,14 +7459,12 @@ private slots:
                     const QRectF rect = rect_of(one);
                     QVERIFY2(inner.contains(rect) || !frame.intersects(rect), qPrintable(where + ": the line crosses " + name));
                 }
-            const QRectF shown(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal());
-            QVERIFY2(QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1, where);
-            QVariant problem;
-            QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
+            QVERIFY2(card_shown(), where);
+            const QString problem = coverage_problem();
             // Until the view makes room below it, the card of such a step stands over a bar, without an arrow.
-            const QByteArray waits = where + ": waits for room below its view: " + problem.toString().toUtf8();
+            const QByteArray waits = where + ": waits for room below its view: " + problem.toUtf8();
             if (whole && window->width() < 400) QEXPECT_FAIL("", waits.constData(), Continue);
-            QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+            QVERIFY2(problem.isEmpty(), qPrintable(where + ": " + problem));
         }
         if (target == "chart.view.residual") {
             // In a window lower than the app allows the difference is about 40 px high, drawn but too low to read.
@@ -10052,7 +10080,7 @@ private slots:
             if (!closed) {
                 QTRY_VERIFY_WITH_TIMEOUT(ended(project), 240000);
                 QCOMPARE(project->scanSession()->index().fitted, std::size_t(found == "row" ? 1 : 3));
-                QCOMPARE(told.count(), found == "row" ? 1 : 0);
+                QTRY_COMPARE(told.count(), found == "row" ? 1 : 0);  // said once a window can show it
             }
         }
         const auto after = held();
@@ -15438,6 +15466,64 @@ private slots:
         QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true, origins)),
                  qPrintable(project->lastError()));
         QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+    }
+
+    // Copied measured files are project output (edi ADR-0039): where scans/ is a link, it becomes a folder of the project's
+    // own first, which still reaches what the link named, and the other place keeps what it had.
+    void copiesStayInTheProjectWhereScansIsALink_data() {
+        QTest::addColumn<bool>("series");
+        QTest::addColumn<QString>("type");
+        QTest::newRow("scan of plain files") << false << QStringLiteral("xye");
+        QTest::newRow("scan of converted files") << false << QStringLiteral("gsa");
+        QTest::newRow("series of joint fits") << true << QStringLiteral("gsa");
+    }
+    void copiesStayInTheProjectWhereScansIsALink() {
+#ifdef Q_OS_WIN
+        QSKIP("A link to a folder needs a right of its own on Windows");
+#else
+        QFETCH(bool, series);
+        QFETCH(QString, type);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* stem : {"a_1", "a_2", "b_1", "b_2"}) {
+            if (!series && stem[0] == 'b') continue;
+            const QString path = root.filePath(QStringLiteral("%1.%2").arg(QLatin1String(stem), type));
+            QVERIFY(write(path, type == u"xye" ? "1000 20 2\n1010 30 3\n1020 40 4\n"
+                                               : "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
+                                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        // One of the chosen files is a link: the project gets the file, not a link out of it.
+        const QString chosen = files.front().toLocalFile(), real = root.filePath(QStringLiteral("measured"));
+        QVERIFY(QFile::rename(chosen, real) && QFile::link(real, chosen));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        project->project().experiments.front()->instrument.calib_d_to_tof_linear.placeholder = false;
+        const QString saved = root.filePath(QStringLiteral("saved")), elsewhere = root.filePath(QStringLiteral("elsewhere"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QDir().mkpath(elsewhere) && write(QDir(elsewhere).filePath(QStringLiteral("kept.txt")), "kept"));
+        const QString scans = QDir(saved).filePath(QStringLiteral("scans"));
+        QVERIFY(QFile::link(elsewhere, scans));
+
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        QVERIFY2(wait_for_load_answered(*project, series ? project->loadSeriesOfJointFits(experiment, files, true)
+                                                         : project->loadDatasets(experiment, files, true, true)),
+                 qPrintable(project->lastError()));
+        QCOMPARE(QDir(elsewhere).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{QStringLiteral("kept.txt")});
+        QVERIFY(QFileInfo(scans).isDir() && !QFileInfo(scans).isSymLink());
+        QVERIFY(QFile::exists(QDir(scans).filePath(QStringLiteral("kept.txt"))));
+        const QString folder = QString::fromStdString(project->project().sequential_fit.data_dir);
+        const QFileInfoList copies = QDir(QDir(saved).filePath(folder)).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        QCOMPARE(copies.size(), files.size());
+        for (const QFileInfo& each : copies) QVERIFY2(each.isFile() && !each.isSymLink() && each.size() > 0, qPrintable(each.fileName()));
+#endif
     }
 
     // A series whose groups differ in their extension alone keeps them: the copies' names hold the extension.

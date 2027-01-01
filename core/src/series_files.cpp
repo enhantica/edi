@@ -5,7 +5,6 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <functional>
 #include <limits>
 #include <locale>
@@ -18,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "crysta/project_output.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/data_load.hpp"
 #include "edi/gsas_data.hpp"
@@ -258,10 +258,10 @@ void write_plain_copy(const std::string& path, const GsasHeader& header, const s
         else text << x[i];
         text << ' ' << y[i] << ' ' << sigma[i] << '\n';
     }
-    std::ofstream out(path, std::ios::binary);
-    out << text.str();
-    out.close();
-    if (!out) throw IoError(name + " could not be copied into the project");
+    // A scan's copies are project output (ADR-0039): a new file, never written into what stands at its name.
+    const int file = crysta::output::open_new_file(path);
+    if (file < 0 || !crysta::output::write_and_close(file, text.str()))
+        throw IoError(name + " could not be copied into the project");
 }
 
 }  // namespace detail

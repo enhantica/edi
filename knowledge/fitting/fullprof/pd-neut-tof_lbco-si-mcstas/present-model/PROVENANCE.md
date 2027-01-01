@@ -25,15 +25,15 @@ of the files.
 - The data of this example do not: with the same values held, edi's Rwp rises from 4.58 to 5.75 % and
   edi finds O 2.540(36).
 
-`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is written from the example's experiment
-file: six comment lines and the included points, position, intensity and s.u. To repeat the run, from the repository's root:
+`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is written from the measured
+points of the example's fixed copy in `tests/fixtures/projects`: six comment lines and the included points, position, intensity and s.u. To repeat the run, from the repository's root:
 
 ```
 python tests/fixtures/example_catalogue/present_model_inputs.py knowledge/fitting/fullprof/pd-neut-tof_lbco-si-mcstas/present-model run
 cd run && printf 'fit\n\n' | fp2k
 ```
 
-- experiment file `5f5f46c3120d3f16ee2bc4da4e5637b8db551f3cb21f7c47bf5765dc155fbd48`
+- experiment file of the fixed copy `25ebd1dd9a98353cd127f26c0521dfe9702e3e4ed2f012dbabe43b17f973a511`
 - `fit.dat` `debc0d2fc12e1bcb1061311534ea72c4f0caf6e57ac3997e6fc6d969cb961544`
 - `fit.pcr` `b26990b893aa49d0a3ddef1b970dd8114ca22a106f704b45ea0b7ca23229c5e4`
 - `fit.sum` `eca843a7cb9c8e9f7dcb80359a4f8229bdf37c79a1ca24de6a6bfe71c6634d72`

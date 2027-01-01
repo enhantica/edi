@@ -131,7 +131,7 @@ TestCase {
                 "One estimation undo must restore the prior history availability without extra point operations");
         Session.closeProject();
         verify(Session.openProject(destination), "The estimated project must reload");
-        // Crysta ADR-0092 spells fixed intensities at six significant digits in an ordinary save.
+        // An ordinary save spells fixed intensities at six significant digits.
         const saved = estimated.map(point => ({
             id: point.id,
             position: point.position,

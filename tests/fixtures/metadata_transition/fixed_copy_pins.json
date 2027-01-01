@@ -1,0 +1,46 @@
+{
+  "files": {
+    "docs/user/cli/pd-neut-cwl_lamn-3t2/expected.json": {
+      "before_sha256": "5335e976c035378cc16a3855b3d206b7f7c6c982f2ded37de84c86b2468ac5a5",
+      "after_sha256": "eeb264ccc98de5dd43f4c6c04494d3fdac7d1a5ba3e032a5bcea67f0b67aab73",
+      "spans": [
+        [
+          15,
+          19,
+          ""
+        ],
+        [
+          137,
+          138,
+          "      \"value\": 1633.9,\n"
+        ],
+        [
+          139,
+          140,
+          "      \"tol_abs\": 211.7,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_latp-bm01_scan/expected.json": {
+      "before_sha256": "aca9bd21e2d45635015e337e99e0ed66c5c83df7db409282709253b6787a079b",
+      "after_sha256": "09c5a4abcc542e61e4ba67d7b0d147ac9ef95265bcfafb9cbe6097a7755cf86e",
+      "spans": [
+        [
+          16,
+          20,
+          ""
+        ],
+        [
+          173,
+          174,
+          "          \"value\": 18.0,\n"
+        ],
+        [
+          179,
+          180,
+          "          \"value\": 152450774.8,\n"
+        ]
+      ]
+    }
+  }
+}

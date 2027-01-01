@@ -400,7 +400,7 @@ def actor_for_cases(request, tmp_path_factory, cases, selected_cases=None, share
         f'{lesson["id"]}-{index + 1}'
         for lesson in SCRIPTS
         for index, step in enumerate(lesson['steps'])
-        if step['target'].startswith('onlineLoad.')
+        if step['target'].startswith(('onlineLoad.', 'dataLoad.'))
     }
     if any(':lesson-7.' in selection for selection in selected):
         if os.name == 'nt':

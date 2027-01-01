@@ -457,6 +457,12 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
         if (!holds_measured_data(*experiment))
             return "missing_prerequisite: experiment '" + std::string(experiment->name.value()) +
                    "' holds no measured data; load it before the fit";
+        else if (experiment->data && only_zero_counts(experiment->data->intensity_meas.get()))
+            return "missing_prerequisite: every count of '" + std::string(experiment->name.value()) +
+                   "' is zero, so there is nothing to fit";
+        else if (experiment->reflections && only_zero_counts(experiment->reflections->intensity_meas.get()))
+            return "missing_prerequisite: every intensity of '" + std::string(experiment->name.value()) +
+                   "' is zero, so there is nothing to fit";
     return {};
 }
 
@@ -2765,7 +2771,8 @@ struct SequenceAdoption {
             auto& target = *live.experiments[i];
             auto& staged = *image.experiments[i];
             exchange_columns(target, staged, FitResultBankCategory::columns);
-            std::swap(target.fit_points, staged.fit_points);
+            std::swap(target.opened_points, staged.opened_points);
+            std::swap(target.opened_weight, staged.opened_weight);
             std::swap(target.admission, staged.admission);
             std::swap(target.background_estimate_mode, staged.background_estimate_mode);
             std::swap(target.background_estimate_inputs, staged.background_estimate_inputs);

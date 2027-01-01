@@ -131,8 +131,8 @@ def _run_real_cli(
     )
 
 
-# Crysta ADR-0060 section 4 / ADR-0061's machine-record contract. Collection
-# needs the declared identifiers; execution still checks the matching SDK's registry.
+# The machine record of crysta's pluggable descent strategies and its one descent selector.
+# Collection needs the declared identifiers; execution still checks the matching SDK's registry.
 DECLARED_DESCENTS = (
     'auto',
     'ladder',
@@ -161,7 +161,7 @@ def test_each_registered_id_routes_through_cli_and_project_analysis(
     selected: str, tmp_path: Path
 ) -> None:
     assert _crysta_registry().ids == CANONICAL_DESCENTS, (
-        'ADR-0060 and ADR-0061 declared descents cover the complete matching SDK registry in order'
+        'The declared descents cover the complete matching SDK registry in order'
     )
     source = _copy_historical_tolerance(tmp_path / 'project')
     project = edi.Project.load(source)

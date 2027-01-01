@@ -15,7 +15,7 @@ export function assertNativeChi(chi, reference, tolerance) {
     `browser=${chi}, native=${reference}, tolerance=${tolerance}`);
 }
 
-// ADR-0092 section7: computed file values use six shortest-decimal significant
+// Computed file values use six shortest-decimal significant
 // digits, half away from zero. Integer decimal digits avoid binary tie/scale drift.
 export function sixSignificantFileValue(value) {
   assert(Number.isFinite(value), 'A file projection requires a finite numeric operand');

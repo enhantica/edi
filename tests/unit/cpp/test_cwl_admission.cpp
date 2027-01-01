@@ -43,7 +43,7 @@ static edi::Project admission_model(int damage, const std::filesystem::path& sou
     auto project = edi::load_project(source.string());
     auto& peak = project.experiment().peak;
     if (damage == 0) peak.type = std::string("cwl_pseudo_voigt");
-    // ADR-0080 makes eta optional/default-zero, but the TCH X/Y pair remains required.
+    // crysta's constant-wavelength family makes eta optional/default-zero, but the TCH X/Y pair remains required.
     if (damage == 1) peak.type = std::string("cwl_tch_pseudo_voigt");
     if (damage == 2) peak.broad_lorentz_x = edi::Parameter(.023);
     if (damage == 3) peak.broad_lorentz_y = edi::Parameter(.047);

@@ -55,133 +55,6 @@ error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:39"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[foreign-path]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:649"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-213f-0]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The end of this fit depends on the rounding of the machine: 4 iterations on the hosted runners, 9 where the pin was made, and a reduced chi-square 8e-5 higher, relative."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_saved_byte_inventory_covers_every_current_cli_and_corpus_project"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:596"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[cubic-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[cubic-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-Uani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[hexagonal-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[hexagonal-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[tetragonal-Bani]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[tetragonal-beta]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Beq and the saved values have six significant digits; the test compares more."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_latp-bm01_scan-1]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Without asymmetry the fit takes 17 iterations where the pin of November has 18, and its reduced chi-square is 1.5e-4 higher, relative."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
-issue = "529"
-
-# Timing run 50335852680 (2026-12-18): reds in files this rework did not change, by cause, each with its issue.
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -256,46 +129,6 @@ reason = "Tutorial and lesson pages: command-line lessons, display tables, filte
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_case_examples.py:125"
 issue = "500"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_gpu_backend"
@@ -438,34 +271,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9.qml(348) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_silicon_sepd_visible_refresh"
-platforms = ["Linux"]
-owner = "edi"
-reason = "One slider calculation replaces the visible chart's curves twice for silicon SEPD. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_ncaf_wish_visible_refresh"
-platforms = ["Linux"]
-owner = "edi"
-reason = "One slider calculation replaces the visible chart's curves twice for NCAF WISH. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_echidna_stress_visible_refresh"
-platforms = ["Linux"]
-owner = "edi"
-reason = "One slider calculation replaces the visible chart's curves twice for the Echidna stress pattern. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
+error = "tests/unit/app/tst_e04_t9.qml(363) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -776,14 +582,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_table_interactions.qml(310) (parameter-field) Uncaught exception: test is not defined"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-project.edi]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -802,42 +600,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_notification_reentry.py:138"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[account_plan_priority_and_codepoint_vs_word_head]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[credits_only_empty_identity_and_delimiter_plan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[bucket_id_other_missing_duration_and_empty_plan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
 platforms = ["Linux"]
 owner = "slot D"
@@ -847,23 +609,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_experiment_datasets.qml(74) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-error = "ValueError tests/integration/py/test_app_fixture_host_isolation.py:113"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-zip]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -871,14 +616,6 @@ reason = "The status bar does not show the page count while pages build, or the 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "browser::site-multithread"
@@ -913,15 +650,6 @@ issue = "524"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The undo of an assistant's trial, the copies into a scan and the assistant's work report write into the open project without the engine."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:129"
-
-[[test]]
 nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -954,6 +682,6 @@ platforms = ["Linux"]
 owner = "edi"
 reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
 expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(4744) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
+error = "app/tests/scan_save_tests.cpp(4745) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
 message_contains = "(0.0029297)"
 issue = "pending-held-nuclear-scale"

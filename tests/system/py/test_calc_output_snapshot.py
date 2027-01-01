@@ -216,7 +216,7 @@ def test_calc_output_keeps_authored_fixed_precision(tmp_path):
     assert _calc(in_place) == 0, 'The authored fixed model must calculate in place'
     assert _calc(source, output) == 0, 'The same fixed model must calculate with an output folder'
     # d = TOF / 1000 exceeds the largest spacing. At the final point the linear background
-    # nearly cancels. Its abscissa is x / origin - 1 (Crysta ADR-0077).
+    # nearly cancels. Its abscissa is x / origin - 1, as crysta's background model declares.
     reference, copied = _series(in_place / BANK), _series(output / BANK)
     assert [row[:2] for row in reference] == list(enumerate(GRID, 1)), (
         'The in-place series must cover the authored point IDs and grid'

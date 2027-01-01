@@ -89,6 +89,28 @@ the new rows record the new settings and the earlier rows keep theirs.
 The scan summary counts the failed files. Look up which files failed in `analysis/results.csv`. The command can
 end with status 0 although files were skipped or nothing new was fitted, so a script reads the summary.
 
+## The result of the last fit
+
+`analysis/analysis.edi` keeps the result of the last fit: `_fit_result` holds the figures of the whole fit, and the
+`_fit_result_bank` loop has one row for every experiment that took part, those with nothing free included:
+
+| Tag | Meaning |
+| --- | --- |
+| `_fit_result_bank.experiment_id` | the experiment |
+| `_fit_result_bank.n_data_points` | how many of its points the fit used |
+| `_fit_result_bank.prof_wr_factor`, `.prof_r_factor`, `.prof_wr_expected`, `.prof_cr_factor`, `.prof_cwr_factor` | its R factors, as fractions |
+| `_fit_result_bank.chi_square` | its χ² |
+| `_fit_result_bank.exit_reason` | how its own fit ended, where each experiment was fitted alone |
+| `_fit_result_bank.points_digest` | a checksum of the measured points the fit used, 16 hexadecimal digits |
+| `_fit_result_bank.dataset_weight` | its weight in the fit |
+
+By the last two edi knows whether the result still belongs to the project. If you exclude other points or change the
+weight in a joint fit, the result reads **Outdated**, also after the project was saved and opened again, and a save
+leaves its figures as the fit gave them. Do not write these two by hand: the next fit does.
+
+An older file has no such columns. It opens as before and the result is not called Outdated for it, but edi cannot know
+which points it was of. A save therefore leaves its figures alone and does not add the columns; the next fit writes them.
+
 ## The embedded `_data` loop
 
 The measured pattern is inside each experiment's file, as a `loop_` of the `_data` category:

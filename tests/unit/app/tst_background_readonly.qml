@@ -30,10 +30,10 @@ TestCase {
         // overflow the sidebar on any test screen.
         appWindow.showNormal();
         appWindow.width = 1280;
-        appWindow.height = 768;
+        appWindow.height = 640;
         tryCompare(appWindow, "width", 1280, 2000, "The background fixture opens at 1280 px wide");
-        tryCompare(appWindow, "height", 768, 2000, "The background fixture opens at 768 px high");
-        verify(waitForRendering(appWindow.contentItem), "The 1280 × 768 background window must render");
+        tryCompare(appWindow, "height", 640, 2000, "The background fixture opens at 640 px high");
+        verify(waitForRendering(appWindow.contentItem), "The 1280 × 640 background window must render");
     }
     function control(name) {
         const result = Ui.find(Ui.page(appWindow), name, true);

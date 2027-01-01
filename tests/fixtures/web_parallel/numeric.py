@@ -207,7 +207,7 @@ def scientific_rows(text):
 
 
 def _iucr_operand(token):
-    """Apply ADR-0092's default rule to the independent native decimal capture."""
+    """Apply crysta's default rule for s.u. to the independent native decimal capture."""
     mantissa, suffix = _PARAMETER.fullmatch(token).groups()
     value = Decimal(mantissa)
     sigma = Decimal(suffix)

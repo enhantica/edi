@@ -72,6 +72,7 @@ def test_app_counts_processed_files_and_reopens_all_phase_results(tmp_path, mode
             'resume': resume,
             'converted': converted,
             'places': places,
+            'skipped': list(skipped),
             'values': [phase_scan.COEFFICIENTS[index] for index in places],
         },
     )

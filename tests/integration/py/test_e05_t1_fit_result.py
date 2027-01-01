@@ -30,14 +30,12 @@ from tests.fixtures.example_catalogue.current_selection import (
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
 from tests.fixtures.project_save import fit_scope
-from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
     declared_rule,
     require_saved_parameters,
     saved_parameters,
     six_digits,
 )
-from tests.fixtures.project_save.rounded_input import materialize as rounded_input
 from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -240,39 +238,6 @@ def codec_copy(case, target):
     return target
 
 
-def carried_codec_reference(source, control_path, case, reference):
-    if any(
-        '_data.intensity_calc' in path.read_text()
-        for path in (source / 'experiments').glob('*.edi')
-    ):
-        # This is an independent rounded input control, never an engine-produced
-        # expected parameter set or a second Save through the same path.
-        control = rounded_input(source, control_path)
-        derived = rounded_model_reference(edi, control, case['record'])
-        points, free = int(derived['n_points_fitted']), int(reference['n_free_parameters'])
-        if points == 0:
-            # An empty assessment preserves the imported record, including absent
-            # factors; its historical fit count is not this truncated data's count.
-            return reference
-        reference |= {
-            'n_data_points': str(points),
-            'degrees_of_freedom': str(max(points - free, 0)),
-            'reduced_chi_square': str(derived['reduced_chi_square']),
-            'objective_value': str(derived['chi_square']),
-            **{
-                field: str(derived[metric])
-                for field, metric in (
-                    ('prof_r_factor', 'rp'),
-                    ('prof_wr_factor', 'rwp'),
-                    ('prof_wr_expected', 'rexp'),
-                    ('prof_cr_factor', 'crp'),
-                    ('prof_cwr_factor', 'cwrp'),
-                )
-            },
-        }
-    return reference
-
-
 @pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
 def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     source = tmp_path / 'source'
@@ -301,7 +266,7 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     saved = tmp_path / 'saved'
     project.save_as(saved)
     actual = scalars((saved / 'analysis/analysis.edi').read_text())
-    reference = carried_codec_reference(source, tmp_path / 'rounded-control', case, reference)
+    # The record does not say which points it was of, so Save keeps every figure (ADR-0152).
     # The input's record is older than the scope; the save writes the one ADR-0154 gives it.
     assert 'scope' not in reference, 'The input states no scope of its own'
     reference |= {'scope': fit_scope.recorded(source)}

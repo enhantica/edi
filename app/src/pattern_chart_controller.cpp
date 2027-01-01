@@ -1571,13 +1571,13 @@ void PatternChartController::refresh() {
     publish(y_anchor_, y_anchor, &PatternChartController::yTickAnchorChanged);
 
     const bool pending = publishPanes(table, measured, calculated, residual, rows, shown_rows);
-    // While a value is dragged a filled area waits for the release and a series whose points a step does not change is
-    // left alone: Qt Graphs triangulates an area each time it is set, the largest part of a step (edi ADR-0070).
+    // While a value is dragged a filled area waits for the release. A series whose points a drawing does not change is left
+    // alone, as at the release itself: Qt Graphs draws a series again each time it is set (edi ADR-0070).
     const Fills fills = fillsOf(shown_, held, clear_fills);
     for (const auto& [series, points] : fills.series) {
-        if (!laying_out && (!held || !holds(series, points))) replace(series, points);
+        if (!laying_out && !holds(series, points)) replace(series, points);
     }
-    if (!laying_out && fills.marks_set && !(held && measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high)))
+    if (!laying_out && fills.marks_set && !measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high))
         measured_layer_->setData(fills.marks, fills.marks_low, fills.marks_high);
     if (std::isfinite(fills.bar_width) && fills.bar_width != bar_width_) {
         bar_width_ = fills.bar_width;

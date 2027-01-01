@@ -24,7 +24,8 @@ function prepare(proof, root, kind) {
         // A dark row has one count, at every point or at its last: a file whose every point lies at or below zero holds
         // nothing to fit, and the scan refuses it.
         for (let i = 0; i <= 4096; ++i) {
-            const value = boundedStack ? (i === 0 ? 0 : i === 4096 ? 255 : boundedStack[row]) : kind === "zoom" ? (row === 1 ? [0, 17, 230, 41, 180, 64, 255, 11][i % 8] : i === 4096 ? 1 : 0) : (kind === "rows" || kind === "height" || kind === "edges" || kind.startsWith("uneven-")) ? [1, 128, 255][row] : levels[Math.min(6, Math.floor(i * 7 / 4097))];
+            // The far row of uneven-near holds the lowest and the highest value of all: out of view, it sets neither end.
+            const value = kind === "uneven-near" && row === 2 ? (i < 1400 ? 0 : 255) : boundedStack ? (i === 0 ? 0 : i === 4096 ? 255 : boundedStack[row]) : kind === "zoom" ? (row === 1 ? [0, 17, 230, 41, 180, 64, 255, 11][i % 8] : i === 4096 ? 1 : 0) : (kind === "rows" || kind === "height" || kind === "edges" || kind.startsWith("uneven-")) ? [1, 128, 255][row] : levels[Math.min(6, Math.floor(i * 7 / 4097))];
             text += (kind === "edges" ? [10,30,20][row] + i / 4096 * [40,60,60][row] : 10 + i / 40).toFixed(3) + " " + value + (i === 2049 ? " 2\n" : " 1\n");
         }
         if (!proof.write(root, "experiments/d20_scan/" + files[row], kind === "broken" && row === 1 ? "invalid pattern\n" : text))

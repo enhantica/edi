@@ -75,6 +75,7 @@
 #include <QtTest/QtTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
+#include "file_state.hpp"
 #include "neutral_formats.hpp"
 #include "online_fetch.hpp"
 #include "session.hpp"
@@ -6802,6 +6803,92 @@ Cu Cu 0 0 0 1 0.3 Biso
         }
     }
 
+    // The app's own Save, after another weight or a window moved over as many points: the figures in the file stay those
+    // of the fit, and the fit reads as outdated before and after the project is opened again. For a held experiment too.
+    void theAppsSaveKeepsAFitOfOtherPointsOrWeights_data() {
+        QTest::addColumn<bool>("weight");
+        QTest::addColumn<bool>("held");
+        for (const bool weight : {true, false})
+            for (const bool held : {true, false})
+                QTest::addRow("%s, %s", weight ? "weight" : "window", held ? "held" : "fitted") << weight << held;
+    }
+    void theAppsSaveKeepsAFitOfOtherPointsOrWeights() {
+        QFETCH(bool, weight);
+        QFETCH(bool, held);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        double window = 0.0;
+        double after_window = 0.0;
+        {
+            auto project = edi::load_project(
+                EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+            project.path = directory.path().toStdString();
+            project.metadata.path = project.path;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+            project.experiments[0]->linked_structures[0]->scale.free = true;
+            project.experiments[1]->linked_structures[0]->scale.free = !held;
+            const std::vector<double>& x = project.experiments[1]->data->axis();
+            const std::size_t middle = x.size() / 2;
+            const double before_window = 0.5 * (x[middle - 1] + x[middle]);
+            window = 0.5 * (x[middle] + x[middle + 1]);
+            after_window = 0.5 * (x[middle + 1] + x[middle + 2]);
+            project.experiments[1]->excluded_regions.push_back(edi::ExcludedRegion(before_window, window));
+            edi::save_project(project, project.path);
+        }
+        const auto figures = [&directory] {
+            QFile file(directory.filePath(QStringLiteral("analysis/analysis.edi")));
+            QByteArrayList kept;
+            if (!file.open(QIODevice::ReadOnly)) return kept;
+            bool banks = false;
+            for (const QByteArray& line : file.readAll().split('\n')) {
+                banks = line.startsWith("_fit_result_bank.") || (banks && !line.trimmed().isEmpty());
+                if (banks || line.startsWith("_fit_result.")) kept << line;
+            }
+            return kept;
+        };
+        edi_app::Session session(nullptr);
+        const auto open = [&] {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(directory.path())), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating(), 60000);
+        };
+        const auto save = [&] {
+            // A save waits while a fit's results are taken over.
+            QTRY_VERIFY2_WITH_TIMEOUT(session.save(), qPrintable(session.lastError()), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating(), 60000);
+        };
+        open();
+        if (QTest::currentTestFailed()) return;
+        edi_app::FitViewModel* fit = session.project()->fit();
+        QSignalSpy done(fit, &edi_app::FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 120000);
+        save();
+        if (QTest::currentTestFailed()) return;
+        const QByteArrayList fitted = figures();
+        QVERIFY(fitted.size() > 10);
+        QVERIFY(!fit->outdated());
+
+        edi_app::ExperimentViewModel* second = session.project()->experimentModels().value(1);
+        QVERIFY(second);
+        if (weight) {
+            second->setDatasetWeight(4.0);
+        } else {
+            const int row = static_cast<int>(session.project()->project().experiments[1]->excluded_regions.size()) - 1;
+            QVERIFY(second->excludedRegions()->setEnd(row, after_window));
+            QVERIFY(second->excludedRegions()->setStart(row, window));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating(), 60000);
+        QTRY_VERIFY(fit->outdated());
+        for (int round = 0; round < 2; ++round) {
+            save();
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(figures(), fitted);
+            open();
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY(session.project()->fit()->outdated());
+        }
+    }
+
     // Stop pressed after a shown stage's fit has ended, while its result is still being prepared: the stage ends
     // stopped, no further one runs and nothing is adopted, after a middle stage and after the last one.
     void stopAfterAStagesFitEndsTheSequence_data() {
@@ -10253,6 +10340,8 @@ private slots:
         QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
         edi_app::Session session(nullptr);
         QCOMPARE(openWithSeries(session, source, false), QString());
+        // The choice is kept for the example's folder, and an earlier test may have made another one.
+        session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
         // Only one background parameter is fitted: the patterns are flat.
         const QString start = root.filePath(QStringLiteral("start"));
         QVERIFY2(session.saveAs(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
@@ -10604,6 +10693,197 @@ private slots:
         QVERIFY(rewriteKeepingTime(frame));
         const QString refusal = include(QStringLiteral("rewritten"));
         QVERIFY2(refusal.contains(QStringLiteral("c.xye changed")), qPrintable(refusal));
+    }
+
+    // A save that includes the linked frames keeps them in the project it writes, also where scans/ is a link to another
+    // folder: nothing is written there (edi ADR-0039).
+    void includedFramesStayInTheProjectWhereScansIsALink() {
+#ifdef Q_OS_WIN
+        QSKIP("making a link needs a right of its own on Windows");
+#endif
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), root.filePath(QStringLiteral("saved")), false),
+                 QString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        project->noteLinkedFrames(frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage")), other = root.filePath(QStringLiteral("other"));
+        edi::save_project_as(written, stage.toStdString());
+        const QString scans = stage + QStringLiteral("/scans");
+        QVERIFY(!QFileInfo::exists(scans));
+        QVERIFY(QDir().mkpath(other) && QFile::link(other, scans));
+        bool changed = false;
+        QCOMPARE(project->includeDataInto(written, stage, nullptr, &changed, &frames), QString());
+        QVERIFY(changed);
+        QVERIFY(QDir(other).isEmpty());
+        QVERIFY(QFileInfo(scans).isDir() && !QFileInfo(scans).isSymLink());
+        // The save wrote the scan's folder relative to the project.
+        const QString copied = QDir(stage).filePath(QString::fromStdString(written.sequential_fit.data_dir) + QStringLiteral("/c.xye"));
+        QVERIFY2(QFileInfo(copied).canonicalFilePath().startsWith(QFileInfo(stage).canonicalFilePath()), qPrintable(copied));
+        QFile file(copied);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+    }
+
+    // A Save in the project's own folder copies no frame it holds alone, and still refuses one rewritten since the save
+    // began; a frame that another file shares gets a copy of its own (edi ADR-0069).
+    void aSaveInPlaceCopiesOnlySharedFrames() {
+#ifdef _WIN32
+        QSKIP("every frame is copied on Windows");
+#else
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        const auto frame = [&saved](const QString& name) {
+            QDirIterator it(saved, {name}, QDir::Files, QDirIterator::Subdirectories);
+            return it.hasNext() ? it.next() : QString();
+        };
+        const auto node = [](const QString& path) {
+            struct stat file {};
+            return ::stat(QFile::encodeName(path).constData(), &file) == 0 ? file.st_ino : ino_t{0};
+        };
+        const QString alone = frame(QStringLiteral("a.xye")), shared = frame(QStringLiteral("b.xye"));
+        QVERIFY(!alone.isEmpty() && !shared.isEmpty());
+        const QString outside = root.filePath(QStringLiteral("outside.xye"));
+        std::filesystem::create_hard_link(shared.toStdString(), outside.toStdString());
+        const ino_t before = node(alone);
+        session.project()->setTitle(QStringLiteral("Saved in place"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(node(alone), before);
+        QCOMPARE(std::filesystem::hard_link_count(alone.toStdString()), std::uintmax_t{1});
+        QVERIFY(node(shared) != node(outside));
+        QVERIFY(rewriteKeepingTime(outside));
+        QFile held(shared);
+        QVERIFY(held.open(QIODevice::ReadOnly));
+        QCOMPARE(held.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+
+        // The stage as a save makes it, with a frame rewritten in between.
+        const auto* project = session.project();
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        edi::save_project_as(written, stage.toStdString());
+        QCOMPARE(project->freezeCarriedFrames(frames, stage, true), QString());
+        QVERIFY(rewriteKeepingTime(alone));
+        const QString refusal = project->freezeCarriedFrames(frames, stage, true);
+        QVERIFY2(refusal.contains(QStringLiteral("a.xye changed")), qPrintable(refusal));
+#endif
+    }
+
+    // The last look before the swap tells a frame that changed after the stage had it, its size and even its write time
+    // the same: another file renamed to its name, as many programs write one, and a copied frame written again (edi
+    // ADR-0069). The save's own links are no change.
+    void theLastLookTellsAChangedFrame_data() {
+        QTest::addColumn<bool>("copied");
+        QTest::addColumn<bool>("replaced");
+        QTest::newRow("one file, replaced") << false << true;
+        QTest::newRow("copied, replaced") << true << true;
+        QTest::newRow("copied, written again") << true << false;
+    }
+
+    // A virus scanner or a cloud client moves a frame's change time and leaves its bytes: the save goes on.
+    void theLastLookKeepsATouchedFrame_data() {
+        QTest::addColumn<bool>("copied");
+        QTest::addColumn<bool>("replaced");
+        QTest::newRow("one file, its mode set again") << false << false;
+        QTest::newRow("copied, its mode set again") << true << false;
+        QTest::newRow("one file, replaced by the same bytes") << false << true;
+        QTest::newRow("copied, replaced by the same bytes") << true << true;
+    }
+    void theLastLookKeepsATouchedFrame() {
+        QFETCH(const bool, copied);
+        QFETCH(const bool, replaced);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        QDirIterator it(saved, {QStringLiteral("a.xye")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        const std::string frame = it.next().toStdString(), next = root.filePath(QStringLiteral("next.xye")).toStdString();
+        if (copied) std::filesystem::create_hard_link(frame, root.filePath(QStringLiteral("third")).toStdString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        const QString receipt = project->linkedInputsKey(true, &frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        edi::save_project_as(written, stage.toStdString());
+        QJsonObject settled = frames;
+        QCOMPARE(project->freezeCarriedFrames(frames, stage, true, &settled), QString());
+        QTest::qWait(20);  // a file system's clock can stand still for a few milliseconds
+        if (replaced) {
+            std::filesystem::copy_file(frame, next);
+            std::filesystem::last_write_time(next, std::filesystem::last_write_time(frame));
+            std::filesystem::rename(next, frame);
+        } else {
+            std::filesystem::permissions(frame, std::filesystem::status(frame).permissions());
+        }
+        QCOMPARE(project->changedSincePlanned(receipt, saved, settled), QString());
+    }
+
+    void aFrameThatGivesNoAnswerIsNotChanged() {
+        using edi_app::FrameChange;
+        const auto state = [](const char* text) { return QJsonDocument::fromJson(text).object(); };
+        const QJsonObject full = state(R"({"size":9,"written":"5","modified":"50","changed":"60","file":"1:2","settled":true})");
+        const QJsonObject listed = state(R"({"size":9,"written":"5","modified":null,"changed":null,"file":null})");
+        const auto none = QJsonObject{};
+        const auto change = [](const QJsonObject& noted, const QJsonObject& now) { return edi_app::frame_change(noted, now); };
+        QVERIFY(change(full, listed) == FrameChange::None);
+        QVERIFY(change(listed, full) == FrameChange::None);
+        QVERIFY(change(full, none) == FrameChange::None);
+        // Named first: a raw text with quotes inside a test macro does not compile everywhere.
+        const QJsonObject smaller = state(R"({"size":8,"written":"5"})");
+        const QJsonObject later = state(R"({"size":9,"written":"6"})");
+        const QJsonObject modified = state(R"({"size":9,"written":"5","modified":"51"})");
+        const QJsonObject touched = state(R"({"size":9,"written":"5","modified":"50","changed":"61","file":"1:2"})");
+        QVERIFY(change(full, smaller) == FrameChange::Replaced);
+        QVERIFY(change(full, later) == FrameChange::Replaced);
+        QVERIFY(change(full, modified) == FrameChange::Replaced);
+        QVERIFY(change(full, touched) == FrameChange::Touched);
+        QCOMPARE(edi_app::long_path(QStringLiteral(R"(C:\data\a.xye)")), QStringLiteral(R"(\\?\C:\data\a.xye)"));
+        QCOMPARE(edi_app::long_path(QStringLiteral(R"(\\server\share\a.xye)")), QStringLiteral(R"(\\?\UNC\server\share\a.xye)"));
+        QCOMPARE(edi_app::long_path(QStringLiteral(R"(\\?\C:\a.xye)")), QStringLiteral(R"(\\?\C:\a.xye)"));
+    }
+
+    void theLastLookTellsAChangedFrame() {
+        QFETCH(const bool, copied);
+        QFETCH(const bool, replaced);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        QDirIterator it(saved, {QStringLiteral("a.xye")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        const QString frame = it.next(), next = root.filePath(QStringLiteral("next.xye"));
+        if (copied) std::filesystem::create_hard_link(frame.toStdString(), root.filePath(QStringLiteral("third")).toStdString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        const QString receipt = project->linkedInputsKey(true, &frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        edi::save_project_as(written, stage.toStdString());
+        QJsonObject settled = frames;
+        QCOMPARE(project->freezeCarriedFrames(frames, stage, true, &settled), QString());
+        QCOMPARE(project->changedSincePlanned(receipt, saved, settled), QString());
+        if (replaced) {
+            const auto time = std::filesystem::last_write_time(frame.toStdString());
+            std::filesystem::copy_file(frame.toStdString(), next.toStdString());
+            std::filesystem::last_write_time(next.toStdString(), time);
+            QVERIFY(rewriteKeepingTime(next));
+            std::filesystem::rename(next.toStdString(), frame.toStdString());
+        } else {
+            QVERIFY(rewriteKeepingTime(frame));
+        }
+        const QString refusal = project->changedSincePlanned(receipt, saved, settled);
+        QVERIFY2(refusal.contains(QStringLiteral("a.xye changed")), qPrintable(refusal));
     }
 
     static QStringList manyFrames(int count) {
@@ -10983,7 +11263,8 @@ private slots:
             QCOMPARE(QFileInfo(file).size() == size, change != u"cut");
         }
         const auto look = [&] {
-            return staged ? project->carriedBytesDiffer(receipt, stage, {}, true) : project->changedSincePlanned(receipt, aside);
+            return staged ? project->carriedBytesDiffer(receipt, stage, {}, true)
+                          : project->changedSincePlanned(receipt, aside, frames);
         };
         const QString refusal = QStringLiteral("analysis/results.csv changed while the project was being saved: save again");
 #ifdef __linux__

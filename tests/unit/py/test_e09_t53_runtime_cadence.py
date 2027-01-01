@@ -46,6 +46,19 @@ def _seed_manifest(audit: Any, path: Path, nodeid: str, seconds: float = 0.060) 
     )
 
 
+def test_the_cases_on_the_data_of_a_user_are_named_once_and_exist() -> None:
+    groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
+    user_data = groups['app-user-data']['paths']
+    assert user_data and len(user_data) == len(set(user_data)), (
+        'The cases on the data of a user, for a pull request that builds the app (ADR-0147), are '
+        'named once each'
+    )
+    assert all((ROOT / path).is_file() for path in user_data), (
+        'Each case on the data of a user exists: '
+        + ', '.join(path for path in user_data if not (ROOT / path).is_file())
+    )
+
+
 def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     audit = _load_runtime_audit()
     assert audit.TIER_THRESHOLDS == {
@@ -93,6 +106,7 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     assert set(groups) == quick | full | {
         'app',
         'app-long',
+        'app-user-data',
         'browser',
         'nightly-only',
         'weekly-only',

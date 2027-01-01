@@ -296,9 +296,9 @@ def test_every_preserved_public_declaration_keeps_its_compiler_type(
     )
     require_multiphase_declarations(actual)
     retired = ('edi::AbsorptionBase', 'abscor2', 'FieldDecl', 'std::optional<Parameter>')
-    assert retired in baseline, 'ADR-0123 must reach the original second absorption coefficient'
+    assert retired in baseline, 'The change must reach the original second absorption coefficient'
     assert all(row[:2] != retired[:2] for row in actual), (
-        'ADR-0123 retires only the second cylinder coefficient from the public declarations'
+        'crysta retired only the second cylinder coefficient from the public declarations'
     )
     optional_before, optional_after = optional_slot_declaration_transition(baseline - {retired})
     assert optional_before, (

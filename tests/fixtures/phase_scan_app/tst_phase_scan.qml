@@ -27,6 +27,18 @@ TestCase {
         height: 500
         project: test.project
     }
+    // Made only for a scan with skipped files: it is slow to make.
+    Loader {
+        id: pattern
+        active: false
+        width: 800
+        height: 500
+        sourceComponent: PatternChart {
+            settingsPage: "pattern"
+            axisProject: test.project
+            experiment: test.project ? test.project.currentExperiment : null
+        }
+    }
     Component {
         id: descriptionFactory
         DescriptionTab { width: 1000; height: 600; project: test.project }
@@ -42,8 +54,33 @@ TestCase {
             test.largestFitted = Math.max(test.largestFitted, test.project.fit.scanFitted);
         }
     }
+    // A file with no point that a fit can use is named when it is the chosen one, and the chart keeps its pattern.
+    function checkUnusable(index) {
+        compare(project.currentExperimentIndex, index, "The file without usable points is the chosen one");
+        tryVerify(() => !project.calculating && project.lastError.includes("0" + (index + 1) + ".xy' holds no point that a fit can use"), 3000, "The app names the file that holds no point a fit can use");
+        verify(!Probe.datasetReady(project), "A dataset without usable points does not count as shown");
+        const curves = Probe.objectsNamed(pattern.item, "chart.series.calc");
+        compare(curves.length, 1, "The pattern chart is still shown");
+        tryVerify(() => curves[0].count > 0, 3000, "The pattern chart keeps its calculated curve");
+    }
+    // Every skipped file is chosen once, then a file with points, as a user would to go on.
+    function checkReopened(skipped, usable) {
+        if (!skipped.includes(project.currentExperimentIndex))
+            tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "The reopened dataset finishes projecting before checking Fit");
+        for (const index of skipped) {
+            project.currentExperimentIndex = index;
+            checkUnusable(index);
+        }
+        if (usable.length) {
+            project.currentExperimentIndex = usable[0];
+            tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "A file with points is shown after one without");
+            compare(project.currentExperimentIndex, usable[0], "The chosen file with points stays chosen");
+            compare(project.lastError, "", "A shown file leaves no message behind");
+        }
+    }
     function test_observe() {
         const expected = JSON.parse(Probe.readFile(decodeURIComponent(String(Probe.referenceUrl("expected.json")).slice(7))));
+        pattern.active = expected.kind === "retained-scan" || (expected.skipped !== undefined && expected.skipped.length > 0);
         const openedAt = Date.now();
         Session.openProject(Probe.referenceUrl("project"));
         if (expected.refusal_budget_ms !== undefined)
@@ -104,7 +141,10 @@ TestCase {
         }
         if (expected.kind === "retained-scan" || expected.kind === "single-after-skips") {
             verify(Session.hasProject, "The actual app opens retained rowless completed scan history");
-            tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "The initial retained dataset view finishes before persistence actions");
+            if (expected.kind === "retained-scan")
+                checkUnusable(0);
+            else
+                tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "The initial retained dataset view finishes before persistence actions");
             compare(project.fit.scanFitted, 0, "The retained all-skipped scan has no fitted result rows");
             compare(project.fit.scanProgress, 1, "All-skipped retained history still accounts for the entire population");
             const wasScan = project.fit.scanSummary;
@@ -133,6 +173,7 @@ TestCase {
                 compare(project.fit.scanFitted, 0, "Reopened all-skipped summary retains its rowless fitted count");
                 compare(project.fit.scanProgress, 1, "Reopened all-skipped summary retains complete processed progress");
                 compare(project.fit.outcome, outcome, "All-skipped round trip retains its real scan outcome");
+                checkReopened([0, 1, 2], []);
             }
             return;
         }
@@ -177,7 +218,7 @@ TestCase {
         verify(Session.saveAs(Probe.referenceUrl("saved")), "The app saves completed multiphase results");
         Session.closeProject();
         verify(Session.openProject(Probe.referenceUrl("saved")), "Saved multiphase scan results reopen in the app");
-        tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "The reopened dataset finishes projecting before checking Fit");
+        checkReopened(expected.skipped, expected.places);
         verify(project.fit.available && !project.fit.continuable && project.fit.canReset, "Reopened completed scans allow Fit again and Reset without offering Continue");
         const question = createTemporaryObject(questionFactory, test, {target: project});
         project.fit.reset();

@@ -77,3 +77,20 @@ with U and V fixed; the project now frees them.
 
 From the former start the present model ends at the same reduced χ² (1.74), so the model makes the difference, not the
 start.
+
+### Values of FullProf for the present model
+
+FullProf fitted the model the project has now, with U and V free, once at authoring time on 1 January 2027, again as a
+Le Bail fit. The record is `knowledge/fitting/fullprof/pd-xray-cwl_sucrose-11bm/present-model`.
+
+| | FullProf | edi | Difference | Limit |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub>, all non-excluded points | 4.84 % | 4.59 % | 5.2 % of it | 6 % of it |
+| cell a | 10.810325 Å | 10.810278 Å | 0.000047 Å | 0.00007 Å |
+| cell b | 8.6645174 Å | 8.6644536 Å | 0.000064 Å | 0.00007 Å |
+| cell c | 7.7158175 Å | 7.7157697 Å | 0.000048 Å | 0.00007 Å |
+| cell beta | 102.98308° | 102.98322° | 0.00014° | 0.0002° |
+
+The two programs end at slightly different cells for the reason given under References, a Le Bail against a Pawley fit.
+The limits are no wider than these differences need. FullProf's second R<sub>wp</sub>, 4.78 %, counts only the points with
+Bragg contributions; edi counts all of them. The values of the former model stay under `references`.

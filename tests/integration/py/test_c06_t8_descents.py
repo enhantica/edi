@@ -142,7 +142,7 @@ def test_retirement_prose_does_not_advertise_an_active_choice(tmp_path):
 
     path.write_text(
         'The two descents (`fast_descent_linear_snap`,\n'
-        '`fast_descent_guarded_linear_snap`) are\nretired (ADR-0125).\n'
+        '`fast_descent_guarded_linear_snap`) are\nretired (crysta).\n'
     )
     assert not advertisements(tmp_path, [path.name]), (
         'Retirement prose retains its meaning when names and the predicate wrap across lines'

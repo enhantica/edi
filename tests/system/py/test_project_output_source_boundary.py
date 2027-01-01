@@ -70,31 +70,9 @@ PYTHON = [
 ]
 
 
-# These write into the open project with the file system's own calls, which ADR-0039 forbids: the
-# undo of an assistant's trial, the copies of measured files into a scan, and the assistant's work
-# report. The first test stays red until they use the engine's; the second refuses any other.
-FAULTS = {
-    'app/src/assistant_work_report.cpp': {
-        ('writeCandidate', '::write'): 1,
-        ('removeOldReport', '::unlinkat'): 1,
-        ('removeStagedFiles', '::unlinkat'): 2,
-        ('publishFile', 'O_RDWR'): 1,
-        ('publishFile', 'O_CREAT'): 1,
-        ('publishFile', '::unlinkat'): 1,
-    },
-    'app/src/fit_view_model.cpp': {
-        ('FitViewModel::restoreTrialFiles', 'QFile::remove'): 1,
-        ('FitViewModel::restoreTrialFiles', 'QSaveFile'): 1,
-        ('FitViewModel::restoreTrialFiles', 'QIODevice::WriteOnly'): 1,
-        ('FitViewModel::restoreTrialFiles', 'file.write'): 1,
-    },
-    'app/src/project_view_model.cpp': {
-        ('ProjectViewModel::linkSeriesFileAsScan', 'std::filesystem::create_directories'): 1,
-        ('ProjectViewModel::linkSeriesFileAsScan', 'std::filesystem::copy_file'): 1,
-    },
-    'core/src/adapter.cpp': {('copy_scan_file', 'fs::copy_file'): 1},
-    'core/src/series_files.cpp': {('write_plain_copy', 'std::ofstream'): 1},
-}
+# No source writes into the open project with the file system's own calls, which ADR-0039 forbids.
+# A fault that waits for its repair goes here: source -> {(function, call): number of calls}.
+FAULTS = {}
 # The classes of ADR-0039, each with the words that name it there.
 CLASSES = {
     'settings': "the app's own settings, configuration and run log",
@@ -110,10 +88,10 @@ CLASSES = {
 }
 
 
-def beyond_known_faults(root, found_by_name=None):
+def beyond_known_faults(root, found_by_name=None, faults=FAULTS):
     left = Counter({
         (name, f'{function}: {call}'): count
-        for name, calls in FAULTS.items()
+        for name, calls in faults.items()
         for (function, call), count in calls.items()
     })
     return list((Counter(scan(root, found_by_name)) - left).elements())
@@ -141,13 +119,20 @@ def test_no_writer_joins_the_known_faults(production_calls):
 
 
 def test_a_new_call_beside_a_known_fault_is_refused(production_calls):
-    for name, calls in FAULTS.items():
-        function, call = next(iter(calls))
-        for added in ((function, call), (function, 'fs::remove'), ('another', call)):
-            changed = {name: [*production_calls[name], added]}
-            assert f'{added[0]}: {added[1]}' in [
-                problem for _, problem in beyond_known_faults(ROOT, changed)
-            ], 'A known fault admits neither one more call nor another function'
+    name, function, call = 'core/src/adapter.cpp', 'copy_planted_file', 'fs::copy_file'
+    faults = {name: {(function, call): 1}}
+    planted = [*production_calls[name], (function, call)]
+    assert (name, f'{function}: {call}') in beyond_known_faults(ROOT, {name: planted}), (
+        'A writer into the project is a fault until it is listed'
+    )
+    assert not beyond_known_faults(ROOT, {name: planted}, faults), (
+        'A listed fault is known with the calls it has'
+    )
+    for added in ((function, call), (function, 'fs::remove'), ('another', call)):
+        found = beyond_known_faults(ROOT, {name: [*planted, added]}, faults)
+        assert found == [(name, f'{added[0]}: {added[1]}')], (
+            'A known fault admits neither one more call nor another function'
+        )
 
 
 @pytest.mark.parametrize('source', CPP, ids=[f'native-{i:02d}' for i in range(len(CPP))])

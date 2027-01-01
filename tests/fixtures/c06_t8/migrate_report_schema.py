@@ -1,7 +1,7 @@
-"""Project captured reports into ADR-0057 schema nine without rerunning a fit.
+"""Project captured reports into schema nine of crysta's fit report without rerunning a fit.
 
 Captured numeric values remain regression/reference data of their original era.
-The capture did not observe stop metadata: ADR-0057/0124's unavailable values are
+The capture did not observe stop metadata: crysta's unavailable values are
 none/nan/nan. This format projection makes no claim about a current fit's stop.
 """
 
@@ -112,7 +112,7 @@ def main():  # noqa: PLR0914 - retain the explicit before/after custody for each
             {
                 'source_commit': revision,
                 'authority': '01fd45799',
-                'contract': 'ADR-0057 schema 9; unavailable stop metadata per ADR-0124',
+                'contract': 'The fit report of crysta, schema 9; unavailable stop metadata',
                 'claim': (
                     'Format projection only; every captured pre-existing byte is recoverable; '
                     'no fit rerun'

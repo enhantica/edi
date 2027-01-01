@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_results_columns.py
+    generated_projects: results_columns.py
+    why: Committed examples are fitted with a few free values each, alone and as a scan of their own data.
+    assertion_feed: The names, values and uncertainties the fit lists in the project it saved.
   - file: tests/system/py/test_c09_t9_output_contract_and_cli.py
     generated_projects: bounded_wish.py
     why: The engine's command and edi fit the same case of three banks and stop after two steps.
@@ -450,6 +454,14 @@ sites:
     case: multiphase-scales
     why: Authored two-phase inputs isolate retained-state admission and the fitted-plus-skipped population, never new diffraction accuracy.
 
+  - file: tests/system/py/test_zero_count_files.py
+    case: multiphase-scales
+    why: The authored two-phase scan with files of zero counts; the other files are compared with the scan without them.
+
+  - file: tests/system/py/test_zero_count_files_app.py
+    case: multiphase-scales
+    why: The app opens the same authored scan and a pattern of zero counts alone, whose fit it refuses.
+
   - file: tests/integration/app/test_phase_scan_progress.py
     case: multiphase-scales
     why: Authored two-phase inputs isolate retained-state admission and the fitted-plus-skipped population, never new diffraction accuracy.
@@ -596,6 +608,16 @@ sites:
     case: single-crystal-joint-larson
     why: Authored Sears Ni intensities and an existing scan fixture witness which fits own the two results files.
     assertion_feed: Per-crystal residual and agreement formulas, isolated fits, pooled point and free-parameter counts, and exact saved file bytes.
+
+  - file: tests/system/py/test_fit_input_identity.py
+    case: single-crystal-joint-larson
+    why: The authored Ni reflection control and fixed PbSO4 examples exercise ordinary fit publication and Save.
+    assertion_feed: The first fit's unedited record and two CSVs, measured row counts, and known input weights.
+
+  - file: tests/system/app/test_fit_input_identity_app.py
+    case: single-crystal-joint-larson
+    why: The same Ni and PbSO4 inputs are opened in the desktop app after public Save operations.
+    assertion_feed: The first fit's files and the visible current or outdated state after each input edit.
 
   - file: tests/integration/py/test_independent_experiments.py
     case: single-crystal-joint-larson

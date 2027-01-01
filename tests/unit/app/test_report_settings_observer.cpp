@@ -1021,9 +1021,11 @@ public:
         directories_.push_back(std::move(directory));
         return result;
     }
-    Q_INVOKABLE QUrl copyProject(const QUrl& input) {
+    // A kept copy lies beside the test program: the app treats one in the temporary folder as its own working copy.
+    Q_INVOKABLE QUrl copyProject(const QUrl& input, bool kept = false) {
         if (!absoluteLocalFileUrl(input)) return {};
-        auto directory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/edi-settings-XXXXXX");
+        const auto parent = kept ? QCoreApplication::applicationDirPath() : QDir::tempPath();
+        auto directory = std::make_unique<QTemporaryDir>(parent + "/edi-settings-XXXXXX");
         if (!directory->isValid()) return {};
         QDir source(input.toLocalFile());
         if (!source.exists()) return {};
@@ -1281,13 +1283,6 @@ public:
         QDir root = QFileInfo(location.toLocalFile()).absoluteDir();
         if (root.dirName() == "EasyDiffraction") root.cdUp();
         return QUrl::fromLocalFile(root.filePath("settings.ini"));
-    }
-    // Move the system's temporary folder to `location`, or back to its first place with an empty URL.
-    Q_INVOKABLE bool setTemporaryFolder(const QUrl& location) {
-        if (firstTemporary_.isEmpty()) firstTemporary_ = QDir::tempPath();
-        const QString path = location.isEmpty() ? firstTemporary_ : location.toLocalFile();
-        for (const char* name : {"TMPDIR", "TMP", "TEMP"}) qputenv(name, QDir::toNativeSeparators(path).toLocal8Bit());
-        return QDir::cleanPath(QDir::tempPath()) == QDir::cleanPath(path);
     }
     Q_INVOKABLE void erase(const QUrl& location, const QString& group, const QString& key) const {
         if (!absoluteLocalFileUrl(location)) return;
@@ -1661,7 +1656,6 @@ private:
     QQmlEngine* engine_;
     mutable QString web_export_error_;
     std::unique_ptr<AcceptanceAnimationDriver> animation_driver_;
-    QString firstTemporary_;
     std::vector<std::unique_ptr<QTemporaryDir>> directories_;
 };
 

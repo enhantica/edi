@@ -6,6 +6,7 @@
 #include "assistant_result.hpp"
 #include "background.hpp"
 #include "codex_agent.hpp"
+#include "crysta/project_output.hpp"
 #include "project_folder_lock.hpp"
 #include "test_observer.hpp"
 #include "edi/assistant_limits.hpp"
@@ -203,72 +204,80 @@ bool removeStagedFiles(int lockFolder,const QByteArray& lockName,const std::opti
     }catch(...){return false;}
     return true;
 }
-FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
+// Writes the report into the app's own folder. A project's copy goes through writeProjectCopy.
+FileResult publishFile(const QString& appRoot,const QByteArray& bytes,const QByteArray& digest) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
-    Fd root,folder,serialization,lockFolder,lock,candidate,oldFile;
-    QByteArray lockName=".writer",candidateName="candidate.json";int stageParent=-1;
-    std::optional<Identity> serializationId,lockFolderId;
+    Fd root,folder,lock,candidate,oldFile;
+    const QByteArray lockName=".writer",candidateName="candidate.json";
     std::optional<Identity> rootId,folderId,lockId,candidateId,oldId;
     try {
-        root=directory(projectRoot);checkDirectory(root.n,0);rootId.emplace(root.n);
-        if(expected && (!expected->current || !expected->current->load(std::memory_order_acquire) || identityToken(*rootId)!=expected->identity))
-            throw std::runtime_error("The original project report destination changed");
+        root=directory(appRoot);checkDirectory(root.n,0);rootId.emplace(root.n);
         folder=childDirectory(root.n,"reports",0);folderId.emplace(folder.n);
-        if(serializationRoot.isEmpty())lockFolder=Fd(::dup(folder.n));
-        else {
-            serialization=directory(serializationRoot);checkDirectory(serialization.n,0);serializationId.emplace(serialization.n);
-            lockFolder=childDirectory(serialization.n,"reports");
-            lockName=".mirror-"+QCryptographicHash::hash(identityToken(*rootId).toUtf8(),QCryptographicHash::Sha256).toHex();
-            candidateName=".candidate-"+QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8()+".json";
-        }
-        lockFolderId.emplace(lockFolder.n);
-        if(::mkdirat(lockFolder.n,lockName.constData(),0700)) {
+        if(::mkdirat(folder.n,lockName.constData(),0700)) {
             result.disposition="writer_busy_or_recovery_required";result.recovery=true;return result;
         }
-        locked=true;lock=Fd(::openat(lockFolder.n,lockName.constData(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));checkDirectory(lock.n);lockId.emplace(lock.n);
-        stageParent=serializationRoot.isEmpty()?lock.n:folder.n;
-        candidate=Fd(::openat(stageParent,candidateName.constData(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));created=true;candidateId.emplace(candidate.n);
+        locked=true;lock=Fd(::openat(folder.n,lockName.constData(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));checkDirectory(lock.n);lockId.emplace(lock.n);
+        candidate=Fd(::openat(lock.n,candidateName.constData(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));created=true;candidateId.emplace(candidate.n);
         oldPresent=openPriorReport(folder.n,oldFile,oldId);
         writeCandidate(candidate.n,bytes,digest);
-        auto current=below(lockFolder.n,QString::fromLatin1(lockName),true);
-        if(!folderId->object(folder.n) || !lockFolderId->object(lockFolder.n) || !lockId->object(current.n))throw std::runtime_error("Work report lock changed");
-        checkStagedFiles(stageParent,candidateName,*candidateId,folder.n,oldId);
+        auto current=below(folder.n,QString::fromLatin1(lockName),true);
+        if(!folderId->object(folder.n) || !lockId->object(current.n))throw std::runtime_error("Work report lock changed");
+        checkStagedFiles(lock.n,candidateName,*candidateId,folder.n,oldId);
         const auto currentNamespace=[&] {
-            if(expected && (!expected->current || !expected->current->load(std::memory_order_acquire)))throw std::runtime_error("The original report mirror binding retired");
-            auto currentRoot=directory(projectRoot);auto currentFolder=below(currentRoot.n,"reports",true);
-            if(!serializationRoot.isEmpty()) {
-                auto writer=directory(serializationRoot);auto writerFolder=below(writer.n,"reports",true);
-                if(!serializationId->object(writer.n) || !lockFolderId->object(writerFolder.n))throw std::runtime_error("The original serialization owner changed");
-            }
+            auto currentRoot=directory(appRoot);auto currentFolder=below(currentRoot.n,"reports",true);
             if(!rootId->object(currentRoot.n) || !folderId->object(currentFolder.n))
                 throw std::runtime_error("Work report namespace changed");
         };
         currentNamespace();
         if(work_report_test_fault(WorkReportFaultPoint::BeforeAtomicPublish))throw std::runtime_error("Work report test publish fault");
-        if(atomic_publish(stageParent,candidateName.constData(),folder.n,"work-report.json",oldPresent)) {
-            indeterminate=!beforePublicationStands(stageParent,candidateName,*candidateId,folder.n,oldId);
+        if(atomic_publish(lock.n,candidateName.constData(),folder.n,"work-report.json",oldPresent)) {
+            indeterminate=!beforePublicationStands(lock.n,candidateName,*candidateId,folder.n,oldId);
             throw std::runtime_error("Work report atomic publication refused");
         }
         changed=true; // Namespace changed before any readback/callback can fail.
         if(work_report_test_fault(WorkReportFaultPoint::AfterAtomicPublishReadback))throw std::runtime_error("Work report test readback fault");
         auto installed=below(folder.n,"work-report.json");
         if(!candidateId->object(installed.n) || fileHash(installed.n,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report installed changed");
-        removeOldReport(stageParent,candidateName,oldId);
-        auto sameLock=below(lockFolder.n,QString::fromLatin1(lockName),true);
-        if(!lockId->object(sameLock.n) || ::unlinkat(lockFolder.n,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Work report lock cleanup refused");
+        removeOldReport(lock.n,candidateName,oldId);
+        auto sameLock=below(folder.n,QString::fromLatin1(lockName),true);
+        if(!lockId->object(sameLock.n) || ::unlinkat(folder.n,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Work report lock cleanup refused");
         currentNamespace();
         verified=true;result.disposition="saved";
-        result.artifact={{"path",projectRoot+QStringLiteral("/reports/work-report.json")},
+        result.artifact={{"path",appRoot+QStringLiteral("/reports/work-report.json")},
             {"sha256",QString::fromLatin1(digest)},{"bytes",decimal(static_cast<quint64>(bytes.size()))},{"physical_identity",identityToken(*candidateId)}};
     } catch(...) {
         if(indeterminate){result.disposition="publication_indeterminate";result.recovery=true;}
         else if(changed){result.disposition="committed_unverified";result.recovery=true;}
         else if(locked) {
-            if(!removeStagedFiles(lockFolder.n,lockName,lockId,stageParent,candidateName,created,candidateId))result.recovery=true;
+            if(!removeStagedFiles(folder.n,lockName,lockId,lock.n,candidateName,created,candidateId))result.recovery=true;
         }
     }
     Q_UNUSED(verified);return result;
+}
+// Copies the report into the project at `mirror.root` as project output (ADR-0039), if it still is the folder the
+// report began with.
+FileResult writeProjectCopy(const ReportMirror& mirror,const QByteArray& bytes,const QByteArray& digest) {
+    FileResult result;
+    const auto current=[&mirror] {
+        return mirror.current && mirror.current->load(std::memory_order_acquire) && identityToken(Identity(directory(mirror.root).n))==mirror.identity;
+    };
+    const QString path=mirror.root+QStringLiteral("/reports/work-report.json");
+    bool written=false;
+    try {
+        if(!current())return result;
+        crysta::output::replace_file(mirror.root.toStdString(),path.toStdString(),bytes.toStdString());
+        written=true;
+        QFile file(path);
+        if(!file.open(QIODevice::ReadOnly) || QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex()!=digest || !current())
+            throw std::runtime_error("Work report copy changed");
+        result.disposition="saved";
+        result.artifact={{"path",path},{"sha256",QString::fromLatin1(digest)},{"bytes",decimal(static_cast<quint64>(bytes.size()))},
+            {"physical_identity",identityToken(Identity(file.handle()))}};
+    }catch(...) {
+        if(written){result.artifact={};result.disposition="committed_unverified";result.recovery=true;}
+    }
+    return result;
 }
 #endif
 } // namespace
@@ -501,7 +510,7 @@ void recordPublication(Object& terminal,const FileResult& result,const WriterCom
     }
 }
 // Copies the report into the project folder; the answer names the outcome of the copy.
-Object copyToProject(const ReportMirror& mirror,const QString& serializationRoot,const QString& rootIdentity,
+Object copyToProject(const ReportMirror& mirror,const QString& rootIdentity,
         const FileResult& result,const QByteArray& encoded,const QByteArray& hash) {
     Object copyMirror{{"binding",observed(rootIdentity)},{"disposition","not_present"},{"artifact",missing("not_present")}};
     if(!mirror.root.isEmpty()) {
@@ -509,7 +518,7 @@ Object copyToProject(const ReportMirror& mirror,const QString& serializationRoot
         else if(!mirror.lease)copyMirror["disposition"]="destination_unavailable";
         else {
             const std::lock_guard writing(project_folder_mutex()); // Not while a save reads or replaces the folder.
-            const auto copied=publishFile(mirror.root,encoded,hash,serializationRoot,&mirror);
+            const auto copied=writeProjectCopy(mirror,encoded,hash);
             copyMirror["disposition"]=QLatin1StringView(copied.disposition);copyMirror["recovery_required"]=copied.recovery;
             if(!copied.artifact.isEmpty())copyMirror["artifact"]=observed(copied.artifact);
         }
@@ -565,7 +574,7 @@ struct AssistantWorkReports::WorkCapture {
     std::shared_ptr<Control> state;
     std::shared_ptr<WriterCompletion> completion;
     Object document,receipt;
-    QString primaryRoot,serializationRoot,scope;
+    QString primaryRoot,scope;
     ReportMirror mirror;
     QPointer<AssistantViewModel> receiver;
 };
@@ -588,7 +597,7 @@ void AssistantWorkReports::writeCapture(const std::shared_ptr<WorkCapture>& inpu
             workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
             recordPublication(terminal,result,*workCompletion);
             try {
-                const auto copyMirror=copyToProject(input->mirror,input->serializationRoot,workCompletion->rootIdentity,result,encoded,hash);
+                const auto copyMirror=copyToProject(input->mirror,workCompletion->rootIdentity,result,encoded,hash);
                 terminal["project_mirror"]=copyMirror;
             }catch(...) {} // Optional mirror observation cannot discard the already assembled primary receipt.
         }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
@@ -700,8 +709,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
             preparationCode="storage_root_unavailable";throw std::runtime_error("Report storage unavailable");
         }
         const auto projectRoot=storageRoot.toString();
-        const auto serializationRoot=edi_app::app_local_data_location()+"/assistant/work-reports";
-        const auto primaryRoot=serializationRoot+"/"+state->instance;
+        const auto primaryRoot=edi_app::app_local_data_location()+"/assistant/work-reports/"+state->instance;
         auto mirror=openMirror(projectRoot,state->mirrorCurrent);
 
         const auto snapshot=build(static_cast<quint64>(QByteArray::maxSize()));
@@ -726,7 +734,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         state->busy=true;state->activeScope=scope;state->activeRoot=projectRoot;state->activeRevision=revision;state->activeReceipt=receipt;state->completion=completion;
         const auto acceptedVariant=receipt.toVariantMap();acceptedReply=acceptedVariant;accepted=true;
         present(receipt,acceptedVariant);
-        const auto input=std::make_shared<WorkCapture>(WorkCapture{workerLease,state,completion,std::move(document),receipt,primaryRoot,serializationRoot,scope,std::move(mirror),receiver});
+        const auto input=std::make_shared<WorkCapture>(WorkCapture{workerLease,state,completion,std::move(document),receipt,primaryRoot,scope,std::move(mirror),receiver});
         auto work=[input] {writeCapture(input);};
         run_in_background(std::move(work));return acceptedVariant;
     } catch(...) {

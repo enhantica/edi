@@ -37,6 +37,9 @@ CASES = [
     'undo_chebyshev_line_segment',
     'transition_chebyshev_polynomial',
     'undo_chebyshev_polynomial',
+    'undo_after_saved_fit_line_segment',
+    'undo_after_saved_fit_polynomial',
+    'undo_after_saved_fit_chebyshev',
     'basis_polynomial_origin',
     'basis_chebyshev_x_min',
     'basis_chebyshev_x_max',
@@ -61,7 +64,7 @@ def saved_background_parameters(experiment):
     ]
 
 
-def undo_save_projection(receipt):
+def undo_save_projection(receipt, *, authored=False):
     before = receipt['before_save']
     assert before['suRule'] in {'iucr_19', 'iucr_99'}, (
         'The actual project declares a supported rule'
@@ -94,7 +97,9 @@ def undo_save_projection(receipt):
             'Absent frontend SU projects to zero only'
         )
         uncertainty = p['uncertainty'] if p['hasUncertainty'] else None
-        expected.append(saved_triplet(p['value'], uncertainty, p['free'], before['suRule']))
+        expected.append(
+            saved_triplet(p['value'], uncertainty, p['free'], before['suRule'], authored=authored)
+        )
     return active, expected
 
 
@@ -105,8 +110,33 @@ def written_background_triplet(token):
     return value, uncertainty, True
 
 
-def require_undo_saved_state(receipt, native_rows, native_parameters):
-    active, expected = undo_save_projection(receipt)
+def require_input_background(receipt, source):
+    """Undo gives back the input file's background, and its save writes the same digits.
+
+    A value nobody fitted keeps the digits it was given (edi ADR-0152, point 7).
+    """
+    active, _ = undo_save_projection(receipt, authored=True)
+    value = '_background.intensity' if active == 'points' else '_background.coef'
+    given, saved = (
+        list(gemmi.cif.read_string(text).sole_block().find_values(value))
+        for text in (source, receipt['file'])
+    )
+    assert given, 'The input file has a background of its own'
+    assert [row[2] for row in receipt['before_save']['state'][active]] == [
+        decimal(token) for token in given
+    ], 'Undo restores every background value with all the digits the input file gives it'
+    assert saved == given, (
+        'The save after Undo writes each background value as the input file does'
+    )
+
+
+def decimal(token):
+    assert token.endswith('()'), 'The input background values are free and have no uncertainty'
+    return float(token[:-2])
+
+
+def require_undo_saved_state(receipt, native_rows, native_parameters, *, authored=False):
+    active, expected = undo_save_projection(receipt, authored=authored)
     before = receipt['before_save']['state']
     projected = copy.deepcopy(before)
     for row, (value, _su, _free) in zip(projected[active], expected, strict=True):
@@ -315,8 +345,14 @@ def test_app_estimate_lifecycle_crosses_each_publication_boundary(tmp_path, case
         loaded = engine.Project.load(source)
         if case.startswith('undo_'):
             require_undo_saved_state(
-                receipt, rows(loaded.experiment), saved_background_parameters(loaded.experiment)
+                receipt,
+                rows(loaded.experiment),
+                saved_background_parameters(loaded.experiment),
+                authored=True,
             )
+            project = 'fitted-auto-fast-' + receipt['kind']
+            given = ROOT / 'tests/fixtures/background_estimate/projects' / project
+            require_input_background(receipt, (given / 'experiments/d20.edi').read_text())
         host = receipt['state']
         expected = [
             host['type'],
@@ -348,7 +384,10 @@ def test_app_estimate_lifecycle_crosses_each_publication_boundary(tmp_path, case
         )
         if case.startswith('undo_'):
             require_undo_saved_state(
-                receipt, rows(loaded.experiment), saved_background_parameters(loaded.experiment)
+                receipt,
+                rows(loaded.experiment),
+                saved_background_parameters(loaded.experiment),
+                authored=True,
             )
         if case.startswith('mixed_'):
             assert loaded.su_rule == rule, (

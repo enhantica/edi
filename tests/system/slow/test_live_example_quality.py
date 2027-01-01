@@ -19,7 +19,7 @@ import pytest
 
 from tests.fixtures.auto_fit_rule.release_table import banks_of
 from tests.fixtures.instrument_resolution.ceria_size import volume_weighted_size
-from tests.fixtures.projects.record_live_quality import finite_uncertainty
+from tests.fixtures.projects.record_live_quality import finite_uncertainty, point_chi_square
 from tools.checks.cli_projects import _deviations  # noqa: PLC2701
 from tools.testing.project_fixtures import CLI_DIR, FIXTURES, live_examples, published_example_ids
 
@@ -51,11 +51,13 @@ PAGE_LIMITS = {
     'pd-neut-cwl_ceb6-d20': r'The amplitude fit reaches .*?reduced χ² ([0-9.]+)\.',
     'pd-neut-cwl_nio-d20_synthetic': r'The fit ends with reduced χ² ([0-9.]+),',
     'pd-neut-cwl_ho2banio5-d1b': r'EasyDiffraction gives .*?reduced χ² ([0-9.]+)\.',
-    'pd-xray-cwl_ceo2-round-robin': r'The reduced χ² of the whole run, ([0-9.]+),',
+    'pd-xray-cwl_ceo2-round-robin': r'The reduced χ² of the whole run is ([0-9.]+)\.',
 }
 SCAN_REPEAT_GAP = 'Immediate repeat of each scan point awaits its fitted model from the program'
+# This crystal's extinction keeps its mixed terms at 0: free, they give a tensor no crystal has.
+CROSS_TERMS_HELD = 'sc-neut-cwl_cosio-heidi'
+CROSS_TERMS = ('coefficient_12', 'coefficient_13', 'coefficient_23')
 PENDING_QUALITY = {'pd-neut-tof_ho2bacuo5-wish', 'pd-xray-cwl_latp-bm01_scan'}
-MACHINE_PARAMETER_RECORDS = {'pd-xray-cwl_ceo2-round-robin', 'sc-neut-cwl_cosio-heidi'}
 
 
 def _data(bank):
@@ -308,8 +310,9 @@ def _authored_column(name):
         (atom,) = parts
         return f'broadened.atom_site.{atom}.{item}'
     if not parts:
-        category = 'extinction' if item.startswith('coefficient_') else 'experiment'
-        return f'{root}.{category}.{item}'
+        structure = f'cosio_{root.removeprefix("heidi_")}'
+        own = f'linked_structure.{structure}.scale' if item == 'scale' else f'extinction.{item}'
+        return f'{root}.{own}'
     (atom,) = parts
     category = 'atom_site'
     if item.startswith('adp_'):
@@ -319,7 +322,22 @@ def _authored_column(name):
     return f'cosio_{root.removeprefix("heidi_")}.{category}.{atom}.{item}'
 
 
-def _authored_fit_row(case, path, quality, machine_record, reference_count):
+def _fit_row(path):
+    """The one row of results.csv, with each experiment's own columns under its name."""
+    with path.open(encoding='utf-8', newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != 1 or rows[0].get('point') != 'fit':
+        return None
+    (row,) = rows
+    second = path.with_name('results_experiments.csv')
+    if second.is_file():
+        with second.open(encoding='utf-8', newline='') as stream:
+            for own in csv.DictReader(stream):
+                row.update({f'{own["experiment"]}.{name}': value for name, value in own.items()})
+    return row
+
+
+def _authored_fit_row(case, path, quality, reference_count):
     expected = quality.get('points', {}).get('fit', {})
     parameters = quality.get('parameters', {})
     findings = []
@@ -328,25 +346,23 @@ def _authored_fit_row(case, path, quality, machine_record, reference_count):
     elif not expected and not parameters and not reference_count:
         findings.append('Fit has nothing to compare in expected.json or live-quality.json')
     if not path.is_file():
-        if case in MACHINE_PARAMETER_RECORDS and parameters and not expected:
-            print(f'Parameter source: {case} uses the combined machine report')
-            print(f'Unavailable: {case} does not publish an independent-fit results.csv')
-            return findings + _authored_parameters(
-                parameters, machine_record, 'fit machine report'
-            )
         return [*findings, 'Fit did not publish analysis/results.csv']
-    with path.open(encoding='utf-8', newline='') as stream:
-        rows = list(csv.DictReader(stream))
-    if len(rows) != 1 or rows[0].get('point') != 'fit':
+    row = _fit_row(path)
+    if row is None:
         return [*findings, 'Fit must publish exactly one results.csv row named fit']
     return (
         findings
-        + _authored_parameters(expected, rows[0], 'fit')
+        + _authored_parameters(expected, row, 'fit')
         + _authored_parameters(
             {_authored_column(name): measurement for name, measurement in parameters.items()},
-            rows[0],
+            row,
             'fit',
         )
+        + [
+            f'fit/{name}: the results give a fitted value for a term held at 0'
+            for name in row
+            if case == CROSS_TERMS_HELD and name.endswith(CROSS_TERMS)
+        ]
     )
 
 
@@ -467,6 +483,13 @@ def _declared_physics(case, project, source):
         ]
     if case == 'pd-neut-xray-cwl_pbso4-d1a-lab':
         return _width_flags(project.experiments['lab'], widths_free=True)
+    if case == CROSS_TERMS_HELD:
+        return [
+            f'{bank.name}: extinction {term} must be held at 0'
+            for bank in project.experiments
+            for term in CROSS_TERMS
+            if getattr(bank.extinction, term).free or getattr(bank.extinction, term).value != 0
+        ]
     if case == 'pd-xray-cwl_ceo2-round-robin':
         sample = project.experiments['sample']
         return [
@@ -554,12 +577,17 @@ def _scan_findings(case, project, folder, quality, expected, fixed):
                 'Completed fits', [Path(point.file_name).name for point in points], point_names
             )
         )
+    exact = _unrounded_chi_squares(folder / 'analysis/results.csv')
     for point in points:
         name = Path(point.file_name).name
         if not point.converged:
             findings.append(f'{name}: the first fit did not converge')
         if point_names:
-            findings.extend(_chi_square_finding(point.reduced_chi_square, limits.get(name), name))
+            value = exact.get(name, point.reduced_chi_square)
+            # Two digits are at most 5 % away from the value they stand for.
+            if not math.isclose(value, point.reduced_chi_square, rel_tol=0.051):
+                findings.append(f'{name}: R factors give {value}, not {point.reduced_chi_square}')
+            findings.extend(_chi_square_finding(value, limits.get(name), name))
     if fit.success:
         reference_findings, _ = _reference_findings(
             'scan', expected, fixed, _print_record(project, fit)
@@ -570,6 +598,18 @@ def _scan_findings(case, project, folder, quality, expected, fixed):
     print(f'Unavailable: {SCAN_REPEAT_GAP}')
     print('Unavailable: unrounded point and bank objectives, full per-point physics and widths')
     return findings
+
+
+def _unrounded_chi_squares(results):
+    """(Rwp / Rexp)² of each file: the reported value itself has two digits."""
+    if not results.is_file():
+        return {}
+    with results.open(encoding='utf-8', newline='') as stream:
+        return {
+            Path(row.get('file_path') or row.get('point') or '').name: point_chi_square(row)
+            for row in csv.DictReader(stream)
+            if row.get('fit_result.r_wp') and row.get('fit_result.r_exp')
+        }
 
 
 def _scan_csv_findings(results, authored, point_names):
@@ -677,7 +717,7 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     findings.extend(_single_fit_limits(case, source, quality, project, first, record))
     reference_findings, count = _reference_findings('fit', expected, fixed, record)
     findings.extend(reference_findings)
-    findings.extend(_authored_fit_row(case, results, quality, record, count))
+    findings.extend(_authored_fit_row(case, results, quality, count))
     findings.extend(_publication_findings(project, first, record, quality.get('publications', {})))
     folder.rename(folder.with_name('first-fit'))
     shutil.copytree(source / 'project', folder)

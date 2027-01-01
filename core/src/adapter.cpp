@@ -6928,6 +6928,28 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
     return given_scan_points(datasets, ready_file);
 }
 
+bool only_zero_counts(const std::vector<double>& intensity) {
+    return !intensity.empty() && std::ranges::all_of(intensity, [](double y) { return y == 0.0; });
+}
+
+namespace {
+// A measurement with the beam off holds nothing but zeros. The readers leave out a point without counts, so they
+// refuse the whole file; it is shown all the same, every point without weight, so no fit takes one.
+// The rows of such a text file; nothing for any other, whose refusal stands.
+std::optional<crysta::PlainData> zero_counts_file(const std::string& path) {
+    try {
+        crysta::PlainData read = crysta::read_plain_data(path, false);
+        if (!only_zero_counts(read.y)) return std::nullopt;
+        read.sigma.assign(read.x.size(), 0.0);
+        return read;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+constexpr const char* kZeroCountsNote = "every count is zero, so the points are shown and no fit uses them";
+}  // namespace
+
 namespace {
 // What crysta's scan reader finds wrong with the text file at `path`, said of the file by its name, or empty when it says
 // no more than that the file holds no row.
@@ -7123,13 +7145,24 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                                                 "linked data again");
             }
             if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
-            return crysta::read_sequential_scan_data(member, &axis_text);
+            try {
+                return crysta::read_sequential_scan_data(member, &axis_text);
+            } catch (const std::invalid_argument&) {
+                std::optional<crysta::PlainData> zeros = zero_counts_file(member);
+                if (!zeros) throw;
+                axis_text = std::move(zeros->x_text);
+                return crysta::PdDataBase(std::move(zeros->x), std::move(zeros->y), std::move(zeros->sigma));
+            }
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         nexus::Layout layout = nexus::layout(directory);
         keep_saved_point_names(layout, directory, series_digest, file);
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
+        if (only_zero_counts(rows.y)) {
+            std::vector<double> unweighted(rows.x.size(), 0.0);
+            return crysta::PdDataBase(std::move(rows.x), std::move(rows.y), std::move(unweighted));
+        }
         return crysta::read_scan_point_data(
             {std::move(rows.x), std::move(rows.y), std::move(rows.sigma), layout.errors.empty()}, file);
     }();
@@ -7153,16 +7186,19 @@ PlainDataRows read_plain_data(const std::string& path) {
     try {
         read = crysta::read_plain_data(path, true);
     } catch (const std::exception& refusal) {
-        throw IoError(refusal.what());
+        std::optional<crysta::PlainData> zeros = zero_counts_file(path);
+        if (!zeros) throw IoError(refusal.what());
+        read = std::move(*zeros);
     }
+    const bool zeros = only_zero_counts(read.y);
     // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
-    if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
+    if (!zeros && std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
         throw IoError("data file '" + path + "' holds no data rows");
     PlainDataRows rows{std::move(read.x),     std::move(read.y),       std::move(read.sigma),
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
     rows.x_text = std::move(read.x_text);
-    rows.uncertainties = crysta::uncertainties_note(read.counts, rows.x.size());
+    rows.uncertainties = zeros ? kZeroCountsNote : crysta::uncertainties_note(read.counts, rows.x.size());
     return rows;
 }
 
@@ -7174,6 +7210,26 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
                                          const std::string& source_path, bool take_file_name, const DatasetBanks& banks) {
     return experiment_with_read(experiment, read_data_file(data_kind(experiment), reader_path, source_path),
                                 take_file_name, banks);
+}
+
+namespace {
+// The d-to-TOF conversion, each term with the one a file presets.
+constexpr std::array kConversion{
+    std::pair{&InstrumentBase::calib_d_to_tof_offset, &InstrumentPreset::d_to_tof_offset},
+    std::pair{&InstrumentBase::calib_d_to_tof_linear, &InstrumentPreset::d_to_tof_linear},
+    std::pair{&InstrumentBase::calib_d_to_tof_quadratic, &InstrumentPreset::d_to_tof_quadratic},
+    std::pair{&InstrumentBase::calib_d_to_tof_reciprocal, &InstrumentPreset::d_to_tof_reciprocal},
+};
+}  // namespace
+
+std::map<std::string, crysta::Uncertainty> fitted_conversion(const Project& project, const BraggPdExperiment& experiment) {
+    std::map<std::string, crysta::Uncertainty> fitted;
+    for (const auto& [term, preset] : kConversion) {
+        const Parameter& parameter = experiment.instrument.*term;
+        if (const crysta::Uncertainty su = fit_uncertainty(project, experiment, parameter); !su.is_none())
+            fitted.emplace(uid_of(*parameter.spec), su);
+    }
+    return fitted;
 }
 
 DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate) {
@@ -7202,6 +7258,10 @@ DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& expe
                 if (std::regex_search(name, found, suffix)) hold(found[1].str(), block);
             }
         }
+    }
+    if (!separate) {
+        banks.fitted.emplace(experiment.name.value(), fitted_conversion(project, experiment));
+        for (const auto& [bank, block] : banks.blocks) banks.fitted.emplace(block->name.value(), fitted_conversion(project, *block));
     }
     return banks;
 }
@@ -7277,9 +7337,15 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
         finite.sigma.push_back(supplied ? rows.sigma[i] : std::numeric_limits<double>::quiet_NaN());
         origins.push_back(own.empty() ? origin : own[i]);
     }
+    const bool zeros = only_zero_counts(finite.y);
+    // Not judged, so none is left out for its missing counts: each is a point its file leaves out of the fit.
+    if (zeros) {
+        finite.sigma.assign(finite.x.size(), 0.0);
+        origins.assign(finite.x.size(), crysta::UncertaintyOrigin::Exact);
+    }
     crysta::JudgedPoints judged = crysta::judge_points(finite.x, finite.y, finite.sigma, origins);
     // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
-    if (std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
+    if (!zeros && std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
     for (const std::size_t i : judged.kept) {
         out.x.push_back(finite.x[i]);
         out.y.push_back(finite.y[i]);
@@ -7290,7 +7356,7 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
     out.duplicates = judged.counts.duplicates;
     out.reordered = judged.counts.reordered;
     out.derived = judged.counts.derived;
-    out.uncertainties = crysta::uncertainties_note(judged.counts, out.x.size());
+    out.uncertainties = zeros ? kZeroCountsNote : crysta::uncertainties_note(judged.counts, out.x.size());
     return out;
 }
 
@@ -7449,7 +7515,10 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     if (!gsas && !instrument) {
         if (instrument_data_maker(from) == DataMaker::Cif)
             require_axis(read_instrument_data(from), beam_mode, name);
-        if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
+        // The file itself, where the source is a link; never into what stands at the name (ADR-0039).
+        const fs::path held = fs::canonical(source, error);
+        if (!error) crysta::output::copy_new(held, target, crysta::output::CopyFiles::copied, error);
+        if (error) throw IoError(name + " could not be copied into the project");
         return copied;
     }
     GsasHeader header;
@@ -7732,11 +7801,16 @@ const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& r
     return matched;
 }
 
-// The instrument values the file gives preset their fields, which stay editable.
+// The instrument values the file gives preset their fields, which stay editable. Another number than the one held ends
+// its uncertainty, as a typed one does (ADR-0152): no fit gave it.
 void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
     InstrumentBase& instrument = into.instrument;
+    const auto take = [](Parameter& parameter, double value) {
+        put_value(parameter, value);
+        take_value(parameter, value);
+    };
     if (preset.wavelength && instrument.setup_wavelength) {
-        take_value(*instrument.setup_wavelength, *preset.wavelength);
+        take(*instrument.setup_wavelength, *preset.wavelength);
         instrument.setup_wavelength->placeholder = false;  // the file supplied it
     }
     // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
@@ -7751,14 +7825,37 @@ void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
         instrument.setup_wavelength_2 = second;
         instrument.setup_wavelength_2_to_1_ratio = ratio;
     }
-    if (preset.d_to_tof_offset) take_value(instrument.calib_d_to_tof_offset, *preset.d_to_tof_offset);
+    if (preset.d_to_tof_offset) take(instrument.calib_d_to_tof_offset, *preset.d_to_tof_offset);
     if (preset.d_to_tof_linear) {
-        take_value(instrument.calib_d_to_tof_linear, *preset.d_to_tof_linear);
+        take(instrument.calib_d_to_tof_linear, *preset.d_to_tof_linear);
         instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
     }
-    if (preset.d_to_tof_quadratic) take_value(instrument.calib_d_to_tof_quadratic, *preset.d_to_tof_quadratic);
-    if (preset.d_to_tof_reciprocal) take_value(instrument.calib_d_to_tof_reciprocal, *preset.d_to_tof_reciprocal);
-    if (preset.twotheta_bank) take_value(instrument.setup_twotheta_bank, *preset.twotheta_bank);
+    if (preset.d_to_tof_quadratic) take(instrument.calib_d_to_tof_quadratic, *preset.d_to_tof_quadratic);
+    if (preset.d_to_tof_reciprocal) take(instrument.calib_d_to_tof_reciprocal, *preset.d_to_tof_reciprocal);
+    if (preset.twotheta_bank) take(instrument.setup_twotheta_bank, *preset.twotheta_bank);
+}
+
+// A conversion loaded over that of `held`, which `into` still has: a term a fit gave stays, and the file's goes from the
+// preset. The other terms take the file's, and what they were is returned.
+PlainDataLoad::Calibration keep_fitted_conversion(BraggPdExperiment& into, InstrumentPreset& preset,
+                                                  const std::map<std::string, crysta::Uncertainty>& fitted) {
+    PlainDataLoad::Calibration change;
+    for (const auto& [term, given] : kConversion) {
+        std::optional<double>& file = preset.*given;
+        if (!file) continue;
+        Parameter& own = into.instrument.*term;
+        const std::string item = uid_of(*own.spec);
+        const bool differs = statistic_text(item, *file) != statistic_text(item, own.value.get());
+        if (const auto fit = fitted.find(item); fit != fitted.end()) {
+            if (differs) change.kept.push_back(item);
+            file.reset();
+            // The list of the fit goes with the old data: a value fixed since keeps what the list said of it.
+            if (own.uncertainty.get().is_none()) own.uncertainty = fit->second;
+        } else if (differs) {
+            change.replaced.emplace_back(item, own.value.get());
+        }
+    }
+    return change;
 }
 
 // Moves the columns of a pattern into an experiment as its measured data, with the instrument values of the file.
@@ -7822,7 +7919,22 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             into = BraggPdExperiment(*own->second);
             forget_old_data(into);
         }
-        if (!read.gsas) return;  // what another file says of its bank is that bank's calibration, and presets it
+        if (!read.gsas) {
+            // What another file says of its bank is that bank's calibration, and presets it, but for what a fit gave. Of a
+            // file of several banks loaded over one pattern, none is known to be that pattern's.
+            const bool known_bank = rows.banks.empty() || own != banks.blocks.end();
+            const BraggPdExperiment* held = own != banks.blocks.end() ? own->second.get() : &experiment;
+            const bool over = !cw && !banks.separate && !banks.made_for_file && (known_bank || (banks.blocks.empty() && &pattern == &rows)) &&
+                              holds_measured_data(*held) && !held->instrument.calib_d_to_tof_linear.placeholder;
+            PlainDataLoad::Calibration change;
+            if (over) {
+                const auto fitted = banks.fitted.find(held->name.value());
+                change = keep_fitted_conversion(into, pattern.preset,
+                                                known_bank && fitted != banks.fitted.end() ? fitted->second : std::map<std::string, crysta::Uncertainty>{});
+            }
+            load.calibration.push_back(std::move(change));
+            return;
+        }
         const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
         if (!keeps) clear_detector(into);
         const bool calibrated = !cw && experiment_calibration(into).d_to_tof_linear.has_value();
@@ -8888,6 +9000,8 @@ ScanNotesReport scan_notes_report(const Project& project) {
             report.refused.emplace_back(datasets.files[place], row.refusal);
         } else if (row.offset >= 0) {
             ++report.fitted;
+        } else if (row.skipped) {
+            report.empty.push_back(datasets.files[place]);
         }
     }
     return report;
@@ -10767,6 +10881,8 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         built.fit_prof_cwr_factor = e.fit_prof_cwr_factor;
         built.fit_chi_square = e.fit_chi_square;
         built.fit_exit_reason = e.fit_exit_reason;
+        built.fit_points_digest = e.fit_points;
+        built.fit_dataset_weight = e.fit_weight;
         // Each phase's share; the links crossed in order (convert_experiment).
         for (std::size_t index = 0; index < built.linked_structures.size() && index < e.linked_structures.size();
              ++index) {
@@ -14417,34 +14533,33 @@ std::vector<std::string> changed_since_fit(const Project& project) {
 
 namespace {
 struct FittedPoints {
-    std::uint64_t digest = 14695981039346656037ULL;
+    std::uint64_t digest = 0;
     std::size_t used = 0;  // of a powder pattern
-    void take(std::uint64_t word) { digest = (digest ^ word) * 1099511628211ULL ^ (digest >> 32U); }
-    void take(double value) { take(std::bit_cast<std::uint64_t>(value + 0.0)); }
 };
 
 // The measured rows a fit uses, by crysta's rule (point_exclusions). A single crystal's reflections depend on the cell
-// too, which a fit moves, so theirs are the measured ones and what the user chooses among them by.
+// too, which a fit moves, so theirs are the measured ones and what the user chooses among them by. crysta makes the
+// digest, so a file either program saves reads the same in both.
 std::optional<FittedPoints> fitted_points(const Project& project, const ExperimentBase& experiment) {
-    FittedPoints points;
+    crysta::FittedPoints points;
     if (experiment.reflections && !experiment.reflections->index_h.get().empty()) {
         const ReflnDataBase& measured = *experiment.reflections;
-        for (const auto* index : {&measured.index_h, &measured.index_k, &measured.index_l})
-            for (const std::int32_t value : index->get()) points.take(static_cast<double>(value));
-        for (const auto* column : {&measured.intensity_meas, &measured.intensity_meas_su})
-            for (const double value : column->get()) points.take(value);
-        for (const auto& region : experiment.excluded_regions) {
-            points.take(region->first.get());
-            points.take(region->second.get());
-            points.take(static_cast<double>(crysta::read_region_axis(region->axis.value()).size()));
-        }
+        const std::size_t count = measured.index_h.get().size();
+        if (measured.index_k.get().size() != count || measured.index_l.get().size() != count) return std::nullopt;
+        for (std::size_t row = 0; row < count; ++row)
+            points.reflections.push_back({measured.index_h.get()[row], measured.index_k.get()[row], measured.index_l.get()[row]});
+        points.intensity = measured.intensity_meas.get();
+        points.sigma = measured.intensity_meas_su.get();
+        points.wavelength = measured.wavelength.get();
+        for (const auto& region : experiment.excluded_regions)
+            points.excluded_regions.push_back(
+                {region->first.get(), region->second.get(), crysta::read_region_axis(region->axis.value())});
         for (const auto& row : experiment.excluded_reflections)
-            for (const int index : {row->index_h.get(), row->index_k.get(), row->index_l.get()})
-                points.take(static_cast<double>(index));
-        for (const std::string& choice : {experiment.reflns_merge.value_or("none"), experiment.reflns_absences.value_or("include")})
-            for (const char letter : choice) points.take(static_cast<double>(letter));
-        points.take(project.refine_ls_threshold_sigma.value_or(-1.0));
-        return points;
+            points.excluded_reflections.push_back({row->index_h.get(), row->index_k.get(), row->index_l.get()});
+        points.merge = experiment.reflns_merge.value_or(points.merge);
+        points.absences = experiment.reflns_absences.value_or(points.absences);
+        points.threshold_sigma = project.refine_ls_threshold_sigma;
+        return FittedPoints{crysta::fitted_points_digest(points), 0};
     }
     if (!experiment.data || experiment.calculation_only) return std::nullopt;
     const std::vector<double>& x = experiment.data->axis();
@@ -14454,19 +14569,25 @@ std::optional<FittedPoints> fitted_points(const Project& project, const Experime
     const std::vector<PointExclusion> rows = point_exclusions(experiment);
     const bool angles = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     const double offset = angles && experiment.instrument.calib_twotheta_offset ? experiment.instrument.calib_twotheta_offset->value.get() : 0.0;
+    std::size_t used = 0;
     for (std::size_t row = 0; row < x.size(); ++row) {
         if (rows[row].out() || !(uncertainty[row] > 0.0)) continue;
         // An angle the offset moves out of (0, 180) deg is no point of the calculation.
-        if (!angles || (x[row] - offset > 0.0 && x[row] - offset < 180.0)) ++points.used;
-        for (const double value : {x[row], measured[row], uncertainty[row]}) points.take(value);
+        if (!angles || (x[row] - offset > 0.0 && x[row] - offset < 180.0)) ++used;
+        points.x.push_back(x[row]);
+        points.intensity.push_back(measured[row]);
+        points.sigma.push_back(uncertainty[row]);
     }
-    return points;
+    return FittedPoints{crysta::fitted_points_digest(points), used};
 }
 }  // namespace
 
 void know_fitted_points(const Project& project, ExperimentBase& experiment) {
     const std::optional<FittedPoints> points = fitted_points(project, experiment);
     experiment.fit_points = points ? std::optional(points->digest) : std::nullopt;
+    experiment.fit_weight = experiment.dataset_weight;
+    experiment.opened_points.reset();
+    experiment.opened_weight.reset();
 }
 
 namespace {
@@ -14481,8 +14602,13 @@ bool saved_count_holds(const Project& project, const ExperimentBase& experiment)
 }  // namespace
 
 void know_saved_fit_points(Project& project) {
-    for (const auto& experiment : project.experiments)
-        if (experiment->fit_n_data_points && saved_count_holds(project, *experiment)) know_fitted_points(project, *experiment);
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->fit_n_data_points) continue;
+        if (!experiment->fit_weight) experiment->opened_weight = experiment->dataset_weight;
+        if (experiment->fit_points || !saved_count_holds(project, *experiment)) continue;
+        const std::optional<FittedPoints> points = fitted_points(project, *experiment);
+        if (points) experiment->opened_points = points->digest;
+    }
 }
 
 std::vector<std::size_t> fit_points_changed(const Project& project) {
@@ -14490,9 +14616,11 @@ std::vector<std::size_t> fit_points_changed(const Project& project) {
     for (std::size_t index = 0; index < project.experiments.size(); ++index) {
         const ExperimentBase& experiment = *project.experiments[index];
         if (!experiment_fit(project, index).of_experiment) continue;
-        if (experiment.fit_points) {
+        const std::optional<std::uint64_t>& fitted = experiment.fit_points ? experiment.fit_points : experiment.opened_points;
+        if (fitted) {
             const std::optional<FittedPoints> now = fitted_points(project, experiment);
-            if (now && now->digest != *experiment.fit_points) changed.push_back(index);
+            // The template of a scan may not be downloaded yet, which is no change; elsewhere the points are gone.
+            if (now ? now->digest != *fitted : !project.sequential_fit.declared()) changed.push_back(index);
         } else if (!saved_count_holds(project, experiment)) {
             changed.push_back(index);
         }
@@ -14500,16 +14628,119 @@ std::vector<std::size_t> fit_points_changed(const Project& project) {
     return changed;
 }
 
+std::vector<std::size_t> fit_weights_changed(const Project& project) {
+    std::vector<std::size_t> changed;
+    // Only a joint fit reads the weights, and only a project in that mode has them.
+    if (project.fit_result.scope != "joint" || project.fitting_mode != "joint") return changed;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        const ExperimentBase& experiment = *project.experiments[index];
+        const std::optional<double>& fitted = experiment.fit_weight ? experiment.fit_weight : experiment.opened_weight;
+        if (fitted && experiment_fit(project, index).of_experiment && *fitted != experiment.dataset_weight) changed.push_back(index);
+    }
+    return changed;
+}
+
+namespace {
+// An experiment that is gone took its share with it, but not its points out of the whole count. Asked only where every
+// share says what it was of: an older file's counts prove nothing.
+bool fit_lost_experiment(const Project& project) {
+    const FitResultRecord& result = project.fit_result;
+    if (!result.of_own_values() || project.shown_dataset) return false;
+    std::size_t held = 0, shares = 0;
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->fit_n_data_points) continue;
+        if (!experiment->fit_points) return false;
+        ++shares;
+        held += static_cast<std::size_t>(*experiment->fit_n_data_points);
+    }
+    return shares > 0 && held < static_cast<std::size_t>(std::max(0, result.n_data_points));
+}
+}  // namespace
+
 bool fit_lost_part(const Project& project) {
     const FitResultRecord& result = project.fit_result;
-    if (result.lost_part || result.members.empty()) return result.lost_part;
+    if (result.lost_part || fit_lost_experiment(project)) return true;
+    if (result.members.empty()) return false;
     std::set<std::string> present;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) present.insert(slot.unique_name);  // only read
     return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
 }
 
+namespace {
+std::vector<std::size_t> fitted_experiments(const Project& project) {
+    std::vector<std::size_t> fitted;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index)
+        if (experiment_fit(project, index).of_experiment) fitted.push_back(index);
+    return fitted;
+}
+}  // namespace
+
+void know_fit_inputs(Project& project) {
+    const detail::FittedModel model = detail::fitted_model(project, fitted_experiments(project));
+    auto inputs = std::make_shared<FittedInputs>();
+    inputs->model = model.text;
+    inputs->values.reserve(model.values.size());
+    for (const Parameter* parameter : model.values)
+        inputs->values.push_back({parameter->value.get(), parameter->uncertainty.get(), holds_given(*parameter)});
+    project.fit_result.inputs = std::move(inputs);
+}
+
+FitInputsChanged fit_inputs_changed(const Project& project) {
+    FitInputsChanged changed;
+    const std::shared_ptr<const FittedInputs>& fitted = project.fit_result.inputs;
+    if (!fitted || project.shown_dataset) return changed;
+    const detail::FittedModel now = detail::fitted_model(project, fitted_experiments(project));
+    if (now.text != fitted->model || now.values.size() != fitted->values.size()) {
+        changed.model = true;
+        return changed;
+    }
+    // A save writes a value with an uncertainty in the digits that has, and one without in six unless it was given in more
+    // (a background point placed by the program is not), so the number it leaves is no other one.
+    const auto same = [](const Parameter& parameter, const FittedInputs::Value& was) {
+        const double value = parameter.value.get();
+        if (value == was.value || (std::isnan(value) && std::isnan(was.value))) return true;
+        if (!was.given && was.uncertainty.is_none() && crysta::round_plain(was.value) == value) return true;
+        return std::ranges::any_of(std::array{was.uncertainty, parameter.uncertainty.get()}, [&](const crysta::Uncertainty& su) {
+            return !su.is_none() && crysta::same_fitted_value(value, was.value, su, crysta::kDefaultSuRule);
+        });
+    };
+    std::set<const Parameter*> others;
+    bool sources = false;
+    for (std::size_t index = 0; index < now.values.size(); ++index) {
+        const Parameter& parameter = *now.values[index];
+        if (!same(parameter, fitted->values[index])) others.insert(&parameter);
+        else if (parameter.dependence == Dependence::Independent && !std::isnan(parameter.value.get()) &&
+                 parameter.value.get() != fitted->values[index].value)
+            sources = true;  // rounded by a save, and what follows from it moves with it
+    }
+    if (others.empty()) return changed;
+    std::vector<std::string> followers;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
+        if (!others.contains(slot.parameter)) continue;
+        if (project.fit_result.member(slot.unique_name) != nullptr) {
+            sources = true;  // the fit's list judges it
+        } else if (slot.parameter->dependence == Dependence::Independent) {
+            changed.values.push_back(slot.unique_name);
+        } else {
+            followers.push_back(slot.unique_name);
+        }
+    }
+    if (changed.values.empty() && !sources) changed.values = std::move(followers);
+    return changed;
+}
+
 bool fit_outdated(const Project& project) {
-    return fit_lost_part(project) || !changed_since_fit(project).empty() || !fit_points_changed(project).empty();
+    return fit_lost_part(project) || !changed_since_fit(project).empty() || !fit_points_changed(project).empty() ||
+           !fit_weights_changed(project).empty() || fit_inputs_changed(project).any();
+}
+
+bool fit_known_current(const Project& project) {
+    const bool joint = project.fit_result.scope == "joint";
+    return !fit_outdated(project) && std::ranges::all_of(project.experiments, [joint](const auto& experiment) {
+        // Outside the joint mode a project has no weights, so nothing gives the fit's own again.
+        return !experiment->fit_share_held() ||
+               (experiment->fit_points && (!joint || experiment->fit_weight == std::optional(experiment->dataset_weight)));
+    });
 }
 
 void settle_read_uncertainties(Project& project) {
@@ -15056,18 +15287,40 @@ void note_start_adjustment(const std::string& code, const std::string& message) 
     }
 }
 
-void print_engine_diagnostics() {
-    crysta::set_diagnostic_handler(
-        [](const std::string& severity, const std::string& code, const std::string& message) {
-            note_start_adjustment(code, message);
-            if (!log_shows(severity)) return;
-            // A relation Auto fit sets for one fit, which the user does not have.
-            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
-            const std::lock_guard<std::mutex> lock(printed_mutex);
-            if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
-                std::cerr << severity << ' ' << code << ": " << message << '\n';
-            }
-        });
+void print_diagnostic(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    // A relation Auto fit sets for one fit, which the user does not have.
+    if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
+    const std::lock_guard<std::mutex> lock(printed_mutex);
+    if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
+        std::cerr << severity << ' ' << code << ": " << message << '\n';
+    }
+}
+
+void print_engine_diagnostics() { crysta::set_diagnostic_handler(print_diagnostic); }
+
+void collect_diagnostic(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
+        return;
+    }
+    if (engine_warnings_read != nullptr) {
+        if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
+        return;
+    }
+    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
+        engine_warnings.push_back(std::move(warning));
+    }
+}
+
+// A warning of edi's own, said where the engine's go.
+void say_warning(const std::string& code, const std::string& message) {
+    const auto say = engine_collected ? collect_diagnostic : print_diagnostic;
+    say("warning", code, message);
 }
 }  // namespace
 
@@ -15092,22 +15345,7 @@ bool log_shows(const std::string& severity) {
 
 void collect_engine_warnings() {
     engine_collected = true;
-    crysta::set_diagnostic_handler([](const std::string& severity, const std::string& code, const std::string& message) {
-        note_start_adjustment(code, message);
-        if (!log_shows(severity)) return;
-        if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
-            return;
-        }
-        if (engine_warnings_read != nullptr) {
-            if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
-            return;
-        }
-        EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
-        const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
-            engine_warnings.push_back(std::move(warning));
-        }
-    });
+    crysta::set_diagnostic_handler(collect_diagnostic);
 }
 
 std::vector<std::string> take_engine_warnings() {
@@ -15332,6 +15570,10 @@ namespace {
 // an incomplete instrument).
 std::optional<crysta::CommonScaleEstimate> common_scale_estimate_of(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) {
+        return std::nullopt;
+    }
+    // A scale fitted to zeros would be zero.
+    if (const auto& data = project.experiments[experiment]->data; data && only_zero_counts(data->intensity_meas.get())) {
         return std::nullopt;
     }
     const BuiltExperiments banks = calculation_banks(project.experiments);
@@ -18023,6 +18265,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
             }
         }
     }
+    know_fit_inputs(project);
 }
 
 }  // namespace
@@ -18383,6 +18626,13 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
     const bool single_crystal = experiments.size() == 1 && experiment().reflections.has_value();
     if (!single_crystal) {
         detail::validate_fit_request(grid, observed, sigma, *this);
+        if (only_zero_counts(observed) && !experiments.empty()) {
+            throw std::invalid_argument("edi fit: every count of '" + experiment().name.value() +
+                                        "' is zero, so there is nothing to fit");
+        }
+    } else if (const auto& measured = experiment().reflections; measured && only_zero_counts(measured->intensity_meas.get())) {
+        throw std::invalid_argument("edi fit: every intensity of '" + experiment().name.value() +
+                                    "' is zero, so there is nothing to fit");
     }
     if (!experiments.empty() && !single_crystal) {
         require_auto_background_for(experiment(), grid, observed);  // the one experiment a single fit fits
@@ -19736,6 +19986,12 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             throw std::invalid_argument(
                 "edi fit_joint: single crystals fit over one structure, each linking it once and enabled");
         }
+        for (const auto& experiment : experiments) {
+            if (experiment->reflections && only_zero_counts(experiment->reflections->intensity_meas.get())) {
+                throw std::invalid_argument("edi fit_joint: every intensity of '" + experiment->name.value() +
+                                            "' is zero, so there is nothing to fit in it");
+            }
+        }
         crysta::Project project = [&]() -> crysta::Project {
             if (phases) {
                 return crysta::Project(to_crysta_structures(*this), experiment_list(built));
@@ -20524,6 +20780,9 @@ std::optional<std::pair<double, double>> used_data_ends(const ExperimentBase& ex
 }
 
 BackgroundEstimate estimate_background(const ExperimentBase& experiment, const BackgroundEstimateOptions& options) {
+    if (experiment.data && only_zero_counts(experiment.data->intensity_meas.get())) {
+        throw std::invalid_argument("the background cannot be estimated: every count is zero");
+    }
     const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {
         // A polynomial about its origin, a Chebyshev series over its domain: the declared ones,
@@ -20624,7 +20883,9 @@ bool edited_by_hand(const ExperimentBase& experiment) {
            experiment.background_estimate_points != points_digest(experiment);
 }
 
+// Zeros alone are nothing to estimate from: the background of the other files of a scan stays.
 bool has_included_points(const ExperimentBase& experiment) {
+    if (experiment.data && only_zero_counts(experiment.data->intensity_meas.get())) return false;
     return !engine_estimate_input(experiment, "ignore").x.empty();
 }
 
@@ -20827,7 +21088,33 @@ bool background_estimates_due(const Project& project) {
                        [](const auto& experiment) { return background_estimate_due(*experiment); });
 }
 
+namespace {
+// An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,
+// where the engine's own warnings go, and not at every calculation.
+void warn_of_zero_counts(const Project& project) {
+    static std::mutex mutex;
+    static std::set<std::tuple<std::uint64_t, std::string, std::size_t, double, double>> told;
+    for (const auto& experiment : project.experiments) {
+        if (!declares_auto(*experiment) || !experiment->data) continue;
+        if (!only_zero_counts(experiment->data->intensity_meas.get())) continue;
+        // Recorded as the estimate for these data: a load has said why it has none.
+        if (experiment->background_estimate_inputs == inputs_digest(*experiment, background_estimate_options(*experiment))) continue;
+        const std::vector<double>& x = experiment->data->axis();
+        const std::string name = experiment->name.value();
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            const double first = x.empty() ? 0.0 : x.front();
+            const double last = x.empty() ? 0.0 : x.back();
+            if (!told.emplace(project.message_scope, name, x.size(), first, last).second) continue;
+        }
+        messages_of = messages_here = project.message_scope;
+        say_warning("edi.background.zero_counts", "the background of '" + name + "' cannot be estimated: every count is zero");
+    }
+}
+}  // namespace
+
 bool refresh_background_estimates(Project& project, std::vector<std::pair<std::string, std::string>>* reasons) {
+    warn_of_zero_counts(project);
     if (!background_estimates_due(project)) {
         return false;
     }

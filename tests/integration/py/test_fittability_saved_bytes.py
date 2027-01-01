@@ -10,6 +10,7 @@ import zlib
 from decimal import Decimal
 from pathlib import Path
 
+import gemmi
 import pytest
 
 from tests.conftest import corpus_case_dir
@@ -39,7 +40,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     prior_digest,
 )
 from tests.fixtures.project_categories.profile_spelling import profile_schema_five
-from tests.fixtures.project_save import fit_scope
+from tests.fixtures.project_save import fit_identity, fit_scope
 from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tools.testing.project_fixtures import fixed_source_path
 
@@ -51,6 +52,35 @@ ORIGINAL = json.loads((ROOT / 'tests/fixtures/fittability/saved-before-rounded.j
 TRANSITIONS = json.loads(
     (ROOT / 'tests/fixtures/fittability/rounded-save-transitions.json').read_text()
 )['changes']
+
+
+# Saved fits from before a result named its points and weights (ADR-0152).
+FITS_WITHOUT_IDENTITY = ('tests/fixtures/fit_tables/one', 'tests/fixtures/fit_tables/five')
+
+
+def fit_figures(text):
+    """The factors a fit result holds, for the whole fit and for each experiment."""
+    block = gemmi.cif.read_string('data_fit\n' + text).sole_block()
+    names = ('prof_r_factor', 'prof_wr_factor', 'prof_wr_expected', 'prof_cr_factor')
+    names = (*names, 'prof_cwr_factor')
+    figures = {
+        name: block.find_value('_fit_result.' + name) for name in ('reduced_chi_square', *names)
+    }
+    columns = ('n_data_points', 'chi_square', *names)
+    for row in block.find('_fit_result_bank.', ['experiment_id', *columns]):
+        figures |= {f'{row[0]}.{name}': row[i] for i, name in enumerate(columns, 1)}
+    return figures
+
+
+def check_kept_figures(source, saved):
+    given = fit_figures(source)
+    assert None not in given.values() and len(given) > 6, 'The input states every figure'
+    assert {name: Decimal(value) for name, value in fit_figures(saved).items()} == {
+        name: six_digits(Decimal(value)) for name, value in given.items()
+    }, 'A fit that does not name its points keeps the figures of the input file'
+    assert 'points_digest' not in saved and 'dataset_weight' not in saved, (
+        'Save does not invent which points an older fit had'
+    )
 
 
 def _pin_fitted_line(content, prefix, expected):
@@ -70,7 +100,7 @@ def _pin_fitted_line(content, prefix, expected):
         assert len(tokens) == len(expected), 'Fitted output retains every pinned numeric column'
         for token, pin in zip(tokens, expected, strict=True):
             assert numbers(token) == pytest.approx(numbers(pin), rel=5e-9, abs=5e-10), (
-                'Fitted values and s.u. match the main regression pin at ADR-0057 precision: '
+                'Fitted values and s.u. match the main regression pin as reported: '
                 + prefix.decode()
             )
         pins = iter(expected)
@@ -183,6 +213,11 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             '7658ab350eec225dc4789bd1e1eb566697a6023b2f9529b806b3e25d235dee42'
         ), 'Save must copy the complete committed drawing helper verbatim'
         actual['run_functions.cjs'] = transitioned['run_functions.cjs']
+    if case in FITS_WITHOUT_IDENTITY:
+        check_kept_figures(
+            (project_source / 'analysis/analysis.edi').read_text(),
+            (tmp_path / 'saved/analysis/analysis.edi').read_text(),
+        )
     for saved in (tmp_path / 'saved/experiments').glob('*.edi'):
         source = project_source / 'experiments' / saved.name
         check_source_spelling(saved.read_bytes(), source.read_bytes())
@@ -286,7 +321,11 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         # The fit of the one experiment states its scope, an item newer than the pin (ADR-0154).
         fit_scope.without_scope(
             historical_fit_membership(
-                native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
+                # So do the points and the weight of the fit (ADR-0152).
+                fit_identity.without_identity(
+                    native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
+                    {'experiment': 1.0},
+                ),
                 fitted_ids=FITTED_NAMES,
             ),
             'single',

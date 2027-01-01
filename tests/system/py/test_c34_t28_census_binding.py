@@ -81,31 +81,29 @@ def category_schemas(record):
             continue
         selectors = [row for row in schemas if row['form'] == 'one row']
         loops = [row for row in schemas if row['form'] == 'loop']
-        assert len(selectors) == 1, (
-            ' I21 / ADR-0077 repeated categories need exactly one selector schema'
-        )
+        assert len(selectors) == 1, ' I21: repeated categories need exactly one selector schema'
         assert loops and len(loops) == len(schemas) - 1, (
-            ' I21 / ADR-0077 only loop alternatives may accompany a selector schema'
+            ' I21: only loop alternatives may accompany a selector schema'
         )
         assert any('type' in col['items'] for col in selectors[0]['columns']), (
-            ' I21 / ADR-0077 the selector schema must declare its type item'
+            ' I21: the selector schema must declare its type item'
         )
         assert not selectors[0].get('variants'), (
-            ' I21 / ADR-0077 selector tokens belong to row schemas, not the selector'
+            ' I21: selector tokens belong to row schemas, not the selector'
         )
         assert all(row.get('variants') for row in loops), (
-            ' I21 / ADR-0077 every row alternative must declare its selector tokens'
+            ' I21: every row alternative must declare its selector tokens'
         )
         variants = [token for row in loops for token in row['variants']]
         assert len(variants) == len(set(variants)), (
-            ' I21 / ADR-0077 each selector token must reach exactly one row schema'
+            ' I21: each selector token must reach exactly one row schema'
         )
         assert all(col.get('storage') for row in loops for col in row['columns']), (
             ' I21 / ADR-0018 every alternative loop column must declare its storage'
         )
         if name == '_background':
             assert set(variants) == {'line-segment', 'chebyshev', 'polynomial'}, (
-                ' I21 / ADR-0077 every declared background model needs a row schema'
+                ' I21: every declared background model needs a row schema'
             )
     return categories
 
@@ -128,7 +126,7 @@ def require_census(record, independent):
         column['member'] for row in record['categories'] for column in row.get('columns', [])
     ]
     assert len(columns) == len(set(columns)), (
-        ' I21 / ADR-0077 each model member belongs to exactly one schema column'
+        ' I21: each model member belongs to exactly one schema column'
     )
     payload = {
         row['owner'].rsplit('::', 1)[-1] + '::' + row['member']

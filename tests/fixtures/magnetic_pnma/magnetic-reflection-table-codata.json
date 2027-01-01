@@ -1,5 +1,5 @@
 {
-  "source": "Six-significant-digit powder reflections from the frozen input calculated through the Edi Python wheel before Save. Crysta ADR-0127 supplies the CODATA magnetic length.",
+  "source": "Six-significant-digit powder reflections from the frozen input calculated through the Edi Python wheel before Save. crysta's one table of CODATA constants supplies the CODATA magnetic length.",
   "edi": "e5a3178b29fdc5535a5df3017e55104ff2d28046",
   "crysta": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
   "input_sha256": {

@@ -1,4 +1,4 @@
-"""Sealed rename pins: exact within a build, ADR-0057 across builds or platforms."""
+"""Sealed rename pins: exact within a build, the report's bound across builds."""
 
 import base64
 import hashlib
@@ -77,7 +77,7 @@ def compare(
         limit = np.maximum(5e-9 * np.abs(reference), 5e-10)
         worst = int(np.argmax(np.abs(values - reference) - limit))
         assert np.all(np.abs(values - reference) <= limit), (
-            'Cross-platform regression or cross-build values must obey ADR-0057 '
+            'Cross-platform regression or cross-build values must obey '
             'max(relative 5e-9, absolute 5e-10) at every sample; '
             f'index={worst}, obtained={values[worst]:.17g}, reference={reference[worst]:.17g}, '
             f'absolute error={abs(values[worst] - reference[worst]):.17g}, '

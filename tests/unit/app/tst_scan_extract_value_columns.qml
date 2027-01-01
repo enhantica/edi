@@ -14,7 +14,9 @@ TestCase {
     when: windowShown
     property var app
     readonly property string stem: "warm_detector_long_calibration_exposure_with_sample_and_monitor_"
-    readonly property var expected: ["52.3450 K", "0.125"]
+    readonly property var extracted: ["52.3450 K", "0.125"]
+    // Drawn with all its digits, without the zeros at its end: a value without an s.u. has none (ADR-0017).
+    readonly property var expected: ["52.345 K", "0.125"]
 
     Component {
         id: application
@@ -57,7 +59,18 @@ TestCase {
                   "The real workflow pages are built before opening Datasets");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.waitForWorkflowPage(test, app);
+        showSidebar();
         Ui.click(test, Probe, app, "sideBar.tab.basic");
+    }
+
+    // A narrow window shows the main view or the sidebar (ADR-0103): the button of the app bar brings the sidebar.
+    function showSidebar() {
+        tryVerify(() => AppSizes.appWidth === app.width && !AppState.sideMoving && !Ui.moving(app.contentItem), 3000,
+                  "The pages have the width of the window and stand");
+        if (!AppState.sideShown)
+            Ui.click(test, Probe, app, "appBar.button.sideBar");
+        tryVerify(() => !AppState.sideMoving && Ui.exposed(Ui.control(Probe, app, "sideBar.tab.basic")), 3000,
+                  "The sidebar stands in the window");
     }
 
     function actualInk(item, row, spelling = item.text, leftAligned = false) {
@@ -177,13 +190,14 @@ TestCase {
         app.height = 960;
         tryVerify(() => app.width === data.width && app.height === 960 && !Ui.moving(app.contentItem), 3000,
                   "The actual window holds the requested width and settled layout: " + data.width);
+        showSidebar();
         Ui.expandGroup(test, Probe, app, "group.datasets");
         const table = Ui.find(Ui.page(app), "datasets.list", true);
         verify(table !== null, "The Datasets group owns the real table at " + data.width);
         let row, labels;
         tryVerify(() => {
             row = table.itemAtIndex(0);
-            if (!row || !row.extracted || JSON.stringify(row.extracted) !== JSON.stringify(expected))
+            if (!row || !row.extracted || JSON.stringify(row.extracted) !== JSON.stringify(extracted))
                 return false;
             labels = Render.descendants(row).filter(item => typeof item.shownNumber === "string");
             return labels.length === 2;

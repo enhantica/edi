@@ -1017,10 +1017,8 @@ bool Session::saveWith(const SaveOperation& operation) {
         emit projectDirectoryUsed(archive_location_);
         return logged("project saved");
     }
-    // The folder Save writes the open project itself: changed since the plan, it is planned again. It is staged whole
-    // beside the folder, checked in full, and put in the folder's place, so a
-    // refusal leaves the folder as it was (edi ADR-0069).
-    if (!planned(operation)) return queueReplan(operation), false;
+    // It is staged whole beside the folder, checked in full, and put in the folder's place, so a refusal leaves the
+    // folder as it was (edi ADR-0069).
     return saveOwnFolder(operation, QUrl::fromLocalFile(project_->path()));
 }
 
@@ -1597,7 +1595,6 @@ bool Session::settleDestination(const QString& path) {
 
 bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& directory) {
     if (!owns(operation)) return false;
-    if (!planned(operation)) return queueReplan(operation), false;
     if(directory.isLocalFile()) {
         // A destination is fresh only once any stopped save of it is settled: that puts its earlier project back.
         if (!settleDestination(directory.toLocalFile())) return false;
@@ -1635,9 +1632,12 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
     // Looked at again under the lock: a fit or another save may have ended since the save began.
     if (askAboutForeignFiles(&operation)) return false;
     Staged staged;
+    staged.replaces_project = true;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
-    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs)) return false;
+    if (!readyToWrite(operation, staged) ||
+        !publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs, staged.frames))
+        return false;
     edi::remember_project_files(project_->project(), folder.toStdString());
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
@@ -2145,8 +2145,12 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     staged.scan.includedData = includedAny;
     staged.written = written;
     // A frame the writer linked into the stage is the same file as in the project: the stage gets a copy of its own,
-    // checked against the frame as the save started, so nothing written to the project's frame later is published.
-    if (const QString changed = project_->freezeCarriedFrames(operation.frames, staged.folder); !changed.isEmpty()) {
+    // checked against the frame as the save started, so nothing written to the project's frame later is published. A
+    // save in the project's own place only checks it.
+    staged.frames = operation.frames;
+    if (const QString changed =
+            project_->freezeCarriedFrames(operation.frames, staged.folder, staged.replaces_project, &staged.frames);
+        !changed.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(changed);
         return false;
@@ -2204,10 +2208,11 @@ std::string Session::accessSource(bool archive) const {
 }
 
 bool Session::publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
-                            const UntitledOperation::Destination* approved, const QString& receipt) {
+                            const UntitledOperation::Destination* approved, const QString& receipt,
+                            const QJsonObject& frames) {
     // Two of the callers have no try of their own, so a filesystem error is reported here as the save's refusal.
     try {
-        return publishStagedOrThrow(stage, destination, replace, source, approved, receipt);
+        return publishStagedOrThrow(stage, destination, replace, source, approved, receipt, frames);
     } catch (const edi::detail::NameTakenError&) {
         setLastError(name_taken(destination));
         return false;
@@ -2219,7 +2224,7 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
 
 bool Session::publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
                                    const std::string& source, const UntitledOperation::Destination* approved,
-                                   const QString& receipt) {
+                                   const QString& receipt, const QJsonObject& frames) {
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path to(destination.toStdString());
@@ -2275,7 +2280,7 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
             if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
             // The last look at the project's own folder, which goes with the swap: a file put or changed there while the
             // copy was made would be lost with it.
-            if (!receipt.isEmpty()) added = project_->changedSincePlanned(receipt, QString::fromStdString(previous));
+            if (!receipt.isEmpty()) added = project_->changedSincePlanned(receipt, QString::fromStdString(previous), frames);
             if (!added.isEmpty()) throw edi::IoError(added.toStdString());
         });
     } catch (const std::exception& refusal) {

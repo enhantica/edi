@@ -8,8 +8,8 @@ from numbers import Integral
 from tests.fixtures.project_save.completion import setting
 from tests.fixtures.project_save.reference import declared_rule, saved_parameters, six_digits
 
-# ADR-0016 and linked Crysta ADR-0074 list the four structure outputs. ADR-0145
-# and ADR-0044 give the powder columns, including dots for excluded intensities.
+# ADR-0016 and crysta's computed structure categories list the four structure outputs.
+# ADR-0145 and ADR-0044 give the powder columns, including dots for excluded intensities.
 CARTESIAN = ('axes', *(f'mat_{row}{column}' for row in '123' for column in '123'))
 GEOMETRY_LOOPS = {
     '_space_group_symop': ('space_group_symop', 'id operation_xyz'),

@@ -32,7 +32,9 @@ and QML witness must be from matching inputs; an explicit shared-inventory API
 check reports an outdated helper before any chart case attempts its method. The web producer uses
 an ordinary nonblocking Qt application loop with the production module; a small
 Timer samples ready chart objects rather than suspending the browser's main
-thread. Both read the same declared inventory. The browser records actual font
+thread. CMake's `edi_link_for_browser` links it as the app is linked, so a scan's
+worker reads its files in the same way, and the page carries the second font
+itself. Both read the same declared inventory. The browser records actual font
 fields for all three phases; hidden Python assertions compare those observations
 with its actual axis titles and shared app font. The passive helper only copies
 saved inputs, traverses actual objects and publishes the observation.

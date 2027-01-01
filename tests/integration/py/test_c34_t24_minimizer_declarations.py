@@ -82,8 +82,8 @@ def test_unknown_descent_error_names_the_registry(tmp_path):
     source = copy_project(tmp_path, {**FIELDS, 'descent': 'not_registered'})
     with pytest.raises((ValueError, RuntimeError)) as caught:
         engine.Project.load(source)
-    # Crysta ADR-0125 retires both linear-snap ids, ADR-0159 joins the two-trial ones; it has
-    # these three strategies, independent of this project's parser.
+    # crysta retired both linear-snap ids and joined the two-trial ones; it has these three
+    # strategies, independent of this project's parser.
     for name in (
         'ladder',
         'fast_descent',

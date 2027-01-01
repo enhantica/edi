@@ -2071,7 +2071,9 @@ std::string rank_text(const std::vector<std::string>& names, std::optional<std::
 
 std::vector<std::string> changed_since_fit_names(const Project& project) {
     if (!fit_outdated(project)) return {};
-    const std::vector<std::string> changed = changed_since_fit(project);
+    std::vector<std::string> changed = changed_since_fit(project);
+    const FitInputsChanged inputs = fit_inputs_changed(project);
+    std::ranges::copy(inputs.values, std::back_inserter(changed));
     const bool lost = fit_lost_part(project);
     const std::vector<std::size_t> points = fit_points_changed(project);
     const std::unordered_map<const Parameter*, std::string> readers = reader_names(project);
@@ -2084,7 +2086,10 @@ std::vector<std::string> changed_since_fit_names(const Project& project) {
     for (const std::size_t index : points)
         names.push_back(project.experiments.size() > 1 ? "the fitted data points of " + project.experiments[index]->name.value()
                                                        : "the fitted data points");
+    for (const std::size_t index : fit_weights_changed(project))
+        names.push_back("the weight of " + project.experiments[index]->name.value());
     if (lost) names.emplace_back("a part the fit used was removed");
+    else if (inputs.model) names.emplace_back("the model");
     return names;
 }
 
