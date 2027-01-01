@@ -12953,22 +12953,40 @@ void ApplicationInfo::applyColorScheme(int theme) const {
 }
 
 namespace {
-// Tells the window of each press before Qt gives it to an open menu, which a press outside closes (Main.qml, pressedAt).
+// Tells the window of each press before Qt gives it to an open menu, which a press outside closes, and of its end, also
+// where no release comes (Main.qml, pressedAt).
 class PressFirst : public QObject {
 public:
     explicit PressFirst(QQuickWindow* window) : QObject(window) { window->installEventFilter(this); }
 
 protected:
     bool eventFilter(QObject* window, QEvent* event) override {
-        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin) {
+        switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::TouchBegin: {
+            by_ = event->type();
             auto* pointer = static_cast<QPointerEvent*>(event);
             const QPointF at = pointer->pointCount() > 0 ? pointer->point(0).position() : QPointF(-1.0, -1.0);
             QMetaObject::invokeMethod(window, "pressedAt", Q_ARG(double, at.x()), Q_ARG(double, at.y()));
-        } else if (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::TouchEnd) {
-            QMetaObject::invokeMethod(window, "pressEnded");
+            break;
+        }
+        // A move with no button down: the release went elsewhere.
+        case QEvent::MouseMove:
+        case QEvent::MouseButtonRelease:
+            if (by_ == QEvent::MouseButtonPress && static_cast<QMouseEvent*>(event)->buttons() == Qt::NoButton) end(window);
+            break;
+        case QEvent::TouchEnd:
+        case QEvent::TouchCancel: end(window); break;
+        default: break;
         }
         return false;
     }
+
+private:
+    void end(QObject* window) {
+        if (std::exchange(by_, QEvent::None) != QEvent::None) QMetaObject::invokeMethod(window, "pressEnded");
+    }
+    QEvent::Type by_ = QEvent::None;  // what the press under way began with
 };
 }  // namespace
 
