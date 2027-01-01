@@ -260,7 +260,7 @@ WAIT_FOR_RECEIPT = """new Promise(resolve => {
 })"""
 
 
-def browser_receipt(path, folder, *, timeout=25):
+def browser_receipt(path, folder, *, timeout=25, window=None):
     """Read the page's receipt over the browser's local debugging connection."""
     profile = folder / 'profile'
     port_file = profile / 'DevToolsActivePort'
@@ -292,6 +292,7 @@ def browser_receipt(path, folder, *, timeout=25):
                 '--allow-file-access-from-files',
                 '--user-data-dir=' + str(profile),
                 '--remote-debugging-port=0',
+                *([] if window is None else [f'--window-size={window[0]},{window[1]}']),
                 'about:blank',
             ],
             stdout=subprocess.DEVNULL,
