@@ -54,7 +54,8 @@ the app's emulated actions; the step scripts written now are what that player wi
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the
-  app shows on every tab of every page with the LBCO example loaded has a step.
+  app shows on every page with the LBCO example loaded is in a tour: a group on Main or Extra by name on its tab's card
+  in Getting around, a group on Info, Tools or Settings with a step of its own in Sidebar in depth.
 - The callout and its pointer are one shape, one fill and one 1 px border, drawn by the curve renderer, so no seam shows
   and its edges are smooth. It sits beside the control the step names, found by object name (ADR-0066), at a small fixed
   gap on the first side with room: right, left, below, above, sliding along that side to stay in the window, never
