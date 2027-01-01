@@ -13,6 +13,7 @@ Item {
     height: 900
     readonly property url fullReference: Qt.resolvedUrl("../../fixtures/legacy_structure_project/project")
     readonly property url uiReference: Qt.resolvedUrl("../../fixtures/legacy_structure_project/compact-project")
+    readonly property url uiSaved: Qt.resolvedUrl("../../fixtures/legacy_structure_project/compact-saved")
     readonly property url magneticReference: Qt.resolvedUrl("../../fixtures/magnetic_pnma/app-project")
     TestCase {
         id: test
@@ -166,7 +167,13 @@ Item {
                 "The compact project witness reads every reference and saved member");
             const referenceNames = Object.keys(reference).sort();
             compare(Object.keys(saved).sort(), referenceNames, "Ordinary Save preserves the compact project's member list");
-            const changed = referenceNames.filter(name => saved[name] !== reference[name]);
+            // The project is of an older format, so its experiment is written in today's (edi ADR-0129). The whole text is
+            // in compact-saved: the reference's values and rows under today's names, in today's order of categories.
+            const experiment = "experiments/d20.edi";
+            const expected = SettingsProof.text(surface.uiSaved, "d20.edi");
+            verify(expected.length > 0, "The expected text of the saved experiment is read");
+            compare(SettingsProof.text(scratch, experiment), expected, "Save writes the older experiment in today's names and order, with every value and row kept in place");
+            const changed = referenceNames.filter(name => name !== experiment && saved[name] !== reference[name]);
             compare(changed, [], "Ordinary Save preserves every compact project member outside the two clock fields: " +
                                  changed.join(", "));
         }
