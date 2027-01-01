@@ -193,6 +193,7 @@ Item {
                 popup = owner.popup;
             } else if (data.table === "onlineLoad.results") {
                 verify(OnlineHttpFixture.attach(owner.search), "Keep COD search on the committed offline transport");
+                OnlineHttpFixture.useCodService(Session);
                 OnlineHttpFixture.separateJournalResponse();
                 owner.openFor("structure", null);
                 tryCompare(owner, "opened", true, 2500, "Opening the dialog finishes its journal setup before the search");
@@ -208,7 +209,7 @@ Item {
                 tryCompare(owner.search, "busy", false, 3000, "The offline transport finishes the real COD search");
                 const requests = OnlineHttpFixture.requests();
                 verify(requests.some(url => url.includes("format=count")) && requests.some(url => url.includes("format=json")),
-                    "The search reaches both the count and details routes");
+                    "The search reaches both the count and details routes: " + owner.search.message + " " + requests.join(" "));
                 verify(owner.search.results.count >= 2, "The committed COD response exposes two matching results: " + owner.search.message + " " + requests.join(" "));
             } else if (typeof owner.open === "function") {
                 owner.open();
