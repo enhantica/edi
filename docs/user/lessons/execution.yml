@@ -583,21 +583,23 @@
         - '^YAlO3 26\.89[345]\('
 
 '6.2':
+  # The example has a Thompson-Cox-Hastings peak with axial divergence and fixed laboratory U and V,
+  # which fits both patterns better than the peak it had.
   app:
     manual: Inspect the joint or sequential results and their dataset coverage in the App.
   python:
     result:
       step-06:
-        - '^d1a 2910 points, Rwp 3\.[56]\d* %, χ² '
+        - '^d1a 2910 points, Rwp 3\.(?:3[789]|4)\d* %, χ² '
       step-07:
-        - '^lab 5799 points, Rwp 8\.[56]\d* %, χ² '
+        - '^lab 5799 points, Rwp 8\.0\d* %, χ² '
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-06:
-        - '^d1a 2910 0\.03[56]\d*\s'
+        - '^d1a 2910 0\.03(?:3[789]|4)\d*\s'
       step-07:
-        - '^lab 5799 0\.08[56]\d*\s'
+        - '^lab 5799 0\.080\d*\s'
 
 '6.3':
   app:
