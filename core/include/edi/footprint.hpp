@@ -143,6 +143,10 @@ class Footprint {
         return named(experiments_, &experiment, kAnyExperimentSection);
     }
 
+    // A structure and an experiment it names, by which the project that holds them is found; null for none.
+    const Structure* named_structure() const { return structures_.empty() ? nullptr : structures_.front().owner; }
+    const ExperimentBase* named_experiment() const { return experiments_.empty() ? nullptr : experiments_.front().owner; }
+
    private:
     template <typename T>
     struct Named {

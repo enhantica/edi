@@ -126,7 +126,8 @@ std::map<std::string, std::string> phase_redirects(const Project& project);
 /// reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
 void append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link);
 void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
-void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);
+/// Without `strict` nothing refuses: such an alias is left to remove_with_names.
+void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index, bool strict = true);
 /// A change that removes `going` (a size or strain model's coefficients, say), admitted as a phase's removal is: an
 /// alias reading one of them refuses, naming it, before anything changes; the returned step, run after the change,
 /// drops a listed group of a parameter that went and follows renamed names.
@@ -149,12 +150,13 @@ void remove_structure_phases(Project& project, const std::string& name);
 struct RemovedNames {
     std::vector<std::string> aliases;      // ids
     std::vector<std::string> constraints;  // expressions
-    bool empty() const { return aliases.empty(); }
+    bool empty() const { return aliases.empty() && constraints.empty(); }
     /// "the constraint n_d = n_s and the aliases n_s and n_d", at most five of each by name.
     std::string text() const;
 };
 /// Runs `removal`, then removes every alias whose parameter went with it and every constraint that uses one. An alias
-/// that named nothing before stays, and no parameter that stays changes its value, uncertainty or free state.
+/// that named nothing before stays, and no parameter that stays changes its value, uncertainty or free state. What the
+/// removal itself took out of the two lists for that reason is in the answer too.
 RemovedNames remove_with_names(Project& project, const std::function<void()>& removal);
 /// What remove_with_names would take along with these experiments, for the question before it.
 RemovedNames names_of_experiments(Project& project, const std::vector<std::size_t>& experiments);

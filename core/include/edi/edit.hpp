@@ -697,13 +697,20 @@ class Edit {
         std::shared_ptr<const detail::EditRecord> editor_before{}, editor_after{};
         std::uint64_t editor_before_epoch=0, editor_after_epoch=0;
     };
-    // The aliases and constraints this edit took along when it ran; null for an edit that removes nothing.
-    const RemovedNames* removed_names() const { return removed_names_.get(); }
+    // The aliases and constraints this edit took along when it ran; null when there are none.
+    const RemovedNames* removed_names() const { return removed_names_->empty() ? nullptr : removed_names_.get(); }
     // Executes this same closed operation once. The result is an identity fact,
     // not a getter or a grant to use a row after its owner has retired.
-    AppliedResult apply_result() const {
-        if (result_operation_) return result_operation_();
-        operation_(); return {};
+    // What leaves the model takes the aliases of its parameters with it, and the constraints that use them (edi
+    // ADR-0024 point 11): here, for every edit that may remove a parameter, in the same step. `project` is the one the
+    // edit is made on, for an edit that cannot tell by itself.
+    AppliedResult apply_result(Project* project = nullptr) const {
+        *removed_names_ = {};
+        if (project == nullptr) project = project_of_edit();
+        if (in_place_ || as_held_ || project == nullptr || !footprint_.everywhere().has(Section::Relations)) return run();
+        AppliedResult result;
+        *removed_names_ = remove_with_names(*project, [this, &result] { result = run(); });
+        return result;
     }
     void operator()() const { (void)apply_result(); }
     // The parts of the project this edit may change: Undo keeps them from before it (edi ADR-0149).
@@ -721,6 +728,12 @@ class Edit {
         return std::move(*this);
     }
     bool is_in_place() const noexcept { return in_place_; }
+    // The same edit, putting back a project as it was held or read: its aliases and constraints are its own, and none
+    // is taken along.
+    Edit as_held() && {
+        as_held_ = true;
+        return std::move(*this);
+    }
 
     // --- One assignment ---------------------------------------------------------------------------
     // `field = value`, for the model's plain fields: a flag, recorded or plain, a number, a text, an
@@ -998,13 +1011,15 @@ class Edit {
     static Edit then(Edit first, Edit second) {
         Footprint footprint = first.footprint_ | second.footprint_;  // before the captures below take the edits
         const bool in_place = first.in_place_ && second.in_place_;
+        const auto owner = first.owner_ ? first.owner_ : second.owner_;
         // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
         Edit both(std::move(footprint), [first = std::move(first), second = std::move(second)] {
-            first();
-            second();
+            first.run();
+            second.run();
         });
         both.in_place_ = in_place;
+        both.owner_ = owner;
         return both;
     }
     // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
@@ -1207,8 +1222,7 @@ class Edit {
     }
     // The background model, the old type's rows and constants removed (select_background_type).
     static Edit background_type(ExperimentBase& experiment, std::string token) {
-        return removing(Footprint::experiment(experiment), [&experiment] { return experiment.background.host(); },
-                        [&experiment, token = std::move(token)] { select_background_type(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_background_type(experiment, token); });
     }
     // A polynomial or Chebyshev background's terms: one appended at the lowest free order, a term's order, the
     // polynomial's origin and an end of the Chebyshev domain, each under its rule.
@@ -1848,8 +1862,8 @@ class Edit {
                          const std::shared_ptr<CommonScaleOutcome>& scaled = nullptr) {
         Footprint footprint = change.footprint_ | Footprint::every({Section::Links, Section::Background});  // before the capture takes it
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        return Edit(std::move(footprint), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
-            AppliedResult applied = change.apply_result();
+        Edit edit(std::move(footprint), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
+            AppliedResult applied = change.run();
             const ExperimentBase* target = applied.experiment != nullptr ? applied.experiment : &experiment;
             CommonScaleOutcome done;
             for (std::size_t index = 0; index < project.experiments.size(); ++index) {
@@ -1861,6 +1875,8 @@ class Edit {
             if (scaled) *scaled = done;
             return applied;
         });
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     // No change of its own: the common scale alone (the Estimate beside Add linked structure), wrapped by rescaled.
     static Edit unchanged() { return Edit(Footprint::none(), [] {}); }
@@ -2372,14 +2388,16 @@ class Edit {
     // keeps showing it; a new one is added and one no longer there removed, as Create and Remove do.
     static Edit replace_project(Project& project, Project replacement) {
         auto next = std::make_shared<const Project>(std::move(replacement));
-        return Edit(Footprint::loaded(), [&project, next] { replace_into(project, Project(*next)); });  // a copy each time: it runs again
+        Edit edit(Footprint::loaded(), [&project, next] { replace_into(project, Project(*next)); });  // a copy each time: it runs again
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     // The same replacement, admitting a file of several datasets: its result names the experiments at `produced`
     // (indices into `replacement`'s experiments), the first the load's target, as members of the project after it.
     static Edit replace_project(Project& project, Project replacement, const std::vector<std::size_t>& produced) {
         auto next = std::make_shared<const Project>(std::move(replacement));
         // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, next, produced] {
+        Edit edit(Footprint::loaded(), ResultOperation{}, [&project, next, produced] {
             for (const std::size_t index : produced)
                 if (index >= next->experiments.size()) throw std::out_of_range("a produced experiment is not there");
             replace_into(project, Project(*next));
@@ -2388,6 +2406,8 @@ class Edit {
             if (!result.experiments.empty()) result.experiment = result.experiments.front();
             return result;
         });
+        edit.owner_ = [&project] { return &project; };
+        return edit;
     }
     static void replace_into(Project& project, Project read) {
         if (detail::has_magnetic_mode_families(project) || detail::has_magnetic_mode_families(read)) {
@@ -2887,6 +2907,9 @@ class Edit {
             require_free_group_name(project, next->name, &experiment);
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
             inserted->entity.take(experiment.entity.value());
+            // What names a parameter of the old experiment names the same one of the new, as after a rename.
+            if (experiment.name.owner() != nullptr && experiment.name.value() != inserted->name.value())
+                experiment.name.owner()->rename_references(experiment.name, inserted->name.value());
             // The replacement stays in its experiment under its own name (ADR-0134).
             const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
@@ -3459,24 +3482,14 @@ class Edit {
     // What goes out of the model takes the aliases of its parameters with it, and the constraints that use them
     // (edi ADR-0024 point 11), in the same step.
     static Edit removing(Footprint footprint, std::function<Project*()> owner, std::function<void()> removal) {
-        auto gone = std::make_shared<RemovedNames>();
-        Edit edit(std::move(footprint), [gone, owner = std::move(owner), removal = std::move(removal)] {
-            *gone = {};
-            if (Project* const project = owner()) *gone = remove_with_names(*project, removal);
-            else removal();
-        });
-        edit.removed_names_ = std::move(gone);
+        Edit edit(std::move(footprint), std::move(removal));
+        edit.owner_ = std::move(owner);
         return edit;
     }
     // An experiment put in another's place: the names of what the new one does not have go in the same way.
     static Edit replacing(Project& project, std::function<AppliedResult()> change) {
-        auto gone = std::make_shared<RemovedNames>();
-        Edit edit(Footprint::loaded(), ResultOperation{}, [&project, gone, change = std::move(change)] {
-            AppliedResult result;
-            *gone = remove_with_names(project, [&result, &change] { result = change(); });
-            return result;
-        });
-        edit.removed_names_ = std::move(gone);
+        Edit edit(Footprint::loaded(), ResultOperation{}, std::move(change));
+        edit.owner_ = [&project] { return &project; };
         return edit;
     }
     // A project that declares a scan fits its one template experiment against each file (edi ADR-0017 §19): an
@@ -3512,11 +3525,25 @@ class Edit {
         }
     }
 
+    AppliedResult run() const {
+        if (result_operation_) return result_operation_();
+        operation_();
+        return {};
+    }
+    Project* project_of_edit() const {
+        if (owner_) return owner_();
+        if (const Structure* structure = footprint_.named_structure()) return structure->atom_sites.host();
+        if (const ExperimentBase* experiment = footprint_.named_experiment()) return experiment->background.host();
+        return nullptr;
+    }
+
     Footprint footprint_;
     bool in_place_ = false;
+    bool as_held_ = false;
     std::function<void()> operation_;
     std::function<AppliedResult()> result_operation_;
-    std::shared_ptr<const RemovedNames> removed_names_;
+    std::function<Project*()> owner_;
+    std::shared_ptr<RemovedNames> removed_names_ = std::make_shared<RemovedNames>();
 };
 
 }  // namespace edi

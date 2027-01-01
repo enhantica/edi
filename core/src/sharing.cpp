@@ -1689,14 +1689,14 @@ void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructur
     follow_names(project, before, removal.successor);
 }
 
-void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
+void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index, bool strict) {
     if (index >= experiment.linked_structures.size()) {
         throw std::out_of_range("the experiment has no linked structure " + std::to_string(index));
     }
     const std::string key = phase_key(experiment.linked_structures[index]->structure_id.value());
     const Names before = names_by_parameter(project);
     PhaseRemoval removal(project);
-    plan_phase_removal(project, experiment, key, before, removal);
+    plan_phase_removal(project, experiment, key, before, removal, strict);
     write_phase_removal(project, removal);
     std::vector<ItemVec<LinkedStructure>::Ptr> links(experiment.linked_structures.begin(),
                                                     experiment.linked_structures.end());
@@ -1789,33 +1789,68 @@ RemovedNames remove_with_names(Project& project, const std::function<void()>& re
         removal();
         return {};
     }
-    // Each spelling of a parameter, with its full name. The short spelling depends on how many structures and
-    // experiments the project has, so a parameter that stays can lose it.
+    // Each spelling of a parameter, with its full name and the parameter. The short spelling depends on how many
+    // structures and experiments the project has, so a parameter that stays can lose it, and another one can get it. A
+    // spelling of two parameters names none.
+    struct Spelled {
+        std::string name;
+        const Parameter* parameter = nullptr;
+    };
     const auto spellings = [&project] {
-        std::map<std::string, std::string> names;
+        std::map<std::string, Spelled> names;
+        std::set<std::string> twice;
         for (const NamedSlot& slot : named_slots(project)) {
-            names.emplace(slot.unique_name, slot.unique_name);
-            names.emplace(slot.id, slot.unique_name);
+            for (const std::string& spelling : {slot.unique_name, slot.id}) {
+                const auto [at, added] = names.emplace(spelling, Spelled{slot.unique_name, slot.parameter});
+                if (!added && at->second.parameter != slot.parameter) twice.insert(spelling);
+            }
         }
+        for (const std::string& spelling : twice) names.erase(spelling);
         return names;
     };
-    const std::map<std::string, std::string> before = spellings();
-    removal();
-    const std::map<std::string, std::string> after = spellings();
-    for (const auto& alias : project.aliases) {
-        const auto was = before.find(alias->parameter_unique_name.value());
-        if (was != before.end() && !after.contains(was->first) && after.contains(was->second))
-            alias->parameter_unique_name = was->second;
-    }
-    RemovedNames gone = names_reading(
-        project, [&](const std::string& name) { return before.contains(name) && !after.contains(name); });
-    if (gone.empty()) return gone;
-    const auto drop = [](auto& rows, const std::vector<std::string>& texts, const auto& text_of) {
-        for (std::size_t i = rows.size(); i > 0; --i)
-            if (std::ranges::find(texts, text_of(*rows[i - 1])) != texts.end()) rows.erase_at(i - 1);
+    struct Row {
+        std::string id;
+        std::string target;
     };
-    drop(project.constraints, gone.constraints, [](const auto& row) { return row.expression.value(); });
-    drop(project.aliases, gone.aliases, [](const auto& row) { return row.id.value(); });
+    std::vector<Row> aliases;
+    for (const auto& alias : project.aliases) aliases.push_back({alias->id.value(), alias->parameter_unique_name.value()});
+    std::vector<std::string> constraints;
+    for (const auto& constraint : project.constraints) constraints.push_back(constraint->expression.value());
+    const std::map<std::string, Spelled> before = spellings();
+    // What the removal takes out lives until the end, so that no new parameter stands where an old one stood.
+    const std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());
+    const std::vector<ItemVec<BraggPdExperiment>::Ptr> experiments(project.experiments.begin(), project.experiments.end());
+    removal();
+    const std::map<std::string, Spelled> after = spellings();
+
+    RemovedNames gone;
+    std::set<std::string> ids;
+    for (const Row& row : aliases) {
+        const auto was = before.find(row.target);
+        if (was == before.end()) continue;  // it named nothing before: not this removal's
+        const auto held = std::ranges::find_if(project.aliases, [&row](const auto& alias) { return alias->id.value() == row.id; });
+        const bool kept = held != project.aliases.end();
+        const std::string target = kept ? (*held)->parameter_unique_name.value() : row.target;
+        const auto now = after.find(target);
+        // The removal may have given the alias another target itself (a shared group's next phase, a new name).
+        if (now != after.end() && (target != row.target || now->second.name == was->second.name ||
+                                   now->second.parameter == was->second.parameter)) continue;
+        if (after.contains(was->second.name)) {
+            if (kept) (*held)->parameter_unique_name = was->second.name;
+            continue;
+        }
+        gone.aliases.push_back(row.id);
+        ids.insert(row.id);
+    }
+    if (gone.empty()) return gone;
+    for (const std::string& text : constraints)
+        if (std::ranges::any_of(constraint_aliases(text), [&ids](const std::string& id) { return ids.contains(id); }))
+            gone.constraints.push_back(text);
+    for (std::size_t i = project.constraints.size(); i > 0; --i)
+        if (std::ranges::find(gone.constraints, project.constraints[i - 1]->expression.value()) != gone.constraints.end())
+            project.constraints.erase_at(i - 1);
+    for (std::size_t i = project.aliases.size(); i > 0; --i)
+        if (ids.contains(project.aliases[i - 1]->id.value())) project.aliases.erase_at(i - 1);
     return gone;
 }
 
