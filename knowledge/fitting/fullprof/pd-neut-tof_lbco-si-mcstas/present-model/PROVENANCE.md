@@ -22,10 +22,16 @@ of the files.
 
 - The school's 2025 data (`lbco-si-mcstas-dmsc2025.xye`) belong to these files: with La, Ba and Si held at those
   values edi finds O 1.586(36) and Co 1.17(13).
-- The data of this example do not: with the same values held, Rwp rises from 4.58 to 5.75 % and O goes to 2.540(36).
+- The data of this example do not: with the same values held, edi's Rwp rises from 4.58 to 5.75 % and
+  edi finds O 2.540(36).
 
-`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is not kept: it is six comment lines and
-the included points of the experiment file, time of flight, intensity and s.u.
+`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is written from the example's experiment
+file: six comment lines and the included points, position, intensity and s.u. To repeat the run, from the repository's root:
+
+```
+python tests/fixtures/example_catalogue/present_model_inputs.py knowledge/fitting/fullprof/pd-neut-tof_lbco-si-mcstas/present-model run
+cd run && printf 'fit\n\n' | fp2k
+```
 
 - experiment file `5f5f46c3120d3f16ee2bc4da4e5637b8db551f3cb21f7c47bf5765dc155fbd48`
 - `fit.dat` `debc0d2fc12e1bcb1061311534ea72c4f0caf6e57ac3997e6fc6d969cb961544`
