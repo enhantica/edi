@@ -31,8 +31,8 @@ namespace fs = std::filesystem;
 using Project = edi::Project;
 
 const auto repository = fs::path(__FILE__).parent_path() / "../../..";
-const auto examples = repository / "docs/user/cli";
 const auto fixtures = repository / "tests/fixtures";
+const auto examples = fixtures / "projects";
 const std::string eta0 = "peak_profile.mixing_eta_0";
 const std::string eta1 = "peak_profile.mixing_eta_1";
 const std::string gauss_u = "instrument_profile.broad_gauss_u";
