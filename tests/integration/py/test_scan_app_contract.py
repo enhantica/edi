@@ -705,7 +705,8 @@ def number_label_display(number, full='number'):
     label = fitted_number_label()
     return (
         '(()=>{const EaStyle={Sizes:{fontPixelSize:14}};'
-        'const number=(' + number + '),full=(' + full + '),truncated=false,position=false;'
+        'const number=(' + number + '),full=(' + full + '),truncated=false;'
+        'const position=false,named=false;'
         'const metrics={font:{pixelSize:14},advanceWidth:value=>8*value.length,'
         'tightBoundingRect:value=>({width:8*value.length})};'
         'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length,basePixelSize=14;'
