@@ -20,33 +20,6 @@ issue = "533"
 
 
 [[test]]
-nodeid = "tests/system/py/test_e04_t11_wasm_fit.py::test_catalogue_wasm_continuation_matches_current_native_work[lbco]"
-platforms = ["WebAssembly"]
-owner = "crysta"
-reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:78"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e04_t11_wasm_fit.py::test_catalogue_wasm_continuation_matches_current_native_work[ncaf]"
-platforms = ["WebAssembly"]
-owner = "crysta"
-reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:78"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e04_t11_wasm_fit.py::test_wasm_cli_fit_matches_the_native_cli[multithread]"
-platforms = ["WebAssembly"]
-owner = "crysta"
-reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:39"
-issue = "532"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_dataset_column_widths"
 platforms = ["macOS"]
 owner = "edi"
@@ -74,34 +47,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[absent]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The two command lines write structure files that differ in the bond table and in the Cartesian matrix, which holds rounding noise where 0 is meant."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicalization.py:117"
-issue = "499"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[explicit-none]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The two command lines write structure files that differ in the bond table and in the Cartesian matrix, which holds rounding noise where 0 is meant."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicalization.py:117"
-issue = "499"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[invisible_target_has_an_explained_panel_fallback]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The tutorial still displays its card after the authored app-bar target disappears."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:460"
-message_contains = "A missing app-bar target leaves no visible card or stale outline"
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-folder]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -127,40 +72,3 @@ reason = "The first frame of an opened project comes later than its limit."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The staged fit holds four Chebyshev background terms as undetermined that FullProf fits."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:181"
-issue = "689"
-
-[[test]]
-nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_ho2bacuo5-wish]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The staged fit holds bank 3_8's quadratic calibration as undetermined and its base decay for a worse fit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
-issue = "689"
-
-[[test]]
-nodeid = "tests/system/py/test_online_collection.py::test_examples_loads_collection_archive"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Examples omits a valid project from an enabled collection when its ID is absent from the bundled catalogue, and opening that ID is refused. ADR-0068 requires the row. The same fault exists in 26.20. Fix for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_online_collection.py:57"
-issue = "pending-collection-examples"
-
-[[test]]
-nodeid = "app/tests/scan_save_tests.cpp::ScanSaveTests::magneticScaleFollowsAHeldNuclearScale"
-platforms = ["Linux"]
-owner = "edi"
-reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
-expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(4745) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
-message_contains = "(0.0029297)"
-issue = "pending-held-nuclear-scale"
