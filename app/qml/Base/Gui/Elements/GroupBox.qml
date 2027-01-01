@@ -83,6 +83,13 @@ T.GroupBox {
     clip: true
     layer.enabled: RenderingInfo.keepsLayers
 
+    // Folded, the content is not drawn: Qt Quick's software painter may leave rows of it over the titles below.
+    Binding {
+        target: control.contentItem
+        property: "opacity"
+        value: control.collapsed && control.height <= control.titleArea.height ? 0 : 1
+    }
+
     font.pixelSize: EaStyle.Sizes.fontPixelSize
 
     onCollapsedChanged: {
