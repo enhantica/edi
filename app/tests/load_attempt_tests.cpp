@@ -983,6 +983,70 @@ private slots:
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text.toUtf8()) <= 0) return {};
         return folder;
     }
+    // Only an unquoted ? or . says that there is no value. A quoted one is a text: refused, naming the item, where a
+    // number, a named value or an operation belongs, and kept where a CIF being read keeps it too.
+    void aQuotedMarkIsNoUnknownValue_data() {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("line");
+        QTest::addColumn<QString>("marked");
+        QTest::addColumn<QString>("refused");
+        const QString phase = QStringLiteral("magnetic_pnma/magnetic.edi"),
+                      signed_phase = QStringLiteral("projects/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi"),
+                      pattern = QStringLiteral("projects/pd-neut-cwl_lbco-hrpt_start-4/project/experiments/hrpt.edi");
+        const auto row = [](const char* name, const QString& file, const char* line, const char* marked, const char* refused) {
+            QTest::newRow(name) << file << QString::fromLatin1(line) << QString::fromLatin1(marked) << QString::fromLatin1(refused);
+        };
+        constexpr const char* number = "_parent_space_group.IT_number";
+        row("parent number ?", phase, "_parent_space_group.IT_number 62\n", "_parent_space_group.IT_number '?'\n", number);
+        row("parent number .", phase, "_parent_space_group.IT_number 62\n", "_parent_space_group.IT_number \".\"\n", number);
+        row("parent number, no quotes", phase, "_parent_space_group.IT_number 62\n", "_parent_space_group.IT_number ?\n", "");
+        row("parent symbol", phase, "_parent_space_group.name_H-M_alt Pnma\n", "_parent_space_group.name_H-M_alt '?'\n",
+            "_parent_space_group.name_H-M_alt");
+        row("parent transform", phase, "_parent_space_group.transform_Pp_abc \"a,b,c;0,0,0\"\n",
+            "_parent_space_group.transform_Pp_abc \"?\"\n", "");
+        row("parent setting", phase, "_parent_space_group.reference_setting standard\n",
+            "_parent_space_group.reference_setting \"?\"\n", "");
+        row("OG number", phase, "_space_group_magn.number_OG \"62.1.502\"\n", "_space_group_magn.number_OG \"?\"\n", "");
+        constexpr const char* operations = " Biso -x,-y,-z,+1;x,y,z,+1\n";
+        row("site operations ?", signed_phase, operations, " Biso '?'\n", "_atom_site.signed_site_symmetry");
+        row("site operations .", signed_phase, operations, " Biso '.'\n", "_atom_site.signed_site_symmetry");
+        row("site operations, no quotes", signed_phase, operations, " Biso .\n", "");
+        constexpr const char* wave = "_instrument.setup_wavelength 1.494\n";
+        row("wavelength", pattern, wave, "_instrument.setup_wavelength '?'\n", "_instrument.setup_wavelength");
+        row("wavelength, no quotes", pattern, wave, "_instrument.setup_wavelength ?\n", "");
+        row("offset", pattern, "_instrument.calib_twotheta_offset 0.3()\n", "_instrument.calib_twotheta_offset '?'\n",
+            "_instrument.calib_twotheta_offset");
+        row("background mode", pattern, "_background.type line-segment\n",
+            "_background.type line-segment\n_background_estimate.mode '?'\n", "_background_estimate.mode");
+        row("background mode, no quotes", pattern, "_background.type line-segment\n",
+            "_background.type line-segment\n_background_estimate.mode ?\n", "");
+        constexpr const char* link = "_linked_structure.scale\nlbco 5.0()\n";
+        constexpr const char* limit = "_linked_structure.magnetic_d_min";
+        row("d limit", pattern, link, "_linked_structure.scale\n_linked_structure.magnetic_d_min\nlbco 5.0() '.'\n", limit);
+        row("d limit, no quotes", pattern, link, "_linked_structure.scale\n_linked_structure.magnetic_d_min\nlbco 5.0() .\n", "");
+        row("instrument name", pattern, "_instrument.name HRPT\n", "_instrument.name '?'\n", "");
+    }
+    void aQuotedMarkIsNoUnknownValue() {
+        QFETCH(QString, file);
+        QFETCH(QString, line);
+        QFETCH(QString, marked);
+        QFETCH(QString, refused);
+        QFile source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/") + file);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(source.readAll());
+        QVERIFY(text.contains(line));
+        text.replace(line, marked);
+        QString said;
+        try {
+            if (file.contains(QStringLiteral("experiments/"))) (void)edi::experiment_from_edi_text(text.toStdString());
+            else (void)edi::structure_from_edi_text(text.toStdString());
+        } catch (const std::exception& error) {
+            said = QString::fromUtf8(error.what());
+        }
+        if (refused.isEmpty()) QCOMPARE(said, QString());
+        else QVERIFY2(said.contains(refused), qPrintable(said));
+    }
+
     // A number with its unit (a scan's temperature) at rest and in a column made narrower and narrower: the unit stays, and
     // the digits go by the rules of a number without one.
     void aNumberKeepsItsNamedUnit_data() {
