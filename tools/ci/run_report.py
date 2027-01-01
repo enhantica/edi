@@ -49,6 +49,8 @@ STAGES = ('build', 'test', 'static')
 # A platform job that only the full run has; its own `--ran` check misses it when it is gone.
 FULL_ONLY = 'two threads'
 FINAL = ('passed', 'failed', 'skipped')
+# The step that keeps a job's outcomes: a job with it is there to run tests.
+KEEPS = "Keep every test's outcome"
 CIF_PARTS = {'Linux': 20, 'macOS': 36}
 
 
@@ -213,6 +215,34 @@ def stamp(text: str | None) -> float | None:
         return None
 
 
+def writers(part: dict, executions: list[dict]) -> list[dict]:
+    """The job executions of a record's attempt and runner whose span holds its time."""
+    now, at = datetime.now(UTC).timestamp(), stamp(part.get('written'))
+    return [
+        job
+        for job in executions
+        if part.get('runner')
+        and at is not None
+        and job.get('runner_name') == part['runner']
+        and int(job.get('run_attempt') or 1) == part['attempt']
+        and (stamp(job.get('started_at')) or now) - 5 <= at
+        and at <= (stamp(job.get('completed_at')) or now) + 5
+    ]
+
+
+def silent_jobs(parts: list[dict], executions: list[dict], latest: list[dict]) -> list[str]:
+    """Each job that is there to run tests and kept no record of any."""
+    wrote = {job['id'] for part in parts for job in writers(part, executions)}
+    return [
+        f'{job["name"]}: {result(job)}, and kept no test outcomes: none of its tests is known '
+        'to have run'
+        for job in latest
+        if result(job) != 'skipped'
+        and any(step.get('name') == KEEPS for step in job.get('steps') or [])
+        and job['id'] not in wrote
+    ]
+
+
 def bind(
     parts: list[dict], executions: list[dict], latest: list[dict]
 ) -> tuple[list[dict], list[str]]:
@@ -222,21 +252,11 @@ def bind(
     runner whose span holds the time wrote it. A job that ran again and kept no new record has no
     outcomes: its earlier attempt's records are not its latest execution's.
     """
-    now, current = datetime.now(UTC).timestamp(), {job['id'] for job in latest}
+    current = {job['id'] for job in latest}
     kept, problems, wrote = [], [], {}
     for part in parts:
         name = f'{part["platform"]} {part["part"]} attempt {part["attempt"]}'
-        at = stamp(part.get('written'))
-        mine = [
-            job
-            for job in executions
-            if part.get('runner')
-            and at is not None
-            and job.get('runner_name') == part['runner']
-            and int(job.get('run_attempt') or 1) == part['attempt']
-            and (stamp(job.get('started_at')) or now) - 5 <= at
-            and at <= (stamp(job.get('completed_at')) or now) + 5
-        ]
+        mine = writers(part, executions)
         if len(mine) != 1:
             problems.append(
                 f'{name}: the record names no single job execution ({len(mine)} match)'
@@ -561,7 +581,9 @@ def gather(folder: Path) -> tuple[list[dict], list[dict]]:
 
     A record without its first line belongs to no part; `torn` names it.
     """
-    expected = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
+    rows = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
+    # A route without tests says so in one line, so its list is not taken for a lost one.
+    expected = [row for row in rows if 'none' not in row]
     parts = [outcomes.read(path) for path in newest_records(folder) if lines_of(path)[0]]
     return expand_files(expected), parts
 
@@ -585,6 +607,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
     folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
     expected, parts = gather(folder)
     parts, unbound = bind(parts, executions, found)
+    unbound[:0] = silent_jobs(parts, executions, found)
     unbound += lists_problems(folder, found)
     unbound += missing_cif_jobs(expected, found)
     unbound += torn(folder) + newest(parts)[1]

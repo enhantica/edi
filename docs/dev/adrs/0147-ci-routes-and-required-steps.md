@@ -161,6 +161,10 @@ run them. `Report` compares that list with what the parts recorded.
   the wheel as the release does, with the qualified SDK, and the wheels its offline lesson run installs
   (`EDI_TUTORIAL_WHEEL`, `EDI_TUTORIAL_WHEELHOUSE`); `docs` keeps the built site (`EDI_DOCS_SITE`). A part whose
   input job failed runs without that input, so those gates fail by name.
+- A job with the step "Keep every test's outcome" that kept no record is a red of `Report` under its own name,
+  whatever its own result. A part planned to run only whole projects or documents, or any part of a pull request
+  without core tests, writes an empty record instead. The list of a route without tests says so in one line.
+  The verification notebooks are listed and recorded like the other tests.
 - A listed test with no outcome, an unfinished one, and one that ran unlisted fail `Report`. The newest attempt of
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last

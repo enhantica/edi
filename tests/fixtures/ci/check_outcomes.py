@@ -3,18 +3,22 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
+import tomllib
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
+import ci_shard  # noqa: E402
 import cpp_outcomes  # noqa: E402
 import known_reds  # noqa: E402
 import outcomes  # noqa: E402
@@ -1267,3 +1271,114 @@ def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
     )
     assert done.returncode == status
     assert (tmp_path / 'later').is_file()
+
+
+def test_a_test_job_without_a_record_is_named():
+    """A part that ran nothing and kept nothing must not pass for one that had nothing to run."""
+    times = {'started_at': '2026-12-25T00:10:00Z', 'completed_at': '2026-12-25T00:20:30Z'}
+    steps = [{'name': "Keep every test's outcome", 'conclusion': 'success'}]
+
+    def job(number, name, **more):
+        row = {'id': number, 'name': name, 'conclusion': 'success', 'run_attempt': 1}
+        return {**row, 'runner_name': f'GitHub Actions {number}', 'steps': steps, **times, **more}
+
+    jobs = [
+        job(1, 'test · Linux · 1/2'),
+        job(2, 'selector · Linux', conclusion='failure'),
+        job(3, 'test · Linux · 2/2'),
+        job(4, 'system · macOS · ${{ matrix.part }}/24', conclusion='skipped'),
+        job(5, 'docs', steps=[{'name': 'Build', 'conclusion': 'success'}]),
+    ]
+    record = {**part_of(jobs[0]), 'outcomes': []}
+    named = [line.partition(':')[0] for line in run_report.silent_jobs([record], jobs, jobs)]
+    assert named == ['selector · Linux', 'test · Linux · 2/2']
+
+
+# Read by hand from the plans: the parts that only replay pages or run the CLI projects, and every
+# part of a pull request without core tests.
+SAYS_SO = [
+    (('Linux', 'pr', 'true'), 6, [6]),
+    (('Linux', 'pr', 'false'), 6, [1, 2, 3, 4, 5, 6]),
+    (('Linux', 'push', 'true'), 34, []),
+    (('Linux', 'night', 'true'), 77, [57, 58]),
+    (('macOS', 'platform', 'true'), 3, []),
+    (('macOS', 'push', 'true'), 7, []),
+    (('Windows', 'pr', 'true'), 2, []),
+    (('Windows', 'night', 'true'), 2, []),
+]
+
+
+@pytest.mark.parametrize(('route', 'count', 'empty'), SAYS_SO)
+def test_a_part_that_counts_no_test_says_so(tmp_path, monkeypatch, capsys, route, count, empty):
+    platform, cadence, core = route
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path))
+    data = ci_shard.table()
+    assert len(ci_shard.plan(data, platform, cadence)) == count
+    for k in range(1, count + 1):
+        assert ci_shard.main(['steps', platform, f'{k}/{count}', cadence, core]) == 0
+    capsys.readouterr()
+    records = [outcomes.read(path) for path in tmp_path.glob('*.jsonl')]
+    assert sorted(r['part'] for r in records) == [f'plan {k}/{count}' for k in empty]
+    assert all(r['outcomes'] == [] and r['plan'] == [] for r in records)
+    # A job that names an empty part adds no problem and no test of its own.
+    assert run_report.account([], run_report.with_not_run([], records)) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ('mode', 'core', 'lessons', 'says'),
+    [
+        ('fast', 'false', 'false', True),
+        # These routes have tests, so a list without any is a lost one.
+        ('fast', 'true', 'false', False),
+        ('fast', 'false', 'true', False),
+        ('full', 'false', 'false', False),
+    ],
+)
+def test_a_list_says_that_its_route_has_no_tests(tmp_path, mode, core, lessons, says):
+    """The script's last part over an empty list, read as the run's report reads it."""
+    script = (ROOT / 'tools/ci/list-tests.sh').read_text(encoding='utf-8')
+    end = script[script.index('# A pull request that changes only the app') :]
+    target = tmp_path / 'tests-Linux-1/Linux.jsonl'
+    made = tmp_path / 'list.jsonl'
+    made.touch()
+    env = {'MODE': mode, 'FAST_CORE': core, 'FAST_LESSONS': lessons, 'APP_PLATFORM': 'Linux'}
+    env |= {'EDI_TEST_LIST': str(made), 'target': str(target), 'PATH': os.environ['PATH']}
+    subprocess.run(['bash', '-euo', 'pipefail', '-c', end], check=True, env=env)
+    assert (run_report.torn(tmp_path) == []) is says
+    assert run_report.gather(tmp_path) == ([], [])
+
+
+# The jobs of ci.yml that start pytest and keep no outcomes: what they check is not a test of the
+# lists. A job with tests of its own keeps their outcomes instead of a line here.
+NO_OUTCOMES = {
+    'lint': 'the offline checks of the release and installer scripts',
+    'build-linux': "a pull request's few app checks, in the job that built the app",
+    'build-macos': 'the same steps as build-linux, whose app checks run on Linux alone',
+    'docs': 'the pages run the verification notebooks for their results; `notebooks` tests them',
+}
+
+
+def test_every_job_that_runs_tests_keeps_their_outcomes():
+    root = Path(run_report.__file__).resolve().parents[2]
+    text = (root / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+    tasks = tomllib.loads((root / 'pixi.toml').read_text(encoding='utf-8'))['tasks']
+
+    def runs_pytest(name):
+        task = tasks.get(name, '')
+        command = task if isinstance(task, str) else task.get('cmd', '')
+        command = command if isinstance(command, str) else ' '.join(command)
+        script = re.search(r'tools/[\w/-]+\.sh', command)
+        if script:
+            command += (root / script[0]).read_text(encoding='utf-8')
+        return '-m pytest' in command
+
+    found = set()
+    for name, job in yaml.safe_load(text)['jobs'].items():
+        steps = job.get('steps', [])
+        commands = '\n'.join(step.get('run', '') for step in steps)
+        called = set(re.findall(r'pixi run (?:-e [\w-]+ |--[\w-]+ )*([\w-]+)', commands))
+        if '-m pytest' not in commands and not any(map(runs_pytest, called)):
+            continue
+        if not any(step.get('name') == run_report.KEEPS for step in steps):
+            found.add(name)
+    assert found == set(NO_OUTCOMES)
