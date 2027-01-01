@@ -738,7 +738,7 @@ QString ScanSession::keepCleared(const edi::Project& project, const Cleared& tak
     if (name.starts_with("results-") && (replaced || readNewResults(project).value_or(false))) {
         const fs::path named = place.parent_path() / ("kept-" + name.substr(8));
         std::error_code error;
-        fs::rename(place, named, error);
+        crysta::output::rename(place, named, error);
         if (!error) place = named;
     }
     return QDir::toNativeSeparators(QString::fromStdString(place.string()));
