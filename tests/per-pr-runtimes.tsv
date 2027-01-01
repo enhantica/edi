@@ -346850,6 +346850,12 @@ UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_a_scan_writ
 UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_a_scan_writes_every_value_it_varied[size-and-strain-mixing]
 UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_a_scan_writes_every_value_it_varied[special-reflections]
 UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_older_results_without_the_columns_open
+UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_only_a_varied_value_has_a_column[idle-mixing-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_only_a_varied_value_has_a_column[idle-mixing-scan]
+UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_only_a_varied_value_has_a_column[locked-instrument-correction-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_only_a_varied_value_has_a_column[locked-instrument-correction-scan]
+UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_only_a_varied_value_has_a_column[locked-peak-correction-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_results_columns.py::test_only_a_varied_value_has_a_column[locked-peak-correction-scan]
 0.070	tests/system/py/test_runtime_publication_reuse.py::test_cache_denial_reaches_actual_cmake_file_and_directory_creation_then_restores
 1.310	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Darwin-False]
 1.340	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Linux-False]

@@ -9,13 +9,15 @@ PROJECTS = Path(__file__).parent / 'projects'
 LAMN = 'pd-neut-cwl_lamn-3t2'
 WISH = 'pd-neut-tof_ho2bacuo5-wish'
 Z_LINE = '_instrument_profile.broad_lorentz_y 0\n'
-SIZE_MODEL = (
-    'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
-    '_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n'
-    'LaMnO3 ellipsoid stephens 0.5() 0.5()\n\n'
+SIZE_ROWS = (
     'loop_\n_microstructure_size_coefficient.structure_id\n'
     '_microstructure_size_coefficient.basis_label\n_microstructure_size_coefficient.value\n'
     'LaMnO3 S11 23\nLaMnO3 S22 23\nLaMnO3 S33 23\n'
+)
+SIZE_MODEL = (
+    'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+    '_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n'
+    'LaMnO3 ellipsoid stephens 0.5() 0.5()\n\n' + SIZE_ROWS
 )
 DATA = re.compile(r'(?m)^loop_\n((?:_(?:data|refln)\.\w+\n)+)((?:(?!_|loop_|\n).+\n?)+)')
 
@@ -59,6 +61,30 @@ CASES = {
     'lorentzian-z': (LAMN, 'pattern', (), ('instrument_profile.broad_lorentz_z',)),
     'size-and-strain-mixing': (LAMN, 'pattern', (), ('.size_mixing', '.strain_mixing')),
 }
+
+LOCKED = '_instrument_file.name given.irf\n_instrument_file.locked yes\n'
+# A case with one more value marked free in its file, and how the name of that value ends. The size
+# of the first is one number, which no mixing divides; the others stand beside an instrument file
+# an older edi locked.
+MARKED = {
+    'idle-mixing': ('size-and-strain-mixing', '.size_mixing'),
+    'locked-peak-correction': ('size-and-strain-mixing', 'peak_correction.broad_gauss_w'),
+    'locked-instrument-correction': (
+        'bank-calibration',
+        'instrument_correction.calib_d_to_tof_linear',
+    ),
+}
+
+
+def _mark(text, name):
+    if name == 'idle-mixing':
+        text = text.replace(SIZE_ROWS, '')
+        return text.replace('LaMnO3 ellipsoid', 'LaMnO3 isotropic')
+    line = {
+        'locked-peak-correction': '_peak_correction.broad_gauss_w 0.01()\n',
+        'locked-instrument-correction': '_instrument_correction.calib_d_to_tof_linear 1.5()\n',
+    }[name]
+    return text.replace('\n_absorption.type', f'\n{LOCKED}{line}\n_absorption.type')
 
 
 def _free(text, tag):
@@ -154,7 +180,11 @@ def _as_scan(root):
 def project(folder, name):
     """The project of a case, or of `scan-<case>`, in the folder under its own name."""
     root = Path(folder) / name
-    _write(root, name.removeprefix('scan-'))
+    case = name.removeprefix('scan-')
+    _write(root, MARKED[case][0] if case in MARKED else case)
+    if case in MARKED:
+        (file,) = (root / 'experiments').glob('*.edi')
+        file.write_text(_mark(file.read_text(encoding='utf-8'), case), encoding='utf-8')
     if name.startswith('scan-'):
         _as_scan(root)
     return root
@@ -162,7 +192,7 @@ def project(folder, name):
 
 def project_files(name):
     """What the fit policy compares a project with before a test may fit it (fit-sites.yml)."""
-    if name.removeprefix('scan-') not in CASES:
+    if name.removeprefix('scan-') not in {*CASES, *MARKED}:
         return {}
     with tempfile.TemporaryDirectory() as folder:
         root = project(folder, name)

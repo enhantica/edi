@@ -33,6 +33,8 @@ def varied(directory):
 
 def cells(directory, name):
     """A value and its uncertainty in every row that should hold them; None without the column."""
+    # A column leaves `calib_` out of the name of an instrument value.
+    name = name.replace('.instrument.calib_', '.instrument.')
     block, own = name.split('.', 1)
     second = directory / 'analysis/results_experiments.csv'
     rows, column = table(directory / 'analysis/results.csv'), name
@@ -63,7 +65,7 @@ def fitted(folder, case):
     project.analysis.fit()
     project.save()
     names = varied(directory)
-    for wanted in results_columns.CASES[case][3]:
+    for wanted in results_columns.CASES[case][3] if case in results_columns.CASES else ():
         assert any(name.endswith(wanted) for name in names), f'The fit varied {wanted}: {names}'
     return directory, names
 
@@ -95,6 +97,26 @@ def test_a_scan_writes_every_value_it_varied(tmp_path, fits, case):
             if not written or spread is None or not known:
                 wrong[name] = written, spread
     assert not wrong, f'Scan results without a value its fits varied: {wrong}'
+
+
+@pytest.mark.parametrize('run', ['fit', 'scan'])
+@pytest.mark.parametrize('case', results_columns.MARKED)
+def test_only_a_varied_value_has_a_column(tmp_path, fits, case, run):
+    directory, names = fits(case)
+    ending = results_columns.MARKED[case][1]
+    varied_it = any(name.endswith(ending) for name in names)
+    assert case != 'idle-mixing' or not varied_it, 'A size of one number leaves its mixing out'
+    if run == 'scan':
+        directory = results_columns.project(tmp_path, f'scan-{case}')
+        edi.Project.load(directory).analysis.fit()
+    header = {
+        column for path in directory.glob('analysis/results*.csv') for column in table(path)[0]
+    }
+    assert any(column.endswith('.scale') for column in header), 'The results have their columns'
+    has_it = any(column.removesuffix('.uncertainty').endswith(ending) for column in header)
+    assert has_it == varied_it, (
+        f'{ending} marked free in the file has a column only when the fit varied it: {header}'
+    )
 
 
 def test_older_results_without_the_columns_open(tmp_path):
