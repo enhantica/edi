@@ -6934,6 +6934,14 @@ static std::string record_lexical_value(const std::string& line, std::size_t val
     return value;
 }
 
+// The text of a metadata item: a bare `.` (not applicable) is no text, as a bare `?` (unknown) is, for every one of
+// them, the name and the times included. The save keeps the mark the file has.
+static std::string metadata_text(const std::string& raw, const std::string& tag, const std::string& record_where) {
+    std::string value = record_lexical_value(raw, 0, tag, record_where);
+    if (value == "." && raw.find('"') == std::string::npos) value.clear();
+    return value;
+}
+
 // The accepted domain is the one the public boundary can MATERIALIZE, not merely
 // the lexical shape — `31 Feb 2024 12:34:56` matches the shape, parses through
 // std::get_time (which validates no calendar), and then blows up in the binding's
@@ -7094,7 +7102,7 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                 // A retired description tag (ADR-0054) converts below, once, and is never
                 // written back.
                 if (detail::is_retired_metadata_tag(item.tag)) {
-                    retired.emplace_back(item.tag, record_lexical_value(item.value, 0, item.tag, record_where));
+                    retired.emplace_back(item.tag, metadata_text(item.value, item.tag, record_where));
                     continue;
                 }
                 for (const char* field : kMetadataFields) {
@@ -7116,10 +7124,7 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                                                        std::string_view(field) == "description"));
                         break;
                     }
-                    // A bare `.` says "not applicable", as in every project without authors: no text, not the text ".".
-                    std::string value = record_lexical_value(item.value, 0, tag, record_where);
-                    if (value == "." && item.value.find('"') == std::string::npos) value.clear();
-                    restored.emplace(tag, std::move(value));
+                    restored.emplace(tag, metadata_text(item.value, tag, record_where));
                     break;
                 }
             }
