@@ -10426,21 +10426,32 @@ private slots:
 #endif
     }
 
+    // The time a file was written, as fine as the system keeps it: Qt's is in milliseconds.
+    static std::filesystem::file_time_type writeTime(const QString& path) {
+        return std::filesystem::last_write_time(std::filesystem::path(path.toStdU16String()));
+    }
+    static bool putWriteTimeBack(const QString& path, std::filesystem::file_time_type written) {
+        std::error_code failed;
+        std::filesystem::last_write_time(std::filesystem::path(path.toStdU16String()), written, failed);
+        return !failed && writeTime(path) == written;
+    }
+
     // Rewrites one byte of `path` with the same size and puts its modification time back: only the change time moves.
     static bool rewriteKeepingTime(const QString& path) {
+        const auto written = writeTime(path);
         QFile file(path);
         if (!file.open(QIODevice::ReadWrite)) return false;
-        const QDateTime written = QFileInfo(path).lastModified();
         const qint64 at = file.size() / 2;
         if (!file.seek(at)) return false;
         const char byte = file.read(1).at(0);
         if (!file.seek(at) || file.write(QByteArray(1, byte == '1' ? '2' : '1')) != 1) return false;
         file.close();
-        return file.open(QIODevice::ReadWrite) && file.setFileTime(written, QFileDevice::FileModificationTime);
+        return putWriteTimeBack(path, written);
     }
 
-    // A series file rewritten to the same size and modification time while it is copied is noticed by its change time.
-    void saveRefusesASeriesFileRewrittenWithTheSameTime() {
+    // A series file rewritten at the same size in the same millisecond while it is copied is noticed: a file's time is
+    // compared as fine as the system keeps it.
+    void saveRefusesASeriesFileRewrittenInTheSameMillisecond() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString source = root.filePath(QStringLiteral("run.h5"));
@@ -10463,6 +10474,9 @@ private slots:
         const qint64 size = QFileInfo(carried).size();
         const QDateTime written = QFileInfo(carried).lastModified();
         QVERIFY(rewriteKeepingTime(carried));
+        QFile changed(carried);
+        QVERIFY(changed.open(QIODevice::ReadWrite) && changed.setFileTime(written, QFileDevice::FileModificationTime));
+        changed.close();
         QCOMPARE(QFileInfo(carried).size(), size);
         QCOMPARE(QFileInfo(carried).lastModified(), written);
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
@@ -10962,13 +10976,10 @@ private slots:
         QVERIFY(QDir().rename(place, aside));
         const QString file = (staged ? stage : aside) + QStringLiteral("/analysis/results.csv");
         const qint64 size = QFileInfo(file).size();
-        const QDateTime written = QFileInfo(file).lastModified();
+        const auto written = writeTime(file);
         if (change != u"none") {
             QVERIFY(changeResults(file, change));
-            QFile changed(file);
-            QVERIFY(changed.open(QIODevice::ReadWrite) && changed.setFileTime(written, QFileDevice::FileModificationTime));
-            changed.close();
-            QCOMPARE(QFileInfo(file).lastModified(), written);
+            QVERIFY(putWriteTimeBack(file, written));
             QCOMPARE(QFileInfo(file).size() == size, change != u"cut");
         }
         const auto look = [&] {
@@ -10991,8 +11002,8 @@ private slots:
 #endif
     }
 
-    // A large results file rewritten while a Save as asks about the scan's linked data, its size and modification time
-    // kept: what was planned is no longer there, so the answer saves nothing.
+    // A large results file rewritten at the same size while a Save as asks about the scan's linked data: what was planned
+    // is no longer there, so the answer saves nothing.
     void aLargeResultsFileChangedWhileASaveAsksRefusesIt_data() {
         QTest::addColumn<bool>("archive");
         QTest::addColumn<bool>("rewrite");
@@ -11018,12 +11029,12 @@ private slots:
         QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(copy), false, false));
         QCOMPARE(asked.size(), 1);
         const QString file = place + QStringLiteral("/analysis/results.csv");
-        const QDateTime written = QFileInfo(file).lastModified();
+        const qint64 size = QFileInfo(file).size();
+        const auto written = writeTime(file);
         if (rewrite) {
             QVERIFY(changeResults(file, QStringLiteral("rewritten")));
-            QFile changed(file);
-            QVERIFY(changed.open(QIODevice::ReadWrite) && changed.setFileTime(written, QFileDevice::FileModificationTime));
-            changed.close();
+            QCOMPARE(QFileInfo(file).size(), size);
+            QVERIFY(writeTime(file) != written);
         }
         session.answerSaveData(asked.constFirst().at(0).toInt(), QStringLiteral("linked"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
