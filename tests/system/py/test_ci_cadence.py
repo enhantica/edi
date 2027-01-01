@@ -1313,6 +1313,13 @@ def nightly_assistant_ui_modes(wrapper):
         for step in workflow['jobs']['test-linux']['steps']
         if 'EDI_ASSISTANT_UI_CASES' in step.get('env', {})
     }
+    named = ' '.join(
+        str(step['env']['EDI_ASSISTANT_UI_CASES'])
+        for step in workflow['jobs']['test-linux']['steps']
+        if step.get('name') in titles
+    )
+    unused = modes - set(re.findall(r'[a-z][a-z0-9_-]*', named))
+    assert not unused, f'Every mode of the wrapper is run by a job of the workflow: {unused}'
     scheduled = Counter(
         (
             step['env']['EDI_ASSISTANT_UI_CASES'],
