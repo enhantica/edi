@@ -670,6 +670,7 @@ TestCase {
     }
 
     // The dialog is the action's, and only as long as that step lasts: neither the next step nor Back to this one has it.
+    // The next step has a control of its own: a press on that one would be the next step's too.
     function test_a_dialog_is_asked_for_by_its_step_alone() {
         begin([
             {
@@ -677,7 +678,7 @@ TestCase {
                 check: "files-saved"
             },
             {
-                target: "home.about"
+                target: "home.survey"
             }
         ]);
         ItemLocator.findAnywhere(window, "home.about").clicked();
