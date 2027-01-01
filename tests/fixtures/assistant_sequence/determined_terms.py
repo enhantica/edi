@@ -12,6 +12,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     source_files,
     write_files,
 )
+from tests.fixtures.example_text import replaced
 
 X = 'experiment.instrument_profile.broad_lorentz_x'
 Y = 'experiment.instrument_profile.broad_lorentz_y'
@@ -245,16 +246,14 @@ def background_files(*, already_optimal, intercept=0.04):
     experiment = 'experiments/bank.edi'
     header = files[experiment].decode().split('_data.intensity_meas_su\n', 1)[0]
     start = 80 if already_optimal else 20
-    header = (
-        header
-        .replace('1 0 4()', f'1 0 {start}')
-        .replace('2 1 1()', '2 1 0')
-        .replace('3 2 3', '3 2 0')
-        .replace(
-            '_background.type polynomial',
-            '_background.type polynomial\n_background_estimate.mode manual',
-        )
-    )
+    kind = '_background.type polynomial'
+    for old, new in (
+        ('1 0 4()', f'1 0 {start}'),
+        ('2 1 1()', '2 1 0'),
+        ('3 2 3', '3 2 0'),
+        (kind, f'{kind}\n_background_estimate.mode manual'),
+    ):
+        header = replaced(header, old, new)
     residuals = (1, -1, 1, -1, 0, -1, 1, -1, 1)
     rows = []
     for i, noise in zip(range(-4, 5), residuals, strict=True):

@@ -17,6 +17,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     source_files,
     write_files,
 )
+from tests.fixtures.example_text import replaced
 
 PROFILE = 'experiment.instrument_profile.'
 WIDTHS = [PROFILE + f'broad_gauss_{term}' for term in 'uvw']
@@ -82,7 +83,7 @@ def _pattern_files(name):
     # The example's background table has thousands of knots, and every calculation reads them all.
     before, table = header.split('_background.intensity\n', 1)
     header = f'{before}_background.intensity\n1 0 200\n2 180 200\n\n{table.split("\n\n", 1)[1]}'
-    header = header.replace('lab6 42.98374()', 'lab6 42.98374')
+    header = replaced(header, 'lab6 42.98374()', 'lab6 42.98374')
     centres = [2 * math.degrees(math.atan(t)) + ZERO_SHIFT for t in tangents(name)]
     angles = [line.split()[0] for line in data.splitlines() if line.strip()]
     angles = [x for x in angles if any(abs(float(x) - centre) <= 0.8 for centre in centres)][::2]

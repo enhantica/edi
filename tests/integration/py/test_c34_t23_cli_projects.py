@@ -34,6 +34,7 @@ from tests.fixtures.constraint_expressions.ncaf_follower_bytes import historical
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_jobs, ci_route, expression_value
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
+from tests.fixtures.example_text import replaced
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.metadata_transition import (
     example_constraints,
@@ -717,8 +718,10 @@ def test_loaded_settings_reject_comment_and_ignored_metadata_tokens(project_copy
     file.write_text(file.read_text() + '\n# phantom_feature 8.5\n')
     metadata = project_copy / 'project.edi'
     metadata.write_text(
-        metadata.read_text().replace(
-            '_metadata.description      ?', '_metadata.description      "phantom_feature 8.5"'
+        replaced(
+            metadata.read_text(),
+            '_metadata.description "',
+            '_metadata.description "phantom_feature 8.5 ',
         )
     )
     settings = module.loaded_settings(project_copy)
@@ -780,7 +783,8 @@ def test_loaded_settings_keep_multiple_occurrences_distinguishable(project_copy,
     before = module.loaded_settings(project_copy)
     selected = first.parent / changed_file
     selected.write_text(
-        selected.read_text().replace(
+        replaced(
+            selected.read_text(),
             '_instrument_profile.broad_gauss_sigma_1 5.0()',
             '_instrument_profile.broad_gauss_sigma_1 7.25(1)',
         )
@@ -904,7 +908,7 @@ def test_settings_cli_exposes_loaded_sequential_conditions_by_item_name(tmp_path
     shutil.copytree(FIXED / 'pd-xray-cwl_latp-bm01_scan/project', target)
     analysis = target / 'analysis/analysis.edi'
     analysis.write_text(
-        analysis.read_text().replace('latp_312.dat', template)
+        replaced(analysis.read_text(), 'latp_312.dat', template)
         + '\n# _sequential_fit.phantom_sequence ignored\n'
         + '_sequential_fit.unknown_condition ignored\n'
     )

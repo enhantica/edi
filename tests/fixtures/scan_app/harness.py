@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from tests.conftest import crysta_reference_prefix, crysta_reference_source
+from tests.fixtures.example_text import replaced
 from tests.fixtures.scan_app.build_probe import (
     fingerprint,
     fingerprint_headers,
@@ -44,13 +45,12 @@ def copy_project(source, destination, mode='sequential', iterations=None):
     for path in (destination / 'analysis').glob('results*.csv'):
         path.unlink()
     analysis = destination / 'analysis/analysis.edi'
-    text = analysis.read_text().replace(
-        '_fitting_mode.type sequential', '_fitting_mode.type ' + mode
+    text = replaced(
+        analysis.read_text(), '_fitting_mode.type sequential', '_fitting_mode.type ' + mode
     )
     if iterations is not None:
-        text = text.replace(
-            '_minimizer.max_iterations 1000', '_minimizer.max_iterations ' + str(iterations)
-        )
+        limit = '_minimizer.max_iterations '
+        text = replaced(text, f'{limit}1000\n', f'{limit}{iterations}\n')
     analysis.write_text(text)
     return destination
 

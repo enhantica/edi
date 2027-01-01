@@ -8,6 +8,7 @@ import subprocess
 import gemmi
 import pytest
 
+from tests.fixtures.example_text import replaced
 from tests.fixtures.tutorial_cases.command_line import (
     actions,
     compare_staged_regression_pin,
@@ -28,7 +29,9 @@ def test_stage_fit_admission_preserves_the_catalogue_measurements(tmp_path, dama
     shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
     if damage == 'staged-model':
         path = next((project / 'structures').glob('*.edi'))
-        path.write_text(path.read_text().replace('_cell.length_a 3.88()', '_cell.length_a 3.89()'))
+        path.write_text(
+            replaced(path.read_text(), '_cell.length_a 3.88()', '_cell.length_a 3.89()')
+        )
     elif damage == 'extra-model':
         (project / 'unknown.edi').write_text('data_unknown\n')
     elif damage == 'measured-file':
