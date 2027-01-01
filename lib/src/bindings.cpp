@@ -606,9 +606,8 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
         return;
     }
     const bool absent = !field;
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): a value came in
-    if (absent) {
-        field = edi::Parameter(*incoming_value(incoming));
+    if (const std::optional<double> number = incoming_value(incoming); absent && number) {
+        field = edi::Parameter(*number);
         field->given = edi::shortest_text(field->value.get());
     }
     field->spec = &spec;
@@ -1679,6 +1678,24 @@ static void warn_dependents(edi::Project& project) {
     try {
         edi::refresh_relations(project, warn_python);
     } catch (const edi::ValidationError&) {  // NOLINT(bugprone-empty-catch) — refused at use
+    }
+}
+
+// The same for a new alias or constraint, refused only for what it adds: a problem the project held before it is
+// another one's to repair (ADR-0024).
+static void check_added_relation(edi::Project& project, const std::vector<std::string>& before) {
+    try {
+        edi::refresh_relations(project, warn_python);
+    } catch (const edi::ValidationError& refusal) {
+        if (before.empty()) throw;
+        std::vector<edi::Diagnostic> added;
+        for (const edi::Diagnostic& problem : refusal.diagnostics()) {
+            std::string shown = problem.code;  // as relation_problems gives it
+            shown += ": ";
+            shown += problem.message;
+            if (std::ranges::find(before, shown) == before.end()) added.push_back(problem);
+        }
+        if (!added.empty()) throw edi::DomainValidationError(std::move(added));
     }
 }
 
@@ -2761,9 +2778,10 @@ static void def_collection_views(nb::module_& m) {
             auto alias = std::make_shared<edi::ParameterAlias>();
             alias->id = id;
             alias->parameter_unique_name = name;
+            const std::vector<std::string> before = edi::relation_problems(*self.owner);
             self.set_item(id, std::move(alias));
             try {
-                edi::refresh_relations(*self.owner, warn_python);
+                check_added_relation(*self.owner, before);
             } catch (const edi::ValidationError&) {
                 self.vec().erase_at(static_cast<std::size_t>(self.find_first(id)));
                 relations_changed(*self.owner);
@@ -2823,9 +2841,10 @@ static void def_collection_views(nb::module_& m) {
                 auto constraint = std::make_shared<edi::ParameterConstraint>();
                 constraint->id = key;
                 constraint->expression = expression;
+                const std::vector<std::string> before = edi::relation_problems(*self.owner);
                 self.set_item(key, std::move(constraint));
                 try {
-                    edi::refresh_relations(*self.owner, warn_python);
+                    check_added_relation(*self.owner, before);
                 } catch (const edi::ValidationError&) {
                     self.vec().erase_at(static_cast<std::size_t>(self.find_first(key)));
                     relations_changed(*self.owner);
@@ -7826,6 +7845,7 @@ NB_MODULE(_edi, m) {
              },
              "folder"_a)
         .def("_report_cif_text", [](edi::Project& self) { return edi::cif_report_file(edi::cif_report_text(self)); })
+        .def("_refuse_report_of_mixed_displacements", &edi::refuse_report_of_mixed_displacements)
         .def(
             "_report_save",
             [](edi::Project& self, const std::filesystem::path& data_dir, std::optional<bool> offline,

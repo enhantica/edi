@@ -1,0 +1,266 @@
+{
+  "about": "Where Auto fit ends today from the start of the recording beside this file, a regression pin of edi. It is the same minimum as the recording's: the weighted sum of squares went from 20138.216451 to 20138.220409, 2e-07 of itself, and no value moved by more than 0.03 of its uncertainty (sepd.instrument_profile.decay_beta_1). Since ADR-0171, point 2, everything selected is fitted at once first, without the earlier stages, so the fit takes other steps and stops at another place near the minimum. The machine does not decide it: the same end came out on two machines, with crysta f30f97243 and b3f23fd8b, to eleven digits.",
+  "source": "The wheel of CI run 53093913957 (edi 9eb90db5a, crysta f30f97243), one thread on Linux, 1 January 2027; two fits gave the same numbers.",
+  "report": {
+    "parameters": [
+      {
+        "path": "structure.cell.length_a",
+        "name": "si.cell.length_a",
+        "label": "cell_length_a",
+        "unit": "angstroms",
+        "scope": "si",
+        "stage": "first_fit",
+        "start": 5.431,
+        "value": 5.430881794562505,
+        "su": 5.9589851920195685e-05
+      },
+      {
+        "path": "structure.atom_sites[Si].adp_iso",
+        "name": "si.atom_site.Si.adp_iso",
+        "label": "Si.adp_iso",
+        "unit": "angstrom_squared",
+        "scope": "si",
+        "stage": "first_fit",
+        "start": 0.5,
+        "value": 0.5293265676711387,
+        "su": 0.004294494074580599
+      },
+      {
+        "path": "experiment.instrument.calib_d_to_tof_offset",
+        "name": "sepd.instrument.calib_d_to_tof_offset",
+        "label": "calib_d_to_tof_offset",
+        "unit": "microseconds",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 0,
+        "value": -8.41649631882642,
+        "su": 0.08186516658682065
+      },
+      {
+        "path": "experiment.instrument_profile.broad_gauss_sigma_0",
+        "name": "sepd.instrument_profile.broad_gauss_sigma_0",
+        "label": "broad_gauss_sigma_0",
+        "unit": "microseconds_squared",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 3,
+        "value": 5.252436548348797,
+        "su": 0.43603566861023285
+      },
+      {
+        "path": "experiment.instrument_profile.broad_gauss_sigma_1",
+        "name": "sepd.instrument_profile.broad_gauss_sigma_1",
+        "label": "broad_gauss_sigma_1",
+        "unit": "microseconds_per_angstrom",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 30,
+        "value": 34.16517933712553,
+        "su": 0.7603747315765023
+      },
+      {
+        "path": "experiment.instrument_profile.broad_lorentz_gamma_1",
+        "name": "sepd.instrument_profile.broad_lorentz_gamma_1",
+        "label": "broad_lorentz_gamma_1",
+        "unit": "microseconds_per_angstrom",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 3,
+        "value": 2.0204051946538204,
+        "su": 0.09629206628562792
+      },
+      {
+        "path": "experiment.instrument_profile.decay_beta_0",
+        "name": "sepd.instrument_profile.decay_beta_0",
+        "label": "decay_beta_0",
+        "unit": "microseconds",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 0.04,
+        "value": 0.04046617570845646,
+        "su": 0.0002307956475506574
+      },
+      {
+        "path": "experiment.instrument_profile.decay_beta_1",
+        "name": "sepd.instrument_profile.decay_beta_1",
+        "label": "decay_beta_1",
+        "unit": "microseconds_per_angstrom",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 0.01,
+        "value": 0.012254758120697406,
+        "su": 0.00021583417278601226
+      },
+      {
+        "path": "experiment.background[1].intensity",
+        "name": "sepd.background.1.intensity",
+        "label": "background[0]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 205.36557651986777,
+        "su": 0.4719922695801518
+      },
+      {
+        "path": "experiment.background[2].intensity",
+        "name": "sepd.background.2.intensity",
+        "label": "background[1]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 104.2216676110811,
+        "su": 0.46140677830985355
+      },
+      {
+        "path": "experiment.background[3].intensity",
+        "name": "sepd.background.3.intensity",
+        "label": "background[2]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 125.71698083018104,
+        "su": 0.8755046473965636
+      },
+      {
+        "path": "experiment.background[4].intensity",
+        "name": "sepd.background.4.intensity",
+        "label": "background[3]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 119.80016829375286,
+        "su": 0.9540252273943044
+      },
+      {
+        "path": "experiment.background[5].intensity",
+        "name": "sepd.background.5.intensity",
+        "label": "background[4]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 131.84544403498808,
+        "su": 2.946231583322698
+      },
+      {
+        "path": "experiment.background[6].intensity",
+        "name": "sepd.background.6.intensity",
+        "label": "background[5]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 123.09543292046988,
+        "su": 1.6597621945534908
+      },
+      {
+        "path": "experiment.background[7].intensity",
+        "name": "sepd.background.7.intensity",
+        "label": "background[6]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 121.45619970523468,
+        "su": 1.7435028392325491
+      },
+      {
+        "path": "experiment.background[8].intensity",
+        "name": "sepd.background.8.intensity",
+        "label": "background[7]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 147.19452452867765,
+        "su": 3.586252887847455
+      },
+      {
+        "path": "experiment.background[9].intensity",
+        "name": "sepd.background.9.intensity",
+        "label": "background[8]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 134.9397420517234,
+        "su": 2.4128282107927785
+      },
+      {
+        "path": "experiment.background[10].intensity",
+        "name": "sepd.background.10.intensity",
+        "label": "background[9]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 129.79540056297816,
+        "su": 1.3246252295706284
+      },
+      {
+        "path": "experiment.background[11].intensity",
+        "name": "sepd.background.11.intensity",
+        "label": "background[10]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 143.77628311870504,
+        "su": 2.1143968075723234
+      },
+      {
+        "path": "experiment.background[12].intensity",
+        "name": "sepd.background.12.intensity",
+        "label": "background[11]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 179.23942448190417,
+        "su": 4.7151038826937715
+      },
+      {
+        "path": "experiment.background[13].intensity",
+        "name": "sepd.background.13.intensity",
+        "label": "background[12]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 164.65962707803698,
+        "su": 5.071075318136852
+      },
+      {
+        "path": "experiment.background[14].intensity",
+        "name": "sepd.background.14.intensity",
+        "label": "background[13]",
+        "unit": "arbitrary",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 120,
+        "value": 205.0101068730531,
+        "su": 10.676155540592054
+      },
+      {
+        "path": "experiment.linked_structures[si].scale",
+        "name": "sepd.linked_structure.si.scale",
+        "label": "scale",
+        "unit": "",
+        "scope": "sepd",
+        "stage": "first_fit",
+        "start": 600,
+        "value": 383.1423015175151,
+        "su": 1.1550692913371579
+      }
+    ],
+    "reduced_chi_square": 3.610941439574592,
+    "rp": 0.08194476707203376,
+    "rwp": 0.06941005086585045,
+    "weighted_sum_of_squares": 20138.2204085075
+  },
+  "report_table": "Fit: completed (first_fit)\nDatasets sepd\nReduced chi-square: 3.611  N 5600  P 23  N − P 5577\nWeighted sum of squares 20138.220409\nReduced chi-square at the start 203 (the starting weighted sum of squares over the same N − P)\nRp 8.19 %  Rwp 6.94 %  Rexp 3.65 %\n\nParameter | Start | Value | Unit | Step\nsi.cell.length_a | 5.431 | 5.43088(6) | angstroms | first_fit\nsi.atom_site.Si.adp_iso | 0.5 | 0.529(5) | angstrom_squared | first_fit\nsepd.instrument.calib_d_to_tof_offset | 0 | -8.42(9) | microseconds | first_fit\nsepd.instrument_profile.broad_gauss_sigma_0 | 3 | 5.3(5) | microseconds_squared | first_fit\nsepd.instrument_profile.broad_gauss_sigma_1 | 30 | 34.2(8) | microseconds_per_angstrom | first_fit\nsepd.instrument_profile.broad_lorentz_gamma_1 | 3 | 2.02(10) | microseconds_per_angstrom | first_fit\nsepd.instrument_profile.decay_beta_0 | 0.04 | 0.0405(3) | microseconds | first_fit\nsepd.instrument_profile.decay_beta_1 | 0.01 | 0.0123(3) | microseconds_per_angstrom | first_fit\nsepd.background.1.intensity | 120 | 205.4(5) | arbitrary | first_fit\nsepd.background.2.intensity | 120 | 104.2(5) | arbitrary | first_fit\nsepd.background.3.intensity | 120 | 125.7(9) | arbitrary | first_fit\nsepd.background.4.intensity | 120 | 119.8(10) | arbitrary | first_fit\nsepd.background.5.intensity | 120 | 132(3) | arbitrary | first_fit\nsepd.background.6.intensity | 120 | 123.1(17) | arbitrary | first_fit\nsepd.background.7.intensity | 120 | 121.5(18) | arbitrary | first_fit\nsepd.background.8.intensity | 120 | 147(4) | arbitrary | first_fit\nsepd.background.9.intensity | 120 | 135(3) | arbitrary | first_fit\nsepd.background.10.intensity | 120 | 129.8(14) | arbitrary | first_fit\nsepd.background.11.intensity | 120 | 144(3) | arbitrary | first_fit\nsepd.background.12.intensity | 120 | 179(5) | arbitrary | first_fit\nsepd.background.13.intensity | 120 | 165(6) | arbitrary | first_fit\nsepd.background.14.intensity | 120 | 205(11) | arbitrary | first_fit\nsepd.linked_structure.si.scale | 600 | 383.1(12) |  | first_fit\n\nStep | Status | Chi-square before → after | Rwp | Iterations | Note\nfirst_fit | accepted | 203.038959 → 3.610941 | 6.94 % | 7 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.instrument_profile.broad_gauss_sigma_1, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity, experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_lorentz_gamma_1, experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1, experiment.linked_structures[si].scale, structure.atom_sites[Si].adp_iso\n  Accepted structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.instrument_profile.broad_gauss_sigma_1, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity, experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_lorentz_gamma_1, experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1, experiment.linked_structures[si].scale, structure.atom_sites[Si].adp_iso\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880605)\n  sepd residual RMS 1.896341  quiet RMS 1.488547\n    peak shift -75.359814  width 1.073916  intensity 1.018302\n    peak shift 0.155598  width 0.988205  intensity 0.981903\n    peak shift 0.302644  width 0.990313  intensity 0.998018\nstructure.scale | undone | 202.241164 → 84.127082 | 33.57 % | 2 | higher_end chi_square_change\n  Tried experiment.linked_structures[si].scale\nfirst_fit, part 2 | undone | 84.127082 → 3.610941 | 6.94 % | 7 | higher_end chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.instrument_profile.broad_gauss_sigma_1, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity, experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_lorentz_gamma_1, experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1, experiment.linked_structures[si].scale, structure.atom_sites[Si].adp_iso\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880604)\n"
+}

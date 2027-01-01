@@ -370,7 +370,7 @@ def _linux_selector_matrix(root, jobs, job, cadence):
     return json.loads(outputs[match[2]])
 
 
-def _record_shard_steps(root, cadence, matrix):
+def _record_shard_steps(root, cadence, matrix, core):
     """Cache the real CLI outputs for the shell step's exact argument lists."""
     plan = ci_shard.plan
     table = ci_shard.table()
@@ -386,7 +386,7 @@ def _record_shard_steps(root, cadence, matrix):
             lambda _table, platform, cadence, *, qt=True: planned(platform, cadence, qt),
         )
         for outer in matrix:
-            _record_shard_cli(root, ('steps', 'Linux', outer, cadence))
+            _record_shard_cli(root, ('steps', 'Linux', outer, cadence, core))
 
 
 def _linux_selection_jobs(tmp_path_factory):
@@ -405,7 +405,9 @@ def _linux_selection_jobs(tmp_path_factory):
         )
         root = tmp_path_factory.mktemp('actual_linux_selectors')
         matrix = _linux_selector_matrix(root, jobs, job, cadence)
-        _record_shard_steps(root, cadence, matrix)
+        # The planner also hears whether the run has core tests, from the step's own environment.
+        step_env = _step_environment(shard, context)
+        _record_shard_steps(root, cadence, matrix, step_env['CORE'])
         commands = [
             f'export SHARD_CACHE={shlex.quote(root.as_posix())}',
             SHARD_CLI_RECORDER,
@@ -422,7 +424,7 @@ def _linux_selection_jobs(tmp_path_factory):
                 'export '
                 + ' '.join(
                     f'{key}={shlex.quote(val)}'
-                    for key, val in (env | {'GITHUB_OUTPUT': str(receipt)}).items()
+                    for key, val in (env | step_env | {'GITHUB_OUTPUT': str(receipt)}).items()
                 ),
                 shard['run'],
             ))

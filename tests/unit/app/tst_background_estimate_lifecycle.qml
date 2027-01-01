@@ -97,8 +97,9 @@ TestCase {
                 "Opening and calculating an unchanged nonzero-model auto project must retain its saved points");
         const destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The unchanged auto app project must save");
-        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(savedPointPrecision(before)),
-                "Re-saving unchanged automatic points must retain the same rows at six significant digits");
+        // ADR-0152 point 7: nobody fitted or estimated these points again, so each keeps the digits of its file.
+        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(before),
+                "Re-saving unchanged automatic points must keep every digit the file gave them");
     }
     function firstEdit(name) {
         open(name, false);

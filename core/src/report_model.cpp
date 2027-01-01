@@ -133,8 +133,8 @@ ValueCells value_cells(const Project& project, const std::string& rule, bool mar
         if (su_undetermined(*named.parameter)) {
             out.undetermined.insert(named.parameter);
         } else if (named.parameter->uncertainty.get().is_none() && !named.parameter->free.get()) {
-            crysta::Uncertainty su = table_uncertainty(project, *named.parameter, named.unique_name, marks);
-            if (su.is_known() && *su != 0.0) out.listed.emplace(named.parameter, std::move(su));
+            const crysta::Uncertainty su = table_uncertainty(project, *named.parameter, named.unique_name, marks);
+            if (su.is_known() && *su != 0.0) out.listed.emplace(named.parameter, su);
         }
     }
     return out;

@@ -6827,7 +6827,9 @@ Cu Cu 0 0 0 1 0.3 Biso
             for (const edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
             project.experiments[0]->linked_structures[0]->scale.free = true;
             project.experiments[1]->linked_structures[0]->scale.free = !held;
-            const std::vector<double>& x = project.experiments[1]->data->axis();
+            const auto& data = project.experiments[1]->data;
+            if (!data) QFAIL("the second experiment has no data");
+            const std::vector<double>& x = data->axis();
             const std::size_t middle = x.size() / 2;
             const double before_window = 0.5 * (x[middle - 1] + x[middle]);
             window = 0.5 * (x[middle] + x[middle + 1]);

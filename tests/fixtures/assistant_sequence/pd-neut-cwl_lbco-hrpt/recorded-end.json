@@ -1,0 +1,178 @@
+{
+  "about": "Where Auto fit ends today from the start of the recording beside this file, a regression pin of edi. It is the same minimum as the recording's: the weighted sum of squares went from 3998.184079 to 3998.184205, 3e-08 of itself, and no value moved by more than 0.006 of its uncertainty (lbco.cell.length_a). Since ADR-0171, point 2, everything selected is fitted at once first, without the earlier stages, so the fit takes other steps and stops at another place near the minimum. The machine does not decide it: the same end came out on two machines, with crysta f30f97243 and b3f23fd8b, to eleven digits.",
+  "source": "The wheel of CI run 53093913957 (edi 9eb90db5a, crysta f30f97243), one thread on Linux, 1 January 2027; two fits gave the same numbers.",
+  "report": {
+    "parameters": [
+      {
+        "path": "structure.cell.length_a",
+        "name": "lbco.cell.length_a",
+        "label": "cell_length_a",
+        "unit": "angstroms",
+        "scope": "lbco",
+        "stage": "first_fit",
+        "start": 3.88,
+        "value": 3.890790330182691,
+        "su": 3.812392945589337e-05
+      },
+      {
+        "path": "structure.atom_sites[La].adp_iso",
+        "name": "lbco.atom_site.La.adp_iso",
+        "label": "La.adp_iso",
+        "unit": "angstrom_squared",
+        "scope": "lbco",
+        "stage": "first_fit",
+        "start": 0.5,
+        "value": 0.5150606150345739,
+        "su": 0.027802933049596943
+      },
+      {
+        "path": "structure.atom_sites[Co].adp_iso",
+        "name": "lbco.atom_site.Co.adp_iso",
+        "label": "Co.adp_iso",
+        "unit": "angstrom_squared",
+        "scope": "lbco",
+        "stage": "first_fit",
+        "start": 0.5,
+        "value": 0.21116119018497453,
+        "su": 0.05576644864275921
+      },
+      {
+        "path": "structure.atom_sites[O].adp_iso",
+        "name": "lbco.atom_site.O.adp_iso",
+        "label": "O.adp_iso",
+        "unit": "angstrom_squared",
+        "scope": "lbco",
+        "stage": "first_fit",
+        "start": 0.5,
+        "value": 1.391596899866925,
+        "su": 0.016025403229454466
+      },
+      {
+        "path": "experiment.instrument.calib_twotheta_offset",
+        "name": "hrpt.instrument.calib_twotheta_offset",
+        "label": "calib_twotheta_offset",
+        "unit": "degrees",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 0.3,
+        "value": 0.6204112798935064,
+        "su": 0.0010378212358103042
+      },
+      {
+        "path": "experiment.instrument_profile.broad_gauss_u",
+        "name": "hrpt.instrument_profile.broad_gauss_u",
+        "label": "broad_gauss_u",
+        "unit": "degrees_squared",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 0.08,
+        "value": 0.08259260115569404,
+        "su": 0.0031133175127542267
+      },
+      {
+        "path": "experiment.instrument_profile.broad_gauss_v",
+        "name": "hrpt.instrument_profile.broad_gauss_v",
+        "label": "broad_gauss_v",
+        "unit": "degrees_squared",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": -0.1,
+        "value": -0.11756350391006508,
+        "su": 0.006669033508576709
+      },
+      {
+        "path": "experiment.instrument_profile.broad_gauss_w",
+        "name": "hrpt.instrument_profile.broad_gauss_w",
+        "label": "broad_gauss_w",
+        "unit": "degrees_squared",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 0.1,
+        "value": 0.12131328542953655,
+        "su": 0.003262285992803427
+      },
+      {
+        "path": "experiment.instrument_profile.broad_lorentz_y",
+        "name": "hrpt.instrument_profile.broad_lorentz_y",
+        "label": "broad_lorentz_y",
+        "unit": "degrees",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 0.08,
+        "value": 0.08387466138123657,
+        "su": 0.0021491913800280303
+      },
+      {
+        "path": "experiment.background[1].intensity",
+        "name": "hrpt.background.1.intensity",
+        "label": "background[0]",
+        "unit": "arbitrary",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 160,
+        "value": 169.5933583203443,
+        "su": 1.3714925267360807
+      },
+      {
+        "path": "experiment.background[2].intensity",
+        "name": "hrpt.background.2.intensity",
+        "label": "background[1]",
+        "unit": "arbitrary",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 160,
+        "value": 165.03159427862388,
+        "su": 0.999484770683296
+      },
+      {
+        "path": "experiment.background[3].intensity",
+        "name": "hrpt.background.3.intensity",
+        "label": "background[2]",
+        "unit": "arbitrary",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 160,
+        "value": 166.99322259052823,
+        "su": 0.7396860079433076
+      },
+      {
+        "path": "experiment.background[4].intensity",
+        "name": "hrpt.background.4.intensity",
+        "label": "background[3]",
+        "unit": "arbitrary",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 160,
+        "value": 175.8910410745761,
+        "su": 0.647577228227976
+      },
+      {
+        "path": "experiment.background[5].intensity",
+        "name": "hrpt.background.5.intensity",
+        "label": "background[4]",
+        "unit": "arbitrary",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 160,
+        "value": 171.23656179732947,
+        "su": 0.9105879012193542
+      },
+      {
+        "path": "experiment.linked_structures[lbco].scale",
+        "name": "hrpt.linked_structure.lbco.scale",
+        "label": "scale",
+        "unit": "",
+        "scope": "hrpt",
+        "stage": "first_fit",
+        "start": 9,
+        "value": 9.131930682529804,
+        "su": 0.05393086302486761
+      }
+    ],
+    "reduced_chi_square": 1.2968485905179132,
+    "rp": 0.05639484399833918,
+    "rwp": 0.07229128524436834,
+    "weighted_sum_of_squares": 3998.1842045667263
+  },
+  "report_table": "Fit: completed (first_fit)\nDatasets hrpt\nReduced chi-square: 1.297  N 3098  P 15  N − P 3083\nWeighted sum of squares 3998.184205\nReduced chi-square at the start 71.47 (the starting weighted sum of squares over the same N − P)\nRp 5.64 %  Rwp 7.23 %  Rexp 6.35 %\n\nRelations\nbiso_Ba | biso_Ba = biso_La\n\nParameter | Start | Value | Unit | Step\nlbco.cell.length_a | 3.88 | 3.89079(4) | angstroms | first_fit\nlbco.atom_site.La.adp_iso | 0.5 | 0.52(3) | angstrom_squared | first_fit\nlbco.atom_site.Co.adp_iso | 0.5 | 0.21(6) | angstrom_squared | first_fit\nlbco.atom_site.O.adp_iso | 0.5 | 1.392(17) | angstrom_squared | first_fit\nhrpt.instrument.calib_twotheta_offset | 0.3 | 0.6204(11) | degrees | first_fit\nhrpt.instrument_profile.broad_gauss_u | 0.08 | 0.083(4) | degrees_squared | first_fit\nhrpt.instrument_profile.broad_gauss_v | -0.1 | -0.118(7) | degrees_squared | first_fit\nhrpt.instrument_profile.broad_gauss_w | 0.1 | 0.121(4) | degrees_squared | first_fit\nhrpt.instrument_profile.broad_lorentz_y | 0.08 | 0.084(3) | degrees | first_fit\nhrpt.background.1.intensity | 160 | 169.6(14) | arbitrary | first_fit\nhrpt.background.2.intensity | 160 | 165.0(10) | arbitrary | first_fit\nhrpt.background.3.intensity | 160 | 167.0(8) | arbitrary | first_fit\nhrpt.background.4.intensity | 160 | 175.9(7) | arbitrary | first_fit\nhrpt.background.5.intensity | 160 | 171.2(10) | arbitrary | first_fit\nhrpt.linked_structure.lbco.scale | 9 | 9.13(6) |  | first_fit\n\nStep | Status | Chi-square before → after | Rwp | Iterations | Note\nfirst_fit | accepted | 71.474638 → 1.296849 | 7.23 % | 7 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.instrument_profile.broad_lorentz_y, experiment.linked_structures[lbco].scale, structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Accepted structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.instrument_profile.broad_lorentz_y, experiment.linked_structures[lbco].scale, structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914335)\n  hrpt residual RMS 1.136032  quiet RMS 1.098287\n    peak shift 0.322918  width 1.000420  intensity 1.062189\n    peak shift 0.018832  width 1.039197  intensity 0.756345\nstructure.scale | undone | 71.151536 → 28.971930 | 34.25 % | 2 | higher_end chi_square_change\n  Tried experiment.linked_structures[lbco].scale\nfirst_fit, part 2 | undone | 28.971930 → 1.296849 | 7.23 % | 6 | higher_end chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.instrument_profile.broad_lorentz_y, experiment.linked_structures[lbco].scale, structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914329)\n"
+}

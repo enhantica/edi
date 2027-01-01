@@ -353,6 +353,13 @@ TestCase {
                 appWindow.width = width;
                 tryCompare(appWindow, "width", width, 5000, "The owner decision covers both requested viewport widths");
                 tryCompare(appWindow.contentItem, "width", width, 5000, "The window's content takes the requested width");
+                // A window with room for one side shows the chart until its button brings the sidebar (ADR-0103).
+                tryVerify(() => AppSizes.appWidth === width && !AppState.sideMoving && !Ui.moving(appWindow.contentItem), 3000,
+                          "The page has the width of the window and stands");
+                if (AppSizes.oneSide && !AppState.sideShown)
+                    Ui.click(test, Probe, appWindow, "appBar.button.sideBar");
+                tryVerify(() => !AppState.sideMoving && Ui.exposed(Ui.control(Probe, appWindow, "sideBar.tab.info")), 3000,
+                          "The sidebar stands in the window");
                 verify(waitForPolish(appWindow), "The measured table reflows at the selected width");
                 table.positionViewAtBeginning();
                 table.forceLayout();
