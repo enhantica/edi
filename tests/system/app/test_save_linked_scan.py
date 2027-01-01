@@ -340,20 +340,44 @@ def test_save_as_leaves_old_set_aside_folders_behind(saver, tmp_path, action):
     )
 
 
-def test_a_save_clears_results_the_project_still_holds(saver, tmp_path):
-    count = COUNTS[0]
-    project, _frames = build_project(tmp_path, count)
+def check_kept_beside_the_results(saver, tmp_path, action, folders):
+    """ADR-0017 section 19: whose results a project holds is not known, so both stay, and the app
+    says where the earlier ones are.
+    """
+    project = tmp_path / 'project'
     analysis = project / 'analysis'
-    put_leftovers(analysis)
     results = {name: (analysis / name).read_bytes() for name in RESULTS}
-    saver.open(project, count)
-    outcome = saver.run('save')
+    earlier = {folder: tree(folder) for folder in folders}
+    destination = tmp_path / ('saved.zip' if action == 'zip' else 'saved')
+    saver.open(project, COUNTS[0], destination)
+    outcome = saver.run(action if action in {'save', 'copy'} else 'link')
     assert not outcome['error'], f'The save ends without an error: {outcome}'
-    left = [name for name in tree(analysis) if Path(name).name in OWN_RESULTS]
-    assert not left, 'A save clears set-aside results that repeat the results of the project'
     assert {name: (analysis / name).read_bytes() for name in RESULTS} == results, (
         'The results of the project stay as they were'
     )
+    assert {folder: tree(folder) for folder in folders if folder.is_dir()} == earlier, (
+        'The earlier results stay whole in their own folder'
+    )
+    for folder in folders:
+        opened = [text for text in outcome['opened'] if str(folder) in text]
+        assert len(opened) == 1, f'The opened project says once where they are: {outcome}'
+        after = [text for text in outcome['messages'] if str(folder) in text]
+        assert len(after) <= 1, f'The save does not say it a second time: {outcome}'
+    if action != 'save':
+        held = files_of(destination)
+        assert 'analysis/results.csv' in held, 'The results of the scan go with the project'
+        assert not [name for name in held if '.edi-set-aside' in name], (
+            'The earlier results are not carried along to the new project'
+        )
+
+
+@pytest.mark.parametrize('action', ['save', 'folder', 'zip', 'copy'])
+def test_set_aside_results_that_repeat_the_projects_stay_beside_them(saver, tmp_path, action):
+    project, _frames = build_project(tmp_path, COUNTS[0])
+    analysis = project / 'analysis'
+    put_leftovers(analysis)
+    folders = [analysis / '.edi-set-aside' / name for name in OWN_RESULTS]
+    check_kept_beside_the_results(saver, tmp_path, action, folders)
 
 
 def test_a_save_leaves_the_run_record_of_an_undo_and_a_foreign_folder(saver, tmp_path):
@@ -434,23 +458,14 @@ def test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project(saver,
         )
 
 
-def test_older_results_give_way_to_the_projects_newer_ones(saver, tmp_path):
-    count = COUNTS[0]
-    project, _frames = build_project(tmp_path, count)
+@pytest.mark.parametrize('action', ['save', 'folder', 'zip', 'copy'])
+def test_other_set_aside_results_stay_beside_the_projects(saver, tmp_path, action):
+    project, _frames = build_project(tmp_path, COUNTS[0])
     analysis = project / 'analysis'
     put_results(analysis)
-    newer = {name: (analysis / name).read_bytes() for name in RESULTS}
-    older = b'file_path,fit_result.reduced_chi_square\n../frames/0007.dat,1.125\n'
-    folder = put_aside(analysis, OWN_RESULTS[0], {'results.csv': older})
-    saver.open(project, count)
-    outcome = saver.run('save')
-    assert not outcome['error'], f'The save ends without an error: {outcome}'
-    assert {name: (analysis / name).read_bytes() for name in RESULTS} == newer, (
-        'The results of the later run stay the results of the project'
-    )
-    assert not folder.exists(), (
-        'Results a later run replaced no longer belong to the project, so the save clears them'
-    )
+    other = b'file_path,fit_result.reduced_chi_square\n../frames/0007.dat,1.125\n'
+    folder = put_aside(analysis, OWN_RESULTS[0], {'results.csv': other})
+    check_kept_beside_the_results(saver, tmp_path, action, [folder])
 
 
 def test_removed_results_stay_removed_after_save_as_and_undo(saver, tmp_path):

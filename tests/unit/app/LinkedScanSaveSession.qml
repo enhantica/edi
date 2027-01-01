@@ -27,7 +27,14 @@ OnlineLoadSession {
                   10000, "Every linked file is a dataset and the shown one is ready");
     }
 
+    // What the app says, in its own list of messages: when the project is open, and after the save.
+    property var openedWith: []
+    function messages() {
+        return Probe.rows(Session.loadWarnings).map(row => row.message);
+    }
+
     function start(action) {
+        openedWith = messages();
         const wanted = input();
         Session.clearError();
         Session.project.title = "Saved as " + action + " " + wanted.files;
@@ -42,7 +49,7 @@ OnlineLoadSession {
 
     function record(tried) {
         verify(SettingsProof.write(mailbox, "outcome.json", JSON.stringify({
-            tried,
+            tried, opened: openedWith, messages: messages(),
             error: Session.lastError, modified: Session.project.modified, place: Session.projectLocation,
             title: Session.project.title, fitted: Session.project.fit.canReset
         })), "The outcome is written for the test");
