@@ -472,12 +472,12 @@ CreateEveryTypeSession {
     }
 
     // Banks loaded together stand in order once: without an angle the larger conversion first (edi ADR-0134).
-    function banksHold(project, linear, message) {
+    function banksHold(project, linear, message, tolerance = 1e-6) {
         const names = Object.keys(linear).sort((one, other) => linear[other] - linear[one]);
         compare(project.bankLabels.map(label => /bank\d+$/.exec(label)?.[0] ?? label), names, "The banks stand by their conversion, the larger first");
         names.forEach((name, bank) => {
             project.currentBank = bank;
-            fuzzyCompare(project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value, linear[name], 1e-6, message + ": " + name);
+            fuzzyCompare(project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value, linear[name], tolerance, message + ": " + name);
         });
     }
 
@@ -501,7 +501,7 @@ CreateEveryTypeSession {
             pressCreate(dialog);
             tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
             decided(project);
-            banksHold(project, {bank3: 7200.5, bank7: 9100.25}, "Each bank has the value given for it");
+            banksHold(project, {bank3: 7200.5, bank7: 9100.25}, "Each bank has the value given for it", 1e-9);
             project.undo();
             unchanged(project, before, "After one Undo", ["Redo", "the number of Messages"]);
         } finally {
