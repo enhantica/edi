@@ -16,6 +16,8 @@ from tests.system.py.test_tutorial_official_site import (
     official_site,  # noqa: F401 - pytest fixture
 )
 
+pytestmark = pytest.mark.live_examples('The docs page lists the examples that ship.')
+
 CATALOGUE = 'application/project/examples/index.html'
 FILTER = 'select[data-example-filter="calculation"]'
 CHIP = '.ed-tag[data-ed-tag="calculation"]'

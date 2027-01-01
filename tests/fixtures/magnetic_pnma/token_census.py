@@ -378,7 +378,7 @@ def legacy_followups(nodes, paths):
             calls[owner + '\n' + text] += 1
     errors = [
         owner + ': new magnetic call instance reaches a known legacy follow-up'
-        for owner in calls - Counter(pins['calls'])
+        for owner in (calls - Counter(pins['calls'])).elements()
     ]
     return kept, errors
 
@@ -417,8 +417,11 @@ def violations(sources, graph=None):  # noqa: PLR0914, PLR0912, PLR0915 — sour
         if decoder_site == 'core/src/adapter.cpp:adopt_magnetic_family_setting':
             # The completed nuclear Wyckoff field can still carry its legacy missing sentinel.
             active_body = active_body.replace('site->wyckoff_letter.value() == "."', '')
-        if not shared_decoder and key not in legacy and LOCAL_DECODE.search(active_body):
-            errors.append(key + ': local marker/delimiter decision outside the shared decoder')
+        if not shared_decoder and key not in legacy:
+            errors.extend(
+                key + ': local marker/delimiter decision outside the shared decoder'
+                for _ in LOCAL_DECODE.finditer(active_body)
+            )
         if NUMERIC_ALIAS.search(active_clean):
             errors.append(key + ': aliased numeric primitive bypasses the shared strict parser')
         for numeric in PRIMITIVE.finditer(row['clean']):
@@ -495,6 +498,32 @@ def violations(sources, graph=None):  # noqa: PLR0914, PLR0912, PLR0915 — sour
             if not whole or (not finite and not integer):
                 errors.append(key + ': numeric conversion lacks whole-token/finite admission')
     return errors
+
+
+KINDS = {
+    'local marker/delimiter decision': 'marker',
+    'numeric conversion lacks': 'number',
+    'new magnetic call instance': 'call',
+}
+
+
+def unread(errors):
+    """The findings that token-readers.json does not hold, each with what it adds.
+
+    The rule follows calls by name, so it also reaches code that reads no magnetic value. The list
+    names each such function, read by eye, with its number of places and why it may stay. One more
+    place in a listed function is a finding again.
+    """
+    found = Counter()
+    for error in errors:
+        source, function = error.removeprefix('engine/').split(':')[:2]
+        kind = next((name for text, name in KINDS.items() if text in error), error)
+        found[source, function, kind] += 1
+    listed = Counter()
+    for row in json.loads(Path(__file__).with_name('token-readers.json').read_text())['readers']:
+        for kind, count in row['places'].items():
+            listed[row['source'], row['function'], kind] += count
+    return sorted((found - listed).items())
 
 
 # This list names stored magnetic fields, independently of reader/helper names.
