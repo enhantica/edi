@@ -1,4 +1,5 @@
 // Made by example_table.py from the example projects. Never edit it by hand.
+// live_examples: This table lists the examples the app ships.
 .pragma library
 var live = {"ids": [
   "pd-neut-cwl_lbco_simulation",
