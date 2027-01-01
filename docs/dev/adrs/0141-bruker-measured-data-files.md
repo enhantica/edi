@@ -158,8 +158,8 @@ a standard uncertainty u, and "A weight value of zero is used to indicate a data
     CIF imported as an experiment takes the same points with the same uncertainties (`crysta::stated_uncertainty` and
     `crysta::judge_points`). Both refuse a bracket that contradicts the column, naming the row. A list of position, intensity and other
     columns only is refused by their names, and so are two columns of one item, such as both spellings of the weight.
-    `σ` from a weight is exact, also beside points that take theirs from the column: equal values are kept, where a supplied column of them counts as missing (crysta
-    ADR-0081). A `σ` so small that a reopened project would take it for not measured is so already at the load, which
+    `σ` from a weight is exact, also beside points that take theirs from the column: equal values are kept, where a supplied column of them counts as
+    missing. A `σ` so small that a reopened project would take it for not measured is so already at the load, which
     says it. The copy of a scan's file says in a line that its values are exact; older versions do not know that line.
     A file with no other weight than 0 is refused. A weight that is negative or no number is refused,
     naming its line and column. A row with an unknown value (`?`, `.`) is skipped, and the load says how many.
