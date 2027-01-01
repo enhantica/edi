@@ -767,7 +767,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue reportTableSplit(const QJSValue& text) const;
     Q_INVOKABLE QJSValue reportTableLayout() const;
     Q_INVOKABLE QJSValue reportTableWidth() const;
-    Q_INVOKABLE void reportTableRowsChanged() const;
     Q_INVOKABLE QJSValue reportCorrelationLabelWidth() const;
     Q_INVOKABLE QJSValue reportCorrelationColor(const QJSValue& value) const;
     /// Shared scene, legend, block and correlation presentation; existing native controllers own the data.
