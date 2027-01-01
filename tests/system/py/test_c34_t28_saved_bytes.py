@@ -39,7 +39,7 @@ from tests.fixtures.metadata_transition.task_inputs import saved_analysis
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.carried_results import CASES as CARRIED_CASES
-from tests.fixtures.project_save.carried_results import carried_hashes
+from tests.fixtures.project_save.carried_results import carried_hashes, check_renewed
 from tests.fixtures.project_save.computed_columns import check as check_computed
 from tests.fixtures.report_units.iucr_reference import saved_record, without_default_rule
 from tests.fixtures.report_units.saved_iucr import rounded_pins
@@ -774,6 +774,7 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
         converted = REFERENCE.saved_hashes(legacy, excluded=True, order_reference=order_reference)
         actual = retained_hashes(ordinary, converted, previous)
     if case in CARRIED_CASES:
+        check_renewed(tmp_path / 'saved', case)
         record_property(
             'carried_computed_columns',
             json.dumps(check_computed(tmp_path / 'saved', __import__('edi')), sort_keys=True),
