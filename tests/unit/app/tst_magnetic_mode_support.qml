@@ -67,7 +67,8 @@ Item {
         property bool showFree: false
 
         function init() {
-            selector = Turn.begin(test, Probe, message => test.warn(message));
+            // The shared native host names the row it gives; in an ordinary run Qt Test names the same row itself.
+            selector = Turn.begin(test, Probe, message => test.warn(message)) || name + "::" + qtest_results.functionName + (qtest_results.dataTag ? ":" + qtest_results.dataTag : "");
         }
         function cleanup() {
             const dialogs = Probe.objectsWithProperty(host, "opened").concat(Probe.objectsWithProperty(host.contentItem, "opened"));
@@ -76,7 +77,7 @@ Item {
                     dialog.close();
             showFree = false;
             Session.closeProject();
-            Turn.end(selector, message => test.warn(message));
+            Turn.end(Turn.permitPath(Qt.application.arguments) === "" ? "" : selector, message => test.warn(message));
         }
         function tap(control, point = null) {
             tryVerify(() => control && control.enabled && Ui.exposed(control), 1000, "The real control is enabled and exposed: " + control?.objectName);

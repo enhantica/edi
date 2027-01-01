@@ -776,6 +776,10 @@ sites:
     generated_projects: auto_fit_groups/written.py
     why: Powder patterns from textbook formulas, one X-ray example with an instrument file and two crystals, one with extinction and one without, are fitted by Auto fit from near and from poor starts.
     assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
+  - file: tests/system/py/test_mixed_displacement_cli.py
+    generated_projects: constraint_expressions/project.py
+    why: The command line refuses to fit a saved project whose constraint ties two displacement kinds.
+    assertion_feed: The exit code, the message and the unchanged files.
   - file: tests/system/py/test_auto_fit_physical_end.py
     catalogue: true
     executing_projects:

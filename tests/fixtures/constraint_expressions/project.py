@@ -1,6 +1,7 @@
 """Small declared models and closed-form observations for constraint checks."""
 
 import shutil
+import tempfile
 from pathlib import Path
 
 
@@ -20,6 +21,19 @@ def mixed_saved_fit(root):
     )
     shutil.copyfile(source / 'mixed_saved_fit.edi', root / 'analysis/analysis.edi')
     return root
+
+
+def project_files(name):
+    """The files of the old fitted project, the only one here that a fit may be asked for."""
+    if name != 'old':
+        return {}
+    with tempfile.TemporaryDirectory() as folder:
+        root = mixed_saved_fit(Path(folder) / name)
+        return {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob('*')
+            if path.is_file()
+        }
 
 
 def materialize(  # noqa: PLR0913 - independent file-boundary witnesses

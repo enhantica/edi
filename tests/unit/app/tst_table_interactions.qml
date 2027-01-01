@@ -59,6 +59,7 @@ Item {
     Component { id: atomSitesGroup; AtomSitesGroup {} }
     Component { id: adpGroup; AtomSiteAdpGroup {} }
     TestCase {
+        id: test
         name: "TableInteractions"
         when: windowShown
         property var savedRecentPaths
@@ -111,10 +112,10 @@ Item {
             tryCompare(table, "count", 2);
             const missingCell = Ui.find(group, "recentProjects.status.0");
             const foundCell = Ui.find(group, "recentProjects.status.1");
-            compare(foundCell.icon, "check-circle", "Found uses the fit-family check icon");
+            compare(foundCell.icon, "ed:fit-converged", "Found uses the fit-family check icon");
             compare(foundCell.iconColor, String(EaStyle.Colors.green), "Found is green");
             compare(foundCell.toolTip, "Found", "The availability word is the icon tooltip");
-            verify(["exclamation-circle", "exclamation-triangle"].includes(missingCell.icon), "Missing uses a warning icon");
+            compare(missingCell.icon, "ed:messages", "Missing uses the exclamation mark of the messages");
             verify([String(EaStyle.Colors.red), String(EaStyle.Colors.orange)].includes(missingCell.iconColor), "Missing is red or amber");
             compare(missingCell.toolTip, "Missing", "Missing remains named in the icon tooltip");
             verify(!Ui.text(foundCell).includes("Found") && !Ui.text(missingCell).includes("Missing"), "Availability words are tooltips rather than visible column text");
@@ -212,7 +213,10 @@ Item {
             const docs = findChild(popup.contentItem, cell.objectName + ".popup.docs");
             verify(docs !== null && docs.enabled && Ui.exposed(docs),
                    "The full parameter popup exposes its enabled documentation link");
-            compare(docs.text, data.fileName, "The popup link names the complete independently authored .edi parameter");
+            verify(Ui.text(docs).split(/\s+/).includes("docs"), "The link beside the parameter's path reads docs");
+            const path = findChild(popup.contentItem, cell.objectName + ".popup.path");
+            verify(path !== null && Ui.exposed(path), "The popup shows the parameter's full path on a line of its own");
+            compare(path.text, data.fileName, "The popup names the complete independently authored .edi parameter");
             const words = Ui.text(popup.contentItem).split(/\s+/);
             verify(words.includes("Min") && words.includes("Max"), "The popup contains both parameter bounds");
             const free = findChild(popup.contentItem, cell.objectName + ".popup.free");
@@ -309,9 +313,11 @@ Item {
             function inspect(popup) {
                 const docs = Ui.parameterPopupItem(test, control, popup, "docs");
                 verify(docs && docs.enabled && Ui.exposed(docs), "The popup exposes its live documentation link");
-                compare(docs.text, "structure.cell.length_a", "The popup names the same saved lattice parameter");
+                const path = Ui.parameterPopupItem(test, control, popup, "path");
+                verify(path && Ui.exposed(path), "The popup shows the parameter's full path on a line of its own");
+                compare(path.text, "structure.cell.length_a", "The popup names the same saved lattice parameter");
                 const editor = Ui.parameterValue(test, control, popup);
-                compare(editor.parameter.units, "Å", "The shared Value input retains the actual lattice unit");
+                compare(editor.units, "Å", "The shared Value input retains the actual lattice unit");
                 const su = Ui.parameterPopupItem(test, control, popup, "su");
                 verify(su && Ui.exposed(su) && !su.enabled, "The popup displays s.u. in its dedicated disabled input");
                 compare(su.text, parameter.fileSu, "The s.u. input preserves the independently supplied uncertainty");
@@ -330,9 +336,11 @@ Item {
             compare(parameter.free, true, "Read-only inspection cannot change the parameter's Free flag");
             mouseClick(surface, surface.width - 10, surface.height - 10);
             tryCompare(inspection, "opened", false, 2000, "Ordinary outside input closes the read-only popup");
+            // A click while the popup still fades opens nothing.
+            tryCompare(inspection, "visible", false, 2000, "The read-only popup is gone before the next click");
 
             control.readOnly = false;
-            const popup = Ui.parameterPopup(this, control, data.tag === "table-cell" ? Qt.RightButton : Qt.LeftButton);
+            const popup = Ui.parameterPopup(this, control);
             const fit = inspect(popup);
             verify(Ui.text(popup.contentItem).split(/\s+/).includes("Free"), "The applicable toggle has its Free heading");
             verify(fit && Ui.exposed(fit) && fit.enabled, "An applicable free parameter exposes its editable popup toggle");

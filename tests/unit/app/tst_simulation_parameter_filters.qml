@@ -46,8 +46,9 @@ TestCase {
         appWindow = null;
     }
     function control(name) {
-        const found = Ui.find(Ui.page(appWindow), name, true);
-        verify(found !== null, "Analysis exposes its actual filter control: " + name);
+        // The page is built piece by piece: a control can come a moment after the one before it.
+        let found = null;
+        tryVerify(() => (found = Ui.find(Ui.page(appWindow), name, true)) !== null, 5000, "Analysis exposes its actual filter control: " + name);
         return found;
     }
     function select(picker, text) {
