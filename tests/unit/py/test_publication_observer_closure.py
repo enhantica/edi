@@ -7,6 +7,7 @@ import pytest
 from tests.fixtures.project_transactions import build
 
 COPY = '_ZNSt10filesystem4copyERKNS_7__cxx114pathES3_NS_12copy_optionsERSt10error_code'
+COPY_THROWING = '_ZNSt10filesystem4copyERKNS_7__cxx114pathES3_NS_12copy_optionsE'
 FILE = '_ZNSt10filesystem9copy_fileERKNS_7__cxx114pathES3_NS_12copy_optionsERSt10error_code'
 FILE_THROWING = '_ZNSt10filesystem9copy_fileERKNS_7__cxx114pathES3_NS_12copy_optionsE'
 LINK = '_ZNSt10filesystem16create_hard_linkERKNS_7__cxx114pathES3_RSt10error_code'
@@ -26,6 +27,7 @@ def instrument(monkeypatch, tmp_path, imports, trace=None, *, platform='linux', 
         archives[path] = imports[name]
     delegates = delegates or {
         'publication_copy': COPY,
+        'publication_copy_throwing': COPY_THROWING,
         'publication_copy_file': FILE,
         'publication_copy_file_throwing': FILE_THROWING,
         'publication_rename': RENAME,
@@ -57,7 +59,9 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
         tmp_path,
         {
             'app.a': ' U ' + FILE + '\n U ' + FILE_THROWING,
-            'sdk.a': '\n'.join(' U ' + name for name in (COPY, RENAME, RENAME_THROWING, LINK)),
+            'sdk.a': '\n'.join(
+                ' U ' + name for name in (COPY, COPY_THROWING, RENAME, RENAME_THROWING, LINK)
+            ),
         },
     )
     command = ['c++', 'app.a', str(native / 'sdk.a')]
@@ -71,9 +75,9 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
         'Every affected archive is replaced by an observed private copy'
     )
     assert (
-        set(names) == {COPY, FILE, FILE_THROWING, RENAME, RENAME_THROWING, LINK}
+        set(names) == {COPY, COPY_THROWING, FILE, FILE_THROWING, RENAME, RENAME_THROWING, LINK}
         and len(calls) == 2
-    ), 'Recursive copy, both file copies, both renames and the hard link reach typed observers'
+    ), 'Both forms of each copy and rename, and the hard link, reach typed observers'
 
 
 @pytest.mark.parametrize('escape', ['missing', 'overload', 'no-import'])
@@ -137,6 +141,7 @@ def test_libcxx_overloads_keep_the_shared_error_pointer_delegate(monkeypatch, tm
 def test_two_wrappers_cannot_replace_the_same_typed_import(monkeypatch, tmp_path):
     delegates = {
         'publication_copy': COPY,
+        'publication_copy_throwing': COPY_THROWING,
         'publication_copy_file': FILE,
         'publication_rename': RENAME,
         'publication_hard_link': LINK,

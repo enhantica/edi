@@ -37,8 +37,8 @@
         "after": "        }\n        verify(accepted, \": the GUI must admit the equal write through \" + data.route);\n        // These controls discard an unchanged value before writing. The other\n        // setters record it, so their computed categories must go stale at once.\n        compare(Probe.computedCurrent(experiment), noWrite,\n                \"The calculation remains current only when the GUI discards the equal write: \" + data.route);\n        if (noWrite) {\n            compare([experiment.text.inputText, structure.text.inputText, project.canUndo], before,\n                    \"An unchanged control leaves the input records and Undo state intact: \" + data.route);\n        }\n    }\n}\n"
       },
       {
-        "before": "import QtQuick\n",
-        "after": "import \"../../fixtures/projects/ExampleRoots.js\" as ExampleRoots\nimport QtQuick\n"
+        "before": "import QtQuick\nimport QtTest\n",
+        "after": "import \"../../fixtures/projects/ExampleRoots.js\" as ExampleRoots\nimport QtQuick\nimport QtTest\n"
       },
       {
         "before": "\"docs/user/cli/pd-neut-tof_si-sepd_start-2/project\"",

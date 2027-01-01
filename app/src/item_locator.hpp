@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <QList>
 #include <QObject>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRectF>
 #include <QString>
-#include <QVariantList>
-#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 namespace edi_app {
@@ -34,6 +33,19 @@ bool isItemShown(const QQuickItem* item);
 // The item's rectangle in its window's coordinates.
 QRectF itemSceneRect(const QQuickItem* item);
 
+// What a tutorial card should not lie over: the visible charts that tell where their data are (`tutorialPlotted`), and
+// the seen rectangles of the buttons, choices and fields, and of each group's title.
+struct CardObstacles {
+    Q_GADGET
+    QML_VALUE_TYPE(cardObstacles)
+    Q_PROPERTY(QList<QQuickItem*> plots MEMBER plots)
+    Q_PROPERTY(QList<QRectF> controls MEMBER controls)
+
+   public:
+    QList<QQuickItem*> plots;
+    QList<QRectF> controls;
+};
+
 // The same for QML: `ItemLocator.find(Window.window, "appBar.tab.project")`.
 class ItemLocator : public QObject {
     Q_OBJECT
@@ -47,12 +59,10 @@ class ItemLocator : public QObject {
     Q_INVOKABLE QQuickItem* findUnder(QQuickItem* root, const QString& objectName) const;
     // Every item below and including `root` named `name`, or whose name starts with `start`, shown or not, depth first in
     // the order of their parents' children.
-    Q_INVOKABLE QVariantList named(QQuickItem* root, const QString& name) const;
-    Q_INVOKABLE QVariantList namedFrom(QQuickItem* root, const QString& start) const;
-    // What a tutorial card should not lie over in `root`: `plots`, the visible charts that tell where their data are
-    // (`tutorialPlotted`), and `controls`, the seen rectangles of the buttons, choices and fields, and of each group's
-    // title, `titleHeight` high.
-    Q_INVOKABLE QVariantMap cardObstacles(QQuickItem* root, double titleHeight) const;
+    Q_INVOKABLE QList<QQuickItem*> named(QQuickItem* root, const QString& name) const;
+    Q_INVOKABLE QList<QQuickItem*> namedFrom(QQuickItem* root, const QString& start) const;
+    // The obstacles in `root`, a group's title counted `titleHeight` high.
+    Q_INVOKABLE edi_app::CardObstacles cardObstacles(QQuickItem* root, double titleHeight) const;
     Q_INVOKABLE bool shown(QQuickItem* item) const;
     Q_INVOKABLE QRectF sceneRect(QQuickItem* item) const;
     Q_INVOKABLE QRectF visibleRect(QQuickItem* item) const;

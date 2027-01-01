@@ -124,8 +124,8 @@ QQuickItem* ItemLocator::findUnder(QQuickItem* root, const QString& objectName) 
 
 namespace {
 template <typename Wanted>
-void appendItems(QQuickItem* item, const Wanted& wanted, QVariantList& found) {
-    if (wanted(item->objectName())) found.append(QVariant::fromValue(item));
+void appendItems(QQuickItem* item, const Wanted& wanted, QList<QQuickItem*>& found) {
+    if (wanted(item->objectName())) found.append(item);
     for (QQuickItem* child : item->childItems()) appendItems(child, wanted, found);
 }
 
@@ -143,21 +143,21 @@ CardRole card_role(const QQuickItem* item) {
     return role;
 }
 
-struct CardObstacles {
+struct ObstacleReader {
     double title_height = 0;
     QHash<const QMetaObject*, CardRole> roles;
-    QVariantList plots, controls;
+    CardObstacles found;
     void read(QQuickItem* item) {
         if (!item->isVisible()) return;
         auto role = roles.constFind(item->metaObject());
         if (role == roles.constEnd()) role = roles.insert(item->metaObject(), card_role(item));
         const CardRole is = *role;
-        if (is.plot && isItemShown(item)) plots.append(QVariant::fromValue(item));
+        if (is.plot && isItemShown(item)) found.plots.append(item);
         if (is.control || is.group) {
             QRectF seen = visibleSceneRect(item);
             if (!seen.isEmpty()) {
                 if (is.group) seen.setHeight(std::min(seen.height(), title_height));
-                controls.append(seen);
+                found.controls.append(seen);
             }
             if (!is.group) return;
         }
@@ -166,23 +166,23 @@ struct CardObstacles {
 };
 }  // namespace
 
-QVariantList ItemLocator::named(QQuickItem* root, const QString& name) const {
-    QVariantList found;
+QList<QQuickItem*> ItemLocator::named(QQuickItem* root, const QString& name) const {
+    QList<QQuickItem*> found;
     if (root != nullptr) appendItems(root, [&](const QString& given) { return given == name; }, found);
     return found;
 }
 
-QVariantList ItemLocator::namedFrom(QQuickItem* root, const QString& start) const {
-    QVariantList found;
+QList<QQuickItem*> ItemLocator::namedFrom(QQuickItem* root, const QString& start) const {
+    QList<QQuickItem*> found;
     if (root != nullptr) appendItems(root, [&](const QString& given) { return given.startsWith(start); }, found);
     return found;
 }
 
-QVariantMap ItemLocator::cardObstacles(QQuickItem* root, double titleHeight) const {
-    CardObstacles obstacles;
+CardObstacles ItemLocator::cardObstacles(QQuickItem* root, double titleHeight) const {
+    ObstacleReader obstacles;
     obstacles.title_height = titleHeight;
     if (root != nullptr) obstacles.read(root);
-    return {{QStringLiteral("plots"), obstacles.plots}, {QStringLiteral("controls"), obstacles.controls}};
+    return obstacles.found;
 }
 
 bool ItemLocator::shown(QQuickItem* item) const { return isItemShown(item); }

@@ -158,7 +158,8 @@ TestCase {
         render(chart, "Pattern");
         const labels = Render.descendants(chart).filter(item => item.visible && item.objectName === "chart.bragg.label");
         const legend = Render.descendants(chart).filter(item => item.visible && item.objectName === "chart.legend.entry" && item.bragg);
-        reaches("Pattern tick labels", labels.map(phaseLabel), active, active);
+        // A tick row shows the structure's coloured icon alone (the owner, 2026-12-11); its name is in the tooltip.
+        reaches("Pattern tick labels", labels.map(label => label.modelData.text), active, active);
         reaches("Pattern legend", legend.map(phaseLabel), active, active);
         const tickCount = PatternProof.series(chart, "chart.series.bragg.").filter(row => row.points.some(point => Number.isFinite(point.x) && Number.isFinite(point.y))).length;
         const expected = active === "azure" ? 1 : 2;
@@ -349,7 +350,9 @@ TestCase {
         render(dialog.contentItem, "fit results");
         const agreement = findChild(dialog.contentItem, "fit.results.agreement");
         verify(agreement && agreement.count > 0, "The fit dialog contains real phase agreement rows and headings");
-        reaches("Fit results columns", Render.texts(agreement.headerItem).map(item => item.text), "obsidian", "obsidian");
+        // A factor column shows the structure's coloured icon (the owner, 2026-12-11); its name is in the tooltip.
+        const headers = Render.descendants(agreement.headerItem).filter(item => item.visible && item.toolTip);
+        reaches("Fit results columns", headers.map(header => header.toolTip).concat(Render.texts(agreement.headerItem).map(item => item.text)), "obsidian", "obsidian");
         dialog.close();
         chart.destroy();
         Preferences.structureCurves = oldCurves;

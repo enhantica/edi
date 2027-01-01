@@ -81,7 +81,7 @@ SAVE_EDITS = [
 # Bind the approved full replacement lists separately from the mutable receipt.
 SAVE_OBSERVATION_EDITS_PIN = '711a31fbe1bb66e8c51634411a22763ddd4907ed935f13f281177a1701ecd39b'
 COMBINED_WIDTH_EDITS_PIN = 'cdae90b6823ba726a467a90ce0d9d2b13da1ef273886544536d3a33441bacc60'
-EQUAL_GUI_EDITS_PIN = '108b8a5d6b5f283bce1adb48634a36cee60d8416b74b9ba20b2d881776a42d0b'
+EQUAL_GUI_EDITS_PIN = 'f3432d76603ddc7511c5e77ff65b9bed31c4af861d0be98ecdf30485d8c6e31e'
 
 
 def tokens(text):

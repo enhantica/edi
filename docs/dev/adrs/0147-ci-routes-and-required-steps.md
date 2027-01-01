@@ -164,6 +164,11 @@ run them. `Report` compares that list with what the parts recorded.
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
   accepted run may not skip there. There is no list of allowed skips.
+- Every test file and native test program has a CI job, or stands in `tests/tests-without-a-job.toml` with its reason
+  and a last day (`tools/checks/tests_have_a_job.py`, part of lint). Until January 2027 the Qt Quick files in
+  `tests/fixtures/app_cases` ran in no job. They run with the Qt Quick tier now, and a pull request that builds the app
+  runs those on save, load, fit, undo and export (`app-user-data` in `tests/test-groups.json`). The nightly also runs
+  the small native test programs (`tools/ci/app-test-programs.sh`).
 - The Qt Quick tier starts one process per file or scheduled piece. A file with individually scheduled
   data rows or a per-function time limit starts one process per scheduled selector. The shard plan
   spreads files with an explicit minimum piece count across parts before assigning a second piece of

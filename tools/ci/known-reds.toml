@@ -86,7 +86,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The end of this fit depends on the rounding of the machine: 4 iterations on the hosted runners, 9 where the pin was made, and a reduced chi-square 8e-5 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
 issue = "529"
 
 [[test]]
@@ -185,7 +185,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Without asymmetry the fit takes 17 iterations where the pin of November has 18, and its reduced chi-square is 1.5e-4 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
 issue = "529"
 
 [[test]]
@@ -242,48 +242,12 @@ expires = 2027-01-15
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-chebyshev-chebyshev]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an automatic fit of the background the app replaces the fitted baseline the test expects to stay."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_fitted_baseline_action.py:39"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-line-segment-points]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an automatic fit of the background the app replaces the fitted baseline the test expects to stay."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_fitted_baseline_action.py:39"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-polynomial-polynomial]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "After an automatic fit of the background the app replaces the fitted baseline the test expects to stay."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_fitted_baseline_action.py:39"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_beer_multiphase.py::test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A saved scale has its rounded digits (471.57); the test wants all of them. Not run in the night of 24 December."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_beer_multiphase.py:71"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
 [[test]]
@@ -292,7 +256,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
 [[test]]
@@ -301,7 +265,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:180"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
 [[test]]
@@ -2829,33 +2793,6 @@ error = "AssertionError tests/system/py/test_onboarding_extra_tables.py:60"
 issue = "495"
 
 [[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[1]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[2]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[case-only]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -2911,15 +2848,6 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
 expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_census_escapes.py::test_census_names_each_new_defect_even_while_unrelated_tables_are_pending[container]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_census_escapes.py:171"
 issue = "504"
 
 [[test]]
@@ -3444,33 +3372,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_user_message_level.py:72"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_chebyshev_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_points_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_polynomial_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -6146,15 +6047,6 @@ reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_frozen_api.py:50"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_performance_work.py::test_scan_performance_proves_complete_work_controls_and_the_owner_bound"

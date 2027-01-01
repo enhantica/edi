@@ -88,7 +88,8 @@ def test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables():
             f'{relative} reaches the dictionary directly through its shared display bridge'
         )
     item = (ROOT / 'app/src/parameter_item.cpp').read_text()
-    # A size or strain coefficient's unit follows its own label, which the bridge takes with the name.
+    # A size or strain coefficient's unit follows its own label, which the bridge takes with the
+    # name.
     for assignment, key, label in (
         (' = spec != nullptr ? ', 'uid_.toStdString()', ', entry.coefficient_label'),
         ('(', 'entry.uid', ''),
