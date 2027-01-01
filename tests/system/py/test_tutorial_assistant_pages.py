@@ -12,7 +12,6 @@ from urllib.parse import unquote, urljoin, urlparse
 
 import pytest
 from bs4 import BeautifulSoup
-
 from tests.fixtures.tutorial_cases.assistant_hub import follow_page, local_page
 from tests.fixtures.tutorial_cases.assistant_versions import (
     PREVIEW_REF,
@@ -27,6 +26,8 @@ from tests.fixtures.tutorial_cases.published_trials import (
     assert_recorded_trial,
 )
 from tests.fixtures.tutorial_cases.screenshots import assert_webp_asset
+
+pytestmark = pytest.mark.live_examples('The documentation is built with the examples that ship.')
 
 FIT_WORD_PARTS = ('re', 'fin')
 URL = re.compile(r'https?://[^\s<>\])`"\']+')

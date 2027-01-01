@@ -5,11 +5,12 @@ from urllib.parse import unquote, urljoin, urlparse
 
 import pytest
 from bs4 import BeautifulSoup
-
 from tests.fixtures.tutorial_cases.assistant_hub import follow_page
 from tests.fixtures.tutorial_cases.assistant_versions import assistant_version_sites  # noqa: F401
 from tests.fixtures.tutorial_cases.contract import cases_for
 from tests.fixtures.tutorial_cases.screenshots import assert_no_tutorial_png, assert_page_webp
+
+pytestmark = pytest.mark.live_examples('The documentation is built with the examples that ship.')
 
 ROUTES = [
     interface + '/tutorials/' + suffix + 'index.html'
