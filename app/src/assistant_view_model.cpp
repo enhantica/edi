@@ -4845,6 +4845,7 @@ struct AssistantViewModel::State {
         // The values a shown Auto fit's next fit holds: the first field sets them all, the others then show theirs.
         bool together = false, together_set = false, next_fit = false;
         bool parameter_group = false, fit_undo_visible = false;
+        QString fit_undo_refusal;  // why the project does not undo its fit now: said instead of what the button did
         bool parameter_filter_pending = false;
         NativeCall call;
         QPointer<AssistantViewModel> receiver; // Prepared before any visibility/input publication.
@@ -6276,6 +6277,7 @@ struct AssistantViewModel::State {
             if(run->tool=="undo_fit")
                 return step_fail(message,[run] {const auto undo=run->call.record->fit_undo;return undo && undo->input && undo->input->outcome.applied;},[this,run]() -> QString {
                     // An Undo that is shown is always a click (ADR-0055): one that cannot be clicked is refused.
+                    if(!run->fit_undo_refusal.isEmpty())return run->fit_undo_refusal;
                     if(run->fit_undo_visible)return QObject::tr("The Undo button could not be clicked");
                     apply_fit_undo(run);
                     return {};
@@ -9914,8 +9916,8 @@ struct AssistantViewModel::State {
         native_widget = run;
 
         if (!widget_current(run)) { if (widget_owned(run)) widget_refuse(run, widget_outcome_error); return; }
-        if (const auto lock = (trial_undo && trial_undo->record == run->call.record) || project->fit()->trialToUndo(generation) ? QString() : run->project->trialLockRefusal(); !lock.isEmpty()) { widget_refuse(run, lock); return; }
-        if (const auto refusal = run->project->savedFitRefusal(); !refusal.isEmpty()) { widget_refuse(run, refusal); return; }
+        if (const auto lock = (trial_undo && trial_undo->record == run->call.record) || project->fit()->trialToUndo(generation) ? QString() : run->project->trialLockRefusal(); !lock.isEmpty()) { run->fit_undo_refusal = lock; widget_refuse(run, lock); return; }
+        if (const auto refusal = run->project->savedFitRefusal(); !refusal.isEmpty()) { run->fit_undo_refusal = refusal; widget_refuse(run, refusal); return; }
         if (!native_prepare_fit_undo(run, undo, receiver)) return;
          // Original tracked frame now owns the prepared variants.
         if (!receiver || receiver->state_.get() != this || !widget_current(run)) return;
