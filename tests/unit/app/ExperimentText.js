@@ -93,3 +93,15 @@ function structureProblem(actual, expected) {
     return writerProblem(actual, expected, structureCalculated,
                          ["_expanded_atom_site.", "_geom_bond."], "structure");
 }
+
+// A save keeps a given 90. as typed (ADR-0152 point 7); the reference writer wrote 90.
+function withoutEndPoints(text) {
+    return text.replace(/(^|[ \t])(-?\d+)\.(?=[ \t(]|$)/gm, "$1$2");
+}
+
+// The single items a file gives with such a point, and the text does not, though the reference has them.
+function lostEndPoints(text, source, reference) {
+    const held = text.split("\n"), known = withoutEndPoints(reference).split("\n");
+    return source.split("\n").filter(line => /^_\S+[ \t]+-?\d+\.$/.test(line) &&
+        known.includes(withoutEndPoints(line)) && !held.includes(line));
+}
