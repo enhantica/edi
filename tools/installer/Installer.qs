@@ -1500,7 +1500,8 @@ function showNotice() {
         return;
     var refusal = installPageField("WarningLabel");
     var lines = [];
-    if (licenseRefused)
+    // Over an installation nothing can be installed, accepted or not, which the warning above says.
+    if (licenseRefused && !installedHere)
         lines.push("Accept the license to install EasyDiffraction.");
     if (refusal && String(refusal.text) !== "")
         lines.push(String(refusal.text));
