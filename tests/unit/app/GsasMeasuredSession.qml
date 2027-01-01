@@ -265,30 +265,49 @@ ExperimentWorkflowSession {
                 "The reread fits the authored weighted mean without weighting either dead count of 80");
             return;
         }
-        if (accepted) {
-            project.currentExperimentIndex = fixture.badPoint;
-            if (fixture.banked)
-                project.currentBank = 0;
-            tryVerify(() => !project.calculating && Probe.datasetReady(project), 8000,
-                "An incorrectly admitted file can be inspected before attempting its fit");
-            const shown = measured(project.currentExperiment);
-            let fitted = "";
-            if (fixture.badPoint > 0) {
-                const reopened = fitZeroCountCopies(project, fixture);
-                reopened.currentExperimentIndex = fixture.badPoint;
-                tryVerify(() => !reopened.calculating && Probe.datasetReady(reopened), 8000,
-                    "The actual fit reread exposes the later copied file");
-                fitted = ", fit outcome " + reopened.fit.outcome + ", fitted files " + reopened.fit.scanFitted
-                    + ", reread rows " + JSON.stringify(measured(reopened.currentExperiment));
+        // A bank of zero counts is shown and named, and never fitted; the other files are.
+        verify(accepted, "A GSAS bank of zero counts is loaded: " + project.lastError);
+        compare(project.datasets.count, 2, "Every copied file is a dataset");
+        const notes = Probe.rows(Session.loadWarnings).map(row => row.message);
+        if (fixture.badPoint === 0)  // the load reads the first file; the fit names a later one in the scan's notes
+            verify(notes.some(text => text.startsWith(fixture.leaf + ".") && text.includes("every count is zero, so the points are shown and no fit uses them")),
+                   "The load names the file of zero counts: " + JSON.stringify(notes));
+        const shows = shown => {
+            for (const index of [fixture.badPoint, 1 - fixture.badPoint]) {
+                shown.currentExperimentIndex = index;
+                if (fixture.banked)
+                    shown.currentBank = 0;
+                observations(shown, index === fixture.badPoint ? fixture.zeroRows : fixture.healthyRows);
             }
-            verify(false, "A GSAS bank with no measured positive count must be refused before publication. Shown rows "
-                + JSON.stringify(shown) + fitted);
+        };
+        shows(project);
+        const reopened = fitZeroCountCopies(project, fixture);
+        compare(reopened.fit.outcome, "success", "The scan fits its other file: " + reopened.lastError);
+        compare(reopened.fit.scanFitted, 1, "The file of zero counts is not among the fitted ones");
+        shows(reopened);
+
+        // Alone, or as one bank of a joint fit, it is refused at Fit, and nothing is changed.
+        reopened.currentExperimentIndex = fixture.badPoint;
+        tryVerify(() => !reopened.calculating && reopened.readyForEdit() && Probe.datasetReady(reopened), 8000,
+            "The file of zero counts is shown before the mode is changed");
+        const mode = fixture.banked ? "joint" : "single";
+        reopened.analysis.fittingMode = mode;
+        compare(reopened.analysis.fittingMode, mode, "The project takes the mode of one fit");
+        tryVerify(() => !reopened.calculating && reopened.readyForEdit() && Probe.datasetReady(reopened) && reopened.fit.available, 8000,
+            "The file of zero counts is ready for a fit of its own");
+        const values = JSON.stringify(parameters(reopened.currentExperiment));
+        let refusal = "";
+        const hear = message => refusal = message;
+        reopened.fit.refused.connect(hear);
+        try {
+            reopened.fit.start();
+            tryVerify(() => !reopened.fit.running && refusal !== "", 8000, "The fit of zero counts is refused");
+        } finally {
+            reopened.fit.refused.disconnect(hear);
         }
-        verify(project.lastError.includes(fixture.names[fixture.badPoint]),
-            "The refusal identifies the rejected detector file: " + project.lastError);
-        compare(state(), before, "The GSAS refusal preserves the measurements, model parameters, selected experiment and Undo state");
-        verify(!project.scan && !project.series && project.fit.scanFitted === 0,
-            "No refused bank is installed for a subsequent fit reread");
+        if (!fixture.banked)
+            verify(/every count of '.+' is zero, so there is nothing to fit/.test(refusal), "The refusal says why: " + refusal);
+        compare(JSON.stringify(parameters(reopened.currentExperiment)), values, "The refused fit changes no value");
     }
 
     function fitZeroCountCopies(project, fixture) {
