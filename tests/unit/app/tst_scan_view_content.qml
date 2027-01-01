@@ -2085,6 +2085,61 @@ Rectangle {
             fuzzyCompare(actual[2], expected[2], 1e-6, "Fit after Undo reproduces the row-only start and result");
             verify(Math.abs(actual[3] - expected[3]) > 1e-4, "Entering the identical edited value again affects the fit once more");
         }
+        function test_choosing_a_dataset_while_a_scan_is_fitted_again_data() {
+            return ["sequential", "independent", "joint"].map(mode => ({tag: mode}));
+        }
+        function test_choosing_a_dataset_while_a_scan_is_fitted_again(data) {
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/parametric_series/cubic"));
+            const analysis = "analysis/analysis.edi";
+            const configured = SettingsProof.text(root, analysis).split("loop_")[0]
+                .replace("_fitting_mode.type joint", "_fitting_mode.type " + data.tag);
+            verify(SettingsProof.write(root, analysis, configured), "The scan is set to the requested fitting mode");
+            verify(Session.openProject(root), "The five-point scan opens");
+            fitCompleteScan(root, false);
+            const project = Session.project, fit = project.fit, questions = [], errors = [], shown = [];
+            const hearQuestion = id => questions.push(id);
+            const hearError = () => {
+                if (project.lastError !== "")
+                    errors.push(project.lastError);
+            };
+            const hearRefusal = text => shown.push(text);
+            let started = false, told = false;
+            const hearRun = () => {
+                started = started || fit.running;
+                told = fit.running && fit.scanProcessed === 5;
+            };
+            project.oneWayAsked.connect(hearQuestion);
+            project.lastErrorChanged.connect(hearError);
+            project.refused.connect(hearRefusal);
+            fit.runningChanged.connect(hearRun);
+            fit.scanProcessedChanged.connect(hearRun);
+            try {
+                fit.start();
+                tryVerify(() => questions.length > 0, 5000, "A repeated fit asks before it replaces the results (ADR-0149)");
+                project.answerOneWay(questions[0], true);
+                // The app replaces its own results while the user looks through the datasets.
+                // The run replaces the results before it tells of them. One choice in every turn of the event loop, from
+                // its start until it has told of all five datasets, meets that moment however fast the fit is.
+                let choices = 0;
+                const giveUp = Date.now() + 15000;
+                while ((!started || fit.running) && Date.now() < giveUp) {
+                    if (fit.running && !told)
+                        project.currentExperimentIndex = ++choices % 5;
+                    wait(0);
+                }
+                verify(started && !fit.running, "The fit ends while datasets are chosen");
+                tryVerify(() => fit.outcome !== "", 5000, "The repeated fit has an outcome");
+                verify(choices > 5, "Every dataset is chosen during the fit");
+                compare(shown, [], "The user is told of no outside change: the app wrote the results itself");
+                compare(errors, [], "Every dataset chosen during the fit can be read");
+            } finally {
+                fit.runningChanged.disconnect(hearRun);
+                fit.scanProcessedChanged.disconnect(hearRun);
+                project.oneWayAsked.disconnect(hearQuestion);
+                project.lastErrorChanged.disconnect(hearError);
+                project.refused.disconnect(hearRefusal);
+            }
+        }
         Component {
             id: scanEditParameters
             ParametersGroup {

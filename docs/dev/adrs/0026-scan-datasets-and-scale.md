@@ -83,6 +83,11 @@ and a single fit after it is recorded as the last run. `results.csv`, `results-p
 every reader before it opens one): a directory there is refused, never read as no results or as an empty file,
 and a fresh run or Reset that sets the result files aside refuses it too.
 
+A new pass empties the results file before its first dataset, and a Joint fit of a scan replaces the whole set at its
+end, both before the event that tells of it. A dataset chosen in between is shown from the files as they are, without
+values of its own where it has no row yet: the app reads the index again then. It accepts only what its own run
+explains. A row the run has already told, or any row of a Continue, that is not the one read before is refused.
+
 ### Which values a dataset shows
 
 A dataset's view is built from its row in `results.csv` when it has one, else from the template:
