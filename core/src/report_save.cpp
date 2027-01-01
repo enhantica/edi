@@ -17,6 +17,7 @@
 #include "crysta/project_output.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/validation.hpp"
 #include "edi/version.hpp"
 
 namespace edi {
@@ -108,6 +109,15 @@ std::string cif_report_file(const std::string& text) {
         at = end + 1;
     }
     return text.substr(0, at) + "# Exported by edi " + core_version() + ".\n" + text.substr(at);
+}
+
+std::string mixed_displacement_text(const std::vector<Diagnostic>& mixed, bool opened) {
+    std::string text = std::string(kMixedDisplacementCode) + ":";
+    for (const Diagnostic& diagnostic : mixed) text += " " + diagnostic.message;
+    if (opened) text += " The project opens with its values as saved.";
+    text += " Calculating, fitting and saving wait until ";
+    text += mixed.size() == 1 ? "this constraint is" : "these constraints are";
+    return text + " changed, switched off or removed.";
 }
 
 void refuse_report_of_mixed_displacements(const Project& project) {
