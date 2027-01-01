@@ -502,13 +502,11 @@ def write_metadata(  # noqa: PLR0913 - installer transport and its initial chann
             # the three assistants and voice input). At 14 px text: the logo 44 and its 32 px step,
             # the warning's two lines and 24, "Install to", 8, the folder 39, 8, the space line,
             # 20, the columns' heads and six component rows, each 24 with 8 between, 24, the
-            # licence and shortcut rows. Qt's margins and its buttons add about 100. Four rows
-            # measured 526 on Windows (Segoe UI, 19 px rows), 505 on Linux (DejaVu Sans, 17 px) and
-            # 537 on macOS (24 px rows, no shortcut row, larger margins); two rows were added
-            # since, then the heads, with every row 24 high. A few pixels spare on each, so the
-            # warning never pushes the space line over the folder; and no higher, as a 1080p laptop
-            # at 150 % has 672 for the window and its title bar.
-            'WizardDefaultHeight': {'macos': '632', 'windows': '640'}.get(SYSTEM, '630'),
+            # licence and shortcut rows. Measured at lower heights, where the first component row
+            # was cut, that page needs 629 on macOS (no shortcut row, larger margins), 623 on
+            # Windows (Segoe UI) and 609 on Linux (DejaVu Sans). No higher, as a 1080p laptop at
+            # 150 % has 672 for the window and its title bar.
+            'WizardDefaultHeight': {'macos': '630', 'windows': '624'}.get(SYSTEM, '610'),
             # One centred column, no step list (the owner's three-page design, edi ADR-0071).
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
