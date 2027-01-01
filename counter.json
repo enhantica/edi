@@ -10,7 +10,7 @@
    "started": "2027-01-01T09:03:21Z"
   }
  ],
- "blocked": false,
+ "blocked": true,
  "day": "2027-01-01",
  "transactions": [
   {
