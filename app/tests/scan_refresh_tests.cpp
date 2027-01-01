@@ -58,11 +58,101 @@ edi::Project scan_with_values(const std::filesystem::path& base, const std::vect
            "temperature diffrn.ambient_temperature \"^TEMP\\s+(\\S+)\" true\n";
     return edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
 }
+// Copy the released template and run receipt, reusing the example's two original measured patterns.
+void copy_cosio_scan(const std::filesystem::path& directory) {
+    namespace fs = std::filesystem;
+    const fs::path fixture = EDI_SOURCE_DIR "/tests/fixtures/scan_mark/cosio-26.20";
+    const fs::path measured = "experiments/d20_scan";
+    const fs::path example = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project";
+    fs::copy(fixture, directory, fs::copy_options::recursive);
+    fs::create_directory(directory / measured);
+    for (const char* file : {"01_001_497p3790.dat", "01_002_497p3410.dat"}) {
+        fs::copy_file(example / measured / file, directory / measured / file);
+    }
+}
+
 }  // namespace
 
 class ScanRefreshTests : public QObject {
     Q_OBJECT
    private slots:
+    void aMagneticScanFrom2620OpensCurrent() {
+        QTemporaryDir folder;
+        QVERIFY2(folder.isValid(), "The scan opens in its own copy of the saved folder");
+        copy_cosio_scan(folder.path().toStdString());
+        const auto open = edi::load_project(folder.path().toStdString());
+        const auto& names = open.structures.front()->magnetic.get().derived;
+        QCOMPARE(names.number_og, std::string("62.1.502"));
+        QCOMPARE(names.name_og, std::string("Pnma"));
+        QCOMPARE(names.point_group_name_uni, std::string("mmm.1"));
+
+        edi_app::ScanSession session(nullptr);
+        const auto refusal = session.load(open);
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        QCOMPARE(session.index().fitted, std::size_t(2));
+        QVERIFY2(!session.run().identity.empty(), "The release saved a run mark for these results");
+        const auto current = [&] { return edi_app::ScanSession::templateIdentity(open); };
+        session.migrateRunIdentity(open, current());
+        QVERIFY2(!session.outOfDate(current), "The saved magnetic scan opens as current");
+    }
+
+    void anUnsavedEditMakesTheOpenedScanOutdated() {
+        QTemporaryDir folder;
+        QVERIFY2(folder.isValid(), "The scan opens in its own copy of the saved folder");
+        copy_cosio_scan(folder.path().toStdString());
+        auto open = edi::load_project(folder.path().toStdString());
+        edi_app::ScanSession session(nullptr);
+        const auto refusal = session.load(open);
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        const auto current = [&] { return edi_app::ScanSession::templateIdentity(open); };
+        session.migrateRunIdentity(open, current());
+        QVERIFY2(!session.outOfDate(current), "The restored scan starts out current");
+        auto& wavelength = open.experiments.front()->instrument.setup_wavelength;
+        QVERIFY2(wavelength.has_value(), "The open experiment has a wavelength to edit");
+        QCOMPARE(wavelength->value.get(), 1.87);
+        wavelength->value = 1.88;
+
+        const auto saved = edi::load_project(folder.path().toStdString());
+        QCOMPARE(saved.experiments.front()->instrument.setup_wavelength->value.get(), 1.87);
+        QVERIFY2(session.outOfDate(current), "Changing just the open model makes its results outdated");
+    }
+
+    void aNewerSavedTemplateDoesNotMakeTheOpenScanCurrent() {
+        QTemporaryDir folder;
+        QVERIFY2(folder.isValid(), "The scan opens in its own copy of the saved folder");
+        const auto directory = folder.path().toStdString();
+        copy_cosio_scan(directory);
+        const auto open = edi::load_project(directory);
+        const auto current = [&] { return edi_app::ScanSession::templateIdentity(open); };
+
+        // A separate writer publishes another template and the mark for its own saved texts
+        // while the first reader still holds its open model.
+        auto other = edi::load_project(directory);
+        auto& wavelength = other.experiments.front()->instrument.setup_wavelength;
+        QVERIFY2(wavelength.has_value(), "The separate writer has a wavelength to edit");
+        wavelength->value = 1.88;
+        edi::save_project(other, directory);
+        const auto written = edi::load_project(directory);
+        QCOMPARE(written.experiments.front()->instrument.setup_wavelength->value.get(), 1.88);
+        QCOMPARE(open.experiments.front()->instrument.setup_wavelength->value.get(), 1.87);
+        std::filesystem::remove(std::filesystem::path(directory) / "analysis/scan-run.json");
+        const auto mark = edi::saved_scan_template_identity(written);
+        QVERIFY2(!mark.empty() && mark != current(), "The writer's mark describes a different template");
+        edi_app::ScanSession writer(nullptr);
+        auto run = edi_app::ScanSession::Run{};
+        run.identity = mark;
+        const auto write_refusal = writer.writeRun(written, run);
+        QVERIFY2(write_refusal.isEmpty(), qPrintable(write_refusal));
+
+        edi_app::ScanSession session(nullptr);
+        const auto refusal = session.load(open);
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        QCOMPARE(session.index().fitted, std::size_t(2));
+        QCOMPARE(session.run().identity, mark);
+        session.migrateRunIdentity(open, current());
+        QVERIFY2(session.outOfDate(current), "The new on-disk mark cannot bless the old open model");
+    }
+
     void fitReadyReportsUnreachableFileAsARefusal() {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
