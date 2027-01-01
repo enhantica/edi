@@ -22,7 +22,7 @@ CASES = [
 @pytest.fixture(scope='module')
 def output(tmp_path_factory):
     """One run of the app's cases; each opens a project of its own."""
-    root = tmp_path_factory.mktemp('zero-counts')
+    root = tmp_path_factory.mktemp('beam-off')
     for place, zero in SCANS.items():
         zero_counts.scan(root / f'scan-{place}', zero)
     zero_counts.alone(root / 'alone')

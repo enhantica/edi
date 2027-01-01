@@ -14,6 +14,8 @@ from tests.system.py.test_surface_roughness import standalone_command
 
 ROOT = Path(__file__).resolve().parents[3]
 PLACES = {'first': ('01.xy',), 'middle': ('02.xy',), 'every': zero_counts.FILES}
+# The ways to say that a file holds nothing above zero.
+NO_SIGNAL = r'(?i)\bzeros?\b|\bno (?:point|intensity|count|signal)'
 MODES = ('sequential', 'independent')
 
 
@@ -22,6 +24,11 @@ def rows(path):
         return []
     with path.open(newline='') as source:
         return list(csv.DictReader(source))
+
+
+def spoken(text, folder):
+    """What was said, without the folder of this test, whose name has words of its own."""
+    return text.replace(str(folder), '')
 
 
 def sentences(text):
@@ -76,20 +83,21 @@ def test_a_scan_is_fitted_as_without_its_files_of_zeros(tmp_path, mode, place):
 def test_the_command_line_names_a_skipped_file_of_zeros(tmp_path, place):
     zero = PLACES[place]
     result = command_fit(zero_counts.scan(tmp_path / 'scan', zero))
-    said = result.stdout + result.stderr
-    reasons = [line for line in sentences(said) if 'zero' in line]
-    assert reasons, f'The command line says why a file was skipped: {said}'
+    said = spoken(result.stdout + result.stderr, tmp_path)
+    assert re.search(NO_SIGNAL, said), f'The command line says why a file was skipped: {said}'
     if place == 'every':
         assert result.returncode, 'A scan without one fitted file does not end as a success'
-        assert 'no file' in said, 'It says that no file was fitted'
+        assert re.search(r'(?i)\b(?:no|none|not)\b.*\bfitted\b', said), (
+            f'It says that no file was fitted: {said}'
+        )
     else:
         assert result.returncode == 0, 'The other files are fitted'
-        assert any(zero[0] in line for line in reasons), (
-            f'The sentence names the skipped file {zero[0]}: {said}'
-        )
+        lines = said.splitlines()
+        assert any(zero[0] in line for line in lines), f'The skipped file is named: {said}'
+        left_out = [line for line in lines if re.search(r'(?i)skip|left out|not fitted', line)]
         assert not any(
-            name in line for line in reasons for name in zero_counts.FILES if name not in zero
-        ), 'No measured file is named as skipped'
+            name in line for line in left_out for name in zero_counts.FILES if name not in zero
+        ), f'No measured file is named as skipped: {said}'
 
 
 @pytest.mark.parametrize('uncertainty', zero_counts.UNCERTAINTIES)
@@ -122,14 +130,14 @@ def test_a_fit_of_zeros_alone_is_refused(tmp_path, surface):
     if surface == 'python':
         with pytest.raises((RuntimeError, ValueError)) as refusal:
             project.analysis.fit()
-        said = str(refusal.value)
+        said = spoken(str(refusal.value), tmp_path)
         assert scales(project) == start, 'A refused fit changes no value'
     else:
         result = command_fit(directory)
-        said = result.stdout + result.stderr
+        said = spoken(result.stdout + result.stderr, tmp_path)
         assert result.returncode, f'A fit of zeros does not end as a success: {said}'
     named = [line for line in sentences(said) if 'pattern' in line]
-    assert any(re.search(r'\bzero\b|no (?:point|intensity)', line) for line in named), (
+    assert any(re.search(NO_SIGNAL, line) for line in named), (
         f'One plain sentence names the experiment and its zero counts: {said}'
     )
     assert {
@@ -151,6 +159,7 @@ def test_a_background_of_zeros_is_not_estimated(tmp_path, capfd):
             said = str(refusal)
     captured = capfd.readouterr()
     said += captured.out + captured.err + ''.join(str(one.message) for one in warned)
+    said = spoken(said, tmp_path)
     assert [(one.position, one.intensity.value) for one in project.experiment.background] == list(
         zero_counts.BACKGROUND
     ), 'An estimate that cannot be made leaves the background as it was'

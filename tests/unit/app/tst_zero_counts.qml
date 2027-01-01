@@ -41,7 +41,7 @@ TestCase {
     }
     function said() {
         const project = Session.project;
-        const entries = Probe.rows(Session.loadWarnings).map(row => row.text);
+        const entries = Probe.rows(Session.loadWarnings).map(row => row.message);
         return [project.lastError, project.fit.unavailableReason, project.fit.outcome].concat(entries).filter(text => text);
     }
     // The measured points the chart draws for the experiment shown.
