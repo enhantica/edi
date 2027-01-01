@@ -24,7 +24,23 @@ TestCase {
         signalName: "runningChanged"
     }
 
+    // What the app's two refusal dialogs are given to say.
+    property var refusals: []
+    Connections {
+        target: Session.project ? Session.project.fit : null
+        function onRefused(message) {
+            test.refusals = test.refusals.concat([message]);
+        }
+    }
+    Connections {
+        target: Session
+        function onRefused(message) {
+            test.refusals = test.refusals.concat([message]);
+        }
+    }
+
     function cleanup() {
+        refusals = [];
         if (chart)
             chart.destroy();
         chart = null;
@@ -42,7 +58,7 @@ TestCase {
     function said() {
         const project = Session.project;
         const entries = Probe.rows(Session.loadWarnings).map(row => row.message);
-        return [project.lastError, project.fit.unavailableReason, project.fit.outcome].concat(entries).filter(text => text);
+        return [project.lastError, project.fit.unavailableReason, project.fit.outcome].concat(refusals, entries).filter(text => text);
     }
     // The measured points the chart draws for the experiment shown.
     function drawn() {
