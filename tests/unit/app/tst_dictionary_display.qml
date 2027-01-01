@@ -241,8 +241,10 @@ TestCase {
         }
         if (data.tooWide)
             Ui.inCompactWindow(test, appWindow, () => {
-                // A window this narrow shows the main view or the sidebar.
-                AppState.showSideBar(true);
+                // A window this narrow shows the main view or the sidebar, once the page's tabs have said how wide they are.
+                Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
+                tryVerify(() => AppSizes.oneSide, 2000, "The page's tabs leave the narrow window room for one side");
+                Ui.showSidebar(test, Probe, appWindow);
                 checkCategory(data);
                 AppState.showSideBar(false);
             });
