@@ -1,10 +1,10 @@
 """Count the reflections each loop file's table lists, without edi or crysta.
 
-crysta leaves out the reflections the space group makes absent (its ADR-0073, D82), which the
-saved files of older programs still hold with F = 0. gemmi gives the symmetry and its absences;
-the cell, the instrument and the included points come from the same file the app opens. The range
-is crysta's: the included points, with 2 degrees of margin in theta for a constant wavelength and
-none for time of flight.
+The table lists a reflection and its opposite as one row, where the WISH files have two, and leaves
+out the reflections the space group makes absent, which the Co2SiO4 and silicon files still hold
+with F = 0. gemmi gives the symmetry and its absences; the cell, the instrument and the included
+points come from the same file the app opens. The range is crysta's: the included points, with
+2 degrees of margin in theta for a constant wavelength and none for time of flight.
 
     python -m tests.fixtures.e04_t2.reflections [--check]
 """

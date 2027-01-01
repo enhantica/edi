@@ -269,8 +269,8 @@ TestCase {
     function loopRows(share) {
         // Parsed file data, never Session.*.categories. Include every project/block loop.
         const rows = JSON.parse(Probe.readFile("tests/fixtures/e04_t2/loops.json")).loops;
-        // The files still hold the reflections the space group makes absent; the table does not list them
-        // (crysta ADR-0073). reflections.py counts the others from the same files, without edi or crysta.
+        // The table lists opposite reflections as one row and leaves out those the space group makes absent; some
+        // files still hold them. reflections.py counts the listed ones from the same files, without edi or crysta.
         const listed = JSON.parse(Probe.readFile("tests/fixtures/e04_t2/reflections.json"));
         return rows.filter((row, index) => Math.floor(index * 8 / rows.length) === share - 1)
                    .map(row => row.category === "refln" ? Object.assign({}, row, {rows: listed[row.file]}) : row);
