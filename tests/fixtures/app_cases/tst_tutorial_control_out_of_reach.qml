@@ -76,10 +76,10 @@ TestCase {
         begin({
             id: "test-reach",
             title: "Test",
-            steps: more.map(([target, check, side]) => ({
+            steps: more.map(([target, check, side, page]) => ({
                         title: target,
                         text: "A step of the test.",
-                        page: "experiment",
+                        page: page ?? "experiment",
                         target: target,
                         check: check,
                         tab: side ?? "basic"
@@ -198,6 +198,25 @@ TestCase {
         choose(model, "Isotropic");
         tryVerify(() => panel.placedTarget?.objectName === size, 5000);
     }
+    // The parameter of such a field leaves the Parameters table too. A later step sets the table's filter, which took nothing.
+    function test_back_to_a_parameter_a_later_choice_took_away() {
+        const model = "microstructure.size_model.0", free = "experiment.microstructure.lbco.size_lorentz";
+        const filter = "parameters.category";
+        steps([[model, `pick:${model}=Isotropic`], ["appBar.tab.analysis", "page:analysis"], [filter, `pick:${filter}=Microstructure`, "basic", "analysis"], [`parameters.free@${free}`, `untick:${free}`, "basic", "analysis"], [filter, `pick:${filter}=Instrument`, "basic", "analysis"], ["appBar.tab.experiment", "page:experiment", "", "analysis"], [model, `pick:${model}=Crystallite shape`], ["", ""]]);
+        for (let step = 1; step < 8; ++step) {
+            panel.forward();
+            settled(step);
+        }
+        for (let step = 6; step > 2; --step) {
+            panel.back();
+            settled(step);
+        }
+        compare(panel.parameterNamed(free), null);
+        compare(panel.placedTarget, null, "the filter is not the choice that took the parameter away");
+        panel.forward();
+        settled(4);
+    }
+
     // Lesson 3.14 from the choice of Ikeda-Carpenter on. Its fields go with another choice on the card after it, which no
     // later card asks for: the lesson must not run on to a fit of that function.
     function test_back_to_fields_an_earlier_choice_took_away() {

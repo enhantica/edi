@@ -2109,10 +2109,12 @@ Popup {
         const check = step.check ?? "";
         return (panel.ownValue(check) || check.startsWith("text:")) && panel.isGone(Overlay.overlay.Window.window, step.target);
     }
-    // The choices of later steps that can take this step's control away: the selectors in its group.
+    // The choices of later steps that can take this step's control away: the selectors in its group or, for a row of the
+    // Parameters table, those of the parameter's category. The table's own filter only hides rows.
     function laterChoices() {
         const group = panel.groupsFound[panel.step] ?? "";
-        return panel.steps.filter((one, step) => step > panel.step && step <= panel.foundUpTo && /^(pick|token):/.test(one.check ?? "") && group !== "" && panel.groupsFound[step] === group);
+        const category = panel.current.target.split("@")[1]?.split(".")[1];
+        return panel.steps.filter((one, step) => step > panel.step && step <= panel.foundUpTo && /^(pick|token):/.test(one.check ?? "") && (category ? one.target.startsWith(category + ".") : group !== "" && panel.groupsFound[step] === group));
     }
     // The later choice that took the step's control away, which can bring it back.
     function takenAwayBy() {
