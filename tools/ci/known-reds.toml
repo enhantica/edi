@@ -217,70 +217,12 @@ issue = "533"
 # Timing run 50335852680 (2026-12-18): reds in files this rework did not change, by cause, each with its issue.
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The approved dark callout header title, drag grip and step counter give 3.83:1 contrast against the callout background. The owner will review these colours in 26.22."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:459"
-message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark-footer]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The approved dark Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:459"
-message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The approved light callout header title, drag grip and step counter give 4.26:1 contrast against the callout background. The owner will review these colours in 26.22."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:459"
-message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light-footer]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The approved light Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:459"
-message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
-
-[[test]]
 nodeid = "tests/system/py/test_scan_app_execution.py::test_app_parallel_fits_matches_the_main_batch_route"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
 expires = 2027-01-15
 issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[case-only]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:125"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[collection-extras]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:125"
-issue = "500"
 
 [[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-selector]"
