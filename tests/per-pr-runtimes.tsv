@@ -242824,6 +242824,12 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_report_iucr_persistence.py::tes
 0.050	tests/integration/py/test_report_iucr_persistence.py::test_written_correlations_follow_significant_digits[0.9449-0.94]
 0.010	tests/integration/py/test_report_iucr_persistence.py::test_written_correlations_follow_significant_digits[0.9512-0.951]
 0.130	tests/integration/py/test_report_iucr_persistence.py::test_written_correlations_follow_significant_digits[1-1.00]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[ellipsoid-obsidian]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[ellipsoid-saffron]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[isotropic-obsidian]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[isotropic-saffron]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[shape-obsidian]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[shape-saffron]
 0.000	tests/integration/py/test_report_option_resolution.py::test_cli_override_flags_leave_project_options_and_bytes_unchanged
 0.140	tests/integration/py/test_report_option_resolution.py::test_explicit_false_native_zero_and_empty_overrides_replace_stored_options_without_writes
 0.000	tests/integration/py/test_report_option_resolution.py::test_shared_threshold_filter_keeps_ties_and_restores_saved_selection[clique-0.0-expected5]
@@ -246245,6 +246251,10 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_weight_fractions.py::test_store
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[missing]
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[uncertainty]
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[wrong]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[fixed-number]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[fixed-parameter]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[free-number]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[free-parameter]
 0.070	tests/integration/py/test_windows_native_ci.py::test_all_product_windows_sdk_imports_use_the_existing_sanitized_boundary
 0.480	tests/integration/py/test_windows_native_ci.py::test_all_three_hosts_share_the_native_qualification_path
 0.180	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-cli-python]
@@ -337355,8 +337365,10 @@ UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.accounts.list-cells-light]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-cells-dark]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-cells-light]
+UNMEASURED:awaiting-ci	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-escape-light]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-cells-dark]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-cells-light]
+UNMEASURED:awaiting-ci	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-escape-light]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.sessions.list-cells-dark]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.sessions.list-cells-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSiteAdps.list-background-dark]
@@ -337760,9 +337772,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]
+1.630	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]
+1.590	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]
+1.580	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]
 0.140	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[None]
 0.060	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-broken-output]
 0.070	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-fails]
@@ -340998,6 +341010,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[scan-save]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[single-crystal-release]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[single-crystal-save]
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_fitted_intensity_is_saved_with_its_uncertainty
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_held_intensity_a_fit_adds_is_saved_with_its_digits
 UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_joint_fit_holds_new_reflections_in_each_dataset
 UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_second_fit_and_a_saved_copy_keep_the_given_intensities
 UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_one_free_intensity_still_frees_them_all
@@ -341481,6 +341495,9 @@ UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/p
 1.170	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]
 1.230	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[1]
 1.180	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[2]
+1.160	tests/system/py/test_joint_series.py::test_a_cut_last_point_is_fitted_again_and_no_other[cells]
+1.540	tests/system/py/test_joint_series.py::test_a_cut_last_point_is_fitted_again_and_no_other[line-break]
+1.210	tests/system/py/test_joint_series.py::test_a_cut_last_point_is_fitted_again_and_no_other[number]
 0.760	tests/system/py/test_joint_series.py::test_bad_point_is_listed_and_later_points_are_fitted[malformed]
 0.770	tests/system/py/test_joint_series.py::test_bad_point_is_listed_and_later_points_are_fitted[missing]
 0.730	tests/system/py/test_joint_series.py::test_bad_point_is_listed_and_later_points_are_fitted[zero-signal]
@@ -341491,7 +341508,6 @@ UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/p
 0.660	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[foreign-experiment]
 0.620	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[foreign-header]
 0.740	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[missing-experiment]
-0.660	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[point-tail]
 0.900	tests/system/py/test_joint_series.py::test_dry_scan_does_not_seed_the_work_directory_from_an_ordinary_record
 0.040	tests/system/py/test_joint_series.py::test_invalid_group_declaration_is_scan_level[both-forms]
 0.040	tests/system/py/test_joint_series.py::test_invalid_group_declaration_is_scan_level[duplicate-bank]
@@ -342554,8 +342570,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_log_startup_ownership.py::tes
 0.300	tests/system/py/test_macos_disk_image_spacing.py::test_disk_image_has_equal_margins_with_finder_tab_bar[standard]
 0.800	tests/system/py/test_magnetic_iso_count_persistence.py::test_non_regenerated_iso_counts_survive_a_fit_and_edit
 2.200	tests/system/py/test_magnetic_iso_count_persistence.py::test_published_iso_counts_survive_save_and_reopen
-UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
+2.719	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary
+UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number
+UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_site_symmetry
 1.055	tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap
 0.030	tests/system/py/test_maintenance_update_macos.py::test_starting_app_during_live_swap_leaves_the_kept_bundle
 0.290	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-2026.11.27]
@@ -345301,6 +345319,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.800	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_asks_for_location]
 0.910	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_is_written_inside_opened_zip]
 0.740	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_syntax_colours]
+0.000	tests/system/py/test_project_output_source_boundary.py::test_a_digit_separator_hides_no_file_operation
+0.020	tests/system/py/test_project_output_source_boundary.py::test_a_new_call_beside_a_known_fault_is_refused
 0.030	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[declared-writer-native]
 0.040	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[declared-writer-python]
 0.020	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-allowed-native]
@@ -345309,6 +345329,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.040	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-nonwriter-python]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[new-source-native]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[new-source-python]
+0.010	tests/system/py/test_project_output_source_boundary.py::test_an_admitted_class_admits_only_the_listed_calls_of_its_function
+0.000	tests/system/py/test_project_output_source_boundary.py::test_every_admitted_writer_names_its_function_and_a_class_of_the_decision
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_native_output_primitive_and_alias_is_refused[native-00]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_native_output_primitive_and_alias_is_refused[native-01]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_native_output_primitive_and_alias_is_refused[native-02]
@@ -345355,6 +345377,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_python_output_primitive_and_alias_is_refused[python-16]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_python_output_primitive_and_alias_is_refused[python-17]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_new_output_source_is_scanned_and_only_the_named_helper_is_allowed
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_output_source_boundary.py::test_no_writer_joins_the_known_faults
 0.000	tests/system/py/test_project_output_source_boundary.py::test_operation_catalog_retains_each_reviewed_bounded_exception
 0.030	tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/analysis_view_model.cpp]
 0.020	tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/analysis_view_model.hpp]
@@ -345393,6 +345416,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.000	tests/system/py/test_project_output_source_boundary.py::test_reads_comments_literals_diagnostics_and_helper_calls_remain_valid[literal]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_reads_comments_literals_diagnostics_and_helper_calls_remain_valid[read-fopen]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_reads_comments_literals_diagnostics_and_helper_calls_remain_valid[read-open]
+0.000	tests/system/py/test_project_output_source_boundary.py::test_the_writer_table_has_no_room_for_another_call
 0.000	tests/system/py/test_project_output_source_boundary.py::test_user_selected_result_exception_cannot_hide_an_additional_writer
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_background_build_keeps_rendering_within_the_frame_ceiling[cold-example]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_background_build_keeps_rendering_within_the_frame_ceiling[cold-folder]
@@ -358114,7 +358138,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.914	tests/system/py/test_linked_input_publication_contract.py
 # module-cost: 1.692	tests/system/py/test_linked_save_inventory.py
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
-# module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
+# module-cost: 4.651	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
 # module-cost: 0.113	tests/system/py/test_native_command_publication.py
 # module-cost: 0.117	tests/system/py/test_new_names_on_any_drive.py
@@ -358133,6 +358157,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.586	tests/system/py/test_project_archive_app.py
 # module-cost: 5.190	tests/system/py/test_project_creation_overwrite.py
 # module-cost: 21.952	tests/system/py/test_project_dialog_lifecycle.py
+# module-cost: 3.661	tests/system/py/test_project_output_source_boundary.py
 # module-cost: 64.280	tests/system/py/test_project_page_readiness.py
 # module-cost: 138.678	tests/system/py/test_project_tooltip_style.py
 # module-cost: 18.185	tests/system/py/test_project_transactions.py

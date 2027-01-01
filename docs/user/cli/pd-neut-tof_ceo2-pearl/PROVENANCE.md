@@ -17,8 +17,8 @@ fitted. The example catalogue's CeO₂ case, started the way a user's own measur
 | parameter | start | why |
 | --- | --- | --- |
 | zero | 0, free | the zero-shift rule |
-| DIFC | 4680, free | a nominal value: the source declares none apart from its fitted 4677.93, so three significant figures of it |
-| DIFA | 1.7621, free | the calibration value the source declares |
+| DIFC | 4685, free | a nominal value: the source declares none apart from its fitted 4677.93 |
+| DIFA | 1.8, free | two significant figures of the 1.7621 the source declares |
 | α₁, β₀, β₁, σ₁, σ₂, γ₁ | 0.3, 0.03, 0.03, 80, 4, 5, free | one significant figure of the source's values |
 | ABSCOR1 | 0, free | no absorption until fitted |
 | Biso | 0.5 on both sites, free | the displacement rule |

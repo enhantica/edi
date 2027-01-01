@@ -10245,6 +10245,62 @@ private slots:
         QVERIFY(reopened.project()->seriesFileChanged(reopened.project()->linkedInputsKey(true), true).isEmpty());
     }
 
+    // The fitted series goes on reading the copy, also where the file it was linked from is gone.
+    void aFittedSeriesFileIsEditedAfterASaveThatCopiedIt() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        // Only one background parameter is fitted: the patterns are flat.
+        const QString start = root.filePath(QStringLiteral("start"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
+        QVERIFY(session.createProject(QStringLiteral("other"), {}));
+        {
+            edi::Project flat = edi::load_project(start.toStdString());
+            edi::set_fitting_mode(flat, "sequential");  // a linked series is fitted one by one until the user switches
+            bool one = false;
+            for (const edi::NamedSlot& slot : edi::named_slots(flat)) {
+                const bool first = !one && slot.unique_name.find(".background.") != std::string::npos;
+                slot.parameter->free = first;
+                one = one || first;
+            }
+            QVERIFY(one);
+            edi::save_project(flat, start.toStdString());
+        }
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
+        auto* open = session.project();
+        // Still linked: a copy made by the first save would hide the fault this test is for.
+        QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(
+                               start.toStdString(), open->project().experiments.front()->data_path)))
+                     .canonicalFilePath(),
+                 QFileInfo(source).canonicalFilePath());
+        const auto settled = [&open] { return !open->fit()->running() && !open->calculating() && open->readyForEdit(); };
+        const auto showEvery = [&] {
+            for (const int at : {1, 2, 0}) {
+                open->setCurrentExperimentIndex(at);
+                if (!QTest::qWaitFor(settled, 60000) || open->currentExperimentIndex() != at || !open->lastError().isEmpty())
+                    return QStringLiteral("dataset %1: ").arg(at) + open->lastError();
+            }
+            return QString();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(open->fit()->available(), 30000);
+        open->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 120000);
+        QCOMPARE(open->fit()->scanFitted(), 3);
+        QCOMPARE(showEvery(), QString());
+        open->setIncludeDataOnSave(QStringLiteral("all"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved")))), qPrintable(session.lastError()));
+        QVERIFY(QFile::remove(source));
+        open = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(showEvery(), QString());
+        open->setTitle(QStringLiteral("After the save"));
+        QCOMPARE(open->title(), QStringLiteral("After the save"));
+        QVERIFY2(open->lastError().isEmpty(), qPrintable(open->lastError()));
+    }
+
     // A series in one HDF5 file is that one file for the project's size and for a save's receipt: its points are keys
     // inside it, never files of a folder, and the file is counted once however many experiments read it.
     void aSeriesFileCountsAsTheOneFileItIs() {
@@ -10620,6 +10676,60 @@ private slots:
         QCOMPARE(edi_app::listFileReads().load(), before);
     }
 
+    // A save takes the list of results edi has when the result files are carried as they are, and it is the one a new
+    // read of the saved files gives; files that changed on disk refuse the save as before.
+    void aSaveKeepsTheResultsListOfUnchangedFiles() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_context/long-scan", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->scanSession()->index().fitted > 0);
+        const auto sameAsRead = [&](const QString& folder) {
+            const edi::Project saved = edi::load_project(folder.toStdString());
+            const edi::ScanDatasets datasets = edi::scan_datasets(saved);
+            const edi::ScanResultIndex read = edi::index_scan_results(saved, datasets);
+            const edi::ScanResultIndex& held = project->scanSession()->index();
+            QCOMPARE(held.error, read.error);
+            QCOMPARE(held.header, read.header);
+            QCOMPARE(held.directory, read.directory);
+            QCOMPARE(held.extract, read.extract);
+            QCOMPARE(held.end, read.end);
+            QCOMPARE(held.notes_end, read.notes_end);
+            QCOMPARE(held.fitted, read.fitted);
+            QCOMPARE(held.rows.size(), read.rows.size());
+            for (std::size_t i = 0; i < read.rows.size(); ++i) {
+                QCOMPARE(held.rows[i].offset, read.rows[i].offset);
+                QCOMPARE(held.rows[i].digest, read.rows[i].digest);
+                QCOMPARE(held.rows[i].extracted, read.rows[i].extracted);
+            }
+        };
+        const auto before = project->scanSession()->indexSnapshot();
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(project->scanSession()->indexSnapshot().get(), before.get());
+        sameAsRead(place);
+        if (QTest::currentTestFailed()) return;
+        const QString copy = root.filePath(QStringLiteral("elsewhere/copy"));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("elsewhere"))));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, false), qPrintable(session.lastError()));
+        sameAsRead(copy);
+        if (QTest::currentTestFailed()) return;
+        QFile results(copy + QStringLiteral("/analysis/results.csv"));
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        const QByteArray rows = results.readAll();
+        results.close();
+        QVERIFY(results.open(QIODevice::WriteOnly) && results.write(rows.left(rows.lastIndexOf('\n', -2) + 1)) > 0);
+        results.close();
+        project->setTitle(QStringLiteral("Changed"));
+        QVERIFY(!session.save());
+    }
+
     // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
     void stopEndsASaveThatCopiesFrames() {
         QTemporaryDir root;
@@ -10681,6 +10791,43 @@ private slots:
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), false, false), qPrintable(session.lastError()));
         QVERIFY(QFileInfo::exists(archive) && QFileInfo::exists(elsewhere));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+    }
+
+    // A project opened from a .zip, or saved as one, works in a temporary folder that a Save as gives up: what is set
+    // aside there goes along, and only a copy is made without it.
+    void saveAsFromATemporaryFolderTakesWhatIsSetAside() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString archive = root.filePath(QStringLiteral("saved.zip"));
+        const QString kept = QStringLiteral("/analysis/.edi-set-aside/kept-1/results.csv");
+        {
+            edi_app::Session session(nullptr);
+            QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), root.filePath(QStringLiteral("saved")), false), QString());
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), true, false), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+        for (const bool first : {true, false}) {
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+            const edi::Project& open = session.project()->project();
+            const QString place = QString::fromStdString(open.path.empty() ? open.scan_data_root : open.path);
+            if (first) {
+                QVERIFY(QDir().mkpath(QFileInfo(place + kept).path()));
+                QFile results(place + kept);
+                QVERIFY(results.open(QIODevice::WriteOnly) && results.write("file_path,x\na,1\n") > 0);
+            }
+            const QString copy = root.filePath(first ? QStringLiteral("copy-1") : QStringLiteral("copy-2"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, true), qPrintable(session.lastError()));
+            QVERIFY(QFileInfo::exists(copy + QStringLiteral("/project.edi")) && !QFileInfo::exists(copy + kept));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+            // First to another .zip, whose folder is temporary too, then to a folder.
+            const QString to = root.filePath(first ? QStringLiteral("other.zip") : QStringLiteral("folder"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(to), first, false), qPrintable(session.lastError()));
+        }
+        QFile results(root.filePath(QStringLiteral("folder")) + kept);
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        QCOMPARE(results.readAll(), QByteArray("file_path,x\na,1\n"));
     }
 
     // Another program's change to the project's files, or a file beside the project in its .zip, stops a Save until the

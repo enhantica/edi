@@ -3,6 +3,7 @@
 import ast
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -108,13 +109,15 @@ PY_FUNCTIONS = {
 }
 
 
+OPENS = {'open', 'open64', 'fopen', 'fopen64', 'freopen', '_wopen', '_wfopen'}
+WORDS = TYPES | FLAGS | CALLS | OPENS | {'out', 'app', 'trunc', 'copy'}
+
+
 def cpp_tokens(source):
     source = re.sub(r'(?m)^\s*#\s*include[^\n]*', '', source)
-    return [
-        match.group()
-        for match in TOKEN.finditer(source)
-        if not match.group().startswith(('//', '/*'))
-    ]
+    source = re.sub(r"(?<=\d)'(?=\d{3})", '', source)  # 1'000'000 opens no character literal
+    words = (match[0] for match in TOKEN.finditer(source))
+    return [word for word in words if word[:2] not in {'//', '/*'}]
 
 
 def without_functions(atoms, names):
@@ -164,7 +167,7 @@ def diagnostic_call(atoms, index):
 
 def unsafe_open(atoms, index):
     name = atoms[index]
-    if name not in {'open', 'open64', 'fopen', 'fopen64', 'freopen', '_wopen', '_wfopen'}:
+    if name not in OPENS:
         return False
     if index + 1 >= len(atoms) or atoms[index + 1] != '(':
         return True
@@ -215,8 +218,9 @@ def row_removal_declaration(atoms, index):
     )
 
 
-def cpp_violations(source, excluded=(), *, sites=False):
-    atoms = without_functions(cpp_tokens(source), excluded)
+def cpp_violations(source, excluded=(), *, sites=False, atoms=None):
+    if atoms is None:
+        atoms = without_functions(cpp_tokens(source), excluded)
     aliases = dict(re.findall(r'namespace\s+(\w+)\s*=\s*([\w:]+)\s*;', source))
     safe_aliases = {name for name, target in aliases.items() if target == 'crysta::output'}
     filesystem_aliases = {'fs', 'filesystem', 'QFile'} | {
@@ -224,6 +228,8 @@ def cpp_violations(source, excluded=(), *, sites=False):
     }
     violations = []
     for index, atom in enumerate(atoms):
+        if atom not in WORDS:
+            continue
         if atom in TYPES or atom in FLAGS:
             violations.append((index, atom))
         if atom in {'out', 'app', 'trunc'} and index and atoms[index - 1] == '::':
@@ -329,6 +335,116 @@ def python_violations(source):
     return result
 
 
+def cpp_owners(atoms):
+    """The outermost function around each token, as it is written at its definition."""
+    owners, blocks, head, depth = [''] * len(atoms), [], 0, 0
+    for index, atom in enumerate(atoms):
+        owner = blocks[-1] if blocks else ''
+        depth += (atom == '(') - (atom == ')')
+        if atom == '{' and not owner and not depth:
+            owner = defined_function(atoms[head:index])
+        owners[index] = owner
+        if atom == '{':
+            blocks.append(owner)
+        elif atom == '}' and blocks:
+            blocks.pop()
+        if atom in {'{', '}', ';'} and not depth:
+            head = index + 1
+    return owners
+
+
+NOT_FUNCTIONS = {'if', 'for', 'while', 'switch', 'catch', 'defined', 'decltype', 'alignas'}
+
+
+def defined_function(head):
+    """The name before the first parameter list of a definition; '' for any other block."""
+    if {'namespace', 'enum'} & set(head):
+        return ''
+    depth = 0
+    for index, atom in enumerate(head):
+        if atom == '(' and not depth and index:
+            start = index - 1
+            if re.fullmatch(r'[A-Za-z_]\w*', head[start]) and head[start] not in NOT_FUNCTIONS:
+                while start >= 2 and head[start - 1] == '::':
+                    start -= 2
+                return ''.join(head[start:index])
+        depth += (atom == '(') - (atom == ')')
+    return ''
+
+
+def cpp_call(atoms, index):
+    """A call with what it is called on: `file.write`, `QDir().rename`, `std::ofstream`."""
+    parts = [atoms[index]]
+    at = index
+    while at:
+        joined = '->' if atoms[max(0, at - 2) : at] == ['-', '>'] else atoms[at - 1]
+        if joined not in {'.', '->', '::'}:
+            break
+        at -= 2 if joined == '->' else 1
+        parts.append(joined)
+        while joined != '::' and at and atoms[at - 1] in {')', ']'}:
+            shut, depth = atoms[at - 1], 0
+            begin = '(' if shut == ')' else '['
+            while at:
+                at -= 1
+                depth += (atoms[at] == shut) - (atoms[at] == begin)
+                if not depth:
+                    break
+            parts.append(begin + shut)
+        if (
+            at
+            and re.fullmatch(r'[A-Za-z_]\w*', atoms[at - 1])
+            and atoms[at - 1] not in {'return', 'else'}
+        ):
+            at -= 1
+            parts.append(atoms[at])
+        else:
+            break
+    return ''.join(reversed(parts))
+
+
+def python_call(source, line, name):
+    """The outermost function or class at a line, and the call there as it is written."""
+    tree = ast.parse(source)
+    owner = next(
+        (
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.lineno <= line <= node.end_lineno
+        ),
+        '',
+    )
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.lineno == line:
+            called = ast.unparse(node.func)
+            if called.rpartition('.')[2] == name:
+                return owner, called
+    return owner, name
+
+
+def admitted_calls(path):
+    """How often each function of each file may make each call, over both lists of the table."""
+    calls = {}
+    table = json.loads(path.read_text())
+    for entry in table['file_writers'] + table['no_file']:
+        counts = calls.setdefault(entry['source'], Counter())
+        counts.update({(entry['function'], call): n for call, n in entry['calls'].items()})
+    return calls
+
+
+def unlisted(found, admitted):
+    """The calls beyond what the table lists for their function."""
+    left = Counter(admitted)
+    result = []
+    for owner, call in found:
+        if left[owner, call] > 0:
+            left[owner, call] -= 1
+        else:
+            result.append(f'{owner or "outside any function"}: {call}')
+    return result
+
+
 def recorded_cpp_sites(atoms, contexts):
     allowed = set()
     for offset, limit, text in contexts:
@@ -360,11 +476,8 @@ def recorded_python_site(source, record):
     return None
 
 
-def scan(root=ROOT):
-    fixtures = ROOT / 'tests/fixtures/project_output'
-    contract = json.loads((fixtures / 'contract.json').read_text())
+def reviewed_native_sites(fixtures, review):
     operations = json.loads((fixtures / 'non_project_operations.json').read_text())
-    review = json.loads((fixtures / 'source_boundary_review.json').read_text())
     native_sites = {}
     for item in operations:
         native_sites.setdefault(item['source'], []).append((
@@ -374,7 +487,10 @@ def scan(root=ROOT):
         ))
     for group in review['native']:
         native_sites.setdefault(group['source'], []).extend(group['sites'])
-    python_sites = {item['source']: item for item in review['python']}
+    return native_sites
+
+
+def scanned_files(root, contract):
     files = set(contract['project_output'])
     for folder in contract['roots']:
         files.update(
@@ -382,11 +498,21 @@ def scan(root=ROOT):
             for path in (root / folder).rglob('*')
             if path.suffix in {'.cpp', '.hpp', '.h', '.py'}
         )
-    result = []
-    for name in sorted(files - set(contract['helpers'])):
+    return sorted(files - set(contract['helpers']))
+
+
+def found_calls(root=ROOT):
+    """Each scanned file with the calls no earlier list names, as (function, call)."""
+    fixtures = ROOT / 'tests/fixtures/project_output'
+    contract = json.loads((fixtures / 'contract.json').read_text())
+    review = json.loads((fixtures / 'source_boundary_review.json').read_text())
+    native_sites = reviewed_native_sites(fixtures, review)
+    python_sites = {item['source']: item for item in review['python']}
+    result = {}
+    for name in scanned_files(root, contract):
         path = root / name
         if not path.is_file():
-            result.append((name, 'missing project output source'))
+            result[name] = None
             continue
         excluded = (
             {'write_results', 'write_joint_results'} if name == 'src/cli/main.cpp' else set()
@@ -398,13 +524,26 @@ def scan(root=ROOT):
                 protected = recorded_python_site(source, reviewed)
                 if protected in violations:
                     violations.remove(protected)
+            found = [python_call(source, line, call) for line, call in violations]
         else:
             atoms = without_functions(cpp_tokens(source), excluded)
             allowed = recorded_cpp_sites(atoms, native_sites.get(name, ()))
-            violations = [
-                atom
-                for index, atom in cpp_violations(source, excluded, sites=True)
+            owners = cpp_owners(atoms)
+            found = [
+                (owners[index], cpp_call(atoms, index))
+                for index, _ in cpp_violations(source, sites=True, atoms=atoms)
                 if index not in allowed
             ]
-        result.extend((name, problem) for problem in violations)
+        result[name] = found
+    return result
+
+
+def scan(root=ROOT, found_by_name=None):
+    admitted = admitted_calls(ROOT / 'tests/fixtures/project_output/file_writers.json')
+    result = []
+    for name, found in (found_by_name or found_calls(root)).items():
+        if found is None:
+            result.append((name, 'missing project output source'))
+        else:
+            result += [(name, problem) for problem in unlisted(found, admitted.get(name, ()))]
     return result

@@ -852,11 +852,7 @@ void add_preferred_orientation(ReportCategory& next, const BraggPdExperiment& ex
                           header("preferred_orientation.march_random_fract")};
     for (const auto& row : experiment.preferred_orientation) {
         // A disabled link's texture is in no report table.
-        const bool enabled = std::any_of(
-            experiment.linked_structures.begin(), experiment.linked_structures.end(), [&row](const auto& link) {
-                return link->enabled.get() && link->structure_id.value() == row->structure_id.value();
-            });
-        if (!enabled) continue;
+        if (!ActiveView::links_of(experiment, row->structure_id.value())) continue;
         next.table.rows.push_back({row->structure_id.value(), value_cell(row->march_r),
                                    value_cell(row->march_random_fract)});
     }
@@ -869,12 +865,17 @@ void add_microstructure(ReportCategory& next, const Category& listed, const Proj
     const std::string category_id(listed.id);
     const bool shape = listed.id == names::kShapeCategory;
     next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+    // A disabled phase takes no part, so its sizes and strain are in no report table.
+    const auto shown = [&experiment](const auto& row) {
+        return ActiveView::links_of(experiment, row->structure_id.value());
+    };
     const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
         const std::string uid = names::label(item);
         next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
     };
     const auto fields = [&](const auto& rows) {
         for (const auto& row : rows) {
+            if (!shown(row)) continue;
             if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
                 token(row->structure_id.value(), "shape", row->shape.value());
             } else {
@@ -885,6 +886,7 @@ void add_microstructure(ReportCategory& next, const Category& listed, const Proj
         for (const CategoryField& field : listed.fields) {
             if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
             for (const auto& row : rows) {
+                if (!shown(row)) continue;
                 const std::vector<Parameter*> owned = row->parameters();
                 if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
                 next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
@@ -896,6 +898,7 @@ void add_microstructure(ReportCategory& next, const Category& listed, const Proj
         fields(experiment.microstructure_shape);
         // What the shape's lengths give: the crystallite's volume, diameter and sizes along each axis.
         for (const auto& row : experiment.microstructure_shape) {
+            if (!shown(row)) continue;
             const std::string& structure = row->structure_id.value();
             for (const CrystalliteQuantity& quantity : crystallite_values(project, experiment, structure)) {
                 next.table.rows.push_back(
@@ -916,6 +919,7 @@ void add_microstructure_coefficients(ReportCategory& next, const Category& liste
                           header(category_id + ".value")};
     const auto rows = [&](const auto& loop) {
         for (const auto& row : loop) {
+            if (!ActiveView::links_of(experiment, row->structure_id.value())) continue;  // as its sizes and strain
             // The unit goes with the coefficient, as an ellipsoid's and a harmonic's differ in one table.
             const std::string units = units_of(row->value, row->label.value());
             next.table.rows.push_back({row->structure_id.value(),

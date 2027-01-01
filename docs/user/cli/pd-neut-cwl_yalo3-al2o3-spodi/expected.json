@@ -7,7 +7,7 @@
       "kind": "committed-document",
       "record_sha256": "1e7d37b0cde11ad37851f297381f8bc51e5f0ab80b919a9e9cf0fe388cae437e"
     },
-    "engine": "FullProf 8.40 (references); edi (regression pins)",
+    "engine": "FullProf 8.40 (references); Wang et al., 1994 (O1 x of Al2O3); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_yalo3-al2o3-spodi/reference.json",
     "provenance": "PROVENANCE.md",
     "fast_descent": {
@@ -44,6 +44,12 @@
       "value": 10.11028143,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.Al2O3.O1.fract_x.value": {
+      "value": 0.3063,
+      "kind": "reference",
+      "tol_abs": 0.0058,
       "tol_rel": null
     }
   },
@@ -180,11 +186,17 @@
     }
   },
   "references": {
-    "engine": "FullProf 8.40",
+    "engine": "FullProf 8.40, from the start O1 x = 0.35",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_yalo3-al2o3-spodi/reference.json",
     "project": "tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi",
     "difference": "The values belong to the model with both B iso of Al2O3 free and the range 4 to 153.95 degrees; the project now fixes them at 0.1 and fits 10 to 152 degrees. From its new start, O1 x and cell a of Al2O3 end in another minimum.",
     "quantities": {
+      "n_free": {
+        "value": 56.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
       "param.Al2O3.Al1.adp_iso.value": {
         "value": -0.19099122,
         "kind": "reference",
@@ -195,6 +207,12 @@
     "variants": {
       "asymmetry-off": {
         "quantities": {
+          "n_free": {
+            "value": 52.0,
+            "kind": "reference",
+            "tol_abs": 0.0,
+            "tol_rel": null
+          },
           "param.Al2O3.Al1.adp_iso.value": {
             "value": -0.67113012,
             "kind": "reference",

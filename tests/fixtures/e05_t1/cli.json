@@ -2690,10 +2690,10 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "15.6988",
-        "prof_wr_factor": "0.0819113",
-        "bank.wish_4_7.rwp": "0.0810809",
-        "bank.wish_5_6.rwp": "0.082689"
+        "reduced_chi_square": "15.6927",
+        "prof_wr_factor": "0.0818955",
+        "bank.wish_4_7.rwp": "0.0810664",
+        "bank.wish_5_6.rwp": "0.0826719"
       }
     },
     {
@@ -3702,11 +3702,11 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "14.1403",
-        "prof_wr_factor": "0.0725855",
-        "bank.wish_2_9.rwp": "0.0480872",
-        "bank.wish_4_7.rwp": "0.0769758",
-        "bank.wish_5_6.rwp": "0.0789783"
+        "reduced_chi_square": "14.1347",
+        "prof_wr_factor": "0.0725711",
+        "bank.wish_2_9.rwp": "0.048087",
+        "bank.wish_4_7.rwp": "0.0769596",
+        "bank.wish_5_6.rwp": "0.0789603"
       }
     },
     {
@@ -5477,13 +5477,13 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "9.49942",
-        "prof_wr_factor": "0.0769522",
-        "bank.wish_1_10.rwp": "0.0464742",
-        "bank.wish_2_9.rwp": "0.0644462",
-        "bank.wish_3_8.rwp": "0.0789154",
-        "bank.wish_4_7.rwp": "0.0810148",
-        "bank.wish_5_6.rwp": "0.0827873"
+        "reduced_chi_square": "9.49654",
+        "prof_wr_factor": "0.0769406",
+        "bank.wish_1_10.rwp": "0.0464738",
+        "bank.wish_2_9.rwp": "0.0644407",
+        "bank.wish_3_8.rwp": "0.0789054",
+        "bank.wish_4_7.rwp": "0.0810008",
+        "bank.wish_5_6.rwp": "0.0827722"
       }
     },
     {
@@ -7234,13 +7234,13 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "9.49953",
-        "prof_wr_factor": "0.0769526",
-        "bank.wish_1_10.rwp": "0.0464743",
-        "bank.wish_2_9.rwp": "0.064444",
-        "bank.wish_3_8.rwp": "0.0789154",
-        "bank.wish_4_7.rwp": "0.0810166",
-        "bank.wish_5_6.rwp": "0.0827881"
+        "reduced_chi_square": "9.49654",
+        "prof_wr_factor": "0.0769405",
+        "bank.wish_1_10.rwp": "0.0464739",
+        "bank.wish_2_9.rwp": "0.0644408",
+        "bank.wish_3_8.rwp": "0.0789054",
+        "bank.wish_4_7.rwp": "0.0810008",
+        "bank.wish_5_6.rwp": "0.0827721"
       }
     },
     {
@@ -24432,8 +24432,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "260.381",
-        "prof_wr_factor": "0.444765"
+        "reduced_chi_square": "260.309",
+        "prof_wr_factor": "0.444704"
       }
     },
     {
@@ -24871,8 +24871,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "3.48197",
-        "prof_wr_factor": "0.0363443"
+        "reduced_chi_square": "3.48228",
+        "prof_wr_factor": "0.0363459"
       }
     },
     {
@@ -25940,7 +25940,7 @@
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
         "reduced_chi_square": "1426.71",
-        "prof_wr_factor": "0.728991"
+        "prof_wr_factor": "0.72899"
       }
     },
     {
@@ -26736,8 +26736,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "3.87819",
-        "prof_wr_factor": "0.0529392"
+        "reduced_chi_square": "3.87822",
+        "prof_wr_factor": "0.0529394"
       }
     },
     {
@@ -27099,8 +27099,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "8.82162",
-        "prof_wr_factor": "0.0816628"
+        "reduced_chi_square": "8.82137",
+        "prof_wr_factor": "0.0816616"
       }
     },
     {
@@ -27416,8 +27416,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "0.0000227485",
-        "prof_wr_factor": "0.000284686"
+        "reduced_chi_square": "0.0000227504",
+        "prof_wr_factor": "0.000284698"
       }
     },
     {
@@ -28233,10 +28233,10 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "13.8575",
-        "prof_wr_factor": "0.0714849",
-        "bank.expt_n2.rwp": "0.0707788",
-        "bank.expt_s2.rwp": "0.0721797"
+        "reduced_chi_square": "13.8535",
+        "prof_wr_factor": "0.0714746",
+        "bank.expt_n2.rwp": "0.0707769",
+        "bank.expt_s2.rwp": "0.0721611"
       }
     },
     {
@@ -28737,8 +28737,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "6.70574",
-        "prof_wr_factor": "0.0320758"
+        "reduced_chi_square": "6.67503",
+        "prof_wr_factor": "0.0320023"
       }
     },
     {
@@ -29190,8 +29190,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "3.3054",
-        "prof_wr_factor": "0.0893393"
+        "reduced_chi_square": "3.30552",
+        "prof_wr_factor": "0.0893409"
       }
     },
     {
@@ -29556,8 +29556,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "8.82151",
-        "prof_wr_factor": "0.0816623"
+        "reduced_chi_square": "8.82154",
+        "prof_wr_factor": "0.0816624"
       }
     },
     {
@@ -34242,8 +34242,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "3.87819",
-        "prof_wr_factor": "0.0529392"
+        "reduced_chi_square": "3.87822",
+        "prof_wr_factor": "0.0529394"
       }
     },
     {
@@ -34750,8 +34750,8 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "4.1564",
-        "prof_wr_factor": "0.0504086"
+        "reduced_chi_square": "4.15641",
+        "prof_wr_factor": "0.0504087"
       }
     },
     {
@@ -36526,13 +36526,13 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "9.49971",
-        "prof_wr_factor": "0.0769534",
-        "bank.wish_1_10.rwp": "0.0464943",
-        "bank.wish_2_9.rwp": "0.0644443",
-        "bank.wish_3_8.rwp": "0.0789151",
-        "bank.wish_4_7.rwp": "0.0810167",
-        "bank.wish_5_6.rwp": "0.0827881"
+        "reduced_chi_square": "9.49672",
+        "prof_wr_factor": "0.0769413",
+        "bank.wish_1_10.rwp": "0.0464939",
+        "bank.wish_2_9.rwp": "0.0644404",
+        "bank.wish_3_8.rwp": "0.0789054",
+        "bank.wish_4_7.rwp": "0.0810009",
+        "bank.wish_5_6.rwp": "0.0827721"
       }
     },
     {
@@ -37352,10 +37352,10 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "13.7866",
-        "prof_wr_factor": "0.0713209",
-        "bank.expt_n2.rwp": "0.0706228",
-        "bank.expt_s2.rwp": "0.072008"
+        "reduced_chi_square": "13.7826",
+        "prof_wr_factor": "0.0713107",
+        "bank.expt_n2.rwp": "0.0706209",
+        "bank.expt_s2.rwp": "0.0719895"
       }
     },
     {
@@ -44213,11 +44213,11 @@
       ],
       "classification": "CLI wiring regression pin, not an independent physics oracle",
       "saved_agreement": {
-        "reduced_chi_square": "30.2727",
+        "reduced_chi_square": "30.2728",
         "prof_wr_factor": "0.121859",
         "bank.senju_1.rwp": "0.181776",
         "bank.senju_2.rwp": "0.110694",
-        "bank.senju_3.rwp": "0.0902345",
+        "bank.senju_3.rwp": "0.0902346",
         "bank.senju_4.rwp": "0.0861805",
         "bank.senju_5.rwp": "0.122723",
         "bank.senju_6.rwp": "0.130517"
@@ -51475,7 +51475,7 @@
       "minimizer": "crysta (fast_descent)",
       "inputs_sha256": {
         "analysis/analysis.edi": "08eb2ea013f8014bd0672706a5cd58ab2831ec1ac8fcb0e21fc3702a5041e020",
-        "experiments/pattern.edi": "ed93e6a3bc669eaf909529a3bae2d91fcbb2a9149b496cfb277ee8499270a7eb",
+        "experiments/pattern.edi": "be8309c6533735432b6d140af833d34ecd6f5d44b5a3a53d966681520a99fbcc",
         "project.edi": "093157d8a7ec42ca4222bb8816425ae203ea4d5173716cdaba2d30edd120ddee",
         "structures/LaMnO3.edi": "92d7702227c584aaa19b7a5916b8fc31aee5d5bb6da5f7ec5162d9514184fb28"
       },
@@ -51881,8 +51881,8 @@
           "free": false
         },
         {
-          "value": 6.5177044438802688e-9,
-          "uncertainty": 8.3718127846012224e-10,
+          "value": 6.517704443880269e-09,
+          "uncertainty": 8.371812784601222e-10,
           "free": true
         },
         {
@@ -51949,7 +51949,7 @@
       "minimizer": "crysta (fast_descent)",
       "inputs_sha256": {
         "analysis/analysis.edi": "cf8943aafd45b4adfa20933e2d8f227f3af52c6eda93ba4c1b85b08bc99d2af9",
-        "experiments/pattern.edi": "d6c76d91ff835cd1a60352403926b7a4583cc049d0c961f3b874d644083d7fd1",
+        "experiments/pattern.edi": "0e6936cba122f72493d551db75d0f6d478811851b8dce469e76711af627f29eb",
         "project.edi": "07bb38784251265df8bc9fac03881b1aa47c2fa9ed2cc9a03f9109b98d21b8ee",
         "structures/LaMnO3.edi": "9e763a392d7c7b6e5e29dc715c5e3f09c98fc706b1e5541c97c33e15cc400592"
       },
@@ -52326,12 +52326,12 @@
           "free": false
         },
         {
-          "value": 1.16591243231541304e-8,
-          "uncertainty": 2.7636562504172556e-9,
+          "value": 1.165912432315413e-08,
+          "uncertainty": 2.7636562504172555e-09,
           "free": true
         },
         {
-          "value": 5.6511253858246108e-11,
+          "value": 5.651125385824611e-11,
           "uncertainty": 7.091773543231748e-10,
           "free": true
         },
@@ -52346,8 +52346,8 @@
           "free": false
         },
         {
-          "value": 9.375047055103460e-9,
-          "uncertainty": 3.6134770516571972e-9,
+          "value": 9.37504705510346e-09,
+          "uncertainty": 3.6134770516571973e-09,
           "free": true
         },
         {

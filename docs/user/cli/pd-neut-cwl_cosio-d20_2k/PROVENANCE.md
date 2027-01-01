@@ -106,5 +106,5 @@ components of FullProf still hold for the present model.
 | --- | --- | --- | --- | --- |
 | R<sub>wp</sub> (form-factor-j0) | 0.0491 | 0.0025 | 0.05096242 | 0.04655246 |
 
-From the former start the present model ends at the same reduced χ² (5.679), so the model makes the difference, not
-the start.
+From the former start this variant of the present model ends at the same reduced χ² (6.160), so the model makes the
+difference, not the start.

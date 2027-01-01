@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import OnboardingAcceptance 1.0
 import ReportAcceptance 1.0
 import TooltipAcceptance 1.0
 import "RenderedTable.js" as Render
@@ -58,7 +59,9 @@ LoadFileMenuSession {
             const sidebar = findChild(Ui.page(app), "workflow.experiment.sidebarHost");
             if (!Ui.exposed(sidebar))
                 Ui.click(this, Probe, app, "appBar.button.sideBar");
-            tryVerify(() => { settle(); return Ui.exposed(sidebar) && Math.abs(sidebar.width - data.width) <= 1; },
+            // A side that slides in takes no press until it stands at the window's left edge (edi ADR-0103).
+            tryVerify(() => { settle(); return !InputPause.active && Ui.exposed(sidebar) && Math.abs(sidebar.width - data.width) <= 1 &&
+                                               Math.abs(sidebar.mapToItem(app.contentItem, 0, 0).x) <= 1; },
                       5000, "The actual narrow Experiment sidebar is exposed before opening Create");
         }
         const draft = createDialog();
@@ -179,6 +182,10 @@ LoadFileMenuSession {
             else
                 pressInWindow(question.standardButton(answer === "ok" ? Dialog.Ok : Dialog.Cancel),
                               title + " " + answer);
+            // OK can open the file chooser at once, and settle() keeps the clock still beside one: the question closes only
+            // as the clock advances.
+            if (question && question.visible)
+                OnboardingProbe.advanceClock(1000);
             tryVerify(() => { settle(); return !question || !question.visible; }, 5000,
                       "The pointer answer closes its own question");
         } finally {

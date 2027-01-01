@@ -116,9 +116,12 @@ TestCase {
         compare(project.experimentGroups.count, before + (data.multiple ? 2 : 0),
                 "A GSAS file contributes one experiment regardless of bank count");
         if (data.multiple) {
-            project.currentExperimentGroup = before;
+            // Files loaded together that state no angle and no conversion stand by their names (edi ADR-0134):
+            // "1-banks" before "plain". A file of several banks keeps its place.
+            const plainAt = before + (banks === 1 ? 1 : 0);
+            project.currentExperimentGroup = plainAt;
             checkPattern(input.rows);
-            project.currentExperimentGroup = before + 1;
+            project.currentExperimentGroup = 2 * before + 1 - plainAt;
         }
         if (banks > 1) {
             compare(project.datasets.count, 1, "A banked GSAS measurement has one dataset within the experiment");

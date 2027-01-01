@@ -9988,9 +9988,10 @@ private slots:
         }
         const auto after = held();
         const QDir place_aside(analysis.filePath(QStringLiteral(".edi-set-aside")));
-        const QStringList kept_in = place_aside.entryList({QStringLiteral("results-*")}, QDir::Dirs);
+        const QStringList kept_in = place_aside.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QCOMPARE(kept_in.size(), found == "row" ? 1 : 0);
         if (found == "row") {
+            QVERIFY2(kept_in.first().startsWith(QStringLiteral("kept-")), qPrintable(kept_in.first()));
             QCOMPARE(after.value(QStringLiteral("results.csv")).count('\n'), 2);
             QFile kept(place_aside.filePath(kept_in.first() + QStringLiteral("/results.csv")));
             QVERIFY(kept.open(QIODevice::ReadOnly));
@@ -10094,7 +10095,85 @@ private slots:
         QVERIFY(write(aside + QStringLiteral("/results.csv"), "older\n"));
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(held().value(QStringLiteral("results.csv")), results.value(QStringLiteral("results.csv")));
-        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFileInfo::exists(analysis.filePath(QStringLiteral(".edi-set-aside/kept-1/results.csv"))));
+    }
+
+    // Earlier results kept beside the project's own stay kept: Reset fits takes only its own away, and the next opening
+    // puts nothing in their place.
+    void keptResultsStayKeptAfterAReset() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        {
+            edi::Project project = edi::load_project(place.toStdString());
+            project.minimizer_max_iterations = 2;
+            (void)project.fit_sequential();
+        }
+        const QString own = place + QStringLiteral("/analysis/results.csv"), aside = place + QStringLiteral("/analysis/.edi-set-aside/");
+        QVERIFY(QFileInfo::exists(own));
+        QVERIFY(QDir().mkpath(aside + QStringLiteral("results-1")));
+        QVERIFY(write(aside + QStringLiteral("results-1/results.csv"), "earlier\n"));
+        QVERIFY(write(aside + QStringLiteral("results-1/scan-notes.csv"), "notes\n"));
+        const QString kept = QDir::toNativeSeparators(aside + QStringLiteral("kept-1"));
+        Session session(nullptr);
+        for (const bool reset : {false, true}) {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QSignalSpy said(project, &ProjectViewModel::message);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+            QTRY_COMPARE(said.size(), 1);
+            QVERIFY2(said.first().first().toString().endsWith(kept), qPrintable(said.first().first().toString()));
+            QCOMPARE(QFileInfo::exists(own), !reset);
+            QCOMPARE(bytes(aside + QStringLiteral("kept-1/results.csv")), QByteArray("earlier\n"));
+            QCOMPARE(bytes(aside + QStringLiteral("kept-1/scan-notes.csv")), QByteArray("notes\n"));
+            if (!reset) {
+                project->fit()->reset();
+                QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+                QVERIFY2(session.save(), qPrintable(session.lastError()));
+            }
+            QVERIFY(session.createProject(QStringLiteral("other"), {}));
+        }
+    }
+
+    // A project kept as a .zip stores no set-aside results, so the message says that they go when it is closed, and names
+    // the folder they are in; again after a save, which moves the folder. Saved to a folder they are kept there.
+    void keptResultsOfAnArchiveAreSaidToGoWhenItIsClosed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString archive = root.filePath(QStringLiteral("scan.zip")), folder = root.filePath(QStringLiteral("folder"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->readyForEdit(), 60000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), true, false), qPrintable(session.lastError()));
+        QVERIFY(session.createProject(QStringLiteral("other"), {}));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto ready = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        const QString kept = QStringLiteral("/analysis/.edi-set-aside/kept-1");
+        const auto place = [&] { return QString::fromStdString(edi::link_folder(project->project())) + kept; };
+        QVERIFY(QDir().mkpath(place()));
+        QVERIFY(write(place() + QStringLiteral("/results.csv"), "earlier\n"));
+        QSignalSpy said(project, &ProjectViewModel::message);
+        const auto last = [&] { return said.isEmpty() ? QString() : said.last().first().toString(); };
+        const auto words = [&](const QString& reason) {
+            return reason + QStringLiteral("Earlier results of this scan are in ") + QDir::toNativeSeparators(place()) +
+                   QStringLiteral(" only until the project is closed. To keep them, copy them from there or save the "
+                                  "project to a folder.");
+        };
+        project->takeSetAside();
+        QTRY_COMPARE(last(), words(QString()));
+        const QString first = place(), moved = QStringLiteral("The project works in another folder now. ");
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY(place() != first);
+        QTRY_COMPARE(last(), words(moved));
+        QCOMPARE(bytes(place() + QStringLiteral("/results.csv")), QByteArray("earlier\n"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        QTRY_COMPARE(last(), moved + QStringLiteral("Earlier results of this scan are kept in ") + QDir::toNativeSeparators(folder + kept));
+        QCOMPARE(bytes(folder + kept + QStringLiteral("/results.csv")), QByteArray("earlier\n"));
     }
 
     // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
@@ -10142,7 +10221,7 @@ private slots:
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
         QCOMPARE(bytes(table), newer);
-        QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
+        QVERIFY(QFileInfo::exists(place + QStringLiteral("/analysis/.edi-set-aside/kept-1/results.csv")));
     }
     void partialScanResultsAskFirst() {
         QFETCH(bool, some);

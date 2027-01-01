@@ -177,7 +177,7 @@ def group_label(node):
 
 def observe_bold_group(page_path, group, tutorials, folder):
     """The weights of two menu labels as this page shows them; None for a hidden label."""
-    from tests.system.py.test_tutorial_pattern_toolbar import chromium  # noqa: PLC0415
+    from tests.fixtures.report_evolution.observe_browser import chromium  # noqa: PLC0415
 
     folder.mkdir()
     selectors = [css_path(group_label(node)) for node in [group, tutorials]]

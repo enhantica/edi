@@ -901,7 +901,9 @@ class ScanRefreshTests : public QObject {
         const std::string once = file("once.xye", "12010 19981 1\n");
         const auto check = [&](const edi::BraggPdExperiment& held) {
             QCOMPARE(data_of(held).intensity_meas.get().at(10), 19981.0);
-            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), 1.0);
+            // All rows with an uncertainty state the same one, so nobody measured it: each takes the square root of its
+            // counts (ADR-0126).
+            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), std::sqrt(19981.0));
             auto next = loaded(once);
             const double scale = next.linked_structures.front()->scale.value.get();
             QVERIFY(!edi::follow_intensity_unit(next, data_of(held)));

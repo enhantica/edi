@@ -243,7 +243,7 @@ class FitOracle final : public QObject {
         if(expected.size()!=static_cast<int>(ordered.size())) return {};
         // ADR-0019: the table contains independent symmetry parameters. The reference
         // comes directly from crysta's public maps, outside edi's marks/table model.
-        const auto external=crysta::load_project(QDir(root()).filePath(path).toStdString());
+        const auto external=crysta::load_project(QDir(root()).filePath(fixedProject(path)).toStdString());
         std::map<std::pair<std::string,std::string>,bool> independent;
         for (const auto& structure : external.structures) {
             const auto freedom=crysta::cell_freedom(structure.space_group);

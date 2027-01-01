@@ -874,6 +874,22 @@ TestCase {
         compare(Session.needsSaveAs, needsSaveAs, "The tour preserves Save versus Save as behavior");
         compare(JSON.stringify(SettingsProof.projectFolderBytes(folder)), bytes, "The tour never changes any bytes in the user's project directory");
     }
+    // ADR-0064: a group on Main or Extra is named on its tab's card in Getting around, and a group on another tab has a
+    // step of its own in Sidebar in depth.
+    function tourOfTab(tab) {
+        return ["sideBar.tab.basic", "sideBar.tab.extras"].includes(tab) ? "interface" : "tour-sidebar";
+    }
+    function explainsGroup(step, page, tab, group) {
+        if (step.page !== page)
+            return false;
+        if (tourOfTab(tab) === "tour-sidebar")
+            return step.target === group.objectName;
+        // "Main holds Structures, Space group and Cell." names them; "Structures (1)" counts what the group lists.
+        const held = /^\w+ holds (.+?)\.(?:\s|$)/.exec(step.text);
+        return step.target === tab && held !== null
+            // The parameter table carries no title of its own.
+            && held[1].split(/, | and /).includes(group.title.replace(/ \(\d+\)$/, "") || "Parameters");
+    }
     function test_every_page_tab_and_group_has_an_anchored_tour_step_data() {
         const rows = [];
         for (const page of ["project", "structure", "experiment", "analysis", "report"])
@@ -904,7 +920,7 @@ TestCase {
         }[data.page];
         AppState.open(pageIndex);
         verify(waitForPolish(app), "The independent workflow census follows page layout");
-        const page = Ui.page(app), names = [];
+        const page = Ui.page(app), names = [], groupTabs = {};
         if (data.kind === "appbar") {
             names.push("appBar.tab." + data.page);
         } else if (data.kind === "main") {
@@ -920,9 +936,12 @@ TestCase {
                     names.push(tab.objectName);
                 } else {
                     Ui.click(test, Probe, app, tab.objectName);
+                    finishPages();
                     for (const group of Render.descendants(page))
-                        if (group.objectName.startsWith("group.") && Ui.inPane(Ui.target(group)) && !names.includes(group.objectName))
+                        if (group.objectName.startsWith("group.") && Ui.inPane(Ui.target(group)) && !names.includes(group.objectName)) {
                             names.push(group.objectName);
+                            groupTabs[group.objectName] = {tab: tab.objectName, group: {objectName: group.objectName, title: group.title}};
+                        }
                 }
             }
         }
@@ -930,12 +949,10 @@ TestCase {
         const defaultViews = {structure: ["mainArea.tab.structure", "structure.view.plot"],
             experiment: ["mainArea.tab.pattern", "chart.view.main"]};
         const defaultView = data.kind === "main" ? defaultViews[data.page] : null;
-        const tourIds = data.kind === "sidebar" ? ["interface", "tour-sidebar"] :
-            [data.kind === "groups" ? "tour-sidebar" : "interface"];
+        const tourIds = ["sidebar", "groups"].includes(data.kind) ? ["interface", "tour-sidebar"] : ["interface"];
         for (const id of tourIds) {
             const steps = tourSteps(id);
-            const expected = data.kind === "sidebar" ? names.filter(name =>
-                ["sideBar.tab.basic", "sideBar.tab.extras"].includes(name) === (id === "interface")) : names;
+            const expected = tourIds.length > 1 ? names.filter(name => tourOfTab(groupTabs[name]?.tab ?? name) === id) : names;
             const indices = expected.map(name => {
                 const found = steps.findIndex(step => {
                     // Getting around introduces Project by taking the learner there from Home.
@@ -943,6 +960,11 @@ TestCase {
                         return step.page === "home" && step.target === "home.start" && step.check === "page:project";
                     if (defaultView && name === defaultView[0] && step.target === defaultView[1])
                         return step.page === data.page;
+                    if (data.kind === "groups")
+                        return explainsGroup(step, data.page, groupTabs[name].tab, groupTabs[name].group);
+                    // A step on a group explains the tab it opens for it.
+                    if (data.kind === "sidebar" && step.page === data.page && "sideBar.tab." + step.tab === name)
+                        return true;
                     return step.target === name && (step.page === data.page || step.check === "page:" + data.page);
                 });
                 verify(found >= 0, "Every applicable page tab and key group has its own written step: " + data.page + " " + name);
@@ -959,6 +981,7 @@ TestCase {
                     ++current;
                 }
                 finishPages();
+                settleCard();
                 const step = steps[index], item = target(step.target);
                 const pageAction = step.check === "page:" + data.page;
                 if (!pageAction)
@@ -966,15 +989,19 @@ TestCase {
                 if (data.page === "experiment" && step.target === "group.background_estimate") {
                     const earlier = steps.slice(0, index).filter(card =>
                         card.page === "experiment" && card.target.startsWith("sideBar.tab."));
-                    verify(earlier.length > 0 && earlier[earlier.length - 1].target === "sideBar.tab.tools",
-                        "Sidebar in depth introduces Experiment Tools before opening Background estimate");
+                    // The first card on a tab's groups names the tab it opens, unless a card on the tab itself came before.
+                    verify(/^On the \*\*Tools\*\* tab: /.test(step.text) || earlier[earlier.length - 1]?.target === "sideBar.tab.tools",
+                        "Sidebar in depth introduces Experiment Tools with Background estimate or before it");
                     verify(one(Ui.page(app), "sideBar.tab.tools").checked,
                         "The Background estimate step visibly selects Experiment Tools");
                 }
+                if (data.kind === "sidebar" && step.target !== name)
+                    verify(one(Ui.page(app), name).checked, "The step on a group opens the tab it explains: " + name);
                 if (step.target.includes(".tab.") && item.enabled && !pageAction && !step.check)
                     verify(item.checked, "The tour opens the tab it explains: " + step.target);
-                const anchor = Ui.target(item);
-                verify(Ui.rendered(anchor), "The described tab or group header is visible beside its callout");
+                // A step on a group frames the whole open group, so its card stands beside that and not its header alone.
+                const anchor = step.target.startsWith("group.") ? item : Ui.target(item);
+                verify(Ui.rendered(Ui.target(item)), "The described tab or group header is visible beside its callout");
                 if (defaultView && name === defaultView[0] && step.target === defaultView[1]) {
                     verify(target(name).checked, "The whole-view explanation shows its actual default tab");
                     let view = item;
@@ -1088,7 +1115,8 @@ TestCase {
             .filter(check => check.startsWith("example:"));
         if (opened.length > 0)
             return opened[opened.length - 1].slice("example:".length);
-        return steps[index].page === "analysis" ? placementFixtures().placementCases[id] ?? "" : "";
+        // The fit and the table of the measured points need the lesson's data.
+        return steps[index].page === "analysis" || steps[index].target === "data.list" ? placementFixtures().placementCases[id] ?? "" : "";
     }
     // The agreement table and the numbers of the fit results exist only after a fit, so these steps open a saved one.
     function needsFittedResults(step) {
@@ -1318,8 +1346,7 @@ TestCase {
             compare(authoredStep, data.index, "The real preceding actions land on the requested dialog control");
         } else if (selectStep) {
             // Replace the initial card's queued page change with the one being measured.
-            selectAuthoredStep(data.index);
-            panel.show();
+            jumpToStep(data.index);
         } else if (app.appBarCentralTabs.currentIndex !== pageIndex) {
             // The first card still opens its own page while it arrives.
             waitForCard();
@@ -1803,32 +1830,39 @@ TestCase {
         }, 5000, direction + " reaches the named authored step");
         return expectSidebarArrival(step, group.objectName, direction);
     }
-    function jumpToSidebarStep(index) {
+    function jumpToStep(index) {
         selectAuthoredStep(index);
         panel.show();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
+        }, cardLimit, "The step is shown, or its control is not there yet");
+        if (panel.targetAbsent && panel.current.target.startsWith("fit.results.")) {
+            // The dialog of the saved fit, opened as the placement of its steps opens it.
+            discoverStepControl(panel.current);
+        } else if (panel.targetAbsent && index > 0) {
+            // Only the step before opens this control, a menu's entry or a dialog: reached as the user reaches it.
+            jumpToStep(index - 1);
+            press(one(panel, "tutorial.next"), "Next opens the control of the following card", false, false);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return authoredStep === index;
+            }, 60000, "Next goes on to the card of the opened control");
+        }
         settleCard();
     }
     function checkSidebarReturnRoutes(step, index, group, observe = () => {}) {
         if (index + panel.firstStep + 1 < panel.steps.length) {
-            if (/^menu:/.test(step.check || "")) {
-                // The next card names an entry of a menu that only this step opens: reached as the user reaches it.
-                jumpToSidebarStep(index);
-                press(one(panel, "tutorial.next"), "Next opens the menu of the following card", false, false);
-                tryVerify(() => {
-                    OnboardingProbe.advanceClock(100);
-                    return authoredStep === index + 1;
-                }, cardLimit, "Next goes on to the card of the opened menu");
-                settleCard();
-            } else {
-                jumpToSidebarStep(index + 1);
-            }
+            jumpToStep(index + 1);
             const reached = checkSidebarArrival(step, index, group, "Back", () =>
                 press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false));
             observe("Back", reached);
         }
         // Go elsewhere first, so even a jump from the last card is a step change.
-        jumpToSidebarStep(index > 0 ? index - 1 : index + 1);
-        const reached = checkSidebarArrival(step, index, group, "jump", () => jumpToSidebarStep(index));
+        jumpToStep(index > 0 ? index - 1 : index + 1);
+        const reached = checkSidebarArrival(step, index, group, "jump", () => jumpToStep(index));
         observe("jump", reached);
     }
     function checkSidebarOpeningCard(authored, index, group) {
@@ -1838,7 +1872,7 @@ TestCase {
         if (opening < 0)
             return;
         group.collapsed = true;
-        jumpToSidebarStep(opening);
+        jumpToStep(opening);
         verify(group.collapsed && Ui.exposed(group.titleArea),
             "The written opening card leaves the group closed and exposes its header");
         const header = Geometry.rect(group.titleArea, app.contentItem);
@@ -1884,7 +1918,7 @@ TestCase {
         checkSidebarOpeningCard(authored, data.index, group);
         checkSidebarReturnRoutes(step, data.index, group);
         if (data.index > 0) {
-            jumpToSidebarStep(data.index - 1);
+            jumpToStep(data.index - 1);
             checkSidebarArrival(step, data.index, group, "Next", () =>
                 press(one(panel, "tutorial.next"), "Next to the sidebar field", false, false));
         }
@@ -1960,8 +1994,8 @@ TestCase {
         // The independent scene rectangle excludes the title even when the
         // production locator resolves a titled field wrapper.
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
-        if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target))
-            return; // A page or global description is not an input-field target.
+        if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target) || wholeViewStep(step))
+            return; // A page or global description or a whole view is not an input-field target.
         if (/\.list$/.test(step.target))
             return; // The card explains the table: its first cell's field is not what the pointer aims at.
         const backgroundPosition = step.target.startsWith("background.position.");
@@ -3238,8 +3272,18 @@ TestCase {
         // Keep the selector while the known-red records still use its name.
         start("interface");
         const steps = tourSteps(), previous = data.index ? data.index - 1 : steps.length - 1;
-        selectAuthoredStep(previous);
-        panel.show();
+        if (steps[previous].target.startsWith("fit.results.")) {
+            // Its card goes on only after a fit of this project, which the step before starts.
+            jumpToStep(previous - 1);
+            press(one(panel, "tutorial.next"), "Start the fit whose results the card shows", true, false);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return panel.shownStep === panel.firstStep + previous && panel.opacity === 1 && !panel.settling;
+            }, requiredFitWaitMs(1), "The fit opens its results and their card");
+        } else {
+            jumpToStep(previous);
+        }
         settleTour();
         finishPages();
         // All transition durations are private test inputs, never wall-clock sleeps.
@@ -3721,22 +3765,25 @@ TestCase {
         verify(Examples.bundled(test, Session, "pd-neut-cwl_lbco-hrpt"), "The group census loads the independent bundled LBCO project");
         Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco-hrpt");
         finishPages();
-        const steps = tourSteps("tour-sidebar"), pages = ["home", "project", "structure", "experiment", "analysis", "report"];
-        const seen = [];
+        const pages = ["home", "project", "structure", "experiment", "analysis", "report"];
+        const seen = [], missing = [];
         for (let pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
             AppState.open(pageIndex);
             finishPages();
             const page = Ui.page(app), tabs = Render.descendants(page).filter(item => item.objectName.startsWith("sideBar.tab.") && item.enabled);
             for (const tab of tabs) {
                 Ui.click(test, Probe, app, tab.objectName);
+                finishPages();
                 const groups = Render.descendants(page).filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
                 for (const group of groups) {
                     const key = pages[pageIndex] + ":" + tab.objectName + ":" + group.objectName;
                     seen.push(key);
-                    verify(steps.some(step => step.page === pages[pageIndex] && step.target === group.objectName), "Every group in the live page/tab census has a tour step: " + key);
+                    if (!tourSteps(tourOfTab(tab.objectName)).some(step => explainsGroup(step, pages[pageIndex], tab.objectName, group)))
+                        missing.push(key + " " + group.title);
                 }
             }
         }
+        compare(missing.join(", "), "", "Every group in the live page/tab census is explained by its tour, under the title it shows");
         verify(seen.some(key => key.startsWith("experiment:sideBar.tab.extras:") && /peak/.test(key)), "The live census includes the Experiment Extra Peak group containing peak cutoff");
     }
     function test_analysis_order_and_every_filter_control_are_explained() {

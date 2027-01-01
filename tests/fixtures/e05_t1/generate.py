@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import runpy
 import shutil
 import subprocess
@@ -40,6 +41,11 @@ def arguments():
         action='store_true',
         help='fit every project the reference names again, as after an engine change',
     )
+    selection.add_argument(
+        '--saved',
+        action='store_true',
+        help='renew only the saved factors, where the save writes other digits of the same fit',
+    )
     args.add_argument(
         '--input-project', help='author one new registered case from its independent fixture input'
     )
@@ -66,6 +72,9 @@ def main():
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     if args.refit:
         refit(linked_engine_source, head)
+        return
+    if args.saved:
+        renew_saved()
         return
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
     manifest = {
@@ -187,6 +196,49 @@ def refit(engine, head):
             manifest['cases'] = list(pool.map(again, manifest['cases']))
     write_artifacts(manifest | {'edi_sha': head, 'crysta_sdk': engine})
     print(f'CLI oracle complete: {len(manifest["cases"])} projects', flush=True)
+
+
+def renew_saved():
+    """Renew the saved factors, and the input checksums, of the fixed projects; no fit changes.
+
+    The factors are regression pins of edi's own save. A fit that ends elsewhere than the
+    reference is refused, as is an input that holds other values than the one it was fitted from.
+    """
+    manifest = json.loads((HERE / 'cli.json').read_text())
+    with tempfile.TemporaryDirectory(prefix='cli-fit-reference-') as temporary:
+
+        def again(row):
+            source = ROOT / 'tests/fixtures/projects' / row['id'] / 'project'
+            private = Path(temporary) / row['id']
+            shutil.copytree(source, private)
+            command = [sys.executable, '-m', 'edi', 'fit', str(private), '--report', 'machine']
+            run = subprocess.run(
+                command, cwd=ROOT, text=True, capture_output=True, timeout=1800, check=True
+            )
+            record = dict(line.split('=', 1) for line in run.stdout.splitlines())
+            for key in ('iterations', 'status'):
+                if record[key] != row['record'][key]:
+                    raise RuntimeError(f'{row["id"]}: the fit has another {key}')
+            for key in ('reduced_chi_square', 'rwp'):
+                if not math.isclose(float(record[key]), float(row['record'][key]), rel_tol=5e-9):
+                    raise RuntimeError(f'{row["id"]}: the fit ends at another {key}')
+            saved = saved_agreement(private)
+            shutil.rmtree(private)
+            return saved, {
+                name: hashlib.sha256((source / name).read_bytes()).hexdigest()
+                for name in row['inputs_sha256']
+            }
+
+        rows = manifest['cases']
+        with ThreadPoolExecutor(2) as pool:
+            for row, (saved, inputs) in zip(rows, pool.map(again, rows), strict=True):
+                if 'saved_agreement' in row and saved != row['saved_agreement']:
+                    print(f'{row["id"]}: {row["saved_agreement"]} -> {saved}', flush=True)
+                    row['saved_agreement'] = saved
+                if inputs != row['inputs_sha256']:
+                    print(f'{row["id"]}: other input checksums', flush=True)
+                    row['inputs_sha256'] = inputs
+    (HERE / 'cli.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
 def saved_agreement(project):

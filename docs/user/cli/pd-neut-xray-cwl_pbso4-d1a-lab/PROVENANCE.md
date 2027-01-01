@@ -94,5 +94,5 @@ with Finger-Cox-Jephcoat asymmetry.
 | cell b (asymmetry-off) | 5.392858 | 0.00015 | 5.392876 | 5.393548 |
 | cell c (asymmetry-off) | 6.952913 | 0.00021 | 6.95293 | 6.953875 |
 
-From the former start the present model ends at the same reduced χ² (2.805), so the model makes the difference, not
-the start.
+From the former start this variant of the present model ends at the same reduced χ² (10.439), so the model makes the
+difference, not the start.

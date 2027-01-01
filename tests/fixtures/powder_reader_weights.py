@@ -2,8 +2,10 @@
 
 import codecs
 import gzip
+import math
 import pickle  # noqa: S403 - the committed fixture uses the restricted NumPy reader below
 import shutil
+import struct
 from pathlib import Path
 from typing import override
 
@@ -148,9 +150,20 @@ def source_for(directory, reader):
         source, rows = exp(directory)
         return source, rows, 19, True
     if reader == 'nexus':
-        source = ROOT / 'tests/fixtures/gsas_measured/held-duplicate.nxs'
-        rows = [(x, 1, 0 if x == 12010 else 1) for x in range(12000, 12021)]
-        return source, rows, 12010, False
+        # The file holds 12010 twice, first unmeasured: the measured row is the one held. Here the
+        # only row at 12014 is unmeasured too, and stays out of the fit.
+        held = (ROOT / 'tests/fixtures/gsas_measured/held-duplicate.nxs').read_bytes()
+        stated = [1.0] * 10 + [0.0] + [1.0] * 11
+        uncertainties = struct.pack('<22d', *stated)
+        assert held.count(uncertainties) == 1, 'The fixture stores its uncertainties once'
+        stated[15] = 0.0
+        source = directory / 'small.nxs'
+        source.write_bytes(held.replace(uncertainties, struct.pack('<22d', *stated)))
+        # Its measured rows all state 1, so each takes the square root of its count (ADR-0126).
+        rows = [(x, 1, 1) for x in range(12000, 12021)]
+        rows[10] = (12010, 19981, math.sqrt(19981))
+        rows[14] = (12014, 1, 0)
+        return source, rows, 12014, False
     if reader == 'gsas':
         source = directory / 'small.gss'
         source.write_text(
