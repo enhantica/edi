@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_removed_names.py
+    generated_projects: removed_names/projects.py
+    why: A joint project fits after one of its experiments went with its aliases and constraints.
+    assertion_feed: The names, values and Free boxes written into the files, and the exit code.
   - file: tests/system/py/test_tof_bank_order_fit.py
     generated_projects: bank_order/project.py
     why: A joint fit and a scan keep the identities in separately authored bank and file orders.
