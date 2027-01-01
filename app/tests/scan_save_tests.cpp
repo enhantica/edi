@@ -10618,7 +10618,8 @@ private slots:
         QVERIFY(changed);
         QVERIFY(QDir(other).isEmpty());
         QVERIFY(QFileInfo(scans).isDir() && !QFileInfo(scans).isSymLink());
-        const QString copied = QString::fromStdString(written.sequential_fit.data_dir) + QStringLiteral("/c.xye");
+        // The save wrote the scan's folder relative to the project.
+        const QString copied = QDir(stage).filePath(QString::fromStdString(written.sequential_fit.data_dir) + QStringLiteral("/c.xye"));
         QVERIFY2(QFileInfo(copied).canonicalFilePath().startsWith(QFileInfo(stage).canonicalFilePath()), qPrintable(copied));
         QFile file(copied);
         QVERIFY(file.open(QIODevice::ReadOnly));
