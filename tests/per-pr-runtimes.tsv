@@ -2261,6 +2261,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_layout.cpp::a 
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_layout.cpp::an edited cell changes its own characters only
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_layout.cpp::an edited item keeps its comment, its spacing and the lines around it
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_layout.cpp::the editor shows the rows the loader reads
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_text_values.cpp::a bare point is no description, and one in quotes or a text field is the text
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a copied project folder keeps a link that starts like CIF syntax
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a new experiment links a structure whatever its name starts with
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a structure reads back the atom name typed, with the CIF 2.0 heading and without
