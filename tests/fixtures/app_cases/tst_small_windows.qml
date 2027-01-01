@@ -136,18 +136,19 @@ TestCase {
     }
     // A scan's tab bar is longer than a pattern's: a pattern opened after it has the room its own bar needs.
     function test_switch_follows_the_tabs_shown() {
-        const pattern = "structure pattern", scan = "structure pattern evolution";
-        AppSizes.noteMainTabs("analysis", 400, pattern);
+        // A page of its own, as narrow as nothing once the case is over: the real pages keep their bars.
+        const page = "case", pattern = "structure pattern", scan = "structure pattern evolution";
+        AppSizes.noteMainTabs(page, 1, pattern);
         const before = AppSizes.switchWidth;
-        AppSizes.noteMainTabs("analysis", 900, scan);
+        AppSizes.noteMainTabs(page, 900, scan);
         const longer = AppSizes.switchWidth;
         verify(longer > before, "the longer bar needs a wider window");
         // No project for a moment keeps it; the same tabs, a little narrower, do too.
-        AppSizes.noteMainTabs("analysis", 400, "");
+        AppSizes.noteMainTabs(page, 1, "");
         compare(AppSizes.switchWidth, longer);
-        AppSizes.noteMainTabs("analysis", 899, scan);
+        AppSizes.noteMainTabs(page, 899, scan);
         compare(AppSizes.switchWidth, longer);
-        AppSizes.noteMainTabs("analysis", 400, pattern);
+        AppSizes.noteMainTabs(page, 1, pattern);
         compare(AppSizes.switchWidth, before);
     }
     function test_the_sidebar_slides_data() {
