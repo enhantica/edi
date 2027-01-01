@@ -198,15 +198,6 @@ error = "AssertionError tests/system/app/test_c18_t5_magnetic_isotropy.py:20"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_gsas]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Confirming the question on measured data does not refuse the file the test expects refused; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_gsas_measured_refusal.py:351"
-issue = "533"
-
-[[test]]
 nodeid = "tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-scan]"
 platforms = ["Linux"]
 owner = "slot B"
