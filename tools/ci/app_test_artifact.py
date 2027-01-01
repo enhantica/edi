@@ -22,6 +22,7 @@ APP_BUILD_MARKER = re.compile(rb'edi-build-commit:([0-9a-f]{40})([^\n]*)\n')
 # Small test programs of the Linux nightly (tools/ci/app-test-programs.sh), not built on macOS.
 LINUX_TESTS = (
     (
+        'build/app/app/edi_first_use_tests',
         'build/app/app/edi_time_left_tests',
         'build/app/app/edi_scan_refresh_tests',
         'build/app/app/edi_chart_hover_tests',

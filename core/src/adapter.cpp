@@ -4520,7 +4520,9 @@ std::vector<std::string> magnetic_setting_transforms(const Structure& s) {
     if (numbers.empty()) {
         return {};
     }
+    static std::mutex mutex;
     static std::map<int, std::vector<std::string>> cache;
+    const std::scoped_lock lock(mutex);
     const int number = numbers.front();
     if (const auto found = cache.find(number); found != cache.end()) {
         return found->second;
@@ -21089,6 +21091,17 @@ bool background_estimates_due(const Project& project) {
 }
 
 namespace {
+// crysta fills its table of peak shapes at the first use, without a lock. Opening a project starts two readers on threads
+// of their own, and when both came first the app crashed. Asked for here, before any thread runs, the table is ready.
+// The text names no peak shape, so crysta stops right after it has looked.
+const bool peak_shapes_ready = [] {
+    try {
+        static_cast<void>(crysta::experiment_from_edi_text("data_x\n\n_peak_profile.function none\n"));
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) - the refusal is expected
+    }
+    return true;
+}();
+
 // An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,
 // where the engine's own warnings go, and not at every calculation.
 void warn_of_zero_counts(const Project& project) {
