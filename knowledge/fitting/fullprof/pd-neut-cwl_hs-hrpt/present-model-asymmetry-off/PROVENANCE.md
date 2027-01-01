@@ -13,7 +13,7 @@ These values are not in `expected.json`.
 | Cl, B iso | 1.255(44) | 1.2005 |
 | H, B iso | 2.396(46) | 2.3478 |
 
-edi's values are those recorded in `expected.json` of the example.
+edi's values are those of its own fit of the same model.
 
 FullProf does not converge with the asymmetry of the present model (a0, b0 and b1 free, a1 = 0), written as Asy1, Asy2
 and Asy3 = -3 Asy4: it runs away from the project's start and from the result above, with relaxation factors of 0.05,

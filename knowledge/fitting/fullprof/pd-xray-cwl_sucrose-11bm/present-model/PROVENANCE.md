@@ -16,7 +16,7 @@ These values are not in `expected.json`.
 | W | 0.0000256(3) | - |
 | Y | 0.001839(16) | - |
 
-edi's values are those recorded in `expected.json` of the example.
+edi's values are those of its own fit of the same model.
 
 `fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is not kept: it is six comment lines and
 the included points of the experiment file, angle, intensity and s.u.
