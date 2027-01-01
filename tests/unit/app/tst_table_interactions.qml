@@ -147,13 +147,18 @@ Item {
             const table = Ui.find(group, "data.list");
             verify(table !== null);
             tryVerify(() => table.count > 0);
+            // A hidden page keeps its rows, so that a visit does not make them again; without an experiment they go.
+            const count = table.count;
+            verify(waitForRendering(surface), "The measured rows are drawn before the page is hidden");
+            const row = table.itemAtIndex(0);
+            verify(row !== null, "The first measured row is made");
             group.visible = false;
-            tryCompare(table, "model", null);
-            tryCompare(table, "count", 0);
+            compare(table.count, count, "A hidden table keeps its measured rows");
             group.visible = true;
-            tryVerify(() => table.count > 0);
+            tryVerify(() => table.itemAtIndex(0) === row, 2000, "The same row is there when the page is shown again");
+            compare(table.count, count, "Every measured row is there when the page is shown again");
             group.experiment = null;
-            tryCompare(table, "model", null);
+            tryCompare(table, "sourceModel", null);
             tryCompare(table, "count", 0);
             group.experiment = Session.project.currentExperiment;
             tryVerify(() => table.count > 0);
