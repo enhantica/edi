@@ -116,17 +116,13 @@ TestCase {
         project.undo();
         says("Success", shown);
 
-        // A width no fit starts from: refused, and still outdated.
+        // No pattern can be calculated with this width: the app takes the change back itself, and the result is current.
         const width = project.parameterNamed(data.width);
         verify(width);
+        const start = width.value;
         width.value = -1000;
-        says("Outdated", "");
-        const refusals = refused.count;
-        project.fit.start();
-        tryVerify(() => !project.fit.running, 60000);
-        compare(refused.count, refusals + 1);
-        says("Outdated", "");
-        project.undo();
+        tryVerify(() => Session.lastError.includes("The change was undone"), 30000, "the app says that it took the change back");
+        compare(width.value, start);
         says("Success", shown);
 
         project.fit.start();
@@ -210,7 +206,10 @@ TestCase {
 
         if (data.experiment === 0) {
             // With no point left there is no pattern: the app takes that change back itself, and the result is current.
-            exclude(-1000, 1000);
+            // A new region starts at the last point, so it is first moved beyond the data, where it excludes nothing.
+            exclude(170, 1000);
+            says("Success", shown);
+            regions.setStart(before, -1000);
             tryVerify(() => Session.lastError.includes("no point remains to calculate"), 30000, "the app says why it took the change back");
             says("Success", shown);
             takenBack();
