@@ -7748,8 +7748,9 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                         try {
                             bank->fit_points = crysta::parse_background_digest(points_of);
                         } catch (const std::invalid_argument&) {
-                            throw IoError("malformed _fit_result_bank.points_digest '" + points_of +
-                                          "' (need 16 lowercase hex digits): " + where);
+                            std::string refusal = "malformed _fit_result_bank.points_digest '";
+                            refusal.append(points_of).append("' (need 16 lowercase hex digits): ").append(where);
+                            throw IoError(refusal);
                         }
                     }
                 }
