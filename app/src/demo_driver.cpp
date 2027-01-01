@@ -5976,7 +5976,10 @@ void DemoDriver::next_action() {
         }
         if (action.startsWith(QLatin1String("timed-fit:"))) {
             const QStringList parts = action.split(QLatin1Char(':'));
-            timed_fit_then([this] { next_action(); }, parts.value(1).toInt(), parts.size() > 2 ? parts.at(2).toInt() : -1);
+            // The fit ends while its result is still being shown, when the project takes no change; a user's press comes after
+            // that, and so does the next action.
+            timed_fit_then([this] { QTimer::singleShot(0, this, [this] { next_action(); }); }, parts.value(1).toInt(),
+                           parts.size() > 2 ? parts.at(2).toInt() : -1);
             return;
         }
         // The scan files read so far, for the desk check of edi ADR-0102 rule 6: the total, the reads since the last
