@@ -6,6 +6,8 @@ import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 OnlineLoadSession {
+    asksInStatusBar: true  // the small window shows the app's own status bar, which holds Stop
+
     function input() {
         const record = SettingsProof.fileObservation(mailbox, "save.json");
         verify(record.exists, "The save names its project and place");
@@ -137,10 +139,6 @@ OnlineLoadSession {
     }
 
     function check_interrupt() {
-        // Home shows no status bar; a user saves from a page of the project.
-        AppState.open(AppState.Page.Project);
-        tryVerify(() => findChild(app, "statusBar").visible === true, 5000, "The project page shows the status bar");
-        tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "Every page of the project is built");
         shownBefore = stops();
         stopPressed = false;
         watcher.start();

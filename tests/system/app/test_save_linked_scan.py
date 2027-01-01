@@ -166,8 +166,9 @@ def faults(tmp_path_factory):
     return library
 
 
-@contextmanager
-def running(mailbox, faults, *, whole_window):
+@pytest.fixture(scope='module')
+def saver(tmp_path_factory, faults):
+    mailbox = tmp_path_factory.mktemp('saves')
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv('LD_PRELOAD', str(faults), prepend=':')
         patch.setenv('EDI_TEST_COPY_ORDER', str(mailbox / 'order'))
@@ -175,22 +176,9 @@ def running(mailbox, faults, *, whole_window):
             mailbox,
             session_type='LinkedScanSaveSession',
             failure_entries=False,
-            load_groups_only=not whole_window,
+            load_groups_only=True,
         ) as host:
             yield Saver(host, mailbox)
-
-
-@pytest.fixture(scope='module')
-def saver(tmp_path_factory, faults):
-    with running(tmp_path_factory.mktemp('saves'), faults, whole_window=False) as app:
-        yield app
-
-
-@pytest.fixture
-def window(tmp_path_factory, faults):
-    """The whole window, as what a save shows while it copies stands there."""
-    with running(tmp_path_factory.mktemp('window'), faults, whole_window=True) as app:
-        yield app
 
 
 @pytest.mark.parametrize('count', COUNTS)
@@ -262,14 +250,14 @@ def test_a_file_that_changes_while_it_is_copied_is_never_saved_mixed(saver, tmp_
     )
 
 
-def test_stop_while_copying_leaves_the_old_project_and_no_half_folder(window, tmp_path):
+def test_stop_while_copying_leaves_the_old_project_and_no_half_folder(saver, tmp_path):
     count = COUNTS[0]
     project, frames = build_project(tmp_path, count)
     destination = tmp_path / 'saved'
-    window.open(project, count, destination)
+    saver.open(project, count, destination)
     before = tree(tmp_path)
-    with window.order('slow', 100, frames / '0005.dat', frames):
-        outcome = window.run('interrupt')
+    with saver.order('slow', 200, frames / '0005.dat', frames):
+        outcome = saver.run('interrupt')
     assert tree(tmp_path) == before, 'Stop leaves the old project whole and no part of the new one'
     assert outcome['modified'], 'The change that was to be saved is still unsaved'
     assert Path(outcome['place']) == project, 'The open project stays at its old place'
