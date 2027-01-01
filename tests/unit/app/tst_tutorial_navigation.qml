@@ -194,7 +194,18 @@ TestCase {
         panel = null;
         chooser = null;
     }
+    // While one card gives way to the next the app takes no press, so the user's comes after it (AppState.cardMoving).
+    function waitForCard() {
+        tryVerify(() => {
+            if (AppState.cardMoving) {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+            }
+            return !AppState.cardMoving;
+        }, cardLimit, "The change to the next card ends before the user's press");
+    }
     function press(item, why, startsFit, settle = true) {
+        waitForCard();
         tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000, "The real tutorial action is exposed and enabled: " + why);
         verify(waitForPolish(item), "Tutorial input follows its control's layout: " + why);
         app.update();
@@ -674,10 +685,15 @@ TestCase {
         const total = tourSteps().length;
         keyClick(Qt.Key_Right, Qt.NoModifier, 0);
         progress(2, total);
+        waitForCard();
         keyClick(Qt.Key_Left, Qt.NoModifier, 0);
         progress(1, total);
+        waitForCard();
         keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
-        tryCompare(panel, "visible", false, 2000, "Escape stops the tour through actual keyboard input");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return !panel.visible;
+        }, cardLimit, "Escape stops the tour through actual keyboard input");
         verify(!Session.hasProjectSetAside, "Escape also releases the tour's temporary-project ownership");
     }
     function test_progress_is_at_the_step_title_right() {
@@ -1305,6 +1321,8 @@ TestCase {
             selectAuthoredStep(data.index);
             panel.show();
         } else if (app.appBarCentralTabs.currentIndex !== pageIndex) {
+            // The first card still opens its own page while it arrives.
+            waitForCard();
             AppState.open(pageIndex);
         }
         finishPages();
@@ -1789,7 +1807,18 @@ TestCase {
     }
     function checkSidebarReturnRoutes(step, index, group, observe = () => {}) {
         if (index + panel.firstStep + 1 < panel.steps.length) {
-            jumpToSidebarStep(index + 1);
+            if (/^menu:/.test(step.check || "")) {
+                // The next card names an entry of a menu that only this step opens: reached as the user reaches it.
+                jumpToSidebarStep(index);
+                press(one(panel, "tutorial.next"), "Next opens the menu of the following card", false, false);
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    return authoredStep === index + 1;
+                }, cardLimit, "Next goes on to the card of the opened menu");
+                settleCard();
+            } else {
+                jumpToSidebarStep(index + 1);
+            }
             const reached = checkSidebarArrival(step, index, group, "Back", () =>
                 press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false));
             observe("Back", reached);
@@ -1952,7 +1981,7 @@ TestCase {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.firstStep + data.index && panel.opacity === 1 && Ui.rendered(panel.background);
-        }, 2000, "The actual selected callout completes its fade and positional settling before pixel measurement");
+        }, cardLimit, "The actual selected callout completes its fade and positional settling before pixel measurement");
         // A table's columns and its scrolling may still move the field once the card has settled.
         let still = 0, last = "";
         tryVerify(() => {
@@ -3040,16 +3069,18 @@ TestCase {
         analysis: AppState.Page.Analysis,
         report: AppState.Page.Report
     })
+    readonly property int cardLimit: 20000
     function settleCard(fast = false) {
         const settled = () => !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
         if (fast && settled())
             return;
-        // The card waits up to three real seconds for its control to stay in place.
+        // The card waits up to six real seconds for its control to stay in place, and then fades in over several
+        // painted frames. A busy machine paints few of them, so the limit is far above what a user waits.
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
             return settled();
-        }, 5000, "The card finishes moving to its step before it is measured");
+        }, cardLimit, "The card finishes moving to its step before it is measured");
     }
     function proveStepContext(step, currentPageOnly = false) {
         if (!currentPageOnly)
