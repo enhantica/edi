@@ -4983,7 +4983,7 @@ struct AssistantViewModel::State {
         QMetaObject::Connection calculation_wait;
         qsizetype step = 0;
         bool manual_takeover = false;
-        bool dialog_opened=false, dialog_delivery=false;
+        bool dialog_opened = false, dialog_delivery = false, dialog_dismissed = false;
         bool confirmation_accepted=false, confirmation_consumed=false;
     };
     std::shared_ptr<NativeCreateWidget> native_create_widget;
@@ -5578,7 +5578,14 @@ struct AssistantViewModel::State {
         if (showing_actions) try { emit owner.actionManualTakeover(); } catch (...) {}
         if (!original_request()) return false; // A never cancels/acts through new B.
         if (manual_request_current())
-            native_supersede_operation(original_widget && original_widget->taken_over ? QObject::tr("Finish the current manual input first") : widget_outcome_error);
+            native_supersede_operation(
+                original_creation && original_creation->normal_project_only &&
+                        !original_creation->confirmation_accepted
+                    ? QObject::tr("The user took over or closed the Create project window, so no "
+                                  "project was created")
+                : original_widget && original_widget->taken_over
+                    ? QObject::tr("Finish the current manual input first")
+                    : widget_outcome_error);
         // A handler must not run its old action against a replacement project,
         // window/helper or reentrant successor admitted during cancellation.
         return original_owner() && !native_widget && !native_create_widget && native_records.size() == entries && widget_input.get() == helper &&
@@ -15818,12 +15825,22 @@ struct AssistantViewModel::State {
     bool project_create_current(const std::shared_ptr<NativeCreateWidget>& run) const noexcept {
         try{return normal_project_create_current(run->owner_handoff);}catch(...){return false;}
     }
+    // Whether the user closed the Create dialog, however they did it: it had opened, and it goes
+    // without its OK.
+    static bool create_dialog_dismissed(const NativeCreateWidget& run) {
+        return run.normal_project_only && !run.confirmation_accepted &&
+               (run.dialog_dismissed ||
+                (run.dialog_opened && (!run.form || !run.form->property("opened").toBool())));
+    }
     // Create not shown: its dialog is closed, the project is created as with Show actions off.
     bool create_project_step_failed(const std::shared_ptr<NativeCreateWidget>& run,const QString& message,bool uncertain) noexcept {
         try {
             const auto creation=run->owner_handoff;
-            if(!run->normal_project_only || !creation || uncertain || run->manual_takeover || run->confirmation_accepted || run->confirmation_consumed ||
-                creation->adopted || !step_admitted(run->call) || !project_create_current(run))return false;
+            if (!run->normal_project_only || !creation || uncertain || run->manual_takeover ||
+                create_dialog_dismissed(*run) || run->confirmation_accepted ||
+                run->confirmation_consumed || creation->adopted || !step_admitted(run->call) ||
+                !project_create_current(run))
+                return false;
             const auto step=step_begin();
             if(!step || step->failed)return false;
             const auto held=step_owner(step);
@@ -16000,7 +16017,16 @@ struct AssistantViewModel::State {
         if (!create_widget_owned(run) || step_cancelling(run->call)) return;
         const auto receiver = run->receiver;
         const auto wanted=run->step>=0 && run->step<run->inputs.size()?run->inputs.at(run->step).target:QString{};
-        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
+        QString message = [&] {
+            try {
+                return create_dialog_dismissed(*run) ? QObject::tr(
+                                                           "The user closed the Create project "
+                                                           "window, so no project was created")
+                                                     : control_message(reason);
+            } catch (...) {
+                return reason;
+            }
+        }();
         work_latch_control(run->call,{},"control_refusal",branch,{},wanted);
         // Which guard refused the cue, in the run log: the control, the branch and the reason.
         try { qInfo().noquote() << "assistant: Show actions cue refused at" << wanted << "branch" << branch << "reason" << message; } catch (...) {}
@@ -17451,7 +17477,10 @@ struct AssistantViewModel::State {
             if (!current()) return false;
             work_end("retired","workspace_revoked");
             if(!current())return false;
-            work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
+            work_cancel_failure();
+            // What stopped a connection before any work began is told with the work that follows it.
+            if(!work_reports.attempt().isEmpty() || !work_has_diagnostic())work_reports.retireScope();
+            work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
             work_registration={};work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
             forget_open_conversation(); invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
             generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_rpc_rows.clear(); generic_rpc_turns.clear();
@@ -22545,6 +22574,7 @@ bool AssistantViewModel::observeCreateDialog(QObject* form,const QString& intent
         }
         if(outcome=="rejected") {
             if(form->property("result").toInt()!=0)return false;
+            run->dialog_dismissed = true;
             s->create_widget_refuse(run,QStringLiteral("The original Create dialog was cancelled before this request committed"));
             return true;
         }

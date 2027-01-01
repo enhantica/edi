@@ -180,6 +180,8 @@ class AssistantWidgetInput final : public QObject {
     // Frames waited for a ComboBox popup to open after its release, before it is opened directly.
     int choice_open_waits_ = 0;
     QString original_text_;
+    qsizetype typed_ = 0;   // characters of a form field's text typed so far
+    int typed_length_ = 0;  // how long the field's text was then
     QPointer<QObject> choice_popup_;
     QPointer<QQuickItem> choice_content_, choice_row_, search_header_, search_editor_;
     QString choice_text_, search_written_;  // the search text the assistant wrote into the open list, empty until then

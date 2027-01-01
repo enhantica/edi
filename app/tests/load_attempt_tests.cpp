@@ -8232,6 +8232,24 @@ private slots:
         QVERIFY(saved("own", "") != without);  // the project's own correlation does count
     }
 
+    // A description is read back with each of its Returns, also when it is nothing else.
+    void aDescriptionKeepsItsReturns() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        edi::Project held = edi::load_project(
+            EDI_SOURCE_DIR
+            "/tests/fixtures/background_estimate/projects/fitted-auto-line-segment");
+        int index = 0;
+        for (const char* text :
+             {"\n", "\n\n\n", "Words.\n", "Words.\n\nMore.\n\n\n", "\nWords."}) {
+            held.metadata.description = text;
+            const std::string folder = root.filePath(QString::number(++index)).toStdString();
+            edi::save_project(held, folder);
+            const std::string read = edi::load_project(folder).metadata.description;
+            QCOMPARE(QByteArray::fromStdString(read), QByteArray(text));
+        }
+    }
+
     // The structure view the project saves is an edit (edi ADR-0149): one step, which Undo takes back with the view.
     void structureViewSettingIsAStep() {
         Session session(nullptr);

@@ -27,7 +27,8 @@
 namespace edi_app {
 namespace {
 // Actual matched RemotePointer/RemoteController prior art, not blocking waits.
-constexpr int move_ms = 500, press_ms = 100, click_relaxation_ms = 500, navigation_ms = 100;
+constexpr int move_ms = 500, press_ms = 100, click_relaxation_ms = 500, navigation_ms = 100,
+              typing_ms = 8;
 
 // The popup header may place the original editor inside a layout item.
 QQuickItem* uniqueSearchEditor(const QQuickItem& header) {
@@ -1108,7 +1109,10 @@ void AssistantWidgetInput::advanceRelease(const std::shared_ptr<Request>& reques
         step_ = Step::ChoiceOpenWait; timer_.start(0); return;
     }
     if (request_->kind != Kind::ParameterFilter && request_->kind != Kind::StagedText && request_->kind != Kind::Choose && request_->kind != Kind::SearchChoice && request_->kind != Kind::FormText) { if(self)self->stop(request,id,true, {}, false); return; }
-    step_ = Step::Select; pace(click_relaxation_ms); return;
+    typed_ = 0;
+    step_ = Step::Select;
+    pace(click_relaxation_ms);
+    return;
 }
 void AssistantWidgetInput::advanceChoiceOpenWait(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
@@ -1275,13 +1279,26 @@ void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request
     {
         const auto release = qScopeGuard([self,old] { if (self) self->injecting_ = old; });
         // A form field is typed into as a user types (owner record 2026-10-16): its text selected,
-        // then each character a real key event.
-        if (request->kind == Kind::FormText && editor->property("text").toString() != request->value) {
-            bool typed = key(Qt::Key_A, Qt::ControlModifier);
+        // then each character a real key event. For at most a frame at a time: the window stays
+        // alive while a long text is typed, and the limits of a shown step hold.
+        if (request->kind == Kind::FormText &&
+            (typed_ > 0 || editor->property("text").toString() != request->value)) {
+            if (typed_ > 0 && editor->property("length").toInt() != typed_length_) {
+                fail(request, id, ControlCause::Superseded,
+                     QT_TR_NOOP("The original draft owner or text changed"), true);
+                return;
+            }
+            QElapsedTimer frame;
+            frame.start();
+            bool typed = typed_ > 0 || key(Qt::Key_A, Qt::ControlModifier);
             if (typed && request->value.isEmpty()) typed = key(Qt::Key_Backspace);
-            for (const QChar character : request->value) {
-                if (!typed) break;
-                typed = key(0, Qt::NoModifier, QString(character));
+            while (typed && typed_ < request->value.size() && frame.elapsed() < typing_ms)
+                typed = key(0, Qt::NoModifier, QString(request->value.at(typed_++)));
+            if (typed && typed_ < request->value.size()) {
+                typed_length_ = editor->property("length").toInt();
+                emit inputProgress();
+                if (self && serial_ == id && request_ == request) timer_.start(0);
+                return;
             }
             if (!typed) {
                 if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original form field did not receive its typing"), true);
