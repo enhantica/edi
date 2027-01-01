@@ -1189,6 +1189,22 @@ def test_the_stack_of_a_crashed_program_is_kept_with_its_test(pytester, monkeypa
     assert '#0 lib1.so+0x1 inner0' in result.stdout.str(), 'The log has the stack too'
 
 
+def test_the_names_of_a_stack_replace_its_addresses_once_they_are_complete(tmp_path):
+    bare = '\nReceived signal 11\n#0 lib.so+0x1\n#1 lib.so+0x2\nNamed:\n#0 lib.so+0x1 draw()\n'
+    (tmp_path / 'crash-1.txt').write_text(bare, encoding='utf-8')
+    assert outcomes.crash_stacks(tmp_path).splitlines() == bare.split('\n')[1:-1], (
+        'A stack that was cut keeps its addresses'
+    )
+    whole = f'{bare}#1 lib.so+0x2 show()\nEnd of the stack\n'
+    (tmp_path / 'crash-2.txt').write_text(whole, encoding='utf-8')
+    assert outcomes.crash_stacks(tmp_path).splitlines() == [
+        'Received signal 11',
+        '#0 lib.so+0x1 draw()',
+        '#1 lib.so+0x2 show()',
+        'End of the stack',
+    ]
+
+
 def test_the_qt_tier_keeps_the_stack_of_a_crash(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     monkeypatch.setattr(qt_tier, 'limits', dict)

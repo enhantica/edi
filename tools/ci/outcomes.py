@@ -386,6 +386,9 @@ def crash_stacks(folder: str | Path) -> str:
     for file in sorted(Path(folder).glob('crash-*.txt')):
         text = file.read_text(encoding='utf-8', errors='replace')
         file.unlink()
+        # The bare addresses are for a program that ended before it had written the names.
+        if text.endswith('End of the stack\n') and '\nNamed:\n' in text:
+            text = text[: text.index('\n#0 ') + 1] + text.partition('\nNamed:\n')[2]
         shown = ''.join(f'{line[:200]}\n' for line in text.splitlines() if line)
         stacks.append(shown[: MESSAGE // 2].rpartition('\n')[0])
     return '\n'.join(stacks)

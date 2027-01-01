@@ -33,6 +33,7 @@ extern char** environ;
 
 namespace {
 
+constexpr std::array kSignals{SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
 constexpr int kFrames = 64;
 constexpr std::size_t kStackBytes = 128 * 1024;
 
@@ -63,7 +64,8 @@ void* fault_address(const void* context) {
 #endif
 }
 
-// The function's name, written by the system's own tool, or the exported name before `address` where there is none.
+// The function's name, written to stdout by the system's own tool, or the exported name before `address` where there is
+// none. stdout is `out` by now: the file actions of posix_spawn take memory, and a damaged heap may hold its lock.
 void name_frame(int out, const char* module, std::uintptr_t base, std::uintptr_t address, const char* exported) {
     std::array<char, 32> where{};
 #if defined(__APPLE__)
@@ -74,15 +76,11 @@ void name_frame(int out, const char* module, std::uintptr_t base, std::uintptr_t
 #else
     const bool fixed = reinterpret_cast<const Elf64_Ehdr*>(base)->e_type == ET_EXEC;
     std::snprintf(where.data(), where.size(), "0x%zx", static_cast<std::size_t>(fixed ? address : address - base));
-    const std::array<const char*, 6> command{"addr2line", "-fCpe", module, where.data(), nullptr, nullptr};
+    const std::array<const char*, 6> command{"addr2line", "-fCpse", module, where.data(), nullptr, nullptr};
 #endif
-    posix_spawn_file_actions_t actions{};
-    posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_adddup2(&actions, out, STDOUT_FILENO);
     pid_t child = 0;
     const int failed =
-        posix_spawnp(&child, command[0], &actions, nullptr, const_cast<char* const*>(command.data()), environ);
-    posix_spawn_file_actions_destroy(&actions);
+        posix_spawnp(&child, command[0], nullptr, nullptr, const_cast<char* const*>(command.data()), environ);
     int status = 0;
     if (failed == 0) waitpid(child, &status, 0);
     if (failed != 0 || status != 0) {
@@ -109,28 +107,38 @@ void write_stack(int out, int signal, const siginfo_t* info, const void* context
         first = fault != nullptr && count > 2 ? 1 : 0;
         if (first == 1) frames[1] = fault;
     }
-    for (int i = first; i < count; ++i) {
-        auto address = reinterpret_cast<std::uintptr_t>(frames[static_cast<std::size_t>(i)]);
-        if (i > first) --address;  // the call, not the line it returns to
-        Dl_info module{};
-        if (dladdr(reinterpret_cast<void*>(address), &module) == 0 || module.dli_fname == nullptr) {
-            std::snprintf(line.data(), line.size(), "#%d 0x%zx, in no module\n", i - first,
-                          static_cast<std::size_t>(address));
-            say(out, line.data());
-            continue;
+    // Every address first, which needs no other program, then the names.
+    for (const bool named : {false, true}) {
+        if (named) {
+            say(out, "Named:\n");
+            dup2(out, STDOUT_FILENO);
         }
-        const auto base = reinterpret_cast<std::uintptr_t>(module.dli_fbase);
-        const char* slash = std::strrchr(module.dli_fname, '/');
-        std::snprintf(line.data(), line.size(), "#%d %s+0x%zx ", i - first,
-                      slash != nullptr ? slash + 1 : module.dli_fname, static_cast<std::size_t>(address - base));
-        say(out, line.data());
-        name_frame(out, module.dli_fname, base, address, module.dli_sname);
+        for (int i = first; i < count; ++i) {
+            auto address = reinterpret_cast<std::uintptr_t>(frames[static_cast<std::size_t>(i)]);
+            if (i > first) --address;  // the call, not the line it returns to
+            Dl_info module{};
+            if (dladdr(reinterpret_cast<void*>(address), &module) == 0 || module.dli_fname == nullptr) {
+                std::snprintf(line.data(), line.size(), "#%d 0x%zx, in no module\n", i - first,
+                              static_cast<std::size_t>(address));
+                say(out, line.data());
+                continue;
+            }
+            const auto base = reinterpret_cast<std::uintptr_t>(module.dli_fbase);
+            const char* slash = std::strrchr(module.dli_fname, '/');
+            std::snprintf(line.data(), line.size(), "#%d %s+0x%zx%s", i - first,
+                          slash != nullptr ? slash + 1 : module.dli_fname, static_cast<std::size_t>(address - base),
+                          named ? " " : "\n");
+            say(out, line.data());
+            if (named) name_frame(out, module.dli_fname, base, address, module.dli_sname);
+        }
     }
     say(out, "End of the stack\n");
 }
 
 void on_signal(int signal, siginfo_t* info, void* context) {
-    // The handler is gone by now (SA_RESETHAND), so a second fault in here ends the program as without it.
+    alarm(60);  // ends the program if anything below waits, for a lock the broken program holds for instance
+    // A second signal, in here or in another thread, ends the program as without this handler, and the first stack stays.
+    for (const int each : kSignals) std::signal(each, SIG_DFL);
     std::array<char, 1100> name{};
     std::snprintf(name.data(), name.size(), "%s/crash-%ld.txt", g_folder.data(), static_cast<long>(getpid()));
     const int file = g_folder[0] != '\0' ? open(name.data(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : -1;
@@ -163,9 +171,9 @@ struct Install {
         sigaltstack(&stack, nullptr);
         struct sigaction action {};
         action.sa_sigaction = on_signal;
-        action.sa_flags = SA_SIGINFO | SA_ONSTACK | static_cast<int>(SA_RESETHAND);
+        action.sa_flags = SA_SIGINFO | SA_ONSTACK;
         sigemptyset(&action.sa_mask);
-        for (const int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(signal, &action, nullptr);
+        for (const int signal : kSignals) sigaction(signal, &action, nullptr);
     }
 };
 const Install g_install;
