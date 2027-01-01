@@ -500,7 +500,7 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
     single = tmp_path / 'named-single'
-    specimen(single, 'rounding-hides-line', route='joint')
+    specimen(single, 'rounding-hides-line', route='joint', alternate=True)
     project = edi.Project.load(single)
     assert len(project.experiments) == 2, 'The Single fit chooses one of two experiments'
     project.analysis.fitting_mode = 'single'
@@ -591,6 +591,10 @@ def check_refused_rounded_save(root, mode):
     project = edi.Project.load(root)
     fit = project.analysis.fit()
     assert fit.success, 'The first fit of the unrounded curve really succeeds'
+    fitted = coefficient(project).value
+    assert fitted == pytest.approx(0.4899966, rel=0, abs=1e-10), (
+        'The fit keeps the coefficient the independent curve was made with'
+    )
     before = (root / 'analysis/analysis.edi').read_bytes()
     occupied = root.parent / f'file-{mode}'
     occupied.write_text('The Save As parent is a regular file.\n')
@@ -608,7 +612,7 @@ def check_refused_rounded_save(root, mode):
     assert (root / 'analysis/analysis.edi').read_bytes() == before, (
         'The source analysis retains its original outcome after the saves fail'
     )
-    assert coefficient(project).value == pytest.approx(0.4899966, rel=0, abs=1e-14), (
+    assert coefficient(project).value == fitted, (
         'A refused save cannot adopt the rounded coefficient'
     )
     destination = root / 'reports/still-live.cif'
@@ -1016,8 +1020,9 @@ def check_rounded_fit_csv(crossing, reference, record, status, fit_row, fit_bank
         for bank, dry_bank in zip(banks, fit_banks, strict=True)
     ]
 
-    # Each bank has one free constant background, and the joint fit has equal weights.
-    dof = sum(count for count, _ in residuals) - len(banks)
+    # Each bank has one free constant background, the first its roughness coefficient as well, and
+    # the joint fit has equal weights.
+    dof = sum(count for count, _ in residuals) - len(banks) - 1
     assert int(record.find_value('_fit_result.degrees_of_freedom')) == dof
     written_reduced = Decimal(row['fit_result.reduced_chi_square'])
     reduced = sum(square for _, square in residuals) / dof

@@ -124,7 +124,9 @@ def write_warning_inputs(folder, paths, **details):
 
 def check_rounded_fit(rounded_saved):
     coefficient = file_coefficient(rounded_saved)
-    assert coefficient == 0.489997, 'Save rounds the fixed value across its independent Bragg sine'
+    assert coefficient == 0.489997, (
+        'Save rounds the fitted value across its independent Bragg sine'
+    )
     block = gemmi.cif.read_string(
         'data_analysis\n' + (rounded_saved / 'analysis/analysis.edi').read_text()
     ).sole_block()
@@ -595,7 +597,7 @@ def check_selected_single_fit_handoff(folder):
     folder.mkdir()
     source, saved = folder / 'joint', folder / 'saved'
     bad, good = folder / 'bad.csv', folder / 'good.csv'
-    specimen(source, 'rounding-hides-line', route='joint')
+    specimen(source, 'rounding-hides-line', route='joint', alternate=True)
     (folder / 'input.json').write_text(
         json.dumps({
             'selectedBank': {

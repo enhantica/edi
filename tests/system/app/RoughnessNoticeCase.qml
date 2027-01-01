@@ -606,7 +606,7 @@ TestCase {
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(inputs.newLineSaved),
                                "Save As rounds the coefficient across the second reflection");
         const saved = SettingsProof.text(inputs.newLineSaved, "experiments/bank.edi");
-        const coefficient = /^\s*_surface_roughness\.pitschke_a\s+([^\s]+)/m.exec(saved);
+        const coefficient = /^\s*_surface_roughness\.pitschke_a\s+([^\s(]+)/m.exec(saved);
         verify(coefficient && Number(coefficient[1]) === angles.rounded,
                "The second-line witness was saved above the independently placed Bragg sine");
         const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
