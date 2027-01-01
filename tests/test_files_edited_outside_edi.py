@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """A project edited in another program opens as edi wrote it, or is refused by name."""
 
+import re
 import shutil
 from pathlib import Path
 
@@ -45,6 +46,97 @@ def test_a_structure_added_after_a_fit_keeps_its_undo(fitted):
     assert 'structure.y2o3.cell.length_a' in (fitted / 'analysis/analysis.edi').read_text()
     assert _undone(fitted) == expected
     (fitted / 'structures/lbco.edi').unlink()
+    assert _undone(fitted) == expected
+
+
+def _replaced(folder, *names, old='y2o3'):
+    """Writes the structure file `old` under each of `names`, and links the data to the first."""
+    path = folder / f'structures/{old}.edi'
+    text = path.read_text()
+    path.unlink()
+    for name in names:
+        (folder / f'structures/{name}.edi').write_text(
+            text.replace(f'data_{old}', f'data_{name}', 1)
+        )
+    for path in (folder / 'experiments').glob('*.edi'):
+        path.write_text(path.read_text().replace(old, names[0]))
+
+
+def _cells(project):
+    return {one.name: float(one.cell.length_a.value) for one in project.structures}
+
+
+OUTDATED = "The last fit's results name what the project no longer has."
+
+
+@pytest.mark.parametrize(
+    'names', [('other', 'lbco'), ('other',), ('other', 'third')], ids=['two', 'one', 'two-alike']
+)
+def test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name(fitted, capfd, names):
+    _replaced(fitted, *(name for name in names if name != 'lbco'))
+    if 'lbco' in names:
+        shutil.copy(OTHER, fitted / 'structures')
+    project = edi.Project.load(str(fitted))
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+    before = _cells(project)
+    restored, _ = project._undo_fit()
+    # The fit changed the cell, so a value of it put back anywhere shows here.
+    assert _cells(project) == before
+    assert restored
+    assert not [name for name in restored if name.startswith('structure.')]
+
+
+def _without_fit_list(folder, correlations):
+    """Takes the fit's list away, as in an older file, and keeps the correlations named."""
+    path = folder / 'analysis/analysis.edi'
+    text = re.sub(r'loop_\n_fit_result_parameter\.id\n(?:.+\n)*', '', path.read_text())
+    lines = text.splitlines()
+    start = lines.index('_fit_parameter_correlation.id')
+    while lines[start].startswith('_'):
+        start += 1
+    end = start
+    while end < len(lines) and lines[end].strip():
+        end += 1
+    kept = [line for line in lines[start:end] if correlations(line)]
+    assert kept
+    path.write_text('\n'.join([*lines[:start], *kept, *lines[end:]]) + '\n')
+
+
+def test_by_shape_only_where_the_fit_names_no_structure(fitted):
+    expected = _undone(fitted)
+    _without_fit_list(fitted, lambda line: 'y2o3.' not in line)
+    shutil.copy(OTHER, fitted / 'structures')
+    assert _undone(fitted) == expected
+
+
+def test_by_shape_not_where_two_structures_fit(fitted):
+    _without_fit_list(fitted, lambda line: 'y2o3.' not in line)
+    _replaced(fitted, 'y2o3', 'twin')
+    project = edi.Project.load(str(fitted))
+    before = _cells(project)
+    project._undo_fit()
+    assert _cells(project) == before
+
+
+def test_the_correlations_name_the_structure_where_there_is_no_list(fitted):
+    _without_fit_list(fitted, lambda line: 'y2o3.' in line)
+    _replaced(fitted, 'other', 'third')
+    project = edi.Project.load(str(fitted))
+    before = _cells(project)
+    project._undo_fit()
+    assert _cells(project) == before
+
+
+def test_an_experiment_of_the_added_structures_name_changes_nothing(fitted):
+    (fitted / 'experiments/spodi.edi').rename(fitted / 'experiments/lbco.edi')
+    for file in ('experiments/lbco.edi', 'analysis/analysis.edi'):
+        path = fitted / file
+        path.write_text(re.sub(r'\bspodi\b', 'lbco', path.read_text()))
+    expected = _undone(fitted)
+    shutil.copy(OTHER, fitted / 'structures')
+    assert _undone(fitted) == expected
+    # Also in an older file, whose correlations name that experiment alone.
+    _without_fit_list(fitted, lambda line: 'y2o3.' not in line)
     assert _undone(fitted) == expected
 
 

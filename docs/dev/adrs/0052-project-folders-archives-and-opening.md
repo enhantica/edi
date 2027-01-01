@@ -63,8 +63,10 @@ not the project being read (measured with the app's software renderer, as on the
    its line. In `project.edi` a value can stand in single or double quotes and a comment can follow it; a save writes
    the item new, so opening names the comment. A byte-order mark before the first item of `project.edi` would hide that
    item from the save as well, so it is refused. The start values of the last fit name no structure when the project had
-   one only (`structure.cell.length_a`). After a structure file is added they belong to the structure that the fit's
-   list of parameters names, or else to the only one that has them all, and the other way round after one is removed.
+   one only (`structure.cell.length_a`). After a structure file is added, removed or replaced they belong to the structure
+   that the fit's list of parameters or its correlations name. When that one is gone they are left out, and opening says
+   that the last fit's results are outdated. Only where the record names no structure at all do they go to the one
+   structure that has them all. A structure renamed in another program counts as gone.
 
 1. **Where the project is.** The Project page's Location is the project's folder or `.zip`, never an internal
    temporary path. A project with none of its own yet says what it came from: *Not saved yet: example \<title>*, *Not

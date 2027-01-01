@@ -7124,9 +7124,8 @@ static bool read_project_record(Project& project, const fs::path& root, const st
         // line, in the writer's own grammar — parse_block's token stream erases the
         // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
         // bare `?` missing-value sentinel and a save-load changed a reachable user value. The
-        // grammar, exactly as the writer emits it: bare `?` is the empty sentinel; a
-        // double-quoted value is a LITERAL (quotes stripped, no interior quote); any other
-        // whitespace-free token is a literal; a value line the writer cannot produce refuses.
+        // grammar: a bare `?` is empty; a value in double or single quotes is what stands
+        // between them; any other word is itself; a comment can follow. Anything else refuses.
         // A tag compared whole, in any case, as crysta's reader compares it.
         const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
             return item.tag.size() == tag.size() &&
@@ -7870,49 +7869,77 @@ static bool is_start_of(const std::string& id, const std::string& name) {
 
 constexpr std::string_view kStructureStart = "structure.";
 
-// The one structure a fit's start values belong to where their ids name none: a project with one structure writes
-// `structure.cell.length_a`, one with several `structure.lbco.cell.length_a`, and a structure file can be added or removed
-// between the two. It is the one the fit's list or its correlations name, else the only one that has every such row.
-// Empty when that is not one.
-static std::string fitted_structure(const Project& project, const std::map<std::string, Parameter*>& slots, const Loop& rows) {
-    if (project.structures.size() < 2) return {};
+// The structure whose parameter `name` is (`lbco.cell.length_a`, `lbco.atom_site.La.occupancy`), which may be gone. Empty
+// for an experiment's parameter.
+static std::string structure_of_parameter(const std::string& name) {
+    constexpr std::array<std::string_view, 7> kinds{"cell.length_", "cell.angle_", "atom_site.", "atom_site_aniso.", "atom_site_moment.", "magnetic_form_factor.",
+                                                     "iso_"};
+    for (std::size_t dot = name.find('.'); dot != std::string::npos; dot = name.find('.', dot + 1))
+        if (std::ranges::any_of(kinds, [&](std::string_view kind) { return name.compare(dot + 1, kind.size(), kind) == 0; }))
+            return name.substr(0, dot);
+    return {};
+}
+
+// The structure that start values without a structure's name belong to. A project with one structure writes
+// `structure.cell.length_a`, one with several `structure.lbco.cell.length_a`, and a structure file can be added, removed or
+// replaced in between.
+struct FittedStructure {
+    std::string name;   // empty when it is not known
+    bool gone = false;  // the fit's record names it, but the project no longer has it
+};
+
+// The fit's list and its correlations say which one, by its name. Only where they name none at all is it the one structure
+// that has every such row: a value never goes to a structure that the record does not name.
+static FittedStructure fitted_structure(const Project& project, const std::map<std::string, Parameter*>& slots,
+                                        const std::vector<std::string>& gone, const Loop& rows) {
     std::set<std::string> named;
-    std::vector<std::string> keys;
-    for (const auto& structure : project.structures) keys.push_back(datablock_key(structure->name.value(), "structure"));
-    const auto note = [&](const std::string& name) {
-        for (const std::string& key : keys)
-            if (name.starts_with(key + ".")) named.insert(key);
+    const auto note = [&named](const std::string& name) {
+        if (std::string structure = structure_of_parameter(name); !structure.empty()) named.insert(std::move(structure));
     };
+    std::ranges::for_each(gone, note);
     for (const auto& member : project.fit_result.members) note(member->unique_name.value());
     for (const auto& pair : project.fit_result.correlations) {
         note(pair->parameter_unique_name_i.value());
         note(pair->parameter_unique_name_j.value());
     }
-    if (!named.empty()) return named.size() == 1 ? *named.begin() : std::string();
-    const int column = rows.column("_fit_parameter.id");
-    std::erase_if(keys, [&](const std::string& key) {
-        return std::ranges::any_of(rows.rows, [&](const auto& row) {
-            const std::string& id = row[static_cast<std::size_t>(column)];
-            return id.starts_with(kStructureStart) && !slots.contains(id) &&
-                   !slots.contains("structure." + key + id.substr(kStructureStart.size() - 1));
+    std::vector<std::string> present;
+    for (const auto& structure : project.structures) present.push_back(datablock_key(structure->name.value(), "structure"));
+    if (!named.empty()) {
+        std::erase_if(present, [&named](const std::string& name) { return !named.contains(name); });
+        return {present.size() == 1 ? present.front() : std::string(), present.empty()};
+    }
+    if (present.size() > 1) {
+        const int column = rows.column("_fit_parameter.id");
+        std::erase_if(present, [&](const std::string& name) {
+            return std::ranges::any_of(rows.rows, [&](const auto& row) {
+                const std::string& id = row[static_cast<std::size_t>(column)];
+                return id.starts_with(kStructureStart) && !slots.contains(id) &&
+                       !slots.contains("structure." + name + id.substr(kStructureStart.size() - 1));
+            });
         });
-    });
-    return keys.size() == 1 ? keys.front() : std::string();
+    }
+    return {present.size() == 1 ? present.front() : std::string(), false};
 }
 
-// The id that start value's row `id` has in the project as it is now; `fitted` as above. Else `id` itself.
+// The id that start value's row `id` has in the project as it is now. Empty for a row of a structure that is gone, and `id`
+// itself where nothing is known of it.
 static std::string present_start_id(const std::string& id, const Project& project,
-                                    const std::map<std::string, Parameter*>& slots, const std::string& fitted) {
-    if (!id.starts_with(kStructureStart) || slots.contains(id) || project.structures.empty()) return id;
+                                    const std::map<std::string, Parameter*>& slots, const FittedStructure& fitted) {
+    if (!id.starts_with(kStructureStart)) return id;
     const std::string rest = id.substr(kStructureStart.size());
-    std::string present;
-    if (project.structures.size() == 1) {
-        const std::string key = datablock_key(project.structures.front()->name.value(), "structure") + ".";
-        if (rest.starts_with(key)) present = "structure." + rest.substr(key.size());
-    } else if (!fitted.empty()) {
-        present = "structure." + fitted + "." + rest;
+    if (project.structures.size() > 1) {
+        if (slots.contains(id)) return id;
+        if (fitted.gone) return {};
+        const std::string present = "structure." + fitted.name + "." + rest;
+        return !fitted.name.empty() && slots.contains(present) ? present : id;
     }
-    return slots.contains(present) ? present : id;
+    if (!project.structures.empty()) {
+        const std::string key = datablock_key(project.structures.front()->name.value(), "structure") + ".";
+        if (const std::string present = "structure." + rest.substr(rest.starts_with(key) ? key.size() : 0);
+            present != id && slots.contains(present))
+            return present;
+    }
+    return fitted.gone ? std::string() : id;
 }
 
 // The last fit's correlations and the values its parameters started from, in the analysis file `where`.
@@ -7993,18 +8020,19 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         std::vector<TiedStartRow> tied_rows;
         const auto changes = older_unit_changes(block, project);
         std::map<std::string, Parameter> gone_starts;  // each read and checked as any other, and left out
-        const std::string fitted = fitted_structure(project, slot_map, *fit_rows);
+        const FittedStructure fitted = fitted_structure(project, slot_map, gone, *fit_rows);
         for (const auto& row : fit_rows->rows) {
             // An older file's position name is refused, never guessed.
             const std::string id = detail::current_parameter_reference(
                 legacy_ids, experiment_versions,
                 loop_cell(*fit_rows, row, "_fit_parameter.id", where));
             refuse_older_parameter_name(project, id);
-            const auto found = slot_map.find(present_start_id(id, project, slot_map, fitted));
+            const std::string present = present_start_id(id, project, slot_map, fitted);
+            const auto found = slot_map.find(present);
             const bool is_gone = found == slot_map.end();
-            // One of a parameter the fit's list names, or that the text applied to another file took away; any other is a
-            // typing error.
-            if (is_gone && !other_file_edited && (!gone.empty() || !project.fit_result.members.empty()) &&
+            // One of a structure or a parameter that the fit's record names, or that the text applied to another file took
+            // away; any other is a typing error.
+            if (is_gone && !present.empty() && !other_file_edited && (!gone.empty() || !project.fit_result.members.empty()) &&
                 std::ranges::none_of(gone, [&id](const std::string& name) { return is_start_of(id, name); }))
                 throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where}));
             Parameter* const slot = is_gone ? &gone_starts[id] : found->second;
