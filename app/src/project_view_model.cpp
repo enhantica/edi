@@ -7523,13 +7523,29 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
 }
 
 // The estimates of the background and the scale calculate the whole project: not while another experiment lacks its data.
-// `fitted` are the fitted backgrounds before the load.
+namespace {
+// The fitted backgrounds before a load, which clears the fit's list.
+struct FittedBefore {
+    explicit FittedBefore(const edi::Project& project) : fitted(edi::fitted_backgrounds(project)) {
+        for (const auto& experiment : project.experiments) names.insert(experiment->name.value());
+    }
+    // By its name; the values find one the load renamed after a detector bank.
+    bool of(const edi::ExperimentBase& loaded) const {
+        if (names.contains(loaded.name.value())) return fitted.contains(loaded.name.value());
+        const std::vector<double> held = edi::background_values(edi::capture_background(loaded));
+        return std::ranges::any_of(fitted, [&held](const auto& one) { return one.second == held; });
+    }
+    std::map<std::string, std::vector<double>> fitted;
+    std::set<std::string> names;
+};
+}  // namespace
+
 static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options,
-                                       const std::map<std::string, std::vector<double>>& fitted) {
+                                       const FittedBefore& before) {
     const bool waits = (options.background || options.scale) && !uncalculated_notice(project).isEmpty();
     const bool background = options.background;
     if (waits) options.background = options.scale = false;
-    edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options, fitted);
+    edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options, before.of(*project.experiments[at]));
     if (waits && !background) outcome.scaled.emplace();
     if (waits && background) {
         outcome.background_kept = false;
@@ -7568,7 +7584,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
                        choices = std::move(choices), linked, origin, places, rereads = std::move(rereads),
                        files = std::move(files),
-                       fitted = edi::fitted_backgrounds(*project_)] {
+                       before = FittedBefore(*project_)] {
         LoadNotes notes;
         QString error;
         try {
@@ -7582,7 +7598,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 edi::DataLoadOptions options = optionsFor(choices, patterns[k], bank);
                 if (choices)
                     options.essentials = takeNewFields(*next->experiments[at], *choices, patterns[k], std::move(options.essentials));
-                notes.emplace_back(bank.name.value(), apply_load(*next, at, options, fitted));
+                notes.emplace_back(bank.name.value(), apply_load(*next, at, options, before));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -7693,7 +7709,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     LoadNotes notes;
     try {
         edi::check_new_scan_files(*plan.next);
-        const auto fitted = edi::fitted_backgrounds(*project_);
+        const FittedBefore before(*project_);
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
@@ -7702,7 +7718,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
                 options.background = widget_file_input_->background;
                 options.excluded_regions = widget_file_input_->excluded_regions;
             }
-            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options, fitted));
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options, before));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
