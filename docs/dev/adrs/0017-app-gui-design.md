@@ -1517,6 +1517,8 @@ are required; source repair is not final browser or scientific acceptance.
   A run that ended early without a fitted dataset leaves that record as it is, also when it changed a file beside the
   rows. The results a new run replaces are set aside until it has fitted a dataset or reached its end; before that they
   come back. Where the scan holds others by then, both stay and a message says where the earlier ones are.
+  Earlier results once kept this way are never deleted or put back by edi, also after Reset fits. Only beside a
+  results table that cannot be read do they wait to come back.
 
 ### 20. The Correlations tab's toolbar
 
