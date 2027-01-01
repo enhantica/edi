@@ -65,6 +65,12 @@ TestCase {
         from: 0
         to: 1
     }
+    // Leaves an item out of a picture. Written by hand, its opacity would no longer follow the card in the rows after.
+    Binding { id: hidden; property: "opacity"; value: 0; when: false; restoreMode: Binding.RestoreBindingOrValue }
+    function hideForPicture(item) {
+        hidden.target = item;
+        hidden.when = true;
+    }
     SignalSpy { id: recipeBackgroundReset; signalName: "modelReset" }
     SignalSpy { id: recipeBackgroundInserted; signalName: "rowsInserted" }
     SignalSpy {
@@ -497,15 +503,15 @@ TestCase {
         const ink = surface.mapToItem(scene, pathBounds.x - 2, pathBounds.y - 2, pathBounds.width + 4, pathBounds.height + 4);
         app.update();
         verify(waitForRendering(scene), "The single callout outline is rendered before silhouette measurement");
-        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
+        const painted = sceneCapture.grab(test, scene);
         let baseline;
         try {
-            surface.opacity = 0;
+            hideForPicture(surface);
             app.update();
             verify(waitForRendering(scene), "The pointer observer captures the actual underlying scene");
             baseline = sceneCapture.grab(test, scene);
         } finally {
-            surface.opacity = opacity;
+            hidden.when = false;
         }
         const sx = painted.width / scene.width, sy = painted.height / scene.height;
         const margin = expectAbsent ? 2 : 0;
@@ -2154,16 +2160,15 @@ TestCase {
         return themes.concat(themes.map(row => ({tag: row.tag + "-footer", theme: row.theme, footer: true})));
     }
     function calloutInk(label) {
-        const opacity = label.opacity;
         const point = label.mapToItem(app.contentItem, label.width / 2, label.height / 2);
         let background;
         try {
-            label.opacity = 0;
+            hideForPicture(label);
             verify(waitForRendering(app.contentItem), "The contrast observer captures the composited background");
             const image = grabImage(app.contentItem), scale = image.width / app.contentItem.width;
             background = image.pixel(Math.floor(point.x * scale), Math.floor(point.y * scale));
         } finally {
-            label.opacity = opacity;
+            hidden.when = false;
         }
         let effective = label.color.a;
         for (let parent = label; parent; parent = parent.parent)
@@ -6228,15 +6233,15 @@ TestCase {
         const pane = Geometry.rect(target("mainArea.viewPane"), app.contentItem);
         app.update();
         verify(waitForRendering(scene), "The chart outline is painted before capture: " + name);
-        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
+        const painted = sceneCapture.grab(test, scene);
         let baseline;
         try {
-            surface.opacity = 0;
+            hideForPicture(surface);
             app.update();
             verify(waitForRendering(scene), "The same chart is painted without the outline for comparison: " + name);
             baseline = sceneCapture.grab(test, scene);
         } finally {
-            surface.opacity = opacity;
+            hidden.when = false;
         }
         compare(baseline.size, painted.size, "Both outline captures cover the same scene grid");
 
