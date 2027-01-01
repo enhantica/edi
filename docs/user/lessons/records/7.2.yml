@@ -207,7 +207,7 @@ steps:
     text: Read the result the assistant reports. In **Analysis** on **Pattern**, compare the fit to the manual result from
       lessons 3.3 and 3.4.
     page: analysis
-  explain: 'Check the fit yourself, not only the report in the chat. In lesson 3.4 the same model ends with reduced χ² about 1.30 and Rwp about 7.23 %. Values close to these mean that the assistant fitted the same model. A clearly different value means that something else changed, such as a free parameter or an excluded region.'
+  explain: 'Check the fit yourself, not only the report in the chat. In lesson 3.4 the same model ends with reduced χ² about 1.30 and Rwp about 7.22 %. Values close to these mean that the assistant fitted the same model. A clearly different value means that something else changed, such as a free parameter or an excluded region.'
 - id: step-07
   action: Save the result.
   interfaces:
@@ -262,8 +262,8 @@ steps:
     is `biso_Ba = biso_La`. These are the checkpoints to recover after Undo.'
 results:
 - Compare the fit with the manual fit. After Undo, recover cell length a = 3.88 Å and the constraint `biso_Ba = biso_La`.
-- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
-- '`_fit_result.prof_wr_factor 0.0722914` from saved `lbco-post-tie/analysis/analysis.edi:55`.'
+- '`_fit_result.reduced_chi_square 1.29993` from saved `lbco-post-tie/analysis/analysis.edi`.'
+- '`_fit_result.prof_wr_factor 0.072172` from saved `lbco-post-tie/analysis/analysis.edi`.'
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
