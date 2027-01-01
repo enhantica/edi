@@ -25,7 +25,12 @@ def _stage_webapp_packer_inputs(root: Path) -> dict[str, bytes]:
     shutil.copytree(ROOT / 'app/web', root / 'app/web')
     components = Path('app/qml/Components')
     (root / components).mkdir(parents=True)
-    shared_intro = ('HomeSeasons.js', 'DecemberIntro.js')
+    shared_intro = (
+        'HomeSeasons.js',
+        'DecemberIntro.js',
+        'JanuarySnow.js',
+        'JanuarySnowFrames.js',
+    )
     for name in shared_intro:
         shutil.copy2(ROOT / components / name, root / components / name)
     intro_assets = {name: (ROOT / components / name).read_bytes() for name in shared_intro}
