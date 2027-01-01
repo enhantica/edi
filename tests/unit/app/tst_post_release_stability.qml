@@ -93,13 +93,14 @@ TestCase {
         verify(waitForRendering(app.contentItem), "Analysis completes a frame after the chart input is rebuilt");
     }
     function test_b_broken_relation_is_a_reportable_popup() {
-        openInput("relations");
+        // An atom removed in the app takes its alias along; a file edited by hand can still name one that is not there.
+        openInput("broken-relations");
+        const aliases = Session.project.analysis.aliases;
         const structure = Session.project.currentStructure;
-        const before = structure.atomSites.count;
-        structure.atomSites.remove(0);
-        compare(structure.atomSites.count, before - 1, "The structural edit really removes the site referenced by the alias");
-        const remaining = structure.atomSiteMoments.components(0, "crystal_axes");
-        verify(remaining.length > 0, "The remaining magnetic moment exercises its actual uncertainty getter after relation invalidation");
+        const moment = structure.atomSiteMoments.components(0, "crystal_axes");
+        verify(moment.length > 0, "The magnetic moment exercises its actual uncertainty getter while a relation does not hold");
+        compare(aliases.count, 2, "The project opens with the alias that names nothing");
+        compare(aliases.remove(0), "", "The alias that names nothing can be removed, and its constraint then lacks it");
         let send;
         tryVerify(() => {
             send = Probe.objectsWithProperty(app, "text").find(item => item.text === "Send to developers" && Ui.rendered(item) && typeof item.clicked === "function");

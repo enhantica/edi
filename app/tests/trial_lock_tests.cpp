@@ -1200,6 +1200,15 @@ private slots:
             alias.id = "last_width";
             alias.parameter_unique_name = target;
             project.aliases.push_back(alias);
+            if (removeStructure) {
+                remove();
+                QVERIFY2(project.aliases.empty(), "The alias of the structure's width goes with the structure");
+                QVERIFY2(bank.linked_structures.size() == 2 && project.structures.size() == 2,
+                         "The structure goes with its link, and the two others stay");
+                QVERIFY2(project.sequential_fit.shared.empty() && edi::phase_ties(project).empty(),
+                         "Its shared group ends with it");
+                return;
+            }
             const auto footprint = edi::Footprint::document();
             const auto before = edi::capture(project, footprint);
             QString said;
