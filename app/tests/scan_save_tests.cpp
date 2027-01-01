@@ -10259,7 +10259,7 @@ private slots:
         QVERIFY(session.createProject(QStringLiteral("other"), {}));
         {
             edi::Project flat = edi::load_project(start.toStdString());
-            edi::set_fitting_mode(flat, "sequential");  // a linked series is fitted one by one until the user switches
+            edi::set_fitting_mode(flat, "sequential");  // a linked series stays in the mode single until the user switches
             bool one = false;
             for (const edi::NamedSlot& slot : edi::named_slots(flat)) {
                 const bool first = !one && slot.unique_name.find(".background.") != std::string::npos;
