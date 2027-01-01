@@ -178,7 +178,8 @@ TestCase {
         const from = since;
         while (Date.now() - since < 1000 && Date.now() - from < 20000) {
             wait(50);
-            if (seen() !== last) {
+            // A card on its way can stand still for longer than a second.
+            if (panel.settling || seen() !== last) {
                 last = seen();
                 since = Date.now();
             }
