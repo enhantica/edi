@@ -3840,7 +3840,7 @@ NB_MODULE(_edi, m) {
         // apart: "unknown" (a fit could not give one) and "none" (no fit gave one).
         .def("__init__", [](edi::Parameter* self, double value, std::optional<double> uncertainty, bool free) {
                  new (self) edi::Parameter(value, given_uncertainty(uncertainty), free);
-                 self->given = edi::shortest_text(value);  // somebody gave it: a save keeps every digit
+                 if (!uncertainty) self->given = edi::shortest_text(value);  // somebody gave it: a save keeps every digit
              }, "value"_a, "uncertainty"_a = nb::none(), "free"_a = false)
         .def_prop_rw(
             "value", [](const edi::Parameter& p) { return p.value.get(); },
