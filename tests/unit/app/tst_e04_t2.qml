@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
@@ -319,9 +320,17 @@ TestCase {
         }
         if (scan && data.category === "fit_parameter") {
             // A dataset without a row in the scan's results has no start value (ADR-0026).
+            verify(!SettingsProof.fileFacts(Probe.repoUrl(ExampleRoots.fixedArchivePath(data.project)), "analysis/results.csv").readable,
+                   "The scan has no results");
             pane(data.page, "info");
+            const tab = Ui.control(Probe, appWindow, "sideBar.tab.info");
+            verify(tab && tab.checked, "The Info tab is the one shown");
             verify(!Ui.groupNames(Ui.page(appWindow)).includes(data.category),
                    "A scan that was not fitted shows no start values of a fit");
+            pane(data.page, "extras");
+            const extra = Ui.groupNames(Ui.page(appWindow));
+            verify(extra.includes("minimizer") && !extra.includes(data.category),
+                   "Extra lists its groups, the minimizer among them, and no start values either");
             return;
         }
         let box = null;
