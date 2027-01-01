@@ -35,8 +35,7 @@
 #include "edi/scan.hpp"
 #include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
-#include "crysta/background_estimate.hpp"
-#include "crysta/su_format.hpp"
+#include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
@@ -3823,7 +3822,7 @@ void read_cwl_items(const Block& block, BraggPdExperiment& experiment, const std
         parameter.spec = &term;
         if (record_works_out(block, term)) {
             // Six significant digits, as a save gives a computed value (ADR-0152): 26.57, not 26.569999999999997.
-            parameter.value = crysta::round_plain(parameter.value);
+            parameter.value = plain_value(parameter.value);
             parameter.given.clear();
         }
         if (listed_term_messages != nullptr) {
@@ -7756,7 +7755,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     const std::string& points_of = row[static_cast<std::size_t>(digest)];
                     if (points_of != "." && points_of != "?") {
                         try {
-                            bank->fit_points = crysta::parse_background_digest(points_of);
+                            bank->fit_points = parse_background_digest(points_of);
                         } catch (const std::invalid_argument&) {
                             std::string refusal = "malformed _fit_result_bank.points_digest '";
                             refusal.append(points_of).append("' (need 16 lowercase hex digits): ").append(where);
