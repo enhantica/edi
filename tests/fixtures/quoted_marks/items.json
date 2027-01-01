@@ -1,5 +1,5 @@
 {
- "about": "Every item a fixture project gives and edi reads, with what the engine's dictionary says it holds: a value (a number, a flag, a choice, an operation or the name of something else), a name of its own, free text, or a parent that released versions saved as a quoted mark and that is read as not given. 'not_read' lists the items edi writes but does not read, or carries as they are. The signed site symmetry has its case in test_magnetic_token_consumer_inventory.py.",
+ "about": "Every item a fixture project gives and edi reads, with what the engine's dictionary says it holds: a value (a number, a flag, a choice, an operation or the name of something else), a name of its own, or free text, a parent's symbol and number included. 'not_read' lists the items edi writes but does not read, or carries as they are. The signed site symmetry has its case in test_magnetic_token_consumer_inventory.py.",
  "items": [
   {"item": "_absorption.abscor1", "kind": "value", "project": "tests/fixtures/background_estimate/basis-loader/tof", "file": "experiments/pearl.edi"},
   {"item": "_absorption.mu_r", "kind": "value", "project": "tests/fixtures/e04_t4/uniform", "file": "experiments/hrpt.edi"},
@@ -235,8 +235,8 @@
   {"item": "_parent_propagation_vector.kxkykz", "kind": "value", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
   {"item": "_parent_space_group.child_transform_Pp_abc", "kind": "value", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
   {"item": "_parent_space_group.derived", "kind": "value", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
-  {"item": "_parent_space_group.IT_number", "kind": "not given", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
-  {"item": "_parent_space_group.name_H-M_alt", "kind": "not given", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
+  {"item": "_parent_space_group.IT_number", "kind": "text", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
+  {"item": "_parent_space_group.name_H-M_alt", "kind": "text", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
   {"item": "_parent_space_group.reference_setting", "kind": "text", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
   {"item": "_parent_space_group.transform_Pp_abc", "kind": "text", "project": "tests/fixtures/magnetic_pnma/propagation-project", "file": "structures/cosio.edi"},
   {"item": "_pattern_chart.x_axis", "kind": "value", "project": "tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi/project", "file": "analysis/analysis.edi", "added": "_pattern_chart.x_axis d_spacing\n"},
