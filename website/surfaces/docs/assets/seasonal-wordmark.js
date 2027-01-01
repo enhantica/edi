@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The website's seasonal decorations (ADR-0117). Loaded in the page head: the logo partial calls update() right after
-// each wordmark, so a page never shows the plain logo before the hat.
+// each wordmark, so a page never shows the plain logo first.
 var edSeasonalWordmark = (() => {
   "use strict";
   if (typeof homeSeasons === "undefined" || typeof decemberIntro === "undefined" ||
@@ -32,9 +32,77 @@ var edSeasonalWordmark = (() => {
       ));
       logo.classList.add("ed-wordmark--seasonal");
     });
+    bank.update(season()?.idle === "snow-bank");
     snow.update(season()?.ambience === "high-flakes");
     nextCheck = setTimeout(update, 60000 - Date.now() % 60000);
   }
+
+  // January's snow around each logo, at rest: one picture behind the mark and one in front, in the page's colours.
+  const bank = (() => {
+    const drawing = typeof januarySnow === "undefined" || typeof januarySnowFrames === "undefined"
+      ? null : januarySnow(januarySnowFrames);
+    const pictures = new Map();
+    let observer = null;
+
+    function picture(front, dark) {
+      const key = `${front} ${dark}`;
+      if (!pictures.has(key)) {
+        const { left, top, width, height } = drawing.bounds;
+        const scale = 3;  // pixels for a hundredth of the mark's diameter
+        const canvas = document.createElement("canvas");
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const context = canvas.getContext("2d");
+        context.scale(scale, scale);
+        context.translate(-left, -top);
+        drawing.paint(context, drawing.atRest, front, dark, 0);
+        pictures.set(key, canvas.toDataURL());
+      }
+      return pictures.get(key);
+    }
+
+    function place(circle, front) {
+      const radius = circle.r.baseVal.value + parseFloat(getComputedStyle(circle).strokeWidth) / 2;
+      const unit = radius / 50;
+      const image = document.createElementNS("http://www.w3.org/2000/svg", "image");
+      image.setAttribute("data-resting-snow", front ? "front" : "back");
+      image.setAttribute("aria-hidden", "true");
+      image.setAttribute("pointer-events", "none");
+      image.setAttribute("x", circle.cx.baseVal.value - radius + drawing.bounds.left * unit);
+      image.setAttribute("y", circle.cy.baseVal.value - radius + drawing.bounds.top * unit);
+      image.setAttribute("width", drawing.bounds.width * unit);
+      image.setAttribute("height", drawing.bounds.height * unit);
+      if (front) circle.parentElement.append(image);
+      else circle.before(image);
+    }
+
+    function update(on) {
+      if (!on || drawing === null) {
+        document.querySelectorAll("[data-resting-snow]").forEach((image) => image.remove());
+        document.querySelectorAll(".ed-wordmark--snow").forEach((logo) => logo.classList.remove("ed-wordmark--snow"));
+        observer?.disconnect();
+        observer = null;
+        return;
+      }
+      document.querySelectorAll(".ed-wordmark:not(.ed-wordmark--snow)").forEach((logo) => {
+        const circle = logo.querySelector("[data-wordmark-circle]");
+        if (!circle) return;
+        place(circle, false);
+        place(circle, true);
+        logo.classList.add("ed-wordmark--snow");
+      });
+      const dark = document.body.getAttribute("data-md-color-scheme") === "slate";
+      document.querySelectorAll("[data-resting-snow]").forEach((image) => {
+        image.setAttribute("href", picture(image.dataset.restingSnow === "front", dark));
+      });
+      if (observer === null) {
+        observer = new MutationObserver(() => update(true));
+        observer.observe(document.body, { attributeFilter: ["data-md-color-scheme"] });
+      }
+    }
+
+    return { update };
+  })();
 
   // The app's High Flakes in the header band above the page's full-width rule, on every page but the home page,
   // whose own animation fills it. A canvas laid over the band takes no space and no clicks, and draws at the app's

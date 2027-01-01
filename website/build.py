@@ -1301,6 +1301,8 @@ def _build_concept(
         for asset in (
             'app/qml/Components/HomeSeasons.js',
             'app/qml/Components/DecemberIntro.js',
+            'app/qml/Components/JanuarySnow.js',
+            'app/qml/Components/JanuarySnowFrames.js',
             'app/web/DecemberHatSvg.js',
         ):
             source = ROOT.parent / asset

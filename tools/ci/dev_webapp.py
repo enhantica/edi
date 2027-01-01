@@ -41,6 +41,8 @@ PAGE_FILES = (
     'app/web/DecemberHatSvg.js',
     'app/qml/Components/HomeSeasons.js',
     'app/qml/Components/DecemberIntro.js',
+    'app/qml/Components/JanuarySnow.js',
+    'app/qml/Components/JanuarySnowFrames.js',
 )
 BUILD_JOB = 'build WebAssembly'
 
