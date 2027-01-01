@@ -15,6 +15,8 @@ from tests.fixtures.tutorial_cases.assistant_versions import assistant_version_s
 from tests.fixtures.tutorial_cases.interfaces import assert_scope_prefix
 from tests.system.py.test_tutorial_built_tables import children, label
 
+pytestmark = pytest.mark.live_examples('The documentation is built with the examples that ship.')
+
 
 @pytest.fixture(scope='module')
 def assistant_hub(assistant_version_sites):  # noqa: F811 - actual public builder
