@@ -5412,12 +5412,18 @@ TestCase {
         dialog.x = at.x - dialog.width / 2;
         dialog.y = at.y - dialog.height / 2;
         dialog.open();
-        tryCompare(dialog, "opened", true, 5000, "The unrelated window is open over the step's control");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            return dialog.opened;
+        }, 5000, "The unrelated window is open over the step's control");
         const point = action.mapToItem(dialog.contentItem, action.width / 2, action.height / 2);
         verify(dialog.contentItem.contains(point), "The unrelated window actually covers the step's control");
         waitForCard(false);
         press(dialog.standardButton(Dialog.Close), "Close the unrelated window", false, false);
-        tryCompare(dialog, "visible", false, 5000, "The closing action removes the window that covered the control");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            return !dialog.visible;
+        }, 5000, "The closing action removes the window that covered the control");
         waitForCard(true);
     }
     function transitionCard(step) {
