@@ -242824,6 +242824,12 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_report_iucr_persistence.py::tes
 0.050	tests/integration/py/test_report_iucr_persistence.py::test_written_correlations_follow_significant_digits[0.9449-0.94]
 0.010	tests/integration/py/test_report_iucr_persistence.py::test_written_correlations_follow_significant_digits[0.9512-0.951]
 0.130	tests/integration/py/test_report_iucr_persistence.py::test_written_correlations_follow_significant_digits[1-1.00]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[ellipsoid-obsidian]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[ellipsoid-saffron]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[isotropic-obsidian]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[isotropic-saffron]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[shape-obsidian]
+UNMEASURED:awaiting-ci	tests/integration/py/test_report_leaves_out_disabled_phases.py::test_the_report_lists_only_the_phases_that_take_part[shape-saffron]
 0.000	tests/integration/py/test_report_option_resolution.py::test_cli_override_flags_leave_project_options_and_bytes_unchanged
 0.140	tests/integration/py/test_report_option_resolution.py::test_explicit_false_native_zero_and_empty_overrides_replace_stored_options_without_writes
 0.000	tests/integration/py/test_report_option_resolution.py::test_shared_threshold_filter_keeps_ties_and_restores_saved_selection[clique-0.0-expected5]
@@ -246245,6 +246251,10 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_weight_fractions.py::test_store
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[missing]
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[uncertainty]
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[wrong]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[fixed-number]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[fixed-parameter]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[free-number]
+UNMEASURED:awaiting-ci	tests/integration/py/test_whole_parameter_digits.py::test_a_given_value_keeps_its_digits[free-parameter]
 0.070	tests/integration/py/test_windows_native_ci.py::test_all_product_windows_sdk_imports_use_the_existing_sanitized_boundary
 0.480	tests/integration/py/test_windows_native_ci.py::test_all_three_hosts_share_the_native_qualification_path
 0.180	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-cli-python]
@@ -340998,6 +341008,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[scan-save]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[single-crystal-release]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[single-crystal-save]
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_fitted_intensity_is_saved_with_its_uncertainty
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_held_intensity_a_fit_adds_is_saved_with_its_digits
 UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_joint_fit_holds_new_reflections_in_each_dataset
 UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_second_fit_and_a_saved_copy_keep_the_given_intensities
 UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_one_free_intensity_still_frees_them_all
