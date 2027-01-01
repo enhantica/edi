@@ -249,7 +249,16 @@ std::vector<std::size_t> replace_banked_dataset(edi::Project& next, std::size_t 
             for (auto& bank : load.more) add_bank(bank);
         }
     }
-    if (!produced.empty()) names_follow(next, target, blocks[produced.front()]->name.value());
+    if (!produced.empty()) {
+        // A bank the file holds again keeps its own names, in whatever order the file lists its banks, and no bank takes
+        // over the names of another.
+        const std::string first = ExperimentKey::canonical(blocks[produced.front()]->name);
+        const auto named = [](const auto& list, const std::string& name) {
+            return std::ranges::any_of(list, [&](const auto& block) { return ExperimentKey::canonical(block->name) == name; });
+        };
+        if (!named(blocks, replaced) && !named(next.experiments, first))
+            names_follow(next, target, blocks[produced.front()]->name.value());
+    }
     next.experiments.assign(std::move(blocks));
     next.experiment_datasets.assign(std::move(membership));
     next.adopt_experiments();
