@@ -109,6 +109,7 @@ Item {
             verify(chart !== undefined && chart.Window.window === appWindow, "The scan must draw in its actual visible app-owned chart");
             // The page is chosen at once but comes into sight a little later; until then a frame still shows the page before it.
             tryVerify(() => Ui.rendered(chart) && !Ui.moving(appWindow.contentItem), 10000, "The Analysis page with its chart must be in sight before a frame is taken");
+            Ui.waitForWorkflowPage(test, appWindow);
             measuredLine = findChild(chart, "chart.series.meas");
             calculatedLine = findChild(chart, "chart.series.calc");
             verify(measuredLine && calculatedLine, "The visible chart exposes both actual series");
