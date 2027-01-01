@@ -59,7 +59,10 @@ Item {
                 verify(Session.openProject(path), "The app loads the independent h00 longitudinal-moment fixture");
                 tryCompare(Session.project, "calculating", false, 10000, "The actual measured fixture is ready before fitting");
                 verify(choice.Window.window !== null, "The opened project leaves the Preferences dialog and its selector on screen");
+                // The list takes a moment to close: a click meanwhile does not open it, and Enter then presses OK.
+                tryCompare(choice.popup, "visible", false, 1000, "The list of the last choice has closed");
                 mouseClick(choice, choice.width / 2, choice.height / 2);
+                tryCompare(choice.popup, "opened", true, 1000, "The click opens the list of levels");
                 keyClick(Qt.Key_Home);
                 for (let step = 0; step < index; ++step)
                     keyClick(Qt.Key_Down);
