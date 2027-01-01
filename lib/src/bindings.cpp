@@ -6,6 +6,7 @@
 #include <nanobind/nanobind.h>
 #include <algorithm>
 #include <charconv>
+#include <cstdint>
 #include <format>
 #include <iostream>
 #include <nanobind/ndarray.h>
@@ -42,6 +43,7 @@
 #include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
+#include "canonical_encoding.hpp"
 #include "fit_policy.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
@@ -1757,6 +1759,48 @@ static bool named_in_fit(const edi::Parameter& parameter) {
     });
 }
 
+// Everything the relations of a project are made from, and the marks and free flags they left: equal texts mean
+// another refresh would change nothing and warn of nothing.
+static std::string relation_state(edi::Project& project) {
+    std::string out = edi::detail::canonical_encoding(project);
+    const auto add = [&out](const std::string& text) { out += std::to_string(text.size()) + ':' + text; };
+    add(edi::detail::relation_inputs(project.aliases, project.constraints));
+    for (const auto& row : project.sequential_fit.shared) add(row->parameter_unique_name.value());
+    out += 's';
+    for (const auto& row : project.experiment_sets) {
+        add(row->id.value());
+        add(row->template_experiment_id.value());
+    }
+    out += 'm';
+    for (const auto& row : project.experiment_set_members) {
+        add(row->experiment_id.value());
+        add(row->set_id.value());
+    }
+    out += 'd';
+    for (const auto& row : project.experiment_datasets) {
+        add(row->dataset_id.value());
+        add(row->experiment_id.value());
+        add(row->shared_dataset);
+    }
+    for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+        add(slot.unique_name);
+        out += std::to_string(reinterpret_cast<std::uintptr_t>(slot.parameter));
+        out += slot.parameter->free.get() ? 'f' : '-';
+        out += slot.parameter->computed ? 'c' : '-';
+        out += std::to_string(static_cast<int>(slot.parameter->dependence));
+    }
+    return out;
+}
+
+// warn_dependents for a read: a loop over a project's parameters refreshes its relations once, not at every parameter.
+static void dependents_for_read(edi::Project& project) {
+    static std::string last;  // under the GIL
+    if (relation_state(project) == last) return;
+    last.clear();  // a warning made an error ends the refresh here
+    warn_dependents(project);
+    last = relation_state(project);
+}
+
 // A parameter's dependence as it is now. An edit that reaches no project (a space-group change) can
 // leave the marks behind, so the project's relations are refreshed first. A parameter no live project
 // holds (removed, moved, or its project destroyed) is set by no relation: the mark a former project
@@ -1767,7 +1811,7 @@ static edi::Dependence dependence_now(edi::Parameter& parameter) {
         parameter.dependence = edi::Dependence::Independent;
         return edi::Dependence::Independent;
     }
-    warn_dependents(*project);
+    dependents_for_read(*project);
     return parameter.dependence;
 }
 
