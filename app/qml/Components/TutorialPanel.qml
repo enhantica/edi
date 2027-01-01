@@ -3093,6 +3093,10 @@ Popup {
             panel.revealedInPopup = false;
             return held;
         }
+        // Folded away by the user: the header of the nearest group holding it, which unfolds it again (ADR-0064).
+        const folded = panel.ancestors(again ?? panel.revealed).reverse().find(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed && shown(ancestor));
+        if (folded)
+            return folded;
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
         const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
@@ -3101,7 +3105,7 @@ Popup {
     }
 
     // The step names a control its page does not have, or keeps hidden: no card until it appears (ADR-0064). The card
-    // stays for what the user can bring back (another page or tab, a folded group, a closed menu, a filtered row) and
+    // stays for what the user can bring back (another page or tab, a closed menu, a filtered row, a folded group) and
     // while it says why Next waits.
     function isAbsent(window, target) {
         const control = panel.locate(target, false) ?? ItemLocator.findAnywhere(window, target);

@@ -5,7 +5,7 @@ import QtTest
 import edi.app
 
 // A step that names a control the page does not have, or keeps hidden, shows no card until the control is there. The card
-// stays for what the user can bring back, and a step that names no control always shows it.
+// stays for what the user can bring back, points at a folded group's header, and a step that names no control always shows it.
 TestCase {
     id: test
 
@@ -106,14 +106,20 @@ TestCase {
         wait(1000);
         verify(painted());
     }
-    function test_the_card_stays_for_a_folded_group() {
-        begin("analysis", "parameters.category");
+    function test_a_folded_group_is_pointed_at() {
+        begin("experiment", "background.type");
         tryVerify(() => painted() && panel.outlineBox.visible, 5000);
-        item("group.parameters").collapsed = true;
-        wait(1500);
-        verify(painted());
-        item("group.parameters").collapsed = false;
-        tryVerify(() => painted() && panel.outlineBox.visible, 5000);
+        const group = item("group.background");
+        verify(group.collapsible && !group.collapsed);
+        group.collapsed = true;
+        tryVerify(() => panel.placedTarget === group && panel.outlineBox.visible && painted(), 5000, "the card points at the group");
+        wait(1000);
+        // Round the header alone, drawn here as a folded group is: its title's line and no content.
+        const frame = ItemLocator.sceneRect(panel.outlineBox), header = ItemLocator.visibleRect(group);
+        verify(Math.abs(frame.y - header.y) < 8 && Math.abs(frame.height - header.height) < 12, `${frame} round ${header}`);
+        verify(panel.side !== "", "with its pointer");
+        group.collapsed = false;
+        tryVerify(() => panel.placedTarget?.objectName === "background.type" && painted() && panel.outlineBox.visible, 5000);
     }
     function test_the_card_stays_for_a_filtered_row() {
         begin("analysis", "parameters.free@structure.cell.length_a");
