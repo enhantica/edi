@@ -367,8 +367,20 @@ Rectangle {
                 target = showPage(data.page);
                 const legend = findChild(target, "chart.toolbar.legend");
                 verify(legend !== null, "Every interactive Pattern page has its real legend control");
-                if (!legend.checked)
+                if (!legend.checked && Ui.clickPoint(legend) === null) {
+                    // Beside a wide sidebar the chart is narrow, and its last buttons are in the menu More chart options.
+                    click(findChild(target, "chart.toolbar.more"));
+                    const more = findChild(target, "chart.toolbar.more.popup");
+                    tryCompare(more, "opened", true, 2000, "The menu with the other chart options opens");
+                    const shown = Ui.find(more.contentItem, "chart.toolbar.legend.overflow");
+                    verify(shown !== null, "The menu has the legend button");
+                    click(shown);
+                    verify(legend.checked, "The menu's legend button switches the legend on");
+                    more.close();
+                    tryCompare(more, "visible", false, 2000, "The menu closes before the chart is looked at");
+                } else if (!legend.checked) {
                     click(legend);
+                }
             }
             verify(target !== null && waitForRendering(target), "Each background drawing has a completed actual frame");
             const background = series(target, "bkg");

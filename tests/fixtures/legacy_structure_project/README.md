@@ -9,4 +9,5 @@ while retaining sites of the same element and a site without a magnetic moment.
 
 `compact-saved/d20.edi` is the experiment of `compact-project/` as a save writes it today: every value and row of the
 reference, in its place, under the names and the order of categories of format 6 (edi ADR-0129). It was written from the
-reference, not taken from the app.
+reference, not taken from the app. `saved/d20-head.edi` is the same for the experiment of `project/`, up to its data
+rows, which a save leaves as they are.
