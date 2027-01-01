@@ -152,6 +152,10 @@ Item {
                 widest = Math.max(widest, advance(text, font));
             return widest;
         }
+        function wholeCellText(cell, viewport, accepts = () => true) {
+            return Render.texts(cell).some(item => accepts(item)
+                && Render.wholeInk(Render.glyphInk(item, viewport, nameMetrics, Probe.plainText(item.text), true)));
+        }
         function assertCellInkFits(cell) {
             const drawn = Render.texts(cell);
             const rings = Render.descendants(cell).filter(item => item.visible && item.radius > 0 && item.border && item.border.width > 0);
@@ -163,11 +167,17 @@ Item {
                 verify(fixedInkViewportFits(item.width, needed), "The actual fixed-column text or glyph viewport fits its independently measured ink");
                 const left = item.mapToItem(cell, 0, 0).x;
                 verify(left >= -0.6 && left + needed <= cell.width + 0.6, "Fixed-column ink remains within its actual cell boundary");
+                verify(Render.glyphInk(item, cell, nameMetrics, Probe.plainText(item.text))?.paints,
+                    "The fixed-column glyph is visible inside its cell");
             }
             for (const ring of rings) {
                 verify(ring.width >= EaStyle.Sizes.fontPixelSize * 0.85, "A status ring retains the independently declared icon ink size");
                 const left = ring.mapToItem(cell, 0, 0).x;
                 verify(left >= -0.6 && left + ring.width <= cell.width + 0.6, "A fixed status column fits the whole independently drawn ring");
+                const rect = ring.mapToItem(cell, 0, 0, ring.width, ring.height);
+                const visible = Render.clippedBounds(ring, cell, rect);
+                verify(ring.border.color.a > 0 && visible.shown && visible.right - visible.left >= ring.width - 0.6
+                    && visible.bottom - visible.top >= ring.height - 0.6, "The whole status ring is visible");
             }
         }
         // The text of an identifier: the cell itself, or the list the cell holds.
@@ -235,7 +245,7 @@ Item {
                     tryVerify(() => {
                         window.update();
                         return finishFixture();
-                    }, 10000, "The synthetic model completes its initial offscreen measurement");
+                    }, 10000, "The published model has its settled column widths");
                     verify(waitForRendering(table), "The settled synthetic fixture reaches a frame");
                 }
             } finally {
@@ -246,14 +256,6 @@ Item {
             ink.font = font;
             ink.text = String(text);
             return Math.ceil(ink.advanceWidth);
-        }
-        function naturalInk(cell) {
-            let needed = 0;
-            if (cell.font && typeof cell.number === "string")
-                needed = advance(cell.number, cell.font);
-            for (const item of Render.texts(cell))
-                needed = Math.max(needed, advance(Probe.plainText(item.text), item.font));
-            return needed;
         }
         function paddingObservation(cell) {
             if (!("leftPadding" in cell) || !("rightPadding" in cell))
@@ -269,9 +271,34 @@ Item {
             return kind === "text" || kind === "held-text" || kind === "number"
                 ? 2 * cellMargin() - (kind === "number" ? 1 : 0) : 0;
         }
-        function naturalCellNeed(data, column, body, head) {
-            return Math.max(naturalInk(body) + declaredChrome(data, column, "body"),
-                naturalInk(head) + declaredChrome(data, column, "head"));
+        function declaredHeading(uid, withUnits = false, longest = false) {
+            const forms = Session.labelForms(uid);
+            const title = Session.parameterTitle(uid);
+            // T6 reserves the whole registry short form when the header has one.
+            const label = longest ? title || forms.longText : forms.shortText || forms.longText || title;
+            const unit = withUnits ? Session.units(uid) : "";
+            return Probe.plainText(unit ? label + " (" + unit + ")" : label);
+        }
+        function authoredColumnNeed(data, column, body, head, seen) {
+            const number = data.fullNumbers?.[column];
+            if (number) {
+                const [full, uid, withUnits] = number;
+                const kind = Object.keys(data.numericGroups).find(kind => data.numericGroups[kind].includes(column));
+                // T5 holds a signed typical number and the mark for a parameter.
+                const typical = kind === "value" ? "-0.0000000" : kind === "number" ? "-00000.00" : "";
+                const bold = Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize, bold: true});
+                const mark = kind === "value" ? AppSizes.valueBadgeSpace : 0;
+                const digits = Math.max(advance(full, body.font), advance(typical, kind === "value" ? bold : body.font));
+                return Math.max(digits + mark + declaredChrome(data, column, "body"),
+                    advance(declaredHeading(uid, withUnits), head.font) + declaredChrome(data, column, "head"));
+            }
+            if (column === data.idColumn)
+                return Math.max(suppliedIdentifierNeed(identifierInputs(data, seen), identityText(data, body).font)
+                    + declaredChrome(data, column, "body"),
+                    advance(identityTitle(data), head.font) + declaredChrome(data, column, "head"));
+            const [text, title] = data.fixedTexts?.[column] ?? ["", ""];
+            const font = Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize});
+            return Math.max(advance(text, font), advance(title, font));
         }
         function identityTitle(data) {
             if (data.tag.startsWith("experiments"))
@@ -359,7 +386,7 @@ Item {
             const arrowStart = arrowLabel.mapToItem(type.parent, 0, 0).x;
             verify(arrowStart >= labelStart + advance(label.text, label.font) - 0.6,
                    "The atom type symbol stays clear of the selector arrow");
-            const typeWidth = Math.max(naturalInk(head[2]), arrowStart + advance(arrowLabel.text, arrowLabel.font));
+            const typeWidth = Math.max(advance(declaredHeading("atom_site.type_symbol"), head[2].font), arrowStart + advance(arrowLabel.text, arrowLabel.font));
             const typeCeiling = Math.max(typeWidth, EaStyle.Sizes.fontPixelSize * 4.5) + EaStyle.Sizes.tableColumnSpacing * 6;
 
             verify(wyckoff.indicator !== null && wyckoff.indicator.visible, "The Wyckoff selector retains its declared arrow");
@@ -380,7 +407,7 @@ Item {
             verify(Math.abs(wyckoff.rightPadding - arrow) < 1, "The Wyckoff selector reserves its caret width");
             return [
                 {column: 2, minimum: typeWidth, maximum: typeCeiling},
-                {column: 6, minimum: Math.max(naturalInk(head[6]), widestPosition + arrow),
+                {column: 6, minimum: Math.max(advance(declaredHeading("atom_site.wyckoff_letter"), head[6].font), widestPosition + arrow),
                     maximum: Math.max(widestPosition, advance("WP", positionFont)) + EaStyle.Sizes.fontPixelSize * 2.5}
             ];
         }
@@ -659,7 +686,7 @@ Item {
             verify(!text || (text.left >= left - 0.6 && text.right <= right + 0.6),
                 `${description} keeps the whole visible text inside its own borders`);
         }
-        function checkWholeScrollNumber(cell, title, uid, expected, units) {
+        function checkWholeScrollNumber(table, cell, title, uid, expected, units) {
             const text = Probe.plainText(cell.text);
             compare(Ui.numericText(text), expected, `The visible ${uid} number is the authored value`);
             const room = item => item.width - item.leftPadding - item.rightPadding;
@@ -668,7 +695,8 @@ Item {
                 ink.font = font;
                 return fixedInkViewportFits(available, ink.advanceWidth);
             };
-            verify(!text.includes("…") && fits(text, cell.font, room(cell)),
+            verify(!text.includes("…") && fits(text, cell.font, room(cell))
+                && wholeCellText(cell, table, item => item === cell),
                 `The complete ${uid} number fits its actual viewport`);
             compare(title.uid, uid, "The number sits under its independently identified header");
             const forms = Session.labelForms(uid);
@@ -677,13 +705,13 @@ Item {
             const labels = [Session.parameterTitle(uid), forms.longText, forms.shortText]
                 .filter(Boolean).map(label => Probe.plainText(label + suffix));
             if (title.form === "icon") {
-                verify(forms.icon && Render.texts(title).some(item => item.text === forms.icon
+                verify(forms.icon && wholeCellText(title, table, item => item.text === forms.icon
                     && fits(item.text, item.font, room(title))),
                     `The whole registered ${uid} header icon fits its viewport`);
             } else {
                 const label = Probe.plainText(title.text);
                 verify(labels.includes(label) && !label.includes("…")
-                    && fits(label, title.font, room(title)),
+                    && fits(label, title.font, room(title)) && wholeCellText(title, table, item => item === title),
                     `The ${uid} header shows a whole registered form (${label} in ${room(title)} px)`);
             }
         }
@@ -714,6 +742,10 @@ Item {
                     compare(Probe.plainText(body[0].text), "1", "The pinned row number stays whole");
                     compare(Probe.plainText(body[1].text), data.tag.startsWith("atoms") ? "r0" : "1 0 0",
                         "The pinned identity stays whole");
+                    verify(wholeCellText(body[0], table, item => item === body[0])
+                        && wholeCellText(body[1], table, item => item === body[1])
+                        && wholeCellText(head[1], table, item => item === head[1]),
+                        "The pinned number, identity and its header paint whole");
                 }
                 let shown = 0;
                 for (let column = data.pinned; column < body.length; ++column) {
@@ -728,7 +760,7 @@ Item {
                         if (data.scrollNumbers[column]) {
                             ++shown;
                             if (authored)
-                                checkWholeScrollNumber(cell, title, ...data.scrollNumbers[column]);
+                                checkWholeScrollNumber(table, cell, title, ...data.scrollNumbers[column]);
                         }
                     } else {
                         verify(!cell.visible || cell.opacity === 0, `Covered cell ${column} draws nothing`);
@@ -808,10 +840,17 @@ Item {
             compare(kindErrors.join(", "), "", "The narrow table preserves the fixture's declared equal number groups");
         }
         function test_actual_column_geometry_data() {
+            // The authored intensity in fixtures/table_display/experiments/experiment.edi.
+            // The separate s.u. remains in the parameter popup.
+            const intensity = "22900000";
             const kinds = [
                 {
                     tag: "atoms",
                     numericGroups: {value: [3, 4, 5, 7]},
+                    fullNumbers: {
+                        3: [intensity, "atom_site.fract_x"], 4: [intensity, "atom_site.fract_y"],
+                        5: [intensity, "atom_site.fract_z"], 7: [intensity, "atom_site.occupancy"]
+                    },
                     // Li1 in the authored table_display structure.
                     scrollNumbers: {
                         3: ["atom_site.fract_x", 0, false], 4: ["atom_site.fract_y", 0, false],
@@ -832,6 +871,7 @@ Item {
                 {
                     tag: "experiments",
                     numericGroups: {},
+                    fixedTexts: {4: ["", "Type"], 5: ["×1", "Datasets"], 6: ["Load", "Instrument file"]},
                     expandedGroupBoxOwner: true,
                     kinds: ["numbering", "icon", "icon", "experiment-name", "selector", "selector", "selector", "icon"],
                     expectedPolicy: "content",
@@ -846,6 +886,7 @@ Item {
                 {
                     tag: "background",
                     numericGroups: {number: [2], value: [3]},
+                    fullNumbers: {2: ["12", "data.two_theta", true], 3: [intensity, "background.intensity"]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -861,6 +902,7 @@ Item {
                 {
                     tag: "exclusions",
                     numericGroups: {number: [2, 3]},
+                    fullNumbers: {2: ["10", "excluded_region.start"], 3: ["20", "excluded_region.end"]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -876,6 +918,11 @@ Item {
                 {
                     tag: "orientation",
                     numericGroups: {short: [3, 4, 5], value: [6, 7]},
+                    fullNumbers: {
+                        3: ["1", "preferred_orientation.index_h"], 4: ["0", "preferred_orientation.index_k"],
+                        5: ["0", "preferred_orientation.index_l"], 6: [intensity, "preferred_orientation.march_r"],
+                        7: [intensity, "preferred_orientation.march_random_fract"]
+                    },
                     kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
                     actions: [8],
@@ -890,6 +937,12 @@ Item {
                 {
                     tag: "reflections",
                     numericGroups: {number: [2, 3, 4]},
+                    fixedTexts: {1: ["1 0 0", "h k l"]},
+                    // The dictionary shows d to four places and takes fixed three for 2θ and F².
+                    fullNumbers: {
+                        2: ["3.4000", "refln.d_spacing", true], 3: ["12.000", "refln.two_theta", true],
+                        4: ["123.400", "refln.f_squared_calc"]
+                    },
                     // The authored reflection's d, 2θ and F² from createGeometryFixture.
                     scrollNumbers: {
                         2: ["refln.d_spacing", 3.4, true], 3: ["refln.two_theta", 12, true],
@@ -988,7 +1041,7 @@ Item {
             // These stand-alone fixtures need a viewport that crosses a real row.
             table.roomHeight = table.heightFor(4.5);
         }
-        function initialGeometry(table, row, kind, visible) {
+        function initialGeometry(table, row, kind, visible, numericColumns) {
             if (!visible)
                 return {visible: false};
             const body = row && row.visible && row.width > 0 && row.height > 0 ? geometryCells(row, kind) : [];
@@ -997,17 +1050,21 @@ Item {
             return {
                 visible: true,
                 record: policyRecord(table, body, head, [], []),
+                numericInk: [
+                    numericColumns.map(column => wholeCellText(body[column], table, item => item === body[column])),
+                    numericColumns.map(column => wholeCellText(head[column], table, item => item === head[column]
+                        || (head[column].form === "icon" && item.text === Session.labelForms(head[column].uid).icon)))
+                ],
                 height: table.height,
                 halfRow: next ? (table.height - next.mapToItem(table, 0, 0).y) / next.height : -1
             };
         }
-        function checkFirstGeometry(data, frames) {
+        function checkFirstGeometry(data, frames, numericColumns) {
             verify(frames.length > 0, "The large fixture has an observed first drawn frame");
             const first = frames[0];
             verify(first.record.body.length > 0, "The first visible frame has a body. An empty table is a drawn frame");
             compare(first.record.body.length, data.count, "The first visible frame draws all authored body columns");
             compare(first.record.head.length, data.count, "The first frame draws all authored header columns");
-            const numericColumns = Object.values(data.numericGroups).reduce((all, cols) => all.concat(cols), []);
             let nameWidth = first.record.body[data.idColumn].width;
             let widened = false;
             for (const [index, frame] of frames.entries()) {
@@ -1019,6 +1076,8 @@ Item {
                 verify(Math.abs(frame.halfRow - 0.5) < 0.06, "T7 draws the authored half of the fifth row from the first frame");
                 compare(record.body.length, data.count, "The drawn frame retains all body columns");
                 compare(record.head.length, data.count, "The drawn frame retains all header columns");
+                verify(frame.numericInk.every(side => side.every(Boolean)),
+                    `Frame ${index + 1} paints each whole numeric heading and number`);
                 for (const col of numericColumns) {
                     const body = record.body[col], head = record.head[col];
                     fuzzyCompare(head.x, body.x, 0.6, `Frame ${index + 1} aligns scientific header ${col} with its column`);
@@ -1062,21 +1121,23 @@ Item {
         }
         function test_actual_column_geometry(data) {
             const kind = data.tag.split("-")[0];
-            const {group, table} = createGeometryFixture(data, 610);
+            const initialWidth = 610, wideWidth = 930;
+            const {group, table} = createGeometryFixture(data, initialWidth);
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
-            const offscreenFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
+            const largeFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
             const initialFrames = [];
-            paintedGeometry(table, data, 610, "model publication", () => publishGeometryRows(table),
-                () => offscreenFixture || geometrySettled(table, expandedOwner),
-                offscreenFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible)) : null,
-                offscreenFixture ? () => table.measuredCount === data.rows
-                    && table.measuredRevision === table.modelRevision && !table.measureRunning
+            const numericColumns = Object.values(data.numericGroups).reduce((all, cols) => all.concat(cols), []);
+            paintedGeometry(table, data, initialWidth, "model publication", () => publishGeometryRows(table),
+                () => largeFixture || geometrySettled(table, expandedOwner),
+                largeFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible, numericColumns)) : null,
+                largeFixture ? () => table.laidOut && !table.measureRunning
                     && geometrySettled(table, expandedOwner) : null);
-            if (offscreenFixture)
-                checkFirstGeometry(data, initialFrames);
+            if (largeFixture)
+                checkFirstGeometry(data, initialFrames, numericColumns);
             const widths = [], records = [], seenIdentifiers = [];
             const atomsWithUncertaintyReserve = kind === "atoms";
-            const viewports = atomsWithUncertaintyReserve ? [610, 930, 1050] : [610, 930];
+            const viewports = [initialWidth];
+            let compactRecord;
             for (const width of viewports) {
                 if (width !== table.width)
                     paintedGeometry(table, data, width, "width change", () => {
@@ -1105,8 +1166,7 @@ Item {
                 const fixed = fixedColumns(data, head);
                 const selectors = data.expectedPolicy === "equal" ? selectorBounds(group, body, head) : [];
                 const margin = 3 * EaStyle.Sizes.tableColumnSpacing;
-                let naturalTotal = 0;
-                const needs = [], naturalInkNeeds = [];
+                const needs = [];
                 const rowSpacing = body[0].parent.spacing;
                 verify(typeof rowSpacing === "number" && rowSpacing >= 0, "The actual row supplies its declared nonnegative layout spacing");
                 for (let column = 0; column < body.length; ++column) {
@@ -1114,40 +1174,78 @@ Item {
                     const selector = selectors.find(item => item.column === column);
                     if (fixedColumn) {
                         needs[column] = fixedColumn.width;
-                        naturalTotal += needs[column];
                     } else if (selector) {
-                        needs[column] = selector.minimum + margin;
-                        naturalTotal += needs[column];
+                        needs[column] = Math.max(selector.minimum + margin, selector.maximum);
                     } else if (column === 0) {
                         needs[column] = needed + 2 * AppSizes.fieldSpacing;
-                        naturalTotal += needs[column];
                     } else {
-                        let natural = naturalCellNeed(data, column, body[column], head[column]);
-                        if (column === data.idColumn)
-                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), identityText(data, body[column]).font)
-                                + declaredChrome(data, column, "body"));
-                        needs[column] = natural + margin;
-                        naturalInkNeeds[column] = natural;
-                        naturalTotal += needs[column];
+                        needs[column] = authoredColumnNeed(data, column, body[column], head[column], seenIdentifiers) + margin;
                     }
                 }
-                // Painted values can fit before the typical uncertainty reserve is restored (ADR-0103 T5).
-                const compactAtoms = atomsWithUncertaintyReserve && width === viewports[0];
-                const fitsInk = naturalTotal + rowSpacing * (data.count - 1) <= width;
-                const roomy = fitsInk && !compactAtoms;
-                console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, naturalTotal, rowSpacing, roomy, needs, fixed, selectors}));
-                verify(width < 930 || roomy, "The authored wide viewport genuinely has room for independent natural content, declared chrome and margins");
-                for (let column = 0; column < body.length; ++column) {
-                    if (fitsInk && naturalInkNeeds[column] !== undefined) {
-                        verify(body[column].width + 0.6 >= naturalInkNeeds[column], "Roomy columns retain independent complete header/content ink and source-owned chrome");
-                    }
+                // T5 reserves the largest independently measured need for every column of its kind.
+                for (const columns of Object.values(data.numericGroups)) {
+                    const reserve = Math.max(...columns.map(column => needs[column]));
+                    for (const column of columns)
+                        needs[column] = reserve;
                 }
+                const minimumRoomy = needs.reduce((sum, need) => sum + Math.ceil(need), 0)
+                    + rowSpacing * (data.count - 1);
+                const roomy = width > minimumRoomy;
+                if (width === initialWidth) {
+                    const firstRoomy = Math.floor(minimumRoomy) + 1;
+                    verify(firstRoomy < wideWidth, "The wider viewport has room for the declared columns");
+                    if (!roomy)
+                        viewports.push(firstRoomy);
+                    viewports.push(wideWidth);
+                    if (atomsWithUncertaintyReserve)
+                        viewports.push(1050);
+                } else {
+                    verify(roomy, "The spare-width comparison starts only above the declared reserves");
+                }
+                console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, minimumRoomy, rowSpacing, roomy, needs, fixed, selectors}));
                 const record = policyRecord(table, body, head, fixed, selectors);
+                for (const column of numericColumns)
+                    verify(advance(Probe.plainText(body[column].text), body[column].font) + body[column].leftPadding
+                           + body[column].rightPadding <= body[column].width + 0.6,
+                           "A numeric column holds the whole number it shows at every width");
+                if (roomy) {
+                    for (let column = 1; column < body.length; ++column)
+                        if (!data.fullNumbers?.[column]
+                                && !fixed.some(item => item.column === column)
+                                && !selectors.some(item => item.column === column))
+                            verify(body[column].width + 0.6 >= needs[column] - margin,
+                                "The roomy column fits its authored text and heading");
+                    for (const [column, [full, uid, withUnits]] of Object.entries(data.fullNumbers ?? {})) {
+                        const cell = body[column], heading = head[column];
+                        const shown = Probe.plainText(heading.text);
+                        const authored = [declaredHeading(uid, withUnits), declaredHeading(uid, withUnits, true)];
+                        compare(heading.uid, uid, "The complete number has its own declared heading");
+                        verify(shown.length > 0 && authored.includes(shown),
+                            `The roomy ${uid} heading shows a whole declared form (saw ${shown})`);
+                        const headerRoom = heading.width - heading.leftPadding - heading.rightPadding;
+                        verify(heading.visible && heading.opacity > 0 && !heading.truncated
+                                && advance(shown, heading.font) <= headerRoom + 0.6
+                                && wholeCellText(heading, table, item => item === heading),
+                            `The full ${uid} heading fits its own visible viewport (${headerRoom} px)`);
+                        const reserve = authoredColumnNeed(data, column, cell, heading, seenIdentifiers);
+                        verify(numberReserve(data, record, "body", Number(column)) + 0.6 >= reserve,
+                            `The roomy ${uid} column holds the larger of its heading and its typical number (${reserve} px)`);
+                        compare(Probe.plainText(cell.text), full, `The roomy ${uid} cell shows the full authored token`);
+                        compare(cell.font.pixelSize, EaStyle.Sizes.fontPixelSize, "The complete number uses the table font");
+                        const room = cell.width - cell.leftPadding - cell.rightPadding;
+                        verify(cell.visible && cell.opacity > 0 && advance(full, cell.font) <= room + 0.6
+                                && wholeCellText(cell, table, item => item === cell),
+                            `The complete ${uid} token fits the visible numeric viewport after padding and spare`);
+                    }
+                }
                 record.roomy = roomy;
                 record.needs = needs;
                 console.log("TABLE_POLICY " + JSON.stringify({tag: data.tag, consumer: data.table, record}));
                 compare(policyErrors(data, record).join(", "), "", "The actual geometry follows the independently declared per-kind policy");
-                records.push(record);
+                if (width === initialWidth)
+                    compactRecord = record;
+                if (roomy)
+                    records.push(record);
                 for (const column of data.icons) {
                     assertCellInkFits(body[column]);
                 }
@@ -1242,17 +1340,19 @@ Item {
                 for (const authored of identifierInputs(data, seenIdentifiers))
                     assertSuppliedTextFits(shortCells[data.idColumn], authored, identityTitle(data));
             }
+            // Atom sites is also seen compact and at 1050 px, above its typical uncertainty reserve (ADR-0103 T5).
+            compare(records.length, atomsWithUncertaintyReserve ? 3 : 2, "Every wider viewport leaves spare room above the declared column reserves");
             if (atomsWithUncertaintyReserve) {
-                for (const wide of records.slice(1))
-                    compare(atomReserveErrors(data, records[0], wide).join(", "), "",
+                for (const wide of records)
+                    compare(atomReserveErrors(data, compactRecord, wide).join(", "), "",
                         "Atom sites restores coordinate reserve before accumulating spare width at " + wide.width + " px");
-                const prematureSpare = JSON.parse(JSON.stringify(records[0]));
+                const prematureSpare = JSON.parse(JSON.stringify(compactRecord));
                 prematureSpare.body[data.elasticColumn].padding.right += data.flex.length;
-                verify(atomReserveErrors(data, prematureSpare, records[1]).includes("the spare block grows before the numeric reserves are restored"), "A spare block inside the compact Atom sites table is rejected");
+                verify(atomReserveErrors(data, prematureSpare, records[0]).includes("the spare block grows before the numeric reserves are restored"), "A spare block inside the compact Atom sites table is rejected");
             }
-            const first = records[records.length - 2], second = records[records.length - 1];
-            compare(transitionErrors(data, first, second).join(", "), "", "A wider roomy viewport gives its spare room to the declared elastic column alone");
-            armPolicyEscapes(data, first, second);
+            for (let index = 1; index < records.length; ++index)
+                compare(transitionErrors(data, records[index - 1], records[index]).join(", "), "", "A wider roomy viewport gives its spare room to the declared elastic column alone");
+            armPolicyEscapes(data, records[records.length - 2], records[records.length - 1]);
             verify(Math.abs(wideWidths[0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
         function test_ordinary_datablock_names_at_minimum_width() { checkDatablockNamesFit({scan: false}); }
@@ -1319,6 +1419,8 @@ Item {
             const room = label.width - label.leftPadding - label.rightPadding;
             verify(!label.truncated && room + 0.6 >= advance(text, label.font),
                 `${table.width} px: ${text} fits unshortened in its ${room} px text area`);
+            verify(Render.glyphInk(label, table, nameMetrics, text)?.paints,
+                `${table.width} px: ${text} is drawn in the visible part of the table`);
             const bounds = inkBounds(label, table);
             verify(bounds !== null && bounds.left >= -0.6 && bounds.right <= table.width + 0.6,
                 `${table.width} px: all of ${text} is inside the visible table`);
@@ -1601,6 +1703,8 @@ Item {
             tryCompare(input, "text", short, 2000, "The narrow numeric input shows two digits times a power of ten");
             compare(input.font.pixelSize, normalSize, "The narrow numeric input keeps its font size");
             verify(input.contentWidth <= room() + 0.5, "The entire shortened number fits the native input");
+            verify(Render.wholeInk(Render.glyphInk(input, parent, nameMetrics, short)),
+                "The shortened number paints its whole value and exponent");
             const one = "2×10⁷";
             const oneWidth = (widthOf(one) + widthOf(short)) / 2;
             input.width = oneWidth + input.leftPadding + input.rightPadding;
@@ -1610,6 +1714,8 @@ Item {
             tryCompare(input, "text", one, 2000, "One digit replaces the two-digit form without losing its exponent");
             compare(input.font.pixelSize, normalSize, "The one-digit number keeps its font size");
             verify(input.contentWidth <= room() + 0.5, "The one-digit number is wholly inside the native input");
+            verify(Render.wholeInk(Render.glyphInk(input, parent, nameMetrics, one)),
+                "The one-digit number paints its whole value and exponent");
             verify(!String(input.text).includes("…"), "Numeric text does not substitute an ellipsis");
             const ownerWindow = parent.Window.window;
             verify(ownerWindow !== null && ownerWindow === surface.Window.window
