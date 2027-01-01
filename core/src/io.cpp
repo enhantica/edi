@@ -120,7 +120,7 @@ std::string spelled_tokens(const std::vector<std::string>& tokens) {
 
 // ---- STAR/CIF parsing -----------------------------------------------------------------------------
 
-// What an item or a cell is given as. Only an unquoted `?` or `.` is a mark; a quoted one is text (crysta ADR-0106).
+// What an item or a cell is given as. Only an unquoted `?` or `.` is a mark; a quoted one is text (ADR-0016).
 enum class Mark : std::uint8_t { None, Unknown, NotApplicable };
 
 // The mark a text would be if it stood without quotes.
