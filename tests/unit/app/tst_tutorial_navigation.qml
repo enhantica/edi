@@ -902,11 +902,14 @@ TestCase {
         const rows = [];
         for (const page of ["project", "structure", "experiment", "analysis", "report"])
             for (const kind of ["appbar", "main", "sidebar", "groups"])
-                rows.push({
-                    tag: page + "-" + kind,
-                    page: page,
-                    kind: kind
-                });
+                // The two tours share the sidebar's tabs and groups, and each walks its own in a row.
+                for (const tour of ["sidebar", "groups"].includes(kind) ? ["interface", "tour-sidebar"] : ["interface"])
+                    rows.push({
+                        tag: page + "-" + kind + (tour === "interface" ? "" : "-in-depth"),
+                        page: page,
+                        kind: kind,
+                        tour: tour
+                    });
         return rows;
     }
     function test_every_page_tab_and_group_has_an_anchored_tour_step(data) {
@@ -957,10 +960,10 @@ TestCase {
         const defaultViews = {structure: ["mainArea.tab.structure", "structure.view.plot"],
             experiment: ["mainArea.tab.pattern", "chart.view.main"]};
         const defaultView = data.kind === "main" ? defaultViews[data.page] : null;
-        const tourIds = ["sidebar", "groups"].includes(data.kind) ? ["interface", "tour-sidebar"] : ["interface"];
-        for (const id of tourIds) {
+        const shared = ["sidebar", "groups"].includes(data.kind);
+        for (const id of [data.tour]) {
             const steps = tourSteps(id);
-            const expected = tourIds.length > 1 ? names.filter(name => tourOfTab(groupTabs[name]?.tab ?? name) === id) : names;
+            const expected = shared ? names.filter(name => tourOfTab(groupTabs[name]?.tab ?? name) === id) : names;
             const indices = expected.map(name => {
                 const found = steps.findIndex(step => {
                     // Getting around introduces Project by taking the learner there from Home.
@@ -983,7 +986,20 @@ TestCase {
             AppState.open(AppState.Page.Home);
             start(id);
             let current = 0;
+            const fit = data.page === "analysis" ? steps.findIndex(step => step.target === "statusBar.fit.button") : -1;
             for (const {index, name} of indices) {
+                // Each step is reached by Next from the step before it. Of the steps further back only the fit counts:
+                // it makes the results that the Analysis tabs after it show. Other tests walk the whole tour.
+                if (current < fit && fit + 1 < index) {
+                    enterTourStep(fit);
+                    next(fit + 2, steps.length);
+                    next(fit + 3, steps.length);
+                    current = fit + 2;
+                }
+                if (index - current > 1) {
+                    enterTourStep(index - 1);
+                    current = index - 1;
+                }
                 while (current < index) {
                     next(current + 2, steps.length);
                     ++current;
@@ -3150,15 +3166,22 @@ TestCase {
         return actions;
     }
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial_data() {
-        // Ten steps a row: Stop ends each, on the last card in the last row.
+        // Stop ends each row, on the last card in the last row.
+        return partRows();
+    }
+    // Ten steps of the tour a row, and five of a lesson, whose cards take longer to settle (step_windows.py).
+    function partRows() {
         const rows = [];
-        for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"])
-            for (let from = 0; from < tourSteps(lesson).length; from += 10)
+        for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"]) {
+            const length = lesson === "interface" ? 10 : 5, count = tourSteps(lesson).length;
+            for (let from = 0; from < count; from += length)
                 rows.push({
-                    tag: lesson + "-" + (from / 10 + 1),
+                    tag: lesson + "-" + (from / length + 1),
                     lesson: lesson,
-                    from: from
+                    from: from,
+                    end: Math.min(from + length, count)
                 });
+        }
         return rows;
     }
 
@@ -3190,7 +3213,7 @@ TestCase {
         progress(explain + 2, steps.length);
         press(tutorialStrip().back, "Status-bar Back");
         progress(explain + 1, steps.length);
-        for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
+        for (let index = data.from; index < data.end; ++index) {
             selectAuthoredStep(index);
             panel.show();
             settleCardOrAbsent();
@@ -3202,7 +3225,7 @@ TestCase {
             });
         }
         const progressText = one(panel, "tutorial.progress").text;
-        if (data.from + 10 >= steps.length)
+        if (data.end === steps.length)
             compare(tutorialStrip().next.clickable, false, "The status Next stays disabled on the final card");
         press(tutorialStrip().stop, "End from the fixed strip");
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
@@ -4151,14 +4174,11 @@ TestCase {
         console.log("Tutorial headings measured in the normal-width card: " + checked);
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity_data() {
-        return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
-                    tag: lesson,
-                    lesson: lesson
-                }));
+        return partRows();
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity(data) {
         const entries = scripts(), entry = entries.find(item => item.id === data.lesson), steps = entry.steps;
-        if (data.lesson === "interface") {
+        if (data.lesson === "interface" && data.from === 0) {
             const handBuilt = JSON.parse(OnboardingProbe.sourceText("app/tutorials/lbco-simulation-by-hand.json"));
             checkCatalogueHeadingLayout(entries.concat({
                 id: "lbco-simulation-by-hand",
@@ -4175,7 +4195,7 @@ TestCase {
         const status = one(app, "statusBar.tutorial.progress");
         const tips = SettingsProof.tooltipObjects(status).filter(tip => SettingsProof.tooltipOwnedBy(tip, status));
         verify(tips.some(tip => tip.text === entry.title), "The actual tooltip owned by the progress label names the current tutorial");
-        for (let index = 0; index < steps.length; ++index) {
+        for (let index = data.from; index < data.end; ++index) {
             const heading = String(steps[index].title ?? "").trim();
             selectAuthoredStep(index);
             panel.show();

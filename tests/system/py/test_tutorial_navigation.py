@@ -65,8 +65,9 @@ CASES = [
         for typed in ('empty', 'dew')
     ],
     *[
-        f'each_step_shows_its_short_heading_and_tutorial_identity:{lesson}'
+        f'each_step_shows_its_short_heading_and_tutorial_identity:{lesson}-{part}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
+        for part in step_windows.parts_of_a_long_walk(SCRIPTS, lesson)
     ],
     # A whole lesson and back again takes minutes, so a row goes back over some of the steps.
     *[f'back_never_replays_an_already_satisfied_action:{p}' for p in step_windows.WAYS_BACK],
@@ -107,7 +108,7 @@ CASES = [
     *[
         f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{part}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
-        for part in step_windows.tens_of_steps(SCRIPTS, lesson)
+        for part in step_windows.parts_of_a_long_walk(SCRIPTS, lesson)
     ],
     *[
         f'all_lesson_pointers_keep_one_size_and_touch_the_target:{lesson}'
@@ -184,7 +185,14 @@ CASES = [
     *[
         f'every_page_tab_and_group_has_an_anchored_tour_step:{page}-{kind}'
         for page in ('project', 'structure', 'experiment', 'analysis', 'report')
-        for kind in ('appbar', 'main', 'sidebar', 'groups')
+        for kind in (
+            'appbar',
+            'main',
+            'sidebar',
+            'sidebar-in-depth',
+            'groups',
+            'groups-in-depth',
+        )
     ],
     *[f'tour_preserves_the_set_aside_project:{e}' for e in ('stop', *range(1, 12))],
     'navigation_uses_icon_buttons_with_tooltips',
