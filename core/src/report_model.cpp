@@ -1558,7 +1558,9 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
-        const crysta::Uncertainty& su = parameter.uncertainty.get();
+        const crysta::Uncertainty su =
+            marked ? table_uncertainty(project, parameter, named.unique_name, [&varied]() -> const auto& { return varied; })
+                   : parameter.uncertainty.get();
         const auto variant = variants.find(&parameter);
         const std::string type = variant != variants.end() ? variant->second : std::string();
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
@@ -1570,10 +1572,6 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
         ReportParameter& row = model.parameters.back();
         row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name)
                                  : varied.contains(named.unique_name);
-        // A value fixed after the fit is saved without its s.u., which the fit's own list keeps.
-        if (const FittedParameter* member = project.fit_result.member(named.unique_name);
-            marked && row.fitted && su.is_none() && member != nullptr)
-            row.su = member->uncertainty.get().number();
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
             row.su_poor = mark->second.poorly_determined;
             row.su_partner = mark->second.partner;

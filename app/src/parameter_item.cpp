@@ -375,17 +375,13 @@ const FitSays& fit_says(const edi::Project& project) {
 }
 }  // namespace
 
-// The s.u. a table shows, 0 for none: the value's own, or for one saved fixed after its fit, which the file writes
-// without, that of the fit's list while it has the fitted value (edi ADR-0152).
+// The s.u. the table shows, by the report's rule; 0 for none and for an unknown one.
 double ParameterItem::tableUncertainty() const {
-    const crysta::Uncertainty& own = parameter_->uncertainty.get();
-    if (!own.is_none()) return own.value_or(0.0);
     const edi::Project* project = own_ == nullptr ? editor_.currentProject() : nullptr;
-    if (project == nullptr || parameter_->free.get() || !project->fit_result.shown_fitted_names.empty()) return 0.0;
-    const std::string name = full_name_.toStdString();
-    const edi::FittedParameter* member = project->fit_result.member(name);
-    if (member == nullptr || !fit_says(*project).varied.contains(name)) return 0.0;
-    return member->uncertainty.get().value_or(0.0);
+    if (project == nullptr) return parameter_->uncertainty.get().value_or(0.0);
+    return edi::table_uncertainty(*project, *parameter_, full_name_.toStdString(),
+                                  [project]() -> const auto& { return fit_says(*project).varied; })
+        .value_or(0.0);
 }
 
 void ParameterItem::refreshStart() {

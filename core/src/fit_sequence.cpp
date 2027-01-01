@@ -6831,6 +6831,15 @@ std::set<std::string> marked_now(Project& shown) {
     return marked;
 }
 
+crysta::Uncertainty table_uncertainty(const Project& shown, const Parameter& parameter, const std::string& unique_name,
+                                      const std::function<const std::set<std::string>&()>& marked) {
+    const crysta::Uncertainty& own = parameter.uncertainty.get();
+    // A scan dataset's values are not those of the list.
+    if (!own.is_none() || parameter.free.get() || !shown.fit_result.shown_fitted_names.empty()) return own;
+    const FittedParameter* member = shown.fit_result.member(unique_name);
+    return member != nullptr && marked().contains(unique_name) ? member->uncertainty.get() : own;
+}
+
 bool names_fitted(const Project& fitted) { return !fitted.fit_result.members.empty(); }
 
 bool widths_unjudged(const Project& fitted) {

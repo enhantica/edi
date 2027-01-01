@@ -391,6 +391,11 @@ std::set<std::string> marked_by_fit(Project& fitted);
 /// The terms whose uncertainties may carry marks now: those the fit behind the shown values varied, and the free ones
 /// where the project's result has no list.
 std::set<std::string> marked_now(Project& shown);
+/// The uncertainty the report and the app's table show for a parameter: its own; for a fixed value without one, as a file
+/// saves it, that of the fit's list while the value is still the fitted one. A free value without one has none, also with
+/// the fitted number typed back. `marked` gives `marked_now`, asked only where the list decides.
+crysta::Uncertainty table_uncertainty(const Project& shown, const Parameter& parameter, const std::string& unique_name,
+                                      const std::function<const std::set<std::string>&()>& marked);
 /// Whether the shown result names what its fit varied; false without a fit, for an older file's result and for a scan's
 /// dataset, whose results do not say it.
 bool names_fitted(const Project& fitted);

@@ -106,3 +106,30 @@ TEST_CASE("a Free mark changed after the fit does not change what the report lis
     CHECK(count(reopened, "\nlbco \u00B7 Co B iso\n") == 1);
     CHECK(count(reopened, "\n") == count(fitted, "\n"));
 }
+
+TEST_CASE("the report gives a value without an uncertainty the fit's only while it is fixed") {
+    const ExampleCopy copy("pd-neut-cwl_lbco-hrpt");
+    edi::Project project = edi::load_project(copy.root());
+    project.fit();
+    edi::Parameter* typed = nullptr;
+    for (const edi::NamedSlot& slot : edi::named_slots(project))
+        if (slot.unique_name == "lbco.atom_site.Co.adp_iso") typed = slot.parameter;
+    REQUIRE(typed != nullptr);
+    const auto su_cell = [&project] {
+        for (const edi::ReportParameter& row : edi::build_report(project, {}).parameters)
+            if (row.unique_name == "lbco.atom_site.Co.adp_iso") return row.su_cell;
+        return std::string("no row");
+    };
+    const std::string fitted = su_cell();
+    REQUIRE(!fitted.empty());
+    REQUIRE(typed->free.get());
+
+    // The fitted number typed back.
+    typed->uncertainty = crysta::Uncertainty::none();
+    CHECK(su_cell().empty());
+    typed->free = false;
+    CHECK(su_cell() == fitted);
+    // Another number.
+    typed->value = typed->value.get() + 0.1;
+    CHECK(su_cell().empty());
+}
