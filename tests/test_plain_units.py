@@ -388,7 +388,13 @@ def test_a_26_20_scan_converts_its_existing_results_only_once(scan_in_old_units:
     assert added['file_path'] == 'experiments/scan/02.xye' and added['_edi.schema_version'] == '8'
     notes = (folder / SCAN_NOTES).read_bytes()
     assert scan_result_rows(notes) == scan_result_rows(before[SCAN_NOTES])
-    assert project._scan_notes() == {'skipped': 1, 'negative_points': len(grid), 'refused': []}
+    # Before: the number of skipped files alone. After: the skipped file by its name too.
+    assert project._scan_notes() == {
+        'skipped': 1,
+        'negative_points': len(grid),
+        'refused': [],
+        'empty': ['00-negative.xye'],
+    }
 
     save_scan_twice(project, folder, converted_table)
     finished = []
