@@ -908,7 +908,7 @@ private:
     // One line under the fitted parameters: a term, red for a marked s.u., and what it means, as HTML.
     void column_note(std::string_view term, const std::string& meaning, bool flagged = false) {
         if (document()) {
-            out_ += "<p class=\"note\">" + (flagged ? red(escaped(term)) : escaped(term)) + "\u2002" + meaning + "</p>\n";
+            out_ += "<p class=\"note\"><b>" + (flagged ? red(escaped(term)) : escaped(term)) + "</b>\u2002" + meaning + "</p>\n";
             return;
         }
         out_ += std::string("<li><span class=\"term") + (flagged ? " su-flag-term" : "") + "\">" + escaped(term) + "</span>" +
