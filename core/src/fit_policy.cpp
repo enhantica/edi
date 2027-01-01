@@ -1308,6 +1308,11 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
                                     "' links no structure; link one before fitting");
     }
     if (experiment().reflections.has_value()) {  // a single crystal fits its own reflections
+        // It is fitted over the structure it links alone, as one of several experiments is: the project's further
+        // structures take no part.
+        if (structures.size() > 1 && experiment().linked_structures.size() == 1) {
+            return warned(*this, detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, 0));
+        }
         return warned(*this, fit({}, {}, {}, on_iteration, on_start, should_cancel));
     }
     const std::optional<PdDataBase>& measured = experiment().data;

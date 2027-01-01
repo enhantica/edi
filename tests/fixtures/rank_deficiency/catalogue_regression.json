@@ -494,6 +494,7 @@
         "project.edi": "e32ac6ec6bcb5f5e793fd830ec0674abba9981663077bd86560adf3cf252cee5",
         "structures/lbco.edi": "1c8421e95c44cad8dce012f78e57ed2bcabd783c76443eddf0d5d16873cba5c3"
       },
+      "reduced_chi_square": "1.297269489",
       "n_free": {
         "engine": 16,
         "consumer": 16

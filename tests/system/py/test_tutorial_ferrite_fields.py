@@ -6,6 +6,7 @@ from tests.system.py.test_tutorial_navigation import (
     ALL_CASES,
     actor_for_cases,
     analysis_field_case,
+    check_pointer_row,
 )
 
 pytestmark = pytest.mark.live_examples(
@@ -21,4 +22,4 @@ def navigation_actor(request, tmp_path_factory):
 
 @pytest.mark.parametrize('case', CASES)
 def test_written_tutorial_navigation(case, navigation_actor):
-    navigation_actor.run('TutorialNavigation::test_' + case)
+    check_pointer_row(case, navigation_actor.run('TutorialNavigation::test_' + case))

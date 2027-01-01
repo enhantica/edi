@@ -2,8 +2,9 @@
 
 ## The tables of the example projects
 
-`python -m tests.fixtures.e04_t1.example_table` makes three files from the project files under
-`docs/user/cli`, in one run of a few seconds. Run it after an example changes; never edit the files
+`python -m tests.fixtures.e04_t1.example_table` makes three files from project files, in
+one run of a few seconds: the first two from the fixed copies under `tests/fixtures/projects`, the last
+from the examples as they are now, under `docs/user/cli`. Run it after an example changes; never edit the files
 by hand. `test_e04_t1_app_contract.py` makes them again and compares.
 
 - `oracle.js`: for every registered project with text files, its title, analysis fields, structures,
@@ -11,7 +12,7 @@ by hand. `test_e04_t1_app_contract.py` makes them again and compares.
   experiment (`corpus`); and three projects with every field and row (`examples`).
 - `display_oracle.js`: the texts of the read-only fields of each page.
 - `app_selection.js`: the examples the app lists, in order, and the rows of `projects` and `corpus` for
-  those a build takes from `docs/user/cli` itself (`_lesson_starts` in `app/CMakeLists.txt`).
+  each of them. The cases that open an example through its row in the app read this table.
 
 gemmi reads the files. No value comes from the app or the engine:
 

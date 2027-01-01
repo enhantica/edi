@@ -39,5 +39,6 @@ def require_readable_elements(output):
                 )
             else:
                 assert gamut_hue_chroma_preserved(original, actual), (
-                    'Adjusted elements preserve hue and all chroma that remains inside sRGB'
+                    'Adjusted elements preserve hue and all chroma that remains inside sRGB: '
+                    f'{row["scheme"]} {original} is drawn as {actual}'
                 )

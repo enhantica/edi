@@ -214,6 +214,12 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null)
     const timeLeft = window ? readinessDeadline(testCase, 5000, name + " before input") : ms => ms;
     if (window)
         waitForWorkflowPage(testCase, window, null, timeLeft);
+    else
+        testCase.tryVerify(() => {
+            // A page that is still sliding in takes no click: wait until it stands in its viewport.
+            const viewport = page?.parent?.parent;
+            return viewport?.currentItem !== page || Math.abs(page.mapToItem(viewport, 0, 0).x) < 1;
+        }, timeLeft(5000), "The page with " + name + " has arrived before input");
     let tab;
     testCase.tryVerify(() => {
         tab = find(page, name);
