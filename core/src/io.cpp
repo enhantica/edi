@@ -7116,7 +7116,10 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                                                        std::string_view(field) == "description"));
                         break;
                     }
-                    restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
+                    // A bare `.` says "not applicable", as in every project without authors: no text, not the text ".".
+                    std::string value = record_lexical_value(item.value, 0, tag, record_where);
+                    if (value == "." && item.value.find('"') == std::string::npos) value.clear();
+                    restored.emplace(tag, std::move(value));
                     break;
                 }
             }
