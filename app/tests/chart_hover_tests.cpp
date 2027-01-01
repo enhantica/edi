@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include <atomic>
 #include <memory>
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QImage>
 #include <QQmlComponent>
+#include <QQmlIncubationController>
+#include <QQmlIncubator>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -130,6 +133,63 @@ private slots:
         };
         // The axes are drawn again.
         QTRY_VERIFY(shows_more_than_one_shade());
+    }
+    // The report makes its figures in the background, and another project gives up those under way. Frames are drawn
+    // meanwhile, also before the last binding is evaluated. A chart given up after any step is as quiet.
+    void aChartGivenUpWhileItIsMadeIsQuiet() {
+        class InWindow : public QQmlIncubator {
+        public:
+            explicit InWindow(QQuickItem* parent) : QQmlIncubator(Asynchronous), parent_(parent) {}
+            QPointer<QQuickItem> root;
+
+        protected:
+            void setInitialState(QObject* object) override {
+                root = qobject_cast<QQuickItem*>(object);
+                if (root) root->setParentItem(parent_);
+            }
+
+        private:
+            QQuickItem* parent_;
+        };
+        QQmlIncubationController steps;
+        QQmlEngine engine;
+        edi_app::configure_engine(engine);
+        engine.setIncubationController(&steps);
+        QByteArray others;  // as many bindings as a figure has, so the work stops between them
+        for (int i = 0; i < 12; ++i)
+            others += "Item { property real late: { let s = 0; for (let j = 0; j < 200; ++j) s += j * parent.width; return s; } }\n";
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtGraphs\nimport edi.app\nItem { width: 480; height: 320\n" + others +
+                              "ChartView { width: 480; height: 320\n"
+                              "axisX: ValueAxis { min: 0; max: 10 }\naxisY: ValueAxis { min: 0; max: 10 } }\n" + others + "}",
+                          QUrl());
+        QQuickWindow window;
+        window.resize(480, 320);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("window doesn't exist")));
+        int given_up = 0;
+        bool finished = false;
+        for (int stop = 1; !finished && stop < 2000; ++stop) {
+            InWindow making(window.contentItem());
+            component.create(making);
+            for (int step = 0; step < stop && !making.isReady(); ++step) {
+                std::atomic<bool> go_on{false};
+                steps.incubateWhile(&go_on);
+            }
+            QVERIFY2(!making.isError(), qPrintable(component.errorString()));
+            finished = making.isReady();
+            if (!making.root) continue;
+            for (QQuickItem* item : making.root->childItems())
+                if (item->inherits("QGraphsView")) item->ensurePolished();  // as a frame does; queues the axes' start
+            making.root->setParentItem(nullptr);
+            if (finished) delete making.object();
+            else ++given_up;
+            making.clear();
+            QCoreApplication::processEvents();
+        }
+        QVERIFY(finished);
+        QVERIFY2(given_up > 10, qPrintable(QString::number(given_up)));
     }
 };
 int main(int argc, char** argv) {
