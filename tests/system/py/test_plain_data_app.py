@@ -136,9 +136,18 @@ def require_estimates(experiment, expected_rows, where):
     assert [point[0] for point in points] == [expected_rows[0][0], expected_rows[-1][0]], (
         'Load data estimates: the background spans the loaded data, first to last point: ' + where
     )
-    assert all(0 < point[1] <= measured[point[0]] and not point[2] for point in points), (
-        'Load data estimates: the background is above zero, below the data and not fitted: '
-        + where
+    # Points at or below zero are data too: where the true background is near zero, about half of
+    # them are. Zero, the least an estimate gives, is then an answer, and never where all counts
+    # are positive.
+    lowest = min(measured.values())
+    assert all(
+        (point[1] > 0 or (point[1] == 0 and lowest <= 0))
+        and point[1] <= measured[point[0]]
+        and not point[2]
+        for point in points
+    ), (
+        'Load data estimates: the background is above zero (zero only if the data reach it), '
+        'below the data and not fitted: ' + where
     )
     assert math.isfinite(experiment['scale']) and experiment['scale'] > 0, (
         'Load data estimates: the scale stays a positive number: ' + where
@@ -1499,3 +1508,23 @@ def test_scan_keeps_all_live_matrices_but_persists_only_template_with_reload_exp
         'The reloaded non-template tab must explain the template-only persistence rule'
     )
     assert 'only' in reason, 'The empty-state explanation must identify the persistence limit'
+
+
+@pytest.mark.parametrize(
+    ('rows_', 'level', 'right'),
+    [
+        ([(10, 4, 2), (20, 0, 1), (30, -9, 3), (40, 16, 4)], 0, True),
+        ([(10, 4, 2), (20, 0, 1), (30, -9, 3), (40, 16, 4)], 0.5, True),
+        ([(10, 4, 2), (20, 0, 1), (30, -9, 3), (40, 16, 4)], -0.5, False),
+        ([(10, 4, 2), (40, 16, 4)], 0, False),
+        ([(10, 4, 2), (40, 16, 4)], 5, False),
+    ],
+)
+def test_zero_is_a_background_only_of_data_that_reach_zero(rows_, level, right):
+    """The four rows weigh to 0.7(8): (4/4 + 0 - 9/9 + 16/16) / (1/4 + 1 + 1/9 + 1/16)."""
+    experiment = {'background': [[10, level, False], [40, level, False]], 'scale': 1.0}
+    if right:
+        require_estimates(experiment, rows_, 'control')
+    else:
+        with pytest.raises(AssertionError, match='the background is above zero'):
+            require_estimates(experiment, rows_, 'control')
