@@ -117,9 +117,10 @@ load several files at once and to keep large data where it is. crysta now lets a
    frame with a third name, or on Windows, is copied. A scan folder outside the project, a project not saved
    yet included, costs a save that leaves it linked the same however many files it holds: none is opened or looked
    at, and the save notices only that the folder leads elsewhere. What is in the files is no part of such a save; a
-   series of joint fits names the points whose files changed since their fit. A save that may copy the frames in, one
-   that asks included, notes each frame's place, size and both times when it begins and reads the frame once, as it
-   copies it. Once read, the frame must still be as noted, so one rewritten since the save began is refused, and so
+   series of joint fits names the points whose files changed since their fit. Once a Save as is published, a scan with
+   extract rules reads the shown dataset's values again from the new place, so it opens that one file once.
+   A save that may copy the frames in, one that asks included, notes each frame's place, size and both times when it begins and reads
+   the frame once, as it copies it. Once read, the frame must still be as noted, so one rewritten since the save began is refused, and so
    is one the save did not note. The copy shows its progress in the status bar, with a Stop that leaves nothing
    written. A scan linked online is checked against the file list the project saved instead, as its files may still
    be downloading when the save begins.
