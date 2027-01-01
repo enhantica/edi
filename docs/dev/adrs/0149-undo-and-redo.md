@@ -112,10 +112,11 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     trial follow the same order.
 16. **A missing line never zeroes a calibrated instrument term.** The line shifts and the X-ray terms may be left out
     of an experiment file and are then read as 0. When the instrument file record lists such a term, a file without
-    its line takes the listed value instead, and the opening says so, naming the term and the instrument file. A zero
-    for a listed term is always written, so it is read back as zero. A Text edit that deletes the line of a listed
-    term is refused, naming it. A project saved by an older version with a listed term set to zero cannot be told
-    from one that lost the line: it opens with the listed value and the message.
+    its line takes the listed value instead, rounded only if edi worked it out from the instrument file, and the opening
+    says so, naming the term and the instrument file. A zero for a listed term is always written, so it is read back as
+    zero. A Text edit that deletes the line of a listed term is refused, naming it. A project saved by an older version
+    with a listed term set to zero cannot be told from one that lost the line: it opens with the listed value and the
+    message.
 17. **Create experiment is one step with its files.** Its dialog only collects: the type, the instrument file, the
     values, the data and the answers about them. They describe an experiment that is not in the project. A file is read
     and checked when it is chosen, and a refusal is shown in the dialog. Until Create the project has no new experiment,

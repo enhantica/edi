@@ -3737,13 +3737,13 @@ static std::optional<std::string> listed_instrument_value(const Block& block, co
 }
 
 // Whether reading the instrument file worked out the number its record lists for `term`, rather than copying the
-// file's own (Bank::computed). The record does not say so itself. An edi file or a CIF gives its own numbers.
+// file's own (Bank::computed). The record does not say so itself. An edi file or a CIF gives its own numbers. A MAUD
+// file gives the monochromator angle itself, and its line ratio is worked out only from some files: both stay as listed.
 static bool record_works_out(const Block& block, const ParameterSpec& term) {
     const std::string* format = block.find("_instrument_file.format");
     if (format == nullptr || *format == "edi" || *format == "cif") return false;
-    return &term == &spec::instrument_monochromator_twotheta || &term == &spec::instrument_polarization_coefficient ||
-           &term == &spec::instrument_sample_transparency ||
-           (&term == &spec::instrument_wavelength_2_to_1_ratio && *format == "maud");
+    if (&term == &spec::instrument_monochromator_twotheta) return *format == "fullprof-irf";
+    return &term == &spec::instrument_polarization_coefficient || &term == &spec::instrument_sample_transparency;
 }
 
 // The zero-default terms the block's record lists and the block leaves out.
