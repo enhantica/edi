@@ -10245,6 +10245,49 @@ private slots:
         QVERIFY(reopened.project()->seriesFileChanged(reopened.project()->linkedInputsKey(true), true).isEmpty());
     }
 
+    // The fitted series goes on reading the copy, also where the file it was linked from is gone.
+    void aFittedSeriesFileIsEditedAfterASaveThatCopiedIt() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        // Only the background is fitted: the patterns are flat.
+        const QString start = root.filePath(QStringLiteral("start"));
+        {
+            edi::Project flat = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-xray-cwl_ceo2-round-robin_sample/project");
+            for (const edi::NamedSlot& slot : edi::named_slots(flat))
+                slot.parameter->free = slot.unique_name.ends_with(".background.1.coef");
+            edi::save_project(flat, start.toStdString());
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        auto* open = session.project();
+        const auto settled = [&open] { return !open->fit()->running() && !open->calculating() && open->readyForEdit(); };
+        const auto showEvery = [&] {
+            for (const int at : {1, 2, 0}) {
+                open->setCurrentExperimentIndex(at);
+                if (!QTest::qWaitFor(settled, 60000) || open->currentExperimentIndex() != at || !open->lastError().isEmpty())
+                    return QStringLiteral("dataset %1: ").arg(at) + open->lastError();
+            }
+            return QString();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(open->fit()->available(), 30000);
+        open->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 120000);
+        QCOMPARE(open->fit()->scanFitted(), 3);
+        QCOMPARE(showEvery(), QString());
+        open->setIncludeDataOnSave(QStringLiteral("all"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved")))), qPrintable(session.lastError()));
+        QVERIFY(QFile::remove(source));
+        open = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(showEvery(), QString());
+        open->setTitle(QStringLiteral("After the save"));
+        QCOMPARE(open->title(), QStringLiteral("After the save"));
+        QVERIFY2(open->lastError().isEmpty(), qPrintable(open->lastError()));
+    }
+
     // A series in one HDF5 file is that one file for the project's size and for a save's receipt: its points are keys
     // inside it, never files of a folder, and the file is counted once however many experiments read it.
     void aSeriesFileCountsAsTheOneFileItIs() {
