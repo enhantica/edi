@@ -81,9 +81,9 @@ def parts_of_steps(lessons, name, length):
     return range(1, (len(steps) + length - 1) // length + 1)
 
 
-def tens_of_steps(lessons, name):
-    """The parts of ten steps of a lesson."""
-    return parts_of_steps(lessons, name, 10)
+def parts_of_a_long_walk(lessons, name):
+    """The parts of ten steps of the tour or five of a lesson, whose cards settle more slowly."""
+    return parts_of_steps(lessons, name, 10 if name == 'interface' else 5)
 
 
 # The parts in which a test goes back over two lessons, as the test cuts them.
