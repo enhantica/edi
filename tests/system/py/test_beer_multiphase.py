@@ -7,7 +7,6 @@ import edi as engine
 import numpy as np
 
 from tests.fixtures.multiphase import beer, support
-from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.saved_spelling.fit_state import (
     assert_written_parameters,
     parameter_state,
@@ -16,7 +15,8 @@ from tests.fixtures.saved_spelling.fit_state import (
 from tests.fixtures.saved_spelling.reference import saved_pair
 
 ROOT = Path(__file__).resolve().parents[3]
-# A project file has two digits of an uncertainty and six of a value without one.
+# A project file has two digits of an uncertainty and six of a fitted value without one; a value no
+# fit moved keeps its digits.
 SAVED = {'rule': 'iucr_99', 'round_plain': True}
 
 
@@ -36,11 +36,12 @@ def test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles(tmp
     support.links(project.experiments['expt_n2'])['ferrite'].scale.value *= 1.17
     support.links(project.experiments['expt_s2'])['austenite'].scale.value *= 0.81
     scales = {
-        (experiment.name, phase): six_digits(support.links(experiment)[phase].scale.value)
+        (experiment.name, phase): support.links(experiment)[phase].scale.value
         for experiment in project.experiments
         for phase in ('ferrite', 'austenite')
     }
-    # The first save writes six digits of each value; from there a save changes nothing.
+    # A scale set here keeps its digits. The first save writes the calculated columns with six
+    # digits; from there a save changes nothing.
     project.save_as(tmp_path / 'written')
     project = engine.Project.load(tmp_path / 'written')
     before = {}
@@ -85,6 +86,7 @@ def test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles(tmp
 
 def test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales(tmp_path):
     project = engine.Project.load(beer.write_initial(tmp_path / 'fit'))
+    given = [parameter.value for parameter in project.parameters]
     first_count = len(project.free_parameters)
     background_count = sum(len(experiment.background) for experiment in project.experiments)
     assert all(
@@ -135,14 +137,16 @@ def test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales(tmp_pa
         for experiment in project.experiments
         for phase in ('ferrite', 'austenite')
     }
-    predicted = predicted_patterns(engine.Project.load(tmp_path / 'fit'), state, before, **SAVED)
+    predicted = predicted_patterns(
+        engine.Project.load(tmp_path / 'fit'), state, before, given=given, **SAVED
+    )
     saved = tmp_path / 'fitted-saved'
     project.save_as(saved)
     reopened = engine.Project.load(saved)
     assert len(reopened.free_parameters) == expected_count, (
         'Saving a fitted BEER project must retain its complete free-parameter set'
     )
-    assert_written_parameters(reopened, state, **SAVED)
+    assert_written_parameters(reopened, state, given=given, **SAVED)
     reopened.analysis.calculate()
     for experiment in reopened.experiments:
         for phase in ('ferrite', 'austenite'):

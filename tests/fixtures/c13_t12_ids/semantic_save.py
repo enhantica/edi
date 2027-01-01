@@ -87,6 +87,24 @@ def same_numeric_slot(old, new):
     return True
 
 
+def keeps_the_given_text(old, new, given):
+    """A value nobody fitted has the text of the file it came from (ADR-0152, point 7).
+
+    The frozen save wrote `0` for a given `0.` or `0.0000`, and `0.0002` for `2e-04`.
+    """
+    return new == given and all(a == b or same_number(a, b) for a, b in zip(old, new, strict=True))
+
+
+def same_number(old, new):
+    """Two spellings of one number, both with the `()` of a free value or both without."""
+    numbers = [text.removesuffix('()') for text in (old, new)]
+    return (
+        old.endswith('()') == new.endswith('()')
+        and all(re.fullmatch(NUMBER, text) for text in numbers)
+        and Decimal(numbers[0]) == Decimal(numbers[1])
+    )
+
+
 def legitimate_value_change(tag, old, new, source):
     if tag == '_edi.schema_version':
         return old in {('3',), ('4',)} and new in {('3',), ('4',), ('5',), ('6',)}
@@ -113,6 +131,8 @@ def legitimate_value_change(tag, old, new, source):
 
 def require_retained_fields(name, archived, projected, source):
     old_blocks, new_blocks = map(cif_blocks, (archived, projected))
+    record = source / name
+    given = cif_blocks(record.read_bytes()) if record.is_file() else {}
     # Comment placement and block or column order outside the parsed model are free.
     assert old_blocks.keys() == new_blocks.keys(), (
         'The format transition retains every datablock identity and file association'
@@ -133,8 +153,11 @@ def require_retained_fields(name, archived, projected, source):
         actual_groups = {group - added for group in after_groups if group - added}
         assert actual_groups == expected_groups, f'{name} changed how retained fields share rows'
         for tag in before.keys() - removed:
-            assert before[tag] == after[tag] or legitimate_value_change(
-                tag, before[tag], after[tag], source
+            given_text = given.get(block, ({},))[0].get(tag)
+            assert (
+                before[tag] == after[tag]
+                or keeps_the_given_text(before[tag], after[tag], given_text)
+                or legitimate_value_change(tag, before[tag], after[tag], source)
             ), f'{name} changed {block} {tag}: {before[tag][:2]} -> {after[tag][:2]}'
 
 

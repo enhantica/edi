@@ -1,4 +1,4 @@
-"""An adopting save recalculates rounded current inputs without consuming due estimates."""
+"""A save keeps the digits given to a background and estimates none that is due."""
 
 import importlib
 import json
@@ -17,8 +17,8 @@ from tests.fixtures.project_save.boundaries import (
     bank_state,
     mixed_measurements,
     prepared_mixed,
-    rounded_bank_state,
     save_cli_output,
+    saved_bank_state,
 )
 from tests.integration.py.test_anisotropic_adps import loop_rows
 
@@ -66,7 +66,7 @@ def test_due_background_rounds_and_adopts_without_estimation_beside_a_current_ba
     due = project.experiments['due']
     before = bank_state(due)
     before_digest = digests(source / 'experiments/due.edi')
-    expected = rounded_bank_state(before)
+    expected = saved_bank_state(before)
     assert bool(before['rows'] or before['terms']) is not empty, (
         'The due witness exercises populated and empty bases'
     )
@@ -76,12 +76,12 @@ def test_due_background_rounds_and_adopts_without_estimation_beside_a_current_ba
     if not empty:
         assert (before['rows'] or before['terms'])[0][2].hex() == float('2.34567891').hex(), (
             'The due witness starts with an independently authored value '
-            'moved by six-digit rounding'
+            'that six digits would change'
         )
     destination = source if operation == 'save' else tmp_path / 'saved'
     project = perform_save(project, source, destination, operation)
     assert bank_state(project.experiments['due']) == expected, (
-        'An adopting save rounds ordinary due values and adopts them without estimation; '
+        'A save keeps the digits given to due values, fitted or not yet, without estimation; '
         'row identities, free flags, mode and settings remain unchanged'
     )
     again = ENGINE.Project.load(destination)
@@ -93,7 +93,7 @@ def test_due_background_rounds_and_adopts_without_estimation_beside_a_current_ba
     inputs = '_background_estimate.inputs_digest'
     if inputs in before_digest:
         assert saved_digest.get(inputs) == before_digest[inputs], (
-            'Rounding due rows never replaces their existing estimate-input provenance'
+            'Saving due rows never replaces their existing estimate-input provenance'
         )
     # The native/app observers separately compare the loader's raw digest state and
     # canonical points hash. Here the public API proves durable digest idempotence.
@@ -130,44 +130,46 @@ def test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calcul
     destination = source if operation == 'save' else tmp_path / 'saved'
     project = perform_save(project, source, destination, operation)
     bank = project.experiments['current']
-    expected = np.full(4, 1.23457)
     np.testing.assert_array_equal(
         bank.data.intensity_calc,
-        expected,
-        err_msg='The live current bank recalculates from independently six-digit-rounded inputs',
+        before,
+        err_msg='The live current bank keeps the pattern of the inputs as they were given',
     )
-    assert not np.array_equal(before, expected), 'The rounding witness actually moves the pattern'
     values = (
         [point.intensity.value for point in bank.background]
         if kind == 'line-segment'
         else [term.coef.value for term in bank.background_terms]
     )
-    assert values == ([1.23457, 1.23457] if kind == 'line-segment' else [1.23457]), (
-        'The live current inputs adopt the rounded values used to calculate the saved pattern'
+    assert values == ([1.23456789] * 2 if kind == 'line-segment' else [1.23456789]), (
+        'The live current inputs keep the digits they were given'
     )
     again = ENGINE.Project.load(destination)
     np.testing.assert_array_equal(
         again.experiments['current'].data.intensity_calc,
-        expected,
-        err_msg='Reopened current-bank calculated columns equal the live adopted pattern',
+        before,
+        err_msg='The reopened current bank has the pattern of the inputs as they were given',
+    )
+    written = loop_rows((destination / 'experiments/current.edi').read_text(), '_data')
+    assert [float(row['_data.intensity_calc']) for row in written] == [1.23457] * 4, (
+        'The calculated column is written with six significant digits'
     )
     np.testing.assert_array_equal(
         fresh_pattern(destination, tmp_path / 'fresh-current'),
-        expected,
-        err_msg='A fresh independent current-only calculation reproduces the saved columns',
+        before,
+        err_msg='A fresh current-only calculation of the saved inputs gives the same pattern',
     )
     rows = loop_rows((destination / 'analysis/analysis.edi').read_text(), '_fit_result_bank')
     current = next(
         (row for row in rows if row['_fit_result_bank.experiment_id'] == 'current'), None
     )
     assert current is not None, 'The saved current bank retains a real agreement-factor record'
-    reference = agreement(1.23457)
+    reference = agreement(1.23456789)
     for name, value in reference.items():
         assert float(current['_fit_result_bank.' + name]) == pytest.approx(
             float(format(value, '.6g')), rel=1e-12
         ), (
             'Saved agreement factors follow an independent weighted-residual calculation '
-            'from rounded current inputs'
+            'from the current inputs as they were given, with six significant digits'
         )
 
 
@@ -239,7 +241,7 @@ def test_adopting_save_of_measured_and_axis_only_banks_never_crashes_or_invents_
         assert row.get('_fit_result_bank.n_data_points', '0') == '0', (
             'A simulated axis cannot contribute observed points to agreement statistics'
         )
-    for key, value in agreement(1.23457).items():
+    for key, value in agreement(1.23456789).items():
         assert (
             float(current['_fit_result_bank.' + key]).hex() == float(format(value, '.6g')).hex()
         ), (
