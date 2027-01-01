@@ -167,6 +167,8 @@ TestCase {
                     SettingsProof.key(dialog.contentItem, Qt.Key_Escape);
             OnboardingProbe.incubate(app);
         }
+        // The assistant a lesson opened stays open, as a user's would, and covers the sidebar of the next row.
+        Preferences.assistantShown = false;
         Session.closeProject();
         geometryIndex = -1;
         placementTutorial = "";
