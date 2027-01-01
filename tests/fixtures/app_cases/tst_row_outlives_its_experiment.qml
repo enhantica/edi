@@ -11,6 +11,7 @@ TestCase {
 
     name: "RowOutlivesItsExperiment"
     when: windowShown
+    visible: true
     width: 400
     height: 800
 
@@ -80,5 +81,9 @@ TestCase {
         failOnWarning(/TypeError|ReferenceError/);
         shown.experiment = null;
         wait(50);
+        for (const name of ["loadInstrument", "instrument"]) {
+            const button = findChild(shown, `.${name}.-1`);
+            verify(!button?.visible, `${name} shows without an experiment`);
+        }
     }
 }
