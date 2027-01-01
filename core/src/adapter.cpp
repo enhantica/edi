@@ -7176,6 +7176,26 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
                                 take_file_name, banks);
 }
 
+namespace {
+// The d-to-TOF conversion, each term with the one a file presets.
+constexpr std::array kConversion{
+    std::pair{&InstrumentBase::calib_d_to_tof_offset, &InstrumentPreset::d_to_tof_offset},
+    std::pair{&InstrumentBase::calib_d_to_tof_linear, &InstrumentPreset::d_to_tof_linear},
+    std::pair{&InstrumentBase::calib_d_to_tof_quadratic, &InstrumentPreset::d_to_tof_quadratic},
+    std::pair{&InstrumentBase::calib_d_to_tof_reciprocal, &InstrumentPreset::d_to_tof_reciprocal},
+};
+}  // namespace
+
+std::map<std::string, crysta::Uncertainty> fitted_conversion(const Project& project, const BraggPdExperiment& experiment) {
+    std::map<std::string, crysta::Uncertainty> fitted;
+    for (const auto& [term, preset] : kConversion) {
+        const Parameter& parameter = experiment.instrument.*term;
+        if (const crysta::Uncertainty su = fit_uncertainty(project, experiment, parameter); !su.is_none())
+            fitted.emplace(uid_of(*parameter.spec), su);
+    }
+    return fitted;
+}
+
 DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate) {
     DatasetBanks banks;
     banks.separate = separate;
@@ -7202,6 +7222,10 @@ DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& expe
                 if (std::regex_search(name, found, suffix)) hold(found[1].str(), block);
             }
         }
+    }
+    if (!separate) {
+        banks.fitted.emplace(experiment.name.value(), fitted_conversion(project, experiment));
+        for (const auto& [bank, block] : banks.blocks) banks.fitted.emplace(block->name.value(), fitted_conversion(project, *block));
     }
     return banks;
 }
@@ -7761,6 +7785,29 @@ void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
     if (preset.twotheta_bank) take_value(instrument.setup_twotheta_bank, *preset.twotheta_bank);
 }
 
+// A conversion loaded over that of `held`, which `into` still has: a term a fit gave stays, and the file's goes from the
+// preset. The other terms take the file's, and what they were is returned.
+PlainDataLoad::Calibration keep_fitted_conversion(BraggPdExperiment& into, InstrumentPreset& preset,
+                                                  const std::map<std::string, crysta::Uncertainty>& fitted) {
+    PlainDataLoad::Calibration change;
+    for (const auto& [term, given] : kConversion) {
+        std::optional<double>& file = preset.*given;
+        if (!file) continue;
+        Parameter& own = into.instrument.*term;
+        const std::string item = uid_of(*own.spec);
+        const bool differs = statistic_text(item, *file) != statistic_text(item, own.value.get());
+        if (const auto fit = fitted.find(item); fit != fitted.end()) {
+            if (differs) change.kept.push_back(item);
+            file.reset();
+            // The list of the fit goes with the old data: a value fixed since keeps what the list said of it.
+            if (own.uncertainty.get().is_none()) own.uncertainty = fit->second;
+        } else if (differs) {
+            change.replaced.emplace_back(item, own.value.get());
+        }
+    }
+    return change;
+}
+
 // Moves the columns of a pattern into an experiment as its measured data, with the instrument values of the file.
 void take_pattern(BraggPdExperiment& into, PlainDataRows& pattern, const std::string& file_name, bool cw) {
     PdDataBase data;
@@ -7822,7 +7869,22 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             into = BraggPdExperiment(*own->second);
             forget_old_data(into);
         }
-        if (!read.gsas) return;  // what another file says of its bank is that bank's calibration, and presets it
+        if (!read.gsas) {
+            // What another file says of its bank is that bank's calibration, and presets it, but for what a fit gave. Of a
+            // file of several banks loaded over one pattern, none is known to be that pattern's.
+            const bool known_bank = rows.banks.empty() || own != banks.blocks.end();
+            const BraggPdExperiment* held = own != banks.blocks.end() ? own->second.get() : &experiment;
+            const bool over = !cw && !banks.separate && !banks.made_for_file && (known_bank || (banks.blocks.empty() && &pattern == &rows)) &&
+                              holds_measured_data(*held) && !held->instrument.calib_d_to_tof_linear.placeholder;
+            PlainDataLoad::Calibration change;
+            if (over) {
+                const auto fitted = banks.fitted.find(held->name.value());
+                change = keep_fitted_conversion(into, pattern.preset,
+                                                known_bank && fitted != banks.fitted.end() ? fitted->second : std::map<std::string, crysta::Uncertainty>{});
+            }
+            load.calibration.push_back(std::move(change));
+            return;
+        }
         const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
         if (!keeps) clear_detector(into);
         const bool calibrated = !cw && experiment_calibration(into).d_to_tof_linear.has_value();

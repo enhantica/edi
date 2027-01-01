@@ -2763,6 +2763,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
         std::vector<bool> continued;    // PlainDataLoad::continued, of a load in the place of a dataset
+        std::vector<edi::PlainDataLoad::Calibration> conversions;  // PlainDataLoad::calibration, of such a load
+        QString conversions_from;                                  // and the name of its file
+        void over(const edi::PlainDataLoad& load) {
+            continued = load.continued;
+            conversions = load.calibration;
+            conversions_from = QString::fromStdString(load.file_name);
+        }
         QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
@@ -3117,6 +3124,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
     std::optional<LoadPlan> staged_plan_;
     void noteLoaded(const LoadNotes& notes, const GsasNotes& gsas);
+    void noteConversions(const LoadNotes& notes, const GsasNotes& gsas);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
     DataLoadQuestion data_load_question_;
     DraftChecks draft_checks_;
