@@ -1319,10 +1319,10 @@ expires = 2027-01-15
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
+reason = "The undo of an assistant's trial, the copies into a scan and the assistant's work report write into the open project without the engine."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:110"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:129"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_performance_work.py::test_scan_performance_proves_complete_work_controls_and_the_owner_bound"
