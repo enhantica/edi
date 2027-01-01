@@ -66,9 +66,9 @@ def observe(scratch):
         )
     output = scratch / 'fonts.json'
     inventory = Path(__file__).with_name('cases.json')
-    # One browser tab per case. The driver allows 30 s each for navigation and
-    # a real observation and 5 s for its screenshot, plus browser startup/close.
-    watchdog = 60 + 65 * len(json.loads(inventory.read_text()))
+    # One browser per case. The driver allows 30 s each for navigation and a real
+    # observation, 5 s each for its answer, screenshot and close, and 5 s to start.
+    watchdog = 60 + 80 * len(json.loads(inventory.read_text()))
     subprocess.run(
         [
             str(nodes[0]),
