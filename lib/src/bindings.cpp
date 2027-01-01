@@ -1674,10 +1674,30 @@ static void prepare_linked(edi::Project& self) {
     nb::module_::import_("edi._collection").attr("_fill_linked")(nb::cast(self, nb::rv_policy::reference));
 }
 
+// While a new alias or constraint is tried: one that would mix two kinds of displacement is refused, not told.
+static bool relation_on_trial = false;  // under the GIL
+
+// A constraint that came to tie displacement values of two kinds by an edit stays, and is told once (ADR-0024).
+static void warn_mixed_displacements(edi::Project& project, const std::vector<edi::Diagnostic>& problems) {
+    if (relation_on_trial) return;
+    std::vector<std::string> mixed;
+    std::vector<edi::Diagnostic> fresh;
+    for (const edi::Diagnostic& problem : problems) {
+        if (problem.code != edi::kMixedDisplacementCode) continue;
+        mixed.push_back(problem.code + ": " + problem.message);  // as relation_problems gives it
+        if (std::ranges::find(project.told_mixed_displacements, mixed.back()) == project.told_mixed_displacements.end())
+            fresh.push_back(problem);
+    }
+    project.told_mixed_displacements = std::move(mixed);
+    if (!fresh.empty()) warn_python(edi::mixed_displacement_text(fresh, false));
+}
+
 static void warn_dependents(edi::Project& project) {
     try {
         edi::refresh_relations(project, warn_python);
-    } catch (const edi::ValidationError&) {  // NOLINT(bugprone-empty-catch) — refused at use
+        project.told_mixed_displacements.clear();
+    } catch (const edi::ValidationError& refusal) {  // refused at use
+        warn_mixed_displacements(project, refusal.diagnostics());
     }
 }
 
@@ -1697,6 +1717,13 @@ static void check_added_relation(edi::Project& project, const std::vector<std::s
         }
         if (!added.empty()) throw edi::DomainValidationError(std::move(added));
     }
+}
+
+// Puts a new alias or constraint into its collection; the caller then checks it and takes a refused one out.
+static void put_on_trial(const std::function<void()>& put) {
+    relation_on_trial = true;
+    const std::unique_ptr<bool, void (*)(bool*)> ends(&relation_on_trial, [](bool* flag) { *flag = false; });
+    put();
 }
 
 // After an edit of the relations: it is an edit of the project, so the computed categories go stale
@@ -2779,7 +2806,7 @@ static void def_collection_views(nb::module_& m) {
             alias->id = id;
             alias->parameter_unique_name = name;
             const std::vector<std::string> before = edi::relation_problems(*self.owner);
-            self.set_item(id, std::move(alias));
+            put_on_trial([&] { self.set_item(id, std::move(alias)); });
             try {
                 check_added_relation(*self.owner, before);
             } catch (const edi::ValidationError&) {
@@ -2842,7 +2869,7 @@ static void def_collection_views(nb::module_& m) {
                 constraint->id = key;
                 constraint->expression = expression;
                 const std::vector<std::string> before = edi::relation_problems(*self.owner);
-                self.set_item(key, std::move(constraint));
+                put_on_trial([&] { self.set_item(key, std::move(constraint)); });
                 try {
                     check_added_relation(*self.owner, before);
                 } catch (const edi::ValidationError&) {
@@ -4181,6 +4208,8 @@ NB_MODULE(_edi, m) {
                     throw nb::value_error("the site's collection names no structure");
                 }
                 edi::change_adp_type(*structure, self, value);
+                edi::Project* project = host_of(self.id);
+                if (project != nullptr && !project->constraints.empty()) warn_dependents(*project);
             });
     def_parameter_walks(atom_site);
     def_parameter_field(atom_site, "fract_x", &edi::AtomSite::fract_x);

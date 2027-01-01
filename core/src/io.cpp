@@ -8542,12 +8542,9 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
             }
             relations_hold = false;
             if (saved_mixed) {
-                // Led by its code, which makes it a warning in Python.
-                std::string told = std::string(kMixedDisplacementCode) + ":";
-                for (const Diagnostic& diagnostic : validation->diagnostics()) told += " " + diagnostic.message;
-                told += " The project opens with its values as saved. Calculating, fitting and saving wait until ";
-                told += validation->diagnostics().size() == 1 ? "this constraint is" : "these constraints are";
-                warn(told + " changed, switched off or removed.");
+                for (const std::string& problem : relation_problems(project))
+                    if (problem.starts_with(kMixedDisplacementCode)) project.told_mixed_displacements.push_back(problem);
+                warn(mixed_displacement_text(validation->diagnostics(), true));
             } else {
                 warn(std::string("The aliases and constraints do not hold, so the calculation waits until they are "
                                  "fixed: ") +

@@ -26,6 +26,7 @@
 // gate comparing values, not by sharing code.
 
 namespace edi {
+struct Diagnostic;
 
 // Raised for every structured I/O failure (missing/truncated file, unknown block, non-finite numeric,
 // wrong-format handoff). Maps to a Python exception at the binding boundary.
@@ -737,6 +738,9 @@ void check_mode_amplitude_save(const Project& project);
 std::string relation_problem(const Project& project);
 // crysta's code for a constraint between displacement values of two kinds, such as a B and a U (ADR-0024).
 inline constexpr const char* kMixedDisplacementCode = "crysta.domain.constraint_displacement";
+// What is said of such constraints: crysta's message on each, that a project opens as saved when it was read so, and
+// what waits. Led by the code, which makes it a warning in Python.
+std::string mixed_displacement_text(const std::vector<Diagnostic>& mixed, bool opened);
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
