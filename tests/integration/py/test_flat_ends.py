@@ -32,14 +32,15 @@ def result(case):
 
 
 @pytest.mark.parametrize('case', CASES)
-def test_another_end_of_the_valley_is_accepted(case):
+@pytest.mark.parametrize('sign', [-1, 1])
+def test_another_end_of_the_valley_is_accepted(case, sign):
     limits, actual = flat_end(case, pinned(case)), result(case)
     compare_regression_pin(actual, limits)
-    actual['iterations'] += 9
-    actual['reduced_chi_square'] *= 1.003
+    actual['iterations'] = 2 * recorded(case)['most_iterations']
+    actual['reduced_chi_square'] *= 1 + sign * 0.9 * chi_square_limit(recorded(case))
     for name, (value, uncertainty) in recorded(case)['values'].items():
-        moved = 0.2 if abs(value) >= 2 * uncertainty else 3
-        actual[f'param.{name}.value'] += moved * uncertainty
+        moved = 0.9 if abs(value) >= 2 * uncertainty else 3
+        actual[f'param.{name}.value'] += sign * moved * uncertainty
     compare_regression_pin(actual, limits)
 
 
@@ -55,9 +56,10 @@ def test_a_wrong_result_is_still_refused(case, sign):
     assert len(determined) > pinned(case)['n_free']['value'] / 2, (
         'The data determine most of the values, and each of them is compared'
     )
-    planted = [(f'param.{name}.value', 1.5 * uncertainty) for name, uncertainty in determined]
+    chi_square = pinned(case)['reduced_chi_square']['value']
+    planted = [(f'param.{name}.value', 1.1 * uncertainty) for name, uncertainty in determined]
     planted += [
-        ('reduced_chi_square', 0.006 * pinned(case)['reduced_chi_square']['value']),
+        ('reduced_chi_square', 1.1 * chi_square_limit(recorded(case)) * chi_square),
         ('n_free', 1),
     ]
     for name, shift in planted:
@@ -65,6 +67,14 @@ def test_a_wrong_result_is_still_refused(case, sign):
         actual[name] += sign * shift
         with pytest.raises(AssertionError, match='agrees with its labelled regression pin'):
             compare_regression_pin(actual, limits)
+
+
+@pytest.mark.parametrize('case', CASES)
+def test_more_than_twice_the_iterations_seen_are_refused(case):
+    actual = result(case)
+    actual['iterations'] = 2 * recorded(case)['most_iterations'] + 1
+    with pytest.raises(AssertionError, match='agrees with its labelled regression pin'):
+        compare_regression_pin(actual, flat_end(case, pinned(case)))
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -86,6 +96,7 @@ def planted(folder, **changes):
         'starts': 6,
         'spread': 0.0004,
         'largest_move_su': 0.3,
+        'most_iterations': 9,
         'values': {'cell.length_a': [5.0, 0.001]},
         **changes,
     }
@@ -141,11 +152,21 @@ def test_a_value_with_its_own_limits_is_not_replaced(tmp_path, quantities, sente
         ({'starts': None}, 'no number for starts'),
         ({'spread': None}, 'no number for spread'),
         ({'largest_move_su': None}, 'no number for largest_move_su'),
+        ({'most_iterations': None}, 'no number for most_iterations'),
         ({'starts': 1}, 'at least two starts'),
         ({'spread': 0}, 'different chi-squares'),
         ({'largest_move_su': 1.2}, 'no flat end'),
     ],
-    ids=['reason', 'starts', 'spread', 'move', 'one-start', 'no-spread', 'large-move'],
+    ids=[
+        'reason',
+        'starts',
+        'spread',
+        'move',
+        'iterations',
+        'one-start',
+        'no-spread',
+        'large-move',
+    ],
 )
 def test_a_record_without_its_measurement_is_refused(tmp_path, changes, sentence):
     planted(tmp_path, **changes)

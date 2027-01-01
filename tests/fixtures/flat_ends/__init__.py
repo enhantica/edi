@@ -10,7 +10,8 @@ uncertainty, or a pin is simply out of date.
 
 What is compared: the chi-square within a limit that follows from the stopping rule and from the
 measured spread, and every value the data determine within its own uncertainty. The number of
-iterations is not compared. Values of another program and values with a pin keep their limits.
+iterations has only an upper limit, twice the most that were seen. Values of another program and
+values with a pin keep their limits.
 """
 
 import json
@@ -28,7 +29,7 @@ WIDEST = 0.005  # of the chi-square, however many iterations a project allows
 def measured(record):
     """Refuse a record that does not say how the flat end was measured."""
     assert str(record.get('reason', '')).strip(), 'A flat end says how it was measured'
-    for name in ('starts', 'spread', 'largest_move_su'):
+    for name in ('starts', 'spread', 'largest_move_su', 'most_iterations'):
         value = record.get(name)
         assert type(value) in {int, float} and math.isfinite(value), (
             f'A flat end is measured: its record has no number for {name}'
@@ -61,7 +62,11 @@ def flat_end(case, quantities, folder=HERE):
         assert name not in quantities or quantities[name]['kind'] == 'regression-pin', (
             f'A flat end does not replace the value of another program: {name}'
         )
-    limits = {name: row for name, row in quantities.items() if name != 'iterations'}
+    limits = dict(quantities)
+    if 'iterations' in quantities:
+        # From none to twice the most seen, written as a value and its tolerance.
+        most = record['most_iterations']
+        limits['iterations'] = {**quantities['iterations'], 'value': most, 'tol_abs': most}
     limits['reduced_chi_square'] = {
         **quantities['reduced_chi_square'],
         'tol_abs': None,
@@ -86,7 +91,8 @@ def record(report, quantities, **measurement):
     """The record of a case from the full machine report of the fit its pins come from.
 
     `measurement` holds the reason, chi_square_tolerance, max_iterations, starts, spread (of the
-    chi-square, as a share of it) and largest_move_su. Values with a pin are left out.
+    chi-square, as a share of it), largest_move_su and most_iterations. Values with a pin are left
+    out.
     """
     lines = dict(line.split('=', 1) for line in report.splitlines() if '=' in line)
     names = [key[len('param.') : -len('.value')] for key in lines if key.endswith('.value')]
