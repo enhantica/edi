@@ -239,7 +239,7 @@ TRANSPORTS = [
 
 @pytest.mark.parametrize('transport', TRANSPORTS)
 @pytest.mark.parametrize('interface', BOUNDARY.PUBLIC)
-def test_a_project_cache_without_completion_is_fetched_again(
+def test_a_project_folder_without_completion_is_kept_until_overwritten(
     tmp_path, monkeypatch, interface, transport
 ):
     paths = BOUNDARY.context(tmp_path / 'case')
@@ -247,10 +247,19 @@ def test_a_project_cache_without_completion_is_fetched_again(
     file = fixture.make(paths['collection'])
     cached = paths['destination'] / ('safe-project-' + file['sha256'][:12]) / 'reference'
     cached.mkdir(parents=True)
-    (cached / 'project.edi').write_bytes(b'data_project\n_project.name incomplete-cache\n')
+    own = b'data_project\n_project.name incomplete-cache\n'
+    (cached / 'project.edi').write_bytes(own)
     trace = recorded_source(paths, tmp_path, monkeypatch) if transport == 'recorded' else None
-    result, output = BOUNDARY.invoke(interface, paths, 'safe-project')
-    assert result.returncode == 0, 'A cache without completion must permit a fresh verified fetch'
+    result, _ = BOUNDARY.invoke(interface, paths, 'safe-project')
+    assert result.returncode > 0 and 'is not a complete download' in result.stderr, (
+        "A folder without completion may hold the user's own work: it is refused by name"
+    )
+    assert [path.name for path in cached.iterdir()] == ['project.edi'], (
+        'A refused download adds nothing to the folder'
+    )
+    assert (cached / 'project.edi').read_bytes() == own, 'A refused download keeps the folder'
+    result, output = BOUNDARY.invoke(interface, paths, 'safe-project', overwrite=True)
+    assert result.returncode == 0, 'Overwriting fetches and verifies the project afresh'
     assert output is not None and (output / 'project.edi').read_bytes() == fixture.PROJECT, (
         'An existing project marker alone must not admit an incomplete cache'
     )
@@ -283,6 +292,10 @@ def test_completion_is_bound_to_the_full_index_digest(tmp_path, monkeypatch, int
     index['entries'][0]['files'][0]['sha256'] = forged
     index_path.write_text(json.dumps(index), encoding='utf-8')
     result, _ = BOUNDARY.invoke(interface, paths, 'safe-project')
+    assert result.returncode > 0 and 'is not a complete download' in result.stderr, (
+        'A completion marker for another full digest does not admit the folder'
+    )
+    result, _ = BOUNDARY.invoke(interface, paths, 'safe-project', overwrite=True)
     assert result.returncode > 0 and any(
         word in result.stderr.casefold() for word in ('sha', 'digest', 'hash')
     ), 'A completion marker for another full digest must trigger refetch and integrity refusal'

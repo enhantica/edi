@@ -17325,60 +17325,6 @@ error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_collection_extraction_contract.py::test_a_project_cache_without_completion_is_fetched_again[module-cli-recorded]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_extraction_contract.py:39"
-issue = "501"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_extraction_contract.py::test_a_project_cache_without_completion_is_fetched_again[native-cli-recorded]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_extraction_contract.py:39"
-issue = "501"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_extraction_contract.py::test_a_project_cache_without_completion_is_fetched_again[python-recorded]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_extraction_contract.py:39"
-issue = "501"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_extraction_contract.py::test_completion_is_bound_to_the_full_index_digest[module-cli-recorded]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_extraction_contract.py:39"
-issue = "501"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_extraction_contract.py::test_completion_is_bound_to_the_full_index_digest[native-cli-recorded]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_extraction_contract.py:39"
-issue = "501"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_extraction_contract.py::test_completion_is_bound_to_the_full_index_digest[python-recorded]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_extraction_contract.py:39"
-issue = "501"
-
-[[test]]
 nodeid = "tests/system/py/test_collection_extraction_contract.py::test_failed_member_io_cannot_publish_any_destination_artifact[close-module-cli]"
 platforms = ["Linux"]
 owner = "slot C"
