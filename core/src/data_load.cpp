@@ -3,6 +3,7 @@
 
 #include <type_traits>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -14,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "crysta/su_format.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
@@ -676,13 +678,19 @@ std::vector<double> background_values(const BackgroundState& state) {
 namespace {
 bool given_by_fit(const Parameter& value) { return !value.uncertainty.get().is_none(); }
 
-// The number of a fit as the file has it once the parameter is fixed: in the digits of its uncertainty.
-bool saved_as(const Project& project, const Parameter& value, const FittedParameter& row) {
+// Whether the value is a fit's number as a file has it once the parameter is fixed: in the digits of its uncertainty by
+// either rounding rule, which can have changed since, or in those of a value without one, as older programs wrote each.
+bool saved_as(const Parameter& value, const FittedParameter& row) {
+    const double fitted = row.value.get();
+    if (!std::isfinite(fitted)) return false;
+    if (crysta::round_plain(fitted) == value.value.get()) return true;
     const std::optional<double> su = row.uncertainty.get().number();
     if (!value.spec || !su || *su <= 0.0 || !std::isfinite(*su)) return false;
-    double number = 0.0;
-    const std::string text = fitted_text(uid_of(*value.spec), row.value.get(), *su, project.su_rule).value;
-    return detail::read_number(text, number) == detail::NumberToken::ok && number == value.value.get();
+    return std::ranges::any_of(std::array{"iucr_19", "iucr_99"}, [&](const char* rule) {
+        double number = 0.0;
+        const std::string text = fitted_text(uid_of(*value.spec), fitted, *su, rule).value;
+        return detail::read_number(text, number) == detail::NumberToken::ok && number == value.value.get();
+    });
 }
 
 // Whether the fit's list gives a background value of the experiment as it is now: a fixed one is saved without its
@@ -699,7 +707,7 @@ bool background_listed(const Project& project, const ExperimentBase& experiment)
     if (rows.empty()) return false;
     const auto listed = [&](const std::string& name, const Parameter& value) {
         const auto row = rows.find(name);
-        return row != rows.end() && (row->second->value.get() == value.value.get() || saved_as(project, value, *row->second));
+        return row != rows.end() && (row->second->value.get() == value.value.get() || saved_as(value, *row->second));
     };
     return std::ranges::any_of(experiment.background, [&](const auto& point) { return listed(point->id.value() + ".intensity", point->intensity); }) ||
            std::ranges::any_of(experiment.background_terms, [&](const auto& term) { return listed(term->id.value() + ".coef", term->coef); });
