@@ -3412,7 +3412,7 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'point=tab?tab.mapToItem(contentItem,0,0):null;o.rows=o.rows.concat([{'
                 'assistant_visible:assistantPanel.visible,formula_correct:'
                 'assistantToggle.fontIcon==="ed:assistant"&&'
-                'assistantToggle.highlighted===assistantPanel.visible'
+                'assistantToggle.checked===assistantPanel.visible'
                 ',normal_exposed:!!page&&page.current&&page.ena'
                 'bled&&!!tab&&tab.visible&&tab.enabled&&point.x>=0&&point.y>=0&&point.'
                 'x+tab.width<=contentItem.width&&point.y+tab.height<=contentItem.heigh'
@@ -17442,7 +17442,9 @@ def _original_toolbar_pane_state(actor):
     return qml(
         actor,
         '({visible:assistantPanel.visible,opened:assistantPanel.opened,selected:assistantToggle.assistantSelected,'
-        'highlighted:assistantToggle.highlighted,icon:assistantToggle.fontIcon,'
+        # Blue is what is shown at the right, so at most one of the two buttons is (ADR-0103, W7).
+        'blue:assistantToggle.checked,sideBarBlue:sideBarToggle.checked,'
+        'icon:assistantToggle.fontIcon,'
         'project:String(Session.project),showingActions:Session.assistant.showingActions})',
     )
 
@@ -17512,9 +17514,12 @@ def test_manual_original_assistant_toolbar_keeps_exact_visible_prefix_then_new_r
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
-        'Manual Open Assistant displays the pane and highlights the unchanged robot in the toolbar'
-    )
+    assert (
+        pane['selected']
+        and pane['blue']
+        and not pane['sideBarBlue']
+        and pane['icon'] == 'ed:assistant'
+    ), 'Manual Open Assistant displays the pane and highlights the unchanged robot in the toolbar'
     actor.until(
         lambda value: bool(actor.responses()) and value['ui']['state'] == 'idle',
         visible_progress=True,
@@ -17694,9 +17699,12 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
-        'The visible Assistant has its highlighted robot while a native Fit runs'
-    )
+    assert (
+        pane['selected']
+        and pane['blue']
+        and not pane['sideBarBlue']
+        and pane['icon'] == 'ed:assistant'
+    ), 'The visible Assistant has its highlighted robot while a native Fit runs'
     actor.until(
         lambda _value: bool(actor.responses()) and not qml(actor, 'Session.project.fit.running'),
         visible_progress=True,
