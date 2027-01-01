@@ -7394,21 +7394,51 @@ private slots:
             if (begins) QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}, {"completion", QVariantList{"keep"}}}))));
             // The last step of a lesson also says how to keep its project or close it.
             if (begins) step->setProperty("temporary", ends);
-            QTest::qWait(1500);
             const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
-            QTRY_VERIFY2_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, where, 10000);
-            QTest::qWait(500);
+            // The page's main view, wherever a narrow window moved the item of the step.
+            const auto main_view = [&]() -> QQuickItem* {
+                // The Text tab is in the sidebar, and the report's page has no main view.
+                if (text || report) return on_screen("workflow." + page + (text ? ".sidebarHost" : ".mainContent"));
+                for (QList<QQuickItem*> all{window->contentItem()}; !all.isEmpty(); all.removeFirst()) {
+                    const double left = rect_of(all.first()).left();
+                    if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) return all.first();
+                    all += all.first()->childItems();
+                }
+                return nullptr;
+            };
+            const auto card_shown = [&] {
+                const QRectF shown(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal());
+                return QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1;
+            };
+            const auto coverage_problem = [&] {
+                QVariant problem;
+                return QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)) ? problem.toString() : QStringLiteral("no answer");
+            };
+            // After a change of the window the frame follows its view within a few seconds: it is read once it has stood
+            // at the view for a second.
+            QRectF held;
+            QElapsedTimer still;
+            still.start();
+            const auto stands = [&] {
+                const QQuickItem* view = main_view();
+                const QRectF now = outline() != nullptr ? rect_of(outline()) : QRectF();
+                bool there = view != nullptr && outline() != nullptr && outline()->isVisible() && outline()->opacity() == 1 && card_shown();
+                if (there && whole) {
+                    const QRectF at = rect_of(view);
+                    there = std::abs(now.left() - at.left()) < 1e-6 && std::abs(now.right() - at.right()) < 1e-6 && std::abs(now.bottom() - at.bottom()) < 1e-6;
+                }
+                if (there && !whole) there = coverage_problem().isEmpty();
+                if (!there || now != held) {
+                    held = now;
+                    still.restart();
+                    return false;
+                }
+                return still.elapsed() >= 1000;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(stands(), qPrintable(where + ": the frame stands at its view: " + coverage_problem()), 10000);
             const QRectF frame = rect_of(outline());
             const auto inner = frame.adjusted(2, 2, -2, -2);
-            // The page's main view, wherever a narrow window moved the item of the step.
-            QQuickItem* view = nullptr;
-            for (QList<QQuickItem*> all{window->contentItem()}; view == nullptr && !all.isEmpty(); all.removeFirst()) {
-                const double left = rect_of(all.first()).left();
-                if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) view = all.first();
-                else all += all.first()->childItems();
-            }
-            // The Text tab is in the sidebar, and the report's page has no main view.
-            if (text || report) view = on_screen("workflow." + page + (text ? ".sidebarHost" : ".mainContent"));
+            const QQuickItem* view = main_view();
             QVERIFY(view);
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
@@ -7429,14 +7459,12 @@ private slots:
                     const QRectF rect = rect_of(one);
                     QVERIFY2(inner.contains(rect) || !frame.intersects(rect), qPrintable(where + ": the line crosses " + name));
                 }
-            const QRectF shown(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal());
-            QVERIFY2(QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1, where);
-            QVariant problem;
-            QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
+            QVERIFY2(card_shown(), where);
+            const QString problem = coverage_problem();
             // Until the view makes room below it, the card of such a step stands over a bar, without an arrow.
-            const QByteArray waits = where + ": waits for room below its view: " + problem.toString().toUtf8();
+            const QByteArray waits = where + ": waits for room below its view: " + problem.toUtf8();
             if (whole && window->width() < 400) QEXPECT_FAIL("", waits.constData(), Continue);
-            QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+            QVERIFY2(problem.isEmpty(), qPrintable(where + ": " + problem));
         }
         if (target == "chart.view.residual") {
             // In a window lower than the app allows the difference is about 40 px high, drawn but too low to read.
