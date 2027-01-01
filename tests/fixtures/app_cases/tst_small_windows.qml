@@ -59,7 +59,8 @@ TestCase {
         Preferences.sideBarBeside = true;
         Preferences.sideBarInstead = false;
         ask("");
-        AppState.takeHeldTyping();
+        AppState.heldInSide = null;
+        AppState.heldInMain = null;
         resize(1400);
     }
     // Asks as a tutorial's step does: for a side, for neither (""), or with no tutorial at all.
@@ -1663,6 +1664,479 @@ TestCase {
         compare(editor.text, "-");
         keyClick(Qt.Key_Escape);
         compare(Session.project.currentStructure.cell.lengthA.value, before);
+    }
+    // An assistant that opens or closes by itself leaves what is being typed alone.
+    Component {
+        id: textField
+        TextInput {
+            objectName: "typedElsewhere"
+            x: 20
+            y: 20
+            z: 1000
+            width: 100
+            height: 30
+        }
+    }
+    function test_the_assistant_by_itself_leaves_typing_data() {
+        return [
+            {
+                tag: "sidebar, wide",
+                width: 1400
+            },
+            {
+                tag: "sidebar, small",
+                width: 800
+            },
+            {
+                tag: "main view, wide",
+                width: 1400,
+                inMain: true
+            },
+            {
+                tag: "main view, small",
+                width: 800,
+                inMain: true
+            },
+        ];
+    }
+    function test_the_assistant_by_itself_leaves_typing(data) {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        openStructure();
+        window.requestActivate();
+        tryVerify(() => window.active);
+        resize(data.width);
+        if (data.width === 800 && !data.inMain) {
+            press(button);
+            alone(side, main);
+        }
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const editor = data.inMain ? textField.createObject(main) : openEditor();
+        if (data.inMain)
+            editor.forceActiveFocus();
+        type("4.");
+        Preferences.assistantShown = true;
+        type("1");
+        tryVerify(() => AppState.assistantInFront && !AppState.moving);
+        wait(300);
+        type("2");
+        compare(editor.text, "4.12");
+        verify(editor.activeFocus);
+        Preferences.assistantShown = false;
+        type("3");
+        tryVerify(() => !AppState.assistantLeaves && !AppState.moving);
+        wait(300);
+        type("4");
+        compare(editor.text, "4.1234");
+        verify(editor.activeFocus && editor.visible);
+        compare(length.value, before);
+        if (data.inMain)
+            editor.destroy();
+        else
+            keyClick(Qt.Key_Escape);
+    }
+    // Both windows, half a number and what can never be one.
+    function typedRows() {
+        const rows = [];
+        for (const width of [1400, 800])
+            for (const typed of ["4.", "-"])
+                rows.push({
+                    tag: `${typed} at ${width}`,
+                    width: width,
+                    typed: typed
+                });
+        return rows;
+    }
+    // The cell length's editor in a window of that width, with that text in it.
+    function typesLength(data) {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        // A project opened again just before builds the page anew.
+        tryVerify(() => {
+            openStructure();
+            return findChild(side, "group.cell") !== null;
+        }, 20000);
+        window.requestActivate();
+        tryVerify(() => window.active);
+        resize(data.width);
+        if (data.width === 800) {
+            press(button);
+            alone(side, main);
+        }
+        const editor = openEditor();
+        type(data.typed);
+        compare(editor.text, data.typed);
+        return editor;
+    }
+    function assistantStands(shown) {
+        tryVerify(() => AppState.assistantInFront === shown && !AppState.assistantLeaves && !AppState.moving);
+        wait(300);
+    }
+    function isBack(editor, text) {
+        tryVerify(() => editor.activeFocus && editor.visible);
+        wait(300);
+        verify(editor.activeFocus);
+        compare(editor.text, text);
+    }
+    function test_going_into_the_assistant_enters_nothing_data() {
+        return typedRows();
+    }
+    function test_going_into_the_assistant_enters_nothing(data) {
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        Preferences.assistantShown = true;
+        assistantStands(true);
+        const message = textField.createObject(window.assistantPanel.contentItem);
+        mouseClick(message);
+        tryVerify(() => message.activeFocus);
+        type("hello");
+        wait(300);
+        compare(message.text, "hello");
+        compare(length.value, before);
+        compare(editor.text, data.typed);
+        // Another page and back: still held.
+        AppState.open(AppState.Page.Experiment);
+        wait(300);
+        compare(length.value, before);
+        AppState.open(AppState.Page.Structure);
+        assistantStands(true);
+        press(findChild(window, "assistant.toggle"));
+        isBack(editor, data.typed);
+        compare(length.value, before);
+        message.destroy();
+        keyClick(Qt.Key_Escape);
+        compare(length.value, before);
+    }
+    // What is written to the assistant as it closes by itself stays there, and goes into no field.
+    function test_a_message_stays_as_the_assistant_closes_data() {
+        return typedRows();
+    }
+    function test_a_message_stays_as_the_assistant_closes(data) {
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        Preferences.assistantShown = true;
+        assistantStands(true);
+        const message = textField.createObject(window.assistantPanel.contentItem);
+        mouseClick(message);
+        tryVerify(() => message.activeFocus);
+        type("hel");
+        Preferences.assistantShown = false;
+        type("7");
+        assistantStands(false);
+        type("8");
+        verify(message.text.startsWith("hel"));
+        compare(editor.text, data.typed);
+        verify(!editor.activeFocus);
+        compare(length.value, before);
+        // A click brings the cell's text back.
+        mouseClick(window.contentItem, window.width / 2, window.height - 3);
+        isBack(editor, data.typed);
+        message.destroy();
+        keyClick(Qt.Key_Escape);
+        compare(length.value, before);
+    }
+    // The assistant's own steps take the keyboard from the field; the one used before it does not get it.
+    function test_the_steps_give_the_right_field_back_data() {
+        return typedRows();
+    }
+    function test_the_steps_give_the_right_field_back(data) {
+        openStructure();
+        if (data.width === 1400) {
+            const label = sideField("group.atom_site", "atomSite.label.0");
+            rests(label);
+            label.forceActiveFocus();
+        }
+        const sites = Session.project.currentStructure.atomSites;
+        const name = sites.text(0, "label");
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const acts = AppState.assistantActs;
+        AppState.assistantActs = true;
+        wait(400);
+        type("9");
+        AppState.assistantActs = acts;
+        isBack(editor, data.typed);
+        type("5");
+        compare(editor.text, data.typed + "5");
+        keyClick(Qt.Key_Escape);
+        compare(length.value, before);
+        compare(sites.text(0, "label"), name);
+    }
+    // A save takes a held text only out of sight, and over no value that changed meanwhile.
+    function test_a_save_takes_no_surprise_data() {
+        return typedRows();
+    }
+    function test_a_save_takes_no_surprise(data) {
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const robot = findChild(window, "assistant.toggle");
+        press(robot);
+        assistantStands(true);
+        // As a fit, an Undo or the assistant would.
+        length.value = 3.5;
+        window.finishTyping();
+        compare(length.value, 3.5);
+        const other = textField.createObject(window.contentItem);
+        mouseClick(other);
+        tryVerify(() => other.activeFocus);
+        length.value = before;
+        Preferences.assistantShown = false;
+        assistantStands(false);
+        // In sight the cell shows its value, not the text.
+        verify(!editor.activeFocus);
+        window.finishTyping();
+        compare(length.value, before);
+        other.destroy();
+        isBack(editor, data.typed);
+        // Out of sight and unchanged.
+        press(robot);
+        assistantStands(true);
+        window.finishTyping();
+        compare(length.value, data.typed === "4." ? 4 : before);
+        press(robot);
+        assistantStands(false);
+        length.value = before;
+    }
+    // By hand a tenth of a second lies between a press and its release.
+    function slowClick(item) {
+        tryVerify(() => !AppState.moving);
+        mousePress(item);
+        wait(150);
+        mouseRelease(item);
+    }
+    // A length held, the assistant closed again and the user in the occupancy's menu: the length's cell shows its value.
+    function typesOccupancy(data, typed) {
+        const editor = typesLength(data);
+        press(findChild(window, "assistant.toggle"));
+        assistantStands(true);
+        const other = textField.createObject(window.contentItem);
+        mouseClick(other);
+        tryVerify(() => other.activeFocus);
+        Preferences.assistantShown = false;
+        assistantStands(false);
+        const cell = sideField("group.atom_site", "atomSite.occupancy.3");
+        rests(cell);
+        mouseClick(cell);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.3.popup.value");
+        other.visible = false;
+        other.destroy();
+        type(typed);
+        verify(!editor.activeFocus);
+        return editor;
+    }
+    function test_a_slow_press_on_save_data() {
+        return typedRows();
+    }
+    function test_a_slow_press_on_save(data) {
+        const copy = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures"))) + "-saved";
+        // The save waits while the pattern is calculated.
+        Session.saveAs(TestFiles.url(copy));
+        tryVerify(() => Session.project.path === copy && !Session.project.saving && !Session.project.modified, 20000);
+        const stored = () => TestFiles.readText(copy + "/structures/lbco.edi");
+        const editor = typesOccupancy(data, "0.4");
+        const length = Session.project.currentStructure.cell.lengthA;
+        const save = findChild(window, "appBar.button.save");
+        // Something to save already, so that the button answers the press.
+        Session.project.currentStructure.atomSites.setText(1, "label", "Ba9");
+        tryVerify(() => save.enabled);
+        slowClick(save);
+        tryVerify(() => !Session.project.saving && !Session.project.modified, 20000);
+        compare(length.value, 3.88);
+        verify(/^_cell\.length_a 3\.88\b/m.test(stored()), stored());
+        verify(/^Ba9 /m.test(stored()), stored());
+        isBack(editor, data.typed);
+        compare(length.value, 3.88);
+        keyClick(Qt.Key_Escape);
+        Session.project.currentStructure.atomSites.setText(1, "label", "Ba");
+    }
+    function test_a_slow_press_on_another_cell_data() {
+        return typedRows();
+    }
+    function test_a_slow_press_on_another_cell(data) {
+        const editor = typesOccupancy(data, "0.4");
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const first = findChild(side, "atomSite.occupancy.3").item;
+        const next = findChild(side, "atomSite.occupancy.0");
+        const values = [first.value, next.item.value];
+        slowClick(next);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.0.popup.value");
+        wait(400);
+        type("0.6");
+        verify(!editor.activeFocus);
+        compare(length.value, before);
+        compare(first.value, 0.4);
+        keyClick(Qt.Key_Return);
+        tryCompare(next.item, "value", 0.6);
+        // Once that one is left.
+        isBack(editor, data.typed);
+        compare(length.value, before);
+        keyClick(Qt.Key_Escape);
+        first.value = values[0];
+        next.item.value = values[1];
+    }
+    // Released beside the button, or with a release that never comes, a press does nothing and the text is back.
+    function test_a_press_that_comes_to_nothing_data() {
+        const rows = [];
+        for (const width of [1400, 800])
+            for (const end of ["beside", "lost", "cancelled"])
+                rows.push({
+                    tag: `${end} at ${width}`,
+                    width: width,
+                    typed: "4.",
+                    end: end
+                });
+        return rows;
+    }
+    function test_a_press_that_comes_to_nothing(data) {
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const robot = findChild(window, "assistant.toggle");
+        tryVerify(() => !AppState.moving);
+        const finger = data.end === "cancelled" ? touchEvent(robot) : null;
+        if (finger)
+            finger.press(1, robot).commit();
+        else
+            mousePress(robot);
+        wait(300);
+        verify(!editor.activeFocus);
+        if (finger) {
+            verify(TestPress.cancelTouch(window));
+        } else {
+            mouseMove(window.contentItem, 200, window.height - 5, -1, Qt.LeftButton);
+            if (data.end === "lost")
+                TestPress.comeBackReleased(window, 205, window.height - 5);
+            else
+                mouseRelease(window.contentItem, 200, window.height - 5);
+        }
+        isBack(editor, data.typed);
+        verify(!window.assistantPanelShown);
+        compare(length.value, before);
+        // Qt's own test keeps what is down.
+        if (data.end === "lost")
+            mouseRelease(window.contentItem, 200, window.height - 5);
+        wait(50);
+        type("5");
+        compare(editor.text, "4.5");
+        keyClick(Qt.Key_Escape);
+        compare(length.value, before);
+    }
+    // The field that has the keyboard under the assistant: a save takes it as well, but not over another value.
+    function test_a_save_under_the_assistant_data() {
+        return typedRows();
+    }
+    function test_a_save_under_the_assistant(data) {
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        Preferences.assistantShown = true;
+        assistantStands(true);
+        length.value = 3.5;
+        window.finishTyping();
+        compare(length.value, 3.5);
+        compare(editor.text, data.typed);
+        length.value = before;
+        window.finishTyping();
+        compare(length.value, data.typed === "4." ? 4 : before);
+        // And the next one again.
+        wait(50);
+        editor.selectAll();
+        type("4.2");
+        window.finishTyping();
+        compare(length.value, 4.2);
+        Preferences.assistantShown = false;
+        assistantStands(false);
+        keyClick(Qt.Key_Escape);
+        length.value = before;
+    }
+    function test_typing_elsewhere_is_not_interrupted_data() {
+        return [
+            {
+                tag: "closed, wide",
+                width: 1400,
+                closed: true
+            },
+            {
+                tag: "opened by itself, wide",
+                width: 1400
+            },
+            {
+                tag: "opened by itself, small",
+                width: 800
+            },
+            {
+                tag: "opened by the user, wide",
+                width: 1400,
+                user: true
+            },
+            {
+                tag: "opened by the user, small",
+                width: 800,
+                user: true
+            },
+        ];
+    }
+    function test_typing_elsewhere_is_not_interrupted(data) {
+        const robot = findChild(window, "assistant.toggle");
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        openStructure();
+        window.requestActivate();
+        tryVerify(() => window.active);
+        resize(data.width);
+        if (data.width === 800) {
+            press(button);
+            alone(side, main);
+        }
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const editor = openEditor();
+        type("4.");
+        if (data.user)
+            press(robot);
+        else
+            Preferences.assistantShown = !data.closed;
+        tryVerify(() => AppState.assistantInFront === !data.closed && !AppState.moving);
+        wait(300);
+        const other = textField.createObject(window.contentItem);
+        mouseClick(other);
+        tryVerify(() => other.activeFocus);
+        type("7");
+        Preferences.assistantShown = false;
+        type("8");
+        tryVerify(() => !AppState.assistantLeaves && !AppState.moving);
+        wait(300);
+        type("9");
+        compare(other.text, "789");
+        verify(other.activeFocus && !editor.activeFocus);
+        mouseClick(other);
+        wait(100);
+        type("0");
+        compare(other.text, "7890");
+        other.destroy();
+        // Held, the first text is back once the other field is left.
+        if (data.user) {
+            tryVerify(() => editor.activeFocus && editor.visible);
+            compare(editor.text, "4.");
+            type("5");
+            keyClick(Qt.Key_Return);
+            tryCompare(length, "value", 4.5);
+            Session.project.undo();
+        } else if (!data.closed) {
+            // Left for a field in sight while the assistant covered it.
+            tryVerify(() => editor.activeFocus && editor.visible);
+            keyClick(Qt.Key_Escape);
+        } else {
+            tryCompare(length, "value", 4);
+            Session.project.undo();
+        }
+        compare(length.value, before);
     }
     // Export is in the sidebar, which hides the preview in a small window: the saved report has its charts all the same.
     Image {

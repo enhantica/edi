@@ -10,14 +10,6 @@
 # reports several different native errors at the same line can also require the specific `message_contains` text.
 
 [[test]]
-nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The scan chart fails its axis, interpolation or reload check; moved to the task after 26.19 by the owner's decision of 2026-12-11."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
 platforms = ["Linux"]
 owner = "slot B"
@@ -113,7 +105,7 @@ message_contains = "A missing app-bar target leaves no visible card or stale out
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-folder]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
+reason = "The first frame of an opened project comes later than its limit."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
@@ -122,7 +114,7 @@ issue = "533"
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-project.edi]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
+reason = "The first frame of an opened project comes later than its limit."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
@@ -131,42 +123,10 @@ issue = "533"
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-zip]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
+reason = "The first frame of an opened project comes later than its limit."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "browser::site-multithread"
-platforms = ["WebAssembly"]
-owner = "slot B"
-reason = "The site check in the multithreaded build: the short LBCO fit shows no live progress. Dev's own night run of 2026-12-17 fails the same way."
-issue = "524"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "browser::site-shim"
-platforms = ["WebAssembly"]
-owner = "slot B"
-reason = "The site check in the shim build: the Project control never becomes enabled. Dev's own night run of 2026-12-17 fails the same way."
-issue = "524"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "browser::parallel-fits"
-platforms = ["WebAssembly"]
-owner = "slot B"
-reason = "The parallel worker fits: the LBCO multithread route does not complete. Dev's own night run of 2026-12-17 fails the same way."
-issue = "524"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "browser::one-worker-fits"
-platforms = ["WebAssembly"]
-owner = "slot B"
-reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
-issue = "524"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"

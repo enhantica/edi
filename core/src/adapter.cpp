@@ -15195,7 +15195,7 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
     // A shared copy the fit only gave its group's s.u. goes back with the group's fitted member.
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& copy = *slot.parameter;
-        if (!copy.free.get() || restored.contains(&copy) || copy.uncertainty.get().is_none() || !parametric_shared(project, copy)) {
+        if (restored.contains(&copy) || copy.uncertainty.get().is_none() || !parametric_shared(project, copy)) {
             continue;
         }
         if (std::ranges::any_of(shared_group(project, copy), [&](const Parameter* member) { return restored.contains(member); })) {
