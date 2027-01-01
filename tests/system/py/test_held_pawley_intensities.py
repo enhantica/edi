@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Given Pawley intensities stay as they are when a fit brings more reflections into the range."""
 
+import re
+
 import edi
 import pytest
 
@@ -93,3 +95,51 @@ def test_a_joint_fit_holds_new_reflections_in_each_dataset(tmp_path):
         'Both scales are still fitted'
     )
     assert fitted.correlations, 'The joint fit reports its correlations'
+
+
+def _written(folder):
+    """The intensity of each reflection as the saved file spells it."""
+    (file,) = (folder / 'experiments').glob('*.edi')
+    found = re.search(
+        r'(?m)^loop_\n((?:_extracted_intensity\.\w+\n)+)((?:(?!_|loop_|\n).+\n?)+)',
+        file.read_text(),
+    )
+    tags = [tag.split('.')[1] for tag in found[1].split()]
+    rows = [dict(zip(tags, row.split(), strict=True)) for row in found[2].splitlines()]
+    return {tuple(int(row[f'index_{axis}']) for axis in 'hkl'): row['f_squared'] for row in rows}
+
+
+def test_a_held_intensity_a_fit_adds_is_saved_with_its_digits(tmp_path):
+    project, folder = _load(tmp_path, 'held')
+    bank = project.experiments['lab']
+    given = _given(bank)
+    plain_fit(project, folder)
+    added = {indices: value for indices, value in _given(bank).items() if indices not in given}
+    assert added, 'The wider peaks bring reflections in'
+    project.save_as(str(tmp_path / 'saved'))
+    written = _written(tmp_path / 'saved')
+    assert not any('(' in written[indices] for indices in added), (
+        f'Nobody fitted these intensities, so they have no uncertainty and are not free: {written}'
+    )
+    assert {indices: float(written[indices]) for indices in added} == {
+        indices: float(f'{value:.6g}') for indices, value in added.items()
+    }, 'A value no fit determined keeps its six digits'
+
+
+def test_a_fitted_intensity_is_saved_with_its_uncertainty(tmp_path):
+    project, folder = _load(tmp_path, 'one-free')
+    plain_fit(project, folder)
+    project.save_as(str(tmp_path / 'saved'))
+    written = _written(tmp_path / 'saved')
+    known = {
+        indices: text for indices, text in written.items() if re.fullmatch(r'\S+\(\d+\)', text)
+    }
+    assert known, f'The fit gave uncertainties: {written}'
+    kept = _given(project.experiments['lab'])
+    for indices, text in known.items():
+        value, digits = text.rstrip(')').split('(')
+        unit = 10.0 ** -len(value.partition('.')[2])
+        assert float(value) == pytest.approx(kept[indices], abs=unit * 0.51), (
+            'The value is written to the digits of its uncertainty'
+        )
+        assert int(digits) > 0, 'The uncertainty is written beside it'
