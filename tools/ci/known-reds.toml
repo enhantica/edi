@@ -497,7 +497,7 @@ issue = "506"
 nodeid = "tests/system/py/test_sequential_scan_performance.py::test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+reason = "No job measures the scan against a baseline, and the sources of the recorded baseline are not in this repository."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_sequential_scan_performance.py:13"
 issue = "506"
@@ -980,19 +980,10 @@ error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicaliza
 issue = "499"
 
 [[test]]
-nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The list of functions in the test is older than the program, and a quoted '?' is read as absent where the test wants a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_magnetic_token_consumer_inventory.py:91"
-issue = "499"
-
-[[test]]
 nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The list of functions in the test is older than the program, and a quoted '?' is read as absent where the test wants a refusal."
+reason = "A quoted '?' given for the number of the parent space group is kept as its text, where ADR-0108 of the engine refuses it."
 expires = 2027-01-15
 error = "Failed tests/system/py/test_magnetic_token_consumer_inventory.py:129"
 issue = "499"
@@ -1151,33 +1142,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_structure_description.qml(305) () 'Legacy save/reload preserves every member byte outside its two clock values"
 
 [[test]]
-nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "516"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_docs_image_reference.py:80"
-
-[[test]]
-nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "516"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_docs_image_reference.py:80"
-
-[[test]]
-nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "516"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_docs_image_reference.py:80"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_connected_consent_notice_retires_after_same_owner_approval[nested]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1221,15 +1185,6 @@ reason = "The comparison fixture explicitly awaits Root’s binding of the fresh
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_report_native_codec.py::test_native_offline_html_renders_with_collision_shaped_style_metadata"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The hosted browser reports Error creating WebGL context before the native HTML rendering checks can complete."
-error = "BrowserWebGLContextError tests/system/py/test_report_native_codec.py:183"
-issue = "507"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
@@ -1400,7 +1355,7 @@ error = "AssertionError tests/system/py/test_project_output_source_boundary.py:2
 nodeid = "tests/system/py/test_scan_performance_work.py::test_scan_performance_proves_complete_work_controls_and_the_owner_bound"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The timing run sees changed input bytes between its runs; dev fails the same way."
+reason = "The record is of October 2026: its project has changed since, and the sources of its baseline are not in this repository."
 issue = "525"
 expires = 2027-01-15
 error = "ValueError tests/system/py/test_scan_performance_work.py:18"
