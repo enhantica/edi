@@ -1,5 +1,6 @@
 """Real scan, single-fit parity and reopen workflow; retains the PR core cadence."""
 
+from decimal import Decimal
 from pathlib import Path
 
 import edi as engine
@@ -7,6 +8,8 @@ import numpy as np
 import pytest
 
 from tests.fixtures import phase_scan
+from tests.fixtures.joint_series.oracle import reported_pair
+from tests.fixtures.multiphase import support
 from tests.integration.py.test_phase_scan import csv_rows, scales
 
 
@@ -88,6 +91,38 @@ def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path
     )
 
 
+def require_single_pattern_result(row, source, scratch, start, *, includes_negative):
+    """Compare one scan row with a fit of the same points that reads no scan."""
+    observations = np.loadtxt(source)
+    x, y, su = observations[np.argsort(observations[:, 0])].T
+    control = engine.Project.load(phase_scan.single(scratch, start, None))
+    experiment = control.experiments[0]
+    experiment.data = engine.PdCwlData(two_theta=x, intensity_meas=y, intensity_meas_su=su)
+    control._minimizer_max_iterations = 40
+    result = control.analysis.fit()
+    assert result.converged and row['fit_result.success'] == 'True', (
+        'The scan row and the single fit of its points must both converge'
+    )
+    assert int(row['fit_result.iterations']) == result.iterations, (
+        'The same points, starts and stop rules take the same number of iterations'
+    )
+    calculated = np.asarray(experiment.data.intensity_calc)
+    chi_square = Decimal(str(np.sum(((calculated - y) / su) ** 2) / (len(y) - 2)))
+    place = Decimal(1).scaleb(chi_square.adjusted() - 1)
+    assert abs(Decimal(row['fit_result.reduced_chi_square']) - chi_square) <= place / 2, (
+        'The printed statistic includes every measured point with its own uncertainty'
+    )
+    if includes_negative:
+        assert -7.25 in y and chi_square > 1, 'The negative measured point adds its residual'
+    for phase in ('alpha', 'beta'):
+        parameter = support.links(experiment)[phase].scale
+        key = f'pattern.linked_structure.{phase}.scale'
+        assert (float(row[key]), float(row[key + '.uncertainty'])) == reported_pair(
+            parameter.value, parameter.uncertainty
+        ), 'The row holds the scale and the uncertainty of the single fit'
+    return scales(control)
+
+
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
 def test_negative_points_and_zero_files_preserve_successful_scan(tmp_path, mode):
     clean_dir = phase_scan.materialize(tmp_path / 'clean', mode)
@@ -97,14 +132,30 @@ def test_negative_points_and_zero_files_preserve_successful_scan(tmp_path, mode)
     engine.Project.load(dirty_dir).analysis.fit(on_file_complete=events.append)
     clean = csv_rows(clean_dir / 'analysis/results.csv')
     dirty = csv_rows(dirty_dir / 'analysis/results.csv')
-    assert dirty == clean and len(events) == 3, (
-        'Skipping a negative point and an all-zero file must '
-        'preserve valid per-file fits and continue the scan'
+    assert [row['file_path'] for row in dirty] == [row['file_path'] for row in clean], (
+        'The file of zeros adds no row and the scan goes on through the three real files'
     )
+    assert len(events) == 3, 'Each fitted file sends one event and the file of zeros none'
+    assert dirty[0] == clean[0], 'The first row is unchanged before the negative point'
+    if mode == 'independent':
+        assert dirty[-1] == clean[-1], 'An independent last fit cannot inherit the earlier change'
+    start = [1.125, 0.875]
+    for index, row in enumerate(dirty):
+        fitted = require_single_pattern_result(
+            row,
+            dirty_dir / row['file_path'],
+            tmp_path / f'control-{index}',
+            start,
+            includes_negative=index == 1,
+        )
+        if mode == 'sequential':
+            start = fitted
+    zero_rows = np.loadtxt(dirty_dir / 'experiments/scan/02a.xy')
+    assert not np.any(zero_rows[:, 1]), 'The skipped file contains only zero intensities'
     notes = csv_rows(dirty_dir / 'analysis/scan-notes.csv')
     assert {
         Path(row['file_path']).name: (row['negative_points'], row['skipped_dataset'])
         for row in notes
-    } == {'02.xy': ('1', 'False'), '02a.xy': ('0', 'True')}, (
-        'Scan notes must report the counted negative point and the skipped zero dataset'
+    } == {'02a.xy': (str(len(zero_rows)), 'True')}, (
+        'A negative point with an uncertainty is fitted; only the file of zeros has a note'
     )
