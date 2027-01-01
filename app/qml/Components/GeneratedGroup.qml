@@ -162,10 +162,11 @@ Column {
                         })))
                 readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
                 // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
-                // kept in view (edi ADR-0103, as Atom sites).
-                scrollsInSidebar: atomsInCell
-                narrowsFirst: scrollsInSidebar
-                pinnedColumns: atomsInCell ? 3 : 1
+                // kept in view (edi ADR-0103, as Atom sites); the magnetic form factors keep the row number and the ion.
+                readonly property bool formFactors: group.categoryId === "atom_type_scat"
+                scrollsInSidebar: atomsInCell || formFactors
+                narrowsFirst: atomsInCell
+                pinnedColumns: atomsInCell ? 3 : formFactors ? 2 : 1
                 columnNumbers: {
                     const numbers = {};
                     for (const [index, cell] of categoryData.cells.entries())

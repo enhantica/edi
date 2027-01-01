@@ -216,7 +216,9 @@ built from it was accepted on 2026-11-21.
    those shown since: their titles, the data files and the names give way first, down to ten characters, and only then
    does it scroll, its row number kept and each value shown that is whole in view. Banks and a Datasets table without
    such values follow it: their titles, controls and numbers stay whole and a name keeps ten characters. So do Structures,
-  its row number, colour and name kept in view, and Bond settings, its row number and elements. Experiments
+   its row number, colour and name kept in view, Bond settings, its row number and elements, Bonds, its row number
+   and first site, Magnetic moments, its row number and site, the form factors on Info, their row number and ion, and the
+   phases of Peak profile, their row number, mark and name. Experiments
    narrows instead and never scrolls ([ADR-0134](0134-experiments-hold-datasets.md)). A wider value that comes later moves the columns only at rest, as in the tables above, and the end or
    the first column shown stays in its place. The left and right keys bring the next column of a table that scrolls
    whole into view. Both Reflections
@@ -232,7 +234,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
-   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the nine tables above); N5 a vertical
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the tables named above); N5 a vertical
    scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
    row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 

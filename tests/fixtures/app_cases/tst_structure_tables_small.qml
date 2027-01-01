@@ -59,6 +59,14 @@ TestCase {
                 table: "geom.bondRules",
                 kept: "geom.bondRules.element2.0",
                 last: "geom.bondRules.reset.0"
+            },
+            {
+                tag: "bonds",
+                tab: "info",
+                group: "group.geom_bond",
+                table: "geom.bonds",
+                kept: "geom.bonds.site1.0",
+                last: "geom.bonds.distance.0"
             }
         ];
     }

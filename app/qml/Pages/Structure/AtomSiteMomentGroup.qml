@@ -181,6 +181,9 @@ Column {
         visible: group.crystalAxes
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.moments
+        // Columns that do not fit scroll, the site's label kept in view (ADR-0103).
+        scrollsInSidebar: true
+        pinnedColumns: 2
 
         // The symmetry form takes what the equal component columns leave, right-aligned like the components, so it
         // stands clear of |M| (the owner, 2026-11-03).
@@ -404,6 +407,9 @@ Column {
         visible: !group.crystalAxes
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.moments
+        // Columns that do not fit scroll, the site's label kept in view (ADR-0103).
+        scrollsInSidebar: true
+        pinnedColumns: 2
 
         readonly property bool spherical: group.form === "spherical"
         // The Cartesian titles; the spherical ones are the parameters' own (app/data/parameter_names.tsv).
