@@ -101,7 +101,9 @@ TestCase {
     function checkCount(count, why) {
         if (count > 0)
             tryVerify(() => entries().length > 0, 2000, why + ": the replaced fit is named; messages: " + said());
-        wait(100);  // a second entry would come with the same calculation or right after it
+        // The open or the edit has ended, with its calculation: an entry still to come would be of the next one.
+        tryVerify(() => settled() && !Session.opening && Session.project.readyForEdit(), 5000, why + ": the action ends");
+        wait(0);
         compare(entries().length, count, why + "; messages: " + said());
     }
     function changeSetting(step) {
@@ -228,11 +230,17 @@ TestCase {
     function test_no_uncertainty(data) {
         const project = SettingsProof.copyProject(Probe.repoUrl(projects + "fitted-fixed-26.21-" + data.tag));
         const file = "analysis/analysis.edi";
-        const saved = SettingsProof.fileObservation(project, file).text;
-        const varied = /^(d20\.background\.\S+\.(?:intensity|coef) \S+) \S+$/gm;
-        const count = {"line-segment": 9, "polynomial": 3, "chebyshev": 3}[data.tag];
-        compare((saved.match(varied) || []).length, count, "The list names every background value");
-        verify(SettingsProof.write(project, file, saved.replace(varied, "$1 ?")), "The fit gave no uncertainty");
+        const list = SettingsProof.fileObservation(project, file).text;
+        const table = SettingsProof.fileObservation(project, "experiments/d20.edi").text;
+        // Without an uncertainty to round it to, the list has the value as the table has it.
+        const own = /_background\.(?:intensity|coef)\n((?:\d.*\n)+)/.exec(table)[1].trim().split("\n").map(row => row.split(" "));
+        let changed = 0;
+        const undetermined = list.replace(/^(d20\.background\.(\S+)\.(?:intensity|coef)) \S+ \S+$/gm, (row, name, id) => {
+            ++changed;
+            return name + " " + own.find(cells => cells[0] === id)[2] + " ?";
+        });
+        compare(changed, own.length, "The list names every background value");
+        verify(SettingsProof.write(project, file, undetermined), "The fit gave no uncertainty");
         open(project);
         checkCount(0, "Opening the undetermined fit");
         checkTwoChanges("Fitted without an uncertainty");
