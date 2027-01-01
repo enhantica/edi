@@ -39,6 +39,18 @@ NIGHTLY_MARKERS = {
     'docs': 'The docs build runs at night and in the release run',
 }
 NIGHTLY_GUARD = "env.NIGHTLY == 'true'"
+# Runs whatever happened before it, so that a failed or stopped run keeps its results too. A round
+# without notebooks has none, and then there is nothing to store.
+OUTCOMES_STEP = {
+    'name': "Keep every test's outcome",
+    'if': '${{ always() }}',
+    'uses': './.github/actions/store',
+    'with': {
+        'artifact': 'outcomes-Linux-notebooks-1-${{ github.run_attempt }}',
+        'path': 'build/outcomes/*.jsonl',
+        'if-no-files-found': 'ignore',
+    },
+}
 
 
 def jobs():
@@ -530,6 +542,7 @@ def require_nightly_work(job, marker_name):
                 step
                 for step in job['steps']
                 if step is marker
+                or step == OUTCOMES_STEP
                 or step.get('uses') in {'actions/checkout@v5', './.github/actions/setup-pixi'}
             ]
         ), 'Round jobs print the receipt while nightly and release jobs execute the real work'
