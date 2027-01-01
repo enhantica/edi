@@ -1970,7 +1970,15 @@ Popup {
     function back() {
         panel.arriveNow();
         if (panel.step > panel.firstStep) {
+            // The dialog of the step left stays open, often over the control of the one before, which opened it: asked
+            // for there too, else that card would not show until the dialog is closed (ADR-0064).
+            const dialogs = panel.asked.filter(one => one.step === panel.step).map(one => one.dialog);
+            dialogs.push(panel.dialogOwner(panel.popupOf(panel.placedTarget)));
             --panel.step;
+            panel.asked = panel.asked.concat(dialogs.filter(dialog => dialog?.visible).map(dialog => ({
+                        dialog,
+                        step: panel.step
+                    })));
             panel.show();
         }
     }
@@ -4036,6 +4044,11 @@ Popup {
     function place() {
         if (!panel.opened || !Overlay.overlay || !panel.current || panel.settling || panel.inspectionCardHidden)
             return;
+        // The dialog holding the control is closing, which shrinks it, or its closing has done what the step asks: the
+        // card stays where it is until it fades (ADR-0064).
+        const holder = panel.placedStep === panel.step ? panel.placedDialog : null;
+        if (holder && (holder.closing || !holder.visible && !panel.heldAtStart && panel.holds(panel.current.check)))
+            return;
         const window = Overlay.overlay.Window.window;
         const width = Overlay.overlay.width, height = Overlay.overlay.height;
         const target = panel.stepTarget();
@@ -4043,6 +4056,8 @@ Popup {
         if (target && !item && panel.revealing)
             return;
         panel.placedTarget = item;
+        panel.placedDialog = item ? panel.dialogOwner(panel.popupOf(item)) : null;
+        panel.placedStep = panel.step;
         if (item)
             panel.foundUpTo = Math.max(panel.foundUpTo, panel.step);
         const page = panel.current.page;
@@ -4105,6 +4120,19 @@ Popup {
                 rect: r,
                 popup
             });
+        // A dialog the step opened lies over the card: beside it, unless it holds the control.
+        let hidden = false;
+        for (const one of panel.asked) {
+            if (one.step !== panel.step || !one.dialog?.visible || one.dialog === panel.placedDialog)
+                continue;
+            const rect = Qt.rect(one.dialog.x, one.dialog.y, one.dialog.width, one.dialog.height);
+            keepClear.push({
+                name: "dialog",
+                rect,
+                yieldsToArrow: false
+            });
+            hidden = hidden || panel.intersects(r, rect);
+        }
         const reach = panel.cardReach(keepClear);
         const tabs = Qt.rect(0, reach.top, width, activePage && activePage !== "home" ? EaStyle.Sizes.tabBarHeight : 0);
         const firm = keepClear.filter(entry => [target, "appBar", "statusBar"].includes(entry.name) || entry.yieldsToArrow === false);
@@ -4226,7 +4254,7 @@ Popup {
         panel.outlineBox.topRightRadius = frame.topRight;
         panel.outlineBox.bottomLeftRadius = frame.bottomLeft;
         panel.outlineBox.bottomRightRadius = frame.bottomRight;
-        panel.outlineBox.visible = !panel.covered;
+        panel.outlineBox.visible = !panel.covered && !hidden;
     }
 
     function yieldsAt(entry, level) {
@@ -4292,6 +4320,9 @@ Popup {
         return candidate.tier < current.tier;
     }
 
+    // The dialog holding the placed control, and the step it was placed for.
+    property var placedDialog: null
+    property int placedStep: -1
     property point placedOrigin
     property real arrowOffset: 0
     readonly property bool cardMoved: panel.draggedStep === panel.shownStep && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
