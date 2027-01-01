@@ -931,7 +931,7 @@ TestCase {
         const outcome = Ui.control(Probe, app, "statusBar.fit.outcome");
         verify(outcome, "The fit outcome is visible in the actual status bar");
         const rule = /^(_fit_result\.stopping_rule[ \t]+)(\S+)/m;
-        // Crysta ADR-0138 §7 records convergence for this held-asymmetry CoSiO input.
+        // crysta's Le Bail and Pawley fits record convergence for this held-asymmetry CoSiO input.
         tryCompare(outcome, "valueText", "Success", 2000, "The converged fit displays its successful outcome");
         const project = Session.project;
         tryVerify(() => project.readyForEdit(), 10000, "The converged result finishes publication before Save");

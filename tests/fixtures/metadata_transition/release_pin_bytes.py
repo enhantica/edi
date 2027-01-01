@@ -20,7 +20,7 @@ ITERATION_CASE = 'docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/expected.jso
 BEER_CASE = 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/expected.json'
 BEER_REVISION = 'f1f8cd3e86a96e718cfe795c10f4daaf64d05b09'
 
-# The complete 26.19 pin documents before the ADR-0150 weight normalization.
+# The complete 26.19 pin documents before crysta weighted datasets by ratio.
 JOINT_WEIGHT_PINS = {
     'pd-neut-xray-cwl_pbso4-d1a-lab': (
         2,
@@ -57,7 +57,7 @@ BEER_PRE_GROUPING = {
 
 
 def before_joint_weight_normalization(name, data):
-    """Undo only the exact metric changes authorized by Crysta ADR-0150."""
+    """Undo only the exact metric changes of crysta's dataset weights by ratio."""
     path = Path(repository_key(name))
     if len(path.parts) != 5 or path.parts[:3] != ('docs', 'user', 'cli'):
         return data

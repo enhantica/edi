@@ -798,13 +798,13 @@ def historical_corpus_absorption(data):
     anchor = b'_absorption.abscor1 0.0(10)\n'
     removed = b'_absorption.abscor2 0.0\n'
     assert data.count(anchor) == 1 and removed not in data, (
-        'ADR-0123 retires only the zero-valued second absorption coefficient'
+        'The removal of abscor2 retires only the zero-valued second absorption coefficient'
     )
     return data.replace(anchor, anchor + removed, 1)
 
 
 def legacy_corpus_absorption_hashes(source, expected):
-    """Recover the three old NCAF source files through Crysta ADR-0123 only."""
+    """Recover the three old NCAF source files through the removal of abscor2 only."""
     hashes = {}
     for name in ('wish_2_9.edi', 'wish_4_7.edi', 'wish_5_6.edi'):
         relative = f'experiments/{name}'

@@ -38,7 +38,8 @@ def staged_asymmetry_off_fit(tmp_path_factory):
     assert report['status'] == 'completed', (
         f'The mapped asymmetry-off subset must reach a completed fit: {report["reason"]}'
     )
-    # Crysta ADR-0150 normalizes over the fitted points, including for equal bank weights.
+    # crysta weights datasets by ratio, normalized over the fitted points, also for equal
+    # bank weights.
     point_count = sum(len(rows) for _, _, rows in profiles)
     mean_weight = sum(weight * len(rows) for weight, _, rows in profiles) / point_count
     normalized = [(weight / mean_weight, step, rows) for weight, step, rows in profiles]

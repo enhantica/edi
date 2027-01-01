@@ -401,7 +401,7 @@ TestCase {
         fcjTags.forEach(tag => verify(!exp.text.text.includes(tag + " "), "I17: the disengaged FCJ field disappears from Text"));
         const mixingTags = ["_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"];
         mixingTags.forEach(tag => verify(exp.text.text.includes(tag + " "), "I17: the active BeBa mixing field is persisted"));
-        // Crysta ADR-0080 section 4 reshapes each family to its owned slots.
+        // The constant-wavelength profile family reshapes each family to its owned slots.
         // BeBa shares Caglioti U/V/W; TCH X/Y are removed and newly defaulted.
         exp.peakType = originalProfile;
         ordered(rows(exp.peak).slice(0, 3).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]), before.slice(0, 3), "I17 D-j: BeBa and TCH retain their shared Caglioti values and free flags");
@@ -428,7 +428,7 @@ TestCase {
         exp.peakType = "tof_pseudo_voigt";
         ordered(rows(exp.peak).filter(r => !r.usedByProfile).map(r => r.parameter.name).sort(), ["decay_beta_0", "decay_beta_1"], "I15: free decay fields survive pseudo-Voigt switch");
         exp.absorptionType = "cylinder";
-        ordered(fieldNames(exp.absorption), ["abscor1"], "I17/ADR-0123: TOF cylinder exposes exactly the live ABSCOR1 field");
+        ordered(fieldNames(exp.absorption), ["abscor1"], "I17: the TOF cylinder exposes exactly the live ABSCOR1 field");
     }
     function test_pattern_and_saved_text_through_independent_surface() {
         // Frozen separate-surface regression pins, not independent physics claims.

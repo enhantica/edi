@@ -1671,7 +1671,7 @@ TestCase {
         const text = SettingsProof.text(Probe.repoUrl("tests/fixtures/magnetic_pnma"), "reflection-table.json");
         const expected = new Map(JSON.parse(text)[data.example].map(([hkl, ...values]) => [hkl, values]));
         if (data.magnetic) {
-            // Crysta ADR-0127 updates the scattering constant. The 26.20
+            // crysta's one table of CODATA constants updated the scattering constant. The 26.20
             // wheel pins the live table before the writer rounds its model inputs.
             const fixture = Qt.resolvedUrl("../../fixtures/magnetic_pnma");
             const codata = JSON.parse(SettingsProof.text(fixture, "magnetic-reflection-table-codata.json"));

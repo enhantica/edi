@@ -687,7 +687,7 @@
       "file": "analysis/analysis.edi",
       "before": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
       "after": "7d828f50cfa11d9e21c6493d25e287388293d6b0de36760c45f1eca6c8a3d84e",
-      "decision": "Crysta ADR-0124, af1fc0345"
+      "decision": "crysta's stop rules over two consecutive iterations, af1fc0345"
     },
     "repo:docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project": {
       "file": "project.edi",
@@ -713,19 +713,19 @@
       "file": "analysis/analysis.edi",
       "before": "7d828f50cfa11d9e21c6493d25e287388293d6b0de36760c45f1eca6c8a3d84e",
       "after": "50e933e87bb7733868748977a43db89b906e76cb55fde4dfbbdb0acec9975b26",
-      "decision": "Crysta ADR-0124, af1fc0345"
+      "decision": "crysta's stop rules over two consecutive iterations, af1fc0345"
     },
     "repo:docs/user/cli/pd-neut-tof_cecoal-polaris/project": {
       "file": "experiments/polaris.edi",
       "before": "f76663b87db3b3356426a1fd3be25a2e26a8b10fd808978897a4bf15b77df789",
       "after": "70c40cf98c599997bab7fe5e13df40d9f90cf75a6db3ea17e8ddca4f5ccb1055",
-      "decision": "Edi ADR-0129 and 8cb238f5e, Crysta ADR-0144"
+      "decision": "Edi ADR-0129 and 8cb238f5e, crysta's instrument and sample broadening"
     },
     "repo:docs/user/cli/pd-neut-tof_ceo2-pearl/project": {
       "file": "experiments/pearl.edi",
       "before": "457cf6771c73209cd11a20b4e9e3aed81f0e14fb3f4f082e20bed9248c8ab0ec",
       "after": "4771535965b6b60e78d5b4fb50cf32ec81c0b8b45b9533b2312de028a1567b92",
-      "decision": "Edi ADR-0129 and 8cb238f5e, Crysta ADR-0144"
+      "decision": "Edi ADR-0129 and 8cb238f5e, crysta's instrument and sample broadening"
     },
     "repo:docs/user/cli/sc-neut-cwl_cosio-heidi/project": {
       "file": "project.edi",

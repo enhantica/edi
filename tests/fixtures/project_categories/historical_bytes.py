@@ -195,7 +195,7 @@ def candidates(data, template=None, *, preferred=None):
 
 
 def historically_quoted_scalars(data):
-    """Restore only the delimiters added by the pre-ADR-0155 writer."""
+    """Restore only the delimiters of the writer that quoted values CIF reads bare."""
     reserved = (b'data_', b'loop_', b'save_', b'global_', b'stop_')
     tags = {
         b'_experiment_type.sample_form',

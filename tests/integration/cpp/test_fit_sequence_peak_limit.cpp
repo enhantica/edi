@@ -382,8 +382,8 @@ std::optional<double> whole_number(const std::string& cell) {
     return number;
 }
 
-// Crysta ADR-0092 §7 rounds the shortest decimal to six significant digits,
-// half away from zero. Derive the expected number from the fit, not the CSV formatter.
+// A value without an s.u. is written from its shortest decimal, rounded to six significant
+// digits, half away from zero. Derive the expected number from the fit, not the CSV formatter.
 double rounded_without_su(double value) {
     REQUIRE_MESSAGE(std::isfinite(value), "The fitted value used for the oracle is finite");
     std::array<char, 48> buffer{};
