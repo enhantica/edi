@@ -8920,6 +8920,8 @@ ScanNotesReport scan_notes_report(const Project& project) {
             report.refused.emplace_back(datasets.files[place], row.refusal);
         } else if (row.offset >= 0) {
             ++report.fitted;
+        } else if (row.skipped) {
+            report.empty.push_back(datasets.files[place]);
         }
     }
     return report;

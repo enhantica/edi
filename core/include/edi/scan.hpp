@@ -252,6 +252,7 @@ struct ScanNotesReport {
     std::size_t skipped = 0;          ///< datasets skipped: no intensity above zero, or the fit could not start
     std::size_t negative_points = 0;  ///< rows skipped for an intensity at or below zero, over every dataset
     std::vector<std::pair<std::string, std::string>> refused;  ///< (file, why) per refused dataset
+    std::vector<std::string> empty;   ///< the skipped datasets noted without a reason: no intensity above zero
 };
 ScanNotesReport scan_notes_report(const Project& project);
 /// Why the project's scan fitted none of its files, by the first cause noted: what `edi fit` ends with, as a failure.
