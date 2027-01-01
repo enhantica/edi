@@ -238,3 +238,61 @@ def test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was(
     assert run.stderr.count("constraint 'tie' mixes") >= 2, (
         'The command warns as it opens the project, and names the constraint again as it refuses'
     )
+
+
+# Every command that saves into the project itself, beside fit, calc and undo.
+SAVING = {
+    'bonds-set': ['bonds', 'set', 'PROJECT', 'phase', 'Fe', 'Fe', '1', '3'],
+    'bonds-reset': ['bonds', 'reset', 'PROJECT', 'phase', 'Fe', 'Fe'],
+    'bonds-margin': ['bonds', 'margin', 'PROJECT', 'phase', '0.3'],
+    'instrument-load': ['instrument', 'load', 'PROJECT', 'bank', 'INSTRUMENT'],
+    'magnetic-add': [
+        'magnetic',
+        'add',
+        'PROJECT',
+        '--parent',
+        'phase',
+        '--k',
+        '0,0,0',
+        '--node',
+        '0',
+    ],
+}
+
+
+def saving_command(command, project, folder):
+    """Run the command on the project, with a healthy project's instrument file."""
+    instrument = folder / 'bank.instprm'
+    if 'INSTRUMENT' in SAVING[command]:
+        healthy = edi.Project.load(str(copied('26.21', 'fitted', folder / 'healthy')))
+        healthy.experiments['bank'].save_instrument_file(str(instrument))
+    places = {'PROJECT': str(project), 'INSTRUMENT': str(instrument)}
+    return subprocess.run(
+        [sys.executable, '-m', 'edi', *(places.get(word, word) for word in SAVING[command])],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize('command', SAVING)
+def test_command_saves_a_healthy_project_in_place(command, tmp_path):
+    project = copied('26.21', 'fitted', tmp_path)
+    before = files(project)
+    run = saving_command(command, project, tmp_path)
+    assert run.returncode == 0 and files(project) != before, (
+        f'{command} saves into the project it is given: {run.stderr}'
+    )
+
+
+@pytest.mark.parametrize('command', SAVING)
+@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
+def test_saving_command_leaves_a_project_with_a_b_tied_to_a_u(version, name, command, tmp_path):
+    released = copied(version, name, tmp_path)
+    before = files(released)
+    run = saving_command(command, released, tmp_path)
+    assert run.returncode != 0 and "constraint 'tie' mixes" in run.stderr, (
+        f'{command} refuses the project before its repair and names the constraint'
+    )
+    assert files(released) == before, f'{command} leaves every byte of the project'
