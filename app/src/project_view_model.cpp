@@ -4,6 +4,7 @@
 
 // Crysta headers precede Qt, which defines slots as a macro.
 #include "crysta/magnetic_subgroups.hpp"
+#include "crysta/project_output.hpp"
 
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
@@ -3149,6 +3150,28 @@ void restore_links(edi::Project& written, const std::vector<Embedded>& embedded,
     }
 }
 
+// Makes `folder` in the project at `root`, each folder on the way the project's own (ADR-0039): a link at scans/ would
+// take the copies to another place.
+bool make_scan_folder(const QDir& root, const QString& folder) {
+    const std::filesystem::path place = root.absolutePath().toStdString();
+    try {
+        const crysta::output::ProjectLock locked(place);
+        crysta::output::recover_project_writes(place);
+        crysta::output::own_folder(place / folder.toStdString(), place);
+        return true;
+    } catch (const std::exception& problem) {
+        qCWarning(lcApp, "The folder %s could not be made: %s", qPrintable(folder), problem.what());
+        return false;
+    }
+}
+
+// Removes a folder of copies that no scan took.
+void remove_scan_folder(const QString& folder) {
+    std::error_code error;
+    if (!crysta::output::remove_all(folder.toStdString(), error))
+        qCWarning(lcApp, "The folder %s could not be removed: %s", qPrintable(folder), error.message().c_str());
+}
+
 // A free folder for a scan named `name` in the project at `root`: scans/<name>, else scans/<name>_2, _3 and so on. A name
 // that fitted rows still hold is not free, though its folder is gone: they would count as the new data's. `taken` is such
 // a name of rows that are not at `root` yet. Windows and macOS take names that differ only in capitals for one folder, so
@@ -4808,7 +4831,7 @@ bool ProjectViewModel::copySeriesFiles(SeriesJob& job, const std::shared_ptr<con
     const QString name = QStringLiteral("series");
     const QString relative = free_scan_folder(root, name);
     target = root.filePath(relative);
-    if (!root.mkpath(relative)) {
+    if (!make_scan_folder(root, relative)) {
         error = tr("The folder %1 could not be made in the project").arg(relative);
         return false;
     }
@@ -4972,7 +4995,7 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
 
 void ProjectViewModel::discardSeriesCopy(const SeriesJob& job) {
     if (!job.freshRoot.isEmpty()) edi::remove_archive_directory(job.freshRoot.toStdString());
-    else if (!job.target.isEmpty()) QDir(job.target).removeRecursively();
+    else if (!job.target.isEmpty()) remove_scan_folder(job.target);
 }
 
 void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
@@ -5322,8 +5345,12 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run, const edi::
             // download keeps the digest its link was checked against.
             const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
             const std::string leaf = std::filesystem::path(path).filename().string();
-            std::filesystem::create_directories(folder);
-            std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
+            if (!make_scan_folder(QDir(QString::fromStdString(copyRoot)), scanFolder))
+                throw std::runtime_error(tr("The folder %1 could not be made in the project").arg(scanFolder).toStdString());
+            std::error_code error;
+            const std::filesystem::path whole = std::filesystem::canonical(path, error);  // the file, not a link to it
+            if (!error) crysta::output::copy_new(whole, folder / leaf, crysta::output::CopyFiles::copied, error);
+            if (error) throw std::runtime_error(tr("%1 could not be copied into the project").arg(QString::fromStdString(leaf)).toStdString());
             if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
             read.experiment.data_path = scanFolder.toStdString() + "/" + leaf;
             if (project.path.empty()) next.scan_data_root = copyRoot;
@@ -5789,7 +5816,7 @@ bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
         return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded.\n"
                          "Load them again."));
     }
-    if (!prepared && !root.mkpath(folder)) {
+    if (!prepared && !make_scan_folder(root, folder)) {
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
     }
     QStringList names = prepared ? prepared->names : QStringList();
@@ -7109,7 +7136,7 @@ std::optional<ProjectViewModel::PreparedScan> ProjectViewModel::makeScanFolder(c
     const QDir root(scan.directory);
     const QString name = QString::fromStdString(project.experiments.front()->name.value());
     scan.folder = free_scan_folder(root, name);
-    if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
+    if (!QFileInfo(scan.directory).isDir() || !make_scan_folder(root, scan.folder)) {
         if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
         return std::nullopt;
     }
@@ -7413,7 +7440,7 @@ void ProjectViewModel::removeScanCopy(const std::optional<PreparedScan>& scan) n
     if (!scan) return;
     try {
         if (!scan->fresh_root.isEmpty()) edi::remove_archive_directory(scan->fresh_root.toStdString());
-        else QDir(QDir(scan->directory).filePath(scan->folder)).removeRecursively();
+        else remove_scan_folder(QDir(scan->directory).filePath(scan->folder));
     } catch (...) {
     }
 }

@@ -7440,7 +7440,10 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     if (!gsas && !instrument) {
         if (instrument_data_maker(from) == DataMaker::Cif)
             require_axis(read_instrument_data(from), beam_mode, name);
-        if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
+        // The file itself, where the source is a link; never into what stands at the name (ADR-0039).
+        const fs::path held = fs::canonical(source, error);
+        if (!error) crysta::output::copy_new(held, target, crysta::output::CopyFiles::copied, error);
+        if (error) throw IoError(name + " could not be copied into the project");
         return copied;
     }
     GsasHeader header;

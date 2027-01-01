@@ -31,8 +31,9 @@ the engine's rules for project output:
 4. Every removal, write, rename and close is checked; a refused write throws, naming the file.
 
 The core and the app call the engine's project-output functions (`crysta/project_output.hpp`) directly, so they write
-exactly as the engine's save does; a report file the engine refuses is reported as a `std::runtime_error`. The Python
-module, `edi._project_output`, keeps the same rules for `Report.save_html` and the calc write-back. A path the caller
+exactly as the engine's save does; a report file the engine refuses is reported as a `std::runtime_error`. They write
+the measured files a load copies into `scans/`, what undoing an assistant's trial puts back or removes in `reports/`,
+and the assistant's work report there in the same way. The Python module, `edi._project_output`, keeps the same rules for `Report.save_html` and the calc write-back. A path the caller
 names outside the project (an explicit `save_html` path) is written the same way, with its own folder as the root.
 
 Not project output, and written as before: the app's own settings and configuration, the temporary copies it opens

@@ -5658,8 +5658,12 @@ private slots:
     // A report the trial saved goes with it, unless its file changed since; then its row and its file stay.
     void aRejectedTrialTakesItsReport_data() {
         QTest::addColumn<bool>("changed");
-        QTest::newRow("as-written") << false;
-        QTest::newRow("changed-since") << true;
+        QTest::addColumn<bool>("linked");
+        QTest::newRow("as-written") << false << false;
+        QTest::newRow("changed-since") << true << false;
+#ifndef Q_OS_WIN  // a link to a folder needs a right of its own there
+        QTest::newRow("behind a link") << false << true;
+#endif
     }
     void anAssistantFitIsItsTrialsFromItsStart_data() {
         QTest::addColumn<bool>("visible");
@@ -5740,6 +5744,7 @@ private slots:
 
     void aRejectedTrialTakesItsReport() {
         QFETCH(bool, changed);
+        QFETCH(bool, linked);
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
@@ -5778,9 +5783,14 @@ private slots:
             QFile file(path);
             QVERIFY(file.open(QIODevice::Append) && file.write("\nmine\n") > 0);
         }
+        // With reports/ moved away behind a link, the report goes from the project and stays in the other place (ADR-0039).
+        QTemporaryDir other;
+        const QString moved = other.filePath(QStringLiteral("reports"));
+        if (linked) QVERIFY(QFile::rename(copy.filePath(QStringLiteral("reports")), moved) && QFile::link(moved, copy.filePath(QStringLiteral("reports"))));
         QSignalSpy told(&project, &ProjectViewModel::message);
         QVERIFY(fit.restoreAccepted(11));
         QCOMPARE(QFile::exists(path), changed);
+        if (linked) QVERIFY(QFile::exists(QDir(moved).filePath(QString::fromStdString(name))));
         const auto held = [&](const edi::Project& in) {
             return std::ranges::any_of(in.report_files, [&](const auto& each) { return each->name.value() == name; });
         };
