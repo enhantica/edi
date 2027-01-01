@@ -16,7 +16,8 @@ import EdiAcceptance 1.0
 
 Item {
     id: surface
-    width: 1300
+    // Room for a page's main view beside its sidebar; a smaller window shows one of them (ADR-0103).
+    width: 1440
     height: 900
     FontMetrics {
         id: fontMeasure
@@ -58,6 +59,9 @@ Item {
             surface.Window.window.width = surface.width;
             surface.Window.window.height = surface.height;
         }
+        function init() {
+            AppSizes.appWidth = surface.width;
+        }
         function cleanup() {
             SettingsProof.endAnimationClock();
             Preferences.dialogShown = false;
@@ -83,25 +87,15 @@ Item {
             Preferences.dialogShown = true;
             tryCompare(dialog, "opened", true, 2000, "The real Preferences dialog opens before measuring its tabs");
             verify(SettingsProof.beginAnimationClock(), "The public Qt animation clock settles each actual Preferences slide before geometric measurements");
-            const tabs = ["Prompts", "Updates", "Appearance", "Projects", "Performance", "Experimental", "Develop"];
-            const labels = [["@preferences.toolTipLevel", "@preferences.toolTipDelay", "Show fit results after fitting:", "Enable user guides:"], ["Notify about updates:"], ["Theme:", "Palette:", "Stacked:", "Map:", "When a curve is hidden:", "Moment colours:", "Workflow sidebar side:", "One sidebar group open at a time:", "Text tab shows:"], ["New projects' uncertainties:", "New reports' libraries:"], ["Cores for fitting:"], ["Zoom:", "Language:"], ["Logging level:", "Feedback address:", "Graphics:", "Scan views:", "Diagnostics:", "Settings:"]];
-            function rowLabel(selector) {
-                if (!selector.startsWith("@"))
-                    return Render.texts(dialog.contentItem).find(item => item.text === selector && item.visible);
-                const control = findChild(dialog, selector.slice(1));
-                verify(control !== null, "The tooltip row exposes its named control " + selector);
-                const at = control.mapToItem(dialog.contentItem, 0, 0);
-                const candidates = Render.texts(control.parent).filter(item => item.parent === control.parent && item !== control && item.text && item.mapToItem(dialog.contentItem, item.width, 0).x <= at.x + 0.5);
-                candidates.sort((a, b) => Math.abs(a.mapToItem(dialog.contentItem, 0, 0).y - at.y) - Math.abs(b.mapToItem(dialog.contentItem, 0, 0).y - at.y));
-                return candidates[0];
+            const tabs = ["Appearance", "Interface", "Projects", "Performance", "Updates", "Advanced"];
+            const labels = [["Theme", "Icon style", "Intro animation", "Magnetic moment arrows", "When a legend click hides a curve", "Saved image background", "Palette", "Map colours"], ["Show tooltips for", "Tooltip delay (ms)", "When a fit ends", "Enjoying EasyDiffraction? prompt", "Survey invitation", "Sidebar side", "Sidebar groups open at once", "Text tab shows"], ["Uncertainty digits", "Report chart libraries", "Loading measured data"], ["Cores for fitting", "Scan view drawing", "Detected graphics"], ["New version notice", "Status"], ["Message level", "Diagnostics", "Stored in"]];
+            const failures = [], labelWidths = [], boxWidths = [], gaps = [], columns = new Set();
+            function at(item) {
+                return item.mapToItem(dialog.contentItem, 0, 0);
             }
-            const failures = [], labelWidths = [], boxWidths = [], boxXs = [], labelXs = [];
-            function inkTop(item) {
-                const at = item.mapToItem(dialog.contentItem, 0, 0);
-                const top = item.topPadding || 0, bottom = item.bottomPadding || 0;
-                const ink = typeof item.paintedHeight === "number" ? item.paintedHeight : item.height - top - bottom;
-                const extra = Math.max(0, item.height - top - bottom - ink);
-                return at.y + top + (item.verticalAlignment === Text.AlignVCenter ? extra / 2 : item.verticalAlignment === Text.AlignBottom ? extra : 0);
+            function inside(item) {
+                const point = at(item);
+                return item.visible && point.x >= 0 && point.y >= 0 && point.x + item.width <= dialog.contentItem.width + 0.5 && point.y + item.height <= dialog.contentItem.height + 0.5;
             }
             for (let t = 0; t < tabs.length; ++t) {
                 const buttons = Render.descendants(dialog.contentItem).filter(item => item.text === tabs[t] && typeof item.checked === "boolean" && typeof item.clicked === "function");
@@ -114,24 +108,23 @@ Item {
                 verify(SettingsProof.stepAnimationClock(2000), "The public Qt clock also settles slides queued after the click event");
                 wait(0);
                 verify(waitForPolish(dialog.contentItem), "The settled Preferences tab geometry is polished before observing widths and text tops");
-                function inside(item) {
-                    const at = item.mapToItem(dialog.contentItem, 0, 0);
-                    return item.visible && at.x >= 0 && at.y >= 0 && at.x + item.width <= dialog.contentItem.width + 0.5 && at.y + item.height <= dialog.contentItem.height + 0.5;
+                const fields = () => Render.texts(dialog.contentItem).filter(item => labels[t].includes(item.text) && inside(item));
+                tryVerify(() => fields().length === labels[t].length, 2500, "The " + tabs[t] + " tab shows each of its fields once, wholly inside the dialog; actual " + JSON.stringify(fields().map(item => item.text)));
+                for (const label of fields()) {
+                    // A field is one column: its label, then its control.
+                    const control = label.parent.children[1];
+                    const lowerEdge = at(label).y + label.height, name = tabs[t] + " " + label.text;
+                    if (label.truncated)
+                        failures.push(name + " is cut");
+                    if (Math.abs(at(label).x - at(control).x) > 0.5)
+                        failures.push(name + " label x=" + at(label).x + " control x=" + at(control).x);
+                    if (!inside(control) || control.height <= 0)
+                        failures.push(name + " has no whole control under it");
+                    labelWidths.push(label.width);
+                    gaps.push(at(control).y - lowerEdge);
+                    columns.add(Math.round(at(label).x));
                 }
-                tryVerify(() => labels[t].every(selector => {
-                        const label = rowLabel(selector);
-                        return label !== undefined && inside(label);
-                    }), 2500, "Every declared row of " + tabs[t] + " finishes sliding wholly into the actual popup; actual " + JSON.stringify(Render.texts(dialog.contentItem).filter(item => labels[t].includes(item.text)).map(item => ({
-                            text: item.text,
-                            visible: item.visible,
-                            point: item.mapToItem(dialog.contentItem, 0, 0),
-                            width: item.width,
-                            height: item.height,
-                            popup: [dialog.contentItem.width, dialog.contentItem.height]
-                        }))));
-                const all = Render.descendants(dialog.contentItem).filter(inside);
-                const combos = all.filter(item => typeof item.textAt === "function" && item.popup && typeof item.count === "number");
-                for (const combo of combos) {
+                for (const combo of Render.descendants(dialog.contentItem).filter(item => inside(item) && typeof item.textAt === "function" && item.popup && typeof item.count === "number")) {
                     const textItem = combo.contentItemLabel || combo.contentItem;
                     fontMeasure.font = textItem.font;
                     let needed = 0;
@@ -141,63 +134,25 @@ Item {
                     if (available + 0.5 < needed)
                         failures.push(tabs[t] + " " + combo.objectName + " longest item needs " + needed + " text pixels, has " + available + "; control=" + combo.width + "; arrow=" + combo.indicator.width);
                     boxWidths.push(combo.width);
-                    boxXs.push(combo.mapToItem(dialog.contentItem, 0, 0).x);
-                }
-                const sideButtons = all.filter(item => typeof item.clicked === "function" && ["Check now", "Show", "Open folder", "Reset to defaults"].includes(item.text));
-                for (const button of sideButtons)
-                    boxWidths.push(button.width);
-                for (const title of labels[t]) {
-                    const label = rowLabel(title);
-                    labelWidths.push(label.width);
-                    labelXs.push(label.mapToItem(dialog.contentItem, 0, 0).x);
-                    let parent = label.parent;
-                    const siblings = parent.children.filter(item => item !== label && item.mapToItem(parent, 0, 0).x >= label.x + label.width - 0.5);
-                    let control = siblings.sort((a, b) => Math.abs(a.y - label.y) - Math.abs(b.y - label.y))[0];
-                    if (!control) {
-                        failures.push(tabs[t] + " has no right-hand control for " + title);
-                        continue;
-                    }
-                    // A disabled control can sit in a hover/tooltip wrapper.
-                    // Measure its real checkbox or button, preserving the wrapper's layout.
-                    const actionable = Render.descendants(control).find(item => item.indicator && item.checked !== undefined || item.rowButton === true);
-                    const firstInk = Render.texts(control).find(item => typeof item.text === "string" && item.text.length > 0);
-                    // A Settings column begins with its path label, then buttons.
-                    // Unwrap a hover wrapper only when it adds no earlier text line.
-                    if (actionable && (!firstInk || Render.descendants(actionable).includes(firstInk)))
-                        control = actionable;
-                    const isButton = control.rowButton === true || (typeof control.clicked === "function" && !control.indicator);
-                    const isTextlessCheck = control.checked !== undefined && control.indicator && !control.text;
-                    if (isButton || isTextlessCheck) {
-                        // A textless checkbox has no text line: its indicator centre
-                        // supplies the alignment. A button's face centre supplies it.
-                        const target = isTextlessCheck ? control.indicator : control;
-                        const targetCentre = target.mapToItem(dialog.contentItem, 0, target.height / 2).y;
-                        const inkHeight = typeof label.paintedHeight === "number" ? label.paintedHeight : label.height - (label.topPadding || 0) - (label.bottomPadding || 0);
-                        const labelCentre = inkTop(label) + inkHeight / 2;
-                        if (Math.abs(labelCentre - targetCentre) > 1)
-                            failures.push(tabs[t] + " " + title + " actual label ink centre=" + labelCentre + "; " + (isTextlessCheck ? "checkbox indicator" : "button face") + " centre=" + targetCentre + "; control=" + control.objectName);
-                    } else {
-                        const first = control.contentItemLabel || control.contentItem || Render.texts(control)[0] || control;
-                        if (Math.abs(inkTop(label) - inkTop(first)) > 1)
-                            failures.push(tabs[t] + " " + title + " actual label text top=" + inkTop(label) + "; actual control first text top=" + inkTop(first) + "; control=" + control.objectName);
-                    }
                 }
             }
             function same(values, name) {
                 if (values.length === 0 || Math.max(...values) - Math.min(...values) > 1)
                     failures.push(name + " actual=" + JSON.stringify(values));
             }
-            same(labelWidths, "One label-column width across every tab");
-            same(boxWidths, "Every combo box and row button shares one control width");
-            same(boxXs, "The control column starts at the same place on every tab");
-            same(labelXs, "The label column starts at the same place on every tab");
+            same(labelWidths, "One label width across every tab");
+            same(boxWidths, "Every combo box shares one width");
+            same([labelWidths[0], boxWidths[0]], "A label is as wide as its box");
+            same(gaps, "One distance from a label to its control on every tab");
+            if (columns.size !== 2)
+                failures.push("The fields stand in two columns, the same on every tab; actual " + JSON.stringify([...columns]));
             SettingsProof.endAnimationClock();
             EaStyle.Colors.theme = oldTheme;
-            compare(failures.length, 0, "Preferences keeps one label/control layout across all tabs, displays every longest item plus its arrow, and top-aligns labels with the control first line; actual " + failures.join("; "));
+            compare(failures.length, 0, "Preferences keeps one layout on every tab, two columns of fields with the label above its control, and shows every longest item beside its arrow; actual " + failures.join("; "));
         }
         function test_store_uses_the_named_ini_inside_an_isolated_root() {
             compare(SettingsProof.fileName(location), "EasyDiffraction.ini", "The one desktop app store has the declared application name and INI format");
-            compare(SettingsProof.parentName(location), "EasyScience", "The desktop store uses QSettings user scope under the EasyScience organization");
+            compare(SettingsProof.parentName(location), "EasyDiffraction", "The desktop store lies in the EasyDiffraction folder of the user scope (ADR-0091)");
             verify(SettingsProof.temporary(location), "The actual GUI test continues to use its own fresh configuration directory");
         }
         function test_preferences_projects_holds_only_new_defaults() {
@@ -242,7 +197,9 @@ Item {
                 compare(Preferences.engineThreads, count,
                         "Choosing a positive count stores the exact core budget");
                 choose(cores, 0);
-                compare(cores.displayText, "Auto", "The automatic setting displays Auto");
+                const resolved = /^Auto · ([1-9]\d*)$/.exec(cores.displayText);
+                verify(resolved && Number(resolved[1]) <= ApplicationInfo.engineThreadsMaximum,
+                       "The automatic setting displays Auto and a core count this computer has; actual " + cores.displayText);
                 compare(Preferences.engineThreads, 0,
                         "Choosing Auto persists automatic core selection");
             } else {
@@ -393,9 +350,15 @@ Item {
                 return;
             }
             const groups = Ui.groupNames(pane);
-            if (data.page === "structure")
-                compare(groups, ["appearance", "polyhedra"], "Structure Settings contains both moved view groups in order");
-            else if (data.page === "project")
+            if (data.page === "structure") {
+                // Polyhedra stands there while the view draws them (the owner, 2026-12-11).
+                const button = Render.descendants(page).find(item => item.objectName === "structure.toolbar.polyhedra");
+                compare(groups, ["appearance"], "Structure Settings holds Appearance alone while no polyhedra are drawn");
+                verify(button, "The structure view's toolbar has its polyhedra button");
+                button.clicked();
+                tryVerify(() => JSON.stringify(Ui.groupNames(pane)) === JSON.stringify(["appearance", "polyhedra"]), 2000,
+                          "Structure Settings contains both view groups in order once polyhedra are drawn");
+            } else if (data.page === "project")
                 compare(groups, ["save_data"], "Project Settings still contains its Data on save control");
             else if (data.page === "analysis")
                 verify(groups.includes("shownParameters"), "Analysis offers its parameter view settings");
@@ -432,10 +395,8 @@ Item {
                 current: true
             });
             verify(page !== null && waitForPolish(page), "The actual Analysis page lays out its view controls");
-            const chart = findChild(page, "chart");
-            verify(chart !== null, "The active Pattern chart exists on Analysis before its settings are changed");
-            const y = findChild(chart, "chart.toolbar.yscale");
-            verify(y !== null, "The chart is the visible home of the Analysis y-axis display choice");
+            // The chart is the visible home of the Analysis y-axis display choice.
+            const y = shown(shown(page, "chart"), "chart.toolbar.yscale");
             choose(y, 2);
             const tab = findChild(page, "sideBar.tab.settings");
             verify(tab !== null, "The actual Analysis page retains Settings for its scan redraw policy");
@@ -463,31 +424,16 @@ Item {
                 wait(0);
                 verify(SettingsProof.stepAnimationClock(2000), "The expanded Performance group settles");
                 const line = findChild(group, "performance.line");
-                verify(line && line.text.includes("Preferences") && line.text.includes("href="),
-                       "The run count is a read-only line with a Preferences link");
+                verify(line && /^Cores for fitting: (Auto · )?[1-9]\d*$/.test(line.text),
+                       "The run count is a read-only line; actual " + (line && line.text));
                 verify(!Render.descendants(group).some(item => item.editable === true),
                        "Page Settings never duplicates the editable machine preference");
                 SettingsProof.endAnimationClock();
                 surface.Window.window.update();
-                verify(waitForRendering(line), "The Preferences link is rendered before pointer input");
-                let linkX = -1, linkY = -1;
-                for (let y = 1; y < line.height && linkX < 0; y += 2)
-                    for (let x = 1; x < line.width; x += 2)
-                        if (line.linkAt(x, y) === "preferences") {
-                            linkX = x;
-                            linkY = y;
-                            break;
-                        }
-                verify(linkX >= 0, "The rendered read-only count contains a clickable Preferences span");
-                if (line.linkAt(linkX + 4, linkY + 4) === "preferences") {
-                    linkX += 4;
-                    linkY += 4;
-                }
-                mouseMove(line, linkX, linkY);
-                tryCompare(line, "hoveredLink", "preferences", 2000,
-                           "The actual pointer reaches the Preferences link; point=" +
-                           JSON.stringify(line.mapToItem(surface, linkX, linkY)));
-                mouseClick(line, linkX, linkY);
+                verify(waitForRendering(line), "The Performance line is rendered before pointer input");
+                const link = findChild(group, "performance.preferences");
+                verify(link && link.visible && link.text === "Preferences", "A Preferences link stands beside the run count");
+                mouseClick(link, link.width / 2, link.height / 2);
                 tryCompare(dialog, "opened", true, 2000, "The actual Settings link opens Preferences");
                 tryCompare(findChild(dialog, "preferences.tab.performance"), "checked", true, 2000,
                            "The Settings link selects Performance directly");
@@ -500,6 +446,15 @@ Item {
 import EasyApplication.Gui.Globals as Globals; QtObject { property Settings settings: Settings { location: Globals.Vars.settingsFile; category: "PatternChart"; property string yScale: "linear" }; property string axis: settings.yScale }');
             verify(!restored.error, "A fresh configured engine reads the saved page group");
             compare(restored.axis, "log", "A fresh engine reads QSettings PatternChart/yScale after selecting the chart y-axis index 2; actual token " + restored.axis);
+        }
+        // A page also holds the single-crystal charts, hidden for powder data, under the same names.
+        function shown(root, name) {
+            let found;
+            tryVerify(() => {
+                found = Render.descendants(root).find(item => item.objectName === name && item.visible);
+                return found !== undefined;
+            }, 5000, "The page shows its " + name);
+            return found;
         }
         function patternPage(name) {
             verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20_scan-3f"), "A real pattern project supplies both chart and Settings controls");
@@ -537,8 +492,7 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             return Render.descendants(root).filter(item => item.visible && item.width > 0 && item.height > 0 && choices(item).length > 0);
         }
         function chartChoices(page) {
-            const chart = findChild(page, "chart");
-            verify(chart !== null, "Both workflow pages keep their actual pattern chart");
+            const chart = shown(page, "chart");
             const controls = displayControls(chart);
             verify(controls.length >= 2, "The chart supplies its own live display-choice inventory before checking Settings");
             const result = [];
@@ -576,8 +530,8 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             return patternPages();
         }
         function test_settings_omit_y_axis(data) {
-            const page = patternPage(data.page), chartY = findChild(page, "chart.toolbar.yscale");
-            verify(chartY !== null && chartY.visible, "The chart retains its visible y-axis type selector on each pattern page");
+            const page = patternPage(data.page);
+            shown(page, "chart.toolbar.yscale");
             const setting = openSettings(page);
             verify(!setting.controls.some(item => {
                 const offered = choices(item);
@@ -620,8 +574,8 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
                 Preferences.analysisYScale = "linear";
             else
                 Preferences.experimentYScale = "linear";
-            const page = patternPage(data.page), y = findChild(page, "chart.toolbar.yscale");
-            verify(y !== null && y.visible && y.enabled, "Each chart keeps its actionable y-axis selector after Settings duplication is removed");
+            const page = patternPage(data.page), y = shown(page, "chart.toolbar.yscale");
+            verify(y.enabled, "Each chart keeps its actionable y-axis selector after Settings duplication is removed");
             const original = Session.project.analysis.text.text, modified = Session.project.modified;
             const code = 'import QtQuick; import edi.app; QtObject { property PatternChart chart: PatternChart { settingsPage: "pattern"; width: 900; height: 500; function choice(root) { if (root.objectName === "chart.toolbar.yscale") return root.currentIndex; for (const child of root.children || []) { const found = choice(child); if (found !== undefined) return found; } return undefined; } } property var selected: chart.choice(chart) }';
             for (const index of [2, 1]) {
@@ -639,9 +593,11 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
         function test_report_library_preference_seeds_only_created_projects() {
             verify(typeof Preferences.newReportLibraries === "string", "The Projects preference exposes the new-report libraries token");
             Preferences.newReportLibraries = "embedded";
+            // A page lays out its sidebar only while it is the shown page (ADR-0102).
             const page = createTemporaryObject(projectFactory, surface, {
                 width: 1200,
-                height: 800
+                height: 800,
+                current: true
             });
             verify(page !== null && waitForPolish(page), "The real Project page lays out its creation workflow");
             const started = findChild(page, "group.getStarted");
@@ -765,23 +721,33 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             compare(Session.project.modified, false, "The fallback changes the view without modifying the model");
         }
         function test_recent_project_order_and_last_path_live_in_the_projects_store() {
-            const initialized = RecentProjects.rows.count;
             const urls = [];
-            for (let i = 0; i < 3; ++i) {
-                const url = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
-                verify(String(url) !== "" && Session.openProject(url), "Each recent-project witness opens a different owned absolute path");
-                urls.push(SettingsProof.localPath(url));
+            const earlier = RecentProjects.paths().length;
+            const copies = [0, 1, 2, 3].map(() => SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project")));
+            verify(copies.every(url => String(url) !== ""), "Each recent-project witness is its own copy");
+            // A project in the temporary folder is never a recent one, and the copies lie there.
+            verify(Session.openProject(copies[3]), "A project in the temporary folder opens");
+            compare(RecentProjects.paths().length, earlier, "A project in the temporary folder is no recent project");
+            // A start of the app drops temporary projects from the list, so the folder stays moved until that is read.
+            verify(SettingsProof.setTemporaryFolder(SettingsProof.emptyDirectory()), "The temporary folder moves away from the copies");
+            try {
+                for (const url of copies.slice(0, 3)) {
+                    verify(Session.openProject(url), "Each recent-project witness opens a different owned absolute path");
+                    urls.push(SettingsProof.localPath(url));
+                }
+                const wanted = urls.slice().reverse();
+                let recentFacts = SettingsProof.settingFacts(location, "Projects", "recent");
+                tryVerify(() => {
+                    recentFacts = SettingsProof.settingFacts(location, "Projects", "recent");
+                    return JSON.stringify(Array.from(recentFacts.list).slice(0, 3)) === JSON.stringify(wanted);
+                }, 2000, "After Session.openProject returns for C, QSettings Projects/recent contains C B A in " + SettingsProof.localPath(location) + "; initial typed read " + JSON.stringify(recentFacts) + "; wanted " + JSON.stringify(wanted));
+                compare(SettingsProof.value(location, "Projects", "last"), urls[2], "After opening C, QSettings Projects/last in " + SettingsProof.localPath(location) + " records its absolute path; actual " + JSON.stringify(SettingsProof.settingFacts(location, "Projects", "last")));
+                const restored = SettingsProof.restart('import QtQuick; import edi.app; QtObject { property var paths: RecentProjects.paths() }');
+                verify(!restored.error && restored.paths, "A fresh production RecentProjects singleton reloads the history store");
+                compare(JSON.stringify(restored.paths.slice(0, 3)), JSON.stringify(wanted), "A fresh engine reads RecentProjects.paths() from Projects/recent; actual " + JSON.stringify(restored.paths) + "; wanted " + JSON.stringify(wanted));
+            } finally {
+                verify(SettingsProof.setTemporaryFolder(""), "The temporary folder is back in its first place");
             }
-            const wanted = urls.slice().reverse();
-            let recentFacts = SettingsProof.settingFacts(location, "Projects", "recent");
-            tryVerify(() => {
-                recentFacts = SettingsProof.settingFacts(location, "Projects", "recent");
-                return JSON.stringify(Array.from(recentFacts.list).slice(0, 3)) === JSON.stringify(wanted);
-            }, 2000, "After Session.openProject returns for C, QSettings Projects/recent contains C B A in " + SettingsProof.localPath(location) + "; initial typed read " + JSON.stringify(recentFacts) + "; wanted " + JSON.stringify(wanted));
-            compare(SettingsProof.value(location, "Projects", "last"), urls[2], "After opening C, QSettings Projects/last in " + SettingsProof.localPath(location) + " records its absolute path; actual " + JSON.stringify(SettingsProof.settingFacts(location, "Projects", "last")));
-            const restored = SettingsProof.restart('import QtQuick; import edi.app; QtObject { property var paths: RecentProjects.paths() }');
-            verify(!restored.error, "A fresh production RecentProjects singleton reloads the history store");
-            compare(JSON.stringify(restored.paths.slice(0, 3)), JSON.stringify(wanted), "A fresh engine reads RecentProjects.paths() from Projects/recent; actual " + JSON.stringify(restored.paths) + "; wanted " + JSON.stringify(wanted));
         }
         function test_desktop_preferences_exposes_the_store_path_and_reset_actions() {
             const dialog = createTemporaryObject(dialogFactory, surface);
