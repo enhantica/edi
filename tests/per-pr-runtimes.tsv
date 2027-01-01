@@ -346233,6 +346233,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_b
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-cwl_cosio-d20_start-1]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-cwl_lbco-hrpt_le-bail]
+UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-cwl_lbco-hrpt_start-4]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-tof_si-sepd]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-tof_si-sepd_ikeda-carpenter]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_both_programs_end_a_catalogue_fit_at_the_same_numbers[pd-neut-xray-cwl_pbso4-d1a-lab]
