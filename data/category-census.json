@@ -9504,6 +9504,11 @@
       "category": "project"
     },
     {
+      "member": "Project::told_mixed_displacements",
+      "type": "std::vector<std::string>",
+      "not_storage": "the constraints between two kinds of displacement Python has warned of: never saved"
+    },
+    {
       "member": "Project::metadata",
       "type": "ProjectMetadata",
       "holds": [

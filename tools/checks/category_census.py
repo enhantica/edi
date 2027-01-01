@@ -238,6 +238,9 @@ NOT_STORAGE = {
     'Project::linked_series_file_hold': (
         "what keeps the series file's checked view while a project copy reads it: never saved"
     ),
+    'Project::told_mixed_displacements': (
+        'the constraints between two kinds of displacement Python has warned of: never saved'
+    ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::members_recorded': (
