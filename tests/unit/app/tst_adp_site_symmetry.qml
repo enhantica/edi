@@ -210,7 +210,7 @@ Item {
         function checkGeneralBetaWidening(atom, value) {
             const name = "atomSiteAdp.ani23." + atom;
             const cell = control(name);
-            const expected = "0.000440";
+            const expected = "0.00044";
             const naturalWidth = cell.width;
             const fontSize = cell.font.pixelSize;
             const two = "4.4×10⁻¹²", one = "4×10⁻¹²";
