@@ -614,13 +614,6 @@ void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions&
     }
 }
 
-std::vector<double> background_values(const BackgroundState& state) {
-    std::vector<double> values;
-    for (const auto& point : state.points) values.insert(values.end(), {point.position.get(), point.intensity.value.get()});
-    for (const auto& term : state.terms) values.insert(values.end(), {static_cast<double>(term.order.get()), term.coef.value.get()});
-    return values;
-}
-
 // One background estimate for the data now held, made on a copy of the project.
 void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
                                 DataLoadOutcome& outcome) {
@@ -667,6 +660,37 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
 }
 
 }  // namespace
+
+std::vector<double> background_values(const BackgroundState& state) {
+    std::vector<double> values;
+    for (const auto& point : state.points) values.insert(values.end(), {point.position.get(), point.intensity.value.get()});
+    for (const auto& term : state.terms) values.insert(values.end(), {static_cast<double>(term.order.get()), term.coef.value.get()});
+    return values;
+}
+
+std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project) {
+    std::map<std::string, std::vector<double>> fitted;
+    for (const auto& experiment : project.experiments) {
+        const bool any =
+            std::ranges::any_of(experiment->background,
+                                [](const auto& point) { return !point->intensity.uncertainty.get().is_none(); }) ||
+            std::ranges::any_of(experiment->background_terms,
+                                [](const auto& term) { return !term->coef.uncertainty.get().is_none(); });
+        if (any) fitted.emplace(experiment->name.value(), background_values(capture_background(*experiment)));
+    }
+    return fitted;
+}
+
+std::vector<std::string> replaced_backgrounds(const std::map<std::string, std::vector<double>>& fitted,
+                                              const Project& project) {
+    std::vector<std::string> replaced;
+    for (const auto& experiment : project.experiments) {
+        const auto before = fitted.find(experiment->name.value());
+        if (before != fitted.end() && before->second != background_values(capture_background(*experiment)))
+            replaced.push_back(experiment->name.value());
+    }
+    return replaced;
+}
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
     if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");

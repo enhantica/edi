@@ -13102,27 +13102,10 @@ void copy_project_settings(edi::Project& to, const edi::Project& from) {
 
 }  // namespace
 
-void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result) {
-    // An experiment whose background a fit refined (a free point or term) loses those values to the new
-    // estimate; it is said in the messages (the owner, 2026-10-21).
-    std::vector<std::string> refined;
-    for (const auto& experiment : project_->experiments) {
-        if (!edi::background_estimate_due(*experiment)) {
-            continue;
-        }
-        bool free = false;
-        for (const auto& point : experiment->background) {
-            free = free || point->intensity.free.get();
-        }
-        for (const auto& term : experiment->background_terms) {
-            free = free || term->coef.free.get();
-        }
-        if (free) {
-            refined.push_back(experiment->name);
-        }
-    }
+void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result,
+                                                  const std::map<std::string, std::vector<double>>& fitted) {
     std::vector<std::pair<std::string, std::string>> reasons;
-    bool refreshed = false;
+    std::vector<std::string> replaced;  // a fitted background the new estimate took the place of (ADR-0040)
     try {
         edi::Edit::AppliedResult followup;
         preview_->apply(edi::Edit::refresh_background_estimates(*project_, &reasons),nullptr,applied_result?&followup:nullptr);
@@ -13131,20 +13114,17 @@ void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* appl
                 applied_result->editor_after=followup.editor_after;applied_result->editor_after_epoch=followup.editor_after_epoch;
             }else applied_result->editor_after.reset(); // An intervening external edit cannot join the original chain.
         }
-        refreshed = true;
+        replaced = edi::replaced_backgrounds(fitted, *project_);
     } catch (const std::exception& refusal) {
         emit message(QString::fromUtf8(refusal.what()));
     }
     for (const auto& [name, reason] : reasons) {
         postAutoModelReason(name, reason);
     }
-    for (const std::string& name : refined) {
-        if (refreshed) {
-            emit information(tr("%1: the measured data or the estimate settings changed, so the background was "
-                                "estimated again and its fitted values were replaced.")
-                                 .arg(QString::fromStdString(name)));
-        }
-    }
+    for (const std::string& name : replaced)
+        emit information(tr("%1: the measured data or the estimate settings changed, so the background was "
+                            "estimated again and its fitted values were replaced.")
+                             .arg(QString::fromStdString(name)));
 }
 
 void ProjectViewModel::settleAppliedEdit(int load) {
@@ -13239,6 +13219,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     const bool restores = restoring || (fit_ != nullptr && fit_->restoring());
     try {
         if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
+        // Before the edit, which can take the fitted rows away itself, as another background type does. Showing another
+        // dataset replaces nothing.
+        const auto fitted = restores || applying_view_ ? std::map<std::string, std::vector<double>>{}
+                                                       : edi::fitted_backgrounds(*project_);
         const int missing = missing_parts(*project_);
         const DisplacementTypes types = displacement_types(*project_);
         const std::uint64_t asked = preview_->newest_request();
@@ -13276,7 +13260,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // stands whatever the estimate does; a refusal is reported.
         if (!restores && edi::background_estimates_due(*project_)) {
             pending_structural_ = true;
-            refreshBackgroundEstimates(applied_result);
+            refreshBackgroundEstimates(applied_result, fitted);
             if (!self || retired_) { result.message = applied_warning; return result; }
         }
         // An admitted edit while a scan dataset is shown (edi ADR-0017 §19): a project-wide setting goes to the

@@ -6,6 +6,7 @@
 // experiment and writes the points as any edit of the points would.
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -170,6 +171,15 @@ BackgroundState capture_background(const ExperimentBase& experiment);
 /// A load's job estimates on a copy; the app applies that estimate only while the live experiment's basis is the same.
 std::uint64_t background_estimate_basis(const ExperimentBase& experiment);
 void restore_background(ExperimentBase& experiment, const BackgroundState& state);
+
+/// The positions and intensities of the points, or the orders and coefficients of the terms.
+std::vector<double> background_values(const BackgroundState& state);
+/// The background of every experiment, by name, that holds a value a fit gave it: only a fit gives an uncertainty.
+/// Its points or terms can be fixed again since.
+std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project);
+/// Of those, in the project's order, the experiments whose background has other values now.
+std::vector<std::string> replaced_backgrounds(const std::map<std::string, std::vector<double>>& fitted,
+                                              const Project& project);
 
 }  // namespace edi
 
