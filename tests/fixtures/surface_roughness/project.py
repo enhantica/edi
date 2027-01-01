@@ -86,7 +86,9 @@ def specimen(root, case, *, route='single', alternate=False):
     if route == 'independent':
         _separate_reference_structure(root)
     if case == 'rounding-second-line':
-        _keep_fitted_uncertainty(root / 'experiments/bank.edi')
+        bank = root / 'experiments/bank.edi'
+        _keep_fitted_uncertainty(bank)
+        _exclude_the_first_line(bank, json.loads(run.stdout))
     return json.loads(run.stdout)
 
 
@@ -97,6 +99,19 @@ def _keep_fitted_uncertainty(bank):
     given = '_surface_roughness.pitschke_a 0.69296455\n'
     assert text.count(given) == 1, 'The second-line specimen gives its coefficient once'
     bank.write_text(text.replace(given, given.replace('\n', '(4200)\n')))
+
+
+def _exclude_the_first_line(bank, angles):
+    # One warning per experiment names its lowest negative reflection (crysta's ADR on surface
+    # roughness), and the first line is negative from the start. Only without it can a save turn
+    # a reflection negative that is the lowest.
+    start, end = 50, 70
+    assert start < angles['originalAngle'] < end < angles['angle'], 'Only the first line goes'
+    text = bank.read_text()
+    columns = ''.join(f'_excluded_region.{name}\n' for name in ('id', 'start', 'end'))
+    bank.write_text(
+        text.replace('_background.type', f'loop_\n{columns}1 {start} {end}\n_background.type', 1)
+    )
 
 
 def _separate_reference_structure(root):

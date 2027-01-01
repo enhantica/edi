@@ -77,6 +77,8 @@ Item {
             for (const dialog of new Set(dialogs))
                 if (dialog.opened && typeof dialog.close === "function")
                     dialog.close();
+            // Before: the next row began at once. After: once the closed window has faded out, as it takes clicks till then.
+            tryVerify(() => !host.Overlay.overlay.visible, 2000, "Every closed window has left before the next row's input");
             showFree = false;
             Session.closeProject();
             // In an ordinary run no row was given, so none is handed back.
