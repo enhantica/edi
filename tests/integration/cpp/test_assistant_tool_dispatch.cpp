@@ -207,7 +207,7 @@ TEST_CASE("Assistant reading tools refuse an argument") {
 
 TEST_CASE("Assistant list_parameters answers with the parameter rows") {
     auto project =
-        edi::load_project((repo() / "docs/user/cli/pd-neut-cwl_lamn-3t2/project").string());
+        edi::load_project((repo() / "tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project").string());
     auto& coefficients = project.experiment().strain_coefficients;
     const auto coefficient = std::ranges::find_if(
         coefficients, [](const auto& row) { return row->label.value() == "S400"; });

@@ -821,29 +821,22 @@ extern "C" bool publication_copy_file_throwing(const std::filesystem::path& sour
 }
 #endif
 
-extern "C" void publication_copy(const std::filesystem::path& source,
-                                 const std::filesystem::path& target,
-                                 std::filesystem::copy_options options, PublicationError error) {
-    ownerCoreAttempt();
-    const auto destination = QString::fromStdString(target.string());
-    sealBeforeCopy(QString::fromStdString(source.string()), destination);
-    const bool recordDestination = sealRecordDestination(destination);
-    const auto before = recordDestination ? sealTree(destination) : Image{};
-    const auto observePartialCopy = qScopeGuard([&] {
-        // Even a throwing recursive copy can leave files for its caller to roll back.
-        if (recordDestination && sealTree(destination) != before)
-            sealProbe->destinationWritten = true;
-    });
-#if defined(__APPLE__)
-    std::filesystem::__copy(source, target, options, error);
-#else
-    std::filesystem::copy(source, target, options, error);
-#endif
+// Even a throwing recursive copy can leave files for its caller to roll back.
+struct PartialCopyObserver {
+    QString destination;
+    bool recorded = sealRecordDestination(destination);
+    Image before = recorded ? sealTree(destination) : Image{};
+    ~PartialCopyObserver() {
+        if (recorded && sealTree(destination) != before) sealProbe->destinationWritten = true;
+    }
+};
+
+static void sealAfterRecursiveCopy(const QString& destination) {
     // Recursive standard-library work has no user callbacks inside it. Retain
     // its complete live result before the caller can validate or roll it back.
     auto* p = sealProbe;
     if (p && p->armed && !p->injecting) {
-        const auto relative = sealRelative(p->live, QString::fromStdString(target.string()));
+        const auto relative = sealRelative(p->live, destination);
         if (relative != ".." && !relative.startsWith("../") && !QDir::isAbsolutePath(relative)) {
             if (p->recordPayload) {
                 if (QFileInfo::exists(QDir(p->live).filePath("project.edi")))
@@ -865,6 +858,35 @@ extern "C" void publication_copy(const std::filesystem::path& source,
         }
     }
 }
+
+extern "C" void publication_copy(const std::filesystem::path& source,
+                                 const std::filesystem::path& target,
+                                 std::filesystem::copy_options options, PublicationError error) {
+    ownerCoreAttempt();
+    const auto destination = QString::fromStdString(target.string());
+    sealBeforeCopy(QString::fromStdString(source.string()), destination);
+    const PartialCopyObserver partial{destination};
+#if defined(__APPLE__)
+    std::filesystem::__copy(source, target, options, error);
+#else
+    std::filesystem::copy(source, target, options, error);
+#endif
+    sealAfterRecursiveCopy(destination);
+}
+#if !defined(__APPLE__)
+// The throwing copy, which the core calls to move a saved folder to another drive.
+extern "C" void publication_copy_throwing(const std::filesystem::path& source,
+                                          const std::filesystem::path& target,
+                                          std::filesystem::copy_options options) {
+    ownerCoreAttempt();
+    const auto destination = QString::fromStdString(target.string());
+    sealBeforeCopy(QString::fromStdString(source.string()), destination);
+    const PartialCopyObserver partial{destination};
+    std::filesystem::copy(source, target, options);
+    sealAfterRecursiveCopy(destination);
+}
+#endif
+
 extern "C" void publication_rename(const std::filesystem::path& source,
                                    const std::filesystem::path& target, PublicationError error) {
     ownerCoreAttempt();

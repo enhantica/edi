@@ -4,7 +4,7 @@
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
                                    [--platform NAME] [--mode full|core]
                                    [--ran STEP [--app]] [--test-shards JSON]
-                                   [--require-step STEP ...] [--require-step-on STEP JSON]
+                                   [--require-step STEP ...] [--require-step-on STEP JSON ...]
                                    [--outcomes DIR [--one-platform] [--previous F] [--save F]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
@@ -19,7 +19,7 @@ it the step. An --app step may be skipped everywhere when the build job says no 
 changed. --test-shards names every planned test shard that must be present in a platform
 summary, or pass the named step with --ran.
 Repeat --require-step to require successful test-shard steps in the platform summary.
---require-step-on requires the step on each of the named test shards.
+Repeat --require-step-on to require each step on its named test shards.
 --outcomes compares the tests each build job listed with what the parts recorded (ADR-0147).
 --one-platform leaves out the rule for skipped tests, which needs the other platforms.
 """
@@ -31,6 +31,7 @@ import json
 import os
 import sys
 import urllib.request
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -354,15 +355,95 @@ def passes(parts: list[dict], witnesses: list[dict], head: str) -> dict[str, set
     return found
 
 
+def qt_plan_problems(parts: list[dict]) -> list[str]:
+    """The native start lists must partition each planned program's whole inventory."""
+    data = ci_shard.table()
+    have = {(part['platform'], part['part']): part['qt'] for part in parts if 'qt' in part}
+    required = set()
+    for platform, key in (('Linux', 'EDI_NATIVE_LINUX'), ('macOS', 'EDI_NATIVE_MACOS')):
+        if not (cadence := os.environ.get(key)):
+            continue
+        plan = ci_shard.plan(data, platform, cadence, qt=False)
+        for slot, shard in enumerate(plan, 1):
+            for unit in shard['units']:
+                if not (group := data['qt_programs'].get(unit)):
+                    continue
+                label = group['part']
+                starts = group.get(platform, group.get(cadence, group['starts']))
+                for program, count in starts.items():
+                    prefix = f'{label} {slot}/{len(plan)} {program}'
+                    required.update((platform, f'{prefix} start {n}') for n in range(1, count + 1))
+    problems = [
+        f'{platform} {part}: no native outcome record'
+        for platform, part in sorted(required - have.keys())
+    ]
+    programs = {(platform, part.rsplit(' ', 3)[1]) for platform, part in required}
+    for platform, program in sorted(programs):
+        starts = [
+            qt
+            for (os_name, name), qt in have.items()
+            if os_name == platform and name.rsplit(' ', 3)[1:3] == [program, 'start']
+        ]
+        if not starts:
+            continue
+        inventories = [qt['qt_inventory'] for qt in starts if qt.get('qt_inventory')]
+        if len(inventories) != 1:
+            problems.append(f'{platform} {program}: expected one whole-program inventory')
+            continue
+        whole = Counter(inventories[0])
+        assigned = Counter(case for qt in starts for case in qt.get('qt_list', ()))
+        for case in sorted(whole.keys() | assigned.keys()):
+            if whole[case] != 1:
+                problems.append(f'{platform} {program}: {case} is {whole[case]} times in its list')
+            if assigned[case] != 1:
+                count = assigned[case] or 'no'
+                problems.append(f'{platform} {program}: {case} is in {count} starts')
+    return problems
+
+
+def qt_problem(part: dict) -> str:
+    """One line for an incomplete native invocation."""
+    label = f'{part["platform"]} {part["part"]}'
+    qt = part['qt']
+    if not (planned := set(qt.get('qt_list', ()))):
+        return f'{label}: the program kept no test list'
+    counted = {row['id'] for row in part['outcomes'] if not final_problem(row)}
+    issues = []
+    if 'qt_begin' not in qt:
+        issues.append('did not start')
+    elif 'qt_end' not in qt or qt['qt_status'] < 0:
+        issues.append('did not finish')
+    elif qt['qt_status']:
+        issues.append(f'exited {qt["qt_status"]}')
+    if missing := sorted(planned - counted):
+        issues.append(f'these rows have no result: {", ".join(missing)}')
+    if unexpected := sorted(counted - planned):
+        issues.append(f'outcomes outside its list: {", ".join(unexpected)}')
+    if duplicate := qt.get('duplicate'):
+        issues.append(f'repeated outcome: {duplicate}')
+    return f'{label}: {". ".join(issues)}' if issues else ''
+
+
 def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
     """Tests without one final outcome, and the (platform, test) pairs that did not run there."""
     latest, problems = newest(parts)
+    problems.extend(qt_plan_problems(latest))
     ran: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    skipped = []
     for part in latest:
+        if 'qt' in part:
+            if problem := qt_problem(part):
+                problems.append(problem)
+            skipped.extend(
+                (part['platform'], row['id'])
+                for row in part['outcomes']
+                if row['outcome'] == 'skipped'
+            )
+            continue
         problems.extend(cut_failures(part))
         for row in part['outcomes']:
             ran.setdefault((part['platform'], row['id']), []).append((part['part'], row))
-    skipped, listed = [], set()
+    listed = set()
     for want in expected:
         key = platform, test = want['platform'], want['id']
         name = f'{platform}: {test}'
@@ -521,9 +602,12 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         for job in found
         if job.get('name', '').startswith('build · ') and result(job) == 'success'
     }
-    lists = {path.stem for path in folder.glob('tests-*/*.jsonl')}
-    problems[:0] = [f'{name}: the build listed no tests' for name in sorted(built - lists)]
+    problems[:0] = [
+        f'{name}: the build listed no tests'
+        for name in sorted(built - {path.stem for path in folder.glob('tests-*/*.jsonl')})
+    ]
     problems[:0] = unbound
+    parts = newest(parts)[0]
     rows = [
         {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
         for part in parts
@@ -547,9 +631,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         held['minutes'] = held.get('minutes', 0) + (row['duration'] or 0) / 60
     lines = [
         '',
-        f'## {len(problems)} tests without a counted result'
-        if problems
-        else '## Every test counted',
+        f'## {len(problems)} test accounting problems' if problems else '## Every test counted',
         '',
         *(f'- {cell(problem)}' for problem in problems[:100]),
         '',
@@ -564,7 +646,10 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
             target.write('\n'.join(lines) + '\n')
     for problem in problems:
         print(f'no result: {problem}')
-    print(f'run-report: {len(expected)} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
+    listed_count = len(expected) + sum(
+        len(part.get('qt', {}).get('qt_list', ())) for part in parts
+    )
+    print(f'run-report: {listed_count} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
     return 1 if problems else 0
 
 
@@ -576,7 +661,7 @@ def summarize(
     required_steps: list[str],
     summary: str,
     test_shards: tuple[str, ...] = (),
-    step_on: tuple[str, tuple[str, ...]] | None = None,
+    steps_on: tuple[tuple[str, tuple[str, ...]], ...] = (),
 ) -> int:
     """Write the job summary and require the planned jobs and their steps."""
     lines, reds, advised = report(found, advisory, allowed_skips=allowed_skips)
@@ -590,8 +675,8 @@ def summarize(
         why = ran(test_jobs, step, app=False)
         if why:
             required_failures.append(why)
-    if step_on:
-        why = ran(test_jobs, step_on[0], app=False, test_shards=step_on[1])
+    for step, parts in steps_on:
+        why = ran(test_jobs, step, app=False, test_shards=parts)
         if why:
             required_failures.append(why)
     heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
@@ -630,7 +715,12 @@ def main() -> int:
         '--require-step', action='append', default=[], help='require on a test shard'
     )
     parser.add_argument(
-        '--require-step-on', nargs=2, metavar=('STEP', 'JSON'), help='require on these test shards'
+        '--require-step-on',
+        nargs=2,
+        action='append',
+        default=[],
+        metavar=('STEP', 'JSON'),
+        help='require on these test shards',
     )
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
     parser.add_argument('--outcomes', default='', help="folder of the run's lists and records")
@@ -652,12 +742,20 @@ def main() -> int:
         and all(isinstance(name, str) for name in args.test_shards)
     ):
         parser.error('--test-shards requires --platform and a nonempty JSON string list')
-    step_on = None
-    if args.require_step_on:
-        step, parts = args.require_step_on[0], json.loads(args.require_step_on[1])
-        if not args.platform or args.ran or not parts:
-            parser.error('--require-step-on requires a platform summary and a nonempty list')
-        step_on = (step, tuple(f'test · {args.platform} · {name}' for name in parts))
+    steps_on = []
+    for step, encoded in args.require_step_on:
+        parts = json.loads(encoded)
+        if not (
+            args.platform
+            and not args.ran
+            and isinstance(parts, list)
+            and parts
+            and all(isinstance(name, str) for name in parts)
+        ):
+            parser.error(
+                '--require-step-on requires a platform summary and a nonempty JSON string list'
+            )
+        steps_on.append((step, tuple(f'test · {args.platform} · {name}' for name in parts)))
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
@@ -687,7 +785,7 @@ def main() -> int:
         required_steps=args.require_step,
         summary=args.summary,
         test_shards=shards,
-        step_on=step_on,
+        steps_on=tuple(steps_on),
     )
 
 

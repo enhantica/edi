@@ -15,7 +15,7 @@ from tests.integration.py.test_report_save_workflow import command
 ROOT = Path(__file__).resolve().parents[3]
 
 
-PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project'
+PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi/project'
 MODEL = re.compile(r'<script[^>]*id="edi-report-model"[^>]*>(.*?)</script>', re.DOTALL)
 # The authored Al2O3 and YAlO3 phases occupy two separate Bragg rows. The
 # approved Main light palette gives them figure colours 2 and 3.

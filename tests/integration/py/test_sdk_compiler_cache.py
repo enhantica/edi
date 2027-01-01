@@ -362,9 +362,14 @@ def installer_cache_boundary(job):
         ('success', True),
     ]:
         for event, ref, may_save in (
+            ('push', 'refs/heads/dev', True),
             ('workflow_dispatch', 'refs/heads/dev', True),
+            ('push', 'refs/heads/main', True),
+            ('workflow_dispatch', 'refs/heads/main', True),
             ('workflow_dispatch', 'refs/heads/candidate', False),
             ('pull_request', 'refs/heads/dev', False),
+            ('pull_request', 'refs/heads/main', False),
+            ('pull_request', 'refs/pull/42/merge', False),
         ):
             assert active(
                 save,
@@ -374,7 +379,8 @@ def installer_cache_boundary(job):
                 states={'qualification': 'failure'},
                 cancelled=cancelled,
             ) is (may_save and outcome == 'success' and not cancelled), (
-                'Only a dev run retains installer compiler objects after failure'
+                f'{event} on {ref}: only a dev or main branch run with restored objects '
+                'retains installer compiler objects after failure'
             )
 
 
@@ -389,7 +395,7 @@ def test_installer_preserves_objects_after_failure_with_the_same_explicit_cache_
         )
     )
     installer_cache_boundary(job)
-    for defect in ('success-only', 'unconditional', 'wrong-key', 'before-build'):
+    for defect in ('success-only', 'unconditional', 'wrong-key', 'before-build', 'dev-only'):
         damaged = copy.deepcopy(job)
         save = next(
             step
@@ -402,6 +408,8 @@ def test_installer_preserves_objects_after_failure_with_the_same_explicit_cache_
             save['if'] = '!cancelled()'
         elif defect == 'wrong-key':
             save['with']['key'] = 'foreign-objects'
+        elif defect == 'dev-only':
+            save['if'] = save['if'].replace(" || github.ref == 'refs/heads/main'", '')
         else:
             damaged['steps'].remove(save)
             damaged['steps'].insert(0, save)

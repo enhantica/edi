@@ -16,6 +16,7 @@ Rectangle {
     required property AssistantViewModel assistant
     required property Item toggleControl
     property Item popupBoundary: composer.parent
+    property bool userTypes: false  // in a text field outside the chat
     property var sessionDraftIntent: null
     property Item previousFocusItem: toggleControl
     readonly property Item firstFocusItem: editor
@@ -472,7 +473,8 @@ Rectangle {
         const spaced = (before.length && !/\s/.test(before) ? " " : "") + text + (after.length && !/\s/.test(after) ? " " : "");
         editor.insert(position, spaced);
         editor.cursorPosition = position + spaced.length;
-        editor.forceActiveFocus();
+        if (!composer.userTypes)
+            editor.forceActiveFocus();
     }
     Connections {
         target: VoiceInput

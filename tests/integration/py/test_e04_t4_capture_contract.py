@@ -876,6 +876,7 @@ def test_every_final_visible_idea_has_checked_capture_evidence():
     )
 
 
+@pytest.mark.live_examples('The demo captures open this shipped example.')
 def test_message_demo_example_retains_independent_unsupported_inputs():
     # The owner explicitly widened idea 26 to three or more messages. An app
     # screenshot cannot supply the input oracle: inspect the committed .edi files.
