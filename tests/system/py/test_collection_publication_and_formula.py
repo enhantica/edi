@@ -144,7 +144,7 @@ def generated(tmp_path_factory):
         assert module.populate(output) == 0, (
             'The actual producer accepts the independent input corpus'
         )
-        assert module.index(output) == 0, (
+        assert module.index(output, fixed=True) == 0, (
             'The actual producer indexes every independently supplied kind'
         )
         outputs[declaration] = (output, json.loads((output / 'index.json').read_text()))
@@ -224,7 +224,7 @@ def test_reference_sidecars_survive_the_actual_index_generator(tmp_path, present
     if present:
         metadata.update(REFERENCE)
     file.with_name(file.name + '.meta.json').write_text(json.dumps(metadata))
-    assert producer().index(tmp_path) == 0, (
+    assert producer().index(tmp_path, fixed=True) == 0, (
         'The actual generator accepts optional publication metadata'
     )
     entry = json.loads((tmp_path / 'index.json').read_text())['entries'][0]
