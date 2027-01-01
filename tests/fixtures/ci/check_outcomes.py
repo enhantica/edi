@@ -1236,6 +1236,38 @@ def test_the_qt_tier_keeps_the_stack_of_a_crash(tmp_path, monkeypatch):
     )
 
 
+@pytest.mark.parametrize('names', [['Fit::test_long'], ['Fit::test_long', 'Fit::test_short']])
+@pytest.mark.parametrize('end', ['PASS  ', 'FAIL! '])
+def test_the_recorded_times_of_a_file_add_up_to_the_time_of_its_program(
+    tmp_path, monkeypatch, names, end
+):
+    case, clock = tmp_path / 'tests/unit/app/tst_fit.qml', [0.0]
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', dict)
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: names)
+    monkeypatch.setattr(qt_tier.time, 'monotonic', lambda: clock[0])
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+
+    def starts_slowly(command, **_options):
+        clock[0] += 200 + 660  # a long start, then a long function
+        rows = [('PASS  ', 'Fit::initTestCase'), *(('PASS  ', name) for name in names)]
+        rows.append((end, 'Fit::cleanupTestCase'))
+        Path(command[4].removesuffix(',txt')).write_text(
+            ''.join(f'{kind} : edi_app::{name}()\n' for kind, name in rows)
+            + 'Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 860000ms\n',
+            encoding='utf-8',
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', starts_slowly)
+    qt_tier.run('runner', (case, 0, 1), outcomes.Writer(tmp_path, 'qt 1/1'), {})
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert len(rows) == len(names) + (end == 'FAIL! '), "Qt's own end is written only as a failure"
+    assert sum(row['duration'] for row in rows) == pytest.approx(860, abs=0.01), (
+        "No part of the program's time is lost, or its file is planned too short"
+    )
+
+
 def test_passing_qt_functions_leave_the_part_red_without_closing_totals(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_window.qml'
     names = ['Window::test_first', 'Window::test_last']
