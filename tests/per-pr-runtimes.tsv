@@ -2719,7 +2719,7 @@ UNMEASURED:awaiting-ci-replay	tests/integration/py/test_assistant_matrix_held_va
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[linux]
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[macos]
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[windows]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_voice_installer.py::test_voice_choice_follows_all_assistant_choices
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_voice_installer.py::test_voice_choice_follows_all_assistant_choices
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-chebyshev-x_max]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-chebyshev-x_min]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-polynomial-origin]
@@ -238662,7 +238662,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[macos-]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[windows-1]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[windows-]
-1.810	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[claude]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[offline-claude]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[offline]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[plain]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[unknown-voice]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[AdminTargetDir-@ApplicationsDirX64@/EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]

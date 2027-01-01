@@ -57,20 +57,18 @@ def replay_install_choices(*flags, controller=None):
     )
 
 
-def test_three_page_install_choices_gate_components_license_and_sizes():
-    for flags in (
-        [],
-        ['--with-claude'],
-        ['--offline'],
-        ['--offline', '--with-claude'],
-        ['--unknown-voice'],
-    ):
-        result = replay_install_choices(*flags)
-        assert result.returncode == 0, (
-            f'Installer callbacks must keep choices, sizes and the summary consistent ({flags}): '
-            + result.stdout
-            + result.stderr
-        )
+@pytest.mark.parametrize(
+    'flags',
+    [[], ['--with-claude'], ['--offline'], ['--offline', '--with-claude'], ['--unknown-voice']],
+    ids=['plain', 'claude', 'offline', 'offline-claude', 'unknown-voice'],
+)
+def test_three_page_install_choices_gate_components_license_and_sizes(flags):
+    result = replay_install_choices(*flags)
+    assert result.returncode == 0, (
+        f'Installer callbacks must keep choices, sizes and the summary consistent ({flags}): '
+        + result.stdout
+        + result.stderr
+    )
 
 
 def test_an_older_tool_shows_the_sizes_in_the_new_form():
