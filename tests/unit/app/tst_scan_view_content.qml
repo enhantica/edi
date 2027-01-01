@@ -2255,6 +2255,9 @@ Rectangle {
             });
             const scan = Session.project.scanViews;
             ready(scan);
+            // Choosing the map's direction left the pointer over the plot, whose read-out names the dataset under it.
+            mouseMove(chart, 1, 1);
+            tryCompare(findChild(chart, "scanView." + data.mode + ".hover"), "visible", false, 2000, "No read-out is shown while the pointer is off the plot");
             const layer = named("layer"), axes = named("axes"), origin = layer.mapToItem(chart, 0, 0);
             compare(axes.axisY.visible, false, "Joint experiment names replace the entire numeric y axis on both views");
             const expected = Approved.colours(SettingsProof, "earth", "measured", 2, data.dark, {
