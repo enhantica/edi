@@ -6,7 +6,7 @@ import pytest
 
 from tests.fixtures.app_environment.observations import Observations
 from tests.fixtures.thread_selector.build import ESCAPES
-from tests.fixtures.thread_selector.harness import COUNTS, observation
+from tests.fixtures.thread_selector.harness import CALLER, COUNTS, observation
 
 
 @pytest.fixture(scope='module')
@@ -46,35 +46,31 @@ def team(selected, count):
 
 
 def participates(item, count):
-    assert count > 0, 'I17: exact team participation applies only to an explicit positive count'
-    expected = count
-    groups = [item['calculationFills'], item['fitFills']]
-    assert all(groups), 'ADR-0084: both real calculation and Jacobian fills must be observed'
-    return all(
-        any(fill['items'] >= expected and fill['chunks'] >= expected for fill in group)
-        and all(
-            fill['workers'] == expected
-            for fill in group
-            if fill['items'] >= expected and fill['chunks'] >= expected
-        )
-        for group in groups
-    )
+    """Whether the chosen number of threads did the work of both kinds of fill, and never more.
 
-
-def reaches_every_core(item, count):
-    """Some fill of each kind uses every core and none uses more.
-
-    Threads take a fill's chunks as they come free. With as many threads as cores one of them may
-    find none left: 62 of 64 took part in one fill of 33, on a machine with other work.
+    A fill cut into one part per thread gives each thread its part, on the desktop and in the
+    browser, so all of them take part in every such fill. On the desktop a fill of more parts hands
+    them to the threads that come free. No fill is cut for fewer threads than were chosen.
     """
+    assert count > 0, 'I17: exact team participation applies only to an explicit positive count'
     groups = [item['calculationFills'], item['fitFills']]
     assert all(groups), 'ADR-0084: both real calculation and Jacobian fills must be observed'
-    return all(max(fill['workers'] for fill in group) == count for group in groups)
+    fills = [fill for group in groups for fill in group]
+    if any(fill['workers'] > count for fill in fills):
+        return False
+    if any(fill['chunks'] < min(count, fill['items']) for fill in fills):
+        return False
+    # With no more items than threads, a fill of many parts is cut into as many parts too.
+    shared = [
+        [fill for fill in group if fill['chunks'] == count and fill['items'] > count]
+        for group in groups
+    ]
+    return all(group and all(fill['workers'] == count for fill in group) for group in shared)
 
 
 def auto_policy(item, cores):
-    # Before: Auto kept the caller's OMP_NUM_THREADS (2). After: every core (ADR-0116, 11).
-    assert item['environment'] == '2' and item['reportedWorkers'] == cores == item['setting'], (
+    # Before: Auto kept the caller's OMP_NUM_THREADS. After: every core (ADR-0116, 11).
+    assert item['environment'] == CALLER and item['reportedWorkers'] == cores == item['setting'], (
         'I17: Auto takes every core, whatever number of threads the caller environment names'
     )
     groups = [item['calculationFills'], item['fitFills']]
@@ -110,13 +106,13 @@ def test_real_selector_controls_worker_identities_after_restart(selectors, backe
         assert item['initialSetting'] == expected, (
             'ADR-0084: desktop restart and browser reload must restore the saved count at startup'
         )
-    assert item['environment'] == '2', (
+    assert item['environment'] == CALLER, (
         'ADR-0084: explicit counts must be tested against a conflicting caller environment'
     )
     if count != '0':
-        # Before: all cores in every large fill. After: in one of each kind, and never more.
-        check = reaches_every_core if count == 'all' else participates
-        participating = check(item, expected)
+        # Before: an explicit number in every large fill, and all cores in one of each kind.
+        # After: each explicit number in every evenly shared fill, and no fill cut for fewer.
+        participating = participates(item, expected)
         assert participating, (
             'ADR-0084: the explicit chosen number must participate through actual '
             'thread identities inside fills'
@@ -197,7 +193,9 @@ def test_selector_contract_refuses_actual_engine_and_persistence_escapes(
     assert control[phase]['scientific'] == baseline[phase]['scientific'], (
         'ADR-0084: escapes must reach valid numeric work rather than unrelated build errors'
     )
-    valid = control[phase]['setting'] == 4 and participates(control[phase], 4)
+    # The kept choice itself: on a machine with four cores Auto runs four threads as well.
+    valid = control[phase]['setting'] == control[phase]['selectedCount'] == 4
+    valid = valid and participates(control[phase], 4)
     if escape == 'ignored-persistence':
         valid = valid and control[phase]['initialSetting'] == 4
     assert not valid, (

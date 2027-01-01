@@ -285,6 +285,9 @@ def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_onl
         args.append('-DFETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS=' + str(gui))
     if backend == 'browser':
         command, env = browser_configuration(output, engine, native, args, env)
+        # Fewer ready threads than CI's machine has cores, so that the choice of all cores has to
+        # start more. The last value of an option counts.
+        command.append('-DQT_WASM_PTHREAD_POOL_SIZE=2')
     else:
         prefix = output / 'crysta-prefix'
         run(

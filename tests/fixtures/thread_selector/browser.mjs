@@ -20,6 +20,9 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const browser=await chromium.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+// The threads the app is built to start with, read from the program itself.
+const pool=/pthreadPoolSize=(\d+)/.exec(await readFile(resolve(site,'edi_app.js'),'utf8'));
+assert(pool,'The browser program must name the number of threads it starts with');
 const results={};
 let machine=0;
 try {
@@ -41,5 +44,5 @@ try {
   machine=await page.evaluate(()=>navigator.hardwareConcurrency);
   await context.close();
  }
- await writeFile(out,JSON.stringify({backend:'browser',isolated:true,processors:machine,cores:machine,preallocated:8,results},null,2));
+ await writeFile(out,JSON.stringify({backend:'browser',isolated:true,processors:machine,cores:machine,preallocated:Number(pool[1]),results},null,2));
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

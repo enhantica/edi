@@ -22,6 +22,9 @@ HERE = Path(__file__).resolve().parent
 # Auto, one core, a number between, and every core; the list offers powers of two and the last one.
 COUNTS = ('0', '1', '4', 'all')
 EXAMPLE = 'pd-neut-cwl_cosio-d20'
+# The caller's own number of threads, which every choice must override; observe.cpp sets it in
+# the browser. The list never offers 3, and on a machine with 2 or 4 cores Auto differs from it.
+CALLER = '3'
 
 
 def processors():
@@ -223,7 +226,7 @@ def desktop(plan):
         env = dict(
             os.environ,
             XDG_CONFIG_HOME=str(config),
-            OMP_NUM_THREADS='2',
+            OMP_NUM_THREADS=CALLER,
             OMP_DYNAMIC='FALSE',
             EDI_ONLINE_SOURCES=f'cod={plan["collection"]};easydiffraction={plan["collection"]}',
             THREAD_SELECTOR_SETTINGS_FILE=str(settings),
