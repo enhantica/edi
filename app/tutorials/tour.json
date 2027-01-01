@@ -82,7 +82,10 @@
           "title": "Structure view",
           "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view. The atom view can draw displacement ellipsoids: how far each atom vibrates around its position, from its atomic displacement parameters (ADP).",
           "page": "structure",
-          "target": "structure.view.plot"
+          "target": "structure.view.plot",
+          "reads": [
+            "structure.toolbar"
+          ]
         },
         {
           "title": "Open Pattern",

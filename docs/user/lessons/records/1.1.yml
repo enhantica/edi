@@ -231,6 +231,8 @@ steps:
     page: project
     target: text.view
     tab: text
+    reads:
+    - text.show
   - title: Set Show back to Editable
     text: Set **Show** back to **Editable**.
     page: project

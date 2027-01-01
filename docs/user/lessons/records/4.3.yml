@@ -224,6 +224,9 @@ steps:
       The y selector chooses F or F² for the measured and calculated traces. The lower trace shows their difference.'
     page: analysis
     target: chart.view.main
+    reads:
+    - chart.toolbar.singleCrystalXAxis
+    - chart.toolbar.singleCrystalQuantity
   - title: Open the Meas vs calc view
     text: 'Open the **Meas vs calc** view: it shows the agreement of all of bank 1''s reflections at once.'
     page: analysis

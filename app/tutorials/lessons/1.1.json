@@ -75,7 +75,10 @@
           "text": "The text now also holds lines the app writes itself, such as `_metadata.created`. **Show** is an app preference: it applies to every Text tab, and **Preferences** (the cog) holds the same choice as **Text tab shows**.",
           "page": "project",
           "target": "text.view",
-          "tab": "text"
+          "tab": "text",
+          "reads": [
+            "text.show"
+          ]
         },
         {
           "title": "Set Show back to Editable",

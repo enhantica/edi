@@ -76,6 +76,9 @@
           "title": "Zoom in on the magnetic peaks",
           "page": "analysis",
           "target": "chart.view.main",
+          "reads": [
+            "chart.toolbar.zoom"
+          ],
           "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from the Co moments, with no part from the atoms' nuclei. The box zoom is on unless you switched to pan in the chart toolbar.",
           "check": "zoomed:10,40"
         },

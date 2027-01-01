@@ -158,6 +158,8 @@ steps:
     page: structure
     target: text.view
     tab: text
+    reads:
+    - text.show
   explain: The parent group Fm-3m (number 225) describes NiO above its ordering temperature. The transform `2a,2b,2c;0,0,0`
     gives the supplied 8.35 Å cubic-axis supercell from the 4.175 Å parent cell. The conventional setting of the magnetic
     group C_c 2/c is monoclinic. With k = 1/2,1/2,1/2, neighboring Ni planes along the cube diagonal have opposite moments.

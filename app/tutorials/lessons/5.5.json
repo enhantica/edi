@@ -64,7 +64,10 @@
           "text": "On the **Text** tab, choose **Everything** in **Show** and find `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`. It gives the change from the parent cell to this file’s cubic-axis supercell.",
           "page": "structure",
           "target": "text.view",
-          "tab": "text"
+          "tab": "text",
+          "reads": [
+            "text.show"
+          ]
         },
         {
           "title": "Open the centring vectors",

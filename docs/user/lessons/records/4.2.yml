@@ -376,6 +376,9 @@ steps:
       1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**.'
     page: analysis
     target: chart.view.residual
+    reads:
+    - chart.toolbar.singleCrystalXAxis
+    - chart.toolbar.singleCrystalQuantity
   - title: Open the Meas vs calc view
     text: Open the **Meas vs calc** view.
     page: analysis

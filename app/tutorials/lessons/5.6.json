@@ -144,7 +144,11 @@
           "title": "Read the fitted Pattern",
           "text": "In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**. The calculated value has risen from about 10.7 to 11.6 with **y: F**, or from about 115 to 134 with **y: F²**.",
           "page": "analysis",
-          "target": "chart.view.main"
+          "target": "chart.view.main",
+          "reads": [
+            "chart.toolbar.singleCrystalXAxis",
+            "chart.toolbar.singleCrystalQuantity"
+          ]
         },
         {
           "title": "Open the measured versus calculated view",

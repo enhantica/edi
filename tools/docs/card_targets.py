@@ -8,7 +8,9 @@
 A card with a control-specific check points at that control (edi ADR-0120). Standalone file
 chooser cards have no App target. Files shared, downloaded or attached from a public source
 have links. A fit starts in Analysis with Pattern selected. A check ``menu:<entry>`` names an entry
-of the app whose menu Next can open.
+of the app whose menu Next can open. A card on a whole view whose text sends the learner to the
+view's toolbar or selector lists that control in ``reads``: in a small window the card may stand
+over the others.
 """
 
 from __future__ import annotations
@@ -50,6 +52,15 @@ CONTROL_TARGETS = {
     'unshare': 'parameters.shared@',
     'untick': 'parameters.free@',
 }
+
+# What a text on a view names of the controls above it, and the control it then reads.
+VIEW_CONTROLS = (
+    ('chart.view.', r'\bx selector\b|\*\*x: ', 'chart.toolbar.singleCrystalXAxis'),
+    ('chart.view.', r'\by selector\b|\*\*y: ', 'chart.toolbar.singleCrystalQuantity'),
+    ('chart.view.', r'\bchart toolbar\b', 'chart.toolbar.zoom'),
+    ('structure.view.', r'\btoolbar\b', 'structure.toolbar'),
+    ('text.view', r'\*\*Show\*\*', 'text.show'),
+)
 
 
 def cards() -> list[tuple[str, int, dict]]:
@@ -173,6 +184,18 @@ def card_problems(card: dict) -> list[str]:
     return problems
 
 
+def view_problems(card: dict) -> list[str]:
+    """Check that a card on a view reads the controls above it that its text names."""
+    reads = card.get('reads') or []
+    return [
+        f'list {control}, which the text names, in reads'
+        for view, named, control in VIEW_CONTROLS
+        if card.get('target', '').startswith(view)
+        and re.search(named, card.get('text', ''))
+        and control not in reads
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--check', action='store_true')
@@ -185,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         target = card.get('target', '')
         location = f'{tutorial} step {number}'
         check = (card.get('check') or '').split(';')[0].strip()
-        problems = card_problems(card) + menu_problems(card, names, lines)
+        problems = card_problems(card) + view_problems(card) + menu_problems(card, names, lines)
         destinations.extend(f'{location}: {problem}' for problem in problems)
         if not target.startswith('group.'):
             continue

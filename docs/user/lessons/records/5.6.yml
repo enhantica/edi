@@ -399,6 +399,9 @@ steps:
       The calculated value has risen from about 10.7 to 11.6 with **y: F**, or from about 115 to 134 with **y: F²**.'
     page: analysis
     target: chart.view.main
+    reads:
+    - chart.toolbar.singleCrystalXAxis
+    - chart.toolbar.singleCrystalQuantity
   page: analysis
   app:
   - mainArea.tab.pattern
