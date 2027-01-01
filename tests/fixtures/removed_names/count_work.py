@@ -1,4 +1,4 @@
-"""Print the memory blocks that removing one of two experiments asks for, and what is left."""
+"""Print the memory blocks that one removal, or one edit of a value, asks for, and what is left."""
 
 import ctypes
 import json
@@ -12,8 +12,13 @@ counter.restype = ctypes.c_ulong
 project = edi.Project.load(sys.argv[1])
 parameters = len(project.parameters)
 warnings.simplefilter('ignore')
+scale = project.experiments['bank'].linked_structures['phase'].scale
+scale.value = 0.25  # what only a first edit does is not counted
 start = counter()
-project.experiments.remove('twin')
+if sys.argv[2] == 'removal':
+    project.experiments.remove('twin')
+else:
+    scale.value = 0.75
 blocks = counter() - start
 print(
     json.dumps({

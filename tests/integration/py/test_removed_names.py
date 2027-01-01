@@ -564,40 +564,60 @@ def test_a_removal_after_a_rename_takes_the_aliases_under_the_new_names(tmp_path
     project.calculate()
 
 
-@pytest.mark.skipif(sys.platform != 'linux', reason='the block counter replaces malloc on Linux')
-def test_a_hundred_aliases_do_not_double_the_work_of_a_removal(tmp_path):
+@pytest.fixture(scope='module')
+def work(tmp_path_factory):
+    """Counts the memory blocks of one removal or one edit of a value in a large project."""
     compiler = shutil.which('cc')
     assert compiler, 'the block counter needs the C compiler'
+    folder = tmp_path_factory.mktemp('work')
     source = projects.EXAMPLES.parent / 'removed_names'
-    library = tmp_path / 'allocations.so'
+    library = folder / 'allocations.so'
     subprocess.run(
         [compiler, '-shared', '-fPIC', source / 'allocations.c', '-o', library, '-ldl'],
         check=True,
         timeout=20,
     )
-    aliases, constraints = {}, {}
-    for i in range(50):
-        aliases[f'gone_{i}'] = f'twin.background.p{i}.intensity'
-        aliases[f'kept_{i}'] = f'bank.background.p{i}.intensity'
-        if i % 5 == 0:
-            constraints[f'tie_{i}'] = f'kept_{i} = 2*gone_{i}'
 
-    def removal(name, *names):
+    def count(action, aliases):
+        root = folder / f'{action}-{len(aliases)}'
         result = subprocess.run(
-            [sys.executable, source / 'count_removal.py', projects.large(tmp_path / name, *names)],
+            [sys.executable, source / 'count_work.py', projects.large(root, aliases, {}), action],
             env={**os.environ, 'LD_PRELOAD': str(library)},
             capture_output=True,
             text=True,
             check=False,
             timeout=60,
         )
-        assert result.returncode == 0, 'the removal runs: ' + result.stderr
-        return json.loads(result.stdout.splitlines()[-1])
+        assert result.returncode == 0, f'the {action} runs: ' + result.stderr
+        answer = json.loads(result.stdout.splitlines()[-1])
+        assert answer['parameters'] > 3000, 'the project has a few thousand parameters'
+        assert answer['blocks'] > 0, 'the counter counts'
+        return answer
 
-    bare, named_ones = removal('bare', {}, {}), removal('named', aliases, constraints)
-    assert bare['parameters'] > 3000, 'the project has a few thousand parameters'
-    assert bare['blocks'] > 0, 'the counter counts'
-    assert (named_ones['aliases'], named_ones['constraints']) == (50, 0), 'half the aliases go'
-    assert named_ones['blocks'] <= 2 * bare['blocks'], (
-        f'{named_ones["blocks"]} blocks with a hundred aliases, {bare["blocks"]} without'
+    return count
+
+
+def point_aliases(count):
+    """Aliases of background points, every second one in the bank that is removed."""
+    return {
+        f'point_{i}': f'{("twin", "bank")[i % 2]}.background.p{i}.intensity' for i in range(count)
+    }
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='the block counter replaces malloc on Linux')
+def test_the_work_of_a_removal_does_not_grow_with_the_aliases(work):
+    # The first alias costs a removal about a millisecond; more must add nothing.
+    one, hundred = work('removal', point_aliases(1)), work('removal', point_aliases(100))
+    assert (one['aliases'], hundred['aliases']) == (0, 50), 'the aliases of the removed bank go'
+    assert hundred['blocks'] <= 1.2 * one['blocks'], (
+        f'{hundred["blocks"]} blocks with a hundred aliases, {one["blocks"]} with one'
+    )
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='the block counter replaces malloc on Linux')
+def test_an_edit_of_a_value_does_no_more_work_with_aliases(work):
+    none, hundred = work('value', {}), work('value', point_aliases(100))
+    assert hundred['aliases'] == 100, 'an edit of a value leaves every alias'
+    assert hundred['blocks'] <= none['blocks'], (
+        f'{hundred["blocks"]} blocks with a hundred aliases, {none["blocks"]} without'
     )
