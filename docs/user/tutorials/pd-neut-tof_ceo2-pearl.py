@@ -67,8 +67,8 @@ experiment.instrument_profile.broad_gauss_sigma_1 = 80
 experiment.instrument_profile.broad_gauss_sigma_2 = 4
 experiment.instrument_profile.broad_lorentz_gamma_1 = 5
 experiment.instrument.setup_twotheta_bank = 90.0
-experiment.instrument.calib_d_to_tof_linear = 4680
-experiment.instrument.calib_d_to_tof_quadratic = 1.7621
+experiment.instrument.calib_d_to_tof_linear = 4685
+experiment.instrument.calib_d_to_tof_quadratic = 1.8
 experiment.background_origin = 7000.0
 experiment.excluded_regions.create(start=1000.1, end=2000.0)
 experiment.excluded_regions.create(start=18700.0, end=20000.0)
