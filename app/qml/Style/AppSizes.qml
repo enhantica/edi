@@ -105,7 +105,7 @@ QtObject {
         const needed = mainTabsWidth + EaStyle.Sizes.fontPixelSize * 2 + EaStyle.Sizes.borderThickness;
         // And the sidebar, half the window there, holds the parameter table's base columns (Name, Value, s.u., Free):
         // the smallest landscape window shows them (ADR-0103 decision 3).
-        // The fixed base, as the fixed full width: the switch is the same for every project.
+        // The fixed base, as the fixed full width: no project's table moves it, only the tabs its pages show.
         const base = sideBarBaseWidth;
         for (let width = 600; width < 2560; ++width) {
             // Two pixels over the base: its widths are fractional and the steps rounded, so at exactly the base the row
