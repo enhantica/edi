@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from conftest import calculator_load_warning, crysta_reference_prefix
+from tests.fixtures import bounded_wish
 from tests.fixtures.correlations.machine_record import without_pair_count
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -41,17 +42,8 @@ def _joint_cheap_project() -> Path:
     return _corpus_project('ncaf-wish-3bank-s5')
 
 
-def _conformance_case() -> Path:
-    """The ruled conformance vehicle (ruling 3): the 3-bank corpus case."""
-    from conftest import corpus_case_dir
-
-    return corpus_case_dir('ncaf-wish-3bank-s5')
-
-
 REL_EPSILON = 5e-9
 ABS_EPSILON = 5e-10
-# The one bank whose pattern, calculated again after an unfinished fit, differs from the last step.
-EARLY_STOP_BANK = 'wish_2_9'
 NUMBER = re.compile(r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?')
 ELAPSED = re.compile(r'[+-]?\d+\.\d{3}')
 # Schema 10 adds two rank diagnostics after the zero-column row.
@@ -366,29 +358,6 @@ def _chi_square_relative_bound(loaded_points: int) -> float:
     return 2.0 * one_record / (1.0 - one_record)
 
 
-def _early_stop_relative_bound(values: dict[str, str], bank: str) -> float:
-    # edi reports the pattern it calculates again from the final values, crysta the last step. At a
-    # minimum the chi-square is flat and both agree. A fit stopped before it still falls with its
-    # values: the last step moved a value by `last_shift_su` of its uncertainties and lowered the
-    # chi-square by the difference of the last two iterations. Two sets of values that agree in ten
-    # digits are 2 * 5e-10 * |value| / uncertainty of an uncertainty apart; the largest of the
-    # bank's own values counts, and the chi-square differs by that share of the last step.
-    last = int(values['iterations'])
-    drop = abs(
-        float(values[f'iter.{last - 1}.reduced_chi_square'])
-        - float(values[f'iter.{last}.reduced_chi_square'])
-    ) * (int(values['n_points_fitted']) - int(values['n_free']))
-    apart = max(
-        abs(float(value)) / float(values[f'{key.removesuffix(".value")}.uncertainty'])
-        for key, value in values.items()
-        if key.startswith(f'param.{bank}.')
-        and key.endswith('.value')
-        and float(values[f'{key.removesuffix(".value")}.uncertainty']) > 0
-    )
-    per_shift = drop / float(values['last_shift_su'])
-    return 2.0 * 5e-10 * apart * per_shift / float(values[f'bank.{bank}.chi_square'])
-
-
 def _conformance_differences(left: str, right: str) -> list[str]:
     """Compare records by the accepted table; bank/iter families stay labelled provisional."""
     _, left_values = _parse_record(left)
@@ -411,10 +380,6 @@ def _conformance_differences(left: str, right: str) -> list[str]:
             relative = REL_EPSILON
             if key.startswith('bank.') and key.endswith('.chi_square'):
                 relative = _chi_square_relative_bound(int(left_values['n_points_loaded']))
-                if key == f'bank.{EARLY_STOP_BANK}.chi_square' and (
-                    left_values['status'] == 'max_iter'
-                ):
-                    relative += _early_stop_relative_bound(left_values, EARLY_STOP_BANK)
             if not _within_tolerance(right_values[key], left_values[key], relative):
                 differences.append(f'{key}: tolerance mismatch ({classification})')
             continue
@@ -462,23 +427,13 @@ def _outside_ranges(values: Iterable[float], ranges: list[tuple[float, float]]) 
 
 
 def _stage_bounded_conformance(destination: Path) -> tuple[Path, int]:
-    """Stage the 3-bank case's committed bounded-analysis variant, in place (no data copied).
+    """Stage the 3-bank case with its committed bounded analysis and one bank's rise rate held.
 
-    Experiments/structures are symlinks into the corpus case; the analysis is the case's own
-    committed `bounded-analysis/analysis.edi`, whose declared `_minimizer.max_iterations` is
-    the ONE source of the bound for both CLIs.
+    The analysis's declared `_minimizer.max_iterations` is the ONE source of the bound for both
+    CLIs.
     """
-    case = _conformance_case()
-    staged = destination / 'bounded-project'
-    staged.mkdir()
-    for child in ('experiments', 'structures'):
-        (staged / child).symlink_to(case / 'project' / child, target_is_directory=True)
-    project_edi = case / 'project' / 'project.edi'
-    if project_edi.is_file():
-        (staged / 'project.edi').symlink_to(project_edi)
-    (staged / 'analysis').mkdir()
-    bounded = (case / 'bounded-analysis' / 'analysis.edi').read_text(encoding='utf-8')
-    (staged / 'analysis' / 'analysis.edi').write_text(bounded, encoding='utf-8')
+    staged = bounded_wish.stage(destination)
+    bounded = (staged / 'analysis/analysis.edi').read_text(encoding='utf-8')
     declared = re.search(r'^_minimizer\.max_iterations (\d+)$', bounded, re.MULTILINE)
     assert declared is not None, 'the bounded-analysis variant must declare its bound'
     return staged, int(declared.group(1))
@@ -573,26 +528,6 @@ elapsed_ms=29.375
     assert _conformance_differences(chi_record, far) == [
         f'{chi_key}: tolerance mismatch (tolerance-provisional)'
     ], 'Bank chi-square rejects a difference over the summation and reporting bound'
-    # 2 * 5e-10 * (4000 / 0.5) * (2 * (18973 - 193) / 20) / 10000 = 1.5024e-6, by hand.
-    stopped = (
-        _replace_line(_replace_line(base, 'status', 'max_iter'), 'last_shift_su', '20')
-        + 'bank.wish_2_9.chi_square=10000\nbank.wish_4_7.chi_square=10000\n'
-        + 'iter.13.reduced_chi_square=12\niter.14.reduced_chi_square=10\n'
-        + 'param.wish_2_9.scale.value=4000\nparam.wish_2_9.scale.uncertainty=0.5\n'
-    )
-    key = 'bank.wish_2_9.chi_square'
-    assert _conformance_differences(stopped, _replace_line(stopped, key, '10000.01502')) == [], (
-        'An unfinished fit allows the share of its last step that ten digits leave open'
-    )
-    for record, bank, value in (
-        (stopped, 'wish_2_9', '10000.01504'),
-        (stopped, 'wish_4_7', '10000.00002'),
-        (_replace_line(stopped, 'status', 'done'), 'wish_2_9', '10000.00002'),
-    ):
-        key = f'bank.{bank}.chi_square'
-        assert _conformance_differences(record, _replace_line(record, key, value)) == [
-            f'{key}: tolerance mismatch (tolerance-provisional)'
-        ], 'More than that share, another bank and a finished fit keep the strict bound'
     provisional_change = _replace_line(provisional, 'bank.wish_1_10.rwp', '0.155')
     assert _conformance_differences(provisional, provisional_change) == [
         'bank.wish_1_10.rwp: tolerance mismatch (tolerance-provisional)'

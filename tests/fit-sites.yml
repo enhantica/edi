@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_c09_t9_output_contract_and_cli.py
+    generated_projects: bounded_wish.py
+    why: The engine's command and edi fit the same case of three banks and stop after two steps.
+    assertion_feed: The machine records of the two programs, compared value by value.
   - file: tests/integration/py/test_removed_names.py
     generated_projects: removed_names/projects.py
     why: A joint project fits after one of its experiments went with its aliases and constraints.
