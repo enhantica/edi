@@ -714,6 +714,8 @@
     manual: Use a recorded assistant exchange and inspect the resulting fit and Undo state.
 
 '7.3':
+  # The example excludes measured ends, 39 points, whose fitted values are '.' in the saved file;
+  # the lesson excludes the same regions and reads those points so.
   app:
     checkpoints: [step-07]
     result:
