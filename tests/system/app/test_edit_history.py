@@ -187,11 +187,13 @@ def test_text_edit_undo_and_redo_preserve_saved_bytes(tmp_path, name):
     assert before != after, 'The fixture witnesses a real saved edit'
     for state in ('before', 'after'):
         for path in ('analysis/analysis.edi', 'structures/lbco.edi'):
-            # A save keeps a given 90. as it was typed (ADR-0016); the released writer wrote 90.
+            # A save keeps a given 90. as typed (ADR-0152 point 7); the released writer wrote 90.
             assert (
                 without_end_points(outputs[state] / path)
                 == (REFERENCE[name][state]['bytes'][path])
             ), 'Sections outside the edited experiment retain the independently released text'
+        structure = (outputs[state] / 'structures/lbco.edi').read_text(encoding='utf-8')
+        assert '\n_cell.angle_alpha 90.\n' in structure, 'A given 90. is saved with its point'
     for restored, expected in [('undone', before), ('redone', after), ('undoneAgain', before)]:
         assert saved_bytes(outputs[restored]) == expected, (
             'Undo and Redo restore the exact saved bytes apart from documented timestamps'

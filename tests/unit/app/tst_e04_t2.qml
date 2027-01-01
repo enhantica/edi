@@ -290,8 +290,8 @@ TestCase {
             verify(index >= 0, "gate 3: fixture block is selectable by its file identity");
             Session.project[data.page === "structure" ? "currentStructureIndex" : "currentExperimentIndex"] = index;
         }
-        // Measured data are listed on Info; the weights of a joint fit are shown only for one.
-        const onInfo = data.category === "data" || groupedWish && data.category === "refln";
+        // Measured data, reflections and start values are listed on Info (ADR-0118); the weights of a joint fit only for one.
+        const onInfo = ["data", "refln", "fit_parameter"].includes(data.category);
         const tiers = onInfo ? ["info"] : ["basic", "extras"];
         if (data.category === "joint_fit" &&
             !/^_fitting_mode\.type\s+joint\s*$/m.test(Probe.readFile(ExampleRoots.fixedArchivePath(data.file)))) {
@@ -300,6 +300,7 @@ TestCase {
                 verify(!Ui.groupNames(Ui.page(appWindow)).includes(data.category),
                        "A fit that is not joint shows no weights of one in " + tier);
             }
+            verify(Ui.groupNames(Ui.page(appWindow)).includes("minimizer"), "Extra lists its other groups, the minimizer among them");
             return;
         }
         let box = null;

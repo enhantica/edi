@@ -705,6 +705,7 @@ TestCase {
         compare(wide.length, 10, "Atomic displacement shows row number, ID, type, Iso/eq and six tensor components");
         settleWindowWidth(960);
         Ui.showSidebar(test, Probe, appWindow);
+        tryCompare(AppState, "sideMoving", false, 2000, "The sidebar has finished moving");
         adp.forceLayout();
         const narrow = shownColumns(adp.headerItem);
         compare(narrow.map(item => item.text), wide, "Atomic displacement keeps all headings and rows when space shrinks");

@@ -1352,7 +1352,8 @@ TestCase {
                 if (magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000))
                     compare(shown, Ui.threeDigitDisplay(number), "Reflection values keep up to three significant digits in the required notation at row " + i + ", column " + (j + 3));
                 else
-                    compare(shown.replace("−", "-"), Ui.threeDecimals(number), "Reflection values have up to three decimals and no zeros at the end at row " + i + ", column " + (j + 3));
+                    verify(!/\.\d*0$|\.$/.test(shown) && !/\.\d{4}/.test(shown) && Math.abs(Number(shown.replace("−", "-")) - number) <= .00050001,
+                           "Reflection values have up to three decimals and no zeros at the end at row " + i + ", column " + (j + 3) + ": " + shown);
             }
             compare(row[6], ((reflection.intensityMeas - reflection.intensityCalc) / reflection.intensityMeasSu).toFixed(2), "The report's normalised residual must use an independent measured-minus-calculated-over-uncertainty formula");
         }

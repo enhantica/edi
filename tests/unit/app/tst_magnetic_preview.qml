@@ -2338,6 +2338,7 @@ TestCase {
         Ui.inCompactWindow(test, appWindow, () => {
             click("appBar.tab.structure");
             Ui.showSidebar(test, Probe, appWindow);
+            tryCompare(AppState, "sideMoving", false, 2000, "The sidebar has finished moving");
             groups("structure", "basic");
             Ui.expandGroup(test, Probe, appWindow, "group.atom_site_moment");
             const table = findChild(Ui.page(appWindow), "atomSiteMoments.list");
