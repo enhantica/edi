@@ -337762,9 +337762,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]
+1.630	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]
+1.590	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]
+1.580	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]
 0.140	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[None]
 0.060	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-broken-output]
 0.070	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-fails]
@@ -342556,8 +342556,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_log_startup_ownership.py::tes
 0.300	tests/system/py/test_macos_disk_image_spacing.py::test_disk_image_has_equal_margins_with_finder_tab_bar[standard]
 0.800	tests/system/py/test_magnetic_iso_count_persistence.py::test_non_regenerated_iso_counts_survive_a_fit_and_edit
 2.200	tests/system/py/test_magnetic_iso_count_persistence.py::test_published_iso_counts_survive_save_and_reopen
-UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
+2.719	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary
+UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number
+UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_site_symmetry
 1.055	tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap
 0.030	tests/system/py/test_maintenance_update_macos.py::test_starting_app_during_live_swap_leaves_the_kept_bundle
 0.290	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-2026.11.27]
@@ -358122,7 +358124,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.914	tests/system/py/test_linked_input_publication_contract.py
 # module-cost: 1.692	tests/system/py/test_linked_save_inventory.py
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
-# module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
+# module-cost: 4.651	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
 # module-cost: 0.113	tests/system/py/test_native_command_publication.py
 # module-cost: 0.117	tests/system/py/test_new_names_on_any_drive.py

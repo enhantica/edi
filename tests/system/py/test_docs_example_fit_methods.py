@@ -11,10 +11,10 @@ import pytest
 from bs4 import BeautifulSoup
 
 from tests.fixtures.example_catalogue.fit_methods import LABELS, example_methods
+from tests.fixtures.report_evolution.observe_browser import chromium
 from tests.system.py.test_tutorial_official_site import (
     official_site,  # noqa: F401 - pytest fixture
 )
-from tests.system.py.test_tutorial_pattern_toolbar import chromium
 
 CATALOGUE = 'application/project/examples/index.html'
 FILTER = 'select[data-example-filter="calculation"]'

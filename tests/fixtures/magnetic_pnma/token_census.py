@@ -553,14 +553,24 @@ def field_consumers(sources, nodes=None):  # noqa: PLR0912 — explicit member f
         key: {child for call in CALL.findall(row['clean']) for child in by_name[call]}
         for key, row in nodes.items()
     }
+    carriers = {
+        key
+        for key, row in nodes.items()
+        if LEXICAL_HELPER.search(row['name'])
+        or FIELD_ACCESS.search(row['clean'])
+        or LOCAL_DECODE.search(row['body'])
+        or PRIMITIVE.search(row['clean'])
+        or 'complete_atom_site_moment' in row['name']
+    }
     obligations = {}
     for key, row in nodes.items():
         fields = set(TAG.findall(re.sub(r'"\s*"', '', row['body'])))
+        words = set(re.findall(r'\w+', row['clean']))
         for field, tags in FIELD_TAGS.items():
-            if re.search(r'\b' + field + r'\b', row['clean']):
+            if field in words:
                 fields.update(tags)
         for field, tags in TYPED_SHORT_FIELDS.items():
-            if re.search(r'\b' + field + r'\b', row['clean']) and re.search(
+            if field in words and re.search(
                 r'\b(?:MagneticTransform|ParentSpaceGroup|magnetic_transforms|parent_space_group)\b',
                 row['signature'] + row['clean'],
             ):
@@ -590,7 +600,7 @@ def field_consumers(sources, nodes=None):  # noqa: PLR0912 — explicit member f
                     'point_group_number_litvin',
                 ),
             }.items():
-                if re.search(r'\b' + member + r'\b', row['clean']):
+                if member in words:
                     fields.update(tag for alias in aliases for tag in FIELD_TAGS[alias])
         if 'AtomSiteMoment' in context and re.search(r'\bmoment\b', row['clean']):
             fields.update(FIELD_TAGS['atom_site_moment'])
@@ -611,15 +621,7 @@ def field_consumers(sources, nodes=None):  # noqa: PLR0912 — explicit member f
             obligations.setdefault(target, set()).update(fields)
             # Complete graph is retained separately; only lexical/domain helpers
             # continue the token obligation, rather than all numerical kernels.
-            pending.extend(
-                child
-                for child in edges[target] - seen
-                if LEXICAL_HELPER.search(nodes[child]['name'])
-                or FIELD_ACCESS.search(nodes[child]['clean'])
-                or LOCAL_DECODE.search(nodes[child]['body'])
-                or PRIMITIVE.search(nodes[child]['clean'])
-                or 'complete_atom_site_moment' in nodes[child]['name']
-            )
+            pending.extend((edges[target] - seen) & carriers)
     return nodes, edges, {k: sorted(v) for k, v in sorted(obligations.items())}
 
 
