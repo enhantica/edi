@@ -398,7 +398,7 @@ OnlineLoadSession {
                "The no-data witness has a real structure for its simulation");
         const dialog = createDialog();
         verify(waitForPolish(dialog.contentItem), "The Create sections finish layout before their order is checked");
-        const headings = ["Type", "Instrument", "Data"].map(label => Render.texts(dialog.contentItem).find(item => item.visible && item.text === label));
+        const headings = ["Type", "Instrument", "Data"].map(label => Render.texts(dialog.contentItem).find(item => item.visible && item.text.startsWith(`<b>${label}</b>`)));
         verify(headings.every(Boolean), "Create shows the three approved section headings");
         const y = headings.map(item => item.mapToItem(dialog.contentItem, 0, 0).y);
         verify(y[0] < y[1] && y[1] < y[2], "Type precedes Instrument, which precedes Data");
