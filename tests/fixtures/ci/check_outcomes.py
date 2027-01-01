@@ -1205,6 +1205,16 @@ def test_the_names_of_a_stack_replace_its_addresses_once_they_are_complete(tmp_p
     ]
 
 
+@pytest.mark.parametrize(
+    'text', ['', 'Received signal 6\n', 'Received signal 6\nNamed:\nEnd of the stack\n']
+)
+def test_a_stack_without_a_frame_is_kept(tmp_path, text):
+    (tmp_path / 'crash-1.txt').write_text(text, encoding='utf-8')
+    kept = outcomes.crash_stacks(tmp_path)
+    assert kept == text.replace('Named:\n', '').rstrip('\n'), 'No frame is no reason to stop'
+    assert not list(tmp_path.iterdir()), 'The next test does not read it again'
+
+
 def test_the_qt_tier_keeps_the_stack_of_a_crash(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     monkeypatch.setattr(qt_tier, 'limits', dict)
