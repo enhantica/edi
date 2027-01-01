@@ -7,6 +7,7 @@ import EdiChartReference 1.0
 import ReportAcceptance 1.0
 import PatternPolishAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "ApprovedPalette.js" as Approved
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
@@ -543,11 +544,28 @@ TestCase {
     }
     function test_factor_subscripts_in_chart_and_report() {
         open("tests/fixtures/fit_tables/five");
+        Style.Colors.theme = Style.Colors.LightTheme;
         page("analysis");
-        const selector = Ui.control(Probe, appWindow, "mainArea.blocks.line");
-        verify(selector && Render.texts(selector).some(item => item.text === "wish_1_10") &&
-            selector.segments.some(part => part.fitMark === "fitted"),
-            "The chart selector shows the fitted bank's name and Fit mark");
+        let line;
+        tryVerify(() => (line = Ui.find(Ui.page(appWindow), "mainArea.blocks.line")) !== null && line.segments.length > 0, 3000,
+                  "Analysis draws the closed selector for the fitted experiment");
+        verify(waitForRendering(line), "The selector has reached the drawn frame");
+        const pieces = line.segments.map(piece => piece.chip?.label ?? piece.fitMark ?? piece.icon ?? piece.text);
+        // The agreement is that of the saved fit: 4.65 % for the dataset, 9.50 for the joint fit (ADR-0152).
+        compare(pieces, ["1", "ed:experiment", "fitted", "wish_1_10", "×1", "Rwp 4.65 % · joint reduced χ² 9.50"],
+                "The fitted selector has its number, flask, mark, name, dataset count and current agreement");
+        compare(line.segments[4].chip.glyph, "ed:fit-single", "The one-dataset chip shows the Single fitting mode");
+        const labels = Render.texts(line);
+        verify(["1", "wish_1_10", "×1"].every(text => labels.some(item => item.text === text)),
+               "The fitted selector draws the authored number, full name and count");
+        verify(labels.some(item => /R<sub>wp<\/sub> 4\.65/.test(item.text)),
+               "The fitted selector draws its Rwp with the subscript");
+        const palette = ApplicationInfo.colourSchemeOrDefault(Preferences.colourScheme);
+        const measuredColour = Approved.activeColours(SettingsProof, palette, false)[0];
+        verify(labels.some(item => item.isIcon && item.text === "\ue20c" && String(item.color) === measuredColour),
+               "The fitted experiment's visible flask uses its approved measured-series colour");
+        verify(Render.descendants(line).some(item => item.shape === "fitted" && Ui.rendered(item)),
+               "The fitted selector paints the fitted mark");
         const dialog = findChild(appWindow, "fit.results");
         dialog.open();
         tryCompare(dialog, "opened", true, 3000, "Fit Results opens for the fitted project");

@@ -11,6 +11,7 @@ from tests.fixtures.metadata_transition import retired_source_fields, schema_six
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display import metadata_bytes
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project/'
@@ -47,7 +48,9 @@ TYPED = {
 @pytest.mark.parametrize(('member', 'prior', 'current', 'retained'), INPUTS)
 def test_declared_metadata_migration_is_exact_source_only(member, prior, current, retained):
     name = BASE + member
-    raw = retired_source_fields.previous_live_bytes(name, (ROOT / name).read_bytes())
+    raw = retired_source_fields.previous_live_bytes(
+        name, (ROOT / fixed_source_path(name)).read_bytes()
+    )
     assert hashlib.sha256(raw).hexdigest() == current, (
         'The positive input is the complete independently committed metadata-only replacement'
     )
@@ -69,7 +72,10 @@ def test_declared_metadata_migration_is_exact_source_only(member, prior, current
         'The independently archived descriptor-only source uses schema two'
     )
     assert (
-        hashlib.sha256(metadata_bytes.pre_catalogue_bytes(ROOT / name)).hexdigest() == retained
+        hashlib.sha256(
+            metadata_bytes.pre_catalogue_bytes(ROOT / fixed_source_path(name))
+        ).hexdigest()
+        == retained
     ), 'The full existing caller still reaches its original frozen source witness and hash'
 
 
@@ -94,7 +100,7 @@ def test_full_source_caller_refuses_changed_metadata_schema_or_unowned_bytes(
     tmp_path, monkeypatch, member, retained, damage
 ):
     name = BASE + member
-    raw = (ROOT / name).read_bytes()
+    raw = (ROOT / fixed_source_path(name)).read_bytes()
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -132,7 +138,7 @@ def test_full_experiment_source_guard_refuses_genuine_scientific_row_changes(
     tmp_path, monkeypatch, damage
 ):
     name = BASE + 'experiments/hrpt.edi'
-    raw = (ROOT / name).read_bytes()
+    raw = (ROOT / fixed_source_path(name)).read_bytes()
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -169,7 +175,7 @@ def test_description_reversal_has_no_unnamed_path_or_metadata_wildcard():
         (ROOT / 'tests/fixtures/table_display/source-uncertainties.json').read_text()
     )
     for name, row in rows.items():
-        live = wish_banks.read_source(ROOT / name)
+        live = wish_banks.read_source(ROOT / fixed_source_path(name))
         current = schema_six_inputs.previous_profile_bytes(name, live)
         assert hashlib.sha256(current).hexdigest() == row['after_sha256'], (
             'Every admitted uncertainty edit binds the exact current source input'
@@ -251,7 +257,7 @@ CATALOGUE_INPUTS = [
 
 def catalogue_source(name, data=None):
     if data is None:
-        data = experiment_blocks.read_source(ROOT / name)
+        data = experiment_blocks.read_source(ROOT / fixed_source_path(name))
     return retired_source_fields.previous_live_bytes(
         name, metadata_bytes.previous_example_description(data)
     )
@@ -269,7 +275,7 @@ def test_catalogue_description_pairs_preserve_whole_newer_source(
     assert hashlib.sha256(retained).hexdigest() == prior, (
         'Required: catalogue description pairs preserve whole newer source.'
     )
-    assert metadata_bytes.pre_catalogue_bytes(ROOT / name) == retained, (
+    assert metadata_bytes.pre_catalogue_bytes(ROOT / fixed_source_path(name)) == retained, (
         'Required: catalogue description pairs preserve whole newer source.'
     )
     if name.endswith('/project.edi'):
@@ -303,7 +309,7 @@ def test_catalogue_description_pairs_preserve_whole_newer_source(
         assert archived_profile and archived_profile == metadata_bytes.records(
             raw, {'_peak.type'}
         ), 'The full historical source pair retains its declared CWL or TOF function'
-        live = experiment_blocks.read_source(ROOT / name)
+        live = experiment_blocks.read_source(ROOT / fixed_source_path(name))
         assert metadata_bytes.records(live, {'_edi.schema_version'}) == {
             '_edi.schema_version': '6'
         }, 'The live catalogue experiment uses the declared schema-six vocabulary'
@@ -324,7 +330,7 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, instrument, _facility = pair
-    raw = experiment_blocks.read_source(ROOT / name)
+    raw = experiment_blocks.read_source(ROOT / fixed_source_path(name))
     assert hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current, (
         'Required: catalogue whole pair refuses unowned or malformed changes.'
     )
@@ -394,7 +400,7 @@ def test_catalogue_complete_input_pin_needs_only_its_description_lineage(project
     if project.endswith('lbco-hrpt/project'):
         assert_retired_source_fields_require_complete_current_and_archived_bytes()
     digest = hashlib.sha256()
-    source = ROOT / project
+    source = ROOT / fixed_source_path(project)
     packed = experiment_blocks.packed_experiment(source)
     if packed is not None:
         declaration = b'_edi.dataset_id wish\n'
@@ -423,7 +429,7 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, _instrument, _facility = pair
-    raw = experiment_blocks.read_source(ROOT / name)
+    raw = experiment_blocks.read_source(ROOT / fixed_source_path(name))
     assert hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current, (
         'Required: catalogue reversal refuses real scientific and data edits.'
     )
@@ -462,7 +468,7 @@ def assert_retired_source_fields_require_complete_current_and_archived_bytes():
         raw = source_bytes(
             name,
             schema_six_inputs.previous_profile_bytes(
-                name, experiment_blocks.read_source(ROOT / name)
+                name, experiment_blocks.read_source(ROOT / fixed_source_path(name))
             ),
         )
         before = retired_source_fields.previous_bytes(name, raw)

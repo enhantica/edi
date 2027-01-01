@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.testing.project_fixtures import FIXTURES
+
 ROOT = Path(__file__).resolve().parents[1]
 CASE = 'pd-neut-cwl_lamn-3t2'
 
@@ -18,6 +20,7 @@ def _matrix():
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.CASES = ROOT / FIXTURES
     return module
 
 

@@ -30,6 +30,8 @@ def shorter_form(number):
     mantissa = format(number.scaleb(-power), 'f')
     exponent = str(power).translate(str.maketrans('0123456789-', '⁰¹²³⁴⁵⁶⁷⁸⁹⁻'))
     scientific = mantissa + '\u00d710' + exponent
+    if abs(number) < 1:  # a fixed limit, whatever the lengths
+        return scientific if abs(number) < Decimal('.0001') else plain
     return scientific if len(scientific) < len(plain) else plain
 
 

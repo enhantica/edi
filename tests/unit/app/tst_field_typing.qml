@@ -225,7 +225,7 @@ TestCase {
 
     function test_fitted_value_retyped_with_one_zero_uses_its_uncertainty_when_fixed() {
         Session.closeProject();
-        const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        const source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"));
         verify(Session.openProject(source), "The pinned LBCO example opens in a disposable copy");
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");

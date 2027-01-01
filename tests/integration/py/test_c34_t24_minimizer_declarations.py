@@ -104,6 +104,7 @@ def test_unknown_descent_error_names_the_registry(tmp_path):
         )
 
 
+@pytest.mark.live_examples('The search covers every published page, the example pages included.')
 def test_analysis_reference_documents_conditions_and_all_registered_values():
     references = [
         path.read_text()

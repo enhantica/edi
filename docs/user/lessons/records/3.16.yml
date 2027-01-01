@@ -31,8 +31,8 @@ learn:
 - Fit a crystallite shape and read the sizes each reflection sees.
 - Recognise size and strain that the data cannot separate.
 start:
-  note: 'The LaMnO₃ example measured on 3T2, FullProf''s `lamn_str` example started at the values of FullProf''s fit: Isotropic
-    size and Stephens strain with S040 free.'
+  note: 'The LaMnO₃ example measured on 3T2, FullProf''s `lamn_str` example, started away from FullProf''s result: Isotropic size
+    and Stephens strain with S040 free.'
   cases:
   - case: pd-neut-cwl_lamn-3t2
     files:
@@ -91,11 +91,11 @@ steps:
     check: examples-search:pd-neut-cwl_lamn-3t2
   - title: Open the LaMnO₃ example
     text: 'Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf''s `lamn_str` example,
-      started at the values of FullProf''s fit.'
+      started away from FullProf''s result.'
     page: project
     target: examples.open.pd-neut-cwl_lamn-3t2
     check: example:pd-neut-cwl_lamn-3t2
-  explain: 'The project is FullProf''s `lamn_str` example: LaMnO₃ (Pbnm) on 3T2, started at the values of FullProf''s fit, with
+  explain: 'The project is FullProf''s `lamn_str` example: LaMnO₃ (Pbnm) on 3T2, started away from FullProf''s result, with
     27 free parameters.'
 - id: step-02
   action: Read the size and strain models.
@@ -143,13 +143,13 @@ steps:
     check: open:group.peak_profile
     tab: basic
   - title: Read the two models
-    text: '**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is
+    text: '**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, starting at 0. **Strain model** is
       **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S₀₄₀.'
     page: experiment
     target: microstructure.strain_model.0
     tab: basic
   explain: Each phase linked to an experiment has its own size and strain. Here the size model is Isotropic, its Lorentzian
-    size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 6.62·10⁻⁹ Å⁻⁴.
+    size (FullProf's Y) free from 0, and the strain model is Stephens with S040 free from 0.
 - id: step-03
   action: Choose the Isotropic strain model and free its Lorentzian term.
   interfaces:
@@ -229,7 +229,7 @@ steps:
   - title: Read the fit result
     expectChi2: 2.54
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, down from
-      2.87 at the start of this fit. In the table, **Strain L** comes out negative, about -0.019°: one strain for every direction
+      162.36 at the start of this fit. In the table, **Strain L** comes out negative, about -0.019°: one strain for every direction
       does not describe this sample.'
     page: analysis
     target: fit.results.list
@@ -239,8 +239,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit ends at reduced χ² 2.54 and Rwp 6.33 %, higher than the Stephens model it replaced, and the Lorentzian
-    strain comes out negative, -0.0188(94)°. A width term below zero means the model is wrong, not the sample: the strain
+  explain: 'The fit ends at reduced χ² 2.54 and Rwp 6.33 %, higher than the 2.48 the Stephens model gives in step 6,
+    and the Lorentzian strain comes out negative, -0.0189(94)°. A width term below zero means the model is wrong, not the sample: the strain
     is not the same along every direction.'
 - id: step-05
   action: Go back to Stephens strain and free S040.
@@ -359,7 +359,7 @@ steps:
     check: fit-done
   - title: Read the fit result
     expectChi2: 2.48
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again.
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48, lower than with one strain for every direction.
       **Strain S₀₄₀** is about 6.5×10⁻⁹ Å⁻⁴ with an s.u. of about 0.8×10⁻⁹: the strain is along b.'
     page: analysis
     target: fit.results.list
@@ -369,7 +369,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit ends at reduced χ² 2.48 and Rwp 6.25 %, and S040 at 6.52(84)·10⁻⁹ Å⁻⁴, FullProf's 6.54(85)·10⁻⁹. The
+  explain: The fit ends at reduced χ² 2.48 and Rwp 6.25 %, and S040 at 6.51(84)·10⁻⁹ Å⁻⁴, FullProf's 6.54(85)·10⁻⁹. The
     strain is along b.
 - id: step-07
   action: Choose an ellipsoid crystallite shape and free its lengths.
@@ -597,11 +597,11 @@ steps:
     target: reflections.list
     tab: info
   explain: 'Each reflection sees the crystallite along its own direction. For an ellipsoid LVol is three quarters of the length:
-    2 0 0 sees 116 nm, 0 2 0 60 nm and 0 0 2 91 nm, and a mixed reflection lies between. The crystallite is about 787 000
-    nm³, a sphere of the same volume 115 nm across.'
+    2 0 0 sees 116 nm, 0 2 0 60 nm and 0 0 2 91 nm, and a mixed reflection lies between. The crystallite is about 790
+    000 nm³, a sphere of the same volume 115 nm across.'
 results:
-- 'Isotropic size and strain: **Success**, reduced χ² 2.54, Rwp 6.33 %, Lorentzian strain -0.0188(94)°.'
-- 'Stephens strain: **Success**, reduced χ² 2.48, Rwp 6.25 %, S040 6.52(84)·10⁻⁹ Å⁻⁴.'
+- 'Isotropic size and strain: **Success**, reduced χ² 2.54, Rwp 6.33 %, Lorentzian strain -0.0189(94)°.'
+- 'Stephens strain: **Success**, reduced χ² 2.48, Rwp 6.25 %, S040 6.51(84)·10⁻⁹ Å⁻⁴.'
 - 'Ellipsoid shape: **Success**, reduced χ² 2.34, Rwp 6.07 %, lengths 155(13), 79.7(28) and 122.0(73) nm along a, b and c;
   S040 about 0.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.

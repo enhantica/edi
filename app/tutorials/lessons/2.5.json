@@ -44,7 +44,7 @@
           "page": "analysis",
           "target": "constraint.remove.2",
           "tab": "extras",
-          "check": "rows-at-most:constraints.append=4"
+          "check": "rows-at-most:constraints.append=5"
         },
         {
           "title": "Remove the occ_Ni1 alias",
@@ -52,7 +52,7 @@
           "page": "analysis",
           "target": "alias.remove.6",
           "tab": "extras",
-          "check": "rows-at-most:aliases.append=7"
+          "check": "rows-at-most:aliases.append=9"
         },
         {
           "title": "Open the Structure page",
@@ -88,23 +88,23 @@
           "page": "analysis",
           "target": "aliases.append",
           "tab": "extras",
-          "check": "rows:aliases.append=8"
+          "check": "rows:aliases.append=10"
         },
         {
           "title": "Name the alias occ_Ni1",
           "text": "Enter `occ_Ni1` as the id of the new alias.",
           "page": "analysis",
-          "target": "alias.id.7",
+          "target": "alias.id.9",
           "tab": "extras",
-          "check": "field:alias.id.7=occ_Ni1"
+          "check": "field:alias.id.9=occ_Ni1"
         },
         {
           "title": "Pick the Ni1 occupancy",
           "text": "Choose **lmo.atom_site.Ni1.occupancy** as its parameter.",
           "page": "analysis",
-          "target": "alias.parameter.7",
+          "target": "alias.parameter.9",
           "tab": "extras",
-          "check": "pick:alias.parameter.7=lmo.atom_site.Ni1.occupancy"
+          "check": "pick:alias.parameter.9=lmo.atom_site.Ni1.occupancy"
         },
         {
           "title": "Add a constraint",
@@ -112,23 +112,23 @@
           "page": "analysis",
           "target": "constraints.append",
           "tab": "extras",
-          "check": "rows:constraints.append=5"
+          "check": "rows:constraints.append=6"
         },
         {
           "title": "Number the constraint 3",
           "text": "Enter `3` as the id of the new constraint.",
           "page": "analysis",
-          "target": "constraint.id.4",
+          "target": "constraint.id.5",
           "tab": "extras",
-          "check": "field:constraint.id.4=3"
+          "check": "field:constraint.id.5=3"
         },
         {
           "title": "Enter the equation",
           "text": "Enter `occ_Ni1 = 1 - occ_Li1` as its expression: Ni fills what Li leaves of the site.",
           "page": "analysis",
-          "target": "constraint.expression.4",
+          "target": "constraint.expression.5",
           "tab": "extras",
-          "check": "field:constraint.expression.4=occ_Ni1 = 1 - occ_Li1"
+          "check": "field:constraint.expression.5=occ_Ni1 = 1 - occ_Li1"
         },
         {
           "title": "Run the fit",
@@ -139,7 +139,7 @@
         },
         {
           "title": "Read the fit result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from 82.54 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.43**, down from 168.24 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -159,7 +159,7 @@
         },
         {
           "title": "Check the paired occupancies",
-          "text": "The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.",
+          "text": "The **Occ** of Ni1 reads 0.0160 and the **Occ** of Li1 below it 0.9840. They add up to 1, as constraint 3 asks.",
           "page": "structure",
           "target": "atomSite.occupancy.1",
           "tab": "basic"

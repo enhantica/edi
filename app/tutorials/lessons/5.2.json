@@ -154,7 +154,7 @@
         },
         {
           "title": "Read the list of marked peaks",
-          "text": "The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 7 peaks, the first at 2θ about 10.70°, d about 10.32 Å.",
+          "text": "The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 6 peaks, the first at 2θ about 10.70°, d about 10.22 Å.",
           "page": "experiment",
           "target": "kSearch.list",
           "tab": "tools"
@@ -175,7 +175,7 @@
         },
         {
           "title": "Take Γ to symmetry analysis",
-          "text": "Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 36 to 40 parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
+          "text": "Γ indexes 5 of the 6 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 26 to 30 parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
           "page": "experiment",
           "target": "chart.kVectorPopup.analyse",
           "check": "shown:magnetic.toolbar"
@@ -195,7 +195,7 @@
         },
         {
           "title": "Check the first peak against k",
-          "text": "Row 1 is the first unexplained peak: 2θ 10.70°, d 10.32 Å, with the role **forbidden reflection**. With k (0,0,0) a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**, and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.71°, under this peak. Next: lesson 5.3, Choose a magnetic group.",
+          "text": "Row 1 is the first unexplained peak: 2θ 10.70°, d 10.22 Å, with the role **forbidden reflection**. With k (0,0,0) a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**, and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.62°, under this peak. Next: lesson 5.3, Choose a magnetic group.",
           "page": "experiment",
           "tab": "tools",
           "target": "kSearch.x.0"

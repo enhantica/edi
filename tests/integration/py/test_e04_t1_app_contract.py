@@ -26,6 +26,7 @@ from tests.fixtures.example_catalogue.current_selection import CERIA_ROUND_ROBIN
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.online_links.hdf5 import archive_members
 from tests.integration.py.ci_runner_contract import self_hosted_runners
+from tools.testing.project_fixtures import fixed_source_path
 
 # The published replacement also reports every spin-box indicator edit to Preferences.
 # Digests are frozen from its archive's root src inventory; ADR-0015.
@@ -948,7 +949,8 @@ def test_local_and_ci_gates_reach_app_tests():
             'if [ "$FAST" = true ]; then',
             (
                 'EDI_QML_CACHEGEN=OFF '
-                "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' "
+                "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests "
+                "edi_scan_save_tests' "
                 'pixi run -e app app-build'
             ),
             'exit 0',
@@ -1165,6 +1167,7 @@ def test_adr_records_the_decision_and_comparison_plan():
         )
 
 
+@pytest.mark.live_examples('The app brings five examples itself, as they are now.')
 @pytest.mark.parametrize('name', example_table.FILES)
 def test_example_table_is_a_fresh_reading_of_the_project_files(name):
     # Before: digests of the old input files, replayed through each later change of them.
@@ -1212,10 +1215,17 @@ def assert_nio_catalogue_input(nio, case):
     assert {ROOT / path for path in nio['sources']} == inputs and all(
         path.is_file() for path in inputs
     ), 'The App uses all four committed NiO starting files'
-    experiment = directory / 'experiments/d20.edi'
-    preimage = schema_six_inputs.previous_profile_bytes(
-        experiment.relative_to(ROOT), experiment.read_bytes()
+    # Before: the shipped file's own bytes. After: the recorded input of the simulation, and the
+    # shipped file with the same pattern; its starting values move with the example.
+    name = (directory / 'experiments/d20.edi').relative_to(ROOT)
+    recorded = (ROOT / fixed_source_path(name)).read_bytes()
+    pattern = [
+        data[data.index(b'loop_\n_data.') :] for data in (recorded, (ROOT / name).read_bytes())
+    ]
+    assert pattern[0] == pattern[1], (
+        'The shipped example keeps the simulated pattern byte for byte'
     )
+    preimage = schema_six_inputs.previous_profile_bytes(name, recorded)
     assert hashlib.sha256(preimage).hexdigest() == (
         '3af147f8abc444a3ba6cd79b6c86553adb48c7df784dd3bddd1c27b2712f23b2'
     ), 'The simulated observations match the independent case provenance'

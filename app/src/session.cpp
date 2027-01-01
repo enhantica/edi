@@ -1885,7 +1885,7 @@ bool Session::cancelSaveAs(int request) {
 }
 
 QString Session::answerSaveAs(int request, const QUrl& target, bool zip, const QString& ending) {
-    if (!saveAsCurrent(request)) return {};
+    if (!saveAsCurrent(request) || !save_as_) return {};
     SaveAsRequest& asked = *save_as_;
     QFileInfo place(QDir::cleanPath(target.toLocalFile()));
     const bool added = zip && place.suffix().isEmpty();
@@ -1909,8 +1909,9 @@ QString Session::answerSaveAs(int request, const QUrl& target, bool zip, const Q
 }
 
 bool Session::finishSaveAs(int request) {
-    if (!saveAsCurrent(request)) return false;
-    const auto asked = std::make_shared<const SaveAsRequest>(*std::exchange(save_as_, std::nullopt));
+    if (!saveAsCurrent(request) || !save_as_) return false;
+    const auto asked = std::make_shared<const SaveAsRequest>(std::move(*save_as_));
+    save_as_.reset();
     if (!asked->refusal.isEmpty()) {
         setLastError(asked->refusal);
         return false;

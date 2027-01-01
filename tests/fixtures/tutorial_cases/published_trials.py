@@ -6,6 +6,7 @@ import math
 import re
 
 from tests.fixtures.metadata_transition.pin_sources import previous_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 OFFICIAL = 'https://easydiffraction.org/'
 FREE_COUNTS = [3, 8, 12, 16, 15]
@@ -115,9 +116,10 @@ def observed_quantities(evidence, row):
 
 def assert_comparisons(root, evidence, row):
     reference = evidence['scientific_reference']
-    path = root / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/expected.json'
+    name = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/expected.json'
+    path = root / fixed_source_path(name)
     assert (
-        reference['path'] == path.relative_to(root).as_posix()
+        reference['path'] == name
         and sha256(previous_bytes(reference['path'], path.read_bytes())) == reference['sha256']
     ), 'Gate 3/5: authoring comparisons preserve the independent scientific reference bytes'
     pins = json.loads(previous_bytes(reference['path'], path.read_bytes()))['quantities']

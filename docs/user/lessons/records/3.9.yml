@@ -156,8 +156,8 @@ steps:
     target: parameters.list
     tab: basic
   explain: 'The case already frees the offset, linear and quadratic coefficients. The reciprocal coefficient stays fixed.
-    The prepared fit has 19 free parameters: these 3, the scale, 6 background points, 6 peak-shape terms, 2 displacement parameters
-    and 1 absorption term.'
+    The prepared fit has 18 free parameters: these 3, the scale, 6 background points, 6 peak-shape terms
+    and 2 displacement parameters.'
 - id: step-04
   action: Run the prepared calibration fit.
   interfaces:
@@ -183,7 +183,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 19 free parameters and ends with **Success** at a reduced χ² of about 3.88.
+  explain: The fit varies 18 free parameters and ends with **Success** at a reduced χ² of about 3.88.
 - id: step-05
   action: Inspect the fitted coefficients.
   interfaces:
@@ -208,21 +208,21 @@ steps:
     reads:
     - parameters.su@experiment.instrument.calib_d_to_tof_offset
   - title: Read the fitted TOF d
-    text: '**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.'
+    text: '**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at about 4680.'
     page: analysis
     tab: basic
     target: parameters.value@experiment.instrument.calib_d_to_tof_linear
     reads:
     - parameters.su@experiment.instrument.calib_d_to_tof_linear
   - title: Read the fitted TOF d²
-    text: '**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.'
+    text: '**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.8.'
     page: analysis
     tab: basic
     target: parameters.value@experiment.instrument.calib_d_to_tof_quadratic
     reads:
     - parameters.su@experiment.instrument.calib_d_to_tof_quadratic
-  explain: The offset moved from 0 to 3.05 µs, s.u. 0.22 µs. The linear coefficient moved from 4680 to 4677.88 µs/Å, s.u.
-    0.56 µs/Å. The quadratic coefficient moved from 1.7621 to 1.76 µs/Å², s.u. 0.16 µs/Å².
+  explain: The offset moved from 0 to 3.05 µs, s.u. 0.22 µs. The linear coefficient moved from 4685 to 4677.88 µs/Å, s.u.
+    0.56 µs/Å. The quadratic coefficient moved from 1.8 to 1.76 µs/Å², s.u. 0.16 µs/Å².
 - id: step-06
   action: Save the calibrated project as `ceo2_calibrated`.
   interfaces:

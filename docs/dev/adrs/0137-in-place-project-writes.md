@@ -60,6 +60,12 @@ file is written, and follows crysta's results publication, which already writes 
    At publication, under the lock and before anything moves, calc checks again that every other file of the project
    is still as it first saw it, so no series is published for a different or older authored input; a change refuses
    and the user runs calc again.
+   Measured data linked from a collection or a web address (ADR-0130) arrive with the calculation, after calc chose
+   its documents. So calc asks an experiment's type, not its data, whether it has a series to write: every experiment
+   but a single crystal has one. The series goes into the project's own experiment document, never into the linked
+   file or its copy in the cache, and with `--output` only into the copy. A linked scan that names no template file is
+   calculated on its first file's points, and the project goes on naming none. Linked data that cannot be reached, or
+   do not match their link, refuse the run before anything is written.
 5. **A set may take files away.** `change_files` replaces some files and removes others in one journalled set.
    The app's scan Reset fits removes the result files and writes their copies into a set-aside folder in one set,
    and its Undo writes the wanted files and removes the others and those copies in one set, so a stop leaves the

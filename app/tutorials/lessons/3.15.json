@@ -56,7 +56,7 @@
         },
         {
           "title": "Read the free parameters",
-          "text": "The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
+          "text": "The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, W, X, Y and the asymmetry S/L, with its background. Its scale is fixed at 1, U and V are fixed at 0, and a constraint keeps D/L equal to S/L. The cell of **annealed** is fixed.",
           "page": "analysis",
           "target": "parameters.list",
           "tab": "basic"
@@ -70,8 +70,8 @@
         },
         {
           "title": "Read the calibration result",
-          "expectChi2": 4.65,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65. The app shows a note that the Gaussian peak width is near 0. This holds only for the last peaks, near 140°, where the Lorentzian width is about 15 times larger. At lower angles both widths are fitted well, so the calibration can be used over the measured range.",
+          "expectChi2": 4.74,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.74. The Gaussian width comes from W alone and is the same at every angle; the Lorentzian X and Y carry the change with angle.",
           "page": "analysis",
           "target": "fit.results.list"
         },

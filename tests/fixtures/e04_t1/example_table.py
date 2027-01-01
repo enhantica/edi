@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import statistics
 from decimal import Decimal
 from fnmatch import fnmatch
@@ -36,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 HEAD = '// Made by example_table.py from the example projects. Never edit it by hand.\n'
 CLI = Path('tests/fixtures/projects')
+LIVE = Path('docs/user/cli')
 CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
 # The peak shapes as the app names them.
 # The app lists the wavelengths, the offset, the polarization, then the sample's shifts.
@@ -217,7 +219,9 @@ def typical_share(rows):
 def measured_points(file):
     """The rows [x, intensity, uncertainty] a scan takes from a pattern file."""
     rows = [row for line in file.read_text(encoding='utf-8').split('\n') if (row := numbers(line))]
-    rows = [row for row in rows if row[1] >= 0]
+    # A negative intensity stays beside an uncertainty of its own, also a zero one: that bin was
+    # not measured (ADR-0126, ADR-0136).
+    rows = [row for row in rows if row[1] >= 0 or len(row) == 3]
     if any(len(row) != len(rows[0]) for row in rows):
         raise ValueError(f'{file} mixes rows with and without an uncertainty')
     supplied = len(rows[0]) == 3
@@ -229,7 +233,9 @@ def measured_points(file):
         if typical is not None and given[0] >= 0:
             if given[0] / math.sqrt(max(y, lowest)) < 1e-5 * typical:
                 points.append([x, y, 0.0])  # not measured: kept, with no uncertainty
-            elif y > 0:
+            else:
+                # Also at or below zero: without these only the high half of a weak pattern's noise
+                # would be left.
                 points.append([x, y, given[0]])
         elif y > 0:
             points.append([x, y, math.sqrt(y)])
@@ -430,8 +436,8 @@ def loader_warning(metadata, analysis, patterns, structures):
     return '\n'.join(warnings)
 
 
-def project_rows(row):
-    path = CLI / row['id'] / 'project'
+def project_rows(row, root=CLI):
+    path = root / row['id'] / 'project'
     project = ROOT / path
     metadata = scalars(one_block(project / 'project.edi'))
     analysis_file = project / 'analysis/analysis.edi'
@@ -721,10 +727,24 @@ def page_text():
     return f'{HEAD}var frozen = {{"cases": [\n{rows}\n]}};\n'
 
 
+def lesson_starts():
+    """The examples a build takes from the app itself, as they are now; the others it downloads."""
+    text = (ROOT / 'app/CMakeLists.txt').read_text(encoding='utf-8')
+    return re.search(r'set\(_lesson_starts ([^)]+)\)', text).group(1).split()
+
+
 def list_text():
-    """The examples the app lists."""
+    """The examples the app lists, and the projects it brings itself."""
     ids = json.dumps(table()['app_ids'], indent=2)
-    return f'{HEAD}.pragma library\nvar live = {{"ids": {ids}}};\n'
+    lines = [f'"ids": {ids}']
+    read = [project_rows({'id': name}, LIVE) for name in lesson_starts()]
+    for key, values in (
+        ('projects', [project for project, _ in read]),
+        ('corpus', [row for _, experiments in read for row in experiments]),
+    ):
+        rows = ',\n'.join(json.dumps(row, ensure_ascii=False) for row in values)
+        lines.append(f'"{key}": [\n{rows}\n]')
+    return f'{HEAD}.pragma library\nvar live = {{' + ',\n'.join(lines) + '};\n'
 
 
 FILES = {

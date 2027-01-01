@@ -122,26 +122,33 @@ AppDialog {
     }
     readonly property real metricColumnWidth: ApplicationInfo.fitResultsColumnWidth(false)
     readonly property real valueColumnWidth: ApplicationInfo.fitResultsColumnWidth(true)
+    // Without the outcome's word, which can wrap: a number stays whole on one line.
+    readonly property real numbersColumnWidth: widestSummaryText(qsTr("Value"), row => results.text(row, "outcome") === "" ? results.text(row, "value") : "") + EaStyle.Sizes.fontPixelSize
 
     // Show evolution, a background-less button of the bottom row left of OK, as the information windows' buttons are
     // (InfoDialog; the owner, 2026-11-10).
+    // Made only while they are shown: a hidden button keeps its room and pushes OK out of a narrow dialog.
     footer: EaElements.DialogButtonBox {
-        EaElements.Button {
-            objectName: "fit.results.evolution"
-            visible: dialog.scan
-            fontIcon: "ed:evolution"
-            text: qsTr("Show evolution")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: ApplicationInfo.fitResultsShowEvolution()
+        Repeater {
+            model: dialog.scan ? 1 : 0
+            EaElements.Button {
+                objectName: "fit.results.evolution"
+                fontIcon: "ed:evolution"
+                text: qsTr("Show evolution")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: ApplicationInfo.fitResultsShowEvolution()
+            }
         }
         // What Auto fit did, step by step (edi ADR-0045); another fit has no steps.
-        EaElements.Button {
-            objectName: "fit.results.steps"
-            visible: !dialog.scan && (dialog.results?.steps.length ?? 0) > 0
-            fontIcon: "list-ol"
-            text: qsTr("Show steps")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: stepsDialog.open()
+        Repeater {
+            model: !dialog.scan && (dialog.results?.steps.length ?? 0) > 0 ? 1 : 0
+            EaElements.Button {
+                objectName: "fit.results.steps"
+                fontIcon: "list-ol"
+                text: qsTr("Show steps")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: stepsDialog.open()
+            }
         }
     }
 
@@ -197,9 +204,12 @@ AppDialog {
         // owner, 2026-11-16).
         readonly property real naturalWidth: table.numberColumnWidth + AppSizes.iconOnlyColumnWidth + dialog.metricColumnWidth + dialog.valueColumnWidth + 3 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness
         // As wide as the Dataset table below it, the Metric column taking the room (the owner, 2026-11-29: both tables
-        // one width).
-        width: Math.max(naturalWidth, agreementArea.width)
+        // one width). In a narrower window that column gives the room first, then the
+        // outcome's word: both wrap (the owner, 2026-12-31), and the numbers stay whole.
+        width: Math.max(Math.min(naturalWidth, Window.window ? Window.window.width - dialog.leftPadding - dialog.rightPadding : naturalWidth), agreementArea.width)
         height: table.contentHeight
+        readonly property real missing: Math.max(0, naturalWidth - width)
+        readonly property real valueWidth: dialog.valueColumnWidth - Math.max(0, Math.min(dialog.valueColumnWidth - dialog.numbersColumnWidth, missing - Math.max(0, dialog.metricColumnWidth - 6 * EaStyle.Sizes.fontPixelSize)))
 
         DataTable {
             id: table
@@ -211,7 +221,7 @@ AppDialog {
             defaultInfoText: ""
             sourceModel: dialog.results
 
-            columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth + listArea.width - listArea.naturalWidth, dialog.valueColumnWidth]
+            columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth + listArea.width - listArea.naturalWidth + dialog.valueColumnWidth - listArea.valueWidth, listArea.valueWidth]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -249,6 +259,7 @@ AppDialog {
 
                 // Read-only (the owner, 2026-10-21): no hover; a click only marks the row.
                 highlightsHover: false
+                implicitHeight: Math.max(table.tableRowHeight, metricLabel.contentHeight + EaStyle.Sizes.fontPixelSize, outcomeLabel.contentHeight + EaStyle.Sizes.fontPixelSize)
 
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
@@ -262,7 +273,9 @@ AppDialog {
                     iconColor: String(row.outcome !== "" ? FitOutcomes.color(row.outcome) : EaStyle.Colors.themeForegroundMinor)
                 }
                 EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
+                    id: metricLabel
+                    elide: Text.ElideNone
+                    wrapMode: Text.Wrap
                     objectName: `fit.results.metric.${row.index}`
                     horizontalAlignment: Text.AlignLeft
                     color: EaStyle.Colors.themeForeground
@@ -270,7 +283,9 @@ AppDialog {
                 }
                 // A value fitted to its column (NumberLabel); an outcome word is not a number and shows as it is.
                 NumberLabel {
+                    id: outcomeLabel
                     objectName: `fit.results.value.${row.index}`
+                    wrapMode: row.outcome !== "" ? Text.Wrap : Text.NoWrap
                     rightPadding: EaStyle.Sizes.fontPixelSize
                     horizontalAlignment: Text.AlignRight
                     color: row.outcome !== "" ? FitOutcomes.textColor(row.outcome) : EaStyle.Colors.themeForeground
