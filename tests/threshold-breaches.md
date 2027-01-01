@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **91** | — | 135.570 s | 0 |
-| **total** | **342** | | **255** | | | **0** |
+| `system` | 77 | 5.0 s | **92** | — | 174.230 s | 0 |
+| **total** | **342** | | **256** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -372,10 +372,13 @@ Opens the desktop app and reads dictionary fields rendered by the native control
 - 13.540 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[peak]`
 - 11.410 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[report]`
 
-### `tests/system/py/test_e11_t5_dev_native_integration.py` — 9 breach(es), system tier
+### `tests/system/py/test_e11_t5_dev_native_integration.py` — 10 breach(es), system tier
 
 Runs assistant setup through the desktop app. The measured times are recorded in `tests/per-pr-runtimes.tsv` at dev `d3ccb2665`.
+The first row was measured alone on a development machine on 2027-01-01 (1-minute load 0.6 before, at most 0.9 during the run),
+not on a CI runner; the time of the next full CI run replaces it. Its shown set-up alone took 127 s of the 200 s it may take.
 
+- 174.230 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_shown_set_up_estimates_once_and_as_one_done_at_once`
 - 135.570 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[both]`
 - 133.370 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[points]`
 - 125.940 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-points]`
