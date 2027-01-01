@@ -519,19 +519,21 @@
         - '^32 centring vectors, 16 with time reversal$'
 
 '5.6':
+  # The example fixes the extinction terms 12, 13 and 23 at 0 (one tensor was not physical with them free)
+  # and starts from moments, so the fit has nine parameters fewer; the moments agree within 0.1 s.u.
   app:
     checkpoints: [step-05]
   python:
     result:
       step-09:
-        - '^Co1\s+(?:<Mx = )?1\.19\d'
+        - '^Co1\s+(?:<Mx = )?1\.(?:19[89]|200)'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08,
       step-09]
     result:
       step-09:
-        - '^Co1\s+(?:<Mx = )?1\.19\d'
+        - '^Co1\s+(?:<Mx = )?1\.(?:19[89]|200)'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
 
 '5.9':
