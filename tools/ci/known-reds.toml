@@ -1079,15 +1079,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_experiment_datasets.qml(74) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_example_titles_use_a_regular_face"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-issue = "507"
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_owner_looks.qml(110) () Uncaught exception: Insufficient arguments"
-
-[[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-selector]"
 platforms = ["Linux"]
 owner = "slot C"
