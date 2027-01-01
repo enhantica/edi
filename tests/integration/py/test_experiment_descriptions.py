@@ -37,6 +37,7 @@ RETIRED = re.compile(
 )
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 @pytest.mark.parametrize('row', PINS['records'], ids=itemgetter('path'))
 def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes(
     tmp_path, row
@@ -142,6 +143,7 @@ def test_experiment_polarisation_is_validated_against_its_probe(probe, polarisat
         importlib.import_module(case.API).ExperimentFactory.from_cif_str(text)
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 @pytest.mark.parametrize('selection', ['lbco', 'mixed', 'purpose-only'])
 def test_legacy_records_convert_once_and_save_only_experiment_fields(tmp_path, capfd, selection):
     matches = [
@@ -212,6 +214,7 @@ def test_migration_ledger_covers_exactly_the_frozen_pre_move_population():
             ), 'Every pre-move experiment appears in the migration ledger'
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 def test_example_facets_follow_the_pre_move_catalogue_and_each_experiment():
     if case.API != 'edi':
         pytest.skip('The application catalogue belongs to the product repository')
@@ -309,6 +312,7 @@ def test_description_members_expose_the_effective_probe_defaults(probe):
     )
 
 
+@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
 def test_registry_keeps_verification_as_a_declared_catalogue_flag():
     expected = {
         Path(row['path']).parts[3]

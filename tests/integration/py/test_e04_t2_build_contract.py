@@ -412,6 +412,7 @@ def test_native_cli_placeholder_is_dispatch_only_and_honest():
         )
 
 
+@pytest.mark.live_examples('The recorded loops are those of the shipped files.')
 @pytest.mark.parametrize(
     'source',
     sorted({
@@ -837,6 +838,7 @@ def calls(tmp_path):
     return path.read_text().splitlines() if path.exists() else []
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('name', [*CHECKS, *SCAN_CHECKS])
 def test_standalone_step_builds_first_every_time(tmp_path, name):
     env = sequence_sandbox(tmp_path)
@@ -858,6 +860,7 @@ def test_standalone_step_builds_first_every_time(tmp_path, name):
         )
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('name', [*CHECKS, *SCAN_CHECKS, 'app-build-recovery'])
 def test_standalone_failed_build_prevents_checks(tmp_path, name):
     env = sequence_sandbox(tmp_path)
@@ -884,6 +887,7 @@ def assert_sequence(observed, checks=AUTOMATIC_CHECKS):
         )
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize(
     'name', ['app-verify', 'app-gates', 'verify-quick', 'verify-full', 'verify', 'merge-tasks']
 )
@@ -1264,6 +1268,7 @@ def test_sequence_observer_rejects_wrong_order_or_cardinality(damage):
         assert_sequence(observed)
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('qualified', [False, True])
 def test_dispatcher_preserves_explicit_and_inherited_build_identity(tmp_path, qualified):
     env = sequence_sandbox(tmp_path)
@@ -1291,6 +1296,7 @@ def test_dispatcher_preserves_explicit_and_inherited_build_identity(tmp_path, qu
             assert_sequence(observed, ('app-lint',))
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 @pytest.mark.parametrize('options', [[], ['-e', 'app'], ['--environment', 'app']])
 @pytest.mark.parametrize('skip_first', [False, True])
 def test_dispatcher_skip_deps_keeps_checker_and_environment(tmp_path, options, skip_first):
@@ -1321,6 +1327,7 @@ def test_dispatcher_skip_deps_keeps_checker_and_environment(tmp_path, options, s
         )
 
 
+@pytest.mark.live_examples('The build checks read the shipped registry and catalogue.')
 def test_sequence_retains_the_source_checker_failure_barrier(tmp_path):
     env = sequence_sandbox(tmp_path)
     result = run_task(tmp_path, {**env, 'BASE_CHECK_RC': '23'}, 'app-lint')
