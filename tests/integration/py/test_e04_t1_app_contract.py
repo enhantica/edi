@@ -1165,6 +1165,7 @@ def test_adr_records_the_decision_and_comparison_plan():
         )
 
 
+@pytest.mark.live_examples('The app brings five examples itself, as they are now.')
 @pytest.mark.parametrize('name', example_table.FILES)
 def test_example_table_is_a_fresh_reading_of_the_project_files(name):
     # Before: digests of the old input files, replayed through each later change of them.
