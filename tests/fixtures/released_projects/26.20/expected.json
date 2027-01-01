@@ -1,0 +1,54 @@
+{
+ "version": "26.20",
+ "command": "PYTHONPATH=wheel-26.20 python tests/fixtures/released_projects/generate.py 26.20",
+ "projects": {
+  "parent_marks": {
+   "structures": [
+    "ordinary_both_unknown",
+    "ordinary_number_none",
+    "ordinary_number_unknown",
+    "ordinary_symbol_none",
+    "ordinary_symbol_unknown"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 41,
+     "chi_square": 121319.92181652687
+    }
+   }
+  },
+  "fitted": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 289.98669168112866
+    }
+   }
+  },
+  "scan": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 1139.3434980948343
+    }
+   }
+  },
+  "zero_counts": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 124446.65423907514
+    }
+   }
+  }
+ }
+}
