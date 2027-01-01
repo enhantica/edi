@@ -122,14 +122,18 @@ Item {
                 if (below.length === 0)
                     return null;
                 const top = Math.min(...below.map(item => place(item).y));
-                const row = below.filter(item => place(item).y < top + item.height / 2);
-                const left = Math.min(...row.map(item => place(item).x)), right = Math.max(...row.map(item => place(item).x + item.width));
+                const row = spanIn(label, below.filter(item => place(item).y < top + item.height / 2));
+                row.gap = top - (at.y + label.height - label.bottomPadding);
+                return row;
+            }
+            // Where a row of controls begins and ends in the column of a label.
+            function spanIn(label, row) {
+                const x = place(label).x, left = Math.min(...row.map(item => place(item).x)), right = Math.max(...row.map(item => place(item).x + item.width));
                 return {
                     names: row.map(item => item.objectName || item.text || String(item)),
-                    left: left - at.x,
-                    right: right - at.x - label.width,
-                    width: right - left,
-                    gap: top - (at.y + label.height - label.bottomPadding)
+                    left: left - x,
+                    right: right - x - label.width,
+                    width: right - left
                 };
             }
             function fills(row) {
@@ -169,6 +173,22 @@ Item {
                     gaps.push(row.gap);
                     controlWidths.push(row.width);
                     columns.push(at.x);
+                }
+                // The buttons that stand under no label: each row of them fills the column of the label above it.
+                const rows = {
+                    Updates: ["New version notice", ["preferences.checkUpdateNow"]],
+                    Advanced: ["Stored in", ["preferences.openSettingsFolder", "preferences.resetSettings"]]
+                };
+                if (rows[title]) {
+                    const [above, names] = rows[title], label = labelled(above);
+                    const row = names.map(name => findChild(dialog.contentItem, name));
+                    verify(row.every(item => item && inside(item) && Math.abs(place(item).y - place(row[0]).y) <= 1), title + " shows its buttons in one row: " + names);
+                    const span = spanIn(label, row);
+                    if (!fills(span))
+                        failures.push(title + " does not fill the column with its buttons: " + JSON.stringify(span));
+                    controlWidths.push(span.width);
+                    if (row.length > 1)
+                        verify(!fills(spanIn(label, row.slice(0, 1))) && !fills(spanIn(label, row.slice(1))), "Neither button of the pair fills the column by itself");
                 }
                 for (const combo of Render.descendants(dialog.contentItem).filter(item => inside(item) && typeof item.textAt === "function" && item.popup && typeof item.count === "number")) {
                     const textItem = combo.contentItemLabel || combo.contentItem;
