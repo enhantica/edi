@@ -1170,8 +1170,16 @@ function setupInstallPage(page) {
             folder.text = folderValue();
     }
     if (!installPageReady) {
-        if (license)
+        if (license) {
             license.checked = true;
+            // Ticking the box answers the refusal under it, which then goes.
+            license.toggled.connect(function (on) {
+                if (!on || !licenseRefused)
+                    return;
+                licenseRefused = false;
+                showNotice();
+            });
+        }
         if (shortcut) {
             gui.findChild(page, "ShortcutBox").visible = systemInfo.kernelType !== "darwin";
             shortcut.checked = true;
