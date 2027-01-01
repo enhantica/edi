@@ -4,6 +4,9 @@ The tables compare fits by edi, FullProf and diffraction-lib from the same start
 same structure model, data, excluded regions, background points, peak profile and free parameters wherever they
 can express them. A missing comparison has a reason below the table.
 
+The comparison was made once, and some examples have changed since then: their starting values and, in a few, the free
+parameters. A fit of today's example can therefore end at other numbers than its row here.
+
 ## How the numbers are computed
 
 The factors are not copied from the programs' own reports. `tools/comparison/fit_quality.py` recomputes them from
