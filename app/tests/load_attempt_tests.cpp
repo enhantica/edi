@@ -10571,12 +10571,14 @@ private slots:
         const auto angle = [&project]() -> const edi::Parameter& {
             return *project.experiments[0]->instrument.setup_monochromator_twotheta;
         };
-        QCOMPARE(static_cast<double>(angle().value), 26.569999999999997);
+        QCOMPARE(static_cast<double>(angle().value), 26.57);
         QCOMPARE(named(), 1);
         edi::save_project(project, root.string());
-        QVERIFY(stated(text()));
+        // lemans.irf gives CTHM = cos²2θ = 0.7999308969208705. By hand, arccos √CTHM = 26.56999999999999°, a worked out
+        // number, which has six significant digits (ADR-0152).
+        QVERIFY2(text().find("\n" + tag + " 26.57\n") != std::string::npos, text().c_str());
         project = open();
-        QCOMPARE(static_cast<double>(angle().value), 26.569999999999997);
+        QCOMPARE(static_cast<double>(angle().value), 26.57);
         QCOMPARE(named(), 0);
 
         // A zero the user sets is kept.

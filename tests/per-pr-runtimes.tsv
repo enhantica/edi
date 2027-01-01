@@ -238866,6 +238866,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_sourc
 0.040	tests/integration/py/test_instrument_file_replacement.py::test_an_old_cif_instrument_file_is_read_and_not_overwritten[python]
 0.020	tests/integration/py/test_instrument_file_replacement.py::test_another_name_of_an_experiment_does_not_let_it_be_replaced[link]
 0.010	tests/integration/py/test_instrument_file_replacement.py::test_another_name_of_an_experiment_does_not_let_it_be_replaced[upper-case-ending]
+UNMEASURED:awaiting-ci	tests/integration/py/test_instrument_file_replacement.py::test_monochromator_angle_comes_back_from_the_record_as_it_is_due[fullprof-26.57]
+UNMEASURED:awaiting-ci	tests/integration/py/test_instrument_file_replacement.py::test_monochromator_angle_comes_back_from_the_record_as_it_is_due[maud-26.5650511771]
 0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[cif11-apostrophe]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[cif11-double-quote]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[cif11-empty-block-code]
