@@ -743,8 +743,9 @@ Item {
                 popup.close();
                 tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }
-            verify(Math.abs((left + right) / 2 - chart.width / 2) <= 1,
-                   "The independent toolbar row is centred in the actual chart: " + JSON.stringify({left, right, width: chart.width}));
+            // ADR-0017: the selector row ends one em from the main area's right edge, and the toolbar is centred under it.
+            verify(selectorBox.width > 0 && Math.abs((left + right) / 2 - (selectorBox.x + selectorBox.width / 2)) <= 1,
+                   "The independent toolbar row is centred under the block selector's row: " + JSON.stringify({left, right, selector: [selectorBox.x, selectorBox.width], width: chart.width}));
         }
         Component {
             id: delayedViewportWidth
@@ -928,7 +929,9 @@ Item {
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "Every page at exactly the minimum has a completed frame");
             if (data.index > 0) {
                 const sidebar = findChild(pageBody(data.page), "workflow." + data.page + ".sidebarHost");
-                tryVerify(() => sidebar && Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1, 2000,
+                // It slides in from the side: its place counts as well as its width.
+                tryVerify(() => sidebar && Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1
+                          && Math.abs(sidebar.mapToItem(win.contentItem, 0, 0).x) <= 1, 2000,
                           "The selected sidebar is usable across the whole minimum-width page");
             }
             const current = pageBody(data.page), image = grabImage(win.contentItem);

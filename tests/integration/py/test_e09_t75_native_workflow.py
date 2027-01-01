@@ -25,6 +25,8 @@ from tests.integration.py.test_learning_path_ci import source_notebook_steps
 ROOT = Path(__file__).resolve().parents[3]
 CONSUMERS = ['audit', 'core', 'system', 'notebooks', 'cli-python', 'docs', 'app']
 SYSTEM_JOBS = {'linux-64': 'system', 'osx-arm64': 'system-macos'}
+# Linux also runs the long night tests, so it is cut finer (ADR-0147).
+SYSTEM_PARTS = {'linux-64': 44, 'osx-arm64': 24}
 APP_JOBS = {'linux-64': 'build-linux', 'osx-arm64': 'build-macos', 'win-64': 'build-windows'}
 NATIVE_JOBS = {sdk: name.replace('build-', 'native-') for sdk, name in APP_JOBS.items()}
 TEST_JOBS = {sdk: name.replace('build-', 'test-') for sdk, name in APP_JOBS.items()}
@@ -104,8 +106,10 @@ def require_hosted_platform(job, name, platform):
         expected_os = SDK_OS[platform]
         if name == 'system':
             matrix = job['strategy']['matrix']
-            assert matrix == {'part': list(range(1, 25))} and (
+            count = SYSTEM_PARTS[platform]
+            assert matrix == {'part': list(range(1, count + 1))} and (
                 job['env'].get('APP_PLATFORM') == expected_os
+                and job['env'].get('SYSTEM_PARTS') == count
             ), 'each system part binds exactly its prescribed OS and part once'
         assert [runner[1] for runner in runners] == [expected_os], (
             'each public native boundary must execute on its exact prescribed SDK platform'
