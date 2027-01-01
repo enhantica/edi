@@ -179,11 +179,11 @@ steps:
 - id: step-05
   action: Inspect its coefficients.
   python: |-
-    # TOF linear of wish_2_9 is about 10390 µs/Å, about twice that of wish_1_10
+    # TOF linear of wish_2_9 is about 10400 µs/Å, about twice that of wish_1_10
     print('calib_d_to_tof_offset', instrument.calib_d_to_tof_offset)
     print('calib_d_to_tof_linear', instrument.calib_d_to_tof_linear)
     print('calib_d_to_tof_quadratic', instrument.calib_d_to_tof_quadratic)
-  cli: '# TOF linear of wish_2_9 is about 10390 µs/Å, about twice that of wish_1_10
+  cli: '# TOF linear of wish_2_9 is about 10400 µs/Å, about twice that of wish_1_10
 
     awk ''/^data_/ {bank = ($0 == "data_wish_2_9")} bank && /^_instrument.calib/ {print FILENAME, $0}'' wish/experiments/wish.edi'
   interfaces:
