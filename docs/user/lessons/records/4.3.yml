@@ -185,8 +185,8 @@ steps:
     x11 to x23 (`_extinction.coefficient_11` to `_extinction.coefficient_23`), form a tensor, so the correction changes with
     the direction of each reflection in the crystal. As in SHELXL (Larson, 1970), it multiplies F² by [1 + 0.001 x F² λ³ /
     sin 2θ]^(-1/2), with x from the tensor, so it grows with λ³: at the same F² and 2θ, the extinction term at 4 Å is about
-    48 times that at 1.1 Å. In time of flight every reflection has its own λ, read in step 3. This example fits x11, x22 and
-    x33, all starting at 0.'
+    48 times that at 1.1 Å. In time of flight every reflection has its own λ, read in step 3. This example fits x11, x22 and x33, starting at
+    0.058, 0.014 and 0.0076, close to their fitted values.'
 - id: step-06
   action: Fit all six banks together.
   interfaces:
@@ -213,7 +213,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: Find reduced χ² of **30.27** (was 6570). Check **Success** for the six-bank fit. Close with **OK**.
+    text: Find reduced χ² of **30.27** (was about 1658). Check **Success** for the six-bank fit. Close with **OK**.
     page: analysis
     target: fit.results.value.3
     reads:
@@ -234,7 +234,7 @@ steps:
       far from it are the reflections to look at on **Pattern**.
     page: analysis
     target: singleCrystal.points
-  explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u., with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %. The CLI
+  explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u., with 135 free parameters. The reduced χ² drops from 1657.80 to 30.27 in 3 iterations, with wR(F²) 12.19 %. The CLI
     keeps the fit-time statistics in `taurine-fit.txt`.'
 - id: step-07
   action: Save the project and inspect the bank 1 extinction result.
@@ -272,7 +272,7 @@ steps:
     check: pick:parameters.category=Extinction
     tab: basic
   - title: Read the fitted x₁₁
-    text: 'The fitted **x₁₁** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x₂₂** and **x₃₃**
+    text: 'The fitted **x₁₁** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0.058. **x₂₂** and **x₃₃**
       are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on
       disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.'
     page: analysis
@@ -287,8 +287,8 @@ results:
   0.0076(15), in the `data_senju_1` block of `experiments/senju.edi`.
 - The saved `_fit_result` rows in `analysis/analysis.edi` count the 947 reflections above the threshold and give the reduced
   χ² 30.27 of the fit results.
-- 'Independent reference: FullProf 8.40 fits the same 947 reflections, with F² above 3 times its s.u., from the same start.
-  It converges in 40 cycles to χ² 30.1 and RF2w 12.2 %, with x11 0.0567, x22 0.0135 and x33 0.0071. Each of the 135 parameters
+- 'Independent reference: FullProf 8.40 fits the same 947 reflections, with F² above 3 times its s.u., from a start with the extinction terms
+  at 0. It converges in 40 cycles to χ² 30.1 and RF2w 12.2 %, with x11 0.0567, x22 0.0135 and x33 0.0071. Each of the 135 parameters
   is within 0.6 s.u. of the edi value.'
 - 'FullProf stops just above the minimum: its own reflection list gives a reduced χ² of 30.39, and edi goes on to 30.27. FullProf
   prints the s.u. of the scales and the extinction terms at a fifth, because this input gives them a codeword coefficient

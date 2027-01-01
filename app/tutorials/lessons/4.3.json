@@ -82,7 +82,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "Find reduced χ² of **30.27** (was 6570). Check **Success** for the six-bank fit. Close with **OK**.",
+          "text": "Find reduced χ² of **30.27** (was about 1658). Check **Success** for the six-bank fit. Close with **OK**.",
           "page": "analysis",
           "target": "fit.results.value.3",
           "reads": [
@@ -127,7 +127,7 @@
         },
         {
           "title": "Read the fitted x₁₁",
-          "text": "The fitted **x₁₁** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x₂₂** and **x₃₃** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.",
+          "text": "The fitted **x₁₁** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0.058. **x₂₂** and **x₃₃** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.",
           "page": "analysis",
           "target": "parameters.value@experiments.senju_1.extinction.coefficient_11",
           "tab": "basic"

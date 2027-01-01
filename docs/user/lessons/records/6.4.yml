@@ -281,8 +281,8 @@ steps:
     check: fit-done
   - title: Read the fit results
     expectChi2: 30.27
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6570 before
-      this fit). **Used** is lower than **Measured** because the fit leaves out the weakest reflections. Rint shows a dash
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was about 1658
+      before this fit). **Used** is lower than **Measured** because the fit leaves out the weakest reflections. Rint shows a dash
       because no equivalent reflections are merged.
     page: analysis
     target: fit.results.list
@@ -400,7 +400,7 @@ steps:
     model = Path('ties/experiments/senju.edi')
     head, followers = model.read_text().split('\ndata_senju_2\n', 1)
     import re
-    followers = re.sub(r'^(_extinction\.coefficient_(11|22|33)) 0\(\)$', r'\1 0', followers, flags=re.M)
+    followers = re.sub(r'^(_extinction\.coefficient_(11|22|33) \S+)\(\)$', r'\1', followers, flags=re.M)
     model.write_text(head + '\ndata_senju_2\n' + followers)
     PY
     # the first two alias rows and the first constraint row
