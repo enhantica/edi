@@ -7,6 +7,7 @@ import EdiChartReference 1.0
 import ReportAcceptance 1.0
 import PatternPolishAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "ApprovedPalette.js" as Approved
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
@@ -543,8 +544,26 @@ TestCase {
     }
     function test_factor_subscripts_in_chart_and_report() {
         open("tests/fixtures/fit_tables/five");
+        Style.Colors.theme = Style.Colors.LightTheme;
         page("analysis");
-        verify(Render.texts(Ui.page(appWindow)).some(item => /R<sub>wp<\/sub>/.test(item.text)), "The dataset line above the chart renders the Rwp subscript through Qt rich text");
+        let line;
+        tryVerify(() => (line = Ui.find(Ui.page(appWindow), "mainArea.blocks.line")) !== null && line.segments.length > 0, 3000,
+                  "Analysis draws the closed selector for the fitted experiment");
+        verify(waitForRendering(line), "The selector has reached the drawn frame");
+        const pieces = line.segments.map(piece => piece.chip?.label ?? piece.fitMark ?? piece.icon ?? piece.text);
+        compare(pieces, ["1", "ed:experiment", "fitted", "wish_1_10", "×1"],
+                "ADR-0134 and ADR-0017 give the fitted selector its number, flask, mark, name and dataset count");
+        compare(line.segments[4].chip.glyph, "ed:fit-single", "The one-dataset chip shows the Single fitting mode");
+        const labels = Render.texts(line);
+        verify(["1", "wish_1_10", "×1"].every(text => labels.some(item => item.text === text)),
+               "The fitted selector draws the authored number, full name and count");
+        const palette = ApplicationInfo.colourSchemeOrDefault(Preferences.colourScheme);
+        const measuredColour = Approved.activeColours(SettingsProof, palette, false)[0];
+        verify(labels.some(item => item.isIcon && item.text === "\ue20c" && String(item.color) === measuredColour),
+               "The fitted experiment's visible flask uses its approved measured-series colour");
+        verify(Render.descendants(line).some(item => item.shape === "fitted" && Ui.rendered(item)),
+               "The fitted selector paints the fitted mark");
+
         page("report");
         const report = Review.find(Ui.page(appWindow), "report.preview");
         verify(report !== null, "The actual Report page exposes its scrollable preview");
