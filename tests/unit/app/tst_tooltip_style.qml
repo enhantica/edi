@@ -497,8 +497,11 @@ TestCase {
         }
         compare(facts[0].textWidth, facts[1].textWidth, "Ordinary and warning tooltips share one actual maximum text width");
         compare(facts[2].textWidth, facts[3].textWidth, "Ordinary and warning tooltips share their window-constrained maximum width");
-        // Below its smallest size the window shows only the notice to make it larger.
+        // Below its smallest size the window shows only the notice to make it larger, which takes the
+        // pointer until the larger window is drawn.
         app.width = 1280;
+        app.update();
+        verify(waitForRendering(app.contentItem), "The enlarged window is drawn before the pointer enters its label");
         const label = lazyLabel.createObject(app.contentItem, {
             x: 120,
             y: 120
