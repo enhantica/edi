@@ -13,6 +13,7 @@ from tests.fixtures import experiment_blocks
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
 from tests.fixtures.web_parallel import science_identity as bridge
 from tests.fixtures.web_parallel.numeric import compare_scientific
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 CAPTURES = ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific'
@@ -131,7 +132,9 @@ def assert_omitted(raw, banks, index):
 def test_frozen_catalogue_coordinates_domains_and_omitted_raw_storage(case):
     fixture, conditioning, raw, original = capture(case)
     scientific = fixture['scientific']
-    blocks, banks = declarations(ROOT / fixture['project'], scientific, fixture['project_sha256'])
+    blocks, banks = declarations(
+        ROOT / fixed_source_path(fixture['project']), scientific, fixture['project_sha256']
+    )
     frozen_before = copy.deepcopy([fixture, conditioning, raw])
     assert_domains(fixture, conditioning, blocks)
     reordered = category_reordered(scientific)

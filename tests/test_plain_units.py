@@ -16,8 +16,10 @@ import edi
 import gemmi
 import pytest
 
+from tools.testing.project_fixtures import fixture_project
+
 ROOT = Path(__file__).parents[1]
-PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
+PROJECT = fixture_project('pd-neut-cwl_lamn-3t2')
 SCAN = ROOT / 'tests/fixtures/report_evolution/project'
 COEFFICIENT = 'microstructure_strain_coefficient.phase.S040.value'
 

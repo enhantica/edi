@@ -12,6 +12,7 @@ from tests.fixtures.metadata_transition import (
     task_inputs,
 )
 from tests.fixtures.stop_defaults import example_inputs
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -31,7 +32,7 @@ def _archived_default(name, data):
 def test_each_catalogue_source_pair_is_exact_and_idempotent(case):
     if case == 'lbco':
         for source_name, entry in example_inputs.rows().items():
-            current = (ROOT / source_name).read_bytes()
+            current = (ROOT / fixed_source_path(source_name)).read_bytes()
             before = entry['before_text'].encode()
 
             assert _archived_default(source_name, current) == before, (
