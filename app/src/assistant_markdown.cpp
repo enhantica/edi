@@ -1001,6 +1001,8 @@ void AssistantMarkdown::render() noexcept {
         // Before the text, which is laid out as it is set. The TextEdit gives the document its own mode at each change.
         const auto wrap = holds_long_run(source_) ? QTextOption::WrapAnywhere : QTextOption::WrapAtWordBoundaryOrAnywhere;
         if (document->defaultTextOption().wrapMode() != wrap) {
+            document->setPlainText({});  // else the message shown before is laid out with the new mode
+            if (!current()) return;
             if (auto* edit = target_ ? target_->parent() : nullptr) edit->setProperty("wrapMode", static_cast<int>(wrap));
             if (!current()) return;
             auto option = document->defaultTextOption();

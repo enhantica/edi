@@ -2599,6 +2599,8 @@ private slots:
             QTest::newRow(qPrintable(kind + "a long run")) << markdown << run << true;
             QTest::newRow(qPrintable(kind + "a long run between words")) << markdown << "Some words " + run + " and more" << true;
             QTest::newRow(qPrintable(kind + "a long address")) << markdown << "See https://example.org/" + QString(8000, u'a') << false;
+            QTest::newRow(qPrintable(kind + "the longest run kept with the words")) << markdown << QString(8192, u'x') << false;
+            QTest::newRow(qPrintable(kind + "one more letter")) << markdown << QString(8193, u'x') << true;
             QTest::newRow(qPrintable(kind + "many words")) << markdown << QString("word ").repeated(50000).trimmed() << false;
             QTest::newRow(qPrintable(kind + "Chinese")) << markdown << QString(20000, QChar(0x4e2d)) << false;
         }
@@ -2626,8 +2628,11 @@ private slots:
         QCOMPARE(target->textDocument()->toPlainText(), source);
         QCOMPARE(shown.selectedSource(3, 40), source.mid(3, 37));
         QCOMPARE(target->textDocument()->defaultTextOption().wrapMode() == QTextOption::WrapAnywhere, anywhere);
-        // The next message in the same row has its words whole again.
+        // The next message in the same row has its words whole again, and the one before is not laid out for it once more.
+        clock.restart();
         shown.setSource("Short words");
+        QVERIFY(target->textDocument()->size().height() > 0);
+        QVERIFY2(clock.elapsed() < 3000, qPrintable(QString::number(clock.elapsed())));
         QCOMPARE(target->textDocument()->defaultTextOption().wrapMode(), QTextOption::WrapAtWordBoundaryOrAnywhere);
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
