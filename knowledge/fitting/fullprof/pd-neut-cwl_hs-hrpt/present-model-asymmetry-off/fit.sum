@@ -1,0 +1,243 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 01/01/2027  Time: 08:01:45.180                              
+
+ => PCR file code: fit
+ => DAT file code: fit                  -> Relative contribution: 1.0000                                                            
+ => Title: pd-neut-cwl_hs-hrpt
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => The    5th default profile function was selected
+
+ => X-Y type of data: 2theta/TOF/E(Kev) Intens sigma for pattern:  1
+ => Analysis of refinement at the end
+ => Wavelengths:  1.89000 1.89000
+ => Cos(Monochromator angle)=   0.0000
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*   48.00
+ ==> Angular range, step and number of points:
+     2Thmin:      10.050000  2Thmax:     159.949997  Step:       0.050019  No. of points:   2999
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    3.782 g/cm3
+ => Scor: 2.3139
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:   28
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 hs                                      R -3 m              
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:   107  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Zn      0.00000(   0)  0.00000(   0)  0.50000(   0)  0.179( 64)  0.083(  0)    3
+ Cu      0.50000(   0)  0.00000(   0)  0.00000(   0)  1.400( 43)  0.250(  0)    9
+ O       0.20630(  15) -0.20630(  15)  0.06098(  13)  0.944( 44)  0.500(  0)   18
+ Cl      0.00000(   0)  0.00000(   0)  0.19671(  11)  1.255( 44)  0.167(  0)    6
+ H       0.13239(  15) -0.13239(  15)  0.08971(  12)  2.396( 46)  0.500(  0)   18
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              6.86121   0.00014
+                              6.86121   0.00014
+                             14.13520   0.00036
+                             90.00000   0.00000
+                             90.00000   0.00000
+                            120.00000   0.00000
+ 
+ => overall scale factor :  0.5085033     0.3077011E-02
+ => Eta(p-v) or m(p-vii) :    0.22859   0.02256
+ => Overall tem. factor  :    0.00000   0.00000
+ => Halfwidth parameters :    0.26648   0.00821
+                             -0.28557   0.01623
+                              0.35891   0.00744
+ => Preferred orientation:    0.00000   0.00000
+                              0.00000   0.00000
+ => Asymmetry parameters :    0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => X and y parameters   :    0.00299   0.00032
+                              0.00000   0.00000
+ => Strain parameters    :    0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => Size parameters (G,L):    0.00000   0.00000
+                              0.00000   0.00000
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.1092    0.0015
+ => Background Parameters (linear interpolation)  ==>
+                                 453.603        3.99517    
+                                 438.822        2.54035    
+                                 459.854        3.09727    
+                                 475.741        2.70705    
+                                 491.524        2.84189    
+                                 479.029        2.62574    
+                                 490.558        2.86120    
+                                 506.750        4.32975    
+                                 476.478        4.16578    
+ => Cos(2theta)-shift parameter :   0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle: 55 => MaxCycle:***
+ => N-P+C:  2971
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.10     Rwp:  5.14     Rexp:    3.57 Chi2:  2.08      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  10.7     Rwp:  10.7     Rexp:    7.39 Chi2:  2.08    
+ => Deviance:  0.616E+04     Dev*  :   2.074    
+ => DW-Stat.:    0.9759     DW-exp:     1.9054
+ => N-sigma of the GoF:       41.588
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:  2971
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.10     Rwp:  5.14     Rexp:    3.57 Chi2:  2.08      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  10.7     Rwp:  10.7     Rexp:    7.39 Chi2:  2.08    
+ => Deviance:  0.616E+04     Dev*  :   2.074    
+ => DW-Stat.:    0.9759     DW-exp:     1.9054
+ => N-sigma of the GoF:       41.588
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   2.08    
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     hs
+ => Bragg R-factor:   3.36       Vol:  576.280( 0.022)  Fract(%):  100.00( 0.86)
+ => Rf-factor=  2.44             ATZ:        1304.905   Brindley:  1.0000
+
+
+       ----------------------------------------------------
+       -    ANALYSIS OF THE REFINEMENT FOR PATTERN #  1   -
+       ----------------------------------------------------
+
+
+ => GLOBAL INDICATORS:
+
+    The first and last reflections appears at:
+    2theta(degrees)/T.O.F(microsecs)/Energy(KeV) =>         19.869       171.306
+    s (angstroms-1) =>     0.1826    1.0552
+    D (angstroms  ) =>     5.4777    0.9477
+    sin(theta/lamb) =>     0.0913    0.5276
+    Q (angstroms-1) =>     2.2941   13.2595
+
+    The average FWHM is:   0.9279  Fwhm(av)/step =  18.5584
+
+ => Sum(Yiobs-Yical):     1077.99    3390.69   -2157.64    4164.50 <- Four regions
+            Total ->      6475.54
+
+  Expected Rp (background uncorrected):     2.71 Observed->     4.10
+  Expected cRp(background   corrected):     7.08 Observed->    10.72
+  -> Ratio Rp/Exp=cRp/cExp:     1.51
+  Weighted Average Bragg R-factor:     3.36
+  Weighted Average      RF-factor:     2.44
+  Reduced Chi-square :     2.08
+
+ => Total number of "independent" reflections:    107
+    Effective number (account for resolution) of reflections: 
+                      at level p=1.00  :  65.9
+                      at level p=0.50  :  81.6
+                      at level p=0.25  :  90.0
+
+    A reflection contributes as x/(x+nearest), where "x"  
+    is the fraction of the total area of the current phase and 
+   "nearest" is the number of adjacent reflections verifying the formula:
+
+    Postn-p*FWHM <= Postn(adjacent) <= Postn+p*FWHM 
+
+   "nearest" is weighted by the corresponding "x(s)" 
+
+ =>             Number of global  refined parameters:     10
+                Number of profile refined parameters:      8
+    Number of intensity-affecting refined parameters:     10
+      (Preferred orientation belongs to this class)   
+
+ => (Effective Number of reflections)/(Number of intensity parameters)= refni
+      Ratio ( Optimistic view,p=0.25):    9.0
+      Ratio (Pessimistic view,p=1.00):    6.6
+      Ratio (   Eclectic view,p=0.50):    8.2
+
+ => PHASE DEPENDENT INDICATORS:
+
+ => Positions and FWHM of the sharpest reflection
+
+     Phase  2Theta/TOF  FWHM     Q       DQ      Delta   Dd/d(%)
+
+       1      56.99   0.5314   3.1723  0.02710  0.02042  0.854
+
+   Q ,DQ(FWHM in Q-space) and Delta are given in 1/angstroms
+ Delta is the expected step between consecutive reflections at Q
+
+ Phase    %Cont  Nintdp  Nprofp   Nref      Enref(Effective)
+                                         R:p=1  R:p=1/2  R:p=1/4
+     1  100.00      10       8     107   65.93   81.58   90.00
+                                          6.59    8.16    9.00
+  Where:
+  %Cont: percentage of the total integrated intensity (100x)
+ Nintdp: Number of intensity-affecting refined parameters
+ Nprofp: Number of profile refined parameters
+   Nref: Number "independent" contributing reflections
+  Enref: Effective Number of reflections for each p-value
+R:p=1/n: Ratio Enref(Effective)/Nintdp <- "Solvability Index" 
+
+
+ => ANALYSIS OF STANDARD DEVIATIONS
+
+    Phase:  1 Degrees of freedom for p=1, 1/2, 1/4:            55.93           71.58           80.00
+              Chi2 based on integrated intensities:            30.86           24.11           21.57
+              Calculated with Scott'S FORMULA     :    58.12   45.63   40.94
+
+ => Standard deviations concern the PRECISION of parameters and
+    represent ACCURACY only if there is no systematic errors
+    A better estimate of the accuracy of structural parameters
+    is obtained multiplying sigmas by the parameter SCOR
+ -> SCOR =   2.3139 { Berar'S FORMULA}
+ -> SCOR =   4.3079 {Pawley'S FORMULA}
+ -> Application of modified Scott'S FORMULA
+    SCOR(p=1,1/2,1/4) =             3.85            3.41            3.22
+    SCOR(expected Si) =       5.2874      4.6850      4.4374
+   Warning! Do not take into account Scott'S SCOR
+            These indicators are under test....
+
+ => ANALYSIS OF CORRELATED PARAMETERS 
+
+  -> The parameter:   13 appears   2 times
+  -> The parameter:   18 appears   2 times
+  -> The parameter:   26 appears   3 times
+  -> The number of correlated parameters is :   3
+
+ => Your refinement seems to be very good!
+
+ 
+              CPU Time:     9.582 seconds
+                            0.160 minutes
+
+ => Run finished at:     Date: 01/01/2027  Time: 08:01:54.755                              
