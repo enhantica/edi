@@ -1,5 +1,5 @@
 {
- "about": "Every item a fixture project gives and edi reads, with what the engine's dictionary says it holds: a value (a number, a flag, a choice, an operation or the name of something else), a name of its own, or free text. 'not_read' lists the items edi writes but does not read, or carries as they are.",
+ "about": "Every item a fixture project gives and edi reads, with what the engine's dictionary says it holds: a value (a number, a flag, a choice, an operation or the name of something else), a name of its own, or free text. 'not_read' lists the items edi writes but does not read, or carries as they are. The parent's number and the signed site symmetry have their cases in test_magnetic_token_consumer_inventory.py.",
  "items": [
   {
    "item": "_absorption.abscor1",
@@ -72,12 +72,6 @@
    "kind": "value",
    "project": "tests/fixtures/fitting_correctness/single_crystal",
    "file": "structures/phase.edi"
-  },
-  {
-   "item": "_atom_site.signed_site_symmetry",
-   "kind": "value",
-   "project": "tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b/project",
-   "file": "structures/Ho2BaNiO5_14_80.edi"
   },
   {
    "item": "_atom_site.type_symbol",
@@ -160,8 +154,8 @@
   {
    "item": "_atom_site_moment.symmform",
    "kind": "value",
-   "project": "tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b/project",
-   "file": "structures/Ho2BaNiO5_14_80.edi"
+   "project": "tests/fixtures/magnetic_stall/frame",
+   "file": "structures/cosio.edi"
   },
   {
    "item": "_background.coef",
@@ -1411,12 +1405,6 @@
    "file": "structures/cosio.edi"
   },
   {
-   "item": "_parent_space_group.IT_number",
-   "kind": "value",
-   "project": "tests/fixtures/magnetic_pnma/propagation-project",
-   "file": "structures/cosio.edi"
-  },
-  {
    "item": "_parent_space_group.child_transform_Pp_abc",
    "kind": "value",
    "project": "tests/fixtures/magnetic_pnma/propagation-project",
@@ -1922,8 +1910,8 @@
   {
    "item": "_space_group_magn.name_OG",
    "kind": "text",
-   "project": "tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b/project",
-   "file": "structures/Ho2BaNiO5_14_80.edi"
+   "project": "tests/fixtures/magnetic_pnma/app-project",
+   "file": "structures/cosio.edi"
   },
   {
    "item": "_space_group_magn.name_UNI",
@@ -1940,8 +1928,8 @@
   {
    "item": "_space_group_magn.number_OG",
    "kind": "text",
-   "project": "tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b/project",
-   "file": "structures/Ho2BaNiO5_14_80.edi"
+   "project": "tests/fixtures/magnetic_pnma/app-project",
+   "file": "structures/cosio.edi"
   },
   {
    "item": "_space_group_magn.point_group_name_UNI",

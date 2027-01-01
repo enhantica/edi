@@ -104,8 +104,8 @@ def open_and_save(project, saved):
 
 
 @cache
-def outcomes(item):
-    """Open and save the project of an item once with each spelling in place of its value."""
+def outcome(item, token):
+    """Open and save the project of an item with `token` in place of its value."""
     entry = next(each for each in ITEMS if each['item'] == item)
     with tempfile.TemporaryDirectory() as folder:
         project, saved = Path(folder) / 'project', Path(folder) / 'saved'
@@ -114,18 +114,17 @@ def outcomes(item):
         text = file.read_text()
         if 'added' in entry:
             text = text.rstrip() + '\n\n' + entry['added']
-        file.write_text(text)
-        open_and_save(project, saved)  # the value as it stands is read
-        found = {}
-        for name, token in {**{key: token for key, (token, _) in QUOTED.items()}, **BARE}.items():
-            file.write_text(with_token(text, item, token))
-            try:
-                told = open_and_save(project, saved)
-            except REFUSALS as error:
-                found[name] = Outcome(str(error), [], '')
-                continue
-            found[name] = Outcome(None, saved_tokens(saved / entry['file'], item)[:1], told)
-    return found
+        file.write_text(with_token(text, item, token))
+        try:
+            told = open_and_save(project, saved)
+        except REFUSALS as error:
+            return Outcome(str(error), [], '')
+        return Outcome(None, saved_tokens(saved / entry['file'], item)[:1], told)
+
+
+def quoted_outcomes(item, mark):
+    """Return what becomes of an item for each way of quoting `mark`, by the token given."""
+    return {token: outcome(item, token) for token, text in QUOTED.values() if text == mark}
 
 
 def saved_tokens(path, item):
