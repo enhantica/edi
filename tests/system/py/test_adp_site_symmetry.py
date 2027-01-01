@@ -22,21 +22,6 @@ def assert_subspace(values, row, kind):
     )
 
 
-def as_saved(values, basis, indices):
-    """Return the tensor as a project file gives it: the independent terms with six digits."""
-    written = [float(f'{value:.6g}') for value in values[indices]]
-    return basis @ np.linalg.solve(basis[indices], written)
-
-
-def own_cell(project, row):
-    """Return the row with the cell the project has, which a save writes with six digits too."""
-    cell = project.structures[0].cell
-    names = [f'length_{axis}' for axis in 'abc'] + [
-        f'angle_{angle}' for angle in ('alpha', 'beta', 'gamma')
-    ]
-    return row | {'cell': [getattr(cell, name).value for name in names]}
-
-
 def assert_tensor(project, row, kind, atom, expected=None):
     assert model.site(project, atom).adp_type == kind, (
         'Every tensor must retain its declared ADP representation'
@@ -71,7 +56,7 @@ def assert_tensor(project, row, kind, atom, expected=None):
             parameter.free = True
             assert not parameter.free, 'A symmetry follower must remain outside the free set'
     iso = model.site(project, atom).adp_iso
-    equivalent = model.equivalent(own_cell(project, row), kind, values)
+    equivalent = model.equivalent(row, kind, values)
     assert iso.value == pytest.approx(equivalent, rel=2e-12, abs=2e-13), (
         'Beq or Ueq must use the complete tensor and the nonorthogonal metric'
     )
@@ -135,8 +120,9 @@ def test_each_edit_updates_followers_equivalent_and_saved_reload(tmp_path, name,
             destination = tmp_path / f'saved-{atom}-{generation}'
             project.save_as(destination)
             project = ENGINE.Project.load(destination)
-            assert_tensor(project, row, kind, atom, as_saved(expected, basis, indices))
-            assert_tensor(project, row, kind, 1 - atom, as_saved(old_other, basis, indices))
+            # A value typed and never fitted keeps its digits in the saved file.
+            assert_tensor(project, row, kind, atom, expected)
+            assert_tensor(project, row, kind, 1 - atom, old_other)
 
 
 @pytest.mark.parametrize(
