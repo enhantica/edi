@@ -2588,6 +2588,48 @@ private slots:
         QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
         QCOMPARE(changes.size(), 1);
     }
+    // Qt reads a run without a possible break to its end for each of its lines: 256 KB took about ten seconds.
+    void aLongRunWithoutABreakIsLaidOutAtOnce_data() {
+        QTest::addColumn<bool>("markdown");
+        QTest::addColumn<QString>("source");
+        QTest::addColumn<bool>("anywhere");
+        const QString run(256 * 1024, u'x');
+        for (const bool markdown : {true, false}) {
+            const QString kind = markdown ? "reply, " : "user's message, ";
+            QTest::newRow(qPrintable(kind + "a long run")) << markdown << run << true;
+            QTest::newRow(qPrintable(kind + "a long run between words")) << markdown << "Some words " + run + " and more" << true;
+            QTest::newRow(qPrintable(kind + "a long address")) << markdown << "See https://example.org/" + QString(8000, u'a') << false;
+            QTest::newRow(qPrintable(kind + "many words")) << markdown << QString("word ").repeated(50000).trimmed() << false;
+            QTest::newRow(qPrintable(kind + "Chinese")) << markdown << QString(20000, QChar(0x4e2d)) << false;
+        }
+    }
+    void aLongRunWithoutABreakIsLaidOutAtOnce() {
+        QFETCH(bool, markdown);
+        QFETCH(QString, source);
+        QFETCH(bool, anywhere);
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit { width: 560; readOnly: true; wrapMode: TextEdit.Wrap }", QUrl());
+        QScopedPointer<QObject> object(component.create());
+        auto* editor = qobject_cast<QQuickItem*>(object.data());
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        auto* target = editor->property("textDocument").value<QQuickTextDocument*>();
+        edi_app::AssistantMarkdown shown(editor);
+        shown.setEditor(editor);
+        shown.setDocument(target);
+        shown.setMarkdown(markdown);
+        QElapsedTimer clock;
+        clock.start();
+        shown.setSource(source);
+        QVERIFY(target->textDocument()->size().height() > 0);
+        QVERIFY2(clock.elapsed() < 3000, qPrintable(QString::number(clock.elapsed())));
+        QCOMPARE(target->textDocument()->toPlainText(), source);
+        QCOMPARE(shown.selectedSource(3, 40), source.mid(3, 37));
+        QCOMPARE(target->textDocument()->defaultTextOption().wrapMode() == QTextOption::WrapAnywhere, anywhere);
+        // The next message in the same row has its words whole again.
+        shown.setSource("Short words");
+        QCOMPARE(target->textDocument()->defaultTextOption().wrapMode(), QTextOption::WrapAtWordBoundaryOrAnywhere);
+    }
     // Reports older conversations saved as plain text, each with every parameter's value.
     void savedFitReportIsShownAsTables_data() {
         QTest::addColumn<QString>("file");

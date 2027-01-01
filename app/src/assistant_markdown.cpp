@@ -32,6 +32,7 @@
 #include <optional>
 #include <utility>
 #include <QTextBlock>
+#include <QTextBoundaryFinder>
 #include <QTextList>
 #include <QTextTable>
 #include <QTextOption>
@@ -780,10 +781,6 @@ void AssistantMarkdown::formatPresentation() {
     const auto revision = presentation_revision_;
     if (!document) return;
     const auto current = [&] { return receiver && document && receiver->document_ == document && receiver->presentation_revision_ == revision; };
-    auto option = document->defaultTextOption();
-    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    document->setDefaultTextOption(option);
-        if (!current()) return;
     const auto body_font = document->defaultFont();
     const QFontMetricsF body_metrics(body_font);
     const qreal line = body_metrics.height();
@@ -973,6 +970,25 @@ void AssistantMarkdown::setMarkdown(bool markdown) {
     ++presentation_revision_;
     render();
 }
+namespace {
+// Qt reads a run without a possible line break to its end for each of its lines: 256 KB kept the app busy for seconds.
+// Broken anywhere it reads each line once, and such a run has the same lines either way.
+bool holds_long_run(const QString& text) {
+    constexpr qsizetype longest = 8192;
+    qsizetype start = 0;
+    for (qsizetype end = 0; end <= text.size(); ++end) {
+        if (end < text.size() && !text[end].isSpace()) continue;
+        if (end - start > longest) {
+            // Chinese and the like break without a space.
+            QTextBoundaryFinder breaks(QTextBoundaryFinder::Line, QStringView(text).sliced(start, end - start));
+            for (qsizetype last = 0, next = breaks.toNextBoundary(); next >= 0; last = std::exchange(next, breaks.toNextBoundary()))
+                if (next - last > longest) return true;
+        }
+        start = end + 1;
+    }
+    return false;
+}
+}  // namespace
 void AssistantMarkdown::render() noexcept {
     const QPointer<AssistantMarkdown> receiver(this);
     const QPointer<QTextDocument> document(document_);
@@ -982,6 +998,16 @@ void AssistantMarkdown::render() noexcept {
     MathSource captured;bool parsed=false;
     const auto restoreMetadata=[&]{restoreMathMetadata(document,captured,current);};
     try {
+        // Before the text, which is laid out as it is set. The TextEdit gives the document its own mode at each change.
+        const auto wrap = holds_long_run(source_) ? QTextOption::WrapAnywhere : QTextOption::WrapAtWordBoundaryOrAnywhere;
+        if (document->defaultTextOption().wrapMode() != wrap) {
+            if (auto* edit = target_ ? target_->parent() : nullptr) edit->setProperty("wrapMode", static_cast<int>(wrap));
+            if (!current()) return;
+            auto option = document->defaultTextOption();
+            option.setWrapMode(wrap);
+            document->setDefaultTextOption(option);
+            if (!current()) return;
+        }
         math_text_width_=document->textWidth();
         auto* passive=static_cast<PassiveDocument*>(document.data());passive->beginMath();
         if (!markdown_) { document->setPlainText(source_);passive->endMath(); return; }
