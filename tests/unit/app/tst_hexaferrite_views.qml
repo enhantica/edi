@@ -389,17 +389,20 @@ TestCase {
             verify(index >= 0, "The ordinary experiment list has the bank to remove: " + name);
             project.removeExperiment(index);
             const confirmation = Ui.experimentDialog(test, app, "experiments.removeData");
+            const question = confirmation.consequence;
             confirmation.accept();
             tryVerify(() => !Ui.itemsWithProperty(Ui.windowRoot(app), "owner").some(item =>
                 item.owner?.objectName === "experiments.removeData" && item.owner.visible), 5000,
                       "The confirmed removal dialog leaves the pointer path before returning to Report");
+            return question;
         };
         const remove = name => {
-            confirmRemoval(name);
+            const question = confirmRemoval(name);
             tryVerify(() => !hasExperiment(name), 5000,
                       "Confirming removal takes the named measured bank out of the model");
+            return question;
         };
-        const prior = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
+        let prior = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
         const experimentPageShows = names => {
             const table = Ui.control(Probe, app, "experiments.list");
             return table && table.count === names.length && names.every((name, index) => {
@@ -409,24 +412,24 @@ TestCase {
             });
         };
         if (data.viewed) {
-            confirmRemoval("sxrd");
+            // The names the tutorial's analysis.edi gives to the widths of sxrd go with it, and the question says so first
+            // (ADR-0024).
+            const question = remove("sxrd");
+            verify(/measured data are removed/i.test(question), "The question says that the measured data go: " + question);
+            for (const name of ["sx_width_u", "sx_width_v", "sx_width_w"])
+                verify(new RegExp("\\b" + name + "\\b").test(question.split(/\balias(?:es)?\b/)[1] ?? ""),
+                       "The question names the alias that goes with the synchrotron bank, " + name + ": " + question);
+            for (const name of ["sx_width_v", "sx_width_w"])
+                verify(new RegExp("\\b" + name + "\\b").test(question.split(/\balias(?:es)?\b/)[0].split(/\bconstraints?\b/)[1] ?? ""),
+                       "The question names the constraint that goes with the synchrotron bank, " + name + ": " + question);
+            prior = prior.filter(name => name !== "sxrd");
+            tryVerify(() => !project.calculating && project.readyForEdit() && experimentPageShows(prior), 15000,
+                      "After the yes the synchrotron bank is gone from the project and from the Experiment page");
             const refusal = findChild(app, "refusal.dialog");
-            verify(refusal, "The app has a visible change diagnostic surface");
-            tryCompare(refusal, "opened", true, 15000,
-                       "The rejected synchrotron removal opens the actual change diagnostic");
-            tryVerify(() => !project.calculating && project.readyForEdit() && hasExperiment("sxrd"), 15000,
-                      "The refused synchrotron removal is rolled back before judging the final diagnostic");
-            const message = findChild(refusal.contentItem, "refusal.dialog.message");
-            tryVerify(() => message && Ui.rendered(message) && /change was undone/i.test(message.text) &&
-                      /alias ['‘]sx_width_u['’]/i.test(message.text) && /sxrd\.[\w.]*broad_gauss_u/i.test(message.text),
-                      5000, "The final visible rollback diagnostic explains the referenced sx_width_u alias: " + (message?.text ?? ""));
-            refusal.close();
-            tryCompare(refusal, "visible", false, 5000, "The rollback diagnostic closes before the next removal");
-            tryVerify(() => !project.calculating && project.readyForEdit() &&
-                      hasExperiment("sxrd") && experimentPageShows(prior), 15000,
-                      "After rollback the synchrotron bank remains in the project and on the Experiment page");
+            verify(refusal === null || !refusal.visible, "An agreed removal is not refused");
         }
-        remove(data.remove);
+        const asked = remove(data.remove);
+        verify(!/\b(alias|constraint)/.test(asked), "A bank no name points into goes alone: " + asked);
         tryVerify(() => !project.calculating && project.readyForEdit(), 15000,
                   "The first ordinary edit settles while Report is away");
         if (data.viewed) {

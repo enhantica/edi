@@ -357822,6 +357822,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/py/test_lesson_standalone_commands.
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-False-0]
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-False-7]
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-True-None]
+UNMEASURED:awaiting-ci	tests/unit/py/test_operation_entry_census.py::test_a_removal_without_the_answer_is_found
 0.000	tests/unit/py/test_operation_entry_census.py::test_project_entry_census_requires_a_shown_fit_disposition
 0.040	tests/unit/py/test_operation_entry_census.py::test_project_preparations_have_a_visible_shown_fit_refusal_before_work
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[FitViewModel]
