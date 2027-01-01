@@ -18422,6 +18422,9 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             throw std::invalid_argument("edi fit: every count of '" + experiment().name.value() +
                                         "' is zero, so there is nothing to fit");
         }
+    } else if (only_zero_counts(experiment().reflections->intensity_meas.get())) {
+        throw std::invalid_argument("edi fit: every intensity of '" + experiment().name.value() +
+                                    "' is zero, so there is nothing to fit");
     }
     if (!experiments.empty() && !single_crystal) {
         require_auto_background_for(experiment(), grid, observed);  // the one experiment a single fit fits
@@ -19774,6 +19777,12 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         if (single_crystals && phases) {
             throw std::invalid_argument(
                 "edi fit_joint: single crystals fit over one structure, each linking it once and enabled");
+        }
+        for (const auto& experiment : experiments) {
+            if (experiment->reflections && only_zero_counts(experiment->reflections->intensity_meas.get())) {
+                throw std::invalid_argument("edi fit_joint: every intensity of '" + experiment->name.value() +
+                                            "' is zero, so there is nothing to fit in it");
+            }
         }
         crysta::Project project = [&]() -> crysta::Project {
             if (phases) {

@@ -460,6 +460,9 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
         else if (experiment->data && only_zero_counts(experiment->data->intensity_meas.get()))
             return "missing_prerequisite: every count of '" + std::string(experiment->name.value()) +
                    "' is zero, so there is nothing to fit";
+        else if (experiment->reflections && only_zero_counts(experiment->reflections->intensity_meas.get()))
+            return "missing_prerequisite: every intensity of '" + std::string(experiment->name.value()) +
+                   "' is zero, so there is nothing to fit";
     return {};
 }
 
