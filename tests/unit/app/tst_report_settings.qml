@@ -2,6 +2,7 @@
 import QtQuick
 import "TooltipSettings.js" as TooltipSettings
 import "ApprovedPalette.js" as Approved
+import QtQuick.Templates as T
 import QtQuick.Window
 import QtCore
 import QtTest
@@ -103,6 +104,37 @@ Item {
             const buttons = Render.descendants(dialog.contentItem).filter(item => /^preferences\.tab\./.test(item.objectName));
             compare(buttons.map(item => item.text), tabs.map(tab => tab[0]), "Preferences shows its seven tabs in the decided order");
             const failures = [], gaps = [], controlWidths = [], rowHeights = [], columns = [];
+            function place(item) {
+                return item.mapToItem(dialog.contentItem, 0, 0);
+            }
+            // The boxes, buttons and read-only texts of a field, without the layout items that hold them.
+            function controls(item) {
+                if (!item.visible || item.width <= 0 || item.height <= 0)
+                    return [];
+                if (item instanceof T.Control || item instanceof Text && item.text !== "")
+                    return [item];
+                return item.children.reduce((found, child) => found.concat(controls(child)), []);
+            }
+            // The first row of real controls below a label runs from the label's left edge to its right edge.
+            function firstRow(label) {
+                const at = place(label);
+                const below = controls(label.parent).filter(item => item !== label && place(item).y > at.y);
+                if (below.length === 0)
+                    return null;
+                const top = Math.min(...below.map(item => place(item).y));
+                const row = below.filter(item => place(item).y < top + item.height / 2);
+                const left = Math.min(...row.map(item => place(item).x)), right = Math.max(...row.map(item => place(item).x + item.width));
+                return {
+                    names: row.map(item => item.objectName || item.text || String(item)),
+                    left: left - at.x,
+                    right: right - at.x - label.width,
+                    width: right - left,
+                    gap: top - (at.y + label.height - label.bottomPadding)
+                };
+            }
+            function fills(row) {
+                return Math.abs(row.left) <= 1 && Math.abs(row.right) <= 1;
+            }
             for (let t = 0; t < tabs.length; ++t) {
                 const [title, labels] = tabs[t];
                 mouseClick(buttons[t], buttons[t].width / 2, buttons[t].height / 2);
@@ -113,9 +145,6 @@ Item {
                 }
                 wait(0);
                 verify(waitForPolish(dialog.contentItem), "The settled Preferences tab geometry is polished before it is measured");
-                function place(item) {
-                    return item.mapToItem(dialog.contentItem, 0, 0);
-                }
                 function inside(item) {
                     const at = place(item);
                     return item.visible && at.x >= 0 && at.y >= 0 && at.x + item.width <= dialog.contentItem.width + 0.5 && at.y + item.height <= dialog.contentItem.height + 0.5;
@@ -128,14 +157,17 @@ Item {
                     const label = labelled(text), at = place(label);
                     if (label.truncated)
                         failures.push(title + " cuts its label " + text);
-                    // The nearest item that starts below the label at the same left edge is its control.
-                    const control = Render.descendants(label.parent).filter(item => item !== label && item.visible && item.width > 0 && item.height > 0 && place(item).y >= at.y + label.height - 0.5 && Math.abs(place(item).x - at.x) <= 1).sort((a, b) => place(a).y - place(b).y || b.width - a.width)[0];
-                    if (!control) {
+                    const row = firstRow(label);
+                    if (row === null) {
                         failures.push(title + " has no control below its label " + text);
                         continue;
                     }
-                    gaps.push(place(control).y - at.y - label.height);
-                    controlWidths.push(control.width);
+                    if (!fills(row))
+                        failures.push(title + " does not fill the column below " + text + ": " + JSON.stringify(row));
+                    if (row.gap <= 0)
+                        failures.push(title + " has no gap below its label " + text + ": " + JSON.stringify(row));
+                    gaps.push(row.gap);
+                    controlWidths.push(row.width);
                     columns.push(at.x);
                 }
                 for (const combo of Render.descendants(dialog.contentItem).filter(item => inside(item) && typeof item.textAt === "function" && item.popup && typeof item.count === "number")) {
@@ -160,6 +192,19 @@ Item {
             const edges = columns.reduce((found, x) => found.some(edge => Math.abs(edge - x) <= 1) ? found : found.concat(x), []);
             if (edges.length !== 2)
                 failures.push("The rows of every tab start at the same two left edges; actual=" + JSON.stringify(edges));
+            // The measurement sees a box of half the width, and one that starts inside the column.
+            mouseClick(buttons[0], buttons[0].width / 2, buttons[0].height / 2);
+            tryCompare(buttons[0], "checked", true, 2000, "Pointer input opens the first Preferences tab again");
+            wait(0);
+            verify(SettingsProof.stepAnimationClock(2000), "The first Preferences tab settles again");
+            const box = findChild(dialog.contentItem, "preferences.theme"), boxLabel = Render.texts(dialog.contentItem).find(item => item.text === "Theme");
+            verify(fills(firstRow(boxLabel)), "The theme box fills its column before it is changed");
+            const whole = box.width;
+            box.width = whole / 2;
+            verify(!fills(firstRow(boxLabel)), "A box at half the column width is found");
+            box.width = whole;
+            box.x = whole / 4;
+            verify(!fills(firstRow(boxLabel)), "A box that does not start at the column's edge is found");
             SettingsProof.endAnimationClock();
             EaStyle.Colors.theme = oldTheme;
             compare(failures.length, 0, "Preferences keeps one layout across all tabs, a label above each control, and displays every longest item plus its arrow; actual " + failures.join("; "));
