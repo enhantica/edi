@@ -510,8 +510,8 @@ def test_three_enabled_fractions_keep_hill_howard_normalization_and_saved_values
     np.testing.assert_allclose(
         [float(line.split()[-1]) for line in match[1].splitlines()],
         wanted,
-        rtol=2e-12,
-        atol=1e-14,
+        rtol=5e-6,  # a saved fraction without an uncertainty has six digits
+        atol=0,
         err_msg='Every multiphase saved fraction retains its independently normalized value',
     )
 
