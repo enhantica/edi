@@ -10251,18 +10251,31 @@ private slots:
         QVERIFY(root.isValid());
         const QString source = root.filePath(QStringLiteral("run.h5"));
         QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
-        // Only the background is fitted: the patterns are flat.
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        // Only one background parameter is fitted: the patterns are flat.
         const QString start = root.filePath(QStringLiteral("start"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
+        QVERIFY(session.createProject(QStringLiteral("other"), {}));
         {
-            edi::Project flat = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-xray-cwl_ceo2-round-robin_sample/project");
-            for (const edi::NamedSlot& slot : edi::named_slots(flat))
-                slot.parameter->free = slot.unique_name.ends_with(".background.1.coef");
+            edi::Project flat = edi::load_project(start.toStdString());
+            edi::set_fitting_mode(flat, "sequential");  // a linked series is fitted one by one until the user switches
+            bool one = false;
+            for (const edi::NamedSlot& slot : edi::named_slots(flat)) {
+                const bool first = !one && slot.unique_name.find(".background.") != std::string::npos;
+                slot.parameter->free = first;
+                one = one || first;
+            }
+            QVERIFY(one);
             edi::save_project(flat, start.toStdString());
         }
-        edi_app::Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
-        QCOMPARE(openWithSeries(session, source, false), QString());
         auto* open = session.project();
+        // Still linked: a copy made by the first save would hide the fault this test is for.
+        QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(
+                               start.toStdString(), open->project().experiments.front()->data_path)))
+                     .canonicalFilePath(),
+                 QFileInfo(source).canonicalFilePath());
         const auto settled = [&open] { return !open->fit()->running() && !open->calculating() && open->readyForEdit(); };
         const auto showEvery = [&] {
             for (const int at : {1, 2, 0}) {
