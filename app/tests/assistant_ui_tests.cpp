@@ -4480,7 +4480,7 @@ private slots:
             done = (a->value() != a_before) + (b->value() != b_before);
         };
         QList<QJsonObject> answers;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"), storage.filePath("receipt"),
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"), storage.filePath("receipt"),
                     {QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", values}}}}}, true, answers, watch, settled);
         if (QTest::currentTestFailed()) return;
         QVERIFY2(clicked, "The user clicked in time");

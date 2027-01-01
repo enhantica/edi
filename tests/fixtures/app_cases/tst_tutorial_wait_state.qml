@@ -6,6 +6,7 @@ import QtTest
 import EasyApplication.Gui.Globals as EaGlobals
 
 import edi.app
+import "../projects/ExampleRoots.js" as ExampleRoots
 
 TestCase {
     name: "TutorialWaitState"
@@ -1102,7 +1103,7 @@ TestCase {
     // experiment of its next fit in it too.
     function test_a_stopped_change_of_cards_leaves_the_project_alone() {
         tryVerify(() => panel.tutorial === null);
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-xray-cwl_pbso4-d1a-lab/project")), Session.lastError);
         tryVerify(() => Session.project?.experiments.count === 2);
         const mine = Session.project;
         mine.currentExperimentIndex = 0;
@@ -1209,7 +1210,7 @@ TestCase {
 
     // The user was quicker than Next: the line's question is up, and Next chooses no line a second time.
     function test_next_does_not_choose_a_line_twice() {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20/project")), Session.lastError);
         AppState.open(AppState.Page.Experiment);
         begin(["", "web-dialog:data", ""].map(check => ({
                     page: "experiment",

@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 
 import edi.app
+import "../projects/ExampleRoots.js" as ExampleRoots
 
 // A tutorial's card in the lessons' own steps on a view: where it is drawn, it lies neither over a bar, the tabs nor over
 // the data its step names, also once it was dragged, the window resized, the other side shown or another page opened. What
@@ -28,7 +29,7 @@ TestCase {
         openExample("pd-neut-cwl_lbco-hrpt");
     }
     function openExample(name) {
-        verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`)), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl(`${name}/project`)), Session.lastError);
         tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 60000);
         // The pages are built one after another.
         tryVerify(() => named("appBar.tab.report")[0].enabled, 60000);
