@@ -242575,6 +242575,9 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference_contracts.py::test_promotion_requires_complete_single_attempt
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference_contracts.py::test_python_index_exposes_only_public_hash_bound_wheels
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference_contracts.py::test_skill_checker_refuses_an_independently_missing_target
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was[26.21-mixed_displacements-calc]
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was[26.21-mixed_displacements-fit]
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was[26.21-mixed_displacements-undo]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_every_listed_release_has_its_projects
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_is_the_same_after_a_save[26.17-fitted]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_is_the_same_after_a_save[26.17-parent_marks]
@@ -242610,7 +242613,10 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_proj
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_opens_and_calculates_the_same[26.21-parent_marks]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_opens_and_calculates_the_same[26.21-scan]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_of_a_release_opens_and_calculates_the_same[26.21-zero_counts]
-UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair[26.21-mixed_displacements]
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair[26.21-mixed_displacements-another-number]
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair[26.21-mixed_displacements-as-saved]
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_with_a_b_tied_to_a_u_works_again_once_repaired[same-kind]
+UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_project_with_a_b_tied_to_a_u_works_again_once_repaired[switch-off]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_save_leaves_out_a_quoted_mark_of_the_parent[26.17]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_save_leaves_out_a_quoted_mark_of_the_parent[26.18.2]
 UNMEASURED:awaiting-ci	tests/integration/py/test_released_projects.py::test_save_leaves_out_a_quoted_mark_of_the_parent[26.20]
@@ -343800,7 +343806,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[outbound-shape]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-ellipsoid]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-shape]
-UNMEASURED:waiting-for-crysta-pin	tests/system/py/test_mixed_displacement_cli.py::test_native_cli_refuses_the_saved_mixed_constraint
+UNMEASURED:awaiting-ci	tests/system/py/test_mixed_displacement_cli.py::test_native_cli_refuses_the_saved_mixed_constraint[in-place]
+UNMEASURED:awaiting-ci	tests/system/py/test_mixed_displacement_cli.py::test_native_cli_refuses_the_saved_mixed_constraint[output]
 1.050	tests/system/py/test_motif_sync_overlap.py::test_overlapping_motif_syncs_leave_one_complete_revision
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_disabled_link_is_retained_but_excluded_from_calculation_and_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_phase_sum_is_linear_and_warm_edits_reach_only_their_phase
