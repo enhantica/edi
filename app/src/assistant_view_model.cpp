@@ -8603,12 +8603,18 @@ struct AssistantViewModel::State {
         const auto* page=loader?qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>()):nullptr;
         return page && page->property("current").toBool() && page->isEnabled() && page->property("project").value<ProjectViewModel*>()==expected;
     }
+    // Whether the page of this tab is still being built. Without a project its tab is enabled meanwhile.
+    static bool widget_page_building(const QQuickItem& tab) {
+        if(tab.property("preparing").toBool())return true;
+        const auto* loader=tab.property("page").value<QObject*>();
+        return tab.isEnabled() && loader && loader->property("status").toInt()==QQmlComponent::Loading;
+    }
     template<class Frame,class Current,class Resume,class Refuse>
     bool widget_wait_workflow_page(const std::shared_ptr<Frame>& run,const QPointer<QQuickItem>& tab,const Current& current,const Resume& resume,
                                    const Refuse& refuse) {
         if(!tab){refuse(QObject::tr("The original workflow tab is unavailable"));return true;}
         if(!current()){refuse(QObject::tr("The original workflow navigation owner changed"),ControlCause::Superseded);return true;}
-        if(!tab->property("preparing").toBool()) {
+        if(!widget_page_building(*tab)) {
             if(tab->isEnabled())return false;
             refuse(QObject::tr("The original workflow tab is disabled by the current project prerequisites"));return true;
         }
@@ -8628,7 +8634,7 @@ struct AssistantViewModel::State {
                 if(loader->property("status").toInt()==QQmlComponent::Error) {
                     widget_end_page_wait(run);refuse(QObject::tr("The original workflow page could not be loaded"));return;
                 }
-                if(tab->property("preparing").toBool())return;
+                if(widget_page_building(*tab))return;
                 widget_end_page_wait(run);
                 if(!tab->isEnabled()){refuse(QObject::tr("The original workflow tab is disabled by the current project prerequisites"));return;}
                 resume();
