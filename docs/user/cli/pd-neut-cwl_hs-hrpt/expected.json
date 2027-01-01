@@ -149,6 +149,12 @@
     "project": "tests/fixtures/projects/pd-neut-cwl_hs-hrpt",
     "difference": "The values belong to the model with the mixing slope fixed at 0, the asymmetry coefficient a1 free and ten background points from 4 to 165 degrees; the project now frees the slope, fixes a1 at 0 and fits 10 to 160 degrees.",
     "quantities": {
+      "n_free": {
+        "value": 32.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
       "rwp": {
         "value": 0.053,
         "kind": "reference",
@@ -159,6 +165,12 @@
     "variants": {
       "asymmetry-off": {
         "quantities": {
+          "n_free": {
+            "value": 28.0,
+            "kind": "reference",
+            "tol_abs": 0.0,
+            "tol_rel": null
+          },
           "param.Zn.adp_iso.value": {
             "value": 0.32759193,
             "kind": "reference",

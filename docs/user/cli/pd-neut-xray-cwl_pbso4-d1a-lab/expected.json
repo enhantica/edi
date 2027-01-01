@@ -231,6 +231,12 @@
     "variants": {
       "asymmetry-off": {
         "quantities": {
+          "n_free": {
+            "value": 45.0,
+            "kind": "reference",
+            "tol_abs": 0.0,
+            "tol_rel": null
+          },
           "param.O1.adp_iso.value": {
             "value": 2.1606326,
             "kind": "reference",

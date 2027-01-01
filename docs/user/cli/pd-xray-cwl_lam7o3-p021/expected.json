@@ -149,6 +149,12 @@
     "project": "tests/fixtures/projects/pd-xray-cwl_lam7o3-p021",
     "difference": "The values belong to the model with the Lorentzian width X free and Y fixed at 0; the project now frees Y and fixes X at 0.",
     "quantities": {
+      "n_free": {
+        "value": 39.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
       "rwp": {
         "value": 0.017,
         "kind": "reference",
